@@ -453,7 +453,7 @@ def homed_enums(module_path: str, enum_table: Any) -> Dict[str, str]:
 
     Read off the stamp every synthesized enum carries (`EnumType.home_module`), so the
     table in `passes/collect/enums.py` is the one authority: a provider for `<io/fs>`
-    lists `FileMode` and `FileError` because the stamp says so, and nothing here names
+    lists `FileMode` because the stamp says so, and nothing here names
     an enum.
     """
     by_name = getattr(enum_table, "by_name", None) or {}

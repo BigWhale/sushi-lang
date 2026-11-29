@@ -679,6 +679,23 @@ def home_unit_of(table: Optional[VisibilityTable], ty: Any) -> Optional[str]:
     return home_module if isinstance(home_module, str) else None
 
 
+def stdlib_home_of(table: Optional[VisibilityTable], ty: Any) -> Optional[str]:
+    """The stdlib module that declares the type `ty`, or None for any other type.
+
+    A predefined enum gives the module its stamp names; a type that a source module of
+    the stdlib declares (`FileError`, `ProcessError`) gives that module. A program cannot
+    edit such a module, so a diagnostic that tells it to declare something in the home
+    names the module and offers an error type of its own instead.
+    """
+    from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
+    home = home_unit_of(table, ty)
+    if home is None:
+        return None
+    if getattr(ty, "home_module", None) == home or is_source_stdlib_module(home):
+        return home
+    return None
+
+
 def extension_reach(table: Optional[VisibilityTable], method: Any, target: Any,
                     asker: Optional[str], scope: Any) -> MethodReach:
     """May the unit `asker` call the extension `method` on a receiver of type `target`?

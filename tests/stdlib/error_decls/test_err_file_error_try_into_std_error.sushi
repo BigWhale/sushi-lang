@@ -1,0 +1,17 @@
+# No conversion goes into StdError, so `??` from FileError into a StdError channel is
+# refused, and the help names `.map_err(f)??`.
+# EXPECT_ERROR_CODE: CE2511
+# EXPECT_STDERR_CONTAINS: map_err
+use <io/error>
+
+fn fail() i32 | FileError:
+    return Result.Err(FileError.NotFound)
+
+fn into_std() i32 | StdError:
+    let i32 v = fail()??
+    return Result.Ok(v)
+
+fn main() i32:
+    match into_std():
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1

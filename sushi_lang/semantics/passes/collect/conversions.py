@@ -134,11 +134,12 @@ def _reject_foreign_target(collector: 'FunctionCollector', target: EnumType,
                            span: Optional[Span]) -> bool:
     """CE2519 when this unit does not declare the target type (C5, C12)."""
     from sushi_lang.semantics.passes.collect.enums import PREDEFINED_ENUM_HOMES
+    from sushi_lang.semantics.visibility import stdlib_home_of
 
     name = target.name
     here = collector.current_unit_name
-    if name in PREDEFINED_ENUM_HOMES:
-        home = PREDEFINED_ENUM_HOMES[name]
+    home = stdlib_home_of(collector.visibility, target)
+    if home is not None or name in PREDEFINED_ENUM_HOMES:
         if home is not None and home == here:
             return False
         if home is None:

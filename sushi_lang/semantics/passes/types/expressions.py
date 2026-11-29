@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
     from sushi_lang.semantics.shir.exprs import Binary, ShirExpr
     from sushi_lang.semantics.typesys import Type
+    from sushi_lang.semantics.visibility import VisibilityTable
 
 
 def check_cast(validator: 'TypeValidator', node: 'e.Cast',
@@ -59,7 +60,8 @@ def check_cast(validator: 'TypeValidator', node: 'e.Cast',
         diag = er.emit_with(validator.reporter, er.ERR.CE2014, node.loc,
                             source=display_type(source), target=display_type(target))
         if is_error_type(source) and is_error_type(resolved):
-            diag.help(conversion_help(source, resolved, at_try=False))
+            diag.help(conversion_help(source, resolved, at_try=False,
+                                      visibility=validator.visibility))
         note_opaque(diag, source, resolved).emit()
         validator.body_answers().record_conversion(node.shir_id, NoConversion())
         return resolved
@@ -242,11 +244,13 @@ def _error_arms_agree(validator: 'TypeValidator', node: 'e.Try', arms: _Arms,
                               inner_err=display_type(inner_err_type),
                               outer_err=display_type(outer_err_type))
     note_opaque(diagnostic, inner, outer) \
-        .help(conversion_help(inner, outer, at_try=True)).emit()
+        .help(conversion_help(inner, outer, at_try=True,
+                              visibility=validator.visibility)).emit()
     return False, None
 
 
-def conversion_help(source: 'Type', target: 'Type', *, at_try: bool) -> str:
+def conversion_help(source: 'Type', target: 'Type', *, at_try: bool,
+                    visibility: Optional['VisibilityTable'] = None) -> str:
     """The help that names the conversion to declare, for `??` (CE2511) and `as` (CE2014).
 
     It names only a declaration that the collect pass accepts. When no declaration of
@@ -270,9 +274,10 @@ def conversion_help(source: 'Type', target: 'Type', *, at_try: bool) -> str:
         return (f"a conversion cannot take the generic error type "
                 f"'{display_type(generic)}'; {_site_form(source_text, target_text, at_try)}")
     declaration = f"`extend {source_text} as {target_text}:`"
+    from sushi_lang.semantics.visibility import stdlib_home_of
     name = getattr(target, "name", None)
-    if name in PREDEFINED_ENUM_HOMES:
-        home = PREDEFINED_ENUM_HOMES[name]
+    home = stdlib_home_of(visibility, target)
+    if home is not None or name in PREDEFINED_ENUM_HOMES:
         if home is None:
             return (f"no unit may declare a conversion into '{target_text}', because it "
                     f"has no home module; {_site_form(source_text, target_text, at_try)}, "

@@ -353,7 +353,7 @@ def _stdlib_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
     from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
 
     # The predefined enums this module is the HOME of ride along with every shape
-    # (#574): `<io/fs>` brings `FileMode`, `<sys/env>` brings `EnvError`.
+    # (#574): `<io/fs>` brings `FileMode`, `<io/error>` brings `IoError`.
     homed = homed_enums(path, getattr(tables, "enums", None))
     generic = GENERIC_UNIT_TYPES.get(path)
     gated = () if generic is None else (GenericNamespace(path, {generic}),)

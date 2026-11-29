@@ -21,12 +21,15 @@ An import brings a module's NAMES; a method of a built-in type needs NO import (
 ## Predefined enums and re-exports
 
 **A predefined enum has a HOME, and the import gates the bare name (#574, Ruling 3)**:
-`FileMode` -> `<io/fs>`; `IoError`, `FileError` -> `<io/error>`; `SeekFrom` ->
-`<io/contracts>`; `NetError` -> `<net/error>`; `EnvError` -> `<sys/env>`. `StdError`
-stays global. The alias
+`FileMode` -> `<io/fs>`; `IoError` -> `<io/error>`; `SeekFrom` -> `<io/contracts>`.
+`StdError` stays global. The alias
 holds it (`fs.FileMode.Read()`); the bare name with no import is an unknown-type error with the import
-in the help, the `HashMap` rule. `ProcessError` is no predefined enum: it is an `error`
-declaration of `src_sushi/sys/process.sushi`. The seven stay synthesized in `passes/collect/enums.py`,
+in the help, the `HashMap` rule. `FileError` (`src_sushi/io/error.sushi`), `NetError`
+(`src_sushi/net/error.sushi`), `EnvError` (`src_sushi/sys/env.sushi`) and `ProcessError`
+(`src_sushi/sys/process.sushi`) are no predefined enums: each is a `public error` declaration
+of its module, and the ordinary unit rules apply. The import brings the name, and the help of
+a missing import names the module only when the build loads its unit. A conversion into one
+is declared only in its module (CE2519 names the module). The four stay synthesized in `passes/collect/enums.py`,
 each stamped (`EnumType.home_module`), and the `namespaces` pass reads the stamp. **The
 home is reached through a `public use` (#586)**: `<io/contracts>` re-exports `<io/error>`;
 `<io/fs>` and `<io/buf>` re-export `<io/contracts>`; `<net/tcp>` re-exports `<net/error>`,
@@ -136,7 +139,7 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   boundary gives `None` for NULL and an owned copy for a value. `setenv` always overwrites.
   It reads `errno()` directly after the C call: `ENOMEM` (from `<sys/platform>`) stops with
   RE2026 (an `assert` in the module), and any other failure gives `EnvError.InvalidValue`.
-  `EnvError` stays a predefined enum with its home at `<sys/env>`.
+  `EnvError` is a `public error` declaration of the module.
 - **`<sys/process>` is Sushi source**: `src_sushi/sys/process.sushi` (a
   `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `run`, `exit`, `getpid`,
   `getuid`, `chdir` and `getcwd`, and declares `ProcessError` (an `error` enum with

@@ -51,7 +51,12 @@ def test_a_home_lists_its_enums_as_members():
     table = _synthesized()
     assert homed_enums("io/fs", table) == {"FileMode": "enum"}
     assert homed_enums("io/contracts", table) == {"SeekFrom": "enum"}
-    assert homed_enums("io/error", table) == {"FileError": "enum", "IoError": "enum"}
-    assert homed_enums("net/error", table) == {"NetError": "enum"}
+    assert homed_enums("io/error", table) == {"IoError": "enum"}
+    assert homed_enums("net/error", table) == {}
+    assert homed_enums("sys/env", table) == {}
     assert homed_enums("math", table) == {}
     assert homed_enums("collections/hashmap", table) == {}
+
+
+def test_file_net_and_env_error_are_declared_in_source():
+    assert {"FileError", "NetError", "EnvError"}.isdisjoint(_synthesized().by_name)

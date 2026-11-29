@@ -1,0 +1,11 @@
+# NetError is a name of <net/error>. `use <io/fs>` loads that unit, because the conversion
+# `NetError as IoError` lives in <io/error>, but a plain `use` there brings no name here:
+# the bare name is not a type, and the help names the import.
+# EXPECT_ERROR_CODE: CE2001
+# EXPECT_STDERR_CONTAINS: add `use <net/error>` above to name it here
+use <io/fs>
+
+fn main() i32:
+    let NetError e = NetError.TimedOut
+    match e:
+        _ -> return 0

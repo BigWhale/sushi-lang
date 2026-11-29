@@ -1,11 +1,12 @@
 ##:
 io/error -- IoError and FileError, the error vocabulary of the io modules.
 
-Both are predefined enums: the compiler synthesizes them, and this module is their HOME
-(#574, #586). No program writes `use <io/error>` for them: `<io/contracts>` re-exports
-this module and `<io/fs>` and `<io/buf>` re-export `<io/contracts>`, so `use <io/fs>`
-alone brings `IoError` and `FileError` beside `File`, and `use <io/fs> as fs` puts them
-behind the dot (`fs.IoError.NotFound`). `<io/files>` hands `FileError` on the same way.
+`IoError` is a predefined enum: the compiler synthesizes it, and this module is its HOME
+(#574, #586). `FileError` is an `error` declaration of this module. No program writes
+`use <io/error>` for them: `<io/contracts>` re-exports this module and `<io/fs>` and
+`<io/buf>` re-export `<io/contracts>`, so `use <io/fs>` alone brings `IoError` and
+`FileError` beside `File`, and `use <io/fs> as fs` puts them behind the dot
+(`fs.IoError.NotFound`). `<io/files>` hands `FileError` on the same way.
 
 IoError is the ONE channel every io contract method answers -- a read, a write, a seek,
 `open()` and `close()`. FileError is what the path utilities (`stat`, `walk`, `mkdir_all`,
@@ -19,12 +20,37 @@ A conversion lives in the unit that declares its TARGET, so this module also hol
 `FileError.from_errno` is the one map from an errno number to a FileError variant. A
 wrapper of the C library calls it with the `errno()` of the call that failed.
 
-The variant ORDER of each is the ABI: the index is the tag the descriptor layer stores
-into a Result payload, so a variant is only ever appended.
+A variant of each is only ever appended, so that the order stays the same.
 :##
 
 use <net/error>
 use <sys/platform>
+
+##:
+The error that a path utility or an `fd_*` primitive of `<io/files>` gives.
+
+`FileError.from_errno` gives the variant for an errno number. `FileError as IoError` turns
+it into the one channel of the io contracts.
+:##
+public error FileError:
+    ##: No file or directory has the path (ENOENT). :##
+    NotFound
+    ##: The process does not have the permission (EACCES, EPERM). :##
+    PermissionDenied
+    ##: A file or directory with the path exists already (EEXIST). :##
+    AlreadyExists
+    ##: The path is a directory (EISDIR). :##
+    IsDirectory
+    ##: No space is free on the device (ENOSPC). :##
+    DiskFull
+    ##: The process has too many open files (EMFILE). :##
+    TooManyOpen
+    ##: The path is not correct: it is too long, a part is not a directory, or it has a loop of links (ENAMETOOLONG, ENOTDIR, ELOOP). :##
+    InvalidPath
+    ##: An input or output error of the device (EIO). :##
+    IOError
+    ##: An error that has no other variant. :##
+    Other
 
 ##:
 Gives the FileError variant for an errno number of a failed file-system call.
