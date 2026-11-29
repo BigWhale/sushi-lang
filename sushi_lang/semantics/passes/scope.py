@@ -802,9 +802,9 @@ class ScopeAnalyzer:
         """A bare name in a VALUE position.
 
         The receiver arms below take the written-name positions, so section 8's ladder
-        answers here (#600). A constant, a stdlib constant, a function value and a
-        namespace are all names with no frame slot: not a variable, and not undeclared.
-        The typecheck pass types the three that are values.
+        answers here (#600). A constant, a function value and a namespace are all names
+        with no frame slot: not a variable, and not undeclared. The typecheck pass types
+        the two that are values.
         """
         rung = self._rung_of(expr.id)
         if rung is BareName.LOCAL or rung is BareName.NOTHING:

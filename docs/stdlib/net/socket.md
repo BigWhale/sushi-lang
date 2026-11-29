@@ -12,7 +12,7 @@ use <net/socket>
 
 ## Overview
 
-`net/socket` is the low-level half of the network stack. It exists because the byte-level work cannot be written in Sushi: an array or a struct may not cross the C ABI ([`CE5003`](../../error-catalog.md#ce5003)), a `u8[]` has no way to yield a pointer, and a `ptr` is opaque, so `sockaddr` could neither be built nor read.
+`net/socket` is the low-level half of the network stack. It is a **Sushi-source** standard-library module: it ships as bundled `.sushi` source, and each function is a wrapper over the C library in an `unsafe external` block (see [FFI](../../ffi.md)). The layout of a `sockaddr`, an `addrinfo` and a `struct timeval` comes from [`<sys/platform>`](../system/platform.md), so the module reads and writes them through `ptr` at the offsets of the host. No `ptr` is in a public signature: a descriptor is an `i32`, and an address leaves the module as numbers or as text.
 
 **Most programs want `<net/tcp>`, `<net/udp>`, `<net/dns>` or `<net/url>` instead.** Those wrap these primitives in types and are what the examples below build on. Reach for `<net/socket>` when you want a descriptor without a wrapper.
 
@@ -20,7 +20,7 @@ Every function answers `Result@(T, NetError)`. A descriptor here is a bare `i32`
 
 ## Types
 
-`NetError` is a predefined enum whose HOME is [`<net/error>`](error.md): that import
+`NetError` is an `error` declaration of [`<net/error>`](error.md): that import
 brings the bare name, and so do `<net/tcp>`, `<net/udp>`, `<net/dns>` and `<net/ip>`,
 which re-export it. A unit that writes `use <net/socket>` can also name `NetError` bare.
 Every function here answers it:
@@ -39,13 +39,19 @@ Two of the mappings are worth knowing:
 - **`TimedOut` covers `EAGAIN`.** Every socket this module creates is blocking, so `EAGAIN` from a read or a write can only mean the timeout you asked for expired — that is how POSIX reports a socket timeout, `connect` reporting `ETIMEDOUT` instead.
 - **`Closed` covers `EBADF`.** An operation on a descriptor that was already closed names the condition rather than falling through to `Other`.
 
-`ResolveFailed` is the one variant no `errno` reaches: `getaddrinfo` answers with an `EAI_*` code, which is not `errno` and whose sign is not even the same on macOS and Linux.
+`ResolveFailed` is the one variant no `errno` reaches: `getaddrinfo` answers with an `EAI_*` code, which is not `errno` and whose sign is not even the same on macOS and Linux. `EAI_SYSTEM` is the exception: it means that the failure is in `errno`, and the function gives the `NetError` of that `errno`. `NetError.from_errno` in `<net/error>` is the one map from an `errno` to a variant.
+
+### The host of a call
+
+A host is a name or a numeric address. Each function that takes a host calls `getaddrinfo` with no family hint, and tries each answer in the order of the list until one works. When each answer fails, the error of the last answer is the result.
+
+**An empty host gives `NetError.ResolveFailed`.** It is not the wildcard address. To listen on all the addresses of the host, give `"0.0.0.0"` (each IPv4 address) or `"::"` (each IPv6 address; IPv4 too, as V4-mapped addresses, when the system lets an IPv6 socket accept IPv4, which is the default on macOS and Linux).
 
 ## Functions
 
 ### `sock_tcp_listen(string host, i32 port, i32 backlog) i32 | NetError`
 
-Bind a listening socket. An empty host means the wildcard address. Port 0 asks the kernel to choose one, and `sock_local_port` reads back what it chose — which is what lets a test bind without naming a port. `SO_REUSEADDR` is always set, so a port whose last connection is still in `TIME_WAIT` binds again at once.
+Bind a listening socket. An empty host gives `NetError.ResolveFailed`; give `"0.0.0.0"` or `"::"` for all addresses. Port 0 asks the kernel to choose one, and `sock_local_port` reads back what it chose — which is what lets a test bind without naming a port. `SO_REUSEADDR` is always set, so a port whose last connection is still in `TIME_WAIT` binds again at once.
 
 ### `sock_local_port(i32 fd) i32 | NetError`
 
@@ -71,7 +77,7 @@ Connect to a host and port. The host may be a name or a numeric address; a name 
 
 ### `sock_tcp_accept(i32 fd) (i32, i32, u64, u64) | NetError`
 
-Take the next connection waiting on a listener, and the peer address that `accept(2)` wrote. The tuple is `(fd, version, high, low)`: the new descriptor, the IP version (`4`, `6`, or `0` for another address family), and the address bits. An IPv4 address is the low 32 bits of `low`; an IPv6 address is `high` then `low`, as `IpAddr.V6` holds it. `TcpListener.accept()` builds the `IpAddr` from these. Give the listener a timeout first and this answers `TimedOut` instead of waiting forever.
+Take the next connection waiting on a listener, and the peer address that `accept(2)` wrote. The tuple is `(fd, version, high, low)`: the new descriptor, the IP version (`4`, `6`, or `0` for another address family), and the address bits. An IPv4 address is the low 32 bits of `low`; an IPv6 address is `high` then `low`, as `IpAddr.V6` holds it. `TcpListener.accept()` builds the `IpAddr` from these. On Linux, a listener with a receive timeout makes this answer `TimedOut` instead of waiting forever. **On macOS the timeout has no effect here**: `accept` waits until a connection arrives (a known fault).
 
 ### `sock_send(i32 fd, u8[] data) i64 | NetError`
 
@@ -79,7 +85,7 @@ Write bytes, and answer how many went. **One write may take fewer bytes than it 
 
 ### `sock_recv(i32 fd, i64 max) u8[] | NetError`
 
-Read what one read gives, up to `max` bytes.
+Read what one read gives, up to `max` bytes. **A negative `max` stops the program** with [`RE2026`](../../error-catalog.md#re2026), as a negative count of `fd_read` in `<io/files>` does. A `max` above the largest length of an array (2147483647) is capped to that length.
 
 **An empty answer means the peer closed cleanly.** `recv` sets no `errno` at the end of a stream, so reporting an error there would report a stale one. A timeout is the other case and answers `Err(TimedOut)`, which leaves the two unambiguous — so `while data.len() > 0` is a correct read loop.
 
@@ -103,7 +109,9 @@ The other end, from one `getpeername(2)` call, as `(version, high, low, port)`. 
 
 ### `sock_set_recv_timeout(i32 fd, i32 ms)` and `sock_set_send_timeout(i32 fd, i32 ms)`
 
-Bound how long a read or a write may wait; both answer `Result@(i32, NetError)`. A bound that expires answers `NetError.TimedOut`. **A listening socket honours the receive bound**, which is what gives `sock_tcp_accept` a bound too.
+Bound how long a read or a write may wait; both answer `Result@(i32, NetError)`. A bound that expires answers `NetError.TimedOut`. A bound of 0 removes the bound. A negative bound that is not a multiple of 1000 (for example -1 or -1500) gives an error on each platform; a negative multiple of 1000 gives an error on macOS, and on Linux it gives `Ok(0)` and removes the bound.
+
+On Linux, a listening socket honours the receive bound, which gives `sock_tcp_accept` a bound too. **On macOS it does not**: `sock_tcp_accept` on a listener with a receive bound waits until a connection arrives. This is a known fault.
 
 ### `sock_udp_bind(string host, i32 port) i32 | NetError`
 
@@ -111,11 +119,11 @@ Bind a datagram socket. `SO_REUSEADDR` is deliberately **not** set here: on a da
 
 ### `sock_udp_send_to(i32 fd, u8[] data, string host, i32 port) i64 | NetError`
 
-Send one datagram. The destination is resolved on every call.
+Send one datagram. The destination is resolved on every call, and each answer of the lookup is tried in turn until one `sendto` works; the error of the last answer wins. So a socket of one family can send to a name that also has addresses of the other family (for example a v4 socket to `localhost` when `::1` is the first answer).
 
 ### `sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError`
 
-Wait for one datagram and answer it with its sender. `Datagram` is a predefined struct:
+Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above the largest length of an array is capped. `Datagram` is a predefined struct:
 
 ```sushi
 public struct Datagram:

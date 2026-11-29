@@ -110,9 +110,10 @@ fn divide(i32 a, i32 b) i32 | DivError:
 ```
 
 `DivError` is an error type that the program declares with `error`. Do not give your own
-error type the name of a predefined one, for example `EnvError`: a predefined name cannot
+error type the name of a predefined one, for example `IoError`: a predefined name cannot
 be declared again (**[CE2046](error-catalog.md#ce2046)**), also in a unit with no
-`use <sys/env>`. The examples below use this `divide`.
+`use <io/error>`. A name of a stdlib module, for example `EnvError` of `<sys/env>`, is
+CE2046 too in a program that loads that module. The examples below use this `divide`.
 
 The error type `E` must be an ERROR TYPE, in both spellings (`T | E` and `Result@(T, E)`)
 and in every position (**[CE2084](error-catalog.md#ce2084)**): an enum declared with `error`, or a predefined error
@@ -871,7 +872,7 @@ fn main() i32:
   function needs it.
 - **Only the unit that declares the target type** may declare a conversion into it
   (**[CE2519](error-catalog.md#ce2519)**). An application's error type lists the errors it absorbs, beside its own
-  declaration. A predefined error type belongs to its home module, so the stdlib declares
+  declaration. The predefined `IoError` belongs to its home module, so the stdlib declares
   `FileError as IoError` and `NetError as IoError` in `<io/error>`, and no unit may declare
   a conversion into `StdError`. A library declares its own error type and converts
   `IoError` into it.

@@ -18,11 +18,14 @@ use <io/fs>              # IoError and FileError ride along
 
 ## Overview
 
-Both are predefined error types -- the compiler synthesizes them, and no unit declares
-them -- and this module is their HOME. The import gates the bare name exactly as `<net/error>`
-gates `NetError` and `<collections/hashmap>` gates `HashMap`; the re-export is what makes
-the home reachable through the module whose calls answer the enum
-(`docs/design/unit-namespaces.md`, section 8.1).
+`IoError` is a predefined error type -- the compiler synthesizes it, and no unit declares
+it -- and this module is its HOME. `FileError` is an `error` declaration of this module,
+written in Sushi source (`sushi_stdlib/src_sushi/io/error.sushi`), as `NetError` is a
+declaration of `<net/error>`. For both names the import gates the bare name, as
+`<collections/hashmap>` gates `HashMap`; the re-export is what makes the module reachable
+through the module whose calls answer the type (`docs/design/unit-namespaces.md`, section
+8.1). When no unit of a program loads `<io/error>`, the program does not know `FileError`,
+and it can declare its own type of that name.
 
 ```sushi
 public error IoError:
@@ -98,8 +101,7 @@ fn main() i32:
     return 0
 ```
 
-The variant ORDER of each is the ABI: the index is the tag the descriptor layer stores
-into a Result payload, so a variant is only ever appended.
+A variant of each is only ever appended, so that the order stays the same.
 
 ## Conversions
 
@@ -182,4 +184,4 @@ fn main() i32:
 - [I/O Contracts](contracts.md) -- `Reader`, `Writer`, `Seek`: the methods that answer `IoError`
 - [File-system ops](fs.md) -- `File`, `open()`, and the path utilities that answer `FileError`
 - [Net errors](../net/error.md) -- `NetError`, the same shape for the net modules
-- [Unit namespaces](../../design/unit-namespaces.md) -- why a predefined enum has a home, and how a re-export reaches it
+- [Unit namespaces](../../design/unit-namespaces.md) -- why a predefined enum has a home, and how a re-export reaches a name

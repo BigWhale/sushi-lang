@@ -52,7 +52,7 @@ compiled again. A single-file program, a library build (`--lib`), `--no-incremen
 | `semantics/slir/` | SLIR, the control-flow IR of each function, its lowering from SHIR and its verifier ([the SLIR reference](slir.md)) |
 | `backend/` | LLVM IR generation. `codegen_llvm.py` GENERATES a module; `driver.py` compiles and links |
 | `backend/slir/` | The emitter of a `SlirFunction`: one LLVM function for each body |
-| `backend/expressions/` | The value halves of the operators, the casts, the integer constants and the enum variants; the memory helpers of the families; the stdlib call table |
+| `backend/expressions/` | The value halves of the operators, the casts, the integer constants and the enum variants; the memory helpers of the families; the call emitters of the `<collections/strings>` methods |
 | `backend/types/` | The LLVM types (`core/`), and the code for arrays, primitives, structs and enums |
 | `backend/generics/` | `List@(T)`, `HashMap@(K, V)`, `Maybe@(T)`, `Result@(T, E)`, `Own@(T)`, the container walk and the derived hashes |
 | `backend/memory/` | Stack slots and heap calls |

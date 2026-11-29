@@ -4,8 +4,7 @@ A `const` is READ-ONLY storage. It is one object in `.rodata`, so a pointer into
 exists and a `peek` reads through it, while a `poke` writes and a write there is
 undefined behaviour and not a diagnostic. A unit `var` is storage in the data segment
 and takes both modes, which is the line `docs/design/unit-storage.md` draws. A name that
-reaches storage of NO kind -- a top-level function, a registry stdlib constant, an FFI
-namespace -- refuses both. CE2400 is the one answer for all of them.
+reaches storage of NO kind -- a top-level function or an FFI namespace -- refuses both. CE2400 is the one answer for all of them.
 
 A TAKE is not this gate's question. `nom` consumes, so it is the borrow pass's rule and
 it answers CE2436 for a constant and a unit variable alike (#726). This module held a
@@ -78,7 +77,7 @@ def reject_borrow_of_constant(err: 'PassErrorReporter', name: str,
     position writes -- `peek` or `poke` -- because the record permits a read and refuses
     a write. `no_frame_slot` is for a caller that knows the name reaches something with
     no storage even though no constant record holds it: the scope pass for a top-level
-    function and an FFI namespace, and the borrow pass for a registry stdlib constant.
+    function and an FFI namespace, and the borrow pass for a constant with no `ConstSig`.
     """
     if has_an_address(sig):
         if mode == READ_ONLY_MODE or may_be_written(sig):

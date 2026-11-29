@@ -378,7 +378,8 @@ fn set_timeout(i32 fd, i32 option, i32 ms) i32 | NetError:
 Sets the receive timeout of a socket.
 
 The function sets `SO_RCVTIMEO`. When the timeout expires, `sock_recv` gives
-`NetError.TimedOut`. On a listener, `sock_tcp_accept` gives it. A timeout of 0 removes
+`NetError.TimedOut`. On a listener on Linux, `sock_tcp_accept` gives it; on macOS
+`sock_tcp_accept` does not apply the timeout and waits (a known fault). A timeout of 0 removes
 the timeout. A negative timeout that is not a multiple of 1000 (for example -1 or -1500)
 gives an error. A negative multiple of 1000 (for example -1000) gives an error on macOS,
 but on Linux it gives `Ok(0)` and removes the timeout.

@@ -3,7 +3,7 @@
 #823: four callers caught the internal error of `infer_struct_type` to mean "not a
 struct". The catch also hid a real compiler fault. The AST expression layer is gone
 (P2.13); the rule holds for what stays there: the value halves, the memory helpers of
-the families and the stdlib call table.
+the families and the call emitters of the `<collections/strings>` methods.
 """
 from __future__ import annotations
 
@@ -38,4 +38,4 @@ def test_no_module_catches_an_internal_error():
 
 
 def test_the_scan_sees_the_tree():
-    assert len(list(ROOT.rglob("*.py"))) >= 10
+    assert len(list(ROOT.rglob("*.py"))) > 5

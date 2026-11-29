@@ -44,17 +44,17 @@ The `peer_ip` field is the sender's numeric text, as the receive rendered it. Ev
 
 ### `bind(string host, i32 port) UdpSocket | NetError`
 
-Bind a datagram socket. Port 0 asks the kernel to choose; `s.local_port()` reads it back.
+Bind a datagram socket. Port 0 asks the kernel to choose; `s.local_port()` reads it back. An empty host gives `NetError.ResolveFailed`; to bind all addresses, give `"0.0.0.0"` or `"::"` (see [Socket primitives](socket.md#the-host-of-a-call)).
 
 ## Methods
 
 ### `s.send_to(u8[] data, string host, i32 port) i64 | NetError`
 
-Send one datagram. The destination is resolved on every call, so a tight loop to one peer resolves that peer each time round.
+Send one datagram. The destination is resolved on every call, so a tight loop to one peer resolves that peer each time round. Each answer of the lookup is tried in turn until one send works, so a socket of one family can send to a name that also has addresses of the other family.
 
 ### `s.recv_from(i64 max) Datagram | NetError`
 
-Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A sender whose address cannot be rendered leaves `peer_ip` empty rather than failing the receive: the bytes did arrive.
+Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above the largest length of an array is capped to that length. A sender whose address cannot be rendered leaves `peer_ip` empty rather than failing the receive: the bytes did arrive.
 
 ```sushi
 use <net/udp>

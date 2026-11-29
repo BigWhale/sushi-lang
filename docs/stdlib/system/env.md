@@ -11,7 +11,9 @@ use <sys/env>
 ```
 
 The import brings `EnvError`, the module's error type: the bare name needs it, and
-`use <sys/env> as env` puts it behind the dot (`env.EnvError.NotFound`).
+`use <sys/env> as env` puts it behind the dot (`env.EnvError.NotFound`). `EnvError` is an
+`error` declaration of this module. When no unit of a program imports `<sys/env>`, the
+program does not know the name, and it can declare its own `EnvError`.
 
 ## Overview
 

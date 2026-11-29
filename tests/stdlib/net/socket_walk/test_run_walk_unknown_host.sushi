@@ -1,9 +1,7 @@
 # sock_tcp_connect, sock_tcp_listen and sock_udp_bind with a host that does not resolve
-# give NetError.ResolveFailed. In a sandbox with no resolver, the lookup can give the
-# code EAI_SYSTEM, and then the NetError of errno (NetError.PermissionDenied); the test
-# accepts each. The test has no descriptor check: on macOS a lookup of a name keeps a descriptor
-# of the resolver open.
-# EXPECT_STDOUT_EXACT: "connect fails\nlisten fails\nudp fails\n"
+# give NetError.ResolveFailed. The test has no descriptor check: on macOS a lookup of a
+# name keeps a descriptor of the resolver open.
+# EXPECT_STDOUT_EXACT: "connect NetError.ResolveFailed\nlisten NetError.ResolveFailed\nudp NetError.ResolveFailed\n"
 # EXPECT_NO_LEAKS: true
 # TIMEOUT_SECONDS: 20
 
@@ -15,11 +13,7 @@ fn shown(Result@(i32, NetError) r) string:
         Result.Ok(fd) ->
             sock_close(fd).realise(-1)
             return "wrong: Ok"
-        Result.Err(e) ->
-            match e:
-                NetError.ResolveFailed -> return "fails"
-                NetError.PermissionDenied -> return "fails"
-                _ -> return "{e}"
+        Result.Err(e) -> return "{e}"
 
 fn main() i32:
     println("connect {shown(sock_tcp_connect('no-such-host.invalid', 80))}")

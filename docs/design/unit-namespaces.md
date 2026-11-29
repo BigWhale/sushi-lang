@@ -657,10 +657,9 @@ because a pass that walks an expression acts on the kind and not on the unit:
 |---|---|---|
 | 1 | a local or a parameter | reads it; it wins over every rung below |
 | 2 | a `const` or a unit `var` | reads it |
-| 3 | a registry module's constant | reads it |
-| 4 | a function, generic or plain | takes its value |
-| 5 | a `use ... as` alias, or an FFI namespace | **not a value** |
-| 6 | a type name — struct, enum, either one's generic form, a primitive | **not a value**: [`CE2105`](../error-catalog.md#ce2105) |
+| 3 | a function, generic or plain | takes its value |
+| 4 | a `use ... as` alias, or an FFI namespace | **not a value** |
+| 5 | a type name — struct, enum, either one's generic form, a primitive | **not a value**: [`CE2105`](../error-catalog.md#ce2105) |
 | — | nothing at all | [`CE1001`](../error-catalog.md#ce1001), with the import that would bring it |
 
 **A type name in a value position is [`CE2105`](../error-catalog.md#ce2105)**, because the fault is the POSITION and not

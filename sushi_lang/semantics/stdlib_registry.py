@@ -1,5 +1,6 @@
 """The bundled stdlib modules: where each source module lives, and what it brings."""
 from __future__ import annotations
+import functools
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Optional, Dict, Sequence
 import re
@@ -198,16 +199,19 @@ def resolve_source_stdlib_path(module_path: str) -> Optional[Path]:
     return SOURCE_STDLIB_MODULES.get(module_path)
 
 
+@functools.lru_cache(maxsize=1)
+def _source_stdlib_modules_by_path() -> Dict[Path, str]:
+    """Each bundled source stdlib file, resolved one time, and its module."""
+    return {path.resolve(): name for name, path in SOURCE_STDLIB_MODULES.items()}
+
+
 def source_stdlib_module_of(filename: str) -> Optional[str]:
     """The source stdlib module whose bundled file is `filename`, or None."""
     try:
         resolved = Path(filename).resolve()
     except OSError:
         return None
-    for name, path in SOURCE_STDLIB_MODULES.items():
-        if path.resolve() == resolved:
-            return name
-    return None
+    return _source_stdlib_modules_by_path().get(resolved)
 
 
 def flat_stdlib_reach(units: Sequence[Any]) -> "StdlibReach":
