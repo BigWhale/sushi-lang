@@ -133,32 +133,29 @@ def _reject_side(collector: 'FunctionCollector', side: str, type_name: str, kind
 def _reject_foreign_target(collector: 'FunctionCollector', target: EnumType,
                            span: Optional[Span]) -> bool:
     """CE2519 when this unit does not declare the target type (C5, C12)."""
-    from sushi_lang.semantics.passes.collect.enums import PREDEFINED_ENUM_HOMES
     from sushi_lang.semantics.visibility import stdlib_home_of
 
     name = target.name
     here = collector.current_unit_name
-    home = stdlib_home_of(collector.visibility, target)
-    if home is not None or name in PREDEFINED_ENUM_HOMES:
-        if home is not None and home == here:
+    stdlib = stdlib_home_of(collector.visibility, target)
+    if stdlib is not None:
+        if stdlib.module == here:
             return False
-        if home is None:
+        if stdlib.module is None:
             reason = f"'{name}' has no home module, so no unit may declare one"
         else:
-            reason = f"only its home module <{home}> may declare one"
-        er.emit_with(collector.r, er.ERR.CE2519, span, target=name, reason=reason) \
-            .help(f"declare an error type of your own, and convert '{name}' into it") \
-            .emit()
-        return True
-
-    origin = collector.visibility.origin("enum", name) if collector.visibility else None
-    if origin is not None and origin.unit_name == here:
-        return False
-    diag = er.emit_with(collector.r, er.ERR.CE2519, span, target=name,
-                        reason=f"only the unit that declares '{name}' may declare one")
+            reason = f"only its home module <{stdlib.module}> may declare one"
+        help_text = f"declare an error type of your own, and convert '{name}' into it"
+    else:
+        origin = collector.visibility.origin("enum", name) if collector.visibility else None
+        if origin is not None and origin.unit_name == here:
+            return False
+        reason = f"only the unit that declares '{name}' may declare one"
+        help_text = f"move the conversion into the unit that declares '{name}'"
+    diag = er.emit_with(collector.r, er.ERR.CE2519, span, target=name, reason=reason)
     declared_at = collector.enums.spans.get(name)
     if declared_at is not None:
         diag.note_at(f"'{name}' is declared here", declared_at,
                      collector.enums.files.get(name))
-    diag.help(f"move the conversion into the unit that declares '{name}'").emit()
+    diag.help(help_text).emit()
     return True

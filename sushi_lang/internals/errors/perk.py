@@ -69,7 +69,7 @@ _add(ErrorMessage("CE4014", Severity.ERROR,
 
 _add(ErrorMessage("CE4016", Severity.ERROR,
     "'Drop' cannot be implemented for '{type}': no unit declares that type",
-    Category.PERK, "The orphan rule of CE4012, at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. Before this code the implementation was accepted and `drop()` never ran, because the compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct."))
+    Category.PERK, "The orphan rule of CE4012, at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums `StdError` and `IoError`. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. Before this code the implementation was accepted and `drop()` never ran, because the compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct. A type that a stdlib source module declares (`FileError`, `NetError`, `EnvError`) has a declaring unit, so it is CE4012."))
 
 _add(ErrorMessage("CE4015", Severity.ERROR,
     "perk '{perk}' gives '{method}' a second home: perk '{other}' already provides it",

@@ -1455,8 +1455,8 @@ Runtime Error RE2026: assertion failed at ./stats.sushi:2:5: mean() of an empty 
   program builds it ONLY when the condition is false, so a passing assert costs one test
   and no allocation.
 - **The position** is the `assert` keyword. The file is named as a compile-time
-  diagnostic names it: relative to the directory of the build, or the base name of a file
-  outside it.
+  diagnostic names it: `<m>` for a module `m` of the stdlib, relative to the directory of
+  the build, or the base name of a file outside it.
 - **An assert is always on.** No flag turns it off, and its condition always runs, side
   effects included.
 - **`assert(false)` does not end the path.** A function that returns a value still needs

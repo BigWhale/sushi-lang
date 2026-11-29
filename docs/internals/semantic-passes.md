@@ -438,7 +438,7 @@ the path would break the moment a library unit imported its sibling.
 
 A stdlib provider also lists the PREDEFINED enums homed at its module.
 No unit declares `FileMode`, so no declaration record can say who may write it; the
-`collect` pass stamps each of the nine with its home (`EnumType.home_module`, the table
+`collect` pass stamps each of the four with its home (`EnumType.home_module`, the table
 is `passes/collect/enums.py:PREDEFINED_ENUM_HOMES`), `homed_enums` reads the stamp for
 the provider, and the typecheck pass's type-position gate (`reject_out_of_scope_type`)
 reads it to refuse the bare name where the home is not imported -- the `HashMap` rule.

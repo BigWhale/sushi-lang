@@ -40,20 +40,16 @@ def label_library_file(path: Path, unit_name: str) -> None:
 
 def object_label(filename: str) -> str:
     """The file name that the object of a unit prints in an `assert` or a trap, and that
-    its key holds. A bundled stdlib module is `<sys/process>` and a source library unit is
-    `lib/<name>/<unit>.sushi`, the same from each working directory; any other file is the name a
-    diagnostic prints."""
+    its key holds. A source library unit is `lib/<name>/<unit>.sushi`, the same from each
+    working directory; any other file is the name a diagnostic prints (`<sys/process>` for
+    a bundled stdlib module)."""
     if not (filename.startswith("<") and filename.endswith(">")):
-        from sushi_lang.semantics.stdlib_registry import SOURCE_STDLIB_MODULES
         try:
             resolved = Path(filename).resolve()
         except OSError:
             resolved = None
         if resolved in _LIBRARY_FILES:
             return _LIBRARY_FILES[resolved]
-        for name, path in SOURCE_STDLIB_MODULES.items():
-            if resolved is not None and Path(path).resolve() == resolved:
-                return f"<{name}>"
     return display_filename(filename)
 
 

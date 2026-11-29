@@ -1,0 +1,15 @@
+# `use <io/fs>` loads <io/error>, and a type is one per program, so an error type of the
+# program's own named FileError is a duplicate. The note names the stdlib module of the
+# first declaration.
+# EXPECT_ERROR_CODES_EXACT: CE2046
+# EXPECT_STDERR_CONTAINS: "= note: first defined here\n    <io/error>:"
+# EXPECT_STDERR_CONTAINS: "| public error FileError:"
+use <io/fs>
+
+error FileError:
+    Mine
+
+fn main() i32:
+    let FileError e = FileError.Mine
+    println("{e}")
+    return 0

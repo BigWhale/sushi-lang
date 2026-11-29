@@ -198,6 +198,18 @@ def resolve_source_stdlib_path(module_path: str) -> Optional[Path]:
     return SOURCE_STDLIB_MODULES.get(module_path)
 
 
+def source_stdlib_module_of(filename: str) -> Optional[str]:
+    """The source stdlib module whose bundled file is `filename`, or None."""
+    try:
+        resolved = Path(filename).resolve()
+    except OSError:
+        return None
+    for name, path in SOURCE_STDLIB_MODULES.items():
+        if path.resolve() == resolved:
+            return name
+    return None
+
+
 def flat_stdlib_reach(units: Sequence[Any]) -> "StdlibReach":
     """The bundled stdlib units that the flat scope of each unit of the build reaches.
 

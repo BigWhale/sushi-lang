@@ -259,7 +259,6 @@ def conversion_help(source: 'Type', target: 'Type', *, at_try: bool,
     `nom` for an `as`. It never offers `r?? as T`: `as` binds after `??`, so that
     spelling casts the VALUE.
     """
-    from sushi_lang.semantics.passes.collect.enums import PREDEFINED_ENUM_HOMES
     from sushi_lang.semantics.generics.opaque import holds_opaque
     source_text, target_text = display_type(source), display_type(target)
     if holds_opaque(source) or holds_opaque(target):
@@ -275,15 +274,14 @@ def conversion_help(source: 'Type', target: 'Type', *, at_try: bool,
                 f"'{display_type(generic)}'; {_site_form(source_text, target_text, at_try)}")
     declaration = f"`extend {source_text} as {target_text}:`"
     from sushi_lang.semantics.visibility import stdlib_home_of
-    name = getattr(target, "name", None)
-    home = stdlib_home_of(visibility, target)
-    if home is not None or name in PREDEFINED_ENUM_HOMES:
-        if home is None:
+    stdlib = stdlib_home_of(visibility, target)
+    if stdlib is not None:
+        if stdlib.module is None:
             return (f"no unit may declare a conversion into '{target_text}', because it "
                     f"has no home module; {_site_form(source_text, target_text, at_try)}, "
                     f"or use an error type of your own as the target, and declare "
                     f"`extend {source_text} as <YourError>:` in the unit that declares it")
-        return (f"only <{home}> may declare {declaration}; answer an error type of "
+        return (f"only <{stdlib.module}> may declare {declaration}; answer an error type of "
                 f"your own, and convert both errors into it")
     return (f"declare {declaration} in the unit that declares '{target_text}', and "
             f"return the converted value")
