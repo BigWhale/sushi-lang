@@ -1,0 +1,116 @@
+##:
+net/socket -- the Sushi half of the BSD socket layer.
+
+`<net/socket>` has two halves. The functions of this file call the C library through an
+`unsafe external` block. The other functions are the `.bc` unit of the same name. A
+`use <net/socket>` gives both halves.
+
+Each function answers `Result@(T, NetError)`. A failed C call gives the variant that
+`NetError.from_errno` of `<net/error>` gives for its `errno`.
+:##
+
+use <net/error>
+use <sys/platform>
+
+unsafe external "C" as libc because "the socket descriptor calls of the C library":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+    fn dup(i32 fd) i32 = "dup"
+    fn getsockname(i32 fd, ptr addr, ptr len) i32 = "getsockname"
+    fn getpeername(i32 fd, ptr addr, ptr len) i32 = "getpeername"
+
+##:
+Makes a second descriptor over the same open socket.
+
+The function calls `dup()`. It is the socket twin of `fd_dup` of `<io/files>`, and
+`TcpListener.share()` of `<net/tcp>` uses it. When you close one descriptor, the other
+stays open.
+
+- Parameter fd: The socket descriptor to copy.
+- Returns: The new descriptor.
+- Errors: NetError, when the descriptor cannot be copied (for example `NetError.Closed`
+  for a descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_dup(-1):
+      Result.Ok(_) -> println("copied")
+      Result.Err(_) -> println("not copied")
+  ```
+  This prints `not copied`.
+:##
+public fn sock_dup(i32 fd) i32 | NetError:
+    let i32 copy = libc.dup(fd)
+    let i32 code = errno()
+    if (copy >= 0):
+        return Result.Ok(copy)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Reads the port of one end of a socket, through `getsockname()` or `getpeername()`.
+
+The address goes into a `sockaddr_storage`. The port is at the same offset in a
+`sockaddr_in` and in a `sockaddr_in6`, in network byte order.
+
+- Parameter fd: The socket descriptor.
+- Parameter peer: True reads the peer end, false reads the local end.
+- Returns: The port, in host byte order.
+- Errors: NetError, when the C call fails.
+:##
+fn port_of(i32 fd, bool peer) i32 | NetError:
+    let ptr storage = libc.malloc((SOCKADDR_STORAGE_SIZE + 4) as i64)
+    let ptr len = storage.offset(SOCKADDR_STORAGE_SIZE)
+    len.store_i32(0, SOCKADDR_STORAGE_SIZE)
+    let i32 rc = 0
+    if (peer):
+        rc := libc.getpeername(fd, storage, len)
+    else:
+        rc := libc.getsockname(fd, storage, len)
+    let i32 code = errno()
+    if (rc != 0):
+        libc.free(storage)
+        return Result.Err(NetError.from_errno(code))
+    let i32 high = storage.load_u8(SOCKADDR_PORT_OFFSET) as i32
+    let i32 low = storage.load_u8(SOCKADDR_PORT_OFFSET + 1) as i32
+    libc.free(storage)
+    return Result.Ok(high * 256 + low)
+
+##:
+Gives the local port of a socket.
+
+The function calls `getsockname()`. A bind to port 0 lets the kernel choose the port, and
+this function gives the port that the kernel chose.
+
+- Parameter fd: The socket descriptor.
+- Returns: The local port.
+- Errors: NetError, when `getsockname()` fails (for example `NetError.Closed` for a
+  descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_local_port(-1):
+      Result.Ok(port) -> println("port {port}")
+      Result.Err(_) -> println("no port")
+  ```
+  This prints `no port`.
+:##
+public fn sock_local_port(i32 fd) i32 | NetError:
+    return Result.Ok(port_of(fd, false)??)
+
+##:
+Gives the port of the peer of a connected socket.
+
+The function calls `getpeername()`. It does not make a network request. A socket with no
+peer, for example a listener, gives `NetError.Closed`.
+
+- Parameter fd: The socket descriptor.
+- Returns: The port of the peer.
+- Errors: NetError, when `getpeername()` fails (for example `NetError.Closed`).
+- Example:
+  ```sushi
+  match sock_peer_port(-1):
+      Result.Ok(port) -> println("port {port}")
+      Result.Err(_) -> println("no peer")
+  ```
+  This prints `no peer`.
+:##
+public fn sock_peer_port(i32 fd) i32 | NetError:
+    return Result.Ok(port_of(fd, true)??)

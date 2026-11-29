@@ -1,0 +1,25 @@
+# Each plain row of <net/socket> on a descriptor that is not open answers NetError.Closed:
+# the C call sets EBADF, and EBADF is Closed.
+# EXPECT_STDOUT_EXACT: "close Closed\ndup Closed\nlocal_port Closed\npeer_port Closed\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/socket>
+use <net/error>
+
+fn name(NetError e) string:
+    match e:
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn show(string row, Result@(i32, NetError) answer) ~:
+    match answer:
+        Result.Ok(v) -> println("{row} wrong: Ok({v})")
+        Result.Err(e) -> println("{row} {name(e)}")
+
+fn main() i32:
+    show("close", sock_close(-1))
+    show("dup", sock_dup(-1))
+    show("local_port", sock_local_port(-1))
+    show("peer_port", sock_peer_port(-1))
+    return 0

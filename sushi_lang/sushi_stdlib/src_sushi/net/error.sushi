@@ -7,6 +7,64 @@ HOME (#574). The import is what brings the bare name into a unit, as `<io/fs>` b
 Every net module answers it -- `connect`, `bind`, `resolve`, `parse_ip` -- so a unit that
 matches on one of their errors imports this module beside the one it calls.
 
+`NetError.from_errno` is the one Sushi map from an errno number to a NetError variant. A
+wrapper of the C library in `<net/socket>` calls it with the `errno()` of the call that
+failed.
+
 The variant ORDER is the ABI: the index is the tag the socket layer stores into a Result
 payload, so a variant is only ever appended.
 :##
+
+use <sys/platform>
+
+##:
+Gives the NetError variant for an errno number of a failed socket call.
+
+The numbers come from `<sys/platform>`, so the map is right on each host. `EAGAIN` gives
+`TimedOut`, because each socket of the net modules is blocking: on a blocking socket,
+`EAGAIN` means that a receive or a send timeout expired. `EBADF` gives `Closed`. A number
+that has no row gives `NetError.Other`. No errno number gives `ResolveFailed`.
+
+- Parameter code: The errno number, from `errno()` directly after the failed call.
+- Returns: The NetError variant.
+- Example:
+  ```sushi
+  use <net/error>
+  use <sys/platform>
+
+  fn main() i32:
+      match NetError.from_errno(ECONNREFUSED):
+          NetError.ConnectionRefused -> println("refused")
+          _ -> println("other")
+      return 0
+  ```
+  This prints `refused`.
+:##
+public extend NetError static from_errno(i32 code) NetError:
+    if (code == ECONNREFUSED):
+        return NetError.ConnectionRefused
+    if (code == ECONNRESET or code == ECONNABORTED):
+        return NetError.ConnectionReset
+    if (code == ETIMEDOUT or code == EAGAIN or code == EINPROGRESS):
+        return NetError.TimedOut
+    if (code == EPIPE or code == ENOTCONN or code == EBADF):
+        return NetError.Closed
+    if (code == EADDRINUSE):
+        return NetError.AddressInUse
+    if (code == EADDRNOTAVAIL):
+        return NetError.AddressNotAvailable
+    if (code == ENETUNREACH or code == ENETDOWN or code == ENETRESET):
+        return NetError.NetworkUnreachable
+    if (code == EHOSTUNREACH):
+        return NetError.HostUnreachable
+    if (code == EPERM or code == EACCES):
+        return NetError.PermissionDenied
+    if (code == EMFILE or code == ENFILE):
+        return NetError.TooManyOpen
+    if (code == EAFNOSUPPORT or code == EPROTONOSUPPORT or code == EDESTADDRREQ or code == EINVAL):
+        return NetError.InvalidAddress
+    if (code == EINTR):
+        return NetError.Interrupted
+    if (code == EMSGSIZE):
+        return NetError.MessageTooLarge
+    return NetError.Other

@@ -106,11 +106,6 @@ def declare_setsockopt(module: ir.Module) -> ir.Function:
     return declare_libc(module, "setsockopt")
 
 
-def declare_getsockname(module: ir.Module) -> ir.Function:
-    """int getsockname(int fd, struct sockaddr *addr, socklen_t *len)"""
-    return declare_libc(module, "getsockname")
-
-
 def declare_getpeername(module: ir.Module) -> ir.Function:
     """int getpeername(int fd, struct sockaddr *addr, socklen_t *len)"""
     return declare_libc(module, "getpeername")
@@ -139,14 +134,6 @@ def declare_close(module: ir.Module) -> ir.Function:
     return declare_libc(module, "close")
 
 
-def declare_dup(module: ir.Module) -> ir.Function:
-    """Declare POSIX dup(): `int dup(int)`.
-
-    A SECOND descriptor over the SAME open file description, so `sock_dup` gives a
-    listener two descriptors that share one socket.
-    """
-    return declare_libc(module, "dup")
-
 __all__ = [
     "AF_UNSPEC", "AF_INET", "SOCK_STREAM", "SOCK_DGRAM", "IPPROTO_TCP",
     "IPPROTO_UDP", "SHUT_RDWR", "AI_PASSIVE", "AI_NUMERICHOST", "NI_MAXHOST",
@@ -158,7 +145,7 @@ __all__ = [
     "TIMEVAL_SIZE", "TIMEVAL_USEC_OFFSET",
     "declare_socket", "declare_connect", "declare_bind", "declare_listen",
     "declare_accept", "declare_send", "declare_recv", "declare_sendto",
-    "declare_recvfrom", "declare_setsockopt", "declare_getsockname",
+    "declare_recvfrom", "declare_setsockopt",
     "declare_getpeername", "declare_getaddrinfo",
-    "declare_freeaddrinfo", "declare_getnameinfo", "declare_close", "declare_dup",
+    "declare_freeaddrinfo", "declare_getnameinfo", "declare_close",
 ]

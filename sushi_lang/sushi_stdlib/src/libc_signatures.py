@@ -49,7 +49,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "setvbuf": _c("int", "FILE*", "char*", "int", "size_t"),
     # Files and descriptors
     "write": _c("ssize_t", "int", "const void*", "size_t"),
-    "dup": _c("int", "int"),
     "close": _c("int", "int"),
     # Sockets
     "socket": _c("int", "int", "int", "int"),
@@ -64,7 +63,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "recvfrom": _c("ssize_t", "int", "void*", "size_t", "int",
                    "struct sockaddr*", "socklen_t*"),
     "setsockopt": _c("int", "int", "int", "int", "const void*", "socklen_t"),
-    "getsockname": _c("int", "int", "struct sockaddr*", "socklen_t*"),
     "getpeername": _c("int", "int", "struct sockaddr*", "socklen_t*"),
     "shutdown": _c("int", "int", "int"),
     "getaddrinfo": _c("int", "const char*", "const char*", "const struct addrinfo*",

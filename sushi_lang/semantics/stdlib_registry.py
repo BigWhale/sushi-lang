@@ -57,6 +57,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "net/error": _SRC_SUSHI_ROOT / "net" / "error.sushi",
     "net/handle": _SRC_SUSHI_ROOT / "net" / "handle.sushi",
     "net/ip": _SRC_SUSHI_ROOT / "net" / "ip.sushi",
+    "net/socket": _SRC_SUSHI_ROOT / "net" / "socket.sushi",
     "net/tcp": _SRC_SUSHI_ROOT / "net" / "tcp.sushi",
     "net/udp": _SRC_SUSHI_ROOT / "net" / "udp.sushi",
     "net/url": _SRC_SUSHI_ROOT / "net" / "url.sushi",

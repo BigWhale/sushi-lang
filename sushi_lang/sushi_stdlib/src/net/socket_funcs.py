@@ -1,7 +1,8 @@
 """The <net/socket> semantic interface: one table.
 
 No IR lives here. The StdlibRegistry reads SOCKET_SIGNATURES through
-signature_tables().
+signature_tables(). These rows are the registry half of <net/socket>; the other
+functions of the module are Sushi source (`src_sushi/net/socket.sushi`).
 
 Every function answers Result@(T, NetError). The prefix names the transport:
 sock_* works on any descriptor this module produced, tcp_* wants a stream
@@ -46,11 +47,8 @@ SOCKET_SIGNATURES: Dict[str, Signature] = {
     # A .bc module cannot name IpAddr, so <net/tcp> builds it from the three numbers.
     "sock_tcp_accept":       Signature(params_of(I32),
                                        ok=tuple_ref((I32, I32, U64, U64)), error=NET),
-    # One descriptor in, a descriptor or a number out.
+    # One descriptor in, a number out.
     "sock_close":            Signature(params_of(I32), ok=I32, error=NET),
-    "sock_dup":              Signature(params_of(I32), ok=I32, error=NET),
-    "sock_local_port":       Signature(params_of(I32), ok=I32, error=NET),
-    "sock_peer_port":        Signature(params_of(I32), ok=I32, error=NET),
     "sock_peer_ip":          Signature(params_of(I32), ok=BuiltinType.STRING, error=NET),
     # The peer in the address shape of sock_tcp_accept: (version, high, low, port).
     "sock_peer":             Signature(params_of(I32),
