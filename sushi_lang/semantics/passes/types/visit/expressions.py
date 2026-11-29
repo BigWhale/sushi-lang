@@ -149,9 +149,6 @@ def check_const_ref(validator: TypeValidator, node: e.ConstRef,
     if record is None:
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail=f"the constant '{written}' has no record")
-    if not isinstance(record, ConstSig):
-        _record_constant_value(validator, node, record)
-        return record.get_return_type()
     if reject_private_name(validator, "constant", record, node.loc):
         return None
     if "." not in written and reject_ambiguous_name(validator, "constant", written, node.loc):

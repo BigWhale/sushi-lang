@@ -17,7 +17,6 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.constant_borrow import reject_borrow_of_constant
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.passes.collect import ConstSig
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.typesys import BorrowMode
@@ -120,10 +119,8 @@ def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: Borrow
     if not isinstance(root, e.ConstRef):
         return False
     name = checker.decl_name(root.const_id).rpartition(".")[2]
-    record = checker.constant_record(root)
-    sig = record if isinstance(record, ConstSig) else None
-    reject_borrow_of_constant(checker.err, name, sig, root.loc, mode=mode.value,
-                              no_frame_slot=sig is None)
+    reject_borrow_of_constant(checker.err, name, checker.constant_record(root), root.loc,
+                              mode=mode.value)
     return True
 
 

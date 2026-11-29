@@ -35,9 +35,6 @@ class _Claims:
     def is_constant(self, name: str) -> bool:
         return self._ask(BareName.CONSTANT)
 
-    def is_stdlib_constant(self, name: str) -> bool:
-        return self._ask(BareName.STDLIB_CONSTANT)
-
     def is_function(self, name: str) -> bool:
         return self._ask(BareName.FUNCTION)
 
