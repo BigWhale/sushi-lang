@@ -29,8 +29,10 @@ in the help, the `HashMap` rule. `FileError` (`src_sushi/io/error.sushi`), `NetE
 (`src_sushi/sys/process.sushi`) are no predefined enums: each is a `public error` declaration
 of its module, and the ordinary unit rules apply. The import brings the name, and the help of
 a missing import names the module only when the build loads its unit. A conversion into one
-is declared only in its module (CE2519 names the module). The four stay synthesized in `passes/collect/enums.py`,
-each stamped (`EnumType.home_module`), and the `namespaces` pass reads the stamp. **The
+is declared only in its module (CE2519 names the module). The four predefined enums (`FileMode`, `SeekFrom`, `IoError`,
+`StdError`) stay synthesized from `PREDEFINED_ENUMS` (`semantics/predefined_types.py`) in
+`passes/collect/enums.py`. The three with a home are stamped (`EnumType.home_module`), and
+the `namespaces` pass reads the stamp; `StdError` has no home. **The
 home is reached through a `public use` (#586)**: `<io/contracts>` re-exports `<io/error>`;
 `<io/fs>` and `<io/buf>` re-export `<io/contracts>`; `<net/tcp>` re-exports `<net/error>`,
 `<net/handle>`, `<net/ip>` and `<io/contracts>`; `<net/udp>` re-exports `<net/error>`,

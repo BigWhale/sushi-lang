@@ -20,7 +20,7 @@ All notable changes to Sushi Lang will be documented in this file.
   - A negative count of `sock_recv` or `sock_udp_recv_from` stops the program with RE2026
     (before, RE2021). A count above 2147483647 (the largest length of an array) receives
     at most 2147483647 bytes. The receive buffer is filled with zeros, as the buffer of
-    `fd_read` is.
+    `fd_read` is, so a large receive is slower than before. This cost is accepted (#1357).
   - `sock_tcp_connect`, `sock_tcp_listen` and `sock_udp_bind` call `getaddrinfo()` with no
     family hint and try each answer in turn; the error of the last answer wins.
     `EAI_SYSTEM` gives the `NetError` of `errno`, and each other `EAI_*` code gives
@@ -38,6 +38,19 @@ All notable changes to Sushi Lang will be documented in this file.
     `use <net/socket>`, now gets CW3002.
   - `<sys/platform>` has new constants for the socket layer, among them
     `SOCKADDR_IN_ADDR_OFFSET` and `SOCKADDR_IN6_ADDR_OFFSET`.
+  - `<net/socket>` and `<net/error>` now compile only on macOS arm64 and Linux x86_64, the
+    hosts of `<sys/platform>`. On macOS x86_64 and Linux aarch64, a program that uses
+    `<net/socket>`, `<net/error>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`, `<net/ip>` or
+    `<net/handle>` gets CE3021. `<net/url>` uses no platform value and is not affected.
+  - `socket.sushi` declares these C symbols in its `unsafe external` block: `malloc`,
+    `free`, `calloc`, `dup`, `close`, `send`, `recv`, `setsockopt`, `getsockname`,
+    `getpeername`, `socket`, `connect`, `bind`, `listen`, `getaddrinfo`, `freeaddrinfo`,
+    `getnameinfo`, `accept`, `sendto` and `recvfrom`. A user `unsafe external` block that
+    declares one of them, in a program that loads `<net/socket>` (also through `<net/tcp>`,
+    `<net/udp>`, `<net/dns>` or `<net/handle>`), must agree with it for CE5001. A pointer
+    shape agrees (a `string` against a `ptr`). An integer width or a count of parameters
+    does not: `fn connect(i32 fd, ptr addr, i32 length) i32` is now CE5001, because
+    `socket.sushi` declares the length as `u32` (`socklen_t`). Before, it compiled.
   - Known fault, also before this change: on macOS, `sock_tcp_accept` (and
     `TcpListener.accept()`) on a listener with a receive timeout does not time out. It
     waits until a connection arrives. On Linux the timeout applies. The docs state it.

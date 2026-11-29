@@ -16,13 +16,16 @@ use <net/socket>
 
 **Most programs want `<net/tcp>`, `<net/udp>`, `<net/dns>` or `<net/url>` instead.** Those wrap these primitives in types and are what the examples below build on. Reach for `<net/socket>` when you want a descriptor without a wrapper.
 
+**Hosts.** The module compiles only on macOS arm64 and Linux x86_64, the hosts of [`<sys/platform>`](../system/platform.md). On another host, a program that uses `<net/socket>` or a module that uses it gets CE3021.
+
 Every function answers `Result@(T, NetError)`. A descriptor here is a bare `i32`, and closing it is the caller's business: a bare `i32` has no destructor. The handle types `TcpStream`, `TcpListener` and `UdpSocket` implement `Drop` and close their descriptor on scope exit, as a `File` does.
 
 ## Types
 
 `NetError` is an `error` declaration of [`<net/error>`](error.md): that import
 brings the bare name, and so do `<net/tcp>`, `<net/udp>`, `<net/dns>` and `<net/ip>`,
-which re-export it. A unit that writes `use <net/socket>` can also name `NetError` bare.
+which re-export it. `use <net/socket>` alone does not bring the name: a unit that names
+`NetError` with only that import gets CE2001, so add `use <net/error>`.
 Every function here answers it:
 
 ```sushi
