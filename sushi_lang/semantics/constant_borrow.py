@@ -77,7 +77,7 @@ def reject_borrow_of_constant(err: 'PassErrorReporter', name: str,
     position writes -- `peek` or `poke` -- because the record permits a read and refuses
     a write. `no_frame_slot` is for a caller that knows the name reaches something with
     no storage even though no constant record holds it: the scope pass for a top-level
-    function and an FFI namespace, and the borrow pass for a constant with no `ConstSig`.
+    function and an FFI namespace.
     """
     if has_an_address(sig):
         if mode == READ_ONLY_MODE or may_be_written(sig):
