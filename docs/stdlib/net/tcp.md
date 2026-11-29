@@ -63,7 +63,7 @@ Connect to a host and port. There is no connect timeout — an unreachable addre
 
 ### `l.accept() (TcpStream, IpAddr) | NetError`
 
-Take the next connection, and the address of the peer that made it. The address is the one `accept(2)` already wrote, so it costs no second system call. An IPv4 peer is `IpAddr.V4`, an IPv6 peer is `IpAddr.V6`; on a dual-stack `"::"` listener an IPv4 client is the V4-mapped `IpAddr.V6`. On Linux, with `l.set_timeout(ms)` set, this answers `TimedOut` rather than waiting. On macOS the bound has no effect on `accept()`, which waits until a connection arrives (a known fault).
+Take the next connection, and the address of the peer that made it. The address is the one `accept(2)` already wrote, so it costs no second system call. An IPv4 peer is `IpAddr.V4`, an IPv6 peer is `IpAddr.V6`; on a dual-stack `"::"` listener an IPv4 client is the V4-mapped `IpAddr.V6`. With `l.set_timeout(ms)` set, this answers `TimedOut` when no connection arrives before the bound expires.
 
 Destructure the pair, and write `_` for the half you do not need. A stream behind `_` is dropped at once, and its descriptor closes:
 
@@ -148,7 +148,7 @@ There is no `recv` beside it. One read on a socket is the contract's `read_bytes
 
 ### `s.set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError` and `l.set_timeout(i32 accept_ms) ~ | NetError`
 
-Bound how long a call may wait. **Set these before anything blocks.** Without them a read waits for as long as the peer stays silent. `l.set_timeout` bounds `accept()` on Linux only; on macOS `accept()` waits (a known fault).
+Bound how long a call may wait. **Set these before anything blocks.** Without them a read waits for as long as the peer stays silent. `l.set_timeout` bounds `accept()`.
 
 ### `s.peer_ip() IpAddr | NetError`, `s.peer_port()`, `s.local_port()`, `l.local_port()`
 

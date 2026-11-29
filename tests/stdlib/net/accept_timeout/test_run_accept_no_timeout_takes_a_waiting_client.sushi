@@ -1,0 +1,23 @@
+# accept() on a listener with no timeout gives a connection that waits (#1368).
+# A timeout of 0 removes the timeout, and accept() takes the client.
+# EXPECT_STDOUT_EXACT: "accepted\nsame port true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 10
+
+use <net/tcp>
+
+fn exchange() ~ | NetError:
+    let TcpListener listener = listen("127.0.0.1", 0, 8)??
+    listener.set_timeout(0)??
+    let TcpStream client = connect("127.0.0.1", listener.local_port()??)??
+    let (TcpStream served, _) = listener.accept()??
+    println("accepted")
+    println("same port {served.peer_port()?? == client.local_port()??}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match exchange():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed: {e}")
+    return 1

@@ -329,6 +329,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **`accept` on a listener with a receive timeout gives `NetError.TimedOut` on macOS.**
+  `sock_tcp_accept` of `<net/socket>` (and so `TcpListener.accept()` of `<net/tcp>`) reads
+  the receive timeout of the listener with `getsockopt()`. When there is a timeout, it waits
+  for a connection with `poll()` before it calls `accept()`, on each platform. Before, on
+  macOS, `accept()` waited until a connection arrived, because macOS does not apply
+  `SO_RCVTIMEO` to `accept()`. `<sys/platform>` has new constants for `poll()`: `POLLIN`,
+  `POLLFD_SIZE`, `POLLFD_FD_OFFSET`, `POLLFD_EVENTS_OFFSET` and `POLLFD_REVENTS_OFFSET`
+  (#1368).
 - **Inline runtime functions link in incremental builds at `--opt O1`, `O2`, and `O3`.**
   Each unit now gives `INLINE_RUNTIME_SYMBOLS` (`llvm_strlen`, `llvm_strcmp`,
   `utf8_char_count`) `weak_odr` linkage instead of `linkonce_odr`. Before, GlobalDCE

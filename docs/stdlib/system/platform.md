@@ -176,6 +176,8 @@ same names of the same types in the same order:
 - the socket constants: families, types, levels, options, the `addrinfo` and `sockaddr`
   offsets, and the SIGPIPE pair (`SO_NOSIGPIPE`, `MSG_NOSIGNAL`, 0 where a platform has
   none);
+- the `poll` constants: `POLLIN` and the `struct pollfd` layout (`POLLFD_SIZE` and the
+  offsets of `fd`, `events` and `revents`);
 - the errno numbers the standard library maps to an error variant, `ENOMEM`, which
   makes `setenv` of `<sys/env>` stop the program, and `EINTR`, which makes `run` of
   `<sys/process>` wait again for the child.

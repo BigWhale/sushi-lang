@@ -1,0 +1,28 @@
+# accept() on a listener with a timeout still gives a connection that waits (#1368).
+# The client connects before accept(), so accept() does not time out.
+# EXPECT_STDOUT_EXACT: "accepted\nserver got Mostly Harmless\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 10
+
+use <net/tcp>
+use <collections/strings>
+
+fn exchange() ~ | NetError:
+    let TcpListener listener = listen("127.0.0.1", 0, 8)??
+    listener.set_timeout(5000)??
+    let TcpStream client = connect("127.0.0.1", listener.local_port()??)??
+    let (TcpStream served, _) = listener.accept()??
+    println("accepted")
+    client.set_timeouts(5000, 5000)??
+    served.set_timeouts(5000, 5000)??
+    client.send_all("Mostly Harmless".to_bytes())??
+    let u8[] heard = served.recv_exact(15)??
+    println("server got {heard.to_string()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match exchange():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed: {e}")
+    return 1

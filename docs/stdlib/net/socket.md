@@ -80,7 +80,7 @@ Connect to a host and port. The host may be a name or a numeric address; a name 
 
 ### `sock_tcp_accept(i32 fd) (i32, i32, u64, u64) | NetError`
 
-Take the next connection waiting on a listener, and the peer address that `accept(2)` wrote. The tuple is `(fd, version, high, low)`: the new descriptor, the IP version (`4`, `6`, or `0` for another address family), and the address bits. An IPv4 address is the low 32 bits of `low`; an IPv6 address is `high` then `low`, as `IpAddr.V6` holds it. `TcpListener.accept()` builds the `IpAddr` from these. On Linux, a listener with a receive timeout makes this answer `TimedOut` instead of waiting forever. **On macOS the timeout has no effect here**: `accept` waits until a connection arrives (a known fault).
+Take the next connection waiting on a listener, and the peer address that `accept(2)` wrote. The tuple is `(fd, version, high, low)`: the new descriptor, the IP version (`4`, `6`, or `0` for another address family), and the address bits. An IPv4 address is the low 32 bits of `low`; an IPv6 address is `high` then `low`, as `IpAddr.V6` holds it. `TcpListener.accept()` builds the `IpAddr` from these. A listener with a receive timeout makes this answer `TimedOut` when no connection arrives before the timeout expires. The function reads the timeout with `getsockopt` and waits with `poll` before it calls `accept`, on each platform, because macOS does not apply `SO_RCVTIMEO` to `accept`. A known limit: on macOS, when `poll` reports a connection and the connection is reset (or another holder of the descriptor accepts it) before `accept` runs, `accept` can wait with no limit. On Linux, `SO_RCVTIMEO` still bounds that `accept`.
 
 ### `sock_send(i32 fd, u8[] data) i64 | NetError`
 
@@ -114,7 +114,7 @@ The other end, from one `getpeername(2)` call, as `(version, high, low, port)`. 
 
 Bound how long a read or a write may wait; both answer `Result@(i32, NetError)`. A bound that expires answers `NetError.TimedOut`. A bound of 0 removes the bound. A negative bound that is not a multiple of 1000 (for example -1 or -1500) gives an error on each platform; a negative multiple of 1000 gives an error on macOS, and on Linux it gives `Ok(0)` and removes the bound.
 
-On Linux, a listening socket honours the receive bound, which gives `sock_tcp_accept` a bound too. **On macOS it does not**: `sock_tcp_accept` on a listener with a receive bound waits until a connection arrives. This is a known fault.
+The receive bound of a listening socket is also the bound of `sock_tcp_accept`, on each platform.
 
 ### `sock_udp_bind(string host, i32 port) i32 | NetError`
 

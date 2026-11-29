@@ -193,15 +193,15 @@ public fn listen(string host, i32 port, i32 backlog) TcpListener | NetError:
 ##:
 Takes the next connection waiting on a listener, and the address of its peer.
 
-The call blocks until one arrives. On Linux, a bound that set_timeout() gave
-the listener makes it answer TimedOut. On macOS the bound has no effect here,
-and the call waits (a known fault). The address is the one
-that accept(2) gives, so it costs no second system call. A dual-stack listener
-gives an IPv4 peer as a V4-mapped V6 address.
+The call blocks until one arrives. A bound that set_timeout() gave the
+listener makes it answer TimedOut when no connection arrives in time. The
+address is the one that accept(2) gives, so it costs no second system
+call. A dual-stack listener gives an IPv4 peer as a V4-mapped V6 address.
 
 - Returns: The accepted stream and the address of its peer.
-- Errors: NetError, when no connection could be taken, or
-  NetError.InvalidAddress when the peer is not an IPv4 or an IPv6 address.
+- Errors: NetError, when no connection could be taken (NetError.TimedOut
+  when the bound of set_timeout() expires), or NetError.InvalidAddress
+  when the peer is not an IPv4 or an IPv6 address.
 - Example:
 ```sushi
 use <collections/strings>
@@ -400,8 +400,8 @@ public extend TcpStream set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError:
 ##:
 Bounds how long accept() may wait for a connection.
 
-The function sets the receive timeout of the listener. Linux applies it to
-accept(); macOS does not, so on macOS accept() waits (a known fault).
+The function sets the receive timeout of the listener. When no connection
+arrives before the bound expires, accept() answers NetError.TimedOut.
 
 - Parameter accept_ms: The bound, in milliseconds.
 - Returns: Nothing.

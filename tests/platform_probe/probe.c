@@ -12,6 +12,7 @@
 #include <limits.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/socket.h>
@@ -140,6 +141,13 @@ int main(void) {
     num("AI_CANONNAME_OFFSET", offsetof(struct addrinfo, ai_canonname), "The byte offset of `ai_canonname`.");
     num("AI_ADDR_OFFSET", offsetof(struct addrinfo, ai_addr), "The byte offset of `ai_addr`.");
     num("AI_NEXT_OFFSET", offsetof(struct addrinfo, ai_next), "The byte offset of `ai_next`.");
+
+    section("poll(2)");
+    num("POLLIN", POLLIN, "`poll` event: data can be read, or a connection waits on a listener.");
+    num("POLLFD_SIZE", sizeof(struct pollfd), "The size of `struct pollfd` in bytes.");
+    num("POLLFD_FD_OFFSET", offsetof(struct pollfd, fd), "The byte offset of `fd`, an `i32`.");
+    num("POLLFD_EVENTS_OFFSET", offsetof(struct pollfd, events), "The byte offset of `events`, an `i16`.");
+    num("POLLFD_REVENTS_OFFSET", offsetof(struct pollfd, revents), "The byte offset of `revents`, an `i16`.");
 
     section("errno numbers");
 #ifdef __APPLE__
