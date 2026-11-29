@@ -67,6 +67,8 @@ WHITELIST: tuple[tuple[str, str, str], ...] = (
     ("sushi_lang/semantics/visibility.py", "NO_VISIBILITY", "tests/unit/test_visibility_seam_is_total.py"),
     ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "AI_CANONNAME_OFFSET",
      "tests/unit/test_net_platform_constants.py"),
+    ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "SO_REUSEADDR",
+     "tests/unit/test_net_platform_constants.py"),
     ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "SO_RCVTIMEO",
      "tests/unit/test_net_platform_constants.py"),
     ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "SO_SNDTIMEO",

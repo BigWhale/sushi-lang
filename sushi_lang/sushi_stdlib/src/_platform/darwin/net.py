@@ -13,11 +13,10 @@ from sushi_lang.sushi_stdlib.src._platform.posix.net import (  # noqa: F401
     SOCKADDR_PORT_OFFSET, SOCKADDR_IN_ADDR_OFFSET, SOCKADDR_IN6_ADDR_OFFSET, ADDRINFO_SIZE, AI_FLAGS_OFFSET, AI_FAMILY_OFFSET,
     AI_SOCKTYPE_OFFSET, AI_PROTOCOL_OFFSET, AI_ADDRLEN_OFFSET, AI_NEXT_OFFSET,
     TIMEVAL_SIZE, TIMEVAL_USEC_OFFSET,
-    declare_socket, declare_connect, declare_bind, declare_listen,
     declare_accept, declare_sendto,
     declare_recvfrom, declare_setsockopt,
     declare_getpeername, declare_getaddrinfo,
-    declare_freeaddrinfo, declare_getnameinfo, declare_close,
+    declare_freeaddrinfo, declare_getnameinfo,
 )
 
 AF_INET6 = 30

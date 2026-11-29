@@ -1,0 +1,20 @@
+# A host that does not resolve gives NetError.ResolveFailed: a name in the reserved
+# `.invalid` domain, a text that is not an address, and the empty string. getaddrinfo gives
+# an EAI_* code for each, not errno, and each code other than EAI_SYSTEM is ResolveFailed.
+# EXPECT_STDOUT_EXACT: "unknown NetError.ResolveFailed\nnot an address NetError.ResolveFailed\nempty NetError.ResolveFailed\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn outcome(string host) string:
+    match sock_dns_resolve(host):
+        Result.Ok(answers) -> return "wrong: {answers.len()} answers"
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    println("unknown {outcome('no-such-host.invalid')}")
+    println("not an address {outcome('1.2.3.4.5')}")
+    println("empty {outcome('')}")
+    return 0

@@ -155,7 +155,7 @@ def emit_read_address(builder: ir.IRBuilder,
     return version, high, low
 
 
-def emit_hints(builder: ir.IRBuilder, socktype: int, passive: bool) -> ir.Value:
+def emit_hints(builder: ir.IRBuilder, socktype: int) -> ir.Value:
     """An addrinfo of hints: AF_UNSPEC, the given socket type, zero elsewhere.
 
     AF_UNSPEC lets the resolver answer with either family, and the caller walks
@@ -165,28 +165,11 @@ def emit_hints(builder: ir.IRBuilder, socktype: int, passive: bool) -> ir.Value:
     _i8, _i8_ptr, i32, _i64 = get_basic_types()
 
     hints = alloca_zeroed(builder, platform_net.ADDRINFO_SIZE, "hints")
-    if passive:
-        store_i32_at(builder, hints, platform_net.AI_FLAGS_OFFSET,
-                     ir.Constant(i32, platform_net.AI_PASSIVE), "ai_flags")
     store_i32_at(builder, hints, platform_net.AI_FAMILY_OFFSET,
                  ir.Constant(i32, platform_net.AF_UNSPEC), "ai_family")
     store_i32_at(builder, hints, platform_net.AI_SOCKTYPE_OFFSET,
                  ir.Constant(i32, socktype), "ai_socktype")
     return hints
-
-
-def emit_node_or_null(builder: ir.IRBuilder, host: ir.Value) -> ir.Value:
-    """The host to resolve, or NULL when the caller passed an empty string.
-
-    NULL with AI_PASSIVE is the wildcard address, which is what an empty host
-    means to a listener. A select rather than a branch: the string is always a
-    valid pointer, so reading its first byte is safe.
-    """
-    _i8, i8_ptr, _i32, _i64 = get_basic_types()
-    i8 = ir.IntType(8)
-    first = builder.load(host, name="host_first_byte")
-    is_empty = builder.icmp_signed("==", first, ir.Constant(i8, 0), name="host_empty")
-    return builder.select(is_empty, ir.Constant(i8_ptr, None), host, name="node")
 
 
 def alloca_one_i32(builder: ir.IRBuilder, name: str) -> ir.Value:

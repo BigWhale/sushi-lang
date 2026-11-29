@@ -117,11 +117,11 @@ def test_a_row_that_answers_a_result_names_an_error_enum(layer, name, sig):
 # -- the shape of a row --------------------------------------------------------
 
 def test_a_cstr_parameter_is_a_string_that_crosses_as_a_pointer():
-    """`sock_dns_resolve` takes a HOST (`as_cstr=True`) while a plain string `Param` crosses
+    """`sock_udp_send_to` takes a HOST (`as_cstr=True`) while a plain string `Param` crosses
     as a value (`as_cstr=False`)."""
     from sushi_lang.semantics.typesys import BuiltinType
 
-    path = SOCKET_SIGNATURES["sock_dns_resolve"].params[0]
+    path = SOCKET_SIGNATURES["sock_udp_send_to"].params[2]
     value = Param(BuiltinType.STRING)
     assert path.ty == BuiltinType.STRING and path.as_cstr
     assert value.ty == BuiltinType.STRING and not value.as_cstr

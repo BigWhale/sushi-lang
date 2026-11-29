@@ -3,5 +3,5 @@
 use <net/socket>
 
 fn main() i32:
-    let string[] names = sock_dns_resolve(7).realise(from([]))
-    return names.len() as i32
+    let i64 sent = sock_udp_send_to(-1, from([1 as u8]), 7, 9).realise(0)
+    return sent as i32

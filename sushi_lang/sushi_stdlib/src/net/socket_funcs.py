@@ -33,16 +33,10 @@ I32 = BuiltinType.I32
 I64 = BuiltinType.I64
 U64 = BuiltinType.U64
 BYTES = DynamicArrayType(BuiltinType.U8)
-STRINGS = DynamicArrayType(BuiltinType.STRING)
 NET = "NetError"
 
 
 SOCKET_SIGNATURES: Dict[str, Signature] = {
-    # A host name and a port: the host is a C string at the boundary.
-    "sock_tcp_connect":      Signature(params_of(cstr(), I32), ok=I32, error=NET),
-    "sock_tcp_listen":       Signature(params_of(cstr(), I32, I32), ok=I32, error=NET),
-    "sock_udp_bind":         Signature(params_of(cstr(), I32), ok=I32, error=NET),
-    "sock_dns_resolve":      Signature(params_of(cstr()), ok=STRINGS, error=NET),
     # The accepted descriptor and its peer: (descriptor, version 4 or 6, high, low).
     # A .bc module cannot name IpAddr, so <net/tcp> builds it from the three numbers.
     "sock_tcp_accept":       Signature(params_of(I32),

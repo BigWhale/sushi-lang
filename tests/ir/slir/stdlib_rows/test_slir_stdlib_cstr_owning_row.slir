@@ -3,81 +3,83 @@ unit test_slir_stdlib_cstr_owning_row
 fn main() -> i32 {
     let _0: i32
     let _1: string                         // host
-    let _2: Result@(string[], NetError)
-    let _3: string[]
-    let _4: string[]
-    let _5: i32
-    let _6: string[]                       // names
+    let _2: u8
+    let _3: u8[]
+    let _4: Result@(i64, NetError)
+    let _5: i64
+    let _6: i64
     let _7: i32
-    let _8: i32
-    let _9: bool
-    let _10: string view                   // name
-    let _11: ~
+    let _8: i64                            // sent
+    let _9: Result@(string, NetError)
+    let _10: string
+    let _11: i32
+    let _12: string                        // peer
+    let _13: string
+    let _14: ~
 
   bb0:
     StorageLive(_1)
     _1 = const "127.0.0.1"
     StorageLive(_2)
-    _2 = call @<net/socket>.sock_dns_resolve(copy _1 @guaranteed)
+    _2 = const 1_u8 as u8
     StorageLive(_3)
-    _3 = []
+    _3 = [move _2]
     StorageLive(_4)
-    _5 = discriminant(_2)
-    switchInt(copy _5) -> [0: bb1, otherwise: bb2]
+    _4 = call @<net/socket>.sock_udp_send_to(const -1_i32 @guaranteed, copy _3 @guaranteed, copy _1 @guaranteed, const 9_i32 @guaranteed)
+    StorageLive(_5)
+    _5 = const -1_i64
+    StorageLive(_6)
+    _7 = discriminant(_4)
+    switchInt(copy _7) -> [0: bb1, otherwise: bb2]
 
   bb1:
-    _4 = move ((_2 as Ok).0)
-    Drop(_3)
+    _6 = copy ((_4 as Ok).0)
     goto -> bb3
 
   bb2:
-    _4 = move _3
-    Drop(_2)
+    _6 = copy _5
     goto -> bb3
 
   bb3:
-    StorageLive(_6)
-    _6 = move _4
+    StorageLive(_8)
+    _8 = copy _6
+    StorageDead(_6)
+    StorageDead(_5)
     StorageDead(_4)
+    Drop(_3)
     StorageDead(_3)
     StorageDead(_2)
-    StorageLive(_7)
-    _7 = len(_6)
-    StorageLive(_8)
-    _8 = const 0_i32
-    goto -> bb4
+    StorageLive(_9)
+    _9 = call @<net/socket>.sock_peer_ip(const -1_i32 @guaranteed)
+    StorageLive(_10)
+    _11 = discriminant(_9)
+    switchInt(copy _11) -> [0: bb4, otherwise: bb5]
 
   bb4:
-    StorageLive(_9)
-    _9 = copy _8 < copy _7
-    switchInt(copy _9) -> [0: bb7, otherwise: bb5]
+    _10 = move ((_9 as Ok).0)
+    goto -> bb6
 
   bb5:
-    StorageDead(_9)
-    StorageLive(_10)
-    BeginBorrow(b0, _6, peek, for _10)
-    _10 = copy (_6[copy _8])
-    StorageLive(_11)
-    _11 = call builtin println@(string)(copy _10 @guaranteed)
-    EndBorrow(b0)
-    StorageDead(_11)
-    StorageDead(_10)
+    _10 = const "none"
+    Drop(_9)
     goto -> bb6
 
   bb6:
-    _8 = copy _8 + const 1_i32
-    goto -> bb4
-
-  bb7:
+    StorageLive(_12)
+    _12 = move _10
+    StorageDead(_10)
     StorageDead(_9)
-    goto -> bb8
-
-  bb8:
-    StorageDead(_8)
-    StorageDead(_7)
+    StorageLive(_13)
+    _13 = call builtin interp@(i64, string, string)(copy _8 @guaranteed, const " " @guaranteed, copy _12 @guaranteed)
+    StorageLive(_14)
+    _14 = call builtin println@(string)(copy _13 @guaranteed)
+    StorageDead(_14)
+    Drop(_13)
+    StorageDead(_13)
     _0 = const 0_i32
-    Drop(_6)
-    StorageDead(_6)
+    Drop(_12)
+    StorageDead(_12)
+    StorageDead(_8)
     Drop(_1)
     StorageDead(_1)
     return

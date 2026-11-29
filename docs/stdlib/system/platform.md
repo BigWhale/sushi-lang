@@ -137,12 +137,12 @@ branch.
 
 ### Usage in Standard Library Modules
 
-**Example:** `sushi_stdlib/src/net/dns.py` (backs the `net/socket` unit)
+**Example:** `sushi_stdlib/src/net/udp.py` (backs the `net/socket` unit)
 
 ```python
 from sushi_lang.sushi_stdlib.src._platform import get_platform_module
 
-def generate_resolve(module: ir.Module) -> None:
+def generate_send_to(module: ir.Module) -> None:
     platform_net = get_platform_module('net')
     getaddrinfo_fn = platform_net.declare_getaddrinfo(module)
     # ... builds the IR with the platform-specific declarations ...

@@ -23,6 +23,13 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn setsockopt(i32 fd, i32 level, i32 name, ptr value, u32 length) i32 = "setsockopt"
     fn getsockname(i32 fd, ptr addr, ptr len) i32 = "getsockname"
     fn getpeername(i32 fd, ptr addr, ptr len) i32 = "getpeername"
+    fn socket(i32 domain, i32 kind, i32 protocol) i32 = "socket"
+    fn connect(i32 fd, ptr addr, u32 length) i32 = "connect"
+    fn bind(i32 fd, ptr addr, u32 length) i32 = "bind"
+    fn listen(i32 fd, i32 backlog) i32 = "listen"
+    fn getaddrinfo(Maybe@(string) node, Maybe@(string) service, ptr hints, ptr res) i32 = "getaddrinfo"
+    fn freeaddrinfo(ptr ai) ~ = "freeaddrinfo"
+    fn getnameinfo(ptr sa, u32 salen, ptr host, u32 hostlen, Maybe@(ptr) serv, u32 servlen, i32 flags) i32 = "getnameinfo"
 
 ##:
 Makes a second descriptor over the same open socket.
@@ -240,7 +247,9 @@ Sets a timeout option of a socket, through `setsockopt()`.
 
 The time goes into a `struct timeval`. The width of `tv_usec` is `TIMEVAL_USEC_BYTES` of
 `<sys/platform>`. The seconds and the microseconds are the quotient and the remainder of
-`ms` and 1000, so a negative `ms` gives a negative `tv_usec`, and the kernel refuses it.
+`ms` and 1000. A negative `ms` that is not a multiple of 1000 gives a negative `tv_usec`,
+and the kernel refuses it. A negative multiple of 1000 gives only a negative `tv_sec`:
+macOS refuses it, and Linux accepts it as no timeout.
 
 - Parameter fd: The socket descriptor.
 - Parameter option: `SO_RCVTIMEO` or `SO_SNDTIMEO`.
@@ -268,7 +277,9 @@ Sets the receive timeout of a socket.
 
 The function sets `SO_RCVTIMEO`. When the timeout expires, `sock_recv` gives
 `NetError.TimedOut`. On a listener, `sock_tcp_accept` gives it. A timeout of 0 removes
-the timeout. A negative timeout gives an error.
+the timeout. A negative timeout that is not a multiple of 1000 (for example -1 or -1500)
+gives an error. A negative multiple of 1000 (for example -1000) gives an error on macOS,
+but on Linux it gives `Ok(0)` and removes the timeout.
 
 - Parameter fd: The socket descriptor.
 - Parameter ms: The timeout, in milliseconds.
@@ -291,7 +302,9 @@ Sets the send timeout of a socket.
 
 The function sets `SO_SNDTIMEO`. When the timeout expires, `sock_send` gives
 `NetError.TimedOut`, or the count of the bytes that it sent before. A timeout of 0
-removes the timeout. A negative timeout gives an error.
+removes the timeout. A negative timeout that is not a multiple of 1000 (for example -1 or
+-1500) gives an error. A negative multiple of 1000 (for example -1000) gives an error on
+macOS, but on Linux it gives `Ok(0)` and removes the timeout.
 
 - Parameter fd: The socket descriptor.
 - Parameter ms: The timeout, in milliseconds.
@@ -308,3 +321,337 @@ removes the timeout. A negative timeout gives an error.
 :##
 public fn sock_set_send_timeout(i32 fd, i32 ms) i32 | NetError:
     return Result.Ok(set_timeout(fd, SO_SNDTIMEO, ms)??)
+
+##:
+Sets a socket option of the `SOL_SOCKET` level to 1, through `setsockopt()`.
+
+The answer of `setsockopt()` is not examined.
+
+- Parameter fd: The socket descriptor.
+- Parameter option: The option, for example `SO_REUSEADDR`.
+:##
+fn set_flag(i32 fd, i32 option) ~:
+    let ptr one = libc.malloc(4)
+    one.store_i32(0, 1)
+    libc.setsockopt(fd, SOL_SOCKET, option, one, 4)
+    libc.free(one)
+
+##:
+Sets `SO_NOSIGPIPE` on a new socket, when the platform has the option.
+
+On macOS a send to a closed peer then gives an error, and the process does not get
+SIGPIPE. Linux has no `SO_NOSIGPIPE`; there each send carries `MSG_NOSIGNAL`.
+
+- Parameter fd: The new socket descriptor.
+:##
+fn no_sigpipe(i32 fd) ~:
+    if (SO_NOSIGPIPE != 0):
+        set_flag(fd, SO_NOSIGPIPE)
+
+##:
+Resolves a host through `getaddrinfo()`, with no service.
+
+The hints give `AF_UNSPEC`, so the answers can be of each family. A failure is an `EAI_*`
+code, not an errno number. `EAI_SYSTEM` means that the error is in `errno`, and it gives
+the variant of `NetError.from_errno`. Each other code gives `NetError.ResolveFailed`.
+
+- Parameter node: The host, or `Maybe.None` for no host.
+- Parameter socktype: `SOCK_STREAM` or `SOCK_DGRAM`.
+- Parameter flags: The `ai_flags` of the hints, for example `AI_PASSIVE`.
+- Returns: The first `addrinfo` of the list, or `Maybe.None` for an empty list. The caller
+  gives the list to `freeaddrinfo()`.
+- Errors: NetError, when `getaddrinfo()` fails.
+:##
+fn lookup(Maybe@(string) node, i32 socktype, i32 flags) Maybe@(ptr) | NetError:
+    let ptr hints = libc.calloc(1, ADDRINFO_SIZE as i64)
+    hints.store_i32(AI_FLAGS_OFFSET, flags)
+    hints.store_i32(AI_FAMILY_OFFSET, AF_UNSPEC)
+    hints.store_i32(AI_SOCKTYPE_OFFSET, socktype)
+    let ptr slot = libc.calloc(1, 8)
+    let i32 rc = libc.getaddrinfo(node, Maybe.None, hints, slot)
+    let i32 code = errno()
+    let Maybe@(ptr) answers = slot.load_ptr(0)
+    libc.free(slot)
+    libc.free(hints)
+    if (rc == 0):
+        return Result.Ok(answers)
+    if (rc == EAI_SYSTEM):
+        return Result.Err(NetError.from_errno(code))
+    return Result.Err(NetError.ResolveFailed)
+
+##:
+Gives the host of an address walk to `getaddrinfo()`.
+
+An empty host is `Maybe.None`, and the C call gets NULL.
+
+- Parameter host: The host of the caller.
+- Returns: The host, or `Maybe.None` for an empty host.
+:##
+fn node_of(string host) Maybe@(string):
+    if (host.len() == 0):
+        return Maybe.None
+    return Maybe.Some(host.clone())
+
+##:
+Writes a port into a `sockaddr_in` or a `sockaddr_in6`, in network byte order.
+
+The port is at the same offset in each family. Only the low 16 bits of the port are used.
+
+- Parameter sa: The address.
+- Parameter port: The port, in host byte order.
+:##
+fn put_port(ptr sa, i32 port) ~:
+    sa.store_u8(SOCKADDR_PORT_OFFSET, ((port >> 8) & 255) as u8)
+    sa.store_u8(SOCKADDR_PORT_OFFSET + 1, (port & 255) as u8)
+
+##: What an address walk does with a socket and an address. :##
+enum Use:
+    ##: `connect()` to the address. :##
+    Connect
+    ##: Set `SO_REUSEADDR`, `bind()` to the address, then `listen()`. :##
+    Listen
+    ##: `bind()` to the address. :##
+    Bind
+
+##:
+Connects, or binds, a new socket to one address.
+
+`Use.Listen` sets `SO_REUSEADDR` before `bind()`, then calls `listen()`.
+
+- Parameter fd: The new socket.
+- Parameter sa: The address, with the port in it.
+- Parameter salen: The length of the address.
+- Parameter action: What to do.
+- Parameter backlog: The backlog of `listen()`.
+- Returns: The descriptor.
+- Errors: NetError, from the `errno` of the call that failed.
+:##
+fn take_address(i32 fd, ptr sa, u32 salen, Use action, i32 backlog) i32 | NetError:
+    match action:
+        Use.Connect ->
+            let i32 rc = libc.connect(fd, sa, salen)
+            let i32 code = errno()
+            if (rc != 0):
+                return Result.Err(NetError.from_errno(code))
+            return Result.Ok(fd)
+        Use.Listen -> set_flag(fd, SO_REUSEADDR)
+        Use.Bind -> ~
+    let i32 rc = libc.bind(fd, sa, salen)
+    let i32 code = errno()
+    if (rc != 0):
+        return Result.Err(NetError.from_errno(code))
+    match action:
+        Use.Listen ->
+            let i32 listened = libc.listen(fd, backlog)
+            let i32 listen_code = errno()
+            if (listened != 0):
+                return Result.Err(NetError.from_errno(listen_code))
+        _ -> ~
+    return Result.Ok(fd)
+
+##:
+Tries one answer of `getaddrinfo()`: makes a socket and gives it the address.
+
+The socket gets `SO_NOSIGPIPE` where the platform has it. When a call fails, the function
+reads `errno`, then closes the socket.
+
+- Parameter ai: The `addrinfo`.
+- Parameter port: The port, in host byte order.
+- Parameter action: What to do with the socket.
+- Parameter backlog: The backlog of `listen()`.
+- Returns: The descriptor.
+- Errors: NetError, from the `errno` of the call that failed.
+:##
+fn try_answer(ptr ai, i32 port, Use action, i32 backlog) i32 | NetError:
+    let i32 fd = libc.socket(ai.load_i32(AI_FAMILY_OFFSET), ai.load_i32(AI_SOCKTYPE_OFFSET), ai.load_i32(AI_PROTOCOL_OFFSET))
+    let i32 code = errno()
+    if (fd < 0):
+        return Result.Err(NetError.from_errno(code))
+    no_sigpipe(fd)
+    match ai.load_ptr(AI_ADDR_OFFSET):
+        Maybe.Some(sa) ->
+            put_port(sa, port)
+            match take_address(fd, sa, ai.load_u32(AI_ADDRLEN_OFFSET), action, backlog):
+                Result.Ok(_) -> return Result.Ok(fd)
+                Result.Err(e) ->
+                    libc.close(fd)
+                    return Result.Err(e)
+        Maybe.None ->
+            libc.close(fd)
+            return Result.Err(NetError.InvalidAddress)
+
+##:
+Tries each answer of `getaddrinfo()`, in the order of the list, until one works.
+
+The error of the last answer that failed wins. An empty list gives `NetError.Other`. The
+function gives the list to `freeaddrinfo()` on each path.
+
+- Parameter answers: The first `addrinfo` of the list, from `lookup`.
+- Parameter port: The port, in host byte order.
+- Parameter action: What to do with each socket.
+- Parameter backlog: The backlog of `listen()`.
+- Returns: The descriptor of the first answer that works.
+- Errors: NetError, when each answer fails.
+:##
+fn first_answer(Maybe@(ptr) answers, i32 port, Use action, i32 backlog) i32 | NetError:
+    let NetError last = NetError.Other
+    let Maybe@(ptr) next = answers
+    let bool more = true
+    while (more):
+        match next:
+            Maybe.Some(ai) ->
+                match try_answer(ai, port, action, backlog):
+                    Result.Ok(fd) ->
+                        free_answers(answers)
+                        return Result.Ok(fd)
+                    Result.Err(e) -> last := e
+                next := ai.load_ptr(AI_NEXT_OFFSET)
+            Maybe.None -> more := false
+    free_answers(answers)
+    return Result.Err(last)
+
+##:
+Gives a list of `getaddrinfo()` to `freeaddrinfo()`.
+
+- Parameter answers: The first `addrinfo` of the list, or `Maybe.None`.
+:##
+fn free_answers(Maybe@(ptr) answers) ~:
+    match answers:
+        Maybe.Some(list) -> libc.freeaddrinfo(list)
+        Maybe.None -> ~
+
+##:
+Resolves a host and gives a socket of the first answer that works.
+
+- Parameter host: The host. An empty host goes to `getaddrinfo()` as NULL.
+- Parameter port: The port, in host byte order.
+- Parameter socktype: `SOCK_STREAM` or `SOCK_DGRAM`.
+- Parameter action: What to do with each socket.
+- Parameter backlog: The backlog of `listen()`.
+- Returns: The descriptor.
+- Errors: NetError, when the host does not resolve or each answer fails.
+:##
+fn walk(string host, i32 port, i32 socktype, Use action, i32 backlog) i32 | NetError:
+    let i32 flags = AI_PASSIVE
+    match action:
+        Use.Connect -> flags := 0
+        _ -> ~
+    let Maybe@(ptr) answers = lookup(node_of(host), socktype, flags)??
+    return Result.Ok(first_answer(answers, port, action, backlog)??)
+
+##:
+Connects a TCP socket to a host and a port.
+
+The host is a name or a numeric address. The function tries each answer of
+`getaddrinfo()` in turn, and the error of the last answer wins. There is no connect
+timeout: an address that does not answer waits until the kernel stops. An empty host
+gives `NetError.ResolveFailed`.
+
+- Parameter host: The name or the numeric address.
+- Parameter port: The port.
+- Returns: The connected descriptor.
+- Errors: NetError (for example `NetError.ConnectionRefused` when no process listens, or
+  `NetError.ResolveFailed` when the host does not resolve).
+- Example:
+  ```sushi
+  match sock_tcp_connect("no-such-host.invalid", 80):
+      Result.Ok(_) -> println("connected")
+      Result.Err(_) -> println("not connected")
+  ```
+  This prints `not connected`.
+:##
+public fn sock_tcp_connect(string host, i32 port) i32 | NetError:
+    return Result.Ok(walk(host, port, SOCK_STREAM, Use.Connect, 0)??)
+
+##:
+Makes a TCP listener on a host and a port.
+
+The function sets `SO_REUSEADDR` before `bind()`, so a port with a connection in
+`TIME_WAIT` binds again at once. Port 0 lets the kernel choose the port; `sock_local_port`
+gives it. The function tries each answer of `getaddrinfo()` in turn. An empty host gives
+`NetError.ResolveFailed`.
+
+- Parameter host: The local address, or a name of it.
+- Parameter port: The port, or 0.
+- Parameter backlog: The length of the queue of connections that wait.
+- Returns: The listening descriptor.
+- Errors: NetError (for example `NetError.AddressInUse`, or
+  `NetError.AddressNotAvailable` for an address of no local interface).
+- Example:
+  ```sushi
+  match sock_tcp_listen("127.0.0.1", 0, 8):
+      Result.Ok(fd) ->
+          println("listening")
+          sock_close(fd).realise(-1)
+      Result.Err(_) -> println("not listening")
+  ```
+  This prints `listening`.
+:##
+public fn sock_tcp_listen(string host, i32 port, i32 backlog) i32 | NetError:
+    return Result.Ok(walk(host, port, SOCK_STREAM, Use.Listen, backlog)??)
+
+##:
+Binds a UDP socket to a host and a port.
+
+The function does not set `SO_REUSEADDR`: on a datagram socket it lets several sockets
+share a port. Port 0 lets the kernel choose the port. The function tries each answer of
+`getaddrinfo()` in turn. An empty host gives `NetError.ResolveFailed`.
+
+- Parameter host: The local address, or a name of it.
+- Parameter port: The port, or 0.
+- Returns: The bound descriptor.
+- Errors: NetError (for example `NetError.AddressInUse`).
+- Example:
+  ```sushi
+  match sock_udp_bind("127.0.0.1", 0):
+      Result.Ok(fd) ->
+          println("bound")
+          sock_close(fd).realise(-1)
+      Result.Err(_) -> println("not bound")
+  ```
+  This prints `bound`.
+:##
+public fn sock_udp_bind(string host, i32 port) i32 | NetError:
+    return Result.Ok(walk(host, port, SOCK_DGRAM, Use.Bind, 0)??)
+
+##:
+Resolves a host into the numeric texts of its addresses.
+
+The function calls `getaddrinfo()` for stream sockets and renders each answer with
+`getnameinfo()` and `NI_NUMERICHOST`, so it asks the resolver one time. The texts are in
+the order of the resolver, and two answers with the same address give two texts. An
+answer that cannot be rendered is skipped. `resolve` of `<net/dns>` reads the texts into
+`IpAddr` values.
+
+- Parameter host: The name or the numeric address.
+- Returns: The numeric texts, for example `127.0.0.1` or `::1`.
+- Errors: NetError (`NetError.ResolveFailed` when the host does not resolve, also for an
+  empty host).
+- Example:
+  ```sushi
+  match sock_dns_resolve("127.0.0.1"):
+      Result.Ok(texts) -> println("{texts.len()} answer")
+      Result.Err(_) -> println("no answer")
+  ```
+  This prints `1 answer`.
+:##
+public fn sock_dns_resolve(string host) string[] | NetError:
+    let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
+    let string[] texts = from([])
+    let ptr text = libc.malloc(NI_MAXHOST as i64)
+    let Maybe@(ptr) next = answers
+    let bool more = true
+    while (more):
+        match next:
+            Maybe.Some(ai) ->
+                match ai.load_ptr(AI_ADDR_OFFSET):
+                    Maybe.Some(sa) ->
+                        let i32 rc = libc.getnameinfo(sa, ai.load_u32(AI_ADDRLEN_OFFSET), text, NI_MAXHOST as u32, Maybe.None, 0, NI_NUMERICHOST)
+                        if (rc == 0):
+                            texts.push(text.to_string(0))
+                    Maybe.None -> ~
+                next := ai.load_ptr(AI_NEXT_OFFSET)
+            Maybe.None -> more := false
+    libc.free(text)
+    free_answers(answers)
+    return Result.Ok(texts)

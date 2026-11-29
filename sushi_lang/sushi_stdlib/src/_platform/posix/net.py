@@ -54,26 +54,6 @@ TIMEVAL_SIZE = 16
 TIMEVAL_USEC_OFFSET = 8
 
 
-def declare_socket(module: ir.Module) -> ir.Function:
-    """int socket(int domain, int type, int protocol)"""
-    return declare_libc(module, "socket")
-
-
-def declare_connect(module: ir.Module) -> ir.Function:
-    """int connect(int fd, const struct sockaddr *addr, socklen_t len)"""
-    return declare_libc(module, "connect")
-
-
-def declare_bind(module: ir.Module) -> ir.Function:
-    """int bind(int fd, const struct sockaddr *addr, socklen_t len)"""
-    return declare_libc(module, "bind")
-
-
-def declare_listen(module: ir.Module) -> ir.Function:
-    """int listen(int fd, int backlog)"""
-    return declare_libc(module, "listen")
-
-
 def declare_accept(module: ir.Module) -> ir.Function:
     """int accept(int fd, struct sockaddr *addr, socklen_t *len)"""
     return declare_libc(module, "accept")
@@ -119,11 +99,6 @@ def declare_getnameinfo(module: ir.Module) -> ir.Function:
     return declare_libc(module, "getnameinfo")
 
 
-def declare_close(module: ir.Module) -> ir.Function:
-    """Declare POSIX close() syscall."""
-    return declare_libc(module, "close")
-
-
 __all__ = [
     "AF_UNSPEC", "AF_INET", "SOCK_STREAM", "SOCK_DGRAM", "IPPROTO_TCP",
     "IPPROTO_UDP", "SHUT_RDWR", "AI_PASSIVE", "AI_NUMERICHOST", "NI_MAXHOST",
@@ -133,9 +108,8 @@ __all__ = [
     "AI_FLAGS_OFFSET", "AI_FAMILY_OFFSET", "AI_SOCKTYPE_OFFSET",
     "AI_PROTOCOL_OFFSET", "AI_ADDRLEN_OFFSET", "AI_NEXT_OFFSET",
     "TIMEVAL_SIZE", "TIMEVAL_USEC_OFFSET",
-    "declare_socket", "declare_connect", "declare_bind", "declare_listen",
     "declare_accept", "declare_sendto",
     "declare_recvfrom", "declare_setsockopt",
     "declare_getpeername", "declare_getaddrinfo",
-    "declare_freeaddrinfo", "declare_getnameinfo", "declare_close",
+    "declare_freeaddrinfo", "declare_getnameinfo",
 ]

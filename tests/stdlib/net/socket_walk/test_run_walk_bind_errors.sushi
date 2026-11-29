@@ -1,0 +1,33 @@
+# A second TCP listener or a second UDP socket on a port that is in use gives
+# NetError.AddressInUse (SO_REUSEADDR does not let two listeners share a port). An address
+# of no local interface (192.0.2.1, TEST-NET-1) gives AddressNotAvailable. The socket of
+# each failed try is closed.
+# EXPECT_STDOUT_EXACT: "tcp twice NetError.AddressInUse\nudp twice NetError.AddressInUse\ntcp not local NetError.AddressNotAvailable\nudp not local NetError.AddressNotAvailable\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn shown(Result@(i32, NetError) r) string:
+    match r:
+        Result.Ok(fd) ->
+            sock_close(fd).realise(-1)
+            return "wrong: bound"
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    println("tcp twice {shown(sock_tcp_listen('127.0.0.1', port, 8))}")
+    sock_close(lfd).realise(-1)
+
+    let i32 ufd = sock_udp_bind("127.0.0.1", 0).realise(-1)
+    let i32 uport = sock_local_port(ufd).realise(-1)
+    println("udp twice {shown(sock_udp_bind('127.0.0.1', uport))}")
+    sock_close(ufd).realise(-1)
+
+    println("tcp not local {shown(sock_tcp_listen('192.0.2.1', 0, 8))}")
+    println("udp not local {shown(sock_udp_bind('192.0.2.1', 0))}")
+    return 0

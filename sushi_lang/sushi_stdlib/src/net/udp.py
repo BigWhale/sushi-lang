@@ -1,4 +1,4 @@
-"""UDP: bind, send to a peer, receive from one.
+"""UDP: send to a peer, receive from one. Bind is Sushi source (`src_sushi/net/socket.sushi`).
 
 The datagram half needs one thing the stream half does not. A connected socket
 answers getpeername at any time, so sock_peer_ip is a separate call; an
@@ -22,7 +22,6 @@ from sushi_lang.sushi_stdlib.src.net.errno import (
     emit_errno_err_result,
     emit_net_error_tag,
 )
-from sushi_lang.sushi_stdlib.src.net.tcp import _emit_addrinfo_walk
 from sushi_lang.sushi_stdlib.src.results import emit_err_result, emit_ok_result
 from sushi_lang.sushi_stdlib.src.string_helpers import (
     cstr_to_fat_pointer_with_len, emit_checked_malloc,
@@ -40,40 +39,8 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 def generate_ir(module: ir.Module) -> None:
     """Emit every UDP symbol into the module."""
-    generate_bind(module)
     generate_send_to(module)
     generate_recv_from(module)
-
-
-def generate_bind(module: ir.Module) -> None:
-    """Emit `Result<i32, NetError> sushi_net_sock_udp_bind(i8*, i32)`.
-
-    The same resolve-and-walk as a TCP listener, with SOCK_DGRAM and no
-    listen(). SO_REUSEADDR is NOT set: on a datagram socket it means something
-    else -- several sockets sharing a port -- and nobody asked for that.
-    """
-    _i8, i8_ptr, i32, _i64 = get_basic_types()
-    platform_net = get_platform_module('net')
-
-    result_type = get_result_type(i32, get_unit_enum_type())
-    func = ir.Function(module, ir.FunctionType(result_type, [i8_ptr, i32]),
-                       name="sushi_net_sock_udp_bind")
-    host, port = func.args
-    host.name, port.name = "host", "port"
-
-    builder = ir.IRBuilder(func.append_basic_block(name="entry"))
-    one_slot = addr.alloca_one_i32(builder, "opt_on")
-    bind_fn = platform_net.declare_bind(module)
-
-    def use_candidate(b, fd, sockaddr, salen, on_success, on_failure):
-        addr.emit_patch_port(b, sockaddr, port)
-        rc = b.call(bind_fn, [fd, sockaddr, salen], name="bind_rc")
-        b.cbranch(b.icmp_signed("==", rc, ir.Constant(i32, 0), name="bind_ok"),
-                  on_success, on_failure)
-
-    _emit_addrinfo_walk(builder, func, module, result_type, host,
-                        platform_net.SOCK_DGRAM, passive=True,
-                        one_slot=one_slot, use_candidate=use_candidate)
 
 
 def generate_send_to(module: ir.Module) -> None:
@@ -103,7 +70,7 @@ def generate_send_to(module: ir.Module) -> None:
     null = ir.Constant(i8_ptr, None)
     res_slot = entry_alloca(builder, i8_ptr, name="res_slot")
 
-    hints = addr.emit_hints(builder, platform_net.SOCK_DGRAM, passive=False)
+    hints = addr.emit_hints(builder, platform_net.SOCK_DGRAM)
     rc = builder.call(getaddrinfo_fn, [host, null, hints, res_slot], name="gai_rc")
 
     gai_ok_bb = func.append_basic_block(name="gai_ok")

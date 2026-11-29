@@ -1,0 +1,28 @@
+# sock_tcp_connect to a port with no listener gives NetError.ConnectionRefused, on the v4
+# and on the v6 loopback. The port comes from a listener on port 0 that is then closed. The
+# socket of the failed try is closed.
+# EXPECT_STDOUT_EXACT: "v4 NetError.ConnectionRefused\nv6 NetError.ConnectionRefused\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn closed_port(string host) i32:
+    let i32 lfd = sock_tcp_listen(host, 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return port
+
+fn outcome(string host, i32 port) string:
+    match sock_tcp_connect(host, port):
+        Result.Ok(fd) ->
+            sock_close(fd).realise(-1)
+            return "wrong: connected"
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    println("v4 {outcome('127.0.0.1', closed_port('127.0.0.1'))}")
+    println("v6 {outcome('::1', closed_port('::1'))}")
+    return 0

@@ -2,10 +2,10 @@ unit test_typeck_stdlib_cstr_owning_row
 
 ShirBody main
   params : []
-  locals : [_0 "host": string, _1 "names": string[], _2 "name": string]
-  regions : [_2: {_1} until #15]
+  locals : [_0 "host": string, _1 "sent": i64, _2 "peer": string]
   block  :
     Assign(LocalRef(_0), adopt Lit("127.0.0.1"), is_init: true)
-    Assign(LocalRef(_1), adopt Call(Builtin(Call(Stdlib(<net/socket>, @sock_dns_resolve), [(LocalRef(_0), Guaranteed)]), "realise"), [(ArrayInit(Dynamic, []), Guaranteed)]), is_init: true)
-    Loop(Items(Call(Builtin(LocalRef(_1), "iter"), []), _2, Bare), [ExprStmt(Call(Intrinsic("println"), [(LocalRef(_2), Guaranteed)]))])
+    Assign(LocalRef(_1), adopt Call(Builtin(Call(Stdlib(<net/socket>, @sock_udp_send_to), [(Unary(neg, Lit(1)), Guaranteed), (ArrayInit(Dynamic, [Single(adopt Cast(adopt Lit(1), u8))]), Guaranteed), (LocalRef(_0), Guaranteed), (Lit(9), Guaranteed)]), "realise"), [(Unary(neg, Lit(1)), Guaranteed)]), is_init: true)
+    Assign(LocalRef(_2), adopt Call(Builtin(Call(Stdlib(<net/socket>, @sock_peer_ip), [(Unary(neg, Lit(1)), Guaranteed)]), "realise"), [(Lit("none"), Guaranteed)]), is_init: true)
+    ExprStmt(Call(Intrinsic("println"), [(Interp(["", LocalRef(_1), " ", LocalRef(_2), ""]), Guaranteed)]))
     Return(adopt Lit(0))

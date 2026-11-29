@@ -1,0 +1,27 @@
+# An empty host goes to getaddrinfo as NULL, and the service is NULL too. getaddrinfo
+# refuses a NULL host with a NULL service, so sock_tcp_listen, sock_tcp_connect and
+# sock_udp_bind with an empty host give NetError.ResolveFailed. The connect goes to the
+# port of a live listener, so only the empty host can make it fail.
+# EXPECT_STDOUT_EXACT: "listen NetError.ResolveFailed\nconnect NetError.ResolveFailed\nudp NetError.ResolveFailed\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn shown(Result@(i32, NetError) r) string:
+    match r:
+        Result.Ok(fd) ->
+            sock_close(fd).realise(-1)
+            return "wrong: Ok"
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    println("listen {shown(sock_tcp_listen('', 0, 8))}")
+    println("connect {shown(sock_tcp_connect('', port))}")
+    println("udp {shown(sock_udp_bind('', 0))}")
+    sock_close(lfd).realise(-1)
+    return 0

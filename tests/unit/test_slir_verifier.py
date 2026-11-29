@@ -1019,14 +1019,14 @@ def test_the_declared_parameters_of_a_stdlib_function_are_the_row_of_its_module(
     of the same name."""
     funcs, extensions = FunctionTable(), ExtensionTable()
     assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve",
+                           st.Direct("sushi_net_sock_peer_ip", "sock_peer_ip",
                                      "net/socket")) \
         == DeclaredParams((GUARANTEED,))
     assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve",
+                           st.Direct("sushi_net_sock_peer_ip", "sock_peer_ip",
                                      "io/files")) is None
     assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve")) is None
+                           st.Direct("sushi_net_sock_peer_ip", "sock_peer_ip")) is None
 
 
 def test_the_declared_parameters_of_a_conversion_are_one_owned_parameter():
