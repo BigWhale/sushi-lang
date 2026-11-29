@@ -16,6 +16,7 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn malloc(i64 n) ptr = "malloc"
     fn free(ptr p) ~ = "free"
     fn dup(i32 fd) i32 = "dup"
+    fn close(i32 fd) i32 = "close"
     fn getsockname(i32 fd, ptr addr, ptr len) i32 = "getsockname"
     fn getpeername(i32 fd, ptr addr, ptr len) i32 = "getpeername"
 
@@ -43,6 +44,31 @@ public fn sock_dup(i32 fd) i32 | NetError:
     let i32 code = errno()
     if (copy >= 0):
         return Result.Ok(copy)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Closes a socket descriptor.
+
+The function calls `close()` one time. After the call, the number is not a descriptor, also
+when the call fails.
+
+- Parameter fd: The socket descriptor to close.
+- Returns: `0`.
+- Errors: NetError, when `close()` fails (for example `NetError.Closed` for a descriptor
+  that is not open).
+- Example:
+  ```sushi
+  match sock_close(-1):
+      Result.Ok(_) -> println("closed")
+      Result.Err(_) -> println("not closed")
+  ```
+  This prints `not closed`.
+:##
+public fn sock_close(i32 fd) i32 | NetError:
+    let i32 rc = libc.close(fd)
+    let i32 code = errno()
+    if (rc == 0):
+        return Result.Ok(0)
     return Result.Err(NetError.from_errno(code))
 
 ##:

@@ -47,8 +47,7 @@ SOCKET_SIGNATURES: Dict[str, Signature] = {
     # A .bc module cannot name IpAddr, so <net/tcp> builds it from the three numbers.
     "sock_tcp_accept":       Signature(params_of(I32),
                                        ok=tuple_ref((I32, I32, U64, U64)), error=NET),
-    # One descriptor in, a number out.
-    "sock_close":            Signature(params_of(I32), ok=I32, error=NET),
+    # One descriptor in, the text of its peer out.
     "sock_peer_ip":          Signature(params_of(I32), ok=BuiltinType.STRING, error=NET),
     # The peer in the address shape of sock_tcp_accept: (version, high, low, port).
     "sock_peer":             Signature(params_of(I32),
