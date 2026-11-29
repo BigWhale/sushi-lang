@@ -679,6 +679,34 @@ def home_unit_of(table: Optional[VisibilityTable], ty: Any) -> Optional[str]:
     return home_module if isinstance(home_module, str) else None
 
 
+@dataclass(frozen=True)
+class StdlibHome:
+    """The home of a stdlib type: its `module`, or None when it has no home by rule."""
+    module: Optional[str]
+
+
+def stdlib_home_of(table: Optional[VisibilityTable], ty: Any) -> Optional[StdlibHome]:
+    """Where the stdlib declares the type `ty`, or None when `ty` is not a stdlib type.
+
+    A predefined enum gives the module its stamp names, and `StdError` gives no module:
+    it has no home by rule. A type that a source module of the stdlib declares
+    (`FileError`, `UrlError`) gives that module. A program cannot edit such a module, so
+    a diagnostic that tells it to declare something in the home names the module and
+    offers an error type of its own instead.
+    """
+    from sushi_lang.semantics.passes.collect.enums import PREDEFINED_ENUM_HOMES
+    from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
+    name = _base_name(ty)
+    if name in PREDEFINED_ENUM_HOMES and PREDEFINED_ENUM_HOMES[name] is None:
+        return StdlibHome(None)
+    home = home_unit_of(table, ty)
+    if home is None:
+        return None
+    if getattr(ty, "home_module", None) == home or is_source_stdlib_module(home):
+        return StdlibHome(home)
+    return None
+
+
 def extension_reach(table: Optional[VisibilityTable], method: Any, target: Any,
                     asker: Optional[str], scope: Any) -> MethodReach:
     """May the unit `asker` call the extension `method` on a receiver of type `target`?

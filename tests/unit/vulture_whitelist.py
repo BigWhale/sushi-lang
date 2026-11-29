@@ -17,7 +17,6 @@ from __future__ import annotations
 # `@<decorator>` patterns passed to `vulture --ignore-decorators`.
 IGNORE_DECORATORS: dict[str, str] = {}
 
-_PLATFORM_ABI = "platform ABI reference table"
 _LLVMLITE = "llvmlite reads this attribute when it prints the module"
 _TYPES = "sushi_lang/semantics/passes/types/"
 
@@ -54,26 +53,15 @@ WHITELIST: tuple[tuple[str, str, str], ...] = (
     ("sushi_lang/semantics/generics/hashing.py", "HASHABLE_KINDS",
      "tests/unit/test_hashability_dispatch_is_total.py"),
     ("sushi_lang/semantics/name_ladder.py", "RUNGS", "tests/unit/test_bare_name_ladder_is_one.py"),
-    ("sushi_lang/semantics/param_modes.py", "STDLIB",
-     "tests/unit/test_callee_mode_matrix.py and tests/unit/test_param_mode_invariant.py"),
     ("sushi_lang/semantics/param_modes.py", "FFI_EXTERN", "tests/unit/test_callee_mode_matrix.py"),
     ("sushi_lang/semantics/passes/types/method_registry.py", "families",
      "tests/unit/test_method_family_dispatch_is_one.py"),
     ("sushi_lang/semantics/places.py", "*NOT_A_STEP", "tests/unit/test_place_walk_is_total.py"),
     (_TYPES + "fold.py", "UNREADABLE", "tests/unit/test_typeck_fold_is_total.py"),
-    ("sushi_lang/semantics/stdlib_registry.py", "get_function", "tests/unit/test_stdlib_rows_are_one.py"),
     ("sushi_lang/semantics/type_walk.py", "TERMINAL_KINDS", "tests/unit/test_type_walk_is_total.py"),
     ("sushi_lang/semantics/visibility.py", "FOLLOWS_DECLARATION", "tests/unit/test_visibility_seam_is_total.py"),
     ("sushi_lang/semantics/visibility.py", "NO_VISIBILITY", "tests/unit/test_visibility_seam_is_total.py"),
-    ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "AI_CANONNAME_OFFSET",
-     "tests/unit/test_net_platform_constants.py"),
-    ("sushi_lang/sushi_stdlib/src/net/socket_funcs.py", "SOCKET_FUNCTIONS",
-     "tests/unit/test_stdlib_signature_tables.py"),
-    ("sushi_lang/sushi_stdlib/src/net/socket_funcs.py", "get_builtin_socket_function_return_type",
-     "tests/unit/test_stdlib_signature_tables.py"),
     # -- kept by a maintainer ruling, one entry each (no pattern) --------------------
-    ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "SO_ERROR", _PLATFORM_ABI),
-    ("sushi_lang/sushi_stdlib/src/_platform/*/net.py", "SOCKADDR_HAS_LEN", _PLATFORM_ABI),
     ("sushi_lang/backend/library_format.py", "FLAG_SOURCE_COMPRESSED",
      "a reserved bit of the .slib header format; the library design defines it and "
      "the writer keeps it zero"),

@@ -1,8 +1,8 @@
 """Standard library string method call emission, from the method's row (#828).
 
 `METHOD_SPECS` holds each method's arguments and return in Sushi types. This module
-turns the row into the LLVM signature through `llvm_value_type`, the same helper the
-registry rows use, so the declaration matches the generator byte for byte.
+turns the row into the LLVM signature through `llvm_value_type`, the one helper of the
+generated stdlib types, so the declaration matches the generator byte for byte.
 """
 from __future__ import annotations
 from typing import TYPE_CHECKING
@@ -14,7 +14,6 @@ from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS, MethodSpec
-from sushi_lang.sushi_stdlib.src.signatures import Param
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -62,7 +61,7 @@ def emit_stdlib_string_call(
     from sushi_lang.backend.functions import declare_stdlib_function
 
     require_builder(codegen)
-    receiver = as_param_value(codegen, Param(BuiltinType.STRING), receiver_value)
+    receiver = as_param_value(codegen, BuiltinType.STRING, receiver_value)
     if method == "is_empty":
         from sushi_lang.sushi_stdlib.src.collections.strings.compiler import (
             emit_string_is_empty_intrinsic)
@@ -85,7 +84,7 @@ def emit_stdlib_string_call(
     values = [codegen.utils.count_as_i32(value) if at in spec.counts
               else codegen.utils.index_as_i32(value) if at in spec.indexes else value
               for at, value in enumerate(arg_values)]
-    call_args = [receiver, *(as_param_value(codegen, Param(ty), value)
+    call_args = [receiver, *(as_param_value(codegen, ty, value)
                              for ty, value in zip(spec.arg_types, values, strict=True))]
     function_type = string_method_function_type(spec)
     stdlib_func = declare_stdlib_function(codegen.module, f"string_{method}",

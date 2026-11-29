@@ -6,6 +6,71 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`<net/socket>` is Sushi source, and the stdlib has no registry of free functions.**
+  The 17 functions of `<net/socket>` are now in `src_sushi/net/socket.sushi`, as wrappers
+  over the C library in an `unsafe external` block. The module reads the layout of
+  `sockaddr`, `addrinfo` and `struct timeval` from `<sys/platform>`, and it gives its errors
+  through `NetError.from_errno` of `<net/error>`, the one map from an `errno` to a
+  `NetError`. The names, the parameters and the answers do not change, except as this
+  entry says. The Python stdlib goes from 6,449 to 4,330 lines. BREAKING.
+  - `sock_udp_send_to` (and `UdpSocket.send_to`) tries each answer of `getaddrinfo()` until
+    one `sendto()` works, and the error of the last answer wins. Before, it tried only the
+    first answer, so a v4 socket could not send to `localhost` when `::1` was the first
+    answer.
+  - A negative count of `sock_recv` or `sock_udp_recv_from` stops the program with RE2026
+    (before, RE2021). A count above 2147483647 (the largest length of an array) receives
+    at most 2147483647 bytes. The receive buffer is filled with zeros, as the buffer of
+    `fd_read` is, so a large receive is slower than before. This cost is accepted (#1357).
+  - `sock_tcp_connect`, `sock_tcp_listen` and `sock_udp_bind` call `getaddrinfo()` with no
+    family hint and try each answer in turn; the error of the last answer wins.
+    `EAI_SYSTEM` gives the `NetError` of `errno`, and each other `EAI_*` code gives
+    `ResolveFailed`. An empty host still gives `ResolveFailed`: it is not the wildcard
+    address, and the docs that said so are corrected. Give `"0.0.0.0"` or `"::"` to listen
+    on all addresses.
+  - `sock_tcp_accept` sets `SO_NOSIGPIPE` on the accepted socket where the platform has
+    it (macOS), because an accepted socket does not get the option from the listener.
+  - `sock_set_recv_timeout` and `sock_set_send_timeout` write a `struct timeval` of the
+    platform layout. 0 removes the timeout. A negative timeout gives an error, except a
+    negative multiple of 1000 on Linux, which gives `Ok(0)` and removes the timeout.
+  - `sock_dns_resolve` renders each answer with `getnameinfo()` and `NI_NUMERICHOST`, and
+    grows its list with `push` (before, an unchecked `realloc`).
+  - An own function with the name of a function of `<net/socket>`, in a unit with a flat
+    `use <net/socket>`, now gets CW3002.
+  - `<sys/platform>` has new constants for the socket layer, among them
+    `SOCKADDR_IN_ADDR_OFFSET` and `SOCKADDR_IN6_ADDR_OFFSET`.
+  - `<net/socket>` and `<net/error>` now compile only on macOS arm64 and Linux x86_64, the
+    hosts of `<sys/platform>`. On macOS x86_64 and Linux aarch64, a program that uses
+    `<net/socket>`, `<net/error>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`, `<net/ip>` or
+    `<net/handle>` gets CE3021. `<net/url>` uses no platform value and is not affected.
+  - `socket.sushi` declares these C symbols in its `unsafe external` block: `malloc`,
+    `free`, `calloc`, `dup`, `close`, `send`, `recv`, `setsockopt`, `getsockname`,
+    `getpeername`, `socket`, `connect`, `bind`, `listen`, `getaddrinfo`, `freeaddrinfo`,
+    `getnameinfo`, `accept`, `sendto` and `recvfrom`. A user `unsafe external` block that
+    declares one of them, in a program that loads `<net/socket>` (also through `<net/tcp>`,
+    `<net/udp>`, `<net/dns>` or `<net/handle>`), must agree with it for CE5001. A pointer
+    shape agrees (a `string` against a `ptr`). An integer width or a count of parameters
+    does not: `fn connect(i32 fd, ptr addr, i32 length) i32` is now CE5001, because
+    `socket.sushi` declares the length as `u32` (`socklen_t`). Before, it compiled.
+  - Known fault, also before this change: on macOS, `sock_tcp_accept` (and
+    `TcpListener.accept()`) on a listener with a receive timeout does not time out. It
+    waits until a connection arrives. On Linux the timeout applies. The docs state it.
+
+- **`FileError`, `NetError` and `EnvError` are `error` declarations.** Each is a public
+  `error` declaration of its home module in Sushi source: `FileError` of `<io/error>`,
+  `NetError` of `<net/error>`, `EnvError` of `<sys/env>`. The imports that bring each
+  name do not change. `StdError` and `IoError` stay predefined error types, and `FileMode`
+  and `SeekFrom` stay predefined enums.
+  - A program that loads no unit that declares one of the three names can declare its own
+    type of that name. In a program that loads the module, the declaration is CE2046, and
+    the note points at the declaration in the stdlib module.
+  - A conversion into one of the three outside its module is CE2519, and the note points
+    at the declaration of the target.
+  - `Drop` on one of the three is CE4012, because a unit declares it (before, CE4016).
+
+- **A diagnostic names the file of a bundled stdlib module as `<m>`.** A position in a
+  stdlib source module prints as `<io/error>:35:14`, as an `assert` prints it at run time.
+  Before, it printed the path of the bundled file.
+
 - **CE5001 compares the C ABI of an external.** Each Sushi type that crosses as a C
   pointer (`string`, `u8[]`, `ptr`, `Maybe@(string)`, `Maybe@(ptr)`) is one C type for
   CE5001. A user `fn stat(string path, ptr buf) i32 = STAT_SYMBOL` now compiles beside

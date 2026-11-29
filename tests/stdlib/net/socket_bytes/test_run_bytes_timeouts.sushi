@@ -1,0 +1,63 @@
+# The two timeout rows. A receive timeout that expires gives NetError.TimedOut. A send
+# timeout that expires on a full socket buffer also gives TimedOut, after one or more
+# sends that each took part or all of a chunk. A timeout of 0 is Ok (0 means no timeout).
+# A negative timeout is a negative `tv_usec`, and the kernel refuses it (NetError.Other).
+# A descriptor that is not open gives Closed.
+# EXPECT_STDOUT_EXACT: "recv TimedOut\nsend TimedOut after data true\nzero Ok(0) Ok(0)\nnegative Other Other\nbad Closed Closed\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 30
+
+use <net/socket>
+use <net/error>
+
+fn name(NetError e) string:
+    match e:
+        NetError.TimedOut -> return "TimedOut"
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn answer(Result@(i32, NetError) r) string:
+    match r:
+        Result.Ok(v) -> return "Ok({v})"
+        Result.Err(e) -> return name(e)
+
+const i64 CHUNK = 1048576
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+
+    sock_set_recv_timeout(afd, 200).realise(-1)
+    match sock_recv(afd, 64 as i64):
+        Result.Ok(got) -> println("recv wrong: {got.len()} bytes")
+        Result.Err(e) -> println("recv {name(e)}")
+
+    sock_set_send_timeout(cfd, 200).realise(-1)
+    let u8[] chunk = from([1; CHUNK])
+    let i64 total = 0
+    let bool each_in_range = true
+    let i32 rounds = 0
+    let bool going = true
+    while (going and rounds < 1000):
+        match sock_send(cfd, chunk):
+            Result.Ok(n) ->
+                if (n <= 0 or n > CHUNK):
+                    each_in_range := false
+                total := total + n
+            Result.Err(e) ->
+                println("send {name(e)} after data {total > 0 and each_in_range}")
+                going := false
+        rounds := rounds + 1
+
+    println("zero {answer(sock_set_recv_timeout(afd, 0))} {answer(sock_set_send_timeout(afd, 0))}")
+    println("negative {answer(sock_set_recv_timeout(afd, -1))} {answer(sock_set_send_timeout(afd, -1))}")
+    println("bad {answer(sock_set_recv_timeout(-1, 10))} {answer(sock_set_send_timeout(-1, 10))}")
+
+    sock_close(cfd).realise(-1)
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

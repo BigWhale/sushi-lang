@@ -1,0 +1,66 @@
+# What a program sees of NetError: the fifteen variants in their order, the text of each,
+# the errno map, the conversion into IoError, and the qualified name behind an alias.
+# StdError has no conversion from NetError, so `.map_err(f)??` converts at the site.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "0 NetError.ConnectionRefused\n1 NetError.ConnectionReset\n2 NetError.TimedOut\n3 NetError.Closed\n4 NetError.AddressInUse\n5 NetError.AddressNotAvailable\n6 NetError.NetworkUnreachable\n7 NetError.HostUnreachable\n8 NetError.ResolveFailed\n9 NetError.PermissionDenied\n10 NetError.TooManyOpen\n11 NetError.InvalidAddress\n12 NetError.Interrupted\n13 NetError.MessageTooLarge\n14 NetError.Other\nerrno NetError.ConnectionRefused\nio IoError.TimedOut\nstd StdError.Error\nalias 8\n"
+use <net/tcp>
+use <net/error> as ne
+use <sys/platform>
+
+fn index(NetError e) i32:
+    match e:
+        NetError.ConnectionRefused -> return 0
+        NetError.ConnectionReset -> return 1
+        NetError.TimedOut -> return 2
+        NetError.Closed -> return 3
+        NetError.AddressInUse -> return 4
+        NetError.AddressNotAvailable -> return 5
+        NetError.NetworkUnreachable -> return 6
+        NetError.HostUnreachable -> return 7
+        NetError.ResolveFailed -> return 8
+        NetError.PermissionDenied -> return 9
+        NetError.TooManyOpen -> return 10
+        NetError.InvalidAddress -> return 11
+        NetError.Interrupted -> return 12
+        NetError.MessageTooLarge -> return 13
+        NetError.Other -> return 14
+
+fn fail(NetError e) i32 | NetError:
+    return Result.Err(e)
+
+fn into_io() i32 | IoError:
+    let i32 v = fail(NetError.TimedOut)??
+    return Result.Ok(v)
+
+fn to_std(nom NetError e) StdError:
+    match e:
+        _ -> return StdError.Error
+
+fn into_std() i32 | StdError:
+    let i32 v = fail(NetError.Closed).map_err(to_std)??
+    return Result.Ok(v)
+
+fn alias_index(ne.NetError e) i32:
+    match e:
+        ne.NetError.ResolveFailed -> return 8
+        _ -> return -1
+
+fn main() i32:
+    let NetError[15] all = [NetError.ConnectionRefused, NetError.ConnectionReset,
+        NetError.TimedOut, NetError.Closed, NetError.AddressInUse,
+        NetError.AddressNotAvailable, NetError.NetworkUnreachable, NetError.HostUnreachable,
+        NetError.ResolveFailed, NetError.PermissionDenied, NetError.TooManyOpen,
+        NetError.InvalidAddress, NetError.Interrupted, NetError.MessageTooLarge,
+        NetError.Other]
+    foreach(e in all.iter()):
+        println("{index(e)} {e}")
+    println("errno {NetError.from_errno(ECONNREFUSED)}")
+    match into_io():
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println("io {e}")
+    match into_std():
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println("std {e}")
+    println("alias {alias_index(ne.NetError.ResolveFailed)}")
+    return 0

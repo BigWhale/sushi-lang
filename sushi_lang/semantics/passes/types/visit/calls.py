@@ -10,8 +10,7 @@ A `Call` answers what its callee yields. Its written target decides the callee:
   the function, or its bare return value (`call_yield`). The function decides that type,
   so the call answers it also when an argument does not fit, or when the function is
   private to another unit: a later fault of the value, such as an unhandled `Result`, is a
-  fault of its own. A name that is a function of a registry stdlib module, bare or behind
-  an alias, is a call of that function (`Stdlib`, `calls/user_defined.py`). A C function
+  fault of its own. A C function
   behind the alias of its `unsafe external` block is an `Extern` (`visit/extern_calls.py`).
   A generic function has the instance of `visit/generic_calls.py`, and its call is the call
   of that function.
@@ -42,8 +41,7 @@ the channel of the method, or its bare return value.
 
 A plain type is a primitive, or a struct or an enum that is no instance of a generic type
 and whose name the unit did not lose. Every other target, and a call that another group
-types (a function of a registry stdlib module, a C function that `visit/extern_calls.py`
-does not type, a method of a type whose name the unit lost), is an internal error. The trailing arguments of a variadic
+types (a C function that `visit/extern_calls.py` does not type, a method of a type whose name the unit lost), is an internal error. The trailing arguments of a variadic
 function are its tail (`visit/variadic_tails.py`). A
 call of a function or a method with a `peek` return has the source row of the call (`record_call_sources`).
 
@@ -92,8 +90,7 @@ from sushi_lang.semantics.passes.types.calls.methods import (
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
-from sushi_lang.semantics.passes.types.calls.user_defined import (
-    check_stdlib_call, own_concrete_function)
+from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily, string_method_return_type)
 from sushi_lang.semantics.passes.types.expressions import top_level_contract
@@ -135,7 +132,6 @@ from sushi_lang.semantics.shir.callee import (
 from sushi_lang.semantics.shir.ids import DeclId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.statics import is_builtin_static
-from sushi_lang.semantics.stdlib_registry import StdlibFunction
 from sushi_lang.semantics.type_predicates import (
     generic_base_of, is_instance_of, is_string_convertible)
 from sushi_lang.semantics.typesys import (
@@ -212,8 +208,6 @@ def _check_free_call(validator: TypeValidator, node: e.Call,
            else _function_of_scope(validator, node, ref, written))
     if isinstance(sig, GenericFuncDef):
         return _check_generic_call(validator, node, ref, sig, written)
-    if isinstance(sig, StdlibFunction):
-        return check_stdlib_call(validator, node, ref, sig)
     if sig is None:
         return None
     if isinstance(sig, ErrnoFunction):
@@ -633,14 +627,11 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 
 
 def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
-                       name: str) -> Optional[FuncSig | GenericFuncDef | StdlibFunction
-                                              | ErrnoFunction]:
+                       name: str) -> Optional[FuncSig | GenericFuncDef | ErrnoFunction]:
     """The function that a bare name calls in this unit, or None after its error.
 
-    The own concrete function of the unit wins over a generic function of the scope. A name
-    that no function of the unit's scope takes is the function of a registry stdlib module
-    that the unit imports, when one has it. A call of `errno` with no function of that name
-    answers the name of the intrinsic. A bare call that constructs a struct is a
+    The own concrete function of the unit wins over a generic function of the scope. A call
+    of `errno` with no function of that name answers the name of the intrinsic. A bare call that constructs a struct is a
     `StructInit` (lowering, #1076), never a call.
     """
     own = own_concrete_function(validator.func_table, name, validator.current_unit_name)
@@ -651,9 +642,6 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
         visit.unhandled(validator, node)
     sig = validator.func_sig(name)
     if sig is None:
-        stdlib = validator.func_table.lookup_stdlib_by_name(name, validator.scope)
-        if stdlib is not None:
-            return stdlib[1]
         if name == ERRNO_FUNCTION:
             return ERRNO
         reject_undefined_function(validator, name, ref.loc)
@@ -667,10 +655,10 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
 
 
 def _function_behind_alias(validator: TypeValidator, node: e.Call, alias: str,
-                           name: str) -> FuncSig | GenericFuncDef | StdlibFunction | ExternalSig:
+                           name: str) -> FuncSig | GenericFuncDef | ExternalSig:
     """The function that `alias.name` names: what the namespace holds under the name, a
-    function of a unit or of a registry stdlib module, a generic function, or a C function of
-    an `unsafe external` block."""
+    function of a unit, a generic function, or a C function of an `unsafe external`
+    block."""
     binding = validator.namespaces.lookup(alias, name)
     if binding is None or binding.kind not in ("function", "generic function", "extern"):
         visit.unhandled(validator, node)

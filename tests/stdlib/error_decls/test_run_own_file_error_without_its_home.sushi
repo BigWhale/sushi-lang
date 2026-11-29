@@ -1,0 +1,12 @@
+# FileError is a name of <io/error>. When no import loads that unit, a program may
+# declare an error type of the same name.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "FileError.Mine\n"
+
+error FileError:
+    Mine
+
+fn main() i32:
+    let FileError e = FileError.Mine
+    println("{e}")
+    return 0

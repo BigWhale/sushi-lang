@@ -1,0 +1,29 @@
+# sock_close calls close(). The first close of an open socket answers Ok(0). The second
+# close of the same number gives EBADF, and EBADF is NetError.Closed. A file descriptor
+# closes too, because close() takes each open descriptor.
+# EXPECT_STDOUT_EXACT: "first Ok(0)\nsecond Closed\nfile Ok(0)\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <net/socket>
+use <net/error>
+use <io/files>
+
+fn name(NetError e) string:
+    match e:
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn show(string label, Result@(i32, NetError) answer) ~:
+    match answer:
+        Result.Ok(v) -> println("{label} Ok({v})")
+        Result.Err(e) -> println("{label} {name(e)}")
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    show("first", sock_close(lfd))
+    show("second", sock_close(lfd))
+    let i32 fd = fd_open("/dev/null", 0, 0).realise(-1)
+    show("file", sock_close(fd))
+    return 0

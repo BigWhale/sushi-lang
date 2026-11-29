@@ -1,0 +1,25 @@
+# A listener on the v6 wildcard `::` takes a connection from the v4 loopback. The peer is
+# the v4-mapped address ::ffff:127.0.0.1, of the family AF_INET6: sock_tcp_accept and
+# sock_peer give version 6, high 0 and low 281472812449793 (0x0000ffff7f000001), and
+# sock_peer_ip gives the text of the mapped address.
+# EXPECT_STDOUT_EXACT: "version 6 high 0 low 281472812449793\npeer 6 0 281472812449793\nip ::ffff:127.0.0.1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("::", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, i32 version, u64 high, u64 low) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    println("version {version} high {high} low {low}")
+    let (i32 pv, u64 ph, u64 pl, _) = sock_peer(afd).realise((0, 0, 0, -1))
+    println("peer {pv} {ph} {pl}")
+    println("ip {sock_peer_ip(afd).realise('none')}")
+    sock_close(afd).realise(-1)
+    sock_close(cfd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

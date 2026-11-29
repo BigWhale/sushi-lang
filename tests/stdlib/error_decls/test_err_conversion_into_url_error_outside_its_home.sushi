@@ -1,0 +1,26 @@
+# Only <net/url> may declare a conversion into UrlError, a type of a stdlib source
+# module. The refusal names that module, and its note points at the declaration.
+# EXPECT_ERROR_CODES_EXACT: CE2519, CE2511
+# EXPECT_STDERR_CONTAINS: "cannot declare a conversion into 'UrlError' here: only its home module <net/url> may declare one."
+# EXPECT_STDERR_CONTAINS: "= note: 'UrlError' is declared here\n    <net/url>:"
+# EXPECT_STDERR_CONTAINS: "| public error UrlError:"
+# EXPECT_STDERR_CONTAINS: only <net/url> may declare `extend Mine as UrlError:`
+use <net/url>
+
+error Mine:
+    A
+
+extend Mine as UrlError:
+    match self:
+        _ -> return UrlError.Empty
+
+fn g() i32 | Mine:
+    return Result.Err(Mine.A)
+
+fn f() i32 | UrlError:
+    let i32 v = g()??
+    return Result.Ok(v)
+
+fn main() i32:
+    match f():
+        _ -> return 0

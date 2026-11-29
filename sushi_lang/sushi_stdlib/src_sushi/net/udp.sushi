@@ -56,10 +56,11 @@ extend UdpSocket with Drop:
 ##:
 Binds a datagram socket to an address and port.
 
-An empty host means the wildcard address. Port 0 asks the kernel to choose,
-and .local_port() reads back what it chose.
+An empty host gives NetError.ResolveFailed. To bind all addresses, give
+"0.0.0.0" or "::". Port 0 asks the kernel to choose, and .local_port() reads
+back what it chose.
 
-- Parameter host: The address to bind, or an empty string for the wildcard.
+- Parameter host: The address to bind, or "0.0.0.0" or "::" for all addresses.
 - Parameter port: The port to bind, or 0 to let the kernel choose.
 - Returns: The bound socket.
 - Errors: NetError, when the address cannot be bound.

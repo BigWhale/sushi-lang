@@ -87,13 +87,9 @@ compiler's LLVM setup.
 sushi_stdlib/src/_platform/
 ├── __init__.py       # get_platform_module() helper
 ├── README.md
-├── posix/             # Shared POSIX implementations (used by BOTH darwin and linux)
-│   └── net.py         # the socket calls
 ├── darwin/            # macOS
-│   ├── net.py         # macOS socket constants and structure layouts
 │   └── stdio.py       # the __stderrp handle name
-└── linux/             # Linux: the same two files
-    ├── net.py         # Linux socket constants and structure layouts
+└── linux/             # Linux: the same file
     └── stdio.py       # the stderr handle name
 ```
 
@@ -137,21 +133,18 @@ branch.
 
 ### Usage in Standard Library Modules
 
-**Example:** `sushi_stdlib/src/net/dns.py` (backs the `net/socket` unit)
+**Example:** `sushi_stdlib/src/error_emission.py`
 
 ```python
-from sushi_lang.sushi_stdlib.src._platform import get_platform_module
+from ._platform import get_platform_module
 
-def generate_resolve(module: ir.Module) -> None:
-    platform_net = get_platform_module('net')
-    getaddrinfo_fn = platform_net.declare_getaddrinfo(module)
-    # ... builds the IR with the platform-specific declarations ...
+def emit_runtime_error(module: ir.Module, builder: ir.IRBuilder, error_code: str, **params) -> None:
+    stderr_handle_name = get_platform_module('stdio').get_stderr_handle_name()
+    # ... builds the IR with the platform-specific name ...
 ```
 
-`sushi_stdlib/src/error_emission.py` follows the identical pattern
-with `get_platform_module('stdio')` to name the `stderr` handle a runtime error prints
-to. The platform module is resolved once per generator module, at import time, and
-reused for every function it generates.
+It uses `get_platform_module('stdio')` to name the `stderr` handle that a runtime error
+prints to.
 
 ## `<sys/platform>`: the platform constants for Sushi source
 
@@ -242,8 +235,7 @@ Standard library bytecode is organized by platform:
 ```
 sushi_stdlib/dist/
 ├── darwin/                    # macOS builds
-│   ├── collections/strings.bc
-│   └── net/socket.bc
+│   └── collections/strings.bc
 └── linux/                     # Linux builds — same unit layout as darwin/, built
     └── ...                    #   separately on a Linux host (see Cross-Compilation below)
 ```
@@ -283,8 +275,9 @@ def _detect_platform(self) -> str:
 ```
 
 `self.platform` is combined with `self.stdlib_dir` (`sushi_stdlib/dist/`) to resolve both
-individual units (`"net/socket"` -> `sushi_stdlib/dist/darwin/net/socket.bc`) and directory
-imports (`"net"` -> every `.bc` file under `sushi_stdlib/dist/darwin/net/`). There is no
+individual units (`"collections/strings"` -> `sushi_stdlib/dist/darwin/collections/strings.bc`)
+and directory imports (`"collections"` -> every `.bc` file under
+`sushi_stdlib/dist/darwin/collections/`). There is no
 `windows` case here either — a Windows host resolves to `"unknown"`, and `_resolve_stdlib_unit`
 then fails to find the (nonexistent) `sushi_stdlib/dist/unknown/` directory with a clear
 error rather than silently picking a wrong platform's bitcode.
@@ -299,12 +292,10 @@ error rather than silently picking a wrong platform's bitcode.
 - `arm64` (Apple Silicon)
 - `x86_64` (Intel Macs)
 
-**Implementation Location:** `sushi_stdlib/src/_platform/darwin/`, backed by
-`sushi_stdlib/src/_platform/posix/` for everything that is not macOS-specific.
+**Implementation Location:** `sushi_stdlib/src/_platform/darwin/`. The socket constants
+and layouts are `public const` declarations of `src_sushi/_platform/darwin_arm64.sushi`.
 
 **Features:**
-- Sockets: shared POSIX declarations (`posix/net.py`) with macOS constants and layouts
-  (`darwin/net.py`)
 - the stderr handle named `__stderrp` (macOS's double-underscore libc symbol name,
   distinct from Linux — `darwin/stdio.py`)
 - BSD semantics for system calls
@@ -316,12 +307,10 @@ error rather than silently picking a wrong platform's bitcode.
 **Architecture Support:**
 - `x86_64` (64-bit). The project tests and ships Linux on `x86_64` only.
 
-**Implementation Location:** `sushi_stdlib/src/_platform/linux/`, backed by
-`sushi_stdlib/src/_platform/posix/` for everything that is not Linux-specific.
+**Implementation Location:** `sushi_stdlib/src/_platform/linux/`. The socket constants
+and layouts are `public const` declarations of `src_sushi/_platform/linux_x86_64.sushi`.
 
 **Features:**
-- Sockets: shared POSIX declarations (`posix/net.py`) with Linux constants and layouts
-  (`linux/net.py`)
 - the stderr handle named plain `stderr` (the glibc/musl symbol name, no
   double-underscore prefix — `linux/stdio.py`)
 - GNU/Linux semantics
@@ -356,8 +345,7 @@ Most new functionality should start as a single implementation in
 `sushi_stdlib/src/_platform/posix/myfeature.py` — the same function signature is a
 correct declaration on both macOS and Linux for nearly everything in libc. Only create
 separate `darwin/myfeature.py` and `linux/myfeature.py` files if the two operating
-systems genuinely disagree (as `stdio.py`'s stderr handle name and `net.py`'s socket
-constants do):
+systems genuinely disagree (as `stdio.py`'s stderr handle name does):
 
 ```
 sushi_stdlib/src/_platform/
@@ -389,8 +377,8 @@ def declare_platform_function(module: ir.Module) -> ir.Function:
 ```
 
 If macOS and Linux truly diverge, give `darwin/myfeature.py` and `linux/myfeature.py`
-each their own `declare_platform_function`, matching the pattern in `darwin/net.py` /
-`linux/net.py` (same function names, different constant values or symbol names).
+each their own `declare_platform_function`, matching the pattern in `darwin/stdio.py` /
+`linux/stdio.py` (same function names, different values or symbol names).
 
 ### Step 3: Create the Unified Interface
 

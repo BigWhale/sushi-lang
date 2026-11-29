@@ -207,8 +207,8 @@ The limits of this rule:
 
 - An `unsafe external` keeps its C signature. C has no fixed array by value.
 - `main` keeps its fixed signature.
-- A stdlib row (`backend/expressions/calls/stdlib/signatures.py`) keeps the signature of
-  its generator. No row takes or answers a type above the bound; a unit test holds it.
+- A string method row (`backend/expressions/calls/stdlib/strings.py`) keeps the signature
+  of its generator. A string method takes strings and scalars, so no row crosses the bound.
 - The `.get()` of a `T[]` and a `T[N]` builds its `Maybe@(T)` as one value.
 - The hash of a value (`emit_value_hash`) reads a value.
 

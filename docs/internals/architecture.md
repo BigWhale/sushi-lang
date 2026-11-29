@@ -52,7 +52,7 @@ compiled again. A single-file program, a library build (`--lib`), `--no-incremen
 | `semantics/slir/` | SLIR, the control-flow IR of each function, its lowering from SHIR and its verifier ([the SLIR reference](slir.md)) |
 | `backend/` | LLVM IR generation. `codegen_llvm.py` GENERATES a module; `driver.py` compiles and links |
 | `backend/slir/` | The emitter of a `SlirFunction`: one LLVM function for each body |
-| `backend/expressions/` | The value halves of the operators, the casts, the integer constants and the enum variants; the memory helpers of the families; the stdlib call table |
+| `backend/expressions/` | The value halves of the operators, the casts, the integer constants and the enum variants; the memory helpers of the families; the call emitters of the `<collections/strings>` methods |
 | `backend/types/` | The LLVM types (`core/`), and the code for arrays, primitives, structs and enums |
 | `backend/generics/` | `List@(T)`, `HashMap@(K, V)`, `Maybe@(T)`, `Result@(T, E)`, `Own@(T)`, the container walk and the derived hashes |
 | `backend/memory/` | Stack slots and heap calls |
@@ -193,7 +193,6 @@ tables below are a map; each module's docstring holds the full rule.
 | Which types hash, and what a container hashes (`hashability_of`, `CONTAINER_HASH_KINDS`) | `semantics/generics/hashing.py` |
 | The HashMap key rules (`reject_unusable_key`) | `semantics/generics/hashmap.py` |
 | The unit of a generic instance | `semantics/generics/synthesis.py` |
-| A stdlib function's signature row (`stdlib_signature`) | `semantics/stdlib_registry.py` |
 | The perks the compiler predefines (`Drop`, `Hashable`, `Eq`, `Ord`, `Display`) | `semantics/passes/collect/perks.py` |
 | Compile-time integer operations | `semantics/integer_ops.py` |
 | One walk over a type; one walk over the AST nodes | `semantics/type_walk.py`, `semantics/ast_walk.py` |
@@ -215,7 +214,7 @@ tables below are a map; each module's docstring holds the full rule.
 | The address of a dynamic array (`as_array_address`) | `backend/types/arrays/addressing.py` |
 | A dynamic-array descriptor field (`{len, cap, data}`) | `backend/gep_utils.py` |
 | A bounds check, and the Some/None merge | `backend/types/arrays/bounds.py` |
-| The emitter of a stdlib call (`STDLIB_EMITTERS`) | `backend/expressions/calls/stdlib/__init__.py` |
+| The emitter of a stdlib string method call (`emit_stdlib_string_call`) | `backend/expressions/calls/stdlib/strings.py` |
 | A container method's emitter (`emit_with_operands`) | `backend/generics/container_table.py` |
 | The counted walk over a container; the HashMap probe loop | `backend/generics/container_walk.py`, `backend/generics/hashmap/probe.py` |
 | A `Maybe` value (`emit_maybe_some`, `emit_maybe_none`) | `backend/generics/maybe.py` |
@@ -228,9 +227,8 @@ tables below are a map; each module's docstring holds the full rule.
 | Question | Where |
 |---|---|
 | A checked `malloc` in a generated body ([RE2021](../error-catalog.md#re2021) on null) | `sushi_stdlib/src/string_helpers.py` |
-| A `Result` or `Maybe` tag, by name | `sushi_stdlib/src/results.py` |
+| A `Maybe` value, its tag by name | `sushi_stdlib/src/results.py` |
 | An extern declaration, once per module | `sushi_stdlib/src/libc_declarations.py` |
-| errno to an error-enum tag | `sushi_stdlib/src/errno_tags.py` |
 
 ## Diagnostics
 

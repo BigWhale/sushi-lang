@@ -1,0 +1,28 @@
+# sock_tcp_accept over the v6 loopback gives (descriptor, 6, 0, 1): the high and the low
+# 64 bits of ::1, each in host byte order. sock_peer of each end gives the same address
+# and the port of the other end. sock_peer_ip of each end gives ::1.
+# EXPECT_STDOUT_EXACT: "accepted true version 6 high 0 low 1\nserved end 6 0 1 true\nclient end 6 0 1 true\nserved ip ::1\nclient ip ::1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("::1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("::1", port).realise(-1)
+    let i32 client_port = sock_local_port(cfd).realise(-1)
+    let (i32 afd, i32 version, u64 high, u64 low) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    println("accepted {afd >= 0} version {version} high {high} low {low}")
+    let (i32 sv, u64 sh, u64 sl, i32 sp) = sock_peer(afd).realise((0, 0, 0, -1))
+    println("served end {sv} {sh} {sl} {sp == client_port}")
+    let (i32 cv, u64 ch, u64 cl, i32 cp) = sock_peer(cfd).realise((0, 0, 0, -1))
+    println("client end {cv} {ch} {cl} {cp == port}")
+    println("served ip {sock_peer_ip(afd).realise('none')}")
+    println("client ip {sock_peer_ip(cfd).realise('none')}")
+    sock_close(afd).realise(-1)
+    sock_close(cfd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

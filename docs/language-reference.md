@@ -1455,8 +1455,8 @@ Runtime Error RE2026: assertion failed at ./stats.sushi:2:5: mean() of an empty 
   program builds it ONLY when the condition is false, so a passing assert costs one test
   and no allocation.
 - **The position** is the `assert` keyword. The file is named as a compile-time
-  diagnostic names it: relative to the directory of the build, or the base name of a file
-  outside it.
+  diagnostic names it: `<m>` for a module `m` of the stdlib, relative to the directory of
+  the build, or the base name of a file outside it.
 - **An assert is always on.** No flag turns it off, and its condition always runs, side
   effects included.
 - **`assert(false)` does not end the path.** A function that returns a value still needs
@@ -2225,8 +2225,9 @@ exhaustiveness, payloads, the generic form (`error DecodeError@(T)`), the derive
 libraries. An error type is ordinary data in every position: a field, a payload, a
 parameter, a `let`, an array element and a generic argument.
 
-The five predefined error types are `StdError`, `IoError`, `FileError`, `NetError` and
-`EnvError`. `FileMode` and `SeekFrom` are plain enums.
+The two predefined error types are `StdError` and `IoError`. `FileError`, `NetError` and
+`EnvError` are `error` declarations of the stdlib modules `<io/error>`, `<net/error>` and
+`<sys/env>`. `FileMode` and `SeekFrom` are predefined plain enums.
 
 **The `E` of every `Result@(T, E)` is an error type**, in both spellings (`T | E` is
 `Result@(T, E)`) and in every position: a signature of a function, a method, a perk, a

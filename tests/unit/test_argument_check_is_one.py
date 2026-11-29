@@ -24,12 +24,10 @@ _ARGUMENT_CODES = ("CE2006", "CE2009")
 
 #: What each module that still holds a copy may emit, at MOST. A row may only go DOWN:
 #: `arrays.py` keeps the one index seam (`reject_non_index`), whose text names the argument
-#: and helps with `as i64`, and `calls/user_defined.py` keeps the one check that is not a
-#: parameter list at all: the polymorphic math family, measured against a SET of types.
+#: and helps with `as i64`.
 #: A module absent from this table may emit neither code.
 _CEILING = {
     "arrays.py": {"CE2006": 1},
-    "calls/user_defined.py": {"CE2006": 2, "CE2009": 1},
 }
 
 #: The reader above sees a code SPELLED at the emit. A module that carries the code in a
@@ -47,7 +45,6 @@ _INDIRECT_CEILING = {
 #: static too (group A10).
 _CALLERS = (
     "visit/calls.py",
-    "calls/user_defined.py",
     "calls/enums.py",
     "calls/structs.py",
     "visit/extern_calls.py",

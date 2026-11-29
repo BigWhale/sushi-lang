@@ -20,7 +20,6 @@ DECLARING_KINDS = [
     CalleeKind.FUNCTION,
     CalleeKind.METHOD,
     CalleeKind.STATIC_METHOD,
-    CalleeKind.STDLIB,
     CalleeKind.FFI_EXTERN,
     CalleeKind.INDIRECT,
 ]

@@ -34,13 +34,12 @@ We follow the **"libc first"** principle:
 _platform/
 ├── __init__.py         # Dynamic platform module loader (get_platform_module)
 ├── README.md           # This file
-├── posix/              # the POSIX declarations that both platforms share
 ├── darwin/             # macOS platform implementations
 │   ├── __init__.py
-│   └── net.py          # the macOS socket constants, over posix/net.py
+│   └── stdio.py        # the macOS name of the stderr handle
 └── linux/              # Linux platform implementations
     ├── __init__.py
-    └── net.py          # the Linux socket constants, over posix/net.py
+    └── stdio.py        # the Linux name of the stderr handle
 ```
 
 ## Usage
@@ -51,7 +50,7 @@ Stdlib modules use `get_platform_module()` to dynamically load the correct platf
 from sushi_lang.sushi_stdlib.src._platform import get_platform_module
 
 # Selects darwin or linux from the build platform; any other platform is a RuntimeError
-platform_net = get_platform_module('net')
+platform_stdio = get_platform_module('stdio')
 ```
 
 This ensures the correct platform-specific declarations are used at build time without hardcoding platform names.

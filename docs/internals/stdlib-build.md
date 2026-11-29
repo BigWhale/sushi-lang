@@ -18,26 +18,27 @@ them uses the `.slib` format.
 
 "The stdlib in Sushi" means layers B and C. Layer A stays in the compiler.
 
-- **Sushi-source modules (layer B).** 27 modules, and `<sys/platform>`, which has one file
+- **Sushi-source modules (layer B).** 29 modules, and `<sys/platform>`, which has one file
   for each host ([Per-platform source modules](#per-platform-source-modules)). The list is
   `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`). The compiler injects each one as
   an ordinary compilation unit when a program imports it. A module that calls C declares an
-  `unsafe external` block (for example `math`, `time`, `sys/process`), and a module can sit
-  on a bitcode unit (for example `io/fs` over `io/files`, `net/tcp` over `net/socket`).
-- **Bitcode units (layer C).** Two units are left: `collections/strings` and `net/socket`
-  (`STDLIB_BITCODE_UNITS` in `build.py`). `collections/strings` has two halves: the bitcode,
-  and a Sushi file in layer B. `<io/files>` is fully in layer B (`io/files.sushi`).
+  `unsafe external` block (for example `math`, `time`, `sys/process`, `io/files`,
+  `net/socket`), and a module can sit on another source module (for example `io/fs` over
+  `io/files`, `net/tcp` over `net/socket`).
+- **Bitcode units (layer C).** One unit is left: `collections/strings`
+  (`STDLIB_BITCODE_UNITS` in `build.py`). It has two halves: the bitcode, and a Sushi file
+  in layer B. `<io/files>` and `<net/socket>` are fully in layer B.
   `tests/stdlib_python_lines.baseline` holds the count of Python lines under
-  `sushi_stdlib/src/` (6449 on 2026-11-27: about 3800 for `collections/strings`, 1600 for
-  `net/socket`, and the shared helpers); the test runner fails when the count goes up or
-  goes down without a change of the baseline.
+  `sushi_stdlib/src/` (4330 on 2026-11-29: `collections/strings` and the shared helpers);
+  the test runner fails when the count goes up or goes down without a change of the
+  baseline.
 
 | Aspect | Bitcode units | Sushi-source modules | User libraries |
 |--------|---------------|----------------------|----------------|
 | Source | Python emitting LLVM IR | Sushi source code | Sushi source code |
 | Format | Raw `.bc` (LLVM bitcode) | `.sushi` files in the package | `.slib` (source text and a manifest) |
 | Build tool | `sushi_stdlib/build.py` | none (compiled with the program) | `./sushic --lib` |
-| Metadata | Built into the compiler (`stdlib_registry.py`) | The declarations in the source | Embedded in the `.slib` file |
+| Metadata | The method rows (`METHOD_SPECS`) | The declarations in the source | Embedded in the `.slib` file |
 | Freshness | Content-fingerprinted, auto-rebuilt by the compiler | In the unit cache key through the dependency graph | In the unit cache key through the dependency graph |
 | Reuse on a warm build | The `.bc` is linked | The object is in the per-user cache, and the body passes are skipped | The object is in the project cache, and the body passes are skipped |
 
@@ -57,14 +58,12 @@ sushi_lang/sushi_stdlib/
 │   │   ├── strings/      # generate_module_ir() -> collections/strings.bc
 │   │   └── strings_inline.py   # emitted directly by the backend, not via build.py
 │   │                            # (is_empty()/strcmp/strlen intrinsics needed pre-`use`)
-│   ├── net/              # -> net/socket.bc
-│   ├── _platform/         # per-OS constants (darwin/, linux/, posix/) used by
-│   │                       # the generators above via common.py
+│   ├── _platform/         # the per-OS stdio names (darwin/, linux/) used by
+│   │                       # the generators above
 │   └── common.py, ir_builders.py, libc_declarations.py, ...   # shared helpers
 └── dist/                  # Build output, one directory per target platform
     ├── darwin/
     │   ├── collections/strings.bc
-    │   ├── net/socket.bc
     │   ├── symbols.json         # the symbols that the .bc files define
     │   └── .build_fingerprint   # marker written by stdlib_builder.py
     └── linux/              # same layout; only produced by building on Linux
@@ -187,12 +186,12 @@ module (layer B in the Overview) is virtual too, because it is compiled as an or
 of the program. `collections/strings` is the one exception: it is not virtual, because its
 bitcode half must link.
 
-Module *metadata* (which functions a unit exposes, their signatures, validators) is
-registered separately in `semantics/stdlib_registry.py`'s `StdlibRegistry.KNOWN_MODULES`
-— a mapping of unit path to the Python module that implements it. There is no
-`stdlib_loader.py`; that job is split between `stdlib_linker.py` (resolves a unit path
-to `.bc` file paths for linking) and `stdlib_registry.py` (resolves a unit path to
-compile-time function metadata). `compiler/loader.py` is unrelated — it handles
+The compiler keeps no registry of stdlib free functions: every free function of the stdlib
+is Sushi source, and its declaration is its metadata. The one bitcode unit,
+`collections/strings`, declares methods, and their rows are `METHOD_SPECS`
+(`src/collections/strings/__init__.py`), which the typecheck pass and the backend both read.
+There is no `stdlib_loader.py`; `stdlib_linker.py` resolves a unit path to `.bc` file paths
+for linking, and `stdlib_registry.py` says where each source module lives. `compiler/loader.py` is unrelated — it handles
 `.sushi` source-unit loading and `use`-statement bookkeeping, not stdlib bitcode.
 
 ## Per-platform source modules
@@ -234,9 +233,7 @@ for a change to a unit that is left:
 1. Write the generator: a package/module under `src/` with `generate_module_ir()`.
 2. Add one `StdlibBitcodeUnit(unit, generator)` row to `STDLIB_BITCODE_UNITS` in
    `build.py`. `build_all()` builds every row.
-3. Register the module's function metadata in `StdlibRegistry.KNOWN_MODULES`
-   (`semantics/stdlib_registry.py`) so `use <name>` type-checks calls into it.
-4. If the unit needs its own `.bc` resolution logic beyond the default
+3. If the unit needs its own `.bc` resolution logic beyond the default
    `dist/<platform>/<path>.bc` lookup (e.g. a directory import spanning several
    `.bc` files, like `io`), extend `StdlibLinker._resolve_stdlib_unit`.
 
@@ -269,8 +266,8 @@ resort, delete `dist/<platform>/.build_fingerprint` to force the next compile to
 the directory as stale.
 
 **"unit not found" on `use <module>`** — check the module exists in `dist/<platform>/`
-(or is a virtual unit in `StdlibLinker._virtual_units`) and is registered in
-`StdlibRegistry.KNOWN_MODULES`.
+(or is a virtual unit in `StdlibLinker._virtual_units`), and that a source module has its
+entry in `SOURCE_STDLIB_MODULES`.
 
 ## See Also
 

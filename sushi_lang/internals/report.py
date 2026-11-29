@@ -217,8 +217,9 @@ def span_of(t: Any) -> Optional[Span]:
 
 
 def display_filename(filename: str) -> str:
-    """The name a diagnostic prints for `filename`: `./` plus the path relative to the
-    working directory, or the base name of a file outside it.
+    """The name a diagnostic prints for `filename`: `<m>` for the file of the bundled
+    stdlib module `m`, else `./` plus the path relative to the working directory, or the
+    base name of a file outside it.
 
     An `assert` prints the same name at run time, so the two always agree.
     """
@@ -227,6 +228,10 @@ def display_filename(filename: str) -> str:
     # next door.
     if filename.startswith("<") and filename.endswith(">"):
         return filename
+    from sushi_lang.semantics.stdlib_registry import source_stdlib_module_of
+    module = source_stdlib_module_of(filename)
+    if module is not None:
+        return f"<{module}>"
     try:
         rel_path = Path(filename).resolve().relative_to(Path.cwd())
         return f"./{rel_path}"

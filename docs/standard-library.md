@@ -305,8 +305,8 @@ fn greet() ~ | IoError:
 - Every read, write, seek, `open()` and `close()` answers `IoError`; the path utilities
   and the `fd_*` primitives keep `FileError`
 - `FileMode`, `FileError`, `IoError` and `SeekFrom` all come with `use <io/fs>`. The
-  import of the home module of a predefined enum brings its name, and `<io/fs>`
-  re-exports (`public use`) the home modules of the other three
+  import of the module that declares a type (or is the home of a predefined enum) brings
+  its name, and `<io/fs>` re-exports (`public use`) the modules of the other three
 
 **Buffered I/O** (`use <io/buf>`):
 - `BufReader.new(nom src, cap)` / `BufWriter.new(nom dst, cap)` - one system call per WINDOW

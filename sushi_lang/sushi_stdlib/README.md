@@ -5,16 +5,16 @@ know which one your change belongs to before you start.
 
 ## 1. Compiled IR generators (`src/`)
 
-Most of the stdlib is Python code under `src/` that builds LLVM IR directly with
-`llvmlite.ir` (see e.g. `src/net/dns.py`). These are
+The one bitcode unit left, `collections/strings`, is Python code under `src/` that
+builds LLVM IR directly with `llvmlite.ir` (see e.g. `src/collections/strings/methods/trim.py`). These are
 NOT interpreted at compile time per-program — `build.py` runs them once to produce
 per-platform bitcode:
 
 ```
 sushi_stdlib/
-  src/            generators: io/, net/, collections/, _platform/
+  src/            generators: collections/, _platform/
   src_sushi/      bundled real-Sushi source modules (see section 2)
-  dist/<platform>/  precompiled .bc, organized by module (e.g. dist/darwin/io/files.bc)
+  dist/<platform>/  precompiled .bc, organized by module (e.g. dist/darwin/collections/strings.bc)
                     plus symbols.json: what those .bc files DEFINE
   build.py        drives src/ -> dist/<platform>/*.bc
 ```
@@ -35,7 +35,7 @@ fingerprint.
 
 Only `darwin` and `linux` are built today (`dist/` currently has only `darwin/`
 present locally). `src/_platform/` splits OS-specific declarations into
-`posix/`, `darwin/`, `linux/`, dispatched via `get_platform_module()`; no
+`darwin/` and `linux/`, dispatched via `get_platform_module()`; no
 `windows/` yet (future work).
 
 ## 2. Bundled Sushi-source modules (`src_sushi/`)
@@ -123,20 +123,11 @@ does for free) or that is simply better written in Sushi than in llvmlite calls.
 
 ## Registry (`sushi_lang/semantics/stdlib_registry.py`)
 
-`use <module_path>` becomes importable in one of two ways:
+`use <module_path>` becomes importable as a source module: add an entry to
+`SOURCE_STDLIB_MODULES` pointing at the `.sushi` file. A module with one file per
+platform and architecture (`<sys/platform>`, under `src_sushi/_platform/`) is an entry
+in `PLATFORM_SOURCE_MODULES`; the compiler selects the host's file.
 
-- **Compiled module**: add an entry to `StdlibRegistry.KNOWN_MODULES` mapping the
-  Sushi module path (`"io/files"`) to its Python import path, and add the
-  module's signature table to `signature_tables()` in
-  `semantics/stdlib_registry.py`. Discovery (`_discover_functions`) registers
-  one function per row of that table (and per family in `family_tables()`), and
-  refuses a module with no table with a `RuntimeError`.
-- **Source module**: add an entry to `SOURCE_STDLIB_MODULES` pointing at the
-  `.sushi` file. A module with one file per platform and architecture
-  (`<sys/platform>`, under `src_sushi/_platform/`) is an entry in
-  `PLATFORM_SOURCE_MODULES`; the compiler selects the host's file.
-
-The typecheck pass reads the row of a call from `stdlib_signature`
-(`semantics/stdlib_registry.py`): the row of the signature table. SLIR lowering names the generated
-function with `stdlib_symbol`, and the verifier counts the parameters with
-`stdlib_arity`.
+The compiler keeps no registry of free functions: every free function of the stdlib is
+Sushi source, and a call of one is the call of a function of a unit. The one bitcode
+unit, `collections/strings`, declares methods; their rows are `METHOD_SPECS`.

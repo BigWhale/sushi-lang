@@ -1,0 +1,27 @@
+# The port rows on a descriptor that is open but is not a socket: the errno of the C call
+# (not a socket) has no row in the map, so the answer is NetError.Other.
+# EXPECT_STDOUT_EXACT: "local_port Other\npeer_port Other\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <net/socket>
+use <net/error>
+use <io/files>
+
+fn name(NetError e) string:
+    match e:
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn show(string row, Result@(i32, NetError) answer) ~:
+    match answer:
+        Result.Ok(v) -> println("{row} wrong: Ok({v})")
+        Result.Err(e) -> println("{row} {name(e)}")
+
+fn main() i32:
+    let i32 fd = fd_open("/dev/null", 0, 0).realise(-1)
+    show("local_port", sock_local_port(fd))
+    show("peer_port", sock_peer_port(fd))
+    fd_close(fd).realise(-1)
+    return 0

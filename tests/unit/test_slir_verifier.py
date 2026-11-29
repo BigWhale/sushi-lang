@@ -1013,22 +1013,6 @@ def test_the_declared_parameters_of_a_method_are_its_receiver_then_its_parameter
                                                         "Pair.bump")) is None
 
 
-def test_the_declared_parameters_of_a_stdlib_function_are_the_row_of_its_module():
-    """A function of a registry stdlib module borrows each argument. The count is the arity
-    of its row; a name that the module has no row for is no row, and so is a user function
-    of the same name."""
-    funcs, extensions = FunctionTable(), ExtensionTable()
-    assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve",
-                                     "net/socket")) \
-        == DeclaredParams((GUARANTEED,))
-    assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve",
-                                     "io/files")) is None
-    assert declared_params(funcs, extensions,
-                           st.Direct("sushi_net_sock_dns_resolve", "sock_dns_resolve")) is None
-
-
 def test_the_declared_parameters_of_a_conversion_are_one_owned_parameter():
     """A conversion `<source>.as` takes `nom self`. Its symbol is the symbol of `as` on its
     source with its target after it; a symbol of another source has no row."""
@@ -1055,20 +1039,6 @@ def test_a_conversion_call_with_a_borrowed_operand_is_refused():
                         declared=lambda each: declared_params(funcs, extensions, each))
     assert caught.value.params["rule"] == CONVENTIONS
     assert "its parameter is @owned" in caught.value.params["detail"]
-
-
-def test_a_stdlib_call_with_an_owned_argument_is_refused():
-    """The rule of the conventions holds for a stdlib callee: its row borrows."""
-    callee = st.Direct("sushi_sqrt", "sqrt", "math")
-    call = st.Call(_local(1), callee, ((p.Const(k.Float(2.0, F64)), OWNED),), BAD)
-    function = _function([BLANK, F64], _block(0, _ret(), _live(1), call, _dead(1),
-                                              _set(0, r.Use(p.Const(k.Blank())))))
-    with pytest.raises(InternalCompilerError) as caught:
-        verify_function(function, drops=frozenset(), declared=lambda c: declared_params(
-            FunctionTable(), ExtensionTable(), c))
-    assert caught.value.code == "CE0158"
-    assert caught.value.params["rule"] == CONVENTIONS
-    assert caught.value.span == BAD
 
 
 def _snprintf() -> ExternalTable:

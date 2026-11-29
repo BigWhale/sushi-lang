@@ -1,0 +1,34 @@
+# sock_dup gives a second descriptor over the same socket. The copy of a listener has the
+# same port and accepts after the original is closed. The copy of a connected socket
+# sends, and the peer reads the bytes.
+# EXPECT_STDOUT_EXACT: "new descriptor true\nsame port true\naccepted on the copy true\nread: Mostly Harmless\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <collections/strings>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 twin = sock_dup(lfd).realise(-1)
+    println("new descriptor {twin >= 0 and twin != lfd}")
+    println("same port {sock_local_port(twin).realise(-1) == port}")
+    sock_close(lfd).realise(-1)
+
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(twin).realise((-1, 0, 0, 0))
+    println("accepted on the copy {afd >= 0}")
+
+    let i32 copy = sock_dup(cfd).realise(-1)
+    sock_close(cfd).realise(-1)
+    let u8[] data = "Mostly Harmless".to_bytes()
+    sock_send(copy, data).realise(-1)
+    sock_close(copy).realise(-1)
+    let u8[] got = sock_recv(afd, 64).realise(from([]))
+    println("read: {got.to_string()}")
+
+    sock_close(afd).realise(-1)
+    sock_close(twin).realise(-1)
+    return 0

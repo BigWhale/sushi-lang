@@ -36,7 +36,6 @@ from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.verify_rules import CONVENTIONS, OWNED_COPY, RECEIVER_OPERAND
 from sushi_lang.semantics.slir.verify_values import copies_with_no_transfer, indirect_conventions
 from sushi_lang.semantics.statics import CONTAINER_STATIC_FAMILIES
-from sushi_lang.semantics.stdlib_registry import stdlib_arity
 from sushi_lang.semantics.typesys import owns_resource
 from sushi_lang.semantics.unit_symbols import function_symbol
 
@@ -109,13 +108,9 @@ def declared_params(funcs: FunctionTable, extensions: ExtensionTable,
     pack instance has a dot too. A declaration with no unit is in the flat view. A method or a static has the written name `<type>.<method>`:
     it is the extension of that name whose symbol is the symbol of the callee, else the method of
     the perk implementation of that symbol, and an instance method has its receiver first. A
-    conversion `<source>.as` has one `Owned` parameter. A function of a registry stdlib module is the row of its
-    module, and each of its parameters borrows. A C function is the declaration of `externals`
+    conversion `<source>.as` has one `Owned` parameter. A C function is the declaration of `externals`
     whose link name is the symbol of the callee: each parameter has the convention of its
     declared mode, and a variadic one has `var_arg`."""
-    if callee.module is not None:
-        arity = stdlib_arity(callee.module, callee.name)
-        return None if arity is None else DeclaredParams((Convention.GUARANTEED,) * arity)
     sig = function_of(funcs, callee.symbol, callee.name)
     if sig is not None:
         return DeclaredParams(tuple(mode.convention for mode in declared_modes(sig.params)))

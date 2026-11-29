@@ -1,0 +1,9 @@
+# EnvError is a name of <sys/env>. With no import, the bare name is not a type, and no
+# help line names the import, because no loaded unit declares the name.
+# EXPECT_ERROR_CODE: CE2001
+# EXPECT_STDERR_LACKS: "= help:"
+
+fn main() i32:
+    let EnvError e = EnvError.NotFound
+    match e:
+        _ -> return 0

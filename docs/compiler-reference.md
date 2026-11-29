@@ -721,6 +721,14 @@ Sushi uses structured error codes for diagnosing issues.
 
 The text, the reason and the escape of each code are in the [Error Catalog](error-catalog.md).
 
+### Diagnostic Locations
+
+A diagnostic names a position as `file:line:col`. The file has the name that an `assert`
+prints at run time: `./` and the path relative to the working directory for a file in
+that directory, the base name for a file outside it, and `<m>` for the file of a bundled
+stdlib module `m`. For example, a note that points at the declaration of `FileError`
+prints `<io/error>:35:14`. The line and the column are those of the module source.
+
 ### Driver Diagnostics
 
 The driver reads the command line and the source files before the analysis starts.

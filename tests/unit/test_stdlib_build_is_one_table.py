@@ -2,7 +2,7 @@
 
 A stdlib bitcode unit is one row of `STDLIB_BITCODE_UNITS`. The linker keeps no list
 of the `.bc` files: it resolves `use <unit>` to `<unit>.bc`, a unit in `_virtual_units`
-to none. So the rows are checked against that resolution and against the registry.
+to none. So the rows are checked against that resolution.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import importlib
 from pathlib import Path
 
 from sushi_lang.backend.stdlib_linker import StdlibLinker
-from sushi_lang.semantics.stdlib_registry import SOURCE_STDLIB_MODULES, StdlibRegistry
+from sushi_lang.semantics.stdlib_registry import SOURCE_STDLIB_MODULES
 from sushi_lang.sushi_stdlib import build
 from sushi_lang.sushi_stdlib.build import STDLIB_BITCODE_UNITS
 
@@ -36,10 +36,6 @@ def test_every_generator_row_names_a_generator():
     for row in STDLIB_BITCODE_UNITS:
         module = importlib.import_module(row.generator)
         assert callable(getattr(module, "generate_module_ir", None)), row.generator
-
-
-def test_every_registry_module_has_a_row():
-    assert set(StdlibRegistry.KNOWN_MODULES) <= set(UNITS)
 
 
 # The modules with two halves: the generator half is bitcode, and the Sushi half is a source

@@ -1,0 +1,34 @@
+# The local and the peer port of a listener and of a connected pair on the v6 loopback.
+# A listener has no peer, so its peer port is NetError.Closed (ENOTCONN). The two ends of
+# the pair agree: the peer port of each end is the local port of the other end.
+# EXPECT_STDOUT_EXACT: "listener port true\nlistener peer Closed\nclient to listener true\naccepted local true\nclient ephemeral true\npair agrees true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("::1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    println("listener port {port > 0 and port < 65536}")
+    match sock_peer_port(lfd):
+        Result.Ok(p) -> println("listener peer wrong: Ok({p})")
+        Result.Err(e) ->
+            match e:
+                NetError.Closed -> println("listener peer Closed")
+                _ -> println("listener peer another variant")
+
+    let i32 cfd = sock_tcp_connect("::1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    println("client to listener {sock_peer_port(cfd).realise(-1) == port}")
+    println("accepted local {sock_local_port(afd).realise(-1) == port}")
+    let i32 ephemeral = sock_local_port(cfd).realise(-1)
+    println("client ephemeral {ephemeral > 0 and ephemeral != port}")
+    println("pair agrees {sock_peer_port(afd).realise(-2) == ephemeral}")
+
+    sock_close(cfd).realise(-1)
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

@@ -1,0 +1,11 @@
+# With no import that loads <io/error>, FileError is an unknown name: CE2001 in the type
+# position, and CE1001 in the initializer. An unknown name of the program's own gives the
+# same two (test_err_refused_type_keeps_initializer_errors), and no help line names an
+# import, because no loaded unit declares the name.
+# EXPECT_ERROR_CODES_EXACT: CE2001, CE1001
+# EXPECT_STDERR_LACKS: "= help:"
+
+fn main() i32:
+    let FileError e = FileError.NotFound
+    println(e)
+    return 0

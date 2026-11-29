@@ -98,7 +98,6 @@ UNMARKED_MEANS = {
     CalleeKind.FUNCTION: ParamMode.BORROW,
     CalleeKind.METHOD: ParamMode.BORROW,
     CalleeKind.STATIC_METHOD: ParamMode.BORROW,
-    CalleeKind.STDLIB: ParamMode.BORROW,
     CalleeKind.FFI_EXTERN: ParamMode.BORROW,
     CalleeKind.INDIRECT: ParamMode.BORROW,
     CalleeKind.CONSTRUCTOR: ParamMode.NOM,   # a field takes ownership, always

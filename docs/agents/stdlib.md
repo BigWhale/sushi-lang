@@ -21,13 +21,18 @@ An import brings a module's NAMES; a method of a built-in type needs NO import (
 ## Predefined enums and re-exports
 
 **A predefined enum has a HOME, and the import gates the bare name (#574, Ruling 3)**:
-`FileMode` -> `<io/fs>`; `IoError`, `FileError` -> `<io/error>`; `SeekFrom` ->
-`<io/contracts>`; `NetError` -> `<net/error>`; `EnvError` -> `<sys/env>`. `StdError`
-stays global. The alias
+`FileMode` -> `<io/fs>`; `IoError` -> `<io/error>`; `SeekFrom` -> `<io/contracts>`.
+`StdError` stays global. The alias
 holds it (`fs.FileMode.Read()`); the bare name with no import is an unknown-type error with the import
-in the help, the `HashMap` rule. `ProcessError` is no predefined enum: it is an `error`
-declaration of `src_sushi/sys/process.sushi`. The seven stay synthesized in `passes/collect/enums.py`,
-each stamped (`EnumType.home_module`), and the `namespaces` pass reads the stamp. **The
+in the help, the `HashMap` rule. `FileError` (`src_sushi/io/error.sushi`), `NetError`
+(`src_sushi/net/error.sushi`), `EnvError` (`src_sushi/sys/env.sushi`) and `ProcessError`
+(`src_sushi/sys/process.sushi`) are no predefined enums: each is a `public error` declaration
+of its module, and the ordinary unit rules apply. The import brings the name, and the help of
+a missing import names the module only when the build loads its unit. A conversion into one
+is declared only in its module (CE2519 names the module). The four predefined enums (`FileMode`, `SeekFrom`, `IoError`,
+`StdError`) stay synthesized from `PREDEFINED_ENUMS` (`semantics/predefined_types.py`) in
+`passes/collect/enums.py`. The three with a home are stamped (`EnumType.home_module`), and
+the `namespaces` pass reads the stamp; `StdError` has no home. **The
 home is reached through a `public use` (#586)**: `<io/contracts>` re-exports `<io/error>`;
 `<io/fs>` and `<io/buf>` re-export `<io/contracts>`; `<net/tcp>` re-exports `<net/error>`,
 `<net/handle>`, `<net/ip>` and `<io/contracts>`; `<net/udp>` re-exports `<net/error>`,
@@ -109,8 +114,9 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
 - Editing `src/**`: `./sushic --build-stdlib` rebuilds at once; it is not needed for
   correctness (the compiler-source digest covers the generators and `ensure_stdlib_built`
   rebuilds a stale stdlib). A `src_sushi` module is in the cache key through the dependency graph.
-- A stdlib symbol that wants a C string takes `i8*` and the CALL SITE marshals it through
-  `emit_cstr_arg` (the one seam — see the table above). Do not marshal inside a generated body.
+- A `string` argument of a C function crosses as a C string: the CALL SITE of the extern
+  marshals it through `emit_cstr_arg` (the one seam — see the table above). Do not marshal
+  inside a generated body.
 - **`<math>` is Sushi source**: `src_sushi/math.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `BUILTIN_TYPE_METHOD_MODULES` row) holds the `f64` free functions and the constants
   (`PI`, `E`, `TAU`), which need `use <math>`, and the methods on the number types
@@ -135,7 +141,7 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   boundary gives `None` for NULL and an owned copy for a value. `setenv` always overwrites.
   It reads `errno()` directly after the C call: `ENOMEM` (from `<sys/platform>`) stops with
   RE2026 (an `assert` in the module), and any other failure gives `EnvError.InvalidValue`.
-  `EnvError` stays a predefined enum with its home at `<sys/env>`.
+  `EnvError` is a `public error` declaration of the module.
 - **`<sys/process>` is Sushi source**: `src_sushi/sys/process.sushi` (a
   `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `run`, `exit`, `getpid`,
   `getuid`, `chdir` and `getcwd`, and declares `ProcessError` (an `error` enum with
@@ -158,6 +164,12 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   through `FileError.from_errno`. An own function with the name of a function of
   `<io/files>`, beside a flat `use <io/files>`, gets CW3002. `<io/files>` compiles only
   on the hosts of `<sys/platform>` (macOS arm64, Linux x86_64).
+- **`<net/socket>` is Sushi source**: `src_sushi/net/socket.sushi` (a `SOURCE_STDLIB_MODULES`
+  row and a `_virtual_units` row) holds every `sock_*` function. It calls the C library
+  through an `unsafe external` block, reads the socket constants and the struct layouts
+  from `<sys/platform>`, and gives errors through `NetError.from_errno`. No Python
+  generator and no `.bc` unit is left for it, and the compiler has no registry of free
+  functions: every free function of the stdlib is Sushi source.
 - **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
   holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, `lines`,

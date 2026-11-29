@@ -1,0 +1,38 @@
+# sock_dns_resolve of a numeric text gives that text one time. The name localhost gives one
+# or more answers, and each answer is 127.0.0.1 or ::1. The count and the order of the
+# localhost answers are the resolver's, so the test does not assert them.
+# EXPECT_STDOUT_EXACT: "v4 [127.0.0.1]\nv6 [::1]\nlocalhost answers true\nlocalhost loopback true\nrepeat 20\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn joined(string host) string:
+    match sock_dns_resolve(host):
+        Result.Ok(answers) ->
+            let string text = ""
+            foreach(a in answers.iter()):
+                text := "{text}[{a}]"
+            return text
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    println("v4 {joined('127.0.0.1')}")
+    println("v6 {joined('::1')}")
+    match sock_dns_resolve("localhost"):
+        Result.Ok(answers) ->
+            println("localhost answers {answers.len() > 0}")
+            let bool loopback = true
+            foreach(a in answers.iter()):
+                if (a != "127.0.0.1" and a != "::1"):
+                    loopback := false
+            println("localhost loopback {loopback}")
+        Result.Err(e) -> println("localhost wrong: {e}")
+    let i32 count = 0
+    while (count < 20):
+        if (joined("127.0.0.1") != "[127.0.0.1]"):
+            println("repeat wrong")
+        count := count + 1
+    println("repeat {count}")
+    return 0

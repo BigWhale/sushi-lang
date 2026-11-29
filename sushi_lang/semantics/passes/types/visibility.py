@@ -162,11 +162,6 @@ def out_of_scope_help(validator: 'TypeValidator', kind: str,
             if (origin.unit_name is not None
                     and not validator.scope.holds_unit(origin.unit_name)):
                 return import_help(origin.unit_name, tables=_unit_tables(validator))
-    if kind != "function":
-        return None
-    found = validator.func_table.lookup_stdlib_by_name(name)
-    if found is not None and not validator.scope.holds_module(found[0]):
-        return import_help(found[0], stdlib=True)
     return None
 
 

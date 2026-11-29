@@ -156,7 +156,6 @@ semantics/namespaces.py
     ExternalNamespace(external_table, ns)      # an unsafe external block
     UnitNamespace(symbol_tables)               # a user unit, a source library unit,
                                                # a source stdlib module
-    StdlibNamespace(module_path, func_table)   # a registry module, keyed by (module, name)
     GenericNamespace(name)                     # an activated built-in, e.g. HashMap
 ```
 
@@ -223,7 +222,6 @@ Three constraints fix it there, and each names the step that supplies something:
 |---|---|---|
 | a unit's own declarations (`UnitNamespace`) | `collect` | the collect loop, `semantic_analyzer.py`. Its tables carry a unit key |
 | an FFI block's foreign functions (`ExternalNamespace`) | `collect` as well — NOT the `externs` pass | `external_collector.collect(root)`, `passes/collect/__init__.py:216`. The `externs` pass validates the signatures it finds; it does not fill the table |
-| a registry module's functions (`StdlibNamespace`) | `collect` | `register_stdlib_functions`, `passes/collect/__init__.py:215` |
 
 A library's units are ordinary compilation units, so `collect` sees them, and
 `use <lib/foo/bar> as f` needs nothing more. (A binary `.slib` once put its declarations
@@ -268,15 +266,14 @@ Five declaration kinds, and only their `public` members are reachable from anoth
 | A private declaration of another unit | Not a visibility carve-out — see Ruling 2's second seam. It is a member, and naming it is [`CE3005`](../error-catalog.md#ce3005) |
 | A static call on a type NOBODY imports — `List.new()`, `f64.from_bits(b)` | `List`, `f64` and `f32` are in scope with no import, so no namespace can ever hold them. `HashMap` is different: the import gates the name, so its static obeys the alias like the type does — `hm.HashMap.new()`, and the bare form behind an aliased import is refused exactly as the bare type is (the fold is `fold_namespaced_static`, section 5) |
 
-### 4.3 The standard library has five shapes, and the rule reads all five
+### 4.3 The standard library has four shapes, and the rule reads all four
 
 | Shape | Modules | Aliasable |
 |---|---|---|
-| Registry free functions, already keyed by `(module, name)` | `<net/socket>`, and `fd_write_str` of `<io/files>` | **yes** |
-| Sushi-source modules, injected as ordinary units | every module in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`): `<collections/iter>`, `<compression/zlib>`, `<encoding/msgpack>`, `<io/buf>`, `<io/contracts>`, `<io/error>`, `<io/fs>`, `<io/path>`, `<math>`, `<random>`, `<sys/env>`, `<sys/process>`, `<time>`, the six `<net/*>` modules, `<toolchain/slib>`, `<text/ascii>`, `<encoding/hex>`, `<encoding/base64>`, and the Sushi halves of `<collections/strings>` and `<io/files>` | **yes** — a user unit in every respect. `<collections/strings>` has two halves: its unit brings `StringBuilder`, and the generator half brings no name. No import enables a method: a stdlib method on a built-in type needs no import (R1 and R2 of `extension-visibility.md`), and the build loads the module of a method that a unit calls |
+| Sushi-source modules, injected as ordinary units | every module in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`): `<collections/iter>`, `<compression/zlib>`, `<encoding/msgpack>`, `<io/buf>`, `<io/contracts>`, `<io/error>`, `<io/fs>`, `<io/path>`, `<math>`, `<random>`, `<sys/env>`, `<sys/process>`, `<time>`, the eight `<net/*>` modules, `<io/files>`, `<toolchain/slib>`, `<text/ascii>`, `<encoding/hex>`, `<encoding/base64>`, and the Sushi half of `<collections/strings>` | **yes** — a user unit in every respect. `<collections/strings>` has two halves: its unit brings `StringBuilder`, and the generator half brings no name. No import enables a method: a stdlib method on a built-in type needs no import (R1 and R2 of `extension-visibility.md`), and the build loads the module of a method that a unit calls |
 | A built-in generic that the import activates | `<collections/hashmap>` (`GenericNamespace`, `semantics/namespaces.py`) | **yes** — `hm.HashMap@(i32, string)`. The import brings the name, so the namespace holds it — see 4.3.1 |
 | A method interface: the import brings **no name** | a directory import such as `<collections>` | pointless, and said so — see below |
-| A predefined enum the import brings | `FileMode` → `<io/fs>`; `IoError`, `FileError` → `<io/error>`; `SeekFrom` → `<io/contracts>`; `NetError` → `<net/error>`; `EnvError` → `<sys/env>` | **yes** — `fs.FileMode.Read()`. No unit declares one, so the synthesis stamps each with its HOME (`EnumType.home_module`, the table is `passes/collect/enums.py:PREDEFINED_ENUM_HOMES`); the `namespaces` pass reads the stamp to list it as a member of the home's provider, and the type-position gate (`reject_out_of_scope_type`) reads it to refuse the bare name where the home is not imported, the `HashMap` rule. **The home is reached through the modules that re-export it** (section 8.1): `<io/contracts>` says `public use <io/error>`, `<io/fs>` and `<io/buf>` say `public use <io/contracts>`, so `use <io/fs>` alone brings `IoError`, `FileError` and `SeekFrom` beside `FileMode`, and `fs.IoError` holds behind the alias. `StdError` is the general error enum and stays global. `SeekFrom` is `<io/contracts>`'s because `Seek.seek` takes it |
+| A predefined enum the import brings | `FileMode` → `<io/fs>`; `IoError` → `<io/error>`; `SeekFrom` → `<io/contracts>`. `FileError` (`<io/error>`), `NetError` (`<net/error>`) and `EnvError` (`<sys/env>`) are no predefined enums: each is an `error` declaration of its module, so the first row applies to it | **yes** — `fs.FileMode.Read()`. No unit declares `FileMode`, `SeekFrom` or `IoError`, so the synthesis stamps each of these three with its HOME (`EnumType.home_module`, the table is `passes/collect/enums.py:PREDEFINED_ENUM_HOMES`); the `namespaces` pass reads the stamp to list it as a member of the home's provider, and the type-position gate (`reject_out_of_scope_type`) reads it to refuse the bare name where the home is not imported, the `HashMap` rule. **The home is reached through the modules that re-export it** (section 8.1): `<io/contracts>` says `public use <io/error>`, `<io/fs>` and `<io/buf>` say `public use <io/contracts>`, so `use <io/fs>` alone brings `IoError`, `FileError` and `SeekFrom` beside `FileMode`, and `fs.IoError` holds behind the alias. `StdError` is the general error enum and stays global. `SeekFrom` is `<io/contracts>`'s because `Seek.seek` takes it |
 
 `stdin`, `stdout` and `stderr` are ordinary names: each is a `public var File` that
 `<io/fs>` declares (`sushi_stdlib/src_sushi/io/fs.sushi`). `use <io/fs>` brings them into
@@ -660,10 +657,9 @@ because a pass that walks an expression acts on the kind and not on the unit:
 |---|---|---|
 | 1 | a local or a parameter | reads it; it wins over every rung below |
 | 2 | a `const` or a unit `var` | reads it |
-| 3 | a registry module's constant | reads it |
-| 4 | a function, generic or plain | takes its value |
-| 5 | a `use ... as` alias, or an FFI namespace | **not a value** |
-| 6 | a type name — struct, enum, either one's generic form, a primitive | **not a value**: [`CE2105`](../error-catalog.md#ce2105) |
+| 3 | a function, generic or plain | takes its value |
+| 4 | a `use ... as` alias, or an FFI namespace | **not a value** |
+| 5 | a type name — struct, enum, either one's generic form, a primitive | **not a value**: [`CE2105`](../error-catalog.md#ce2105) |
 | — | nothing at all | [`CE1001`](../error-catalog.md#ce1001), with the import that would bring it |
 
 **A type name in a value position is [`CE2105`](../error-catalog.md#ce2105)**, because the fault is the POSITION and not
@@ -867,9 +863,8 @@ place U's own names land -- flat behind a flat `use "U"`, behind the dot of `use
 4. The predefined enums stay synthesized and homed (Ruling 3). A module makes a home
    reachable by re-exporting it -- `public use <io/error>` in `<io/contracts>` -- and the
    stamp machinery (`homed_enums`, `UnitScope.holds_home`, `reject_out_of_scope_type`)
-   is read through the re-export. A registry (Python) module has no `use` statement, so
-   it re-exports nothing; a module with two halves re-exports through the `public use` of
-   its Sushi half (`<io/files>` hands on `<io/error>` that way). A
+   is read through the re-export. A source module re-exports through its `public use`
+   (`<io/files>` hands on `<io/error>` that way). A
    `public use` that hands on nothing public warns ([CW3005](../error-catalog.md#cw3005)), as an empty alias does ([CW3004](../error-catalog.md#cw3004)).
    A plain `use` re-exports nothing: `<io/error>` imports `<net/error>` for the one name
    that the conversion `NetError as IoError` needs (a conversion lives in the unit of its

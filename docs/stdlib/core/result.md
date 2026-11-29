@@ -79,9 +79,11 @@ fn divide(i32 a, i32 b) i32 | DivError:
 # Returns Result@(i32, DivError)
 ```
 
-Do not declare a type with the name of a predefined enum (for example `error EnvError`).
+Do not declare a type with the name of a predefined enum (for example `error IoError`).
 The compiler always knows the predefined enums, also in a unit that does not import their
-home module, so a second declaration is [CE2046](../../error-catalog.md#ce2046).
+home module, so a second declaration is [CE2046](../../error-catalog.md#ce2046). A type of a
+stdlib module (for example `EnvError` of `<sys/env>`) is one per program too: a declaration
+of the same name in a program that loads that module is also CE2046.
 
 ### Explicit Syntax
 

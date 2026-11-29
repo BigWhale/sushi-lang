@@ -1,13 +1,14 @@
-"""The types the compiler synthesizes: the seven predefined enums and the five generics.
+"""The types the compiler synthesizes: the four predefined enums and the five generics.
 
 DATA, and one factory per kind. No unit declares any of these, so there is no AST to
 collect them from -- the collect pass registers what this module hands it, in the order
 it hands it over. A factory rather than a module-level constant: a table lives for one
 compilation, and a shared instance would carry one compilation's state into the next.
 
-The variant ORDER of `NetError` and of `IoError` is the ABI. The index is the runtime tag
-that the errno tables store into a Result payload, so a variant is only ever APPENDED.
-`sushi_lang/backend/runtime/constants.py` reads the same order from the other side.
+The variant ORDER of `IoError` is the ABI: the index is the runtime tag, so a variant is
+only ever APPENDED. `FileError`, `NetError` and `EnvError` are no longer here: they are
+`error` declarations in Sushi source (`src_sushi/io/error.sushi`, `src_sushi/net/error.sushi`,
+`src_sushi/sys/env.sushi`), and `ProcessError` was one from the start.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ class PredefinedEnum:
     """One synthesized enum: its name, its HOME module, and its variants in ABI order.
 
     `payloads` names the variants that carry associated data; every variant left out of
-    it is a unit variant. `is_error` marks the six that are error types; `FileMode` and
+    it is a unit variant. `is_error` marks the two that are error types; `FileMode` and
     `SeekFrom` are not (docs/design/error-conversion.md section 2.2).
     """
     name: str
@@ -52,8 +53,8 @@ class PredefinedEnum:
 #
 # `SeekFrom` is homed at `<io/contracts>` and not at `<io/fs>`: `Seek.seek(SeekFrom)` is
 # declared there, and `<io/fs>` imports `<io/contracts>` to implement the contracts, so
-# the other way round would be a cycle. `NetError` gets `<net/error>`, a module created
-# for it. `IoError` is `<io/error>`'s because every contract method answers it.
+# the other way round would be a cycle. `IoError` is `<io/error>`'s because every
+# contract method answers it.
 PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
     PredefinedEnum("FileMode", "io/fs", (
         "Read",         # Text read mode ("r")
@@ -68,36 +69,6 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
         "Current",      # SEEK_CUR (1)
         "End",          # SEEK_END (2)
     )),
-    PredefinedEnum("FileError", "io/error", (
-        "NotFound",          # ENOENT - File does not exist
-        "PermissionDenied",  # EACCES, EPERM - Insufficient permissions
-        "AlreadyExists",     # EEXIST - File already exists
-        "IsDirectory",       # EISDIR - Path refers to a directory
-        "DiskFull",          # ENOSPC - No space left on device
-        "TooManyOpen",       # EMFILE, ENFILE - Too many open files
-        "InvalidPath",       # ENAMETOOLONG - Invalid path or filename
-        "IOError",           # EIO - Generic I/O error
-        "Other",             # Any other error
-    ), is_error=True),
-    # NetError - the socket errors. ResolveFailed is the one variant no errno reaches:
-    # getaddrinfo answers with an EAI_* code, whose sign even flips between platforms.
-    PredefinedEnum("NetError", "net/error", (
-        "ConnectionRefused",    # ECONNREFUSED
-        "ConnectionReset",      # ECONNRESET, ECONNABORTED
-        "TimedOut",             # ETIMEDOUT, EAGAIN on a blocking socket
-        "Closed",               # EPIPE, ENOTCONN, EBADF
-        "AddressInUse",         # EADDRINUSE
-        "AddressNotAvailable",  # EADDRNOTAVAIL
-        "NetworkUnreachable",   # ENETUNREACH, ENETDOWN, ENETRESET
-        "HostUnreachable",      # EHOSTUNREACH
-        "ResolveFailed",        # a getaddrinfo answer that is not EAI_SYSTEM
-        "PermissionDenied",     # EACCES, EPERM
-        "TooManyOpen",          # EMFILE, ENFILE
-        "InvalidAddress",       # EAFNOSUPPORT, EINVAL, a text that is no address
-        "Interrupted",          # EINTR
-        "MessageTooLarge",      # EMSGSIZE
-        "Other",                # Any other error
-    ), is_error=True),
     PredefinedEnum("StdError", None, (
         "Error",        # Generic error
     ), is_error=True),
@@ -127,16 +98,11 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
         "Os",                # the raw errno
         "Other",             # anything else
     ), payloads={"Os": (BuiltinType.I32,)}, is_error=True),
-    PredefinedEnum("EnvError", "sys/env", (
-        "NotFound",          # Environment variable not found
-        "InvalidValue",      # Invalid value
-        "PermissionDenied",  # Insufficient permissions
-    ), is_error=True),
 )
 
 
 def predefined_enums() -> tuple[EnumType, ...]:
-    """The seven synthesized enums, each stamped with its home module."""
+    """The four synthesized enums, each stamped with its home module."""
     return tuple(
         EnumType(
             name=predefined.name,

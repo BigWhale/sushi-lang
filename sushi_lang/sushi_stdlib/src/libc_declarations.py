@@ -30,11 +30,10 @@ _i64 = ir.IntType(64)  # size_t and long are i64 on 64-bit systems
 _f64 = ir.DoubleType()
 _void = ir.VoidType()
 
-_INT32 = ("int", "pid_t", "uid_t", "socklen_t")
+_INT32 = ("int", "pid_t", "uid_t")
 _INT64 = ("long", "long long", "size_t", "ssize_t")
 _BYTE_POINTERS = (
-    "char*", "const char*", "void*", "const void*", "FILE*", "struct sockaddr*",
-    "const struct sockaddr*", "struct addrinfo*", "const struct addrinfo*",
+    "char*", "const char*", "void*", "const void*", "FILE*",
 )
 
 #: How each C type of the table lowers to LLVM.
@@ -44,8 +43,8 @@ C_TYPE_LOWERING: dict[str, ir.Type] = {
     **{name: _i32 for name in _INT32},
     **{name: _i64 for name in _INT64},
     **{name: _i8_ptr for name in _BYTE_POINTERS},
-    **{name: _i32.as_pointer() for name in ("int*", "pid_t*", "socklen_t*")},
-    **{name: _i8_ptr.as_pointer() for name in ("char**", "struct addrinfo**")},
+    **{name: _i32.as_pointer() for name in ("int*", "pid_t*")},
+    **{name: _i8_ptr.as_pointer() for name in ("char**",)},
 }
 
 
@@ -113,11 +112,6 @@ def declare_memcpy(module: ir.Module) -> Any:
     operands = [_i8_ptr, _i8_ptr, _i64]
     name = ".".join(["llvm.memcpy"] + [t.intrinsic_name for t in operands])
     return declare_extern(module, name, _void, operands + [ir.IntType(1)])
-
-
-def declare_strlen(module: ir.Module) -> Any:
-    """i32 llvm_strlen(i8*); the body is emitted during the final compilation."""
-    return declare_extern(module, "llvm_strlen", _i32, [_i8_ptr])
 
 
 def declare_strtol(module: ir.Module) -> Any:

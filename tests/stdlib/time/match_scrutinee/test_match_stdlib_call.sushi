@@ -1,10 +1,10 @@
 # Guards Tier 4.6: a `match` whose scrutinee is a stdlib call.
 #
-# The typecheck pass now types stdlib calls from the stdlib registry and stamps
-# resolved_scrutinee_type on the match. It used to hardcode a lookup of a one-arg
+# The typecheck pass types a stdlib call as it types any call of a unit, and gives
+# the type of the scrutinee to the match. Before, it looked up a one-arg
 # "Result@(i32)" enum, a name that is never registered (the canonical name is two-arg,
-# Result@(T, E)), so the lookup always missed and the backend re-derived the scrutinee
-# type instead -- and a miss there silently drops the pattern bindings.
+# Result@(T, E)), so the lookup always missed and the backend derived the scrutinee
+# type again -- and a miss there silently dropped the pattern bindings.
 # EXPECT_STDOUT_EXACT: "slept: 0\n"
 use <time>
 

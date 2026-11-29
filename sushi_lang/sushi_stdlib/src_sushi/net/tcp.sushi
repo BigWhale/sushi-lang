@@ -114,10 +114,7 @@ extend TcpStream with Writer:
     - Errors: IoError, when a write failed before the text was gone.
     :##
     fn write(poke self, string data) ~ | IoError:
-        # A socket has no send_str primitive, so the text is copied into bytes here. A file
-        # avoids that with fd_write_str, which hands write(2) the string's own fat pointer.
-        # One allocation against one syscall is not worth a new generator yet.
-        self.send_all(data.to_bytes())??
+        self.send_all(data.as_bytes())??
         return Result.Ok(~)
 
     ##:
@@ -178,11 +175,12 @@ public fn connect(string host, i32 port) TcpStream | NetError:
 ##:
 Binds a listening socket and starts accepting connections.
 
-An empty host means the wildcard address. Port 0 asks the kernel to choose,
-and .local_port() reads back what it chose. SO_REUSEADDR is always set, so a
+An empty host gives NetError.ResolveFailed. To listen on all addresses, give
+"0.0.0.0" or "::". Port 0 asks the kernel to choose, and .local_port() reads
+back what it chose. SO_REUSEADDR is always set, so a
 port whose last connection is still closing binds again at once.
 
-- Parameter host: The address to bind, or an empty string for the wildcard.
+- Parameter host: The address to bind, or "0.0.0.0" or "::" for all addresses.
 - Parameter port: The port to bind, or 0 to let the kernel choose.
 - Parameter backlog: How many completed connections may wait to be accepted.
 - Returns: The listening socket.
@@ -195,8 +193,9 @@ public fn listen(string host, i32 port, i32 backlog) TcpListener | NetError:
 ##:
 Takes the next connection waiting on a listener, and the address of its peer.
 
-The call blocks until one arrives, unless set_timeout() has given the
-listener a bound, in which case it answers TimedOut. The address is the one
+The call blocks until one arrives. On Linux, a bound that set_timeout() gave
+the listener makes it answer TimedOut. On macOS the bound has no effect here,
+and the call waits (a known fault). The address is the one
 that accept(2) gives, so it costs no second system call. A dual-stack listener
 gives an IPv4 peer as a V4-mapped V6 address.
 
@@ -400,6 +399,9 @@ public extend TcpStream set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError:
 
 ##:
 Bounds how long accept() may wait for a connection.
+
+The function sets the receive timeout of the listener. Linux applies it to
+accept(); macOS does not, so on macOS accept() waits (a known fault).
 
 - Parameter accept_ms: The bound, in milliseconds.
 - Returns: Nothing.

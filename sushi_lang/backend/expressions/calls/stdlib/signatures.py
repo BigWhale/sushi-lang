@@ -1,27 +1,19 @@
-"""How a signature row crosses to C: the LLVM shape, and the marshalling (#550).
+"""How a Sushi type of a generated stdlib function crosses to C: its LLVM shape (#550).
 
-`sushi_stdlib/src/signatures.py` holds what a registry primitive takes and answers, in
-SUSHI types. This module is the other half: the one place that turns such a row into an
-LLVM signature and emits the call. A layer's emitter is then the table plus a symbol
-prefix, and the special cases that used to spell every parameter type by hand are gone.
-
-The declared signature must byte-match what the generator in `sushi_stdlib/src` emitted,
-which is why the Result and the container types are built through the SAME helpers the
-generator used rather than spelled out here.
+The rows of `METHOD_SPECS` (`<collections/strings>`) hold their types in Sushi types. This
+module turns such a type into the LLVM type that the generated function takes or answers.
+The declared signature must byte-match what the generator emitted, which is why the
+container types are built through the SAME helpers the generator used.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Optional, Sequence
+from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
 
-from sushi_lang.backend.utils import require_builder
-from sushi_lang.internals.errors import raise_internal_error
-from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.generics.types import GenericTypeRef
-from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type, UnknownType
-from sushi_lang.sushi_stdlib.src.signatures import Param, Signature
+from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -41,11 +33,6 @@ _SCALARS = {
     BuiltinType.F64: lambda: ir.DoubleType(),
     BuiltinType.BOOL: lambda: ir.IntType(8),
 }
-
-
-def _named_structs() -> dict[str, Callable[[], ir.Type]]:
-    from sushi_lang.sushi_stdlib.src.type_definitions import get_datagram_type
-    return {"Datagram": get_datagram_type}
 
 
 def llvm_value_type(ty) -> Optional[ir.Type]:
@@ -71,104 +58,18 @@ def llvm_value_type(ty) -> Optional[ir.Type]:
     if is_tuple_type(ty):
         elements = [llvm_value_type(element) for element in tuple_elements(ty)]
         return None if any(e is None for e in elements) else get_tuple_type(elements)
-    named = _named_structs().get(ty.name) if isinstance(ty, UnknownType) else None
-    if named is not None:
-        # A named struct that a registry primitive answers. Sized from the same helper
-        # the generator used, so the Result layout matches byte for byte.
-        return named()
     return None
 
 
-def llvm_param_type(param: Param) -> Optional[ir.Type]:
-    """The LLVM type one PARAMETER crosses as. A C string is a pointer, not a value."""
-    if param.as_cstr:
-        return ir.PointerType(ir.IntType(8))
-    return llvm_value_type(param.ty)
-
-
-def llvm_ok_type(ty) -> Optional[ir.Type]:
-    """The LLVM type of a Result's Ok payload."""
-    return llvm_value_type(ty)
-
-
-def llvm_return_type(sig: Signature) -> ir.Type:
-    """The LLVM return type of a row: a Result struct."""
-    from sushi_lang.sushi_stdlib.src.type_definitions import (
-        get_result_type, get_unit_enum_type,
-    )
-
-    ok = llvm_ok_type(sig.ok)
-    if ok is None:
-        raise_internal_error("CE0145", type=display_type(sig.ok))
-    # Every registry error enum is a UNIT enum, so the Err arm's size is the same for
-    # all of them and the payload word count comes out of the Ok type alone.
-    return get_result_type(ok, get_unit_enum_type())
-
-
-def llvm_function_type(sig: Signature) -> ir.FunctionType:
-    """The LLVM type of the generated function a row describes."""
-    params = [llvm_param_type(param) for param in sig.params]
-    for param, llvm_type in zip(sig.params, params, strict=True):
-        if llvm_type is None:
-            raise_internal_error("CE0145", type=display_type(param.ty))
-    return ir.FunctionType(llvm_return_type(sig), params)
-
-
-def emit_stdlib_row(codegen: 'LLVMCodegen', module_path: str, func_name: str, symbol: str,
-                    args: Sequence[tuple[ir.Value, Type]]) -> ir.Value:
-    """Emit the call of a function of a registry stdlib module from the values and the
-    types of its operands (docs/design/ir.md 8.6). The row is the row of the function
-    (`stdlib_signature`), and `symbol` is the symbol that SLIR lowering derived for it. Each operand borrows. A `cstr`
-    parameter crosses as the copy of the one C-string seam (`emit_cstr_arg`), which the
-    call frees right after it returns (S23)."""
-    from sushi_lang.backend.expressions.calls.utils import (
-        emit_cstr_arg, free_cstr_args, restore_errno, save_errno,
-    )
-    from sushi_lang.semantics.stdlib_registry import stdlib_signature
-
-    sig = stdlib_signature(module_path, func_name)
-    if sig is None:
-        raise_internal_error("CE0024", type=module_path, method=func_name)
-    if len(args) != sig.arity:
-        raise_internal_error("CE0023", method=func_name, expected=sig.arity, got=len(args))
-    copies: list[ir.Value] = []
-    values = []
-    for param, (value, _) in zip(sig.params, args, strict=True):
-        if param.as_cstr:
-            value = emit_cstr_arg(codegen, value)
-            copies.append(value)
-        values.append(value)
-    result = emit_row_call(codegen, func_name, symbol, sig, values)
-    saved = save_errno(codegen) if copies else None
-    free_cstr_args(codegen, copies)
-    if saved is not None:
-        restore_errno(codegen, saved)
-    return result
-
-
-def emit_row_call(codegen: 'LLVMCodegen', func_name: str, symbol: str, sig: Signature,
-                  args: Sequence[ir.Value]) -> ir.Value:
-    """Declare the generated function of a row, call it with the values of its arguments,
-    and answer its value."""
-    from sushi_lang.backend.functions import declare_stdlib_function
-
-    if len(args) != sig.arity:
-        raise_internal_error("CE0023", method=func_name, expected=sig.arity, got=len(args))
-    function_type = llvm_function_type(sig)
-    stdlib_func = declare_stdlib_function(codegen.module, symbol,
-                                          function_type.return_type, list(function_type.args))
-    return require_builder(codegen).call(stdlib_func, list(args), name=f"{func_name}_result")
-
-
-def as_param_value(codegen: 'LLVMCodegen', param: Param, value: ir.Value) -> ir.Value:
+def as_param_value(codegen: 'LLVMCodegen', ty, value: ir.Value) -> ir.Value:
     """An aggregate BY VALUE, whatever shape the argument arrived in.
 
-    A named local yields the descriptor already; a `peek u8[]` parameter is a reference
-    and arrives as a pointer to one. The registry emitters build their calls by hand and
-    so do not pass through `cast_for_param`, which is where `emit_named_call` normalizes
-    this.
+    A named local yields the descriptor already; a `peek` parameter is a reference and
+    arrives as a pointer to one. The string method emitter builds its calls by hand and
+    so does not pass through `cast_for_param`, which is where `emit_named_call`
+    normalizes this.
     """
-    expected = llvm_param_type(param)
+    expected = llvm_value_type(ty)
     if (expected is not None and isinstance(value.type, ir.PointerType)
             and value.type.pointee == expected):
         return codegen.builder.load(value, name="arg_by_value")

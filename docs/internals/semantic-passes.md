@@ -86,7 +86,7 @@ Collect global definitions before analyzing function bodies.
 2. **Function Signatures**: Collect return types and parameters
 3. **Generic Types**: Register struct and enum definitions. An `error` declaration is an
    enum with `is_error` set, on the `EnumType` and on a generic template, so each instance
-   carries it; the five predefined error types carry it too, and `FileMode` and
+   carries it; the two predefined error types (`StdError`, `IoError`) carry it too, and `FileMode` and
    `SeekFrom` do not (`docs/design/error-conversion.md` section 2)
 4. **Symbol Table**: Build initial global scope
 5. **Visibility**: Record who declared what, and whether it says `public`
@@ -423,14 +423,13 @@ See `docs/ffi.md`.
 **File:** `semantics/passes/namespaces.py`; the seam is `semantics/namespaces.py`.
 
 Builds one `NamespaceTable` per unit, because an alias is local to the unit that wrote
-it. A namespace is a binding from a name to a set of declarations, and four providers
+it. A namespace is a binding from a name to a set of declarations, and three providers
 make one:
 
 | Provider | Bound by |
 |---|---|
 | `ExternalNamespace` | an `unsafe external "C" as <ns>` block |
 | `UnitNamespace` | `use "path" as N`, a library unit, a bundled source module |
-| `StdlibNamespace` | `use <math> as N` and every other registry module |
 | `GenericNamespace` | `use <collections/hashmap> as N` -- the built-in the import activates |
 
 A binding holds the PROVIDER and never the written path: `_inject_library_source`
@@ -439,7 +438,7 @@ the path would break the moment a library unit imported its sibling.
 
 A stdlib provider also lists the PREDEFINED enums homed at its module.
 No unit declares `FileMode`, so no declaration record can say who may write it; the
-`collect` pass stamps each of the nine with its home (`EnumType.home_module`, the table
+`collect` pass stamps each of the four with its home (`EnumType.home_module`, the table
 is `passes/collect/enums.py:PREDEFINED_ENUM_HOMES`), `homed_enums` reads the stamp for
 the provider, and the typecheck pass's type-position gate (`reject_out_of_scope_type`)
 reads it to refuse the bare name where the home is not imported -- the `HashMap` rule.
@@ -448,9 +447,9 @@ reads it to refuse the bare name where the home is not imported -- the `HashMap`
 A provider COMPOSES what its unit re-exports (`unit-namespaces.md` section 8.1, Ruling
 7). `_unit_provider` reads the unit's own `public use` statements and builds a provider
 for each through `_provider_for`, recursively and with a visited set, so a chain composes
-and a cycle terminates; a registry module re-exports nothing. `Provider.reaches` walks the chain once -- the provider, then each re-export in
+and a cycle terminates. `Provider.reaches` walks the chain once -- the provider, then each re-export in
 written order, then theirs -- and both halves of the answer read it: `lookup`/`members`
-for the dot, and `_scope_of` for the flat scope, which puts every reached unit, module and
+for the dot, and `_scope_of` for the flat scope, which puts every reached unit and
 generic into the importer's `UnitScope`. A binding a re-export answers carries the
 re-export's own provider, so the back end routes a call through `sh.origin` to the unit
 that declares `origin`.
@@ -473,7 +472,7 @@ Five rules:
 ### Why it stands between `externs` and `ffi-clash`
 
 A provider needs what `collect` produces and nothing later. `collect`
-fills a unit's own declarations, the FFI table and the registry modules; a library's
+fills a unit's own declarations and the FFI table; a library's
 units are ordinary units, so `collect` fills theirs too. `ffi-clash` is the first step that asks whether a name is already taken, and
 the first that has to ask it of ONE unit.
 
@@ -1592,7 +1591,7 @@ order.
 - `unused` needs `collect`, and runs before `monomorphize`, because it reads
   the WRITTEN declarations of each unit
 - `externs` and `entrypoint` need `collect` (the tables and the signatures)
-- `namespaces` needs `collect` (a unit's declarations, the FFI table, the registry);
+- `namespaces` needs `collect` (a unit's declarations, the FFI table);
   `scope` and `typecheck` read the table it builds
 - `instantiate` needs `collect` (a library template is in a library unit, so it is
   visible to instantiate at the consumer)

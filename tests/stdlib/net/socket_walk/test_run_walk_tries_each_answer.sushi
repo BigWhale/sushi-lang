@@ -1,0 +1,23 @@
+# sock_tcp_connect tries each answer of getaddrinfo until one connects. The listener is on
+# the v4 loopback only, and the name localhost can also give ::1 (first, on macOS). The
+# connect to localhost succeeds, and the peer of the accepted socket is 127.0.0.1. The
+# test has no descriptor check: on macOS a lookup of a name keeps a descriptor of the
+# resolver open.
+# EXPECT_STDOUT_EXACT: "connected true\npeer 127.0.0.1\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("localhost", port).realise(-1)
+    println("connected {cfd >= 0}")
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    println("peer {sock_peer_ip(afd).realise('none')}")
+    sock_close(cfd).realise(-1)
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

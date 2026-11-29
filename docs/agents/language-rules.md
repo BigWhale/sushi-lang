@@ -54,7 +54,7 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 - `??` takes a `Result` ONLY (CE2507); a `Maybe` writes `m.or_err(nom e)??`. Two error types
   need a declared conversion `extend A as B:` (CE2511 when there is none; a chain is never
   followed). The `E` of every Result is an error type (CE2084): an `error` enum or one of the
-  five predefined error types.
+  two predefined error types (`StdError`, `IoError`).
 - Conversion faults: only the unit that declares the TARGET may declare it (CE2519, so none
   into `StdError`), two non-generic error types (CE2520), no identity (CE2521), two of one pair
   (CE0101). `e as B`, `r.map_err(f)` and `??` on a borrow of an owning error are CE2411 (help

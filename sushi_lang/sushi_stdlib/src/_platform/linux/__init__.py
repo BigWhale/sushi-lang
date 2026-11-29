@@ -1,6 +1,5 @@
 """Linux platform-specific implementations."""
 
 from . import stdio
-from . import net
 
-__all__ = ['stdio', 'net']
+__all__ = ['stdio']

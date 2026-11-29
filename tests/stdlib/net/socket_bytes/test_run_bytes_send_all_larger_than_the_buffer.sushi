@@ -1,0 +1,94 @@
+# TcpStream.send_all sends a buffer that is much larger than the socket buffers. A child
+# process reads the other end at the same time. The child counts the bytes and adds up
+# their values, and then sends the two numbers back. The parent compares them with its
+# own numbers. Thus each part of the buffer arrives one time and in the correct order.
+# EXPECT_STDOUT_EXACT: "sent 8388608\nthe reader got 8388608 bytes\nthe sums match true\nthe reader exits 0\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 60
+
+use <net/socket>
+use <net/tcp>
+use <collections/strings>
+use <net/error>
+
+unsafe external "C" as c because "a reader process for the large send":
+    fn fork() i32 = "fork"
+    fn _exit(i32 code) ! = "_exit"
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn free(ptr p) ~ = "free"
+    fn waitpid(i32 pid, ptr status, i32 options) i32 = "waitpid"
+
+const i64 TOTAL = 8388608
+
+fn weight(i64 at) i64:
+    return (at * 7 + at / 251) % 256
+
+fn reader(i32 fd) !:
+    let i64 count = 0
+    let i64 sum = 0
+    let bool open = true
+    while (open and count < TOTAL):
+        match sock_recv(fd, 65536 as i64):
+            Result.Ok(chunk) ->
+                if (chunk.len() == 0):
+                    open := false
+                foreach(b in chunk.iter()):
+                    sum := sum + (b as i64)
+                count := count + chunk.len()
+            Result.Err(_) -> open := false
+    let string reply = "{count} {sum}"
+    sock_send(fd, reply.as_bytes()).realise(-1 as i64)
+    c._exit(0)
+
+fn run() i32 | NetError:
+    let TcpListener listener = listen("127.0.0.1", 0, 8)??
+    listener.set_timeout(5000)??
+    let i32 port = listener.local_port()??
+    let TcpStream client = connect("127.0.0.1", port)??
+    client.set_timeouts(5000, 5000)??
+    let (TcpStream served, _) = listener.accept()??
+    served.set_timeouts(5000, 5000)??
+
+    let u8[] data = from([0; TOTAL])
+    let i64 want = 0
+    let i64 at = 0
+    while (at < TOTAL):
+        let i64 w = weight(at)
+        data[at] := w as u8
+        want := want + w
+        at := at + 1
+
+    let i32 pid = c.fork()
+    if (pid == 0):
+        reader(served.fd)
+    sock_close(served.fd).realise(-1)
+    served.fd := -1
+
+    client.send_all(data)??
+    println("sent {data.len()}")
+
+    let u8[] reply = from([])
+    let bool open = true
+    while (open):
+        let u8[] chunk = sock_recv(client.fd, 64 as i64)??
+        if (chunk.len() == 0):
+            open := false
+        reply.extend(chunk)
+    let string text = reply.to_string()
+    let string[] parts = text.split(" ")
+    let string expected = "{want}"
+    println("the reader got {parts[0]} bytes")
+    println("the sums match {parts[1] == expected}")
+
+    let ptr status = c.calloc(1, 4)
+    c.waitpid(pid, status, 0)
+    println("the reader exits {status.load_i32(0)}")
+    c.free(status)
+    return Result.Ok(0)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed: {e}")
+    return 1

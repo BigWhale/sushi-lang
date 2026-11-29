@@ -1,7 +1,0 @@
-# A `cstr` parameter of a registry row takes a `string`: an `i32` is a type mismatch.
-# EXPECT_ERROR_CODES_EXACT: CE2006
-use <net/socket>
-
-fn main() i32:
-    let string[] names = sock_dns_resolve(7).realise(from([]))
-    return names.len() as i32

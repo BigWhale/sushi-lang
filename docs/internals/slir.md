@@ -214,7 +214,7 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `Direct` | `symbol`, `name`, `module` | A free function, a method, an extern, a conversion or a function of a registry stdlib module. `module` is the `use` path of the stdlib module, or None. |
+| `Direct` | `symbol`, `name`, `block` | A free function, a method, an extern or a conversion. `block` is the unit and the alias of the `unsafe external` block of a C function, or None. |
 | `Builtin` | `method`, `types` | An emitter family. `method` is a `BuiltinMethod` (a row of `METHOD_TYPE_REGISTRY`) or an `Intrinsic` (`println`, `print`, `interp` and so on). `types` holds the type of each operand of an intrinsic. |
 | `Indirect` | `operand` | A call through the `fn_ptr` of a closure, or the step of an iterator. |
 

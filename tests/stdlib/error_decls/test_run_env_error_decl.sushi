@@ -1,0 +1,40 @@
+# What a program sees of EnvError: the three variants in their order, the text of each,
+# the answer of a refused `setenv`, and the qualified name behind an alias. StdError has
+# no conversion from EnvError, so `.map_err(f)??` converts at the site.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "0 EnvError.NotFound\n1 EnvError.InvalidValue\n2 EnvError.PermissionDenied\nsetenv EnvError.InvalidValue\nstd StdError.Error\nalias 2\n"
+use <sys/env>
+use <sys/env> as env
+
+fn index(EnvError e) i32:
+    match e:
+        EnvError.NotFound -> return 0
+        EnvError.InvalidValue -> return 1
+        EnvError.PermissionDenied -> return 2
+
+fn to_std(nom EnvError e) StdError:
+    match e:
+        _ -> return StdError.Error
+
+fn into_std() i32 | StdError:
+    let i32 v = setenv("", "x").map_err(to_std)??
+    return Result.Ok(v)
+
+fn alias_index(env.EnvError e) i32:
+    match e:
+        env.EnvError.PermissionDenied -> return 2
+        _ -> return -1
+
+fn main() i32:
+    let EnvError[3] all = [EnvError.NotFound, EnvError.InvalidValue, EnvError.PermissionDenied]
+    foreach(e in all.iter()):
+        println("{index(e)} {e}")
+    match setenv("", "x"):
+        Result.Ok(_) -> println("set")
+        Result.Err(e) -> println("setenv {e}")
+    match into_std():
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println("std {e}")
+    println("alias {alias_index(env.EnvError.PermissionDenied)}")
+    return 0

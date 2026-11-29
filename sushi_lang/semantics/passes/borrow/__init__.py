@@ -237,9 +237,8 @@ class BorrowChecker:
         return self.shir.decls.name_of(decl)
 
     def constant_record(self, node: e.ConstRef) -> Any:
-        """The record of the constant that `node` names in the scope of the body: a
-        `ConstSig`, or the record of a stdlib constant. `typecheck` resolved the name, so a
-        lookup that misses is an internal error."""
+        """The `ConstSig` of the constant that `node` names in the scope of the body.
+        `typecheck` resolved the name, so a lookup that misses is an internal error."""
         record = self.names.constant_record(self.decl_name(node.const_id),
                                             self.tables.constants)
         if record is None:
