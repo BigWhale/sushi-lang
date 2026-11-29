@@ -221,6 +221,23 @@ public const i32 AI_ADDR_OFFSET = 24
 ##: The byte offset of `ai_next`. :##
 public const i32 AI_NEXT_OFFSET = 40
 
+# poll(2)
+
+##: `poll` event: data can be read, or a connection waits on a listener. :##
+public const i32 POLLIN = 1
+
+##: The size of `struct pollfd` in bytes. :##
+public const i32 POLLFD_SIZE = 8
+
+##: The byte offset of `fd`, an `i32`. :##
+public const i32 POLLFD_FD_OFFSET = 0
+
+##: The byte offset of `events`, an `i16`. :##
+public const i32 POLLFD_EVENTS_OFFSET = 4
+
+##: The byte offset of `revents`, an `i16`. :##
+public const i32 POLLFD_REVENTS_OFFSET = 6
+
 # errno numbers
 
 ##: The link name of the C function that gives the address of the `errno` of the thread. :##

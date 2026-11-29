@@ -1,0 +1,20 @@
+# sock_tcp_accept on a listener with a receive timeout gives NetError.TimedOut when no
+# connection arrives before the timeout expires (#1368).
+# EXPECT_STDOUT_EXACT: "timed out\nclosed\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 10
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    sock_set_recv_timeout(lfd, 200).realise(-1)
+    match sock_tcp_accept(lfd):
+        Result.Ok(_) -> println("accepted")
+        Result.Err(NetError.TimedOut) -> println("timed out")
+        Result.Err(_) -> println("other error")
+    match sock_close(lfd):
+        Result.Ok(_) -> println("closed")
+        Result.Err(_) -> println("close failed")
+    return 0

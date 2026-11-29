@@ -1,0 +1,41 @@
+# `POLLIN` and the `struct pollfd` layout of `<sys/platform>` are right for this host
+# (#1368): `poll` on an empty pipe gives 0, and after one byte goes in, `poll` gives 1 and
+# sets `POLLIN` in `revents`. `fd` and `events` stay at their offsets.
+# EXPECT_STDOUT_EXACT: "pipe: ok\nempty pipe: ok\nPOLLIN: ok\nPOLLFD_FD_OFFSET: ok\nPOLLFD_EVENTS_OFFSET: ok\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/platform>
+use "helpers/check"
+
+unsafe external "C" as libc because "checking the poll layout against the host":
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn free(ptr p) ~ = "free"
+    fn pipe(ptr fds) i32 = "pipe"
+    fn write(i32 fd, u8[] buf, i64 n) i64 = "write"
+    fn close(i32 fd) i32 = "close"
+    fn poll(ptr fds, u64 count, i32 timeout) i32 = "poll"
+
+fn main() i32:
+    let ptr fds = libc.calloc(2, 4)
+    let i32 piped = libc.pipe(fds)
+    let i32 reader = fds.load_i32(0)
+    let i32 writer = fds.load_i32(4)
+    let i32 f1 = expect("pipe", piped as i64, 0)
+
+    let ptr pfd = libc.calloc(1, POLLFD_SIZE as i64)
+    pfd.store_i32(POLLFD_FD_OFFSET, reader)
+    pfd.store_i16(POLLFD_EVENTS_OFFSET, POLLIN as i16)
+    let i32 f2 = expect("empty pipe", libc.poll(pfd, 1, 0) as i64, 0)
+
+    libc.write(writer, from([42 as u8]), 1)
+    let i32 ready = libc.poll(pfd, 1, 1000)
+    let i32 revents = pfd.load_i16(POLLFD_REVENTS_OFFSET) as i32
+    let i32 f3 = expect_true("POLLIN", ready == 1 and (revents & POLLIN) == POLLIN)
+    let i32 f4 = expect("POLLFD_FD_OFFSET", pfd.load_i32(POLLFD_FD_OFFSET) as i64, reader as i64)
+    let i32 f5 = expect("POLLFD_EVENTS_OFFSET", pfd.load_i16(POLLFD_EVENTS_OFFSET) as i64, POLLIN as i64)
+
+    let i32 c1 = libc.close(reader)
+    let i32 c2 = libc.close(writer)
+    libc.free(pfd)
+    libc.free(fds)
+    return f1 + f2 + f3 + f4 + f5 + c1 + c2
