@@ -1,7 +1,9 @@
 # A host that does not resolve gives NetError.ResolveFailed: a name in the reserved
 # `.invalid` domain, a text that is not an address, and the empty string. getaddrinfo gives
 # an EAI_* code for each, not errno, and each code other than EAI_SYSTEM is ResolveFailed.
-# EXPECT_STDOUT_EXACT: "unknown NetError.ResolveFailed\nnot an address NetError.ResolveFailed\nempty NetError.ResolveFailed\n"
+# In a sandbox with no resolver, the lookup of the name can give EAI_SYSTEM, and then the
+# NetError of errno (NetError.PermissionDenied); the test accepts each for the name.
+# EXPECT_STDOUT_EXACT: "unknown fails\nnot an address NetError.ResolveFailed\nempty NetError.ResolveFailed\n"
 # EXPECT_NO_LEAKS: true
 # TIMEOUT_SECONDS: 20
 
@@ -13,8 +15,14 @@ fn outcome(string host) string:
         Result.Ok(answers) -> return "wrong: {answers.len()} answers"
         Result.Err(e) -> return "{e}"
 
+fn name_outcome(string host) string:
+    let string shown = outcome(host)
+    if (shown == "NetError.ResolveFailed" or shown == "NetError.PermissionDenied"):
+        return "fails"
+    return shown
+
 fn main() i32:
-    println("unknown {outcome('no-such-host.invalid')}")
+    println("unknown {name_outcome('no-such-host.invalid')}")
     println("not an address {outcome('1.2.3.4.5')}")
     println("empty {outcome('')}")
     return 0

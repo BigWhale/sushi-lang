@@ -1,0 +1,37 @@
+# sock_tcp_accept, sock_peer and sock_peer_ip give the NetError of errno. A descriptor that
+# is not open gives NetError.Closed (EBADF). A listener has no peer, so sock_peer and
+# sock_peer_ip of it give NetError.Closed (ENOTCONN).
+# EXPECT_STDOUT_EXACT: "accept bad NetError.Closed\npeer bad NetError.Closed\npeer_ip bad NetError.Closed\npeer listener NetError.Closed\npeer_ip listener NetError.Closed\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn accepted(i32 fd) string:
+    match sock_tcp_accept(fd):
+        Result.Ok((afd, _, _, _)) ->
+            sock_close(afd).realise(-1)
+            return "wrong: Ok"
+        Result.Err(e) -> return "{e}"
+
+fn peer(i32 fd) string:
+    match sock_peer(fd):
+        Result.Ok(_) -> return "wrong: Ok"
+        Result.Err(e) -> return "{e}"
+
+fn peer_ip(i32 fd) string:
+    match sock_peer_ip(fd):
+        Result.Ok(text) -> return "wrong: Ok({text})"
+        Result.Err(e) -> return "{e}"
+
+fn main() i32:
+    println("accept bad {accepted(-1)}")
+    println("peer bad {peer(-1)}")
+    println("peer_ip bad {peer_ip(-1)}")
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    println("peer listener {peer(lfd)}")
+    println("peer_ip listener {peer_ip(lfd)}")
+    sock_close(lfd).realise(-1)
+    return 0

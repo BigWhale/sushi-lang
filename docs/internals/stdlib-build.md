@@ -57,7 +57,7 @@ sushi_lang/sushi_stdlib/
 │   │   ├── strings/      # generate_module_ir() -> collections/strings.bc
 │   │   └── strings_inline.py   # emitted directly by the backend, not via build.py
 │   │                            # (is_empty()/strcmp/strlen intrinsics needed pre-`use`)
-│   ├── net/              # -> net/socket.bc
+│   ├── net/              # -> net/socket.bc (an empty module: <net/socket> is Sushi source)
 │   ├── _platform/         # per-OS constants (darwin/, linux/, posix/) used by
 │   │                       # the generators above via common.py
 │   └── common.py, ir_builders.py, libc_declarations.py, ...   # shared helpers

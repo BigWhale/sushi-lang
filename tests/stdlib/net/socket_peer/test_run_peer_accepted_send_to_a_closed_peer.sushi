@@ -1,0 +1,36 @@
+# The socket of sock_tcp_accept gives an error, not SIGPIPE, when it sends to a closed
+# peer. An accepted socket does not get SO_NOSIGPIPE from the listener, so on macOS
+# sock_tcp_accept sets it; on Linux each send carries MSG_NOSIGNAL.
+# EXPECT_STDOUT_EXACT: "the send to the closed peer fails\nstill alive\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    sock_close(cfd).realise(-1)
+
+    let i32 tries = 0
+    let bool failed = false
+    while (tries < 1000 and not failed):
+        match sock_send(afd, from([1 as u8, 2 as u8, 3 as u8])):
+            Result.Ok(_) -> tries := tries + 1
+            Result.Err(e) ->
+                failed := true
+                match e:
+                    NetError.Closed -> println("the send to the closed peer fails")
+                    NetError.ConnectionReset -> println("the send to the closed peer fails")
+                    _ -> println("wrong variant: {e}")
+    if (not failed):
+        println("wrong: each send to the closed peer was Ok")
+    println("still alive")
+
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

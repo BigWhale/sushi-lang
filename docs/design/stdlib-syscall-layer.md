@@ -65,21 +65,13 @@ line, use `BufReader@(R)` and its `lines()` in `<io/buf>` (`docs/stdlib/io/buf.m
 ## errno to an error tag
 
 A failed libc call answers -1 (or a null pointer) and puts the cause in `errno`. The
-generators turn that cause into the tag of a unit-variant error type -- `FileError` for
-`<io/files>`, `NetError` for `<net/socket>` -- and build a `Result.Err` with it.
+wrappers turn that cause into the variant of a unit-variant error type -- `FileError` for
+`<io/files>`, `NetError` for `<net/socket>` -- and build a `Result.Err` with it. Each
+wrapper is Sushi source; no generator reads `errno`.
 
-- **One emitter.** `emit_errno_tag(builder, module, table, default)` in
-  `sushi_lang/sushi_stdlib/src/errno_tags.py` reads `errno` and maps it through `table`,
-  and an unmapped value maps to `default`. `emit_errno_err_result` adds the `Result.Err`.
-  The module is under `src/` and not under `io/` or `net/`, because neither of those may
-  import the other.
-- **The tables.** `errno_to_net_error_table` and `ERRNO_DEFAULT_NET_ERROR` are in
-  `sushi_lang/backend/runtime/constants.py`, beside the shared `ERRNO_*` constants.
-  `net/errno.py` gives the emitter its table and its default. The Sushi functions of
-  `<io/files>` use `FileError.from_errno` (`src_sushi/io/error.sushi`) as their one map.
-- **The layout.** The `Result` bytes are built in `src/results.py` and nowhere else, and
-  `errno` is read through `declare_errno_location` in `src/libc_declarations.py`, so the
-  two error families read one `errno` through one declaration.
+- **One map for each family.** `FileError.from_errno` (`src_sushi/io/error.sushi`) and
+  `NetError.from_errno` (`src_sushi/net/error.sushi`) are the two maps. Each reads the
+  errno numbers of `<sys/platform>`, and an unmapped value gives `Other`.
 - **`NetError.ResolveFailed`** is the one `NetError` tag that no `errno` reaches. A
   `getaddrinfo` failure answers its own code, and only `EAI_SYSTEM` means "read `errno`";
   every other code is `ResolveFailed`.

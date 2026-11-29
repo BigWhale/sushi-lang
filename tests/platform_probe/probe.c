@@ -129,6 +129,8 @@ int main(void) {
     num("SOCKADDR_FAMILY_OFFSET", offsetof(struct sockaddr_in, sin_family), "The byte offset of the address family in a `sockaddr`.");
     num("SOCKADDR_FAMILY_BYTES", sizeof(((struct sockaddr_in *)0)->sin_family), "The width of the address family in bytes.");
     num("SOCKADDR_PORT_OFFSET", offsetof(struct sockaddr_in, sin_port), "The byte offset of the port in a `sockaddr_in`.");
+    num("SOCKADDR_IN_ADDR_OFFSET", offsetof(struct sockaddr_in, sin_addr), "The byte offset of the address in a `sockaddr_in`.");
+    num("SOCKADDR_IN6_ADDR_OFFSET", offsetof(struct sockaddr_in6, sin6_addr), "The byte offset of the address in a `sockaddr_in6`.");
     num("ADDRINFO_SIZE", sizeof(struct addrinfo), "The size of `struct addrinfo` in bytes.");
     num("AI_FLAGS_OFFSET", offsetof(struct addrinfo, ai_flags), "The byte offset of `ai_flags`.");
     num("AI_FAMILY_OFFSET", offsetof(struct addrinfo, ai_family), "The byte offset of `ai_family`.");

@@ -1,0 +1,15 @@
+# A negative count of sock_udp_recv_from stops the program with RE2026, as sock_recv does.
+# No datagram is read.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "the count of a receive is negative"
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+
+fn main() i32:
+    let i32 fd = sock_udp_bind("127.0.0.1", 0).realise(-1)
+    match sock_udp_recv_from(fd, -1 as i64):
+        Result.Ok(dg) -> println("wrong: Ok({dg.data.len()})")
+        Result.Err(e) -> println("wrong: Err({e})")
+    return 0

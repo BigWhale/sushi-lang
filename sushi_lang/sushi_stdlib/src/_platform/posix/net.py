@@ -1,7 +1,6 @@
-"""POSIX socket declarations, and the constants both platforms agree on.
+"""The POSIX socket constants both platforms agree on.
 
-The declarations are the BSD socket API as libc exports it. A sockaddr is an
-opaque i8* here. sin_port and sin6_port are both at SOCKADDR_PORT_OFFSET, and
+sin_port and sin6_port are both at SOCKADDR_PORT_OFFSET, and
 the address bytes are at SOCKADDR_IN_ADDR_OFFSET and SOCKADDR_IN6_ADDR_OFFSET on
 both platforms; only the family field differs (see the platform files).
 
@@ -9,10 +8,6 @@ Every constant below was read from an offsetof probe on both platforms
 (2026-08-30) and is asserted in tests/unit/test_net_platform_constants.py. The
 ones that DISAGREE live in _platform/darwin/net.py and _platform/linux/net.py.
 """
-from llvmlite import ir
-
-from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc
-
 AF_UNSPEC = 0
 AF_INET = 2
 SOCK_STREAM = 1
@@ -54,51 +49,6 @@ TIMEVAL_SIZE = 16
 TIMEVAL_USEC_OFFSET = 8
 
 
-def declare_accept(module: ir.Module) -> ir.Function:
-    """int accept(int fd, struct sockaddr *addr, socklen_t *len)"""
-    return declare_libc(module, "accept")
-
-
-def declare_sendto(module: ir.Module) -> ir.Function:
-    """ssize_t sendto(int fd, const void *buf, size_t n, int flags,
-                      const struct sockaddr *to, socklen_t tolen)"""
-    return declare_libc(module, "sendto")
-
-
-def declare_recvfrom(module: ir.Module) -> ir.Function:
-    """ssize_t recvfrom(int fd, void *buf, size_t n, int flags,
-                        struct sockaddr *from, socklen_t *fromlen)"""
-    return declare_libc(module, "recvfrom")
-
-
-def declare_setsockopt(module: ir.Module) -> ir.Function:
-    """int setsockopt(int fd, int level, int name, const void *val, socklen_t len)"""
-    return declare_libc(module, "setsockopt")
-
-
-def declare_getpeername(module: ir.Module) -> ir.Function:
-    """int getpeername(int fd, struct sockaddr *addr, socklen_t *len)"""
-    return declare_libc(module, "getpeername")
-
-
-def declare_getaddrinfo(module: ir.Module) -> ir.Function:
-    """int getaddrinfo(const char *node, const char *service,
-                       const struct addrinfo *hints, struct addrinfo **res)"""
-    return declare_libc(module, "getaddrinfo")
-
-
-def declare_freeaddrinfo(module: ir.Module) -> ir.Function:
-    """void freeaddrinfo(struct addrinfo *res)"""
-    return declare_libc(module, "freeaddrinfo")
-
-
-def declare_getnameinfo(module: ir.Module) -> ir.Function:
-    """int getnameinfo(const struct sockaddr *sa, socklen_t salen,
-                       char *host, socklen_t hostlen,
-                       char *serv, socklen_t servlen, int flags)"""
-    return declare_libc(module, "getnameinfo")
-
-
 __all__ = [
     "AF_UNSPEC", "AF_INET", "SOCK_STREAM", "SOCK_DGRAM", "IPPROTO_TCP",
     "IPPROTO_UDP", "SHUT_RDWR", "AI_PASSIVE", "AI_NUMERICHOST", "NI_MAXHOST",
@@ -108,8 +58,4 @@ __all__ = [
     "AI_FLAGS_OFFSET", "AI_FAMILY_OFFSET", "AI_SOCKTYPE_OFFSET",
     "AI_PROTOCOL_OFFSET", "AI_ADDRLEN_OFFSET", "AI_NEXT_OFFSET",
     "TIMEVAL_SIZE", "TIMEVAL_USEC_OFFSET",
-    "declare_accept", "declare_sendto",
-    "declare_recvfrom", "declare_setsockopt",
-    "declare_getpeername", "declare_getaddrinfo",
-    "declare_freeaddrinfo", "declare_getnameinfo",
 ]

@@ -1,7 +1,6 @@
 """String Helper Functions"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_value
 
 
 ALLOC_FAIL_BLOCK = "alloc_fail"
@@ -42,13 +41,3 @@ def _null_checked(builder: ir.IRBuilder, raw: ir.Value) -> ir.Value:
     builder.cbranch(failed, fail, ok)
     builder.position_at_end(ok)
     return raw
-
-
-def cstr_to_fat_pointer_with_len(
-    builder: ir.IRBuilder,
-    c_str: ir.Value,
-    length: ir.Value,
-    owned: int,
-) -> ir.Value:
-    """Convert C string to fat pointer struct using pre-computed length."""
-    return string_value(builder, c_str, length, owned, name="str_complete")

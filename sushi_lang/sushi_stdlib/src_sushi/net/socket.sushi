@@ -1,9 +1,7 @@
 ##:
-net/socket -- the Sushi half of the BSD socket layer.
+net/socket -- the BSD socket layer.
 
-`<net/socket>` has two halves. The functions of this file call the C library through an
-`unsafe external` block. The other functions are the `.bc` unit of the same name. A
-`use <net/socket>` gives both halves.
+The functions of this file call the C library through an `unsafe external` block.
 
 Each function answers `Result@(T, NetError)`. A failed C call gives the variant that
 `NetError.from_errno` of `<net/error>` gives for its `errno`.
@@ -30,6 +28,9 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn getaddrinfo(Maybe@(string) node, Maybe@(string) service, ptr hints, ptr res) i32 = "getaddrinfo"
     fn freeaddrinfo(ptr ai) ~ = "freeaddrinfo"
     fn getnameinfo(ptr sa, u32 salen, ptr host, u32 hostlen, Maybe@(ptr) serv, u32 servlen, i32 flags) i32 = "getnameinfo"
+    fn accept(i32 fd, ptr addr, ptr len) i32 = "accept"
+    fn sendto(i32 fd, u8[] buf, i64 count, i32 flags, ptr addr, u32 length) i64 = "sendto"
+    fn recvfrom(i32 fd, poke u8[] buf, i64 count, i32 flags, ptr addr, ptr len) i64 = "recvfrom"
 
 ##:
 Makes a second descriptor over the same open socket.
@@ -83,10 +84,123 @@ public fn sock_close(i32 fd) i32 | NetError:
     return Result.Err(NetError.from_errno(code))
 
 ##:
-Reads the port of one end of a socket, through `getsockname()` or `getpeername()`.
+Makes a `sockaddr_storage` of zero bytes for a C call that writes an address.
 
-The address goes into a `sockaddr_storage`. The port is at the same offset in a
-`sockaddr_in` and in a `sockaddr_in6`, in network byte order.
+The length of the address, a `socklen_t`, follows the storage at the offset
+`SOCKADDR_STORAGE_SIZE`, and holds `SOCKADDR_STORAGE_SIZE`. `length_of` gives a pointer to it.
+The caller frees the storage.
+
+- Returns: The storage.
+:##
+fn new_storage() ptr:
+    let ptr storage = libc.calloc(1, (SOCKADDR_STORAGE_SIZE + 4) as i64)
+    storage.store_i32(SOCKADDR_STORAGE_SIZE, SOCKADDR_STORAGE_SIZE)
+    return storage
+
+##:
+Gives the length of the address of a storage from `new_storage`.
+
+- Parameter storage: The storage.
+- Returns: A pointer to the `socklen_t` after the storage.
+:##
+fn length_of(ptr storage) ptr:
+    return storage.offset(SOCKADDR_STORAGE_SIZE)
+
+##:
+Reads the address of one end of a socket, through `getsockname()` or `getpeername()`.
+
+- Parameter fd: The socket descriptor.
+- Parameter peer: True reads the peer end, false reads the local end.
+- Returns: A storage from `new_storage` with the address. The caller frees it.
+- Errors: NetError, when the C call fails. The function then frees the storage.
+:##
+fn end_of(i32 fd, bool peer) ptr | NetError:
+    let ptr storage = new_storage()
+    let i32 rc = 0
+    if (peer):
+        rc := libc.getpeername(fd, storage, length_of(storage))
+    else:
+        rc := libc.getsockname(fd, storage, length_of(storage))
+    let i32 code = errno()
+    if (rc != 0):
+        libc.free(storage)
+        return Result.Err(NetError.from_errno(code))
+    return Result.Ok(storage)
+
+##:
+Reads the port of a `sockaddr_in` or a `sockaddr_in6`.
+
+The port is at the same offset in each family, in network byte order.
+
+- Parameter sa: The address.
+- Returns: The port, in host byte order.
+:##
+fn port_in(ptr sa) i32:
+    let i32 high = sa.load_u8(SOCKADDR_PORT_OFFSET) as i32
+    let i32 low = sa.load_u8(SOCKADDR_PORT_OFFSET + 1) as i32
+    return high * 256 + low
+
+##:
+Reads bytes of an address in network byte order as one number.
+
+- Parameter sa: The address.
+- Parameter offset: The byte offset of the first byte.
+- Parameter count: The number of bytes, 8 or fewer.
+- Returns: The number, in host byte order. The first byte is the most significant.
+:##
+fn word_at(ptr sa, i32 offset, i32 count) u64:
+    let u64 word = 0
+    let i32 i = 0
+    while (i < count):
+        word := (word << 8) | (sa.load_u8(offset + i) as u64)
+        i := i + 1
+    return word
+
+##:
+Reads the IP address of a `sockaddr` as (version, high, low).
+
+The version is 4 for `AF_INET`, 6 for `AF_INET6`, and 0 for each other family. A v4
+address is the low 32 bits of `low`, and `high` is 0. A v6 address is the high 64 bits and
+the low 64 bits. Each number is in host byte order. A v4-mapped v6 address is a v6
+address. Each other family gives (0, 0, 0).
+
+- Parameter sa: The address.
+- Returns: The version and the two words.
+:##
+fn address_in(ptr sa) (i32, u64, u64):
+    let i32 family = 0
+    if (SOCKADDR_FAMILY_BYTES == 1):
+        family := sa.load_u8(SOCKADDR_FAMILY_OFFSET) as i32
+    else:
+        family := sa.load_u16(SOCKADDR_FAMILY_OFFSET) as i32
+    if (family == AF_INET):
+        return (4, 0, word_at(sa, SOCKADDR_IN_ADDR_OFFSET, 4))
+    if (family == AF_INET6):
+        return (6, word_at(sa, SOCKADDR_IN6_ADDR_OFFSET, 8), word_at(sa, SOCKADDR_IN6_ADDR_OFFSET + 8, 8))
+    return (0, 0, 0)
+
+##:
+Renders an address as its numeric text, through `getnameinfo()` and `NI_NUMERICHOST`.
+
+The function does not ask a resolver.
+
+- Parameter sa: The address.
+- Parameter salen: The length of the address.
+- Returns: The text, for example `127.0.0.1` or `::1`, or `Maybe.None` when
+  `getnameinfo()` fails.
+:##
+fn numeric_text(ptr sa, u32 salen) Maybe@(string):
+    let ptr text = libc.malloc(NI_MAXHOST as i64)
+    let i32 rc = libc.getnameinfo(sa, salen, text, NI_MAXHOST as u32, Maybe.None, 0, NI_NUMERICHOST)
+    if (rc != 0):
+        libc.free(text)
+        return Maybe.None
+    let string rendered = text.to_string(0)
+    libc.free(text)
+    return Maybe.Some(rendered)
+
+##:
+Reads the port of one end of a socket, through `getsockname()` or `getpeername()`.
 
 - Parameter fd: The socket descriptor.
 - Parameter peer: True reads the peer end, false reads the local end.
@@ -94,22 +208,10 @@ The address goes into a `sockaddr_storage`. The port is at the same offset in a
 - Errors: NetError, when the C call fails.
 :##
 fn port_of(i32 fd, bool peer) i32 | NetError:
-    let ptr storage = libc.malloc((SOCKADDR_STORAGE_SIZE + 4) as i64)
-    let ptr len = storage.offset(SOCKADDR_STORAGE_SIZE)
-    len.store_i32(0, SOCKADDR_STORAGE_SIZE)
-    let i32 rc = 0
-    if (peer):
-        rc := libc.getpeername(fd, storage, len)
-    else:
-        rc := libc.getsockname(fd, storage, len)
-    let i32 code = errno()
-    if (rc != 0):
-        libc.free(storage)
-        return Result.Err(NetError.from_errno(code))
-    let i32 high = storage.load_u8(SOCKADDR_PORT_OFFSET) as i32
-    let i32 low = storage.load_u8(SOCKADDR_PORT_OFFSET + 1) as i32
+    let ptr storage = end_of(fd, peer)??
+    let i32 port = port_in(storage)
     libc.free(storage)
-    return Result.Ok(high * 256 + low)
+    return Result.Ok(port)
 
 ##:
 Gives the local port of a socket.
@@ -198,7 +300,7 @@ public fn sock_send(i32 fd, u8[] data) i64 | NetError:
 const i64 RECV_MAX = 2147483647
 
 ##:
-Makes the buffer of one `sock_recv`.
+Makes the buffer of one `sock_recv` or one `sock_udp_recv_from`.
 
 A count above the largest length of an array gives a buffer of that length, and the
 receive is then short. A negative count stops the program with RE2026.
@@ -638,7 +740,6 @@ answer that cannot be rendered is skipped. `resolve` of `<net/dns>` reads the te
 public fn sock_dns_resolve(string host) string[] | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
     let string[] texts = from([])
-    let ptr text = libc.malloc(NI_MAXHOST as i64)
     let Maybe@(ptr) next = answers
     let bool more = true
     while (more):
@@ -646,12 +747,182 @@ public fn sock_dns_resolve(string host) string[] | NetError:
             Maybe.Some(ai) ->
                 match ai.load_ptr(AI_ADDR_OFFSET):
                     Maybe.Some(sa) ->
-                        let i32 rc = libc.getnameinfo(sa, ai.load_u32(AI_ADDRLEN_OFFSET), text, NI_MAXHOST as u32, Maybe.None, 0, NI_NUMERICHOST)
-                        if (rc == 0):
-                            texts.push(text.to_string(0))
+                        match numeric_text(sa, ai.load_u32(AI_ADDRLEN_OFFSET)):
+                            Maybe.Some(nom text) -> texts.push(text)
+                            Maybe.None -> ~
                     Maybe.None -> ~
                 next := ai.load_ptr(AI_NEXT_OFFSET)
             Maybe.None -> more := false
-    libc.free(text)
     free_answers(answers)
     return Result.Ok(texts)
+
+##:
+Takes the next connection that waits on a listener.
+
+The function calls `accept()`, which also writes the address of the peer, so the peer
+costs no second C call. The new socket gets `SO_NOSIGPIPE` where the platform has it: an
+accepted socket does not get the option from the listener. The address is in the shape of
+`sock_peer`: the version (4, 6, or 0 for a family that is not IP), then the high and the
+low 64 bits. A v4 address is the low 32 bits of `low`. `TcpListener.accept()` of
+`<net/tcp>` makes an `IpAddr` from the three numbers.
+
+- Parameter fd: The listening descriptor.
+- Returns: The tuple (descriptor, version, high, low).
+- Errors: NetError, when `accept()` fails (for example `NetError.Closed` for a descriptor
+  that is not open).
+- Example:
+  ```sushi
+  match sock_tcp_accept(-1):
+      Result.Ok(_) -> println("accepted")
+      Result.Err(_) -> println("not accepted")
+  ```
+  This prints `not accepted`.
+:##
+public fn sock_tcp_accept(i32 fd) (i32, i32, u64, u64) | NetError:
+    let ptr storage = new_storage()
+    let i32 accepted = libc.accept(fd, storage, length_of(storage))
+    let i32 code = errno()
+    if (accepted < 0):
+        libc.free(storage)
+        return Result.Err(NetError.from_errno(code))
+    no_sigpipe(accepted)
+    let (i32 version, u64 high, u64 low) = address_in(storage)
+    libc.free(storage)
+    return Result.Ok((accepted, version, high, low))
+
+##:
+Gives the address and the port of the peer of a connected socket, from one
+`getpeername()` call.
+
+The address is in the shape of `sock_tcp_accept`: the version (4, 6, or 0 for a family
+that is not IP), then the high and the low 64 bits. The function does not make a network
+request. A socket with no peer, for example a listener, gives `NetError.Closed`.
+
+- Parameter fd: The socket descriptor.
+- Returns: The tuple (version, high, low, port).
+- Errors: NetError, when `getpeername()` fails (for example `NetError.Closed`).
+- Example:
+  ```sushi
+  match sock_peer(-1):
+      Result.Ok(_) -> println("peer")
+      Result.Err(_) -> println("no peer")
+  ```
+  This prints `no peer`.
+:##
+public fn sock_peer(i32 fd) (i32, u64, u64, i32) | NetError:
+    let ptr storage = end_of(fd, true)??
+    let (i32 version, u64 high, u64 low) = address_in(storage)
+    let i32 port = port_in(storage)
+    libc.free(storage)
+    return Result.Ok((version, high, low, port))
+
+##:
+Gives the numeric text of the address of the peer of a connected socket.
+
+The function calls `getpeername()`, then `getnameinfo()` with `NI_NUMERICHOST`. It does
+not ask a resolver, so it does not make a network request. A socket with no peer gives
+`NetError.Closed`.
+
+- Parameter fd: The socket descriptor.
+- Returns: The text, for example `127.0.0.1` or `::1`.
+- Errors: NetError, when `getpeername()` fails (for example `NetError.Closed`), or
+  `NetError.ResolveFailed` when the address cannot be rendered.
+- Example:
+  ```sushi
+  match sock_peer_ip(-1):
+      Result.Ok(text) -> println("peer {text}")
+      Result.Err(_) -> println("no peer")
+  ```
+  This prints `no peer`.
+:##
+public fn sock_peer_ip(i32 fd) string | NetError:
+    let ptr storage = end_of(fd, true)??
+    let Maybe@(string) text = numeric_text(storage, length_of(storage).load_u32(0))
+    libc.free(storage)
+    match nom text:
+        Maybe.Some(nom rendered) -> return Result.Ok(rendered)
+        Maybe.None -> return Result.Err(NetError.ResolveFailed)
+
+##:
+Sends one datagram to a host and a port.
+
+The function resolves the host on each call. It tries each answer of `getaddrinfo()` in
+turn, as `sock_tcp_connect` does, until one `sendto()` works, and the error of the last
+answer wins. Thus a socket of one family can send to a name that also has addresses of
+the other family. The send carries the flags of `sock_send`, so a send does not give
+SIGPIPE.
+
+- Parameter fd: The datagram socket.
+- Parameter data: The bytes to send. The array stays the caller's.
+- Parameter host: The name or the numeric address of the destination.
+- Parameter port: The port of the destination.
+- Returns: The number of bytes sent.
+- Errors: NetError (for example `NetError.ResolveFailed` when the host does not resolve,
+  or `NetError.Closed` for a descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_udp_send_to(-1, from([1, 2, 3]), "127.0.0.1", 9):
+      Result.Ok(_) -> println("sent")
+      Result.Err(_) -> println("not sent")
+  ```
+  This prints `not sent`.
+:##
+public fn sock_udp_send_to(i32 fd, u8[] data, string host, i32 port) i64 | NetError:
+    let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_DGRAM, 0)??
+    let NetError last = NetError.Other
+    let Maybe@(ptr) next = answers
+    let bool more = true
+    while (more):
+        match next:
+            Maybe.Some(ai) ->
+                match ai.load_ptr(AI_ADDR_OFFSET):
+                    Maybe.Some(sa) ->
+                        put_port(sa, port)
+                        let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, ai.load_u32(AI_ADDRLEN_OFFSET))
+                        let i32 code = errno()
+                        if (sent >= 0 as i64):
+                            free_answers(answers)
+                            return Result.Ok(sent)
+                        last := NetError.from_errno(code)
+                    Maybe.None -> last := NetError.InvalidAddress
+                next := ai.load_ptr(AI_NEXT_OFFSET)
+            Maybe.None -> more := false
+    free_answers(answers)
+    return Result.Err(last)
+
+##:
+Waits for one datagram and gives it with its sender.
+
+The function calls `recvfrom()` one time. A datagram longer than `max` is cut to `max`
+bytes, and the rest is lost. The count follows the rules of `sock_recv`: a count above the
+largest length of an array gives a buffer of that length, and a negative count stops the
+program. The sender is rendered with `getnameinfo()` and `NI_NUMERICHOST`. A sender that
+cannot be rendered gives an empty `peer_ip`, and the receive does not fail: the bytes did
+arrive.
+
+- Parameter fd: The datagram socket.
+- Parameter max: The most bytes to receive.
+- Returns: The `Datagram`: the bytes, the numeric text of the sender and its port.
+- Errors: NetError, when `recvfrom()` fails (for example `NetError.TimedOut`, or
+  `NetError.Closed` for a descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_udp_recv_from(-1, 16 as i64):
+      Result.Ok(_) -> println("received")
+      Result.Err(_) -> println("not received")
+  ```
+  This prints `not received`.
+:##
+public fn sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError:
+    let u8[] buf = recv_buffer(max)
+    let ptr storage = new_storage()
+    let i64 got = libc.recvfrom(fd, poke buf, buf.len(), 0, storage, length_of(storage))
+    let i32 code = errno()
+    if (got < 0 as i64):
+        libc.free(storage)
+        return Result.Err(NetError.from_errno(code))
+    buf.truncate(got)
+    let string sender = numeric_text(storage, length_of(storage).load_u32(0)).realise("")
+    let i32 port = port_in(storage)
+    libc.free(storage)
+    return Result.Ok(Datagram(buf, sender, port))

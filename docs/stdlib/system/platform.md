@@ -137,21 +137,18 @@ branch.
 
 ### Usage in Standard Library Modules
 
-**Example:** `sushi_stdlib/src/net/udp.py` (backs the `net/socket` unit)
+**Example:** `sushi_stdlib/src/error_emission.py`
 
 ```python
-from sushi_lang.sushi_stdlib.src._platform import get_platform_module
+from ._platform import get_platform_module
 
-def generate_send_to(module: ir.Module) -> None:
-    platform_net = get_platform_module('net')
-    getaddrinfo_fn = platform_net.declare_getaddrinfo(module)
-    # ... builds the IR with the platform-specific declarations ...
+def emit_runtime_error(module: ir.Module, builder: ir.IRBuilder, error_code: str, **params) -> None:
+    stderr_handle_name = get_platform_module('stdio').get_stderr_handle_name()
+    # ... builds the IR with the platform-specific name ...
 ```
 
-`sushi_stdlib/src/error_emission.py` follows the identical pattern
-with `get_platform_module('stdio')` to name the `stderr` handle a runtime error prints
-to. The platform module is resolved once per generator module, at import time, and
-reused for every function it generates.
+It uses `get_platform_module('stdio')` to name the `stderr` handle that a runtime error
+prints to.
 
 ## `<sys/platform>`: the platform constants for Sushi source
 

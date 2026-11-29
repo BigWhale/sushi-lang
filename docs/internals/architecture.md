@@ -228,9 +228,8 @@ tables below are a map; each module's docstring holds the full rule.
 | Question | Where |
 |---|---|
 | A checked `malloc` in a generated body ([RE2021](../error-catalog.md#re2021) on null) | `sushi_stdlib/src/string_helpers.py` |
-| A `Result` or `Maybe` tag, by name | `sushi_stdlib/src/results.py` |
+| A `Maybe` value, its tag by name | `sushi_stdlib/src/results.py` |
 | An extern declaration, once per module | `sushi_stdlib/src/libc_declarations.py` |
-| errno to an error-enum tag | `sushi_stdlib/src/errno_tags.py` |
 
 ## Diagnostics
 

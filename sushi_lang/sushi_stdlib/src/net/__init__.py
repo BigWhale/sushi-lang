@@ -1,12 +1,8 @@
-"""The <net/socket> module: BSD sockets as Result-returning primitives.
+"""The <net/socket> bitcode unit: an empty module.
 
-The byte-level work cannot be written in Sushi -- an array or a struct may not
-cross the C ABI (CE5003), there is no way to take a pointer into a u8[], and a
-ptr is opaque -- so sockets, sockaddr and getaddrinfo live here, and the typed
-wrappers (<net/tcp>, <net/udp>, <net/ip>, <net/dns>) are bundled Sushi source
-on top.
-
-The semantic interface is socket_funcs.py; this file only assembles the IR.
+Each function of <net/socket> is Sushi source (`src_sushi/net/socket.sushi`). The
+build still makes `net/socket.bc` until the registry path is removed, so this
+makes a module with no function.
 """
 from llvmlite import ir
 
@@ -19,10 +15,4 @@ from sushi_lang.sushi_stdlib.src.net.socket_funcs import (  # noqa: F401
 
 def generate_module_ir() -> ir.Module:
     """Generate the standalone LLVM IR module for <net/socket>."""
-    from sushi_lang.sushi_stdlib.src.net import stream, tcp, udp
-
-    module = create_stdlib_module("net.socket")
-    stream.generate_ir(module)
-    tcp.generate_ir(module)
-    udp.generate_ir(module)
-    return module
+    return create_stdlib_module("net.socket")

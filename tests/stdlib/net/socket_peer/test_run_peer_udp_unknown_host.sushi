@@ -1,0 +1,23 @@
+# sock_udp_send_to to a host that does not resolve gives an error and sends nothing. The
+# name is in the reserved `.invalid` domain, so the resolver gives NetError.ResolveFailed.
+# In a sandbox with no resolver, getaddrinfo can give EAI_SYSTEM, and then the NetError of
+# errno (for example NetError.PermissionDenied). The test has no descriptor check: on
+# macOS a lookup of a name keeps a descriptor of the resolver open.
+# EXPECT_STDOUT_EXACT: "send_to unknown fails\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 fd = sock_udp_bind("127.0.0.1", 0).realise(-1)
+    match sock_udp_send_to(fd, from([1 as u8]), "no-such-host.invalid", 9):
+        Result.Ok(n) -> println("wrong: Ok({n})")
+        Result.Err(e) ->
+            match e:
+                NetError.ResolveFailed -> println("send_to unknown fails")
+                NetError.PermissionDenied -> println("send_to unknown fails")
+                _ -> println("wrong variant: {e}")
+    sock_close(fd).realise(-1)
+    return 0

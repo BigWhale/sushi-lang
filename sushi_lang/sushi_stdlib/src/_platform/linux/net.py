@@ -10,10 +10,6 @@ from sushi_lang.sushi_stdlib.src._platform.posix.net import (  # noqa: F401
     SOCKADDR_PORT_OFFSET, SOCKADDR_IN_ADDR_OFFSET, SOCKADDR_IN6_ADDR_OFFSET, ADDRINFO_SIZE, AI_FLAGS_OFFSET, AI_FAMILY_OFFSET,
     AI_SOCKTYPE_OFFSET, AI_PROTOCOL_OFFSET, AI_ADDRLEN_OFFSET, AI_NEXT_OFFSET,
     TIMEVAL_SIZE, TIMEVAL_USEC_OFFSET,
-    declare_accept, declare_sendto,
-    declare_recvfrom, declare_setsockopt,
-    declare_getpeername, declare_getaddrinfo,
-    declare_freeaddrinfo, declare_getnameinfo,
 )
 
 AF_INET6 = 10
@@ -44,9 +40,5 @@ TIMEVAL_USEC_BITS = 64
 # ever compared and no table of them exists.
 EAI_SYSTEM = -11
 
-# The sockaddr family field, for the next person: linux has a u16 family at
-# offset 0, where darwin has a u8 sin_len then a u8 family. accept reads it
-# (addr.emit_read_address) to answer the peer.
-SOCKADDR_FAMILY_OFFSET = 0
-SOCKADDR_FAMILY_BITS = 16
+# linux has no sin_len in a sockaddr; darwin puts a u8 one at offset 0.
 SOCKADDR_HAS_LEN = False

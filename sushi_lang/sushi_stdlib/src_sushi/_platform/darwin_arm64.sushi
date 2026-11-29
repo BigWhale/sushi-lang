@@ -188,6 +188,12 @@ public const i32 SOCKADDR_FAMILY_BYTES = 1
 ##: The byte offset of the port in a `sockaddr_in`. :##
 public const i32 SOCKADDR_PORT_OFFSET = 2
 
+##: The byte offset of the address in a `sockaddr_in`. :##
+public const i32 SOCKADDR_IN_ADDR_OFFSET = 4
+
+##: The byte offset of the address in a `sockaddr_in6`. :##
+public const i32 SOCKADDR_IN6_ADDR_OFFSET = 8
+
 ##: The size of `struct addrinfo` in bytes. :##
 public const i32 ADDRINFO_SIZE = 48
 

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Dict, Tuple, Union
 
 from sushi_lang.semantics.generics.types import GenericTypeRef
-from sushi_lang.semantics.typesys import BuiltinType, Type, UnknownType
+from sushi_lang.semantics.typesys import Type, UnknownType
 
 SushiType = Union[Type, GenericTypeRef]
 
@@ -29,11 +29,6 @@ class Param:
     """One parameter: its Sushi type, and whether it crosses as a C string."""
     ty: SushiType
     as_cstr: bool = False
-
-
-def cstr() -> Param:
-    """A `string` argument the call site marshals to `i8*` -- a path, a host name."""
-    return Param(BuiltinType.STRING, as_cstr=True)
 
 
 @dataclass(frozen=True)
@@ -54,11 +49,6 @@ class Signature:
     def return_type(self) -> SushiType:
         """The declared return type: `Result@(ok, error)`."""
         return GenericTypeRef("Result", (self.ok, UnknownType(self.error)))
-
-
-def params_of(*types: Union[SushiType, Param]) -> Tuple[Param, ...]:
-    """A parameter list from bare types, leaving an explicit `Param` as written."""
-    return tuple(t if isinstance(t, Param) else Param(t) for t in types)
 
 
 def param_specs(module: str, table: Dict[str, Signature]) -> Dict[Tuple[str, str], list]:

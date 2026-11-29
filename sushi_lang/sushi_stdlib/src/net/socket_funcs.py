@@ -1,57 +1,16 @@
-"""The <net/socket> semantic interface: one table.
+"""The <net/socket> semantic interface: one table, now empty.
 
 No IR lives here. The StdlibRegistry reads SOCKET_SIGNATURES through
-signature_tables(). These rows are the registry half of <net/socket>; the other
-functions of the module are Sushi source (`src_sushi/net/socket.sushi`).
-
-Every function answers Result@(T, NetError). The prefix names the transport:
-sock_* works on any descriptor this module produced, tcp_* wants a stream
-socket, udp_* a datagram one, and dns_* resolves a name.
-
-SOCKET_SIGNATURES is the ONE spelling of what each primitive takes and answers
-(#550). The registry's parameter specs, the arity check, the return type, the
-Result the instantiate pass interns and the back end's emission all read it, so
-a new primitive is one row here and nothing else. `tests/unit/
-test_stdlib_signature_tables.py` is the gate.
+signature_tables(). Each function of <net/socket> is Sushi source
+(`src_sushi/net/socket.sushi`), so the table has no row. The registry path that
+reads it is removed in a later change.
 """
 from typing import Dict, List
 
-from sushi_lang.semantics.generics.tuples import tuple_ref
-from sushi_lang.semantics.typesys import (
-    BuiltinType,
-    DynamicArrayType,
-    Type,
-    UnknownType,
-)
-from sushi_lang.sushi_stdlib.src.signatures import (
-    Signature,
-    cstr,
-    params_of,
-)
+from sushi_lang.semantics.typesys import Type
+from sushi_lang.sushi_stdlib.src.signatures import Signature
 
-I32 = BuiltinType.I32
-I64 = BuiltinType.I64
-U64 = BuiltinType.U64
-BYTES = DynamicArrayType(BuiltinType.U8)
-NET = "NetError"
-
-
-SOCKET_SIGNATURES: Dict[str, Signature] = {
-    # The accepted descriptor and its peer: (descriptor, version 4 or 6, high, low).
-    # A .bc module cannot name IpAddr, so <net/tcp> builds it from the three numbers.
-    "sock_tcp_accept":       Signature(params_of(I32),
-                                       ok=tuple_ref((I32, I32, U64, U64)), error=NET),
-    # One descriptor in, the text of its peer out.
-    "sock_peer_ip":          Signature(params_of(I32), ok=BuiltinType.STRING, error=NET),
-    # The peer in the address shape of sock_tcp_accept: (version, high, low, port).
-    "sock_peer":             Signature(params_of(I32),
-                                       ok=tuple_ref((I32, U64, U64, I32)), error=NET),
-    # The datagram pair: send names its peer, receive answers who sent it.
-    "sock_udp_send_to":      Signature(params_of(I32, BYTES, cstr(), I32),
-                                       ok=I64, error=NET),
-    "sock_udp_recv_from":    Signature(params_of(I32, I64),
-                                       ok=UnknownType("Datagram"), error=NET),
-}
+SOCKET_SIGNATURES: Dict[str, Signature] = {}
 
 SOCKET_FUNCTIONS: List[str] = list(SOCKET_SIGNATURES)
 
