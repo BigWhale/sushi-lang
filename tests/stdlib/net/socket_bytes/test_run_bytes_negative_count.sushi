@@ -1,0 +1,15 @@
+# A negative count of sock_recv stops the program with RE2026, as `fd_read` of
+# `<io/files>` does. No byte is read.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "the count of a receive is negative"
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    match sock_recv(lfd, -1 as i64):
+        Result.Ok(data) -> println("wrong: Ok({data.len()})")
+        Result.Err(e) -> println("wrong: Err({e})")
+    return 0

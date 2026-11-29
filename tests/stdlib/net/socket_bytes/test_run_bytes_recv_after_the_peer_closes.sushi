@@ -1,0 +1,45 @@
+# When the peer closes cleanly, sock_recv answers an empty array, not an error, and it
+# does so again on the next call. A send to the closed peer fails with an error (Closed or
+# ConnectionReset, as the platform reports it). The process gets no SIGPIPE: on Linux the
+# send carries MSG_NOSIGNAL, and on macOS the socket has SO_NOSIGPIPE.
+# EXPECT_STDOUT_EXACT: "first empty 0\nsecond empty 0\nthe send to the closed peer fails\nstill alive\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    sock_set_recv_timeout(afd, 5000).realise(-1)
+
+    sock_close(cfd).realise(-1)
+    match sock_recv(afd, 64 as i64):
+        Result.Ok(data) -> println("first empty {data.len()}")
+        Result.Err(e) -> println("first wrong: {e}")
+    match sock_recv(afd, 64 as i64):
+        Result.Ok(data) -> println("second empty {data.len()}")
+        Result.Err(e) -> println("second wrong: {e}")
+
+    let i32 tries = 0
+    let bool failed = false
+    while (tries < 1000 and not failed):
+        match sock_send(afd, from([1 as u8, 2 as u8, 3 as u8])):
+            Result.Ok(_) -> tries := tries + 1
+            Result.Err(e) ->
+                failed := true
+                match e:
+                    NetError.Closed -> println("the send to the closed peer fails")
+                    NetError.ConnectionReset -> println("the send to the closed peer fails")
+                    _ -> println("wrong variant: {e}")
+    if (not failed):
+        println("wrong: each send to the closed peer was Ok")
+    println("still alive")
+
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0

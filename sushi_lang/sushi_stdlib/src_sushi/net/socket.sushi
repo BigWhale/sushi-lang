@@ -17,6 +17,10 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn free(ptr p) ~ = "free"
     fn dup(i32 fd) i32 = "dup"
     fn close(i32 fd) i32 = "close"
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn send(i32 fd, u8[] buf, i64 count, i32 flags) i64 = "send"
+    fn recv(i32 fd, poke u8[] buf, i64 count, i32 flags) i64 = "recv"
+    fn setsockopt(i32 fd, i32 level, i32 name, ptr value, u32 length) i32 = "setsockopt"
     fn getsockname(i32 fd, ptr addr, ptr len) i32 = "getsockname"
     fn getpeername(i32 fd, ptr addr, ptr len) i32 = "getpeername"
 
@@ -140,3 +144,167 @@ peer, for example a listener, gives `NetError.Closed`.
 :##
 public fn sock_peer_port(i32 fd) i32 | NetError:
     return Result.Ok(port_of(fd, true)??)
+
+##:
+Gives the flags of each `send()`.
+
+Linux has no `SO_NOSIGPIPE`, so each send carries `MSG_NOSIGNAL`. On macOS each socket of
+the net modules has `SO_NOSIGPIPE`, so the flags are 0. Thus a send to a closed peer gives
+an error, and the process does not get SIGPIPE.
+
+- Returns: The flags.
+:##
+fn send_flags() i32:
+    if (SO_NOSIGPIPE == 0):
+        return MSG_NOSIGNAL
+    return 0
+
+##:
+Sends bytes on a socket.
+
+The function calls `send()` one time. The kernel can take fewer bytes than the length of
+`data`, and the answer is the count that it took. To send all the bytes, use
+`TcpStream.send_all()` of `<net/tcp>`. A send to a closed peer gives an error, not
+SIGPIPE.
+
+- Parameter fd: The socket descriptor.
+- Parameter data: The bytes to send. The array stays the caller's.
+- Returns: The number of bytes sent.
+- Errors: NetError, when `send()` fails (for example `NetError.Closed` for a closed peer,
+  or `NetError.TimedOut` when a send timeout expires).
+- Example:
+  ```sushi
+  match sock_send(-1, from([1, 2, 3])):
+      Result.Ok(_) -> println("sent")
+      Result.Err(_) -> println("not sent")
+  ```
+  This prints `not sent`.
+:##
+public fn sock_send(i32 fd, u8[] data) i64 | NetError:
+    let i64 sent = libc.send(fd, data, data.len(), send_flags())
+    let i32 code = errno()
+    if (sent >= 0 as i64):
+        return Result.Ok(sent)
+    return Result.Err(NetError.from_errno(code))
+
+##: The largest length of an array. A receive buffer is never longer. :##
+const i64 RECV_MAX = 2147483647
+
+##:
+Makes the buffer of one `sock_recv`.
+
+A count above the largest length of an array gives a buffer of that length, and the
+receive is then short. A negative count stops the program with RE2026.
+
+- Parameter count: How many bytes the caller asks for.
+- Returns: A buffer of zero bytes. Its length is the count to receive.
+:##
+fn recv_buffer(i64 count) u8[]:
+    assert(count >= 0 as i64, "the count of a receive is negative")
+    if (count > RECV_MAX):
+        return from([0; RECV_MAX])
+    return from([0; count])
+
+##:
+Receives bytes from a socket.
+
+The function calls `recv()` one time. The answer can be shorter than `max`. An empty
+answer means that the peer closed the connection. A receive timeout that expires gives
+`NetError.TimedOut`, not an empty answer, so a caller can receive until the answer is
+empty.
+
+- Parameter fd: The socket descriptor.
+- Parameter max: The most bytes to receive. A negative number stops the program.
+- Returns: The bytes that arrived.
+- Errors: NetError, when `recv()` fails (for example `NetError.TimedOut`, or
+  `NetError.Closed` for a descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_recv(-1, 16 as i64):
+      Result.Ok(_) -> println("received")
+      Result.Err(_) -> println("not received")
+  ```
+  This prints `not received`.
+:##
+public fn sock_recv(i32 fd, i64 max) u8[] | NetError:
+    let u8[] buf = recv_buffer(max)
+    let i64 got = libc.recv(fd, poke buf, buf.len(), 0)
+    let i32 code = errno()
+    if (got >= 0 as i64):
+        buf.truncate(got)
+        return Result.Ok(buf)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Sets a timeout option of a socket, through `setsockopt()`.
+
+The time goes into a `struct timeval`. The width of `tv_usec` is `TIMEVAL_USEC_BYTES` of
+`<sys/platform>`. The seconds and the microseconds are the quotient and the remainder of
+`ms` and 1000, so a negative `ms` gives a negative `tv_usec`, and the kernel refuses it.
+
+- Parameter fd: The socket descriptor.
+- Parameter option: `SO_RCVTIMEO` or `SO_SNDTIMEO`.
+- Parameter ms: The timeout, in milliseconds. 0 means no timeout.
+- Returns: `0`.
+- Errors: NetError, when `setsockopt()` fails.
+:##
+fn set_timeout(i32 fd, i32 option, i32 ms) i32 | NetError:
+    let ptr tv = libc.calloc(1, TIMEVAL_SIZE as i64)
+    let i64 wide = ms as i64
+    tv.store_i64(0, wide / 1000)
+    if (TIMEVAL_USEC_BYTES == 4):
+        tv.store_i32(TIMEVAL_USEC_OFFSET, ((wide % 1000) * 1000) as i32)
+    else:
+        tv.store_i64(TIMEVAL_USEC_OFFSET, (wide % 1000) * 1000)
+    let i32 rc = libc.setsockopt(fd, SOL_SOCKET, option, tv, TIMEVAL_SIZE as u32)
+    let i32 code = errno()
+    libc.free(tv)
+    if (rc == 0):
+        return Result.Ok(0)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Sets the receive timeout of a socket.
+
+The function sets `SO_RCVTIMEO`. When the timeout expires, `sock_recv` gives
+`NetError.TimedOut`. On a listener, `sock_tcp_accept` gives it. A timeout of 0 removes
+the timeout. A negative timeout gives an error.
+
+- Parameter fd: The socket descriptor.
+- Parameter ms: The timeout, in milliseconds.
+- Returns: `0`.
+- Errors: NetError, when the option cannot be set (for example `NetError.Closed` for a
+  descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_set_recv_timeout(-1, 100):
+      Result.Ok(_) -> println("set")
+      Result.Err(_) -> println("not set")
+  ```
+  This prints `not set`.
+:##
+public fn sock_set_recv_timeout(i32 fd, i32 ms) i32 | NetError:
+    return Result.Ok(set_timeout(fd, SO_RCVTIMEO, ms)??)
+
+##:
+Sets the send timeout of a socket.
+
+The function sets `SO_SNDTIMEO`. When the timeout expires, `sock_send` gives
+`NetError.TimedOut`, or the count of the bytes that it sent before. A timeout of 0
+removes the timeout. A negative timeout gives an error.
+
+- Parameter fd: The socket descriptor.
+- Parameter ms: The timeout, in milliseconds.
+- Returns: `0`.
+- Errors: NetError, when the option cannot be set (for example `NetError.Closed` for a
+  descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_set_send_timeout(-1, 100):
+      Result.Ok(_) -> println("set")
+      Result.Err(_) -> println("not set")
+  ```
+  This prints `not set`.
+:##
+public fn sock_set_send_timeout(i32 fd, i32 ms) i32 | NetError:
+    return Result.Ok(set_timeout(fd, SO_SNDTIMEO, ms)??)

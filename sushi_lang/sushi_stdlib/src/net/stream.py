@@ -1,13 +1,10 @@
 """Operations on a socket descriptor, whatever transport made it."""
 from llvmlite import ir
 from sushi_lang.backend.string_layout import STRING_BYTES
-from sushi_lang.backend.gep_utils import extract_stored_len, insert_cap, insert_len
-from sushi_lang.backend.constants import DYNAMIC_ARRAY_SIZE_BYTES
 
 from sushi_lang.sushi_stdlib.src._platform import get_platform_module
 from sushi_lang.sushi_stdlib.src.net import addr
 from sushi_lang.sushi_stdlib.src.libc_declarations import (
-    declare_free,
     declare_malloc,
     declare_memcpy,
     declare_strlen,
@@ -15,7 +12,6 @@ from sushi_lang.sushi_stdlib.src.libc_declarations import (
 from sushi_lang.sushi_stdlib.src.net.errno import (
     NET_ERROR_RESOLVE_FAILED,
     emit_errno_err_result,
-    emit_net_error_tag,
 )
 from sushi_lang.sushi_stdlib.src.results import emit_err_result, emit_ok_result
 from sushi_lang.sushi_stdlib.src.string_helpers import (
@@ -23,7 +19,6 @@ from sushi_lang.sushi_stdlib.src.string_helpers import (
 )
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_basic_types,
-    get_byte_array_type,
     get_result_type,
     get_string_type,
     get_tuple_type,
@@ -34,105 +29,8 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 def generate_ir(module: ir.Module) -> None:
     """Emit every descriptor-level symbol into the module."""
-    generate_send(module)
-    generate_recv(module)
     generate_peer_ip(module)
     generate_peer(module)
-
-
-def generate_send(module: ir.Module) -> None:
-    """Emit `Result<i64, NetError> sushi_net_sock_send(i32 fd, u8[] data)`.
-
-    The descriptor arrives BY VALUE and the buffer behind it belongs to the
-    caller: this never frees it, and a caller may read the array again after
-    the call. That is the ordinary borrow every unmarked stdlib parameter gets.
-
-    One send is one write. It may take fewer bytes than were offered, and the
-    count it took is the Ok value; looping until the whole buffer is gone is
-    the caller's job.
-
-    SEND_FLAGS carries MSG_NOSIGNAL on Linux, which is how a write to a dead
-    peer answers EPIPE instead of killing the process. macOS has SO_NOSIGPIPE
-    on the socket instead, so its SEND_FLAGS is zero.
-    """
-    _i8, i8_ptr, i32, i64 = get_basic_types()
-    platform_net = get_platform_module('net')
-    send_fn = platform_net.declare_send(module)
-
-    array_ty = get_byte_array_type()
-    result_type = get_result_type(i64, get_unit_enum_type())
-    func = ir.Function(module, ir.FunctionType(result_type, [i32, array_ty]),
-                       name="sushi_net_sock_send")
-    fd, data = func.args
-    fd.name, data.name = "fd", "data"
-    builder = ir.IRBuilder(func.append_basic_block(name="entry"))
-
-    length = extract_stored_len(None, data, name="data_len", builder=builder)
-    buffer = builder.extract_value(data, 2, name="data_ptr")
-
-    sent = builder.call(send_fn, [
-        fd, buffer, length, ir.Constant(i32, platform_net.SEND_FLAGS),
-    ], name="sent")
-    ok = builder.icmp_signed(">=", sent, ir.Constant(i64, 0), name="send_ok")
-
-    success_bb = func.append_basic_block(name="success")
-    failure_bb = func.append_basic_block(name="failure")
-    builder.cbranch(ok, success_bb, failure_bb)
-
-    builder.position_at_end(failure_bb)
-    builder.ret(emit_errno_err_result(builder, module, result_type))
-
-    builder.position_at_end(success_bb)
-    builder.ret(emit_ok_result(builder, result_type, sent, 8))
-
-
-def generate_recv(module: ir.Module) -> None:
-    """Emit `Result<u8[], NetError> sushi_net_sock_recv(i32 fd, i64 max)`.
-
-    The answer is one read, not `max` bytes: len carries what arrived and cap
-    stays max, so the array destructor frees the whole buffer whatever len says
-    and a later push reuses the slack.
-
-    A recv of zero bytes is a clean close and answers Ok with an EMPTY array,
-    not an error. recv sets no errno there, so an Err would report whatever
-    errno happened to hold. It is unambiguous because a timeout answers -1 with
-    EAGAIN, which becomes Err(TimedOut) -- so `while data.len() > 0` is a
-    correct read loop, and NetError.Closed is what a WRITE to a dead peer gets.
-    """
-    _i8, i8_ptr, i32, i64 = get_basic_types()
-    platform_net = get_platform_module('net')
-    recv_fn = platform_net.declare_recv(module)
-    malloc_fn = declare_malloc(module)
-    free_fn = declare_free(module)
-
-    array_ty = get_byte_array_type()
-    result_type = get_result_type(array_ty, get_unit_enum_type())
-    func = ir.Function(module, ir.FunctionType(result_type, [i32, i64]),
-                       name="sushi_net_sock_recv")
-    fd, maximum = func.args
-    fd.name, maximum.name = "fd", "max"
-    builder = ir.IRBuilder(func.append_basic_block(name="entry"))
-
-    buffer = emit_checked_malloc(builder, malloc_fn, maximum, name="recv_buf")
-    got = builder.call(recv_fn, [fd, buffer, maximum, ir.Constant(i32, 0)], name="got")
-    ok = builder.icmp_signed(">=", got, ir.Constant(i64, 0), name="recv_ok")
-
-    success_bb = func.append_basic_block(name="success")
-    failure_bb = func.append_basic_block(name="failure")
-    builder.cbranch(ok, success_bb, failure_bb)
-
-    # The tag before the free: free() overwrites errno.
-    builder.position_at_end(failure_bb)
-    tag = emit_net_error_tag(builder, module)
-    builder.call(free_fn, [buffer])
-    builder.ret(emit_err_result(builder, result_type, tag))
-
-    builder.position_at_end(success_bb)
-    descriptor = ir.Constant(array_ty, ir.Undefined)
-    descriptor = insert_len(None, descriptor, got, builder=builder)
-    descriptor = insert_cap(None, descriptor, maximum, builder=builder)
-    descriptor = builder.insert_value(descriptor, buffer, 2, name="descriptor")
-    builder.ret(emit_ok_result(builder, result_type, descriptor, DYNAMIC_ARRAY_SIZE_BYTES))
 
 
 def _emit_getpeername(builder: ir.IRBuilder, module: ir.Module, func: ir.Function,

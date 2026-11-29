@@ -79,16 +79,6 @@ def declare_accept(module: ir.Module) -> ir.Function:
     return declare_libc(module, "accept")
 
 
-def declare_send(module: ir.Module) -> ir.Function:
-    """ssize_t send(int fd, const void *buf, size_t n, int flags)"""
-    return declare_libc(module, "send")
-
-
-def declare_recv(module: ir.Module) -> ir.Function:
-    """ssize_t recv(int fd, void *buf, size_t n, int flags)"""
-    return declare_libc(module, "recv")
-
-
 def declare_sendto(module: ir.Module) -> ir.Function:
     """ssize_t sendto(int fd, const void *buf, size_t n, int flags,
                       const struct sockaddr *to, socklen_t tolen)"""
@@ -144,7 +134,7 @@ __all__ = [
     "AI_PROTOCOL_OFFSET", "AI_ADDRLEN_OFFSET", "AI_NEXT_OFFSET",
     "TIMEVAL_SIZE", "TIMEVAL_USEC_OFFSET",
     "declare_socket", "declare_connect", "declare_bind", "declare_listen",
-    "declare_accept", "declare_send", "declare_recv", "declare_sendto",
+    "declare_accept", "declare_sendto",
     "declare_recvfrom", "declare_setsockopt",
     "declare_getpeername", "declare_getaddrinfo",
     "declare_freeaddrinfo", "declare_getnameinfo", "declare_close",

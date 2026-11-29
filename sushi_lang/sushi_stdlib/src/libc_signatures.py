@@ -56,8 +56,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "bind": _c("int", "int", "const struct sockaddr*", "socklen_t"),
     "listen": _c("int", "int", "int"),
     "accept": _c("int", "int", "struct sockaddr*", "socklen_t*"),
-    "send": _c("ssize_t", "int", "const void*", "size_t", "int"),
-    "recv": _c("ssize_t", "int", "void*", "size_t", "int"),
     "sendto": _c("ssize_t", "int", "const void*", "size_t", "int",
                  "const struct sockaddr*", "socklen_t"),
     "recvfrom": _c("ssize_t", "int", "void*", "size_t", "int",

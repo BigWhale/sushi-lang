@@ -114,10 +114,7 @@ extend TcpStream with Writer:
     - Errors: IoError, when a write failed before the text was gone.
     :##
     fn write(poke self, string data) ~ | IoError:
-        # A socket has no send_str primitive, so the text is copied into bytes here. A file
-        # avoids that with fd_write_str, which hands write(2) the string's own fat pointer.
-        # One allocation against one syscall is not worth a new generator yet.
-        self.send_all(data.to_bytes())??
+        self.send_all(data.as_bytes())??
         return Result.Ok(~)
 
     ##:

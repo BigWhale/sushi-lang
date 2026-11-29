@@ -1,0 +1,48 @@
+# sock_send and sock_recv on a descriptor that is not open give NetError.Closed (EBADF),
+# also on a descriptor that was open and is now closed. An empty send is Ok(0), and a
+# receive of 0 bytes is Ok with an empty array.
+# EXPECT_STDOUT_EXACT: "send -1 Closed\nrecv -1 Closed\nempty send Ok(0)\nzero recv Ok(0)\nsend closed Closed\nrecv closed Closed\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+fn name(NetError e) string:
+    match e:
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn sent(string label, Result@(i64, NetError) r) ~:
+    match r:
+        Result.Ok(n) -> println("{label} Ok({n})")
+        Result.Err(e) -> println("{label} {name(e)}")
+
+fn got(string label, Result@(u8[], NetError) r) ~:
+    match r:
+        Result.Ok(data) -> println("{label} Ok({data.len()})")
+        Result.Err(e) -> println("{label} {name(e)}")
+
+fn main() i32:
+    sent("send -1", sock_send(-1, from([1 as u8])))
+    got("recv -1", sock_recv(-1, 4 as i64))
+
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    sock_set_recv_timeout(afd, 5000).realise(-1)
+    let u8[] none = from([])
+    sent("empty send", sock_send(cfd, none))
+    sock_send(cfd, from([5 as u8])).realise(-1 as i64)
+    got("zero recv", sock_recv(afd, 0 as i64))
+
+    sock_close(cfd).realise(-1)
+    sent("send closed", sock_send(cfd, from([1 as u8])))
+    got("recv closed", sock_recv(cfd, 4 as i64))
+
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0
