@@ -1,0 +1,30 @@
+# sock_dup calls dup(), and dup() copies each open descriptor, a socket or not. So the
+# copy of an open file is Ok. A descriptor that was open and is now closed gives EBADF,
+# and EBADF is NetError.Closed.
+# EXPECT_STDOUT_EXACT: "file copied true\nclosed Closed\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <net/socket>
+use <net/error>
+use <io/files>
+
+fn name(NetError e) string:
+    match e:
+        NetError.Closed -> return "Closed"
+        NetError.Other -> return "Other"
+        _ -> return "another variant"
+
+fn main() i32:
+    let i32 fd = fd_open("/dev/null", 0, 0).realise(-1)
+    let i32 copy = sock_dup(fd).realise(-1)
+    println("file copied {copy >= 0 and copy != fd}")
+    fd_close(copy).realise(-1)
+    fd_close(fd).realise(-1)
+
+    match sock_dup(fd):
+        Result.Ok(v) ->
+            println("closed wrong: Ok({v})")
+            fd_close(v).realise(-1)
+        Result.Err(e) -> println("closed {name(e)}")
+    return 0

@@ -73,10 +73,6 @@ def generate_close(module: ir.Module) -> None:
     builder.ret(emit_ok_result(builder, result_type, zero, 4))
 
 
-
-
-
-
 def generate_send(module: ir.Module) -> None:
     """Emit `Result<i64, NetError> sushi_net_sock_send(i32 fd, u8[] data)`.
 
@@ -186,8 +182,6 @@ def _emit_getpeername(builder: ir.IRBuilder, module: ir.Module, func: ir.Functio
     rc = builder.call(getpeername_fn, [fd, storage, len_slot], name="getpeername_rc")
     ok = builder.icmp_signed("==", rc, ir.Constant(i32, 0), name="getpeername_ok")
     return ok, storage, len_slot
-
-
 
 
 def generate_peer(module: ir.Module) -> None:
