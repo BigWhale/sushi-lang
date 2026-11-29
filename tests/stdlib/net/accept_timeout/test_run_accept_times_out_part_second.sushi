@@ -1,0 +1,20 @@
+# accept() on a listener with a timeout of 1500 ms gives NetError.TimedOut when no
+# connection arrives (#1368). The timeout is not a multiple of 1000 ms, so the seconds
+# and the microseconds of the timeval both count. No client connects here.
+# EXPECT_STDOUT_EXACT: "timed out\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 10
+
+use <net/tcp>
+
+fn main() i32:
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
+    match listener.set_timeout(1500):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> println("timeout not set")
+    match listener.accept():
+        Result.Ok(_) -> println("accepted")
+        Result.Err(NetError.TimedOut) -> println("timed out")
+        Result.Err(e) -> println("other error {e}")
+    return 0

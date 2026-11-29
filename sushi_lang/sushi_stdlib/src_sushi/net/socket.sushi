@@ -815,8 +815,9 @@ Takes the next connection that waits on a listener.
 
 The function calls `accept()`, which also writes the address of the peer, so the peer
 costs no second C call. When the listener has a receive timeout (`sock_set_recv_timeout`),
-the function first waits for a connection with `poll()` for that time, on each platform. The new socket gets `SO_NOSIGPIPE` where the platform has it: an
-accepted socket does not get the option from the listener. The address is in the shape of
+the function first waits for a connection with `poll()` for that time, on each platform.
+The new socket gets `SO_NOSIGPIPE` where the platform has it: an accepted socket does not
+get the option from the listener. The address is in the shape of
 `sock_peer`: the version (4, 6, or 0 for a family that is not IP), then the high and the
 low 64 bits. A v4 address is the low 32 bits of `low`. `TcpListener.accept()` of
 `<net/tcp>` makes an `IpAddr` from the three numbers.
