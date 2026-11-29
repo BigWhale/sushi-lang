@@ -1,7 +1,0 @@
-# A `cstr` parameter of a registry row takes a `string`: an `i32` is a type mismatch.
-# EXPECT_ERROR_CODES_EXACT: CE2006
-use <net/socket>
-
-fn main() i32:
-    let i64 sent = sock_udp_send_to(-1, from([1 as u8]), 7, 9).realise(0)
-    return sent as i32

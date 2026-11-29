@@ -6,7 +6,6 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.typesys import Type
     from sushi_lang.semantics.generics.instantiate.types import ScanTables
 
-from sushi_lang.semantics.generics.types import GenericTypeRef
 from sushi_lang.semantics.type_resolution import TypeResolver
 from sushi_lang.semantics.generics.instantiate.type_collection import (
     collect_type_instantiations,
@@ -210,11 +209,6 @@ class ExpressionScanner:
 
         function_name = callee.id
 
-        row = self._stdlib_row(function_name, generic_func)
-        if row is not None:
-            self._intern_stdlib_result(row)
-            return
-
         resolved = self.resolve_generic_call(call, generic_func)
         if resolved is None:
             # Not a generic call, or its type arguments cannot be inferred here. No
@@ -238,60 +232,6 @@ class ExpressionScanner:
         self.sites.setdefault(
             function_instance_key(getattr(generic_func, "unit_name", None), name, type_args),
             (loc, self.file_of()))
-
-    def _stdlib_row(self, function_name: str, generic_func=None):
-        """The stdlib row a bare call reaches in this unit, or None (#798).
-
-        Section 8's ladder, as the typecheck pass walks it: a generic or a concrete
-        declaration the unit can see answers first, and a registry module answers only
-        when the unit imports it. A reader with no tables sees every module.
-        """
-        from sushi_lang.semantics.stdlib_registry import signature_tables, stdlib_signature
-
-        if generic_func is not None or function_name in (self.generic_funcs or {}):
-            return None
-        funcs = getattr(self.tables, "funcs", None)
-        if funcs is None:
-            if function_name in (self.scan_tables.func_table or {}):
-                return None
-            return next((table[function_name] for table in signature_tables().values()
-                         if function_name in table), None)
-        scope = getattr(self.namespaces, "scope", None)
-        if funcs.lookup(function_name, getattr(scope, "unit", None), scope) is not None:
-            return None
-        found = funcs.lookup_stdlib_by_name(function_name, scope)
-        return stdlib_signature(found[0], function_name) if found is not None else None
-
-    def _intern_stdlib_result(self, sig) -> None:
-        """Intern the Result a stdlib row answers, from the row itself (#550).
-
-        A payload that is itself a generic -- `sock_tcp_accept` answers
-        a tuple in its `Result@(T, E)` -- is interned too: the Result goes through its own
-        seam, but a payload enum has to be asked for here or the match on the answer
-        sees an unresolved payload type (CE2048).
-        """
-        from sushi_lang.semantics.typesys import UnknownType
-
-        payload = sig.ok
-        if isinstance(payload, GenericTypeRef):
-            inner = self._resolve_payload_arg(payload.type_args)
-            if inner is not None:
-                self.instantiations.add((payload.base_name, inner))
-        elif isinstance(payload, UnknownType):
-            named = (self.scan_tables.struct_table.get(payload.name)
-                     or self.scan_tables.enum_table.get(payload.name))
-            if named is None:
-                return
-            payload = named
-
-        error = self.scan_tables.enum_table.get(sig.error) if sig.error else None
-        if error is not None and not isinstance(payload, GenericTypeRef):
-            self.instantiations.add(("Result", (payload, error)))
-
-    @staticmethod
-    def _resolve_payload_arg(type_args) -> tuple | None:
-        """A generic payload's own arguments, or None when one does not resolve."""
-        return tuple(type_args) if type_args else None
 
     def resolve_generic_call(self, call, generic_func=None):
         """The generic declaration a call names and its explicit type arguments, or None.

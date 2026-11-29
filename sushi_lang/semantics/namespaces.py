@@ -4,7 +4,7 @@
 from a name to a set of declarations, and two things produce one: an `unsafe external`
 block, whose alias is mandatory, and a `use ... as` clause, whose alias is optional. The
 FFI boundary had the whole shape years ago and had it alone; this module is that shape
-with the FFI table behind it as one producer out of four.
+with the FFI table behind it as one producer out of three.
 
 Two seams, in order. This module answers WHERE a name may be written. `visibility.py`
 answers WHETHER it may be named at all. So a namespace holds a unit's declarations
@@ -58,9 +58,8 @@ class UnitScope:
     in these tuples beside the imported unit's own. An `as` import contributes nothing
     at all -- the alias is the gate, and `NamespaceTable` beside this is where it lands.
 
-    Three memberships, one per producer that can put a name into the flat scope: a
-    compilation unit, a registry stdlib module, and the built-in generic an import
-    activates. A declaration that belongs to no unit -- a monomorphized instance, a
+    Two memberships, one per producer that can put a name into the flat scope: a
+    compilation unit, and the built-in generic an import activates. A declaration that belongs to no unit -- a monomorphized instance, a
     lifted lambda, every synthesized type -- is in scope everywhere, which is the
     escape `visibility._permitted` takes for the same reason. A library's declaration
     belongs to its `lib/<library>/<unit>`.
@@ -72,7 +71,6 @@ class UnitScope:
 
     unit: Optional[str] = None
     units: Tuple[str, ...] = ()
-    modules: Tuple[str, ...] = ()
     generics: Tuple[str, ...] = ()
     everything: bool = True
     # The units an ALIASED import reaches. They put no name into the flat scope, but a
@@ -97,11 +95,6 @@ class UnitScope:
         """
         return self.holds_unit(unit_name) or unit_name in self.aliased_units
 
-    def holds_module(self, module_path: Optional[str]) -> bool:
-        """May a registry stdlib module's function be written here bare?"""
-        return (self.everything or module_path is None
-                or module_path in self.modules)
-
     def holds_generic(self, name: str) -> bool:
         """May a built-in generic be written here? Only a gated one can answer False."""
         return (self.everything or name not in GATED_GENERIC_NAMES
@@ -110,14 +103,12 @@ class UnitScope:
     def holds_home(self, module_path: Optional[str]) -> bool:
         """May a predefined enum HOMED at `module_path` be written here bare (#574)?
 
-        The home is a source module (a unit, `<io/fs>`) or a registry module
-        (`<math>`), so both memberships are read; the home unit itself may always
+        The home is a source module, a unit (`<io/fs>`); the home unit itself may always
         write its own. No home at all is `StdError`, in scope everywhere.
         """
         return (self.everything or module_path is None
                 or module_path == self.unit
-                or module_path in self.units
-                or module_path in self.modules)
+                or module_path in self.units)
 
     def resolve(self, name: str, by_unit: Mapping[str, Mapping[str, V]],
                 flat: Mapping[str, V]) -> Optional[V]:
@@ -171,8 +162,7 @@ class Binding:
     "constant", "struct", "enum", "perk" -- or "extern" for a foreign function, or
     "extern variable" for a C global (#1090), or "type" for a built-in generic an
     import activates. `record` is whatever the producer collected: a `FuncSig`, a
-    `ConstSig`, an `ExternalSig`, an `ExternalVarSig`, a `StdlibFunction`,
-    or None where the kind is known and the resolver for it is not built yet.
+    `ConstSig`, an `ExternalSig`, an `ExternalVarSig`, or None where the kind is known and the resolver for it is not built yet.
     """
 
     kind: str
@@ -198,9 +188,9 @@ class Binding:
 class Provider:
     """What a namespace binds to. One `lookup`, one `members`, one `origin`.
 
-    `namespace_kind` is the CLOSED set of producers -- "extern", "unit", "stdlib",
-    "generic". A resolver reads it to pick the emitter, and the AST carries it beside
-    the origin so the back end needs no table of its own.
+    `namespace_kind` is the CLOSED set of producers -- "extern", "unit", "generic". A
+    resolver reads it to pick the emitter, and the AST carries it beside the origin so the
+    back end needs no table of its own.
 
     `reexports` is what the provider's `public use` statements name (section 8.1). A
     subclass answers its OWN names through `_lookup_own` / `_own_members`; `lookup` and
@@ -340,32 +330,6 @@ class UnitNamespace(Provider):
                   for name, record in table.items()
                   if getattr(record, "is_public", True))
         return (*marked, *(name for name in self._others if name not in self._hidden))
-
-
-class StdlibNamespace(Provider):
-    """A registry stdlib module. Already keyed by `(module, name)` -- section 1.4.
-
-    `types` carries the predefined enums HOMED at the module (#574): `<sys/env>` brings
-    `EnvError`, so `m.EnvError` is a member exactly as `m.getenv` is.
-    """
-
-    namespace_kind = "stdlib"
-
-    def __init__(self, module_path: str, module: Any,
-                 types: Optional[Mapping[str, str]] = None) -> None:
-        self.origin = module_path
-        self._module = module
-        self._types = types or {}
-
-    def _lookup_own(self, name: str) -> Optional[Binding]:
-        func = self._module.functions.get(name)
-        if func is not None:
-            return Binding("function", name, self, func)
-        kind = self._types.get(name)
-        return None if kind is None else Binding(kind, name, self)
-
-    def _own_members(self) -> Iterable[str]:
-        return (*self._module.functions, *self._types)
 
 
 class GenericNamespace(Provider):

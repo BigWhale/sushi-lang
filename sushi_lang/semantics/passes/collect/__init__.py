@@ -264,7 +264,6 @@ class CollectorPass:
         self.perk_collector.collect_implementations(root)
         self.function_collector.collect_functions(root)
         self.function_collector.collect_extensions(root)
-        self.function_collector.register_stdlib_functions(root)
         self.external_collector.collect(root)
 
         # The use-site half of the perk-contract rule, once per unit off the one walk

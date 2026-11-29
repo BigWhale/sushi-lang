@@ -814,7 +814,7 @@ A type-pack parameter `...Ts args` is used only through `expand(a in args):`, wh
 
 **Help:** `re-run with --traceback for the full Python traceback, then please report it`
 
-A registry row (`Signature`) and a string method row (`MethodSpec`) give their parameters and their answer in Sushi types, and `llvm_value_type` (backend/expressions/calls/stdlib/signatures.py) turns each into the LLVM type it crosses as. This row names a type that function cannot map, so the call site cannot declare the generated function. The method or the function is KNOWN: the fault is the type in its row. Add the type to `llvm_value_type`, built through the helper in sushi\_stdlib/src/type\_definitions.py that the generator also uses.
+A string method row (`MethodSpec`) gives its parameters and its answer in Sushi types, and `llvm_value_type` (backend/expressions/calls/stdlib/signatures.py) turns each into the LLVM type it crosses as. This row names a type that function cannot map, so the call site cannot declare the generated function. The method is KNOWN: the fault is the type in its row. Add the type to `llvm_value_type`, built through the helper in sushi\_stdlib/src/type\_definitions.py that the generator also uses.
 
 ### CE0146 {#ce0146}
 

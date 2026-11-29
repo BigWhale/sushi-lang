@@ -34,13 +34,12 @@ We follow the **"libc first"** principle:
 _platform/
 ├── __init__.py         # Dynamic platform module loader (get_platform_module)
 ├── README.md           # This file
-├── posix/              # the POSIX declarations that both platforms share
 ├── darwin/             # macOS platform implementations
 │   ├── __init__.py
-│   └── net.py          # the macOS socket constants, over posix/net.py
+│   └── stdio.py        # the macOS name of the stderr handle
 └── linux/              # Linux platform implementations
     ├── __init__.py
-    └── net.py          # the Linux socket constants, over posix/net.py
+    └── stdio.py        # the Linux name of the stderr handle
 ```
 
 ## Usage

@@ -217,14 +217,13 @@ _add(ErrorMessage("CE0077", Severity.ERROR,
 _add(ErrorMessage("CE0145", Severity.ERROR,
     "a stdlib row names the type '{type}', which has no LLVM value type",
     Category.INTERNAL,
-    "A registry row (`Signature`) and a string method row (`MethodSpec`) give their "
-    "parameters and their answer in Sushi types, and `llvm_value_type` "
+    "A string method row (`MethodSpec`) gives its parameters and its answer in Sushi "
+    "types, and `llvm_value_type` "
     "(backend/expressions/calls/stdlib/signatures.py) turns each into the LLVM type it "
     "crosses as. This row names a type that function cannot map, so the call site cannot "
-    "declare the generated function. The method or the function is KNOWN: the fault is "
-    "the type in its row. Before this code, a string method row said CE0077 (unknown "
-    "method) and a registry row said CE0024 (unknown method), which named the wrong "
-    "fault. Add the type to `llvm_value_type`, built through the helper in "
+    "declare the generated function. The method is KNOWN: the fault is the type in its row. "
+    "Before this code, a string method row said CE0077 (unknown method), which named "
+    "the wrong fault. Add the type to `llvm_value_type`, built through the helper in "
     "sushi_stdlib/src/type_definitions.py that the generator also uses."))
 
 _add(ErrorMessage("CE0078", Severity.ERROR,

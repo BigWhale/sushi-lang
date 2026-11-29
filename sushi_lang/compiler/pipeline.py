@@ -565,9 +565,6 @@ def _generated_symbols(compilation_order: list[Unit]):
     (#472), so the list may not depend on whether the platform happens to be built. Only
     a program that declares FFI pays for a build, and only once.
     """
-    from sushi_lang.semantics.stdlib_registry import get_stdlib_registry
-    get_stdlib_registry()
-
     from sushi_lang.backend.stdlib_builder import read_generated_symbols
 
     generated_symbols = read_generated_symbols()

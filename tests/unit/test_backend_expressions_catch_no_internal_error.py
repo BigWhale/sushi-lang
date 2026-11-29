@@ -38,4 +38,4 @@ def test_no_module_catches_an_internal_error():
 
 
 def test_the_scan_sees_the_tree():
-    assert len(list(ROOT.rglob("*.py"))) > 10
+    assert len(list(ROOT.rglob("*.py"))) >= 10

@@ -19,7 +19,6 @@ from llvmlite import ir
 from sushi_lang.backend.string_layout import string_size
 
 from sushi_lang.backend.destructors import emit_value_destructor
-from sushi_lang.backend.expressions.calls.stdlib import STDLIB_EMITTERS
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.functions.signature import CallSignature, call_signature
 from sushi_lang.backend.runtime.closures import emit_indirect_call_into
@@ -198,9 +197,6 @@ def _direct(state: FunctionState, statement: st.Call) -> None:
     direct = statement.callee
     if not isinstance(direct, st.Direct):
         state.fault(f"the row of a direct call got a {type(direct).__name__} callee")
-    if direct.module is not None:
-        _stdlib(state, statement, direct)
-        return
     extern = state.codegen.external_table.by_link_name(direct.symbol, direct.name,
                                                          direct.block)
     if extern is not None:
@@ -220,20 +216,6 @@ def _direct(state: FunctionState, statement: st.Call) -> None:
     value = state.call(llvm_fn, args)
     if not signature.answer_by_address:
         state.builder.store(value, dest)
-
-
-def _stdlib(state: FunctionState, statement: st.Call, direct: st.Direct) -> None:
-    """A function of a registry stdlib module, through the row of its module in
-    `STDLIB_EMITTERS`, with the value and the type of each operand. Each operand is
-    `Guaranteed` (the verifier checks it), and every operand is evaluated before the row
-    emits anything."""
-    emit = STDLIB_EMITTERS.get(direct.module or "")
-    if emit is None:
-        state.fault(f"no stdlib row with operands emits the module '{direct.module}'")
-    args = [(operand_value(state, operand), type_of_operand(state, operand))
-            for operand, _ in statement.args]
-    value = emit(state.codegen, direct.name, direct.symbol, args)
-    state.builder.store(value, place_address(state, statement.dest))
 
 
 def _builtin(state: FunctionState, statement: st.Call) -> None:

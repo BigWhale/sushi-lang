@@ -344,30 +344,6 @@ class FunctionTable(UnitOwnedSymbols[FuncSig]):
     to its own signature -- issue #487 (`docs/design/unit-namespaces.md` section 13.1).
     """
 
-    _stdlib_functions: Dict[Tuple[str, str], Any] = field(default_factory=dict)
-
-    def register_stdlib_function(self, module_path: str, stdlib_func: Any) -> None:
-        """Register a stdlib function."""
-        key = (module_path, stdlib_func.name)
-        self._stdlib_functions[key] = stdlib_func
-
-    def lookup_stdlib_by_name(self, function_name: str,
-                              scope: object = None) -> Optional[Tuple[str, Any]]:
-        """The registry stdlib FUNCTION a bare name reaches, with its module path.
-
-        The table holds what every unit's `use` registered, so the asking unit's scope
-        is what narrows it to the modules THAT unit imported: a registry module is a
-        flat import like any other and reaches no further (section 6). Without a scope
-        the whole table answers, which is what a reader with no unit gets.
-        """
-        for (module_path, name), func in self._stdlib_functions.items():
-            if name != function_name:
-                continue
-            if scope is not None and not scope.holds_module(module_path):
-                continue
-            return module_path, func
-        return None
-
 
 @dataclass(eq=False)
 class GenericFunctionTable(UnitOwnedSymbols[GenericFuncDef]):
@@ -745,35 +721,6 @@ class FunctionCollector:
                 moved_ids = {id(e) for e in moved}
                 root.extensions[:] = [e for e in extensions if id(e) not in moved_ids]
                 root.generic_extensions.extend(moved)
-
-    def register_stdlib_functions(self, root: Program) -> None:
-        """Register stdlib functions from imported modules into the function table."""
-        from sushi_lang.semantics.stdlib_registry import get_stdlib_registry
-
-        registry = get_stdlib_registry()
-
-        uses = root.uses
-        if not isinstance(uses, list):
-            return
-
-        for use_stmt in uses:
-            if not use_stmt.is_stdlib:
-                continue  # Skip user modules
-            if use_stmt.alias is not None:
-                # `as` decides WHERE the names land, and an aliased import puts nothing
-                # in the flat scope (`unit-namespaces.md` Ruling 1). This table IS the
-                # flat scope for a registry module, and skipping it here is what lets a
-                # unit declare `sin` beside `use <math> as std_math` (section 1.3).
-                continue
-
-            module_path = use_stmt.path
-
-            module = registry.get_module(module_path)
-            if module is None:
-                continue
-
-            for _func_name, stdlib_func in module.functions.items():
-                self.funcs.register_stdlib_function(module_path, stdlib_func)
 
     def _redeclaration(self, name: str, name_span: Optional[Span],
                        prev: 'FuncSig | GenericFuncDef',

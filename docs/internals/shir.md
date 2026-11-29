@@ -218,7 +218,6 @@ classes.
 | `BuiltinStatic` | `ty`, `method` | `List.new`, `HashMap.new`, `Iterator.new`. |
 | `Conversion` | `decl` | `e as B`, and `??` across two error types. |
 | `Extern` | `decl`, `symbol` | A C function of an `unsafe external` block. `symbol` is the link name. |
-| `Stdlib` | `decl`, `module` | A function of a registry stdlib module. `module` is the `use` path. |
 | `Intrinsic` | `name` | A function that the language gives: `print`, `println`. |
 | `Indirect` | `value`, `field` | A call through a function value: a closure, a local of a function type, or a field of a function type. |
 

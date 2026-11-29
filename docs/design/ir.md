@@ -1137,28 +1137,12 @@ a resource is [CE2442](../error-catalog.md#ce2442). The AST builder refuses a `p
 on a lambda and on a perk method (CE2439) and on a `nom self` method (CE2440). A function
 with a `peek` return named as a value is [CE2441](../error-catalog.md#ce2441), at the name.
 
-**A stdlib function.** A bare name that no function of the unit's scope takes is the
-function of a registry stdlib module that the unit imports, when one has it
-(`lookup_stdlib_by_name`), so the unit's own function of the name wins. Behind an alias
-it is what the namespace of the module holds. Both are the callee row `Stdlib(decl,
-module)` (`check_stdlib_call`, `passes/types/calls/user_defined.py`). A row of the
-signature table goes through the one argument check at the types of its row, and each
-argument borrows (a `nom` marker is [CE2427](../error-catalog.md#ce2427), and it names
-the parameter by the member of its type, `F64`). The call yields the return type of its
-row (`stdlib_signature`, `semantics/stdlib_registry.py`, with the `Result`, the `Maybe` or
-the tuple that the row names interned), also after an error of an argument. The
-reference of the target answers the function type of the row, with the `Result` of the
-row as its channel.
-
-**Every registry module is typed by its rows.** There is no set of typed modules:
-each row of the `*_SIGNATURES` tables is typed by its row (`stdlib_signature`, the one reader).
-The call answers the type of the row. An answer that owns (for example a `string` or a
-`u8[]` in the `Result`) is a fresh
-value, an `ADOPT` answer as the answer of any call that owns (7.9). No row is variadic.
-Every call of a registry function has its arm. `<sys/process>` is Sushi source
-(`src_sushi/sys/process.sushi`): a call of `exit` or `run` is a `Free` callee, the `!` of
-`exit` marks the callee row (`ResolvedCall.never_returns`, docs/design/never-return.md),
-and `run` has the variadic tail of 7.4.
+**A stdlib function.** Every free function of the stdlib is Sushi source, so a call of one
+is a `Free` callee as the call of any function of a unit is. `<sys/process>` is Sushi source
+(`src_sushi/sys/process.sushi`): the `!` of `exit` marks the callee row
+(`ResolvedCall.never_returns`, docs/design/never-return.md), and `run` has the variadic
+tail of 7.4. The registry path (the signature tables, the `Stdlib` callee) was removed when
+`<net/socket>`, its last module, became Sushi source.
 
 **A late instance.** The `instantiate` and `monomorphize` passes collect only the instances
 that the program writes: an explicit type argument, a written type, and a generic function
@@ -1617,7 +1601,6 @@ Callee = Free(decl: DeclId)
        | BuiltinStatic(ty: Type, method: BuiltinMethod)   # List.new, f64.from_bits, string.from_bytes
        | Conversion(decl: DeclId)                # `e as B`, and `??` across two error types
        | Extern(decl: DeclId, symbol: str)    # a C function: libc.snprintf
-       | Stdlib(decl: DeclId, module: str)      # a function of a registry stdlib module
        | Intrinsic(name: str)
        | Indirect(value: Expr, field: str?)      # a closure, a fn-typed local, or a fn-typed field of `value`
 ```
@@ -1640,19 +1623,12 @@ built-in container (`List.new`, `List.with_capacity`, `HashMap.new`, `Own.alloc`
 same row: `ty` is the instance that the call builds, which its position gives, and
 `method` is the row of the family of the container (`CONTAINER_STATIC_FAMILIES`).
 
-A `Stdlib` callee is a function of a registry stdlib module (each module of 7.3): a
-row of the signature table of the module (`stdlib_signature`, `semantics/stdlib_registry.py`), or
-a member of a `<math>` family (`abs`, `min`, `max`). `decl` names the written
-name, bare or behind an alias, and `module` is the `use` path of the module (`math`). It is
-the `CalleeKind.STDLIB` of `param_modes.py`: a registry row declares no mode, so each
-argument is a borrow (`Guaranteed`). The row of a `Stdlib` callee has no declaring unit.
-
 An `Extern` callee is a C function of an `unsafe external` block, which a call names behind
 the alias of its block (`libc.snprintf`). `decl` names the written name, and `symbol` is
 the link name of the declaration (`ExternalSig.link_name`). It is the
 `CalleeKind.FFI_EXTERN` of `param_modes.py`: a declared parameter has the convention of its
 declared mode (a `poke u8[]` is `Inout`), and each value of the variadic tail of a
-`var_arg` extern is `Guaranteed`, as each argument of a `Stdlib` callee is. A `nom` marker
+`var_arg` extern is `Guaranteed`. A `nom` marker
 on an argument is not compared with the mode: C takes nothing from Sushi. A value in the
 tail is a number, a `bool`, a `string` or a `ptr`; a value that C cannot hold as itself is
 [CE5005](../error-catalog.md#ce5005) at the argument. The call yields the declared return
@@ -2188,13 +2164,12 @@ read and a `peek` of its owner; `Inout` is the write gate and then a `poke` of i
 a view that the same call reads is [CE2412](../error-catalog.md#ce2412), "read by the call
 that changes it"; `Owned` takes the receiver after the arguments, a consuming use that
 names the method in [CE2435](../error-catalog.md#ce2435), with the help of
-[CE2411](../error-catalog.md#ce2411) to copy. A `Stdlib` callee is a call of its
-arguments, and each is `Guaranteed`, a read. A `BuiltinStatic` callee is a call of its
+[CE2411](../error-catalog.md#ce2411) to copy. A `BuiltinStatic` callee is a call of its
 arguments with the convention of each row: `string.from_bytes` consumes its array. An
 `Extern` callee is a call of its arguments with the convention of each declared mode: a
 `poke u8[]` is the exclusive borrow of its place for the statement, and each other argument
 is a read. The typecheck pass records only the callees
-`Free`, `Stdlib`, `Extern`, `Intrinsic`, `Builtin`, `BuiltinStatic`, `Method` and `Static`, so a
+`Free`, `Extern`, `Intrinsic`, `Builtin`, `BuiltinStatic`, `Method` and `Static`, so a
 call with another callee in this pass is an internal error. The state of the walk
 (`BorrowState`, `FlowFacts`) is keyed by `LocalId`, because a hidden local has no source
 name, and a diagnostic names a local by the name of its `ShirLocal`. The pass decides the
@@ -3344,47 +3319,20 @@ value makes a new block, as `Own.alloc` does. `.clone()` is the rvalue `Clone` (
 lifecycle handler copies the payload into a new block. `destroy` on a temporary is refused
 in `borrow` ([CE2429](../error-catalog.md#ce2429)), because the write would land on a copy.
 
-A `Stdlib(decl, module)` callee of SHIR lowers to `Direct(symbol, name, module)`. `name` is
-the name of the function with no alias, and `module` is the `use` path of its module.
-`symbol` is the generated function of its row (`stdlib_symbol`,
-`semantics/stdlib_registry.py`, the one derivation): `sushi_<name>`
-(`sushi_io_files_<name>` and `sushi_net_<name>` for the two layers). Every other `Direct`
-callee has no module. The printer writes the call as `call @<io/files>.fd_write_str(...)`. The emitter gives a `Direct` callee with a
-module to the row of its module in `STDLIB_EMITTERS` with the value and the type of each
-operand (9.7); every operand is evaluated first. The row of each module reads the row of
-the call (`stdlib_signature`), declares the generated function of the symbol from that row and
-calls it (`emit_stdlib_row`, `backend/expressions/calls/stdlib/signatures.py`). The
-generated function answers the type of its row: a `Result`.
-
-**Every module of `STDLIB_EMITTERS` takes operands.** Each module
-(`io/files`, `net/socket`) gets the same operand form: the row of the
-call, the declaration of the generated function of the symbol from that row, and the
-call (`emit_stdlib_row`). The named struct `Datagram` crosses at the layout of its
-generator (`llvm_value_type`). A call of a function with a `!` return (`exit`, a user `!` function, an
+A call of a function with a `!` return (`exit`, a user `!` function, an
 extern marked `!`; docs/design/never-return.md) is a `Call` whose block ends in the
 `Unreachable` terminator (8.8). The declared return is the one home of the fact: the
 typecheck row of the call holds it (`ResolvedCall.never_returns`), and SLIR lowering reads
 it through the path predicate. Such a call is legal only as a statement (CE0164), so the
 one path is `Lowering.expr_stmt`: the block of the statement ends in `Unreachable` after the
-call, and the drops of the scope do not run. Each module of `STDLIB_EMITTERS` is a one-line forwarder to `emit_stdlib_row`;
-no row has an AST entry.
-
-**A `cstr` parameter of a registry row.** Its operand is a
-`Guaranteed` `string`, as each operand of a `Stdlib` callee is (8.3). The emitter of the
-row marshals it as the extern emitter does (`backend/slir/externs.py`): `emit_cstr_arg`
-makes the NUL-terminated copy right before the call, and `free_cstr_args` frees it right
-after the call. No SLIR local holds the copy, and no drop of 8.10 reads it, so a registry
-row and an extern have one rule at the C boundary (the one C-string seam). `run()` stays the one exception: its tail is a `string[]` temporary that the
-caller keeps (7.4), not a C string. The operand form is `emit_stdlib_row`
-(`backend/expressions/calls/stdlib/signatures.py`), for the rows of every registry
-module.
+call, and the drops of the scope do not run.
 
 An `Extern(decl, symbol)` callee of SHIR lowers to `Direct(symbol, name, block=(unit, alias))`: `symbol`
-is the link name, `name` is the name of the function with no alias, and it has no module. The
+is the link name, and `name` is the name of the function with no alias. The
 printer writes the call as `call @snprintf(copy _1 @inout, const 32_i64 @guaranteed, ...)`.
 The declaration round declares each C function of the external table in each module, with
 `var_arg` for a variadic one (`declare_user_externs`). The emitter finds the declaration of a
-`Direct` callee with no module in the external table by its link name, its name and its
+`Direct` callee in the external table by its link name, its name and its
 `block`, the unit and the alias of its `unsafe external` block (`ExternalTable.by_link_name`).
 Two blocks can declare one link name with two Sushi types that cross as one C type (CE5001),
 so the block selects the declaration whose types the call marshals by. The emitter
@@ -4342,9 +4290,7 @@ which the verifier reads at each call, so a generic instance that a later body d
 found too. A `Direct` callee whose name is a written name `<type>.<method>` finds its row in
 the extension table instead: the record of that method whose `method_symbol` is the symbol
 of the callee, with the convention of its `self` first for an instance method
-(`declared_params`, `verify_calls.py`). A `Direct` callee with a module finds its row in the
-signature tables of the stdlib registry: each argument is `Guaranteed`, and the count is the
-arity of its row (`stdlib_arity`). A `Direct` callee with no module whose link name and
+(`declared_params`, `verify_calls.py`). A `Direct` callee whose link name and
 name are a declaration of the external table (`ExternalTable.by_link_name`) is a C
 function: each declared parameter has the convention of its declared mode, and a
 variadic extern has `var_arg`, so the rule compares its declared prefix alone. A `Direct`
@@ -4352,8 +4298,7 @@ callee whose written name is `<source>.as` is a conversion: it has one `Owned` p
 the `nom self` of its body, and its symbol is the symbol of `as` on that source with the
 target after it (`conversion_symbol`). `as` is a reserved word, so no other method has the
 name. A `Direct` callee with no row is CE0158. A free function, a method or a static
-of the build, a conversion, a function of a registry stdlib module and a C function have a
-row. Each row has one symbol: the symbol of its name in its unit (`function_of`). A `Drop` of a
+of the build, a conversion and a C function have a row. Each row has one symbol: the symbol of its name in its unit (`function_of`). A `Drop` of a
 field, an element or a payload is the drop of a part, a `Drop` through a `Deref` is refused,
 and a `DropIfSet` of a place that is no `Local` is refused, so no drop is a shape that the
 verifier does not check. A projection of a `Global` is checked against the type
@@ -4452,8 +4397,7 @@ A large part of the backend is not tree-to-IR translation. It is a family of emi
 type: the clone and destroy pair per type kind (`backend/lifecycle.py`), the equality, the
 order and the string form (`backend/types/contracts.py`, `backend/types/display.py`), the
 hash of a held value (`backend/types/value_hash.py`), the container method tables
-(`LIST_EMITTERS`, `HASHMAP_EMITTERS`), the stdlib call table (`STDLIB_EMITTERS`), the
-string method rows, the iterator sources and adapters (`backend/runtime/iterators.py`,
+(`LIST_EMITTERS`, `HASHMAP_EMITTERS`), the string method rows, the iterator sources and adapters (`backend/runtime/iterators.py`,
 `backend/runtime/iterator_adapters.py`) and the runtime traps. Each is one seam, with a
 gate.
 

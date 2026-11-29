@@ -229,8 +229,8 @@ unsigned.
 ### The method families
 
 A container method has its row in `LIST_EMITTERS` or `HASHMAP_EMITTERS`
-(`emit_with_operands`, `backend/generics/container_table.py`), a stdlib call its row in
-`STDLIB_EMITTERS` (`backend/expressions/calls/stdlib/__init__.py`), and a built-in array
+(`emit_with_operands`, `backend/generics/container_table.py`), a stdlib string method its
+row in `METHOD_SPECS` (`backend/expressions/calls/stdlib/strings.py`), and a built-in array
 method its row in `backend/types/arrays/`. An extension method symbol comes from
 `extension_symbol` (`semantics/generics/name_mangling.py`), for example
 `Pair__i32_string_swapped`. Each family of built-in methods takes the operands of the SLIR

@@ -11,7 +11,7 @@ from __future__ import annotations
 from sushi_lang.semantics.namespaces import GENERIC_UNIT_TYPES, homed_enums
 from sushi_lang.semantics.passes.collect import EnumTable
 from sushi_lang.semantics.passes.collect.enums import PREDEFINED_ENUM_HOMES, EnumCollector
-from sushi_lang.semantics.stdlib_registry import SOURCE_STDLIB_MODULES, get_stdlib_registry
+from sushi_lang.semantics.stdlib_registry import SOURCE_STDLIB_MODULES
 from sushi_lang.internals.report import Reporter
 
 
@@ -41,8 +41,7 @@ def test_std_error_is_the_one_global():
 
 
 def test_every_home_is_a_stdlib_module():
-    registry = get_stdlib_registry()
-    modules = set(SOURCE_STDLIB_MODULES) | set(GENERIC_UNIT_TYPES) | set(registry.KNOWN_MODULES)
+    modules = set(SOURCE_STDLIB_MODULES) | set(GENERIC_UNIT_TYPES)
     for name, home in PREDEFINED_ENUM_HOMES.items():
         if home is not None:
             assert home in modules, f"{name} is homed at <{home}>, which is no module"

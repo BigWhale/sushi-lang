@@ -107,6 +107,7 @@ class StdlibLinker:
         "net/error",
         "net/handle",
         "net/ip",
+        "net/socket",
         "net/tcp",
         "net/udp",
         "net/url",

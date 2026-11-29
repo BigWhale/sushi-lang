@@ -23,7 +23,7 @@ from sushi_lang.semantics.method_effects import (
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
-    Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static, Stdlib)
+    Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.slir import constants as k
@@ -40,7 +40,6 @@ from sushi_lang.semantics.slir.lower_control import widen_index
 from sushi_lang.semantics.slir.lower_generics import free_callee_name, unqualified
 from sushi_lang.semantics.slir.lower_symbols import callee_symbol
 from sushi_lang.semantics.slir.lower_values import CallValue, Value
-from sushi_lang.semantics.stdlib_registry import stdlib_symbol
 from sushi_lang.semantics.type_predicates import generic_base_of
 from sushi_lang.semantics.typesys import BuiltinType, ReferenceType, Type, deref_type
 from sushi_lang.semantics.unit_symbols import function_symbol
@@ -105,9 +104,7 @@ def receiver(low: Lowering, callee: Callee,
 def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee:
     """A free function by its symbol and its source name; an extension method and a
     static by their symbol and their written name `<type>.<method>`, and a perk method by
-    the perk symbol of the implementation of the receiver type; a function of a
-    registry stdlib module by the symbol of its generated function, its name and its
-    module (`stdlib_symbol`, at the type of its arguments); a C function by its link name
+    the perk symbol of the implementation of the receiver type; a C function by its link name
     and its name, with no module; an intrinsic with
     the display type of each argument (L7); a static of a primitive type name or of a
     built-in container as the intrinsic of its written name (`f64.from_bits`, `List.new`),
@@ -123,9 +120,6 @@ def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee
         return st.Direct(callee_symbol(resolved, partial(function_symbol, name)), name)
     if isinstance(callee, (Method, Static)):
         return user_method(low, callee, resolved)
-    if isinstance(callee, Stdlib):
-        name = unqualified(low.decls.name_of(callee.decl))
-        return st.Direct(stdlib_symbol(callee.module, name), name, callee.module)
     if isinstance(callee, Extern):
         alias, _, name = low.decls.name_of(callee.decl).rpartition(".")
         return st.Direct(callee.symbol, name, block=(resolved.unit, alias))

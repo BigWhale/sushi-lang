@@ -193,7 +193,6 @@ tables below are a map; each module's docstring holds the full rule.
 | Which types hash, and what a container hashes (`hashability_of`, `CONTAINER_HASH_KINDS`) | `semantics/generics/hashing.py` |
 | The HashMap key rules (`reject_unusable_key`) | `semantics/generics/hashmap.py` |
 | The unit of a generic instance | `semantics/generics/synthesis.py` |
-| A stdlib function's signature row (`stdlib_signature`) | `semantics/stdlib_registry.py` |
 | The perks the compiler predefines (`Drop`, `Hashable`, `Eq`, `Ord`, `Display`) | `semantics/passes/collect/perks.py` |
 | Compile-time integer operations | `semantics/integer_ops.py` |
 | One walk over a type; one walk over the AST nodes | `semantics/type_walk.py`, `semantics/ast_walk.py` |
@@ -215,7 +214,7 @@ tables below are a map; each module's docstring holds the full rule.
 | The address of a dynamic array (`as_array_address`) | `backend/types/arrays/addressing.py` |
 | A dynamic-array descriptor field (`{len, cap, data}`) | `backend/gep_utils.py` |
 | A bounds check, and the Some/None merge | `backend/types/arrays/bounds.py` |
-| The emitter of a stdlib call (`STDLIB_EMITTERS`) | `backend/expressions/calls/stdlib/__init__.py` |
+| The emitter of a stdlib string method call (`emit_stdlib_string_call`) | `backend/expressions/calls/stdlib/strings.py` |
 | A container method's emitter (`emit_with_operands`) | `backend/generics/container_table.py` |
 | The counted walk over a container; the HashMap probe loop | `backend/generics/container_walk.py`, `backend/generics/hashmap/probe.py` |
 | A `Maybe` value (`emit_maybe_some`, `emit_maybe_none`) | `backend/generics/maybe.py` |

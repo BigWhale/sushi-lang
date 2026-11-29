@@ -1,8 +1,0 @@
-# A row of <net/socket> takes the count of its row: `sock_peer_ip` with zero arguments is CE2009.
-# EXPECT_ERROR_CODES_EXACT: CE2009
-use <net/socket>
-
-fn main() i32:
-    let string peer = sock_peer_ip().realise("")
-    println(peer)
-    return 0

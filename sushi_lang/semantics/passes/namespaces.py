@@ -35,7 +35,6 @@ from sushi_lang.semantics.namespaces import (
     GenericNamespace,
     NamespaceTable,
     Provider,
-    StdlibNamespace,
     UnitNamespace,
     UnitScope,
     homed_enums,
@@ -139,20 +138,16 @@ def _scope_of(unit_name: str, flat: Iterable[Tuple[UseStatement, Provider]],
     and their names are not.
     """
     scoped_units: list[str] = []
-    modules: list[str] = []
     generics: list[str] = []
     for use_stmt, provider in flat:
         for reached in provider.reaches():
-            if reached.namespace_kind == "stdlib":
-                modules.append(reached.origin)
-            elif reached.namespace_kind == "generic":
+            if reached.namespace_kind == "generic":
                 generics.extend(reached.members())
         scoped_units.extend(_units_reached(use_stmt, provider, units))
     aliased_units: list[str] = []
     for use_stmt, provider in aliased:
         aliased_units.extend(_units_reached(use_stmt, provider, units))
     return UnitScope(unit=unit_name, units=tuple(dict.fromkeys(scoped_units)),
-                     modules=tuple(dict.fromkeys(modules)),
                      generics=tuple(dict.fromkeys(generics)), everything=False,
                      aliased_units=tuple(dict.fromkeys(aliased_units)))
 
@@ -354,31 +349,22 @@ def _reexports_of(unit_name: str, tables: SymbolTables,
 
 def _stdlib_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
                      visited: AbstractSet[str] = frozenset()) -> Provider:
-    """One of the standard library's four shapes (section 4.3)."""
-    from sushi_lang.semantics.stdlib_registry import (
-        get_stdlib_registry, is_source_stdlib_module,
-    )
+    """One of the standard library's three shapes (section 4.3)."""
+    from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
 
     # The predefined enums this module is the HOME of ride along with every shape
     # (#574): `<io/fs>` brings `FileMode`, `<sys/env>` brings `EnvError`.
     homed = homed_enums(path, getattr(tables, "enums", None))
     generic = GENERIC_UNIT_TYPES.get(path)
     gated = () if generic is None else (GenericNamespace(path, {generic}),)
-    module = get_stdlib_registry().get_module(path)
     if is_source_stdlib_module(path):
         # A source module that also activates a built-in generic hands the name on as
-        # a re-export of its unit: one provider, both roles. A module with two halves
-        # (`<math>`) hands on the names of its generator half the same way.
-        generator_half = (() if module is None
-                          else (StdlibNamespace(path, module, types=homed),))
+        # a re-export of its unit: one provider, both roles.
         return _unit_provider(path, tables, homed, units=units, visited=visited,
-                              generics=(*gated, *generator_half))
+                              generics=gated)
 
     if gated:
         return gated[0]
-
-    if module is not None:
-        return StdlibNamespace(path, module, types=homed)
 
     # A method interface: the import enables methods on a type and brings no name.
     # CW3004 is what says so, at the `use` rather than at every call after it.

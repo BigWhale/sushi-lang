@@ -47,10 +47,6 @@ ALLOWED = {
     ("runtime/iterators.py", "_drop_type"): "the drop glue takes the state only",
     ("runtime/iterators.py", "_clone_type"): "the clone glue takes the state and answers "
                                              "the iterator value, which is small",
-    ("expressions/calls/stdlib/signatures.py", "llvm_function_type"): "a row keeps the "
-                                                                      "signature of its "
-                                                                      "generator; no row "
-                                                                      "crosses the bound",
     ("expressions/calls/stdlib/strings.py", "string_method_function_type"): "a string "
                                                                             "method takes "
                                                                             "strings and "
@@ -165,33 +161,3 @@ def test_every_site_calls_the_seam():
         function = _functions(ast.parse(_source(module))).get(name)
         assert function is not None, f"{module}: no function {name}"
         assert _calls_seam(function), f"{module}:{name} does not call {SEAM}"
-
-
-def test_no_stdlib_row_crosses_the_bound():
-    """A stdlib row keeps the signature of its generator, so no row may take or answer an
-    aggregate that moves by address."""
-    import importlib
-    import pkgutil
-
-    import sushi_lang.sushi_stdlib.src as src
-    from sushi_lang.backend.expressions.calls.stdlib.signatures import (
-        llvm_param_type, llvm_return_type)
-    from sushi_lang.backend.types.arrays.runs import moves_by_address
-    from sushi_lang.sushi_stdlib.src.signatures import Signature
-
-    crossing = []
-    rows = 0
-    for info in pkgutil.walk_packages(src.__path__, f"{src.__name__}."):
-        module = importlib.import_module(info.name)
-        for table in vars(module).values():
-            if not isinstance(table, dict):
-                continue
-            for name, sig in table.items():
-                if not isinstance(sig, Signature):
-                    continue
-                rows += 1
-                types = [llvm_return_type(sig)] + [llvm_param_type(p) for p in sig.params]
-                if any(t is not None and moves_by_address(t) for t in types):
-                    crossing.append(f"{info.name}:{name}")
-    assert rows, "the scan found no stdlib row"
-    assert not crossing, f"a stdlib row crosses the bound: {crossing}"

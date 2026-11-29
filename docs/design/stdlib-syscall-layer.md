@@ -1,8 +1,10 @@
 # The stdlib system-call layer
 
-**Status: DESCRIPTIVE.** This page records how the stdlib generators under
-`sushi_lang/sushi_stdlib/src/` reach the operating system, and why. The code is the
-authority on WHAT is emitted; this page is the authority on WHY.
+**Status: DESCRIPTIVE.** This page records how the stdlib reaches the operating system,
+and why. The descriptor layer (`<io/files>`) and the socket layer (`<net/socket>`) are Sushi
+source in `sushi_lang/sushi_stdlib/src_sushi/`, over `unsafe external` blocks of libc. No
+Python generator calls the operating system. The code is the authority on WHAT is done;
+this page is the authority on WHY.
 
 ## One route to a descriptor
 

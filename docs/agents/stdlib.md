@@ -109,8 +109,9 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
 - Editing `src/**`: `./sushic --build-stdlib` rebuilds at once; it is not needed for
   correctness (the compiler-source digest covers the generators and `ensure_stdlib_built`
   rebuilds a stale stdlib). A `src_sushi` module is in the cache key through the dependency graph.
-- A stdlib symbol that wants a C string takes `i8*` and the CALL SITE marshals it through
-  `emit_cstr_arg` (the one seam — see the table above). Do not marshal inside a generated body.
+- A `string` argument of a C function crosses as a C string: the CALL SITE of the extern
+  marshals it through `emit_cstr_arg` (the one seam — see the table above). Do not marshal
+  inside a generated body.
 - **`<math>` is Sushi source**: `src_sushi/math.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `BUILTIN_TYPE_METHOD_MODULES` row) holds the `f64` free functions and the constants
   (`PI`, `E`, `TAU`), which need `use <math>`, and the methods on the number types
@@ -158,6 +159,12 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   through `FileError.from_errno`. An own function with the name of a function of
   `<io/files>`, beside a flat `use <io/files>`, gets CW3002. `<io/files>` compiles only
   on the hosts of `<sys/platform>` (macOS arm64, Linux x86_64).
+- **`<net/socket>` is Sushi source**: `src_sushi/net/socket.sushi` (a `SOURCE_STDLIB_MODULES`
+  row and a `_virtual_units` row) holds every `sock_*` function. It calls the C library
+  through an `unsafe external` block, reads the socket constants and the struct layouts
+  from `<sys/platform>`, and gives errors through `NetError.from_errno`. No Python
+  generator and no `.bc` unit is left for it, and the compiler has no registry of free
+  functions: every free function of the stdlib is Sushi source.
 - **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
   holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, `lines`,
