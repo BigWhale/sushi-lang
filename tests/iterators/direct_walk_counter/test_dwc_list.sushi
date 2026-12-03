@@ -1,0 +1,39 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n7\n1\n4\n8\n15\n3\nsix\nseven\n2\n"
+# EXPECT_NO_LEAKS
+# EXPECT_IR_LACKS: walk_list trunc i64
+# EXPECT_IR_HOLDS: walk_list phi i64
+# The counter and the length of a direct walk of a `List@(T)` are i64 (docs/adr/0001), of a
+# plain and of an owning element. The walk prints each item, then the count.
+
+fn walk_list(List@(i32) xs) i32:
+    let i32 n = 0
+    foreach(x in xs.iter()):
+        println(x)
+        n := n + 1
+    return n
+
+fn walk_words(List@(string) words) i32:
+    let i32 n = 0
+    foreach(w in words.iter()):
+        println(w)
+        n := n + 1
+    return n
+
+fn main() i32:
+    let List@(i32) none = List.new()
+    println(walk_list(none))
+    let List@(i32) one = List.new()
+    one.push(7)
+    println(walk_list(one))
+    let List@(i32) many = List.new()
+    many.push(4)
+    many.push(8)
+    many.push(15)
+    println(walk_list(many))
+    let i32 k = 0
+    let List@(string) words = List.new()
+    words.push("six{k}".s(0, 3))
+    words.push("seven{k}".s(0, 5))
+    println(walk_words(words))
+    return 0

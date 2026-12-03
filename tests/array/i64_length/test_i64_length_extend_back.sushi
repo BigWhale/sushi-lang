@@ -1,0 +1,22 @@
+# `extend_back` on an empty, a one-element and a many-element array: the room check and
+# the growth keep their answers, now that the length is i64.
+# EXPECT_STDOUT_EXACT: "[] 0\n[7, 7, 7, 7, 7] 5\n[1, 2, 3, 2, 3, 2, 3, 2] 8\n[1, 2, 3, 2, 3, 2, 3, 2, 2, 3] 10\n["a", "b", "a", "b", "a"] 5\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let u8[] empty = new()
+    empty.extend_back(1, 3)
+    println("{empty} {empty.len()}")
+    let u8[] one = from([7 as u8])
+    one.extend_back(1, 4)
+    println("{one} {one.len()}")
+    let i32[] many = from([1, 2, 3])
+    many.extend_back(2, 5)
+    println("{many} {many.len()}")
+    many.extend_back(3, 2)
+    println("{many} {many.len()}")
+    let string[] words = from(["a", "b"])
+    words.extend_back(2, 3)
+    println("{words} {words.len()}")
+    return 0

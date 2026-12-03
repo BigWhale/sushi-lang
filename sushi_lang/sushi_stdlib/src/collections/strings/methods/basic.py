@@ -1,8 +1,7 @@
 """Basic String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size, string_size_i64
-from sushi_lang.backend.stored_width import as_stored_i64
+from sushi_lang.backend.string_layout import string_size_i64
 from ..intrinsics import declare_utf8_count_intrinsic
 from ..common import declare_malloc, declare_memcpy, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -19,7 +18,7 @@ def emit_string_size(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(i64, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -42,7 +41,7 @@ def emit_string_len(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(i64, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -54,10 +53,9 @@ def emit_string_len(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    char_count = builder.call(utf8_count, [data, size], name="char_count")
-    builder.ret(as_stored_i64(builder, char_count))
+    builder.ret(builder.call(utf8_count, [data, size], name="char_count"))
 
     return func
 
@@ -71,7 +69,7 @@ def emit_string_concat(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
@@ -85,20 +83,19 @@ def emit_string_concat(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data1 = builder.extract_value(func.args[0], 0, name="data1")
-    size1 = string_size(builder, func.args[0], name="size1")
+    size1 = string_size_i64(builder, func.args[0], name="size1")
     data2 = builder.extract_value(func.args[1], 0, name="data2")
-    size2 = string_size(builder, func.args[1], name="size2")
+    size2 = string_size_i64(builder, func.args[1], name="size2")
 
     total_size = builder.add(size1, size2, name="total_size")
 
-    total_size_i64 = builder.zext(total_size, i64, name="total_size_i64")
-    new_data = emit_checked_malloc(builder, malloc, total_size_i64, name="new_data")
+    new_data = emit_checked_malloc(builder, malloc, total_size, name="new_data")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [new_data, data1, builder.zext(size1, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [new_data, data1, size1, is_volatile])
 
     offset_ptr = builder.gep(new_data, [size1], name="offset_ptr")
-    builder.call(memcpy, [offset_ptr, data2, builder.zext(size2, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [offset_ptr, data2, size2, is_volatile])
 
     result = build_string_struct(builder, new_data, total_size, owned=1)
     builder.ret(result)
@@ -121,7 +118,7 @@ def emit_string_append(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     concat = emit_string_concat(module)
     realloc = declare_realloc(module)
@@ -145,28 +142,26 @@ def emit_string_append(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(grow_block)
     data1 = builder.extract_value(func.args[0], 0, name="data1")
-    size1 = string_size(builder, func.args[0], name="size1")
+    size1 = string_size_i64(builder, func.args[0], name="size1")
     data2 = builder.extract_value(func.args[1], 0, name="data2")
-    size2 = string_size(builder, func.args[1], name="size2")
+    size2 = string_size_i64(builder, func.args[1], name="size2")
     total_size = builder.add(size1, size2, name="total_size")
 
     start1 = builder.ptrtoint(data1, i64, name="start1")
     start2 = builder.ptrtoint(data2, i64, name="start2")
     offset2 = builder.sub(start2, start1, name="offset2")
-    size1_i64 = builder.zext(size1, i64, name="size1_i64")
-    inside = builder.icmp_unsigned("<", offset2, size1_i64, name="inside")
+    inside = builder.icmp_unsigned("<", offset2, size1, name="inside")
 
     # realloc(p, 0) may free p and answer null, which reads as a failed allocation.
-    total_i64 = builder.zext(total_size, i64, name="total_i64")
     one = ir.Constant(i64, 1)
-    request = builder.select(builder.icmp_unsigned("==", total_i64, ir.Constant(i64, 0)),
-                             one, total_i64, name="request")
+    request = builder.select(builder.icmp_unsigned("==", total_size, ir.Constant(i64, 0)),
+                             one, total_size, name="request")
     new_data = emit_checked_realloc(builder, realloc, data1, request, name="new_data")
 
     moved2 = builder.gep(new_data, [offset2], name="moved2")
     source = builder.select(inside, moved2, data2, name="source")
     tail = builder.gep(new_data, [size1], name="tail")
-    builder.call(memcpy, [tail, source, builder.zext(size2, i64), ir.Constant(ir.IntType(1), 0)])
+    builder.call(memcpy, [tail, source, size2, ir.Constant(ir.IntType(1), 0)])
 
     builder.ret(build_string_struct(builder, new_data, total_size, owned=1))
 

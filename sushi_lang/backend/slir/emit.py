@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Callable, Optional
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 
 from sushi_lang.backend.destructors import emit_value_destructor
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -326,14 +326,17 @@ def _return(state: FunctionState) -> None:
 
 def _trap(state: FunctionState, terminator: tm.Trap) -> None:
     """The registry text is the printf format. A string operand fills `%.*s`: its size as
-    an `int`, then its data. The error emitter exits, so the block ends in `unreachable`."""
+    an `int` (`precision_as_i32`), then its data. The error emitter exits, so the block ends
+    in `unreachable`."""
     builder = state.builder
     values: list[ir.Value] = []
     for conversion, operand in zip(printf_conversions(message_for(terminator.code)),
                                    terminator.args, strict=True):
         value = operand_value(state, operand)
         if conversion == "%.*s":
-            values += [string_size(builder, value), builder.extract_value(value, 0)]
+            size = string_size_i64(builder, value)
+            values += [state.codegen.utils.precision_as_i32(size),
+                       builder.extract_value(value, 0)]
         else:
             values.append(value)
     state.codegen.runtime.errors.emit_runtime_error_with_values(terminator.code, *values)

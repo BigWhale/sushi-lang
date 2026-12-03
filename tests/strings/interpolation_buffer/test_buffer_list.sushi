@@ -1,0 +1,17 @@
+# An interpolation of a `List@(T)` builds the bracket form, and a long list grows the buffer.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[4, 5, 6]\n1390\n"
+# EXPECT_NO_LEAKS: true
+
+fn main() i32:
+    let List@(i32) l = List.new()
+    l.push(4)
+    l.push(5)
+    l.push(6)
+    println("{l}")
+    let List@(i32) big = List.new()
+    foreach(i in 0..300):
+        big.push(i)
+    let string s = "{big}"
+    println(s.len())
+    return 0

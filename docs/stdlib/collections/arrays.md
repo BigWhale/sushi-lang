@@ -555,8 +555,9 @@ arr.push(9)         # reuses the buffer
 Set the length to `n`. When `n` is less than the length, the tail is removed, and each
 removed element is destroyed as `.truncate(n)` destroys it. When `n` is more than the
 length, `n - len()` slots are added at the end, and each new slot takes its own copy of
-`value`. When `n` equals the length, nothing changes. A negative `n` counts as zero, and
-an `n` above the `i32` range stops the program with RE2033.
+`value`. When `n` equals the length, nothing changes. A negative `n` counts as zero. The
+length is an `i64`: an `n` whose memory the system cannot give stops the program with
+RE2021, and a `u64` `n` above the `i64` maximum stops it with RE2033.
 
 The value is a **borrow**, as for `.fill()`: it stays usable, and it can be a slot of the
 same array (`arr.resize(10, arr[0])`), because the value is read before the buffer grows.
@@ -655,8 +656,9 @@ The source is the receiver, so this is not a copy from a borrowed source, and
 **[CE2430](../../error-catalog.md#ce2430)** does not apply. The receiver must be dynamic: a
 fixed array is **[CE2023](../../error-catalog.md#ce2023)**, as for `.push()`. The method
 writes its receiver, so a `peek` receiver is **[CE2408](../../error-catalog.md#ce2408)**.
-`dist` and `count` are `i32` positions. A result longer than the largest `i32` is the
-allocation failure **[RE2021](../../error-catalog.md#re2021)**.
+`dist` and `count` are index positions, and the length is an `i64`. A result whose memory
+the system cannot give is the allocation failure
+**[RE2021](../../error-catalog.md#re2021)**.
 
 ### `.extend_str(string s) -> ~`
 

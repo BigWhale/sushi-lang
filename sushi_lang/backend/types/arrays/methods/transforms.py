@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from llvmlite import ir
 from sushi_lang.backend.string_layout import string_value
-from sushi_lang.backend.constants import INT64_BIT_WIDTH
 from sushi_lang.backend.constants.llvm_values import ZERO_I8
 from sushi_lang.backend.memory.heap import emit_malloc
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -22,9 +21,8 @@ def emit_byte_array_to_string(codegen: "LLVMCodegen", receiver_value: ir.Value) 
 
     # Allocate memory for string (byte_count + 1 for null terminator). emit_malloc
     # null-checks and traps RE2021 on failure.
-    string_size = codegen.builder.add(byte_count, ir.Constant(codegen.types.i32, 1))
-    string_size_i64 = codegen.builder.zext(string_size, ir.IntType(INT64_BIT_WIDTH))
-    string_ptr = emit_malloc(codegen, codegen.builder, string_size_i64)
+    string_size = codegen.builder.add(byte_count, ir.Constant(codegen.types.i64, 1))
+    string_ptr = emit_malloc(codegen, codegen.builder, string_size)
 
     # No UTF-8 validation: this is the zero-cost conversion, so invalid input is undefined
     # behaviour. `.to_string_checked()` is the validating twin.

@@ -7,7 +7,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend import gep_utils
 from .types import extract_element_type, get_list_data_ptr
 from sushi_lang.backend.generics.debug_output import (
-    emit_debug_string, emit_debug_i32, emit_debug_value
+    emit_debug_string, emit_debug_int, emit_debug_value
 )
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 
@@ -36,14 +36,14 @@ def emit_list_debug(
     emit_debug_string(codegen, builder, header_str)
 
     emit_debug_string(codegen, builder, "  len: ")
-    emit_debug_i32(codegen, builder, length)
+    emit_debug_int(codegen, builder, length)
     emit_debug_string(codegen, builder, ", capacity: ")
-    emit_debug_i32(codegen, builder, capacity)
+    emit_debug_int(codegen, builder, capacity)
     emit_debug_string(codegen, builder, "\n")
 
     def print_element(element_ptr: ir.Value, index: ir.Value) -> None:
         emit_debug_string(codegen, builder, "  [")
-        emit_debug_i32(codegen, builder, index)
+        emit_debug_int(codegen, builder, index)
         emit_debug_string(codegen, builder, "] ")
         element = builder.load(element_ptr, name="element")
         emit_debug_value(codegen, builder, element, element_type)

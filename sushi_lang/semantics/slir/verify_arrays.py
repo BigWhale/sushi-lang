@@ -1,10 +1,12 @@
-"""The checks of an array value, a length, a slice and the drop of a part in the SLIR verifier (docs/design/ir.md 8.13).
+"""The checks of an array value, a length, a slice and the drop of a part in the SLIR
+verifier (docs/design/ir.md 8.13).
 
 An `Aggregate(AggArray)` gives the parts of each run: a value of the element type, an
 `i64` count, and an `i32` first value of a sequence of `i32` slots. The value of a repeat
 run is a borrow, never a `Move`. The counts of a `T[N]` are constants that add up to `N`. A
-`Drop` of a field, an element or a payload is of an owning type, off a local that is no view. `Len` reads an array, a `List@(T)` or a string, and `Slice` reads an
-array with two `i32` bounds. Each check is a free function that takes the `Check` of
+`Drop` of a field, an element or a payload is of an owning type, off a local that is no
+view. `Len` reads an array, a `List@(T)` or a string, and `Slice` reads an array with two
+`i64` bounds. Each check is a free function that takes the `Check` of
 `verify.py` first.
 """
 from __future__ import annotations

@@ -1,10 +1,10 @@
 """The string value `{i8* data, i64 size, i8 owned}`: its type, its size field and its
 construction (ADR 0001, docs/design/string-representation.md).
 
-The size field is an i64, and the surface `size()` answers it (`string_size_i64`). The
-generated string functions compute in i32, so `string_size` truncates and `string_value`
-extends an i32 size. `string_size_i64` also gives the stored width for a byte count
-(`malloc`, `mem*`). No other code reads or writes field 1.
+The size field is an i64, and the surface `size()` answers it (`string_size_i64`). Every
+string function reads the size at that width and counts in i64 (#1376): a loop counter, an
+offset, a compare, a `malloc` or `mem*` count and a `write` count. `with_string_size` and
+`string_value` sign-extend a narrower size. No other code reads or writes field 1.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Union
 
 from llvmlite import ir
 
-from sushi_lang.backend.stored_width import STORED_TYPE, as_stored_i64, as_surface_i32
+from sushi_lang.backend.stored_width import STORED_TYPE, as_stored_i64
 
 DATA_FIELD = 0
 SIZE_FIELD = 1
@@ -34,27 +34,16 @@ def string_type() -> ir.LiteralStructType:
     return ir.LiteralStructType([ir.PointerType(ir.IntType(8)), SIZE_TYPE, _OWNED_TYPE])
 
 
-def string_size(builder: ir.IRBuilder, value: ir.Value, name: str = "") -> ir.Value:
-    """The size of a string value as the surface i32."""
-    stored = builder.extract_value(value, SIZE_FIELD, name=f"{name}_i64" if name else "")
-    return as_surface_i32(builder, stored, name)
-
-
 def string_size_i64(builder: ir.IRBuilder, value: ir.Value, name: str = "") -> ir.Value:
-    """The size of a string value at its stored width, for a byte count."""
+    """The size of a string value at its stored width, the i64."""
     return builder.extract_value(value, SIZE_FIELD, name=name)
 
 
-def string_size_at(builder: ir.IRBuilder, address: ir.Value, name: str = "", *,
-                   stored: bool = False) -> ir.Value:
-    """The size of the string at `address`: as the surface i32, or at its stored width when
-    `stored` is set."""
+def string_size_at(builder: ir.IRBuilder, address: ir.Value, name: str = "") -> ir.Value:
+    """The size of the string at `address` at its stored width, the i64."""
     i32 = ir.IntType(32)
     slot = builder.gep(address, [ir.Constant(i32, 0), ir.Constant(i32, SIZE_FIELD)])
-    if stored:
-        return builder.load(slot, name=name)
-    size = builder.load(slot, name=f"{name}_i64" if name else "")
-    return as_surface_i32(builder, size, name)
+    return builder.load(slot, name=name)
 
 
 def with_string_size(builder: ir.IRBuilder, value: ir.Value, size: ir.Value,

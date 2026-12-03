@@ -1,0 +1,10 @@
+# An `extend_back` count of the i64 maximum on a `u8[]` asks for more memory than there is.
+# The allocation answers NULL, and that is RE2021.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"
+fn main() i32:
+    let u8[] a = from([1 as u8, 2 as u8, 3 as u8])
+    a.extend_back(1, 9223372036854775807)
+    println(a.len())
+    return 0

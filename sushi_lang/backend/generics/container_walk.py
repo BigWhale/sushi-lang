@@ -23,7 +23,8 @@ def emit_container_walk(
     null_guard: bool = False,
     prefix: str = "walk",
 ) -> None:
-    """Walk `data_ptr[0..count)`, calling `on_element` for each element."""
+    """Walk `data_ptr[0..count)`, calling `on_element` for each element. The index has the
+    type of `count`: an i64 for the length of a `T[]` or a `List@(T)`."""
     builder = codegen.builder
 
     if null_guard:
@@ -45,11 +46,11 @@ def _emit_walk(
     prefix: str,
 ) -> None:
     builder = codegen.builder
-    i32 = codegen.types.i32
-    zero = ir.Constant(i32, 0)
-    one = ir.Constant(i32, 1)
+    index_type = count.type
+    zero = ir.Constant(index_type, 0)
+    one = ir.Constant(index_type, 1)
 
-    index_slot = entry_alloca(builder, i32, name=f"{prefix}_i")
+    index_slot = entry_alloca(builder, index_type, name=f"{prefix}_i")
     builder.store(zero, index_slot)
 
     cond_bb = builder.append_basic_block(name=f"{prefix}_cond")
@@ -101,18 +102,18 @@ def emit_container_search(
 ) -> tuple[ir.Value, ir.Value]:
     """Walk `data_ptr[0..count)` until `matches(element_ptr, index)` answers true.
 
-    Returns `(found i1, index i32)`; the index means something only when found is
-    true. The walk above visits every element; a SEARCH stops at the first hit, so
-    the early exit lives here, next to the walk, and not in a caller's private copy
-    of the loop. `matches` may open blocks of its own (a string compare does): the
+    Returns `(found i1, index)`, the index at the type of `count`; the index means
+    something only when found is true. The walk above visits every element; a SEARCH
+    stops at the first hit, so the early exit lives here, next to the walk, and not in a
+    caller's private copy of the loop. `matches` may open blocks of its own (a string compare does): the
     branch on its answer reads the builder's CURRENT block, not the body block.
     """
     builder = codegen.builder
-    i32 = codegen.types.i32
-    zero = ir.Constant(i32, 0)
-    one = ir.Constant(i32, 1)
+    index_type = count.type
+    zero = ir.Constant(index_type, 0)
+    one = ir.Constant(index_type, 1)
 
-    index_slot = entry_alloca(builder, i32, name=f"{prefix}_i")
+    index_slot = entry_alloca(builder, index_type, name=f"{prefix}_i")
     builder.store(zero, index_slot)
 
     cond_bb = builder.append_basic_block(name=f"{prefix}_cond")

@@ -1,8 +1,8 @@
 """The size field of the string value has one home: `backend/string_layout.py` (#1303).
 
-The string is `{i8* data, i64 size, i8 owned}`. The surface `size()` and `len()` answer an
-i32, so a read truncates and a write extends. `string_size`, `string_size_i64`,
-`string_size_at`, `with_string_size`, `string_value` and `string_constant` are the entries.
+The string is `{i8* data, i64 size, i8 owned}`. Every read gives the i64, and a write
+extends a narrower size. `string_size_i64`, `string_size_at`, `with_string_size`,
+`string_value` and `string_constant` are the entries.
 A raw read or write of field 1 beside them gets the width wrong when the width changes, so
 this gate refuses, outside the seam:
 
@@ -122,9 +122,9 @@ def test_no_raw_string_size_access_outside_the_seam():
             if (rel, label) not in KNOWN_OTHER:
                 found.append(f"{rel}:{line}: {label}")
     assert not found, (
-        "read and write the string size through backend/string_layout.py (string_size, "
+        "read and write the string size through backend/string_layout.py ("
         "string_size_i64, string_size_at, with_string_size, string_value, "
-        "string_constant); the field is an i64 and the surface is an i32:\n"
+        "string_constant); the field is an i64:\n"
         + "\n".join(found))
 
 

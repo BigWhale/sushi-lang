@@ -1,0 +1,27 @@
+# `List.with_capacity` of zero, one and many: the List is empty, and it holds its capacity
+# until a push passes it.
+# EXPECT_STDOUT_EXACT: "0 0\n[1] 1\n["Mostly"] 1 1\n["Mostly", "Harmless"] 2 2\n[0, 1, 2, 3, 4, 5, 6] 7 12\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let List@(i32) none = List.with_capacity(0 as i64)
+    println("{none.len()} {none.capacity()}")
+    none.push(1)
+    println("{none} {none.capacity()}")
+    let List@(string) one = List.with_capacity(1 as i64)
+    one.push("Mostly")
+    println("{one} {one.len()} {one.capacity()}")
+    one.push("Harmless")
+    println("{one} {one.len()} {one.capacity()}")
+    let u32 n = 6
+    let List@(i32) many = List.with_capacity(n)
+    let i32 k = 0
+    while (k < 7):
+        many.push(k)
+        k := k + 1
+    println("{many} {many.len()} {many.capacity()}")
+    none.free()
+    one.free()
+    many.free()
+    return 0

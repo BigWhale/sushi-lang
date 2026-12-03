@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import llvmlite.ir as ir
-from sushi_lang.backend.constants import INT8_BIT_WIDTH, INT32_BIT_WIDTH
+from sushi_lang.backend.constants import INT8_BIT_WIDTH, INT64_BIT_WIDTH
 from sushi_lang.backend.memory.allocas import entry_alloca
 
 if TYPE_CHECKING:
@@ -13,7 +13,7 @@ _VALIDATE_FN_NAME = "sushi_utf8_validate"
 
 
 def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
-    """Get or emit the `i1 sushi_utf8_validate(i8* data, i32 len)` helper."""
+    """Get or emit the `i1 sushi_utf8_validate(i8* data, i64 len)` helper."""
     module = codegen.module
     existing = module.globals.get(_VALIDATE_FN_NAME)
     if isinstance(existing, ir.Function):
@@ -21,17 +21,17 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
 
     i1 = ir.IntType(1)
     i8 = ir.IntType(INT8_BIT_WIDTH)
-    i32 = ir.IntType(INT32_BIT_WIDTH)
+    i64 = ir.IntType(INT64_BIT_WIDTH)
     i8p = ir.PointerType(i8)
 
-    fn = ir.Function(module, ir.FunctionType(i1, [i8p, i32]), name=_VALIDATE_FN_NAME)
+    fn = ir.Function(module, ir.FunctionType(i1, [i8p, i64]), name=_VALIDATE_FN_NAME)
     fn.linkage = "internal"
     data, length = fn.args
     data.name, length.name = "data", "len"
 
     b = ir.IRBuilder(fn.append_basic_block("entry"))
-    idx = entry_alloca(b, i32, name="i")
-    b.store(ir.Constant(i32, 0), idx)
+    idx = entry_alloca(b, i64, name="i")
+    b.store(ir.Constant(i64, 0), idx)
 
     head = fn.append_basic_block("head")
     body = fn.append_basic_block("body")
@@ -52,7 +52,7 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b.cbranch(b.icmp_unsigned("<", b0, ir.Constant(i8, 0x80)), ascii_bb, multi_bb)
 
     b.position_at_end(ascii_bb)
-    b.store(b.add(i_cur, ir.Constant(i32, 1)), idx)
+    b.store(b.add(i_cur, ir.Constant(i64, 1)), idx)
     b.branch(head)
 
     b.position_at_end(multi_bb)
@@ -65,9 +65,9 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
 
     b.position_at_end(ok_lead_bb)
     need = b.select(
-        b.icmp_unsigned("<", b0, ir.Constant(i8, 0xE0)), ir.Constant(i32, 1),
+        b.icmp_unsigned("<", b0, ir.Constant(i8, 0xE0)), ir.Constant(i64, 1),
         b.select(b.icmp_unsigned("<", b0, ir.Constant(i8, 0xF0)),
-                 ir.Constant(i32, 2), ir.Constant(i32, 3)),
+                 ir.Constant(i64, 2), ir.Constant(i64, 3)),
     )
     lo2 = b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xE0)), ir.Constant(i8, 0xA0),
                    b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xF0)),
@@ -81,14 +81,14 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b.cbranch(room, room_ok_bb, ret_false)
 
     b.position_at_end(room_ok_bb)
-    c1 = b.load(b.gep(data, [b.add(i_cur, ir.Constant(i32, 1))]), name="c1")
+    c1 = b.load(b.gep(data, [b.add(i_cur, ir.Constant(i64, 1))]), name="c1")
     c1_ok = b.and_(b.icmp_unsigned(">=", c1, lo2), b.icmp_unsigned("<=", c1, hi2))
     cont_bb = fn.append_basic_block("cont_loop")
     b.cbranch(c1_ok, cont_bb, ret_false)
 
     b.position_at_end(cont_bb)
-    j = entry_alloca(b, i32, name="j")
-    b.store(ir.Constant(i32, 2), j)
+    j = entry_alloca(b, i64, name="j")
+    b.store(ir.Constant(i64, 2), j)
     cl_head = fn.append_basic_block("cl_head")
     cl_body = fn.append_basic_block("cl_body")
     cl_next = fn.append_basic_block("cl_next")
@@ -105,11 +105,11 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b.cbranch(is_cont, cl_next, ret_false)
 
     b.position_at_end(cl_next)
-    b.store(b.add(j_cur, ir.Constant(i32, 1)), j)
+    b.store(b.add(j_cur, ir.Constant(i64, 1)), j)
     b.branch(cl_head)
 
     b.position_at_end(cl_done)
-    b.store(b.add(i_cur, b.add(need, ir.Constant(i32, 1))), idx)
+    b.store(b.add(i_cur, b.add(need, ir.Constant(i64, 1))), idx)
     b.branch(head)
 
     b.position_at_end(ret_true)

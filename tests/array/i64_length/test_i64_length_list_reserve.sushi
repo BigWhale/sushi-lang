@@ -1,0 +1,30 @@
+# `reserve` on an empty, a one-element and a many-element List: the capacity fits the
+# length and the count, exactly. A count of zero or a negative count keeps the capacity.
+# EXPECT_STDOUT_EXACT: "0 4\n[1] 1 4\n9 16\n9 19\n9 19\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let List@(i32) empty = List.new()
+    empty.reserve(4 as i64)
+    println("{empty.len()} {empty.capacity()}")
+    let List@(i32) one = List.new()
+    one.push(1)
+    one.reserve(3)
+    println("{one} {one.len()} {one.capacity()}")
+    let List@(i32) many = List.new()
+    let i32 k = 0
+    while (k < 9):
+        many.push(k)
+        k := k + 1
+    many.reserve(0)
+    println("{many.len()} {many.capacity()}")
+    many.reserve(10)
+    println("{many.len()} {many.capacity()}")
+    let i64 neg = -3
+    many.reserve(neg)
+    println("{many.len()} {many.capacity()}")
+    empty.free()
+    one.free()
+    many.free()
+    return 0

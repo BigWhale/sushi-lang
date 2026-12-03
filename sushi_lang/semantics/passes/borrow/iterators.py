@@ -96,9 +96,23 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
         return (owners_through(checker, borrow_owner(checker, callee.recv))
                 if names_an_owner(checker, callee.recv) else None)
     if _is_clone(checker, value):
-        return lent_owners(checker, callee.recv)
+        found = lent_owners(checker, callee.recv)
+        return found if found is not None else _parameter_owners(checker, callee.recv)
     if _is_lazy_adapter(checker, value):
         return _adapter_owners(checker, value, callee)
+    return None
+
+
+def _parameter_owners(checker: 'BorrowChecker',
+                      source: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
+    """The owners of a clone or a lazy adapter of an iterator parameter that is not `nom`: it
+    can hold a lent iterator, so the parameter is the owner (#1371). None for any other input."""
+    if not isinstance(source, e.LocalRef):
+        return None
+    state = checker.borrow_state.get(source.local)
+    if (state is not None and state.is_borrow_param
+            and isinstance(deref_type(state.var_type), IteratorType)):
+        return (source.local,)
     return None
 
 
@@ -114,6 +128,8 @@ def _adapter_owners(checker: 'BorrowChecker', node: e.Call,
     owners: Optional[tuple[Owner, ...]] = None
     for source in adapter_inputs(node, callee):
         found = lent_owners(checker, source)
+        if found is None:
+            found = _parameter_owners(checker, source)
         if found is not None:
             owners = (*(owners or ()), *(owner for owner in found
                                          if owner not in (owners or ())))

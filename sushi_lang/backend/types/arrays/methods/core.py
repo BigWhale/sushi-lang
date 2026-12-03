@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 def emit_dynamic_array_capacity(codegen: 'LLVMCodegen', array_value: ir.Value) -> ir.Value:
     """The capacity of the dynamic array at the address `array_value`, the stored i64."""
-    return gep_utils.load_stored_cap(codegen, array_value, "array_capacity")
+    return gep_utils.load_cap(codegen, array_value, "array_capacity")
 
 
 def emit_dynamic_array_extend(codegen: 'LLVMCodegen', array_value: ir.Value,
@@ -94,7 +94,7 @@ def emit_dynamic_array_push(codegen: 'LLVMCodegen', array_value: ir.Value, array
     element_ptr = gep_utils.gep_array_element(codegen, data_ptr, current_len, "element_ptr")
     codegen.builder.store(element_value, element_ptr)
 
-    new_len = codegen.builder.add(current_len, ir.Constant(codegen.types.i32, 1), name="new_len")
+    new_len = codegen.builder.add(current_len, ir.Constant(codegen.types.i64, 1), name="new_len")
     gep_utils.store_len(codegen, array_value, new_len)
 
     return ir.Constant(codegen.types.i32, 0)
@@ -121,8 +121,8 @@ def emit_dynamic_array_pop(codegen: 'LLVMCodegen', array_value: ir.Value,
     current_len = gep_utils.load_len(codegen, array_value, "current_len")
     data_ptr = codegen.builder.load(data_ptr_ptr, name="data_ptr")
 
-    zero = ir.Constant(codegen.types.i32, 0)
-    one = ir.Constant(codegen.types.i32, 1)
+    zero = ir.Constant(codegen.types.i64, 0)
+    one = ir.Constant(codegen.types.i64, 1)
     is_empty = codegen.builder.icmp_unsigned("==", current_len, zero)
 
     empty_block = codegen.builder.function.append_basic_block("array_empty")
@@ -171,7 +171,7 @@ def emit_dynamic_array_truncate(codegen: 'LLVMCodegen', array_value: ir.Value,
     from sushi_lang.backend.generics.container_walk import emit_container_walk
 
     builder = codegen.builder
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     current_len = gep_utils.load_len(codegen, array_value, "current_len", builder=builder)
 
@@ -200,7 +200,7 @@ def emit_dynamic_array_free(codegen: 'LLVMCodegen', array_value: ir.Value, array
     """Destroy every element, free the buffer, and leave the `new()` descriptor `{0, 0, null}`."""
     from sushi_lang.backend.expressions import memory
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     data_ptr_ptr = gep_utils.gep_dynamic_array_data(codegen, array_value)
 
@@ -247,7 +247,7 @@ def emit_dynamic_array_destroy(codegen: 'LLVMCodegen', array_value: ir.Value, ar
         from sushi_lang.backend.destructors import emit_value_destructor
         emit_value_destructor(codegen, array_value, array_semantic_type)
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     gep_utils.store_len(codegen, array_value, zero)
     gep_utils.store_cap(codegen, array_value, zero)
     codegen.builder.store(null_ptr, data_ptr_ptr)
@@ -337,12 +337,12 @@ def emit_array_reverse(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Val
     run time.
     """
     builder = codegen.builder
-    two = ir.Constant(codegen.types.i32, 2)
+    two = ir.Constant(count.type, 2)
 
     if isinstance(count, ir.Constant):
         if count.constant >= 2:
             _swap_halves(codegen, data_ptr, count,
-                         ir.Constant(codegen.types.i32, count.constant // 2))
+                         ir.Constant(count.type, count.constant // 2))
     else:
         with builder.if_then(builder.icmp_unsigned(">=", count, two, name="reverse_needed")):
             _swap_halves(codegen, data_ptr, count, builder.udiv(count, two, name="half_len"))
@@ -357,7 +357,7 @@ def _swap_halves(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
 
     builder = codegen.builder
     temp = entry_alloca(builder, data_ptr.type.pointee, name="temp")
-    last = builder.sub(count, ir.Constant(codegen.types.i32, 1), name="last_index")
+    last = builder.sub(count, ir.Constant(count.type, 1), name="last_index")
 
     def swap(left_ptr: ir.Value, index: ir.Value) -> None:
         mirror = builder.sub(last, index, name="mirror_index")

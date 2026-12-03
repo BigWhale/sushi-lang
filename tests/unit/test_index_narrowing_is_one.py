@@ -1,10 +1,11 @@
 """The backend narrows the i64 of an index position to an i32 only in `LLVMUtils`.
 
 An index position arrives as an i64 (docs/adr/0001). A bare `trunc` of it to i32 is not
-sound: 2^32 reads as 0. `backend/llvm_utils.py` holds the three narrowings:
-`index_as_i32` (a saturation), `count_as_i32` (a trap above the i32 range, RE2033) and
-`checked_as_i32` (a truncation of a value that a bounds check proved). So a `trunc` call
-outside that module is refused, except in the functions below.
+sound: 2^32 reads as 0. `backend/llvm_utils.py` holds the three narrowings, for the
+string functions that still take an i32 argument: `index_as_i32` (a saturation),
+`count_as_i32` (a trap above the i32 range, RE2033) and `precision_as_i32` (a saturation,
+for `%.*s`). The length of a `T[]` and a `List@(T)` is an i64, and no narrowing reads it.
+So a `trunc` call outside that module is refused, except in the functions below.
 
 KNOWN_TRUNCS may only get SHORTER. Each row is a truncation of a value that is no index
 position, with its reason above it.
@@ -38,11 +39,6 @@ KNOWN_TRUNCS = {
     # The i64 counter of a range as a value, cut to the item type: the item of a range is in
     # the range of its type.
     ("runtime/iterators.py", "body"),
-    # The stored i64 size of a string, or length or capacity of a `T[]` or a `List@(T)`,
-    # read as the surface i32 of `size()`, `len()` and `capacity()`. Each write extends an
-    # i32, so the value is in the i32 range (the expand step of docs/adr/0001; the contract
-    # step removes the row).
-    ("stored_width.py", "as_surface_i32"),
 }
 
 
@@ -77,7 +73,7 @@ def test_no_trunc_outside_the_narrowing_seam():
     extra = _all_truncs() - KNOWN_TRUNCS
     assert not extra, (
         "a trunc outside backend/llvm_utils.py: narrow an index position with "
-        f"index_as_i32, count_as_i32 or checked_as_i32: {sorted(extra)}")
+        f"index_as_i32, count_as_i32 or precision_as_i32: {sorted(extra)}")
 
 
 def test_the_known_list_has_no_stale_row():

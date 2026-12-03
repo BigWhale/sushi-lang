@@ -58,7 +58,7 @@ class LLVMUtils:
                 return v
             if v.type.width == 1:
                 return self.codegen.builder.zext(v, self.codegen.i8)
-            if v.type.width == 32:
+            if v.type.width in (32, 64):
                 return self.codegen.builder.trunc(v, self.codegen.i8)
         raise_internal_error("CE0017", src=str(v.type), dst="i8")
 
@@ -103,27 +103,43 @@ class LLVMUtils:
         return v
 
     def index_as_i32(self, v: ir.Value) -> ir.Value:
-        """The i64 value of an index position, saturated to the i32 range, for an emitter
-        whose length is an i32. No length is above the i32 maximum, so the saturated value
-        is out of range, or clamps, exactly when the i64 value does. A truncation is not
-        sound: 2^32 would read as 0."""
+        """The i64 value of an index position, saturated to the i32 range, for a string
+        function that still takes its index as an i32. A truncation is not sound: 2^32
+        would read as 0. An index above the i32 maximum into a string of more characters
+        reads at the i32 maximum: a known limit (docs/agents/known-limitations.md)."""
         return self._narrow(self.require_index(v), trap_above=False)
 
     def count_as_i32(self, v: ir.Value) -> ir.Value:
-        """The i64 value of a count position as the i32 of a length: a count above the i32
-        maximum stops the program with RE2033, and a count below the i32 minimum saturates,
-        so it stays negative and counts as zero."""
+        """The i64 value of a string count position as the i32 that `repeat`, `pad_left` and
+        `pad_right` still take: a count above the i32 maximum stops the program with RE2033,
+        and a count below the i32 minimum saturates, so it stays negative and counts as
+        zero. The functions count in i64 inside."""
         return self._narrow(self.require_index(v), trap_above=True)
 
-    def checked_as_i32(self, v: ir.Value) -> ir.Value:
-        """An index that a bounds check passed, or a difference of two such indexes, as an
-        i32: the check proved that the value is in `0..=len`, so the truncation loses
-        nothing. An i32 stays as it is."""
+    def precision_as_i32(self, v: ir.Value) -> ir.Value:
+        """The i64 byte count of a `%.*s` operand as the C `int` that printf takes: a count
+        above the i32 maximum saturates, so the precision is never wrapped or negative.
+        Only a trap text reads it, and the program stops after it."""
+        return self._narrow(self.require_index(v), trap_above=False)
+
+    def count_as_length(self, v: ir.Value) -> ir.Value:
+        """The i64 value of a count position as the i64 of a length. SLIR saturated a `u64`
+        count above the i64 maximum to that maximum, so the maximum stops the program with
+        RE2033: no length holds it. A negative count stays negative and counts as zero."""
+        wide = self.require_index(v)
+        ceiling = (1 << 63) - 1
+        if isinstance(wide, ir.Constant) and isinstance(wide.constant, int) \
+                and wide.constant != ceiling:
+            return wide
         builder = self.codegen.builder
         if builder is None:
             raise_internal_error("CE0009")
-        i32 = self.codegen.i32
-        return v if v.type == i32 else builder.trunc(v, i32, name="checked_i32")
+        too_large = builder.icmp_signed("==", wide, ir.Constant(wide.type, ceiling),
+                                        name="count_too_large")
+        with builder.if_then(too_large, likely=False):
+            self.codegen.runtime.errors.emit_runtime_error_with_values("RE2033", wide)
+            builder.unreachable()
+        return wide
 
     def _narrow(self, wide: ir.Value, *, trap_above: bool) -> ir.Value:
         """The one narrowing of an i64 index position to an i32 that no check proved."""

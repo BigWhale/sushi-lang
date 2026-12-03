@@ -1,0 +1,31 @@
+# A push on an empty, a one-element and a many-element array, and on a List: the length
+# and the capacity grow as before, now that both are i64 in each read and write.
+# EXPECT_STDOUT_EXACT: "[5] 1 1\n[1, 2] 2 2\n17 32 11\n["Mostly", "Harmless"] 2\n[0, 1, 2, 3, 4] 5 8\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32[] empty = new()
+    empty.push(5)
+    println("{empty} {empty.len()} {empty.capacity()}")
+    let i32[] one = from([1])
+    one.push(2)
+    println("{one} {one.len()} {one.capacity()}")
+    let i32[] many = from([1, 2, 3, 4, 5])
+    let i32 k = 0
+    while (k < 12):
+        many.push(k)
+        k := k + 1
+    println("{many.len()} {many.capacity()} {many[16]}")
+    let string[] words = new()
+    words.push("Mostly")
+    words.push("Harmless")
+    println("{words} {words.len()}")
+    let List@(i32) xs = List.new()
+    let i32 j = 0
+    while (j < 5):
+        xs.push(j)
+        j := j + 1
+    println("{xs} {xs.len()} {xs.capacity()}")
+    xs.free()
+    return 0

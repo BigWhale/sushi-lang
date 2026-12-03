@@ -3,7 +3,7 @@
 from typing import Any, Sequence
 from sushi_lang.semantics.typesys import ArrayType, DynamicArrayType, Type
 import llvmlite.ir as ir
-from sushi_lang.backend.constants import INT32_BIT_WIDTH, INT64_BIT_WIDTH
+from sushi_lang.backend.constants import INT64_BIT_WIDTH
 from sushi_lang.backend.constants.llvm_values import ZERO_I32, make_i32_const
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend import gep_utils
@@ -64,7 +64,6 @@ def _emit_dynamic_array_hash(array_type: DynamicArrayType) -> Any:
         reject_hash_arguments(args)
 
         builder = require_builder(codegen)
-        i32 = ir.IntType(INT32_BIT_WIDTH)
         u64 = ir.IntType(INT64_BIT_WIDTH)
 
         hash_value_alloca = entry_alloca(builder, u64, name="hash_value")
@@ -82,9 +81,8 @@ def _emit_dynamic_array_hash(array_type: DynamicArrayType) -> Any:
         data_ptr_ptr = gep_utils.gep_dynamic_array_data(codegen, array_struct_ptr)
         data_ptr = builder.load(data_ptr_ptr, name="array_data")
 
-        counter = entry_alloca(builder, i32, name="counter")
-        zero_i32 = ZERO_I32
-        builder.store(zero_i32, counter)
+        counter = entry_alloca(builder, u64, name="counter")
+        builder.store(ir.Constant(u64, 0), counter)
 
         loop_header = builder.append_basic_block(name="hash_loop_header")
         loop_body = builder.append_basic_block(name="hash_loop_body")
@@ -108,8 +106,7 @@ def _emit_dynamic_array_hash(array_type: DynamicArrayType) -> Any:
         new_hash = emit_fnv1a_combine(codegen, current_hash, element_hash)
         builder.store(new_hash, hash_value_alloca)
 
-        one_i32 = make_i32_const(1)
-        next_counter = builder.add(current_counter, one_i32)
+        next_counter = builder.add(current_counter, ir.Constant(u64, 1))
         builder.store(next_counter, counter)
 
         builder.branch(loop_header)
@@ -117,8 +114,7 @@ def _emit_dynamic_array_hash(array_type: DynamicArrayType) -> Any:
         builder.position_at_end(loop_exit)
         final_hash = builder.load(hash_value_alloca)
 
-        length_u64 = builder.zext(current_len, u64)
-        final_hash = emit_fnv1a_combine(codegen, final_hash, length_u64)
+        final_hash = emit_fnv1a_combine(codegen, final_hash, current_len)
 
         return final_hash
 

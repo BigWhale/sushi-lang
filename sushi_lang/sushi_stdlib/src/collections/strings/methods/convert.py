@@ -1,11 +1,12 @@
 """Conversion Operations for Strings"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import STRING_BYTES, string_size
+from sushi_lang.backend.string_layout import STRING_BYTES, string_size_i64
 from ..common import declare_malloc, declare_memcpy, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
 
@@ -18,7 +19,7 @@ def emit_string_to_bytes(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
     dyn_array_type = get_dynamic_array_type(i8)
 
     malloc = declare_malloc(module)
@@ -32,13 +33,12 @@ def emit_string_to_bytes(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    size_i64 = builder.zext(size, i64, name="size_i64")
-    byte_data = emit_checked_malloc(builder, malloc, size_i64, name="byte_data")
+    byte_data = emit_checked_malloc(builder, malloc, size, name="byte_data")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [byte_data, data, builder.zext(size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [byte_data, data, size, is_volatile])
 
     undef_struct = ir.Constant(dyn_array_type, ir.Undefined)
     struct_with_len = insert_len(None, undef_struct, size, builder=builder)
@@ -60,7 +60,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
     i1 = ir.IntType(1)
     string_ptr = string_type.as_pointer()
     dyn_array_type = get_dynamic_array_type(string_type)
@@ -90,15 +90,15 @@ def emit_string_split(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     delim_data = builder.extract_value(func.args[1], 0, name="delim_data")
-    delim_size = string_size(builder, func.args[1], name="delim_size")
+    delim_size = string_size_i64(builder, func.args[1], name="delim_size")
 
-    delim_is_empty = builder.icmp_signed("==", delim_size, ir.Constant(i32, 0), name="delim_is_empty")
+    delim_is_empty = builder.icmp_signed("==", delim_size, ir.Constant(i64, 0), name="delim_is_empty")
     builder.cbranch(delim_is_empty, empty_delim_block, normal_split_block)
 
     builder.position_at_end(empty_delim_block)
-    one_elem = ir.Constant(i32, 1)
+    one_elem = ir.Constant(i64, 1)
     array_data_empty = emit_checked_malloc(builder, malloc, ir.Constant(i64, STRING_BYTES), name="array_data_empty")
     array_data_empty_typed = builder.bitcast(array_data_empty, string_ptr, name="array_data_empty_typed")
     builder.store(func.args[0], array_data_empty_typed)
@@ -111,10 +111,10 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     builder.branch(return_block)
 
     builder.position_at_end(normal_split_block)
-    count_ptr = entry_alloca(builder, i32, name="count_ptr")
-    builder.store(ir.Constant(i32, 0), count_ptr)
-    pos_ptr = entry_alloca(builder, i32, name="pos_ptr")
-    builder.store(ir.Constant(i32, 0), pos_ptr)
+    count_ptr = entry_alloca(builder, i64, name="count_ptr")
+    builder.store(ir.Constant(i64, 0), count_ptr)
+    pos_ptr = entry_alloca(builder, i64, name="pos_ptr")
+    builder.store(ir.Constant(i64, 0), pos_ptr)
     builder.branch(count_loop_block)
 
     builder.position_at_end(count_loop_block)
@@ -127,8 +127,8 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     match_ptr = entry_alloca(builder, i1, name="match_ptr")
     builder.store(ir.Constant(i1, 1), match_ptr)
 
-    cmp_idx_ptr = entry_alloca(builder, i32, name="cmp_idx_ptr")
-    builder.store(ir.Constant(i32, 0), cmp_idx_ptr)
+    cmp_idx_ptr = entry_alloca(builder, i64, name="cmp_idx_ptr")
+    builder.store(ir.Constant(i64, 0), cmp_idx_ptr)
 
     cmp_loop_block = func.append_basic_block("cmp_loop")
     cmp_body_block = func.append_basic_block("cmp_body")
@@ -154,7 +154,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     new_match = builder.and_(current_match, not_match, name="new_match")
     builder.store(new_match, match_ptr)
 
-    next_cmp_idx = builder.add(cmp_idx, ir.Constant(i32, 1), name="next_cmp_idx")
+    next_cmp_idx = builder.add(cmp_idx, ir.Constant(i64, 1), name="next_cmp_idx")
     builder.store(next_cmp_idx, cmp_idx_ptr)
     builder.branch(cmp_loop_block)
 
@@ -164,31 +164,30 @@ def emit_string_split(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(count_match_block)
     count = builder.load(count_ptr, name="count")
-    new_count = builder.add(count, ir.Constant(i32, 1), name="new_count")
+    new_count = builder.add(count, ir.Constant(i64, 1), name="new_count")
     builder.store(new_count, count_ptr)
     new_pos = builder.add(pos, delim_size, name="new_pos")
     builder.store(new_pos, pos_ptr)
     builder.branch(count_loop_block)
 
     builder.position_at_end(count_continue_block)
-    next_pos = builder.add(pos, ir.Constant(i32, 1), name="next_pos")
+    next_pos = builder.add(pos, ir.Constant(i64, 1), name="next_pos")
     builder.store(next_pos, pos_ptr)
     builder.branch(count_loop_block)
 
     builder.position_at_end(count_done_block)
     final_count = builder.load(count_ptr, name="final_count")
-    num_strings = builder.add(final_count, ir.Constant(i32, 1), name="num_strings")
+    num_strings = builder.add(final_count, ir.Constant(i64, 1), name="num_strings")
 
-    num_strings_i64 = builder.zext(num_strings, i64, name="num_strings_i64")
-    array_bytes = builder.mul(num_strings_i64, ir.Constant(i64, STRING_BYTES), name="array_bytes")
+    array_bytes = builder.mul(num_strings, ir.Constant(i64, STRING_BYTES), name="array_bytes")
     array_data_raw = emit_checked_malloc(builder, malloc, array_bytes, name="array_data_raw")
     array_data = builder.bitcast(array_data_raw, string_ptr, name="array_data")
 
-    builder.store(ir.Constant(i32, 0), pos_ptr)
-    array_idx_ptr = entry_alloca(builder, i32, name="array_idx_ptr")
-    builder.store(ir.Constant(i32, 0), array_idx_ptr)
-    start_ptr = entry_alloca(builder, i32, name="start_ptr")
-    builder.store(ir.Constant(i32, 0), start_ptr)
+    builder.store(ir.Constant(i64, 0), pos_ptr)
+    array_idx_ptr = entry_alloca(builder, i64, name="array_idx_ptr")
+    builder.store(ir.Constant(i64, 0), array_idx_ptr)
+    start_ptr = entry_alloca(builder, i64, name="start_ptr")
+    builder.store(ir.Constant(i64, 0), start_ptr)
     builder.branch(split_loop_block)
 
     builder.position_at_end(split_loop_block)
@@ -200,8 +199,8 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     builder.position_at_end(split_check_block)
     match_ptr2 = entry_alloca(builder, i1, name="match_ptr2")
     builder.store(ir.Constant(i1, 1), match_ptr2)
-    cmp_idx_ptr2 = entry_alloca(builder, i32, name="cmp_idx_ptr2")
-    builder.store(ir.Constant(i32, 0), cmp_idx_ptr2)
+    cmp_idx_ptr2 = entry_alloca(builder, i64, name="cmp_idx_ptr2")
+    builder.store(ir.Constant(i64, 0), cmp_idx_ptr2)
 
     cmp_loop2_block = func.append_basic_block("cmp_loop2")
     cmp_body2_block = func.append_basic_block("cmp_body2")
@@ -227,7 +226,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     new_match2 = builder.and_(current_match2, not_match2, name="new_match2")
     builder.store(new_match2, match_ptr2)
 
-    next_cmp_idx2 = builder.add(cmp_idx2, ir.Constant(i32, 1), name="next_cmp_idx2")
+    next_cmp_idx2 = builder.add(cmp_idx2, ir.Constant(i64, 1), name="next_cmp_idx2")
     builder.store(next_cmp_idx2, cmp_idx_ptr2)
     builder.branch(cmp_loop2_block)
 
@@ -239,12 +238,11 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     start = builder.load(start_ptr, name="start")
     substr_size = builder.sub(pos2, start, name="substr_size")
 
-    substr_size_i64 = builder.zext(substr_size, i64, name="substr_size_i64")
-    substr_data_raw = emit_checked_malloc(builder, malloc, substr_size_i64, name="substr_data_raw")
+    substr_data_raw = emit_checked_malloc(builder, malloc, substr_size, name="substr_data_raw")
 
     start_ptr_gep = builder.gep(str_data, [start], name="start_ptr_gep")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [substr_data_raw, start_ptr_gep, builder.zext(substr_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [substr_data_raw, start_ptr_gep, substr_size, is_volatile])
 
     substr_complete = build_string_struct(builder, substr_data_raw, substr_size, owned=1)
 
@@ -252,7 +250,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     array_elem_ptr = builder.gep(array_data, [array_idx], name="array_elem_ptr")
     builder.store(substr_complete, array_elem_ptr)
 
-    next_array_idx = builder.add(array_idx, ir.Constant(i32, 1), name="next_array_idx")
+    next_array_idx = builder.add(array_idx, ir.Constant(i64, 1), name="next_array_idx")
     builder.store(next_array_idx, array_idx_ptr)
     new_pos2 = builder.add(pos2, delim_size, name="new_pos2")
     builder.store(new_pos2, pos_ptr)
@@ -260,7 +258,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     builder.branch(split_loop_block)
 
     builder.position_at_end(split_continue_block)
-    next_pos2 = builder.add(pos2, ir.Constant(i32, 1), name="next_pos2")
+    next_pos2 = builder.add(pos2, ir.Constant(i64, 1), name="next_pos2")
     builder.store(next_pos2, pos_ptr)
     builder.branch(split_loop_block)
 
@@ -268,11 +266,10 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     final_start = builder.load(start_ptr, name="final_start")
     final_substr_size = builder.sub(str_size, final_start, name="final_substr_size")
 
-    final_substr_size_i64 = builder.zext(final_substr_size, i64, name="final_substr_size_i64")
-    final_substr_data_raw = emit_checked_malloc(builder, malloc, final_substr_size_i64, name="final_substr_data_raw")
+    final_substr_data_raw = emit_checked_malloc(builder, malloc, final_substr_size, name="final_substr_data_raw")
 
     final_start_ptr = builder.gep(str_data, [final_start], name="final_start_ptr")
-    builder.call(memcpy, [final_substr_data_raw, final_start_ptr, builder.zext(final_substr_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [final_substr_data_raw, final_start_ptr, final_substr_size, is_volatile])
 
     final_complete = build_string_struct(builder, final_substr_data_raw, final_substr_size, owned=1)
 
@@ -305,7 +302,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
     dyn_array_type = get_dynamic_array_type(string_type)
 
     malloc = declare_malloc(module)
@@ -332,39 +329,38 @@ def emit_string_join(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     sep_data = builder.extract_value(func.args[0], 0, name="sep_data")
-    sep_size = string_size(builder, func.args[0], name="sep_size")
+    sep_size = string_size_i64(builder, func.args[0], name="sep_size")
     arr_len = extract_len(None, func.args[1], name="arr_len", builder=builder)
     arr_data = builder.extract_value(func.args[1], 2, name="arr_data")
 
-    is_empty = builder.icmp_signed("==", arr_len, ir.Constant(i32, 0), name="is_empty")
+    is_empty = builder.icmp_signed("==", arr_len, ir.Constant(i64, 0), name="is_empty")
     builder.cbranch(is_empty, empty_array_block, calc_size_block)
 
     builder.position_at_end(empty_array_block)
-    empty_string = build_string_struct(builder, ir.Constant(i8_ptr, None), ir.Constant(i32, 0), owned=0)
+    empty_string = build_string_struct(builder, ir.Constant(i8_ptr, None), ir.Constant(i64, 0), owned=0)
     builder.branch(return_block)
 
     builder.position_at_end(calc_size_block)
-    is_single = builder.icmp_signed("==", arr_len, ir.Constant(i32, 1), name="is_single")
+    is_single = builder.icmp_signed("==", arr_len, ir.Constant(i64, 1), name="is_single")
     builder.cbranch(is_single, single_elem_block, size_loop_block)
 
     builder.position_at_end(single_elem_block)
-    single_elem_ptr = builder.gep(arr_data, [ir.Constant(i32, 0)], name="single_elem_ptr")
+    single_elem_ptr = builder.gep(arr_data, [ir.Constant(i64, 0)], name="single_elem_ptr")
     single_elem = builder.load(single_elem_ptr, name="single_elem")
     single_data = builder.extract_value(single_elem, 0, name="single_data")
-    single_size = string_size(builder, single_elem, name="single_size")
-    single_size_i64 = builder.zext(single_size, i64, name="single_size_i64")
-    single_copy = emit_checked_malloc(builder, malloc, single_size_i64, name="single_copy")
+    single_size = string_size_i64(builder, single_elem, name="single_size")
+    single_copy = emit_checked_malloc(builder, malloc, single_size, name="single_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [single_copy, single_data, builder.zext(single_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [single_copy, single_data, single_size, is_volatile])
     single_result = build_string_struct(builder, single_copy, single_size, owned=1)
     single_elem_end = builder.block
     builder.branch(return_block)
 
     builder.position_at_end(size_loop_block)
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
-    total_size_ptr = entry_alloca(builder, i32, name="total_size_ptr")
-    builder.store(ir.Constant(i32, 0), total_size_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
+    total_size_ptr = entry_alloca(builder, i64, name="total_size_ptr")
+    builder.store(ir.Constant(i64, 0), total_size_ptr)
 
     size_loop_cond = func.append_basic_block("size_loop_cond")
     size_loop_body = func.append_basic_block("size_loop_body")
@@ -379,28 +375,29 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.position_at_end(size_loop_body)
     elem_ptr = builder.gep(arr_data, [idx], name="elem_ptr")
     elem = builder.load(elem_ptr, name="elem")
-    elem_size = string_size(builder, elem, name="elem_size")
+    elem_size = string_size_i64(builder, elem, name="elem_size")
     total_size = builder.load(total_size_ptr, name="total_size")
-    new_total = builder.add(total_size, elem_size, name="new_total")
+    new_total = emit_byte_size_sum(builder, total_size, elem_size, name="new_total")
     builder.store(new_total, total_size_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(size_loop_cond)
 
     builder.position_at_end(size_done_block)
     parts_total_size = builder.load(total_size_ptr, name="parts_total_size")
-    num_separators = builder.sub(arr_len, ir.Constant(i32, 1), name="num_separators")
-    sep_total_size = builder.mul(num_separators, sep_size, name="sep_total_size")
-    final_size = builder.add(parts_total_size, sep_total_size, name="final_size")
+    num_separators = builder.sub(arr_len, ir.Constant(i64, 1), name="num_separators")
+    sep_total_size = emit_byte_size_product(builder, num_separators, sep_size,
+                                            name="sep_total_size")
+    final_size = emit_byte_size_sum(builder, parts_total_size, sep_total_size, name="final_size")
     builder.branch(alloc_block)
 
     builder.position_at_end(alloc_block)
-    final_size_i64 = builder.zext(final_size, i64, name="final_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, final_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, final_size, name="result_data")
 
-    builder.store(ir.Constant(i32, 0), idx_ptr)
-    offset_ptr = entry_alloca(builder, i32, name="offset_ptr")
-    builder.store(ir.Constant(i32, 0), offset_ptr)
+    builder.store(ir.Constant(i64, 0), idx_ptr)
+
+    offset_ptr = entry_alloca(builder, i64, name="offset_ptr")
+    builder.store(ir.Constant(i64, 0), offset_ptr)
     builder.branch(copy_loop_block)
 
     builder.position_at_end(copy_loop_block)
@@ -412,11 +409,11 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     part_ptr = builder.gep(arr_data, [copy_idx], name="part_ptr")
     part = builder.load(part_ptr, name="part")
     part_data = builder.extract_value(part, 0, name="part_data")
-    part_size = string_size(builder, part, name="part_size")
+    part_size = string_size_i64(builder, part, name="part_size")
 
     offset = builder.load(offset_ptr, name="offset")
     dest_ptr = builder.gep(result_data, [offset], name="dest_ptr")
-    builder.call(memcpy, [dest_ptr, part_data, builder.zext(part_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [dest_ptr, part_data, part_size, is_volatile])
     new_offset = builder.add(offset, part_size, name="new_offset")
     builder.store(new_offset, offset_ptr)
 
@@ -426,13 +423,13 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.position_at_end(copy_sep_block)
     sep_offset = builder.load(offset_ptr, name="sep_offset")
     sep_dest_ptr = builder.gep(result_data, [sep_offset], name="sep_dest_ptr")
-    builder.call(memcpy, [sep_dest_ptr, sep_data, builder.zext(sep_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [sep_dest_ptr, sep_data, sep_size, is_volatile])
     sep_new_offset = builder.add(sep_offset, sep_size, name="sep_new_offset")
     builder.store(sep_new_offset, offset_ptr)
     builder.branch(copy_continue_block)
 
     builder.position_at_end(copy_continue_block)
-    copy_next_idx = builder.add(copy_idx, ir.Constant(i32, 1), name="copy_next_idx")
+    copy_next_idx = builder.add(copy_idx, ir.Constant(i64, 1), name="copy_next_idx")
     builder.store(copy_next_idx, idx_ptr)
     builder.branch(copy_loop_block)
 

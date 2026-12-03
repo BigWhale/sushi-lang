@@ -3494,10 +3494,10 @@ its value, and the emitter writes a deep copy of it into each slot, over `copy_o
 seam of the `Clone` arm). A value that is a new value is a temporary of the statement, which
 drops it at the end of the statement.
 
-`Len(place)` is the length of a `T[N]`, a `T[]`, a `List@(T)` or a `string`, as an `i32`.
-It is the length that a bounds check and a walk read. The method `len()` is a call and not a
-`Len`: it answers the stored `i64` (ADR 0001).
-`Slice(place, start, end)` reads a `T[N]` or a `T[]`: two `i32` operands, and `end` is
+`Len(place)` is the length of a `T[N]`, a `T[]`, a `List@(T)` or a `string`, as an `i64`
+(ADR 0001). It is the length that a bounds check and a walk read; the counter of a walk is
+an `i64` too. The method `len()` is a call and not a `Len`: it answers the stored `i64`.
+`Slice(place, start, end)` reads a `T[N]` or a `T[]`: two `i64` operands, and `end` is
 exclusive. Its value is a `T[]` descriptor that views the storage of `place`. **A VIEW** is
 a local that a `Slice` writes, or a view local that a `Copy` writes (8.2): it owns nothing,
 so drop placement gives it no drop, nothing moves it, no other statement writes it, and no
@@ -4175,7 +4175,7 @@ CE0158. It checks:
   `Aggregate` of a `T[N]` gives one part for each element, of the
   element type
 - a length and a slice: `Len` reads a `T[N]`, a `T[]`, a `List@(T)` or a `string`, and
-  `Slice` reads a `T[N]` or a `T[]` with two `i32` bounds
+  `Slice` reads a `T[N]` or a `T[]` with two `i64` bounds
 - an index: the index of an `Index` place is an `i32`. The element of a `List@(T)` has the
   type `T`: the verifier reads the type argument of the instance with
   `instance_type_arguments`, over the struct and enum tables that `SlirStage.lower_body`

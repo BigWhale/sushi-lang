@@ -24,8 +24,8 @@ def emit_list_new(codegen: Any, list_type: StructType) -> ir.Value:
 
 
 def emit_list_with_capacity(codegen: Any, capacity: ir.Value, list_type: StructType) -> ir.Value:
-    """Emit LLVM IR for List<T>.with_capacity(n) - pre-allocate list. `capacity` is the i32
-    value of the count."""
+    """Emit LLVM IR for List<T>.with_capacity(n) - pre-allocate list. `capacity` is the i64
+    value of the count; a negative count gives a capacity of zero."""
     from sushi_lang.backend.expressions import memory
 
     element_type = extract_element_type(list_type, codegen)
@@ -33,6 +33,10 @@ def emit_list_with_capacity(codegen: Any, capacity: ir.Value, list_type: StructT
     list_llvm_type = get_list_llvm_type(codegen, element_type)
     element_llvm_type = list_llvm_type.elements[2].pointee
 
+    zero = ir.Constant(capacity.type, 0)
+    capacity = codegen.builder.select(
+        codegen.builder.icmp_signed("<", capacity, zero, name="capacity_negative"), zero,
+        capacity, name="capacity")
     alloc_size = memory.emit_byte_size(codegen, capacity, element_llvm_type,
                                        name="alloc_size")
 
@@ -44,13 +48,11 @@ def emit_list_with_capacity(codegen: Any, capacity: ir.Value, list_type: StructT
         name="list_data"
     )
 
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
-
     list_alloca = entry_alloca(codegen.builder, list_llvm_type, name="list")
 
     data_ptr_ptr = get_list_data_ptr(codegen.builder, list_alloca)
 
-    gep_utils.store_len(codegen, list_alloca, zero_i32)
+    gep_utils.store_len(codegen, list_alloca, zero)
     gep_utils.store_cap(codegen, list_alloca, capacity)
     codegen.builder.store(data_ptr, data_ptr_ptr)
 
@@ -59,12 +61,12 @@ def emit_list_with_capacity(codegen: Any, capacity: ir.Value, list_type: StructT
 
 def emit_list_len(codegen: Any, list_ptr: ir.Value) -> ir.Value:
     """`list.len()`: the stored i64 length."""
-    return gep_utils.load_stored_len(codegen, list_ptr, "list_len")
+    return gep_utils.load_len(codegen, list_ptr, "list_len")
 
 
 def emit_list_capacity(codegen: Any, list_ptr: ir.Value) -> ir.Value:
     """`list.capacity()`: the stored i64 capacity."""
-    return gep_utils.load_stored_cap(codegen, list_ptr, "list_capacity")
+    return gep_utils.load_cap(codegen, list_ptr, "list_capacity")
 
 
 def emit_list_is_empty(codegen: Any, list_ptr: ir.Value) -> ir.Value:

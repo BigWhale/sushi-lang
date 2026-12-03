@@ -33,9 +33,12 @@ def emit_debug_string(codegen: Any, builder: Any, text: str) -> None:
     codegen.runtime.formatting.emit_console_write(data, length, builder=builder)
 
 
-def emit_debug_i32(codegen: Any, builder: Any, value: ir.Value) -> None:
-    """Write one i32 to the console, formatted into a frame buffer first."""
-    fmt = builder.gep(text_global(codegen.builder.module, ".fmt_i32_debug", "%d"),
+def emit_debug_int(codegen: Any, builder: Any, value: ir.Value) -> None:
+    """Write one i32 or i64 to the console, formatted into a frame buffer first."""
+    wide = value.type.width == 64
+    fmt = builder.gep(text_global(codegen.builder.module,
+                                  ".fmt_i64_debug" if wide else ".fmt_i32_debug",
+                                  "%lld" if wide else "%d"),
                       [ZERO_I32, ZERO_I32], name="fmt_ptr")
     slot = entry_alloca(builder, ir.ArrayType(codegen.i8, 24), name="debug_buf")
     buf = builder.bitcast(slot, codegen.i8.as_pointer(), name="debug_buf_ptr")

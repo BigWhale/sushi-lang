@@ -334,7 +334,7 @@ def _fixed_view(codegen: 'LLVMCodegen', value: ir.Value, ty: ArrayType,
     zero = ir.Constant(codegen.types.i32, 0)
     slot = value if by_address else _spill(codegen, value, "array_view")
     data = codegen.builder.gep(slot, [zero, zero], name="array_data")
-    return data, ir.Constant(codegen.types.i32, ty.size)
+    return data, ir.Constant(codegen.types.i64, ty.size)
 
 
 def _sequence_body(codegen: 'LLVMCodegen', steps: _Steps, element_type: Type,
@@ -378,7 +378,7 @@ def _sequence_body(codegen: 'LLVMCodegen', steps: _Steps, element_type: Type,
     builder.position_at_end(decided)
     builder.ret(builder.load(order_slot))
     builder.position_at_end(lengths)
-    steps.step(a_len, b_len, BuiltinType.I32)
+    steps.step(a_len, b_len, BuiltinType.I64)
 
 
 def _own_body(codegen: 'LLVMCodegen', steps: _Steps, a: ir.Value, b: ir.Value,

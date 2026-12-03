@@ -10,7 +10,7 @@ from sushi_lang.backend.constants.llvm_values import ZERO_I32, make_i8_const
 from sushi_lang.backend.constants import ENTRY_KEY_INDICES, ENTRY_VALUE_INDICES, ENTRY_STATE_INDICES
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.backend.generics.debug_output import (
-    emit_debug_string, emit_debug_i32, emit_debug_value
+    emit_debug_string, emit_debug_int, emit_debug_value
 )
 
 
@@ -42,15 +42,15 @@ def emit_hashmap_debug(
     emit_debug_string(codegen, builder, header_str)
 
     emit_debug_string(codegen, builder, "  size: ")
-    emit_debug_i32(codegen, builder, size)
+    emit_debug_int(codegen, builder, size)
     emit_debug_string(codegen, builder, "\n")
 
     emit_debug_string(codegen, builder, "  capacity: ")
-    emit_debug_i32(codegen, builder, capacity)
+    emit_debug_int(codegen, builder, capacity)
     emit_debug_string(codegen, builder, "\n")
 
     emit_debug_string(codegen, builder, "  tombstones: ")
-    emit_debug_i32(codegen, builder, tombstones)
+    emit_debug_int(codegen, builder, tombstones)
     emit_debug_string(codegen, builder, "\n")
 
     def print_entry(entry_ptr: ir.Value, index: ir.Value) -> None:
@@ -77,13 +77,13 @@ def emit_hashmap_debug(
 
         builder.position_at_end(empty_bb)
         emit_debug_string(codegen, builder, "  [")
-        emit_debug_i32(codegen, builder, index)
+        emit_debug_int(codegen, builder, index)
         emit_debug_string(codegen, builder, "] Empty\n")
         builder.branch(join_bb)
 
         builder.position_at_end(occupied_bb)
         emit_debug_string(codegen, builder, "  [")
-        emit_debug_i32(codegen, builder, index)
+        emit_debug_int(codegen, builder, index)
         emit_debug_string(codegen, builder, "] Occupied: ")
 
         key_ptr = builder.gep(entry_ptr, ENTRY_KEY_INDICES, name="key_ptr")
@@ -101,7 +101,7 @@ def emit_hashmap_debug(
 
         builder.position_at_end(tombstone_bb)
         emit_debug_string(codegen, builder, "  [")
-        emit_debug_i32(codegen, builder, index)
+        emit_debug_int(codegen, builder, index)
         emit_debug_string(codegen, builder, "] Tombstone\n")
         builder.branch(join_bb)
 

@@ -298,7 +298,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | an enum value | `verify.py` | A variant that the enum does not declare, or a payload part of a wrong count or type. A `Discriminant` of a value that is no enum. |
 | a struct value | `verify.py` | A struct value of a type that is no struct, or with a wrong field count or type. |
 | an array value | `verify.py`, `verify_arrays.py` | An array value of a type that is no array.<br>Parts that do not fit the runs.<br>Parts that do not fit the element type.<br>A repeat run that moves its part.<br>A sequence run whose element is no `i32`.<br>A run count that is no constant. |
-| a length and a slice | `verify_arrays.py` | A `Len` of a type that has no length. A `Slice` of a non-array, or with a bound that is no `i32`. |
+| a length and a slice | `verify_arrays.py` | A `Len` of a type that has no length. A `Slice` of a non-array, or with a bound that is no `i64`. |
 | a view | `verify.py`, `verify_arrays.py` | A view local that is no `T[]`.<br>A view local that a statement other than a `Slice` writes.<br>A move or a drop of a view local.<br>A copy of a view into a local that owns.<br>A drop of a part of a view. |
 | a peek return | `verify.py` | A `Copy` of an owning value into `_0` when `_0` is no view local. |
 | registered trap | `verify.py` | A `Trap` with an unknown code, or with operands that do not fit the conversions of its text. |

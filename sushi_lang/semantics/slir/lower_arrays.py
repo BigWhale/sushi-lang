@@ -11,11 +11,12 @@ element after the new value and the check of the index (`lower_aggregate.part_wr
 Each index and each bound goes into a local of the statement first, so a later call cannot
 change it between the check and the access. An index position takes any integer type, and
 its value is widened to `i64` (`index_operand`, docs/adr/0001), a repeat count too. A
-checked index widens the length to `i64` too, compares the two as `u64`, and goes to the
-trap RE2020 on the failing edge, so a negative index and an index above 2^32 both fail; a
-slice checks `0 <= start <= end <= len` the same way and goes to RE2028. An index under `dont_panic` has no check, and
-neither has a constant index that typecheck proved in range. The locals of a compare get no
-storage marker. Each arm is a free function that takes the `Lowering` of `lower.py` first.
+checked index reads the `i64` length (`length_of`), compares the two as `u64`, and goes to
+the trap RE2020 on the failing edge, so a negative index and an index at or above the
+length both fail; a slice checks `0 <= start <= end <= len` the same way and goes to
+RE2028. An index under `dont_panic` has no check, and neither has a constant index that
+typecheck proved in range. The locals of a compare get no storage marker. Each arm is a free
+function that takes the `Lowering` of `lower.py` first.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.lower_control import (
-    i32, i64, index_operand, int_of, range_operands, widen_index)
+    i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, Type, deref_type,
@@ -42,7 +43,7 @@ from sushi_lang.semantics.typesys import (
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Lowering
 
-I32, I64, U64, BOOL = BuiltinType.I32, BuiltinType.I64, BuiltinType.U64, BuiltinType.BOOL
+I64, U64, BOOL = BuiltinType.I64, BuiltinType.U64, BuiltinType.BOOL
 
 
 def array_init(low: Lowering, node: e.ArrayInit) -> Value:
@@ -81,7 +82,7 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check."""
     index = index_operand(low, node.index)
     if not node.unchecked:
-        length = _checked_length(low, base, low.type_of(node.base), node.loc)
+        length = length_of(low, base, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
         if at is None or size is None or not 0 <= at < size:
             ok = _compare(low, "<", index, length, node.loc)
@@ -95,7 +96,7 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     span = node.loc
     start = index_operand(low, node.start)
     end = _add(low, index_operand(low, node.end), node.inclusive, span)
-    length = _checked_length(low, base, low.type_of(node.base), span)
+    length = length_of(low, base, low.type_of(node.base), span)
     first, last, size = int_of(start), int_of(end), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
         end_ok = _compare(low, "<=", end, length, span)
@@ -110,17 +111,12 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
 
 
 def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
-    """The length of a `T[N]` is a constant; of a `T[]`, a `List@(T)` and a `string`, a `Len`
-    into a local of the statement."""
+    """The length as an `i64` (docs/adr/0001). The length of a `T[N]` is a constant; of a
+    `T[]`, a `List@(T)` and a `string`, a `Len` into a local of the statement."""
     held = deref_type(ty)
     if isinstance(held, ArrayType):
-        return i32(held.size)
-    return p.Copy(p.Local(low.temporary(r.Len(base), I32, span)))
-
-
-def _checked_length(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
-    """The length as an `i64`, which the check and the trap read."""
-    return widen_index(low, length_of(low, base, ty, span), I32, span)
+        return i64(held.size)
+    return p.Copy(p.Local(low.temporary(r.Len(base), I64, span)))
 
 
 def _compare(low: Lowering, op: BinOp, left: p.Operand, right: p.Operand,

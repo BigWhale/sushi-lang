@@ -1,7 +1,8 @@
 """String Slice Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.stored_width import as_stored_i64
 from ..intrinsics import declare_utf8_count_intrinsic, declare_utf8_byte_offset_intrinsic
 from ..common import declare_malloc, declare_memcpy, allocate_substring, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -34,15 +35,16 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
+    start, length = (as_stored_i64(builder, arg) for arg in func.args[1:])
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     start_clamped = builder.select(
-        builder.icmp_signed("<", func.args[1], zero),
+        builder.icmp_signed("<", start, zero),
         zero,
-        func.args[1],
+        start,
         name="start_clamped"
     )
     start_final = builder.select(
@@ -55,9 +57,9 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
     remaining_chars = builder.sub(char_count, start_final, name="remaining_chars")
 
     length_clamped = builder.select(
-        builder.icmp_signed("<", func.args[2], zero),
+        builder.icmp_signed("<", length, zero),
         zero,
-        func.args[2],
+        length,
         name="length_clamped"
     )
     length_final = builder.select(
@@ -95,7 +97,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
         name="byte_length_final"
     )
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
     builder.ret(result)
     return func
 
@@ -125,15 +127,16 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
+    n = as_stored_i64(builder, func.args[1])
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     n_clamped = builder.select(
-        builder.icmp_signed("<", func.args[1], zero),
+        builder.icmp_signed("<", n, zero),
         zero,
-        func.args[1],
+        n,
         name="n_clamped"
     )
     n_final = builder.select(
@@ -152,8 +155,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
         name="byte_length"
     )
 
-    zero_offset = ir.Constant(i32, 0)
-    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, byte_length, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, zero, byte_length, i64)
     builder.ret(result)
     return func
 
@@ -183,15 +185,16 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
+    n = as_stored_i64(builder, func.args[1])
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     n_clamped = builder.select(
-        builder.icmp_signed("<", func.args[1], zero),
+        builder.icmp_signed("<", n, zero),
         zero,
-        func.args[1],
+        n,
         name="n_clamped"
     )
     n_final = builder.select(
@@ -214,7 +217,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     byte_length = builder.sub(size, start_byte_final, name="byte_length")
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i64)
     builder.ret(result)
     return func
 
@@ -247,16 +250,17 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
+    index = as_stored_i64(builder, func.args[1])
 
-    start_byte = builder.call(utf8_byte_offset_fn, [data, size, func.args[1]], name="start_byte")
+    start_byte = builder.call(utf8_byte_offset_fn, [data, size, index], name="start_byte")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     is_valid = builder.icmp_signed(">=", start_byte, zero, name="is_valid")
     builder.cbranch(is_valid, valid_index_block, invalid_index_block)
 
     builder.position_at_end(valid_index_block)
-    next_index = builder.add(func.args[1], ir.Constant(i32, 1), name="next_index")
+    next_index = builder.add(index, ir.Constant(i64, 1), name="next_index")
     end_byte = builder.call(utf8_byte_offset_fn, [data, size, next_index], name="end_byte")
 
     end_byte_final = builder.select(
@@ -268,7 +272,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     char_length = builder.sub(end_byte_final, start_byte, name="char_length")
 
-    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i32, i64)
+    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i64)
     valid_end = builder.block
     builder.branch(merge_block)
 
@@ -313,15 +317,16 @@ def emit_string_s(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
+    start, end = (as_stored_i64(builder, arg) for arg in func.args[1:])
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     start_clamped = builder.select(
-        builder.icmp_signed("<", func.args[1], zero),
+        builder.icmp_signed("<", start, zero),
         zero,
-        func.args[1],
+        start,
         name="start_clamped"
     )
     start_final = builder.select(
@@ -332,9 +337,9 @@ def emit_string_s(module: ir.Module) -> ir.Function:
     )
 
     end_clamped = builder.select(
-        builder.icmp_signed("<", func.args[2], start_final),
+        builder.icmp_signed("<", end, start_final),
         start_final,
-        func.args[2],
+        end,
         name="end_clamped"
     )
     end_final = builder.select(
@@ -370,6 +375,6 @@ def emit_string_s(module: ir.Module) -> ir.Function:
         name="byte_length_final"
     )
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
     builder.ret(result)
     return func

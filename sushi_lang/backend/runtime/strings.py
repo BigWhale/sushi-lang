@@ -4,8 +4,8 @@ from __future__ import annotations
 import typing
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_constant, string_size, string_value
-from sushi_lang.backend.constants import INT32_BIT_WIDTH, INT64_BIT_WIDTH
+from sushi_lang.backend.string_layout import string_constant, string_size_i64, string_value
+from sushi_lang.backend.constants import INT32_BIT_WIDTH
 from sushi_lang.backend.memory.heap import emit_malloc
 from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
 from sushi_lang.internals.errors import raise_internal_error
@@ -49,9 +49,9 @@ class StringOperations:
             raise_internal_error("CE0009")
 
         lhs_data = self.codegen.builder.extract_value(lhs, 0)
-        lhs_size = string_size(self.codegen.builder, lhs)
+        lhs_size = string_size_i64(self.codegen.builder, lhs)
         rhs_data = self.codegen.builder.extract_value(rhs, 0)
-        rhs_size = string_size(self.codegen.builder, rhs)
+        rhs_size = string_size_i64(self.codegen.builder, rhs)
 
         sizes_equal = self.codegen.builder.icmp_signed('==', lhs_size, rhs_size)
 
@@ -63,10 +63,7 @@ class StringOperations:
         self.codegen.builder.cbranch(sizes_equal, check_data_block, merge_block)
 
         self.codegen.builder.position_at_end(check_data_block)
-        # Use memcmp to compare data. memcmp's n is size_t (i64); zero-extend the
-        # i32 string size so the full 64-bit length register is defined (issue #149).
-        lhs_size_n = self.codegen.builder.zext(lhs_size, self.codegen.types.i64)
-        memcmp_result = self.codegen.builder.call(self.codegen.runtime.libc_strings.memcmp, [lhs_data, rhs_data, lhs_size_n])
+        memcmp_result = self.codegen.builder.call(self.codegen.runtime.libc_strings.memcmp, [lhs_data, rhs_data, lhs_size])
         data_equal = self.codegen.builder.icmp_signed('==', memcmp_result, ir.Constant(self.codegen.i32, 0))
         self.codegen.builder.branch(merge_block)
 
@@ -93,9 +90,9 @@ class StringOperations:
         builder = self.codegen.builder
 
         lhs_data = builder.extract_value(lhs, 0)
-        lhs_size = string_size(builder, lhs)
+        lhs_size = string_size_i64(builder, lhs)
         rhs_data = builder.extract_value(rhs, 0)
-        rhs_size = string_size(builder, rhs)
+        rhs_size = string_size_i64(builder, rhs)
 
         lhs_shorter = builder.icmp_unsigned('<', lhs_size, rhs_size)
         common = builder.select(lhs_shorter, lhs_size, rhs_size)
@@ -103,18 +100,15 @@ class StringOperations:
         # memcmp wants two valid pointers even for a length of zero, and an empty
         # string may carry a null data pointer. Skip the call instead.
         no_common_bytes = builder.icmp_unsigned('==', common,
-                                                ir.Constant(self.codegen.i32, 0))
+                                                ir.Constant(self.codegen.types.i64, 0))
         compare_block = builder.append_basic_block(name="strcmp_bytes")
         merge_block = builder.append_basic_block(name="strcmp_merge")
         entry_block = builder.block
         builder.cbranch(no_common_bytes, merge_block, compare_block)
 
         builder.position_at_end(compare_block)
-        # memcmp's n is size_t (i64); zero-extend the i32 size so the full 64-bit
-        # length register is defined (issue #149).
-        common_n = builder.zext(common, self.codegen.types.i64)
         byte_diff = builder.call(self.codegen.runtime.libc_strings.memcmp,
-                                 [lhs_data, rhs_data, common_n])
+                                 [lhs_data, rhs_data, common])
         builder.branch(merge_block)
 
         builder.position_at_end(merge_block)
@@ -122,11 +116,14 @@ class StringOperations:
         bytes_phi.add_incoming(ir.Constant(self.codegen.i32, 0), entry_block)
         bytes_phi.add_incoming(byte_diff, compare_block)
 
-        # A size is a non-negative i32, so the difference cannot overflow.
-        length_diff = builder.sub(lhs_size, rhs_size)
-        bytes_differ = builder.icmp_signed('!=', bytes_phi,
-                                           ir.Constant(self.codegen.i32, 0))
-        return builder.select(bytes_differ, bytes_phi, length_diff)
+        # The length breaks the tie as its sign: -1, 0 or 1. A difference of two i64 sizes
+        # cut to the i32 answer could change its sign.
+        i32 = self.codegen.i32
+        length_sign = builder.sub(builder.zext(builder.icmp_unsigned('>', lhs_size, rhs_size), i32),
+                                  builder.zext(builder.icmp_unsigned('<', lhs_size, rhs_size), i32),
+                                  name="length_sign")
+        bytes_differ = builder.icmp_signed('!=', bytes_phi, ir.Constant(i32, 0))
+        return builder.select(bytes_differ, bytes_phi, length_sign)
 
     def emit_string_order(self, op: str, lhs: ir.Value, rhs: ir.Value) -> ir.Value:
         """Generate one of the four order operators for two strings, as an i1."""
@@ -143,14 +140,12 @@ class StringOperations:
             raise_internal_error("CE0009")
 
         data1 = self.codegen.builder.extract_value(str1, 0)
-        size1 = string_size(self.codegen.builder, str1)
+        size1 = string_size_i64(self.codegen.builder, str1)
         data2 = self.codegen.builder.extract_value(str2, 0)
-        size2 = string_size(self.codegen.builder, str2)
+        size2 = string_size_i64(self.codegen.builder, str2)
 
         total_size = self.codegen.builder.add(size1, size2)
-
-        total_size_i64 = self.codegen.builder.zext(total_size, ir.IntType(INT64_BIT_WIDTH))
-        new_data = emit_malloc(self.codegen, self.codegen.builder, total_size_i64)
+        new_data = emit_malloc(self.codegen, self.codegen.builder, total_size)
 
         emit_memcpy_bytes(self.codegen, new_data, data1, size1)
         offset_ptr = self.codegen.builder.gep(new_data, [size1])
@@ -164,11 +159,10 @@ class StringOperations:
             raise_internal_error("CE0009")
 
         data_ptr = self.codegen.builder.extract_value(string_struct, 0)
-        size = string_size(self.codegen.builder, string_struct)
+        size = string_size_i64(self.codegen.builder, string_struct)
 
-        size_plus_one = self.codegen.builder.add(size, ir.Constant(self.codegen.i32, 1))
-        size_i64 = self.codegen.builder.zext(size_plus_one, ir.IntType(INT64_BIT_WIDTH))
-        c_str = emit_malloc(self.codegen, self.codegen.builder, size_i64)
+        size_plus_one = self.codegen.builder.add(size, ir.Constant(self.codegen.types.i64, 1))
+        c_str = emit_malloc(self.codegen, self.codegen.builder, size_plus_one)
 
         emit_memcpy_bytes(self.codegen, c_str, data_ptr, size)
 
@@ -192,14 +186,10 @@ class StringOperations:
             raise_internal_error("CE0009")
         b = self.codegen.builder
 
-        size = b.call(self.codegen.runtime.libc_strings.strlen, [c_str])  # i32 byte count
-        size_i64 = b.zext(size, ir.IntType(INT64_BIT_WIDTH))
-
-        new_data = emit_malloc(self.codegen, b, size_i64)
-
-        emit_memcpy_bytes(self.codegen, new_data, c_str, size_i64)
-
-        return string_value(b, new_data, size_i64, owned=1)
+        size = b.call(self.codegen.runtime.libc_strings.strlen, [c_str])
+        new_data = emit_malloc(self.codegen, b, size)
+        emit_memcpy_bytes(self.codegen, new_data, c_str, size)
+        return string_value(b, new_data, size, owned=1)
 
     def _declare_and_define_utf8_char_count(self) -> None:
         """Declare and define the utf8_char_count function for Unicode-aware string length."""

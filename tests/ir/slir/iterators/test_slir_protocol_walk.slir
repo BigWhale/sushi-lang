@@ -103,12 +103,11 @@ fn Words.next(_1: Words @inout) -> Maybe@(string) {
     let _5: bool
     let _6: i32
     let _7: i64
-    let _8: i32
-    let _9: i64
+    let _8: i64
+    let _9: u64
     let _10: u64
-    let _11: u64
-    let _12: bool
-    let _13: string
+    let _11: bool
+    let _12: string
 
   bb0:
     StorageLive(_2)
@@ -141,22 +140,19 @@ fn Words.next(_1: Words @inout) -> Maybe@(string) {
     _7 = copy _6 as i64
     StorageLive(_8)
     _8 = len((_1.0))
-    StorageLive(_9)
-    _9 = copy _8 as i64
-    _10 = copy _7 as u64
-    _11 = copy _9 as u64
-    _12 = copy _10 < copy _11
-    switchInt(copy _12) -> [0: bb4, otherwise: bb5]
+    _9 = copy _7 as u64
+    _10 = copy _8 as u64
+    _11 = copy _9 < copy _10
+    switchInt(copy _11) -> [0: bb4, otherwise: bb5]
 
   bb4:
-    trap RE2020(copy _7, copy _9)
+    trap RE2020(copy _7, copy _8)
 
   bb5:
-    StorageLive(_13)
-    _13 = clone(copy ((_1.0)[copy _7]))
-    _0 = Maybe::Some(move _13)
-    StorageDead(_13)
-    StorageDead(_9)
+    StorageLive(_12)
+    _12 = clone(copy ((_1.0)[copy _7]))
+    _0 = Maybe::Some(move _12)
+    StorageDead(_12)
     StorageDead(_8)
     StorageDead(_7)
     StorageDead(_6)

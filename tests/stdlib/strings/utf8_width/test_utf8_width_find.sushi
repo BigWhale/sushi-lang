@@ -1,0 +1,16 @@
+# EXPECT_STDOUT_EXACT: "7\n14\n3\n18\n8\n-1\n"
+# EXPECT_RUNTIME_EXIT: 0
+
+fn show(Maybe@(i64) m) ~:
+    match m:
+        Maybe.Some(index) -> println(index)
+        Maybe.None() -> println(-1)
+
+fn main() i32:
+    show("Mostly Harmless".find("Harm"))
+    show("Mostly Harmless".find_last("s"))
+    show("Café Café".find("é"))
+    show("Mostly 🌍 Harmless 🌍".find_last("🌍"))
+    show("Привет, Мир".find("Мир"))
+    show("Café".find("e"))
+    return 0

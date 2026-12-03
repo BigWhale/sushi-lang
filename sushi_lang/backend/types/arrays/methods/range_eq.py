@@ -24,8 +24,7 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
     for the first MISMATCH, so it stops there.
     """
     builder = codegen.builder
-    i32 = codegen.types.i32
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(count.type, 0)
 
     start_ok = builder.and_(builder.icmp_signed(">=", start, zero, name="eq_range_start_ok"),
                             builder.icmp_signed("<=", start, count, name="eq_range_start_in"),
