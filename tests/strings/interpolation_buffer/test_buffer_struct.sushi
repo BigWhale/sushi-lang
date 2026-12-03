@@ -1,0 +1,13 @@
+# An interpolation of a struct builds the field form, with parts of the interpolation around it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "<Point(x: 1, y: -2)>|Point(x: 1, y: -2)Point(x: 1, y: -2)\n"
+# EXPECT_NO_LEAKS: true
+
+struct Point:
+    i32 x
+    i32 y
+
+fn main() i32:
+    let Point p = Point(1, -2)
+    println("<{p}>|{p}{p}")
+    return 0

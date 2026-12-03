@@ -129,7 +129,7 @@ def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
     written = builder.call(codegen.runtime.libc_strings.sprintf,
                            [text, codegen.runtime.formatting._get_format_string(name), value],
                            name="number_len")
-    sb.emit_push(codegen, buffer, text, written)
+    sb.emit_push(codegen, buffer, text, builder.sext(written, codegen.types.i64))
 
 
 def _display_name(ty: Type) -> str:

@@ -1,0 +1,10 @@
+# An interpolation of an array and of a fixed array builds the bracket form.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[1, 2, 3]|[7, 8]|2\n"
+# EXPECT_NO_LEAKS: true
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[2] f = [7, 8]
+    println("{a}|{f}|{f.len()}")
+    return 0
