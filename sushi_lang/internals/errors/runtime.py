@@ -50,8 +50,9 @@ _add(ErrorMessage("RE2033", Severity.ERROR,
     "length holds it: a u64 count above the i64 maximum, which widens to the i64 maximum and "
     "prints as that value. A count that an i64 holds but the memory does not is RE2021, when "
     "the allocator answers NULL. The count of `string.repeat` and the width of `pad_left` and "
-    "`pad_right` still stop above the i32 maximum, because the string functions still take "
-    "that argument as an i32 (they count in i64 inside, #1376). A negative count of a signed "
+    "`pad_right` are i64 too: they stop with RE2033 only at the i64 maximum (a u64 count that "
+    "no i64 holds), and a byte size that no u64 holds is RE2021. An index or a bound of a "
+    "string function is an i64 and never stops the program for its width. A negative count of a signed "
     "type is not this error: it counts as zero (#478). "
     "An index or a clamped bound out of range is not this error either: the bounds check or "
     "the clamp answers it."))

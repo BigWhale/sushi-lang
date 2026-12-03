@@ -3,9 +3,9 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "b\nbc\nab\nbc\nbc\n"
-# EXPECT_IR_LACKS: main index_ceiling
-# EXPECT_IR_LACKS: main index_floor
-# EXPECT_IR_LACKS: main index_i32
+# EXPECT_IR_LACKS: user_main index_ceiling
+# EXPECT_IR_LACKS: user_main index_floor
+# EXPECT_IR_LACKS: user_main index_i32
 # EXPECT_IR_HOLDS: string_char_at i64 %index
 # EXPECT_IR_HOLDS: string_sleft i64 %n
 # EXPECT_IR_HOLDS: string_sright i64 %n

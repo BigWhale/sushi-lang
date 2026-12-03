@@ -127,7 +127,9 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
-    needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
+    is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
+    has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
+    needs_padding = builder.and_(is_short, has_pad, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)
@@ -218,7 +220,9 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
-    needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
+    is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
+    has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
+    needs_padding = builder.and_(is_short, has_pad, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)

@@ -54,7 +54,8 @@ def emit_stdlib_string_call(
 
     A value that arrives by pointer (a `peek` receiver, a `string[]` argument for `join`)
     is loaded to the value that the generated function takes. The i64 of an index position
-    is passed as it is, and a count is `count_as_length` (RE2033 only at the i64 maximum). `is_empty` and `clone` are inline intrinsics with no row.
+    is passed as it is, and a count is `count_as_length` (RE2033 only at the i64 maximum).
+    `is_empty` and `clone` are inline intrinsics with no row.
     """
     from sushi_lang.backend.functions import declare_stdlib_function
 

@@ -1,0 +1,12 @@
+# An empty pad string adds no bytes: a huge width gives a copy of the string and does not loop
+# for the width.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "ab\nab\n"
+fn main() i32:
+    let i64 width = 9223372036854775806
+    let string a = "ab".pad_left(width, "")
+    let string b = "ab".pad_left(5, "")
+    println(a)
+    println(b)
+    return 0

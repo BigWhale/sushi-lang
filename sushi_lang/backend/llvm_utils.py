@@ -117,10 +117,10 @@ class LLVMUtils:
             raise_internal_error("CE0009")
         low, high = ir.Constant(wide.type, floor), ir.Constant(wide.type, ceiling)
         wide = builder.select(builder.icmp_signed(">", wide, high), high, wide,
-                              name="index_ceiling")
+                              name="precision_ceiling")
         wide = builder.select(builder.icmp_signed("<", wide, low), low, wide,
-                              name="index_floor")
-        return builder.trunc(wide, i32, name="index_i32")
+                              name="precision_floor")
+        return builder.trunc(wide, i32, name="precision_i32")
 
     def count_as_length(self, v: ir.Value) -> ir.Value:
         """The i64 value of a count position as the i64 of a length. SLIR saturated a `u64`

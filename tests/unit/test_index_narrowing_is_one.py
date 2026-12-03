@@ -1,9 +1,9 @@
 """The backend narrows the i64 of an index position to an i32 only in `LLVMUtils`.
 
 An index position arrives as an i64 (docs/adr/0001). A bare `trunc` of it to i32 is not
-sound: 2^32 reads as 0. `backend/llvm_utils.py` holds the two narrowings, for the
-string functions that still take an i32 argument: `count_as_i32` (a trap above the i32 range, RE2033) and `precision_as_i32` (a saturation,
-for `%.*s`). The length of a `T[]` and a `List@(T)` is an i64, and no narrowing reads it.
+sound: 2^32 reads as 0. `backend/llvm_utils.py` holds the one narrowing that is left:
+`precision_as_i32` (a saturation, for the printf `%.*s` precision). The length of a `T[]`
+and a `List@(T)` is an i64, and no narrowing reads it.
 So a `trunc` call outside that module is refused, except in the functions below.
 
 KNOWN_TRUNCS may only get SHORTER. Each row is a truncation of a value that is no index
@@ -72,7 +72,7 @@ def test_no_trunc_outside_the_narrowing_seam():
     extra = _all_truncs() - KNOWN_TRUNCS
     assert not extra, (
         "a trunc outside backend/llvm_utils.py: narrow an index position with "
-        f"count_as_i32 or precision_as_i32: {sorted(extra)}")
+        f"precision_as_i32: {sorted(extra)}")
 
 
 def test_the_known_list_has_no_stale_row():
