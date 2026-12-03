@@ -222,7 +222,7 @@ and a fat pointer with owned = 0.
 status 1. `.get(i)` answers a `Maybe@(T)` through the same check (`emit_checked_maybe`). An
 index position arrives as an `i64`, which SLIR widened (docs/adr/0001-index-width-i64.md):
 `require_index` (`backend/llvm_utils.py`) refuses any other width as an internal error, and
-a string function takes the index as an `i64` with no narrowing. `emit_bounds_check` sign-extends the index and the size to `i64` and compares them
+a string function takes the index, and the count of `repeat` and the width of `pad_left` and `pad_right`, as an `i64` with no narrowing (a count is `count_as_length`). `emit_bounds_check` sign-extends the index and the size to `i64` and compares them
 unsigned.
 
 ### The method families

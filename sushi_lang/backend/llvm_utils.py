@@ -102,18 +102,25 @@ class LLVMUtils:
             raise_internal_error("CE0017", src=str(v.type), dst="i64")
         return v
 
-    def count_as_i32(self, v: ir.Value) -> ir.Value:
-        """The i64 value of a string count position as the i32 that `repeat`, `pad_left` and
-        `pad_right` still take: a count above the i32 maximum stops the program with RE2033,
-        and a count below the i32 minimum saturates, so it stays negative and counts as
-        zero. The functions count in i64 inside."""
-        return self._narrow(self.require_index(v), trap_above=True)
-
     def precision_as_i32(self, v: ir.Value) -> ir.Value:
         """The i64 byte count of a `%.*s` operand as the C `int` that printf takes: a count
         above the i32 maximum saturates, so the precision is never wrapped or negative.
         Only a trap text reads it, and the program stops after it."""
-        return self._narrow(self.require_index(v), trap_above=False)
+        wide = self.require_index(v)
+        i32 = self.codegen.i32
+        floor, ceiling = -(1 << 31), (1 << 31) - 1
+        if isinstance(wide, ir.Constant) and isinstance(wide.constant, int):
+            value = (wide.constant + (1 << 63)) % (1 << 64) - (1 << 63)
+            return ir.Constant(i32, min(max(value, floor), ceiling))
+        builder = self.codegen.builder
+        if builder is None:
+            raise_internal_error("CE0009")
+        low, high = ir.Constant(wide.type, floor), ir.Constant(wide.type, ceiling)
+        wide = builder.select(builder.icmp_signed(">", wide, high), high, wide,
+                              name="index_ceiling")
+        wide = builder.select(builder.icmp_signed("<", wide, low), low, wide,
+                              name="index_floor")
+        return builder.trunc(wide, i32, name="index_i32")
 
     def count_as_length(self, v: ir.Value) -> ir.Value:
         """The i64 value of a count position as the i64 of a length. SLIR saturated a `u64`
@@ -133,34 +140,6 @@ class LLVMUtils:
             self.codegen.runtime.errors.emit_runtime_error_with_values("RE2033", wide)
             builder.unreachable()
         return wide
-
-    def _narrow(self, wide: ir.Value, *, trap_above: bool) -> ir.Value:
-        """The one narrowing of an i64 index position to an i32 that no check proved."""
-        builder = self.codegen.builder
-        if builder is None:
-            raise_internal_error("CE0009")
-        i64, i32 = wide.type, self.codegen.i32
-        floor, ceiling = -(1 << 31), (1 << 31) - 1
-        if isinstance(wide, ir.Constant) and isinstance(wide.constant, int):
-            value = (wide.constant + (1 << 63)) % (1 << 64) - (1 << 63)
-            if value <= ceiling or not trap_above:
-                return ir.Constant(i32, min(max(value, floor), ceiling))
-        low, high = ir.Constant(i64, floor), ir.Constant(i64, ceiling)
-        if trap_above:
-            too_large = builder.icmp_signed(">", wide, high, name="count_too_large")
-            fail = builder.append_basic_block(name="count_too_large")
-            ok = builder.append_basic_block(name="count_fits")
-            builder.cbranch(too_large, fail, ok)
-            builder.position_at_end(fail)
-            self.codegen.runtime.errors.emit_runtime_error_with_values("RE2033", wide)
-            builder.unreachable()
-            builder.position_at_end(ok)
-        else:
-            wide = builder.select(builder.icmp_signed(">", wide, high), high, wide,
-                                  name="index_ceiling")
-        wide = builder.select(builder.icmp_signed("<", wide, low), low, wide,
-                              name="index_floor")
-        return builder.trunc(wide, i32, name="index_i32")
 
     def cast_to_int_width(self, v: ir.Value, dst: ir.IntType) -> ir.Value:
         """Cast value to target integer width using dispatch table."""

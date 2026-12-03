@@ -1,0 +1,10 @@
+# A pad width above the i32 maximum is a length (docs/adr/0001), not RE2033. A width whose
+# byte size no u64 holds makes the allocation answer NULL, and that is RE2021.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"
+fn main() i32:
+    let i64 width = 4611686018427387904
+    let string s = "ab".pad_right(width, "abcd")
+    println(s.size())
+    return 0

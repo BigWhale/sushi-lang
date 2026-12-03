@@ -82,9 +82,8 @@ class MethodSpec:
     has the LLVM shape of the declared type, so the back end reads it as that type.
 
     `indexes` holds the arguments that are an index position: each takes any integer type
-    (docs/adr/0001). The generated function takes an index as an `i64`, and a count as an
-    `i32`. `counts` holds the index positions that are a count of the result: a count above
-    the i32 range traps.
+    (docs/adr/0001). The generated function takes an index and a count as an `i64`.
+    `counts` holds the index positions that are a count of the result: the i64 maximum traps.
     """
     name: str
     arg_types: tuple
@@ -115,7 +114,7 @@ def _list(element: Type) -> GenericTypeRef:
 
 def _spec(name: str, args: tuple, returns: Any, also_accepts: tuple = ()) -> MethodSpec:
     return MethodSpec(f"string.{name}",
-                      tuple(_I32 if arg is _COUNT else _I64 if arg is _IDX else arg for arg in args),
+                      tuple(_I64 if arg in (_IDX, _COUNT) else arg for arg in args),
                       returns, also_accepts,
                       frozenset(at for at, arg in enumerate(args) if arg in (_IDX, _COUNT)),
                       frozenset(at for at, arg in enumerate(args) if arg is _COUNT))
