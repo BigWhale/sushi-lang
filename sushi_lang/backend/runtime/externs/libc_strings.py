@@ -29,7 +29,7 @@ class LibCStrings:
         self._declare_memcmp()
 
     def _declare_strlen(self) -> None:
-        """Declare strlen: i32 llvm_strlen(i8* s)"""
+        """Declare strlen: i64 llvm_strlen(i8* s)"""
         from sushi_lang.sushi_stdlib.src.collections.strings_inline import emit_strlen_intrinsic_inline
         self.strlen = emit_strlen_intrinsic_inline(self.codegen.module)
 

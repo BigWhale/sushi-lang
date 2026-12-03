@@ -4,8 +4,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
-from sushi_lang.backend.stored_width import as_stored_i64
+from sushi_lang.backend.string_layout import string_size_i64
 from ..common import allocate_substring
 from ..intrinsics import declare_utf8_count_intrinsic
 from sushi_lang.sushi_stdlib.src.type_definitions import (
@@ -24,7 +23,7 @@ def emit_string_starts_with(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(i8, [string_type, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -40,9 +39,9 @@ def emit_string_starts_with(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     prefix_data = builder.extract_value(func.args[1], 0, name="prefix_data")
-    prefix_size = string_size(builder, func.args[1], name="prefix_size")
+    prefix_size = string_size_i64(builder, func.args[1], name="prefix_size")
     builder.branch(size_check_block)
 
     builder = ir.IRBuilder(size_check_block)
@@ -50,8 +49,8 @@ def emit_string_starts_with(module: ir.Module) -> ir.Function:
     builder.cbranch(size_ok, loop_cond_block, mismatch_block)
 
     builder = ir.IRBuilder(loop_cond_block)
-    i_phi = builder.phi(i32, name="i")
-    i_phi.add_incoming(ir.Constant(i32, 0), size_check_block)
+    i_phi = builder.phi(i64, name="i")
+    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
     cond = builder.icmp_unsigned("<", i_phi, prefix_size, name="cond")
     builder.cbranch(cond, loop_body_block, match_block)
 
@@ -62,7 +61,7 @@ def emit_string_starts_with(module: ir.Module) -> ir.Function:
     prefix_ch = builder.load(prefix_ptr, name="prefix_ch")
     chars_equal = builder.icmp_unsigned("==", str_ch, prefix_ch, name="chars_equal")
 
-    i_next = builder.add(i_phi, ir.Constant(i32, 1), name="i_next")
+    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
     i_phi.add_incoming(i_next, loop_body_block)
 
     builder.cbranch(chars_equal, loop_cond_block, mismatch_block)
@@ -85,7 +84,7 @@ def emit_string_ends_with(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(i8, [string_type, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -101,9 +100,9 @@ def emit_string_ends_with(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     suffix_data = builder.extract_value(func.args[1], 0, name="suffix_data")
-    suffix_size = string_size(builder, func.args[1], name="suffix_size")
+    suffix_size = string_size_i64(builder, func.args[1], name="suffix_size")
     builder.branch(size_check_block)
 
     builder = ir.IRBuilder(size_check_block)
@@ -112,8 +111,8 @@ def emit_string_ends_with(module: ir.Module) -> ir.Function:
     builder.cbranch(size_ok, loop_cond_block, mismatch_block)
 
     builder = ir.IRBuilder(loop_cond_block)
-    i_phi = builder.phi(i32, name="i")
-    i_phi.add_incoming(ir.Constant(i32, 0), size_check_block)
+    i_phi = builder.phi(i64, name="i")
+    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
     cond = builder.icmp_unsigned("<", i_phi, suffix_size, name="cond")
     builder.cbranch(cond, loop_body_block, match_block)
 
@@ -125,7 +124,7 @@ def emit_string_ends_with(module: ir.Module) -> ir.Function:
     suffix_ch = builder.load(suffix_ptr, name="suffix_ch")
     chars_equal = builder.icmp_unsigned("==", str_ch, suffix_ch, name="chars_equal")
 
-    i_next = builder.add(i_phi, ir.Constant(i32, 1), name="i_next")
+    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
     i_phi.add_incoming(i_next, loop_body_block)
 
     builder.cbranch(chars_equal, loop_cond_block, mismatch_block)
@@ -184,7 +183,7 @@ def _emit_search(
     if (on_found is None) == (on_match is None):
         raise ValueError("_emit_search takes exactly one of on_found and on_match")
 
-    _i8, _i8_ptr, i32, _i64, string_type = get_string_types()
+    _i8, _i8_ptr, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(return_type, [string_type, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -211,13 +210,13 @@ def _emit_search(
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     needle_data = builder.extract_value(func.args[1], 0, name="needle_data")
-    needle_size = string_size(builder, func.args[1], name="needle_size")
+    needle_size = string_size_i64(builder, func.args[1], name="needle_size")
     builder.branch(empty_needle_check)
 
     builder = ir.IRBuilder(empty_needle_check)
-    is_empty = builder.icmp_unsigned("==", needle_size, ir.Constant(i32, 0), name="is_empty")
+    is_empty = builder.icmp_unsigned("==", needle_size, ir.Constant(i64, 0), name="is_empty")
     builder.cbranch(is_empty, empty_block, size_check_block)
 
     builder = ir.IRBuilder(size_check_block)
@@ -226,15 +225,15 @@ def _emit_search(
     builder.cbranch(size_ok, outer_loop_cond, exhausted_block)
 
     builder = ir.IRBuilder(outer_loop_cond)
-    pos_phi = builder.phi(i32, name="pos")
-    pos_phi.add_incoming(max_start if reverse else ir.Constant(i32, 0), size_check_block)
+    pos_phi = builder.phi(i64, name="pos")
+    pos_phi.add_incoming(max_start if reverse else ir.Constant(i64, 0), size_check_block)
     carry_phi = None
     if carry is not None:
         carry_name, carry_initial = carry
-        carry_phi = builder.phi(i32, name=carry_name)
+        carry_phi = builder.phi(i64, name=carry_name)
         carry_phi.add_incoming(carry_initial, size_check_block)
     if reverse:
-        pos_ok = builder.icmp_signed(">=", pos_phi, ir.Constant(i32, 0), name="pos_ok")
+        pos_ok = builder.icmp_signed(">=", pos_phi, ir.Constant(i64, 0), name="pos_ok")
     else:
         pos_ok = builder.icmp_unsigned("<=", pos_phi, max_start, name="pos_ok")
     builder.cbranch(pos_ok, outer_loop_body, exhausted_block)
@@ -245,8 +244,8 @@ def _emit_search(
     builder.branch(inner_loop_cond)
 
     builder = ir.IRBuilder(inner_loop_cond)
-    j_phi = builder.phi(i32, name="j")
-    j_phi.add_incoming(ir.Constant(i32, 0), outer_loop_body)
+    j_phi = builder.phi(i64, name="j")
+    j_phi.add_incoming(ir.Constant(i64, 0), outer_loop_body)
     j_ok = builder.icmp_unsigned("<", j_phi, needle_size, name="j_ok")
     builder.cbranch(j_ok, inner_loop_body, match_block)
 
@@ -258,7 +257,7 @@ def _emit_search(
     needle_ch = builder.load(needle_ptr, name="needle_ch")
     chars_equal = builder.icmp_unsigned("==", str_ch, needle_ch, name="chars_equal")
 
-    j_next = builder.add(j_phi, ir.Constant(i32, 1), name="j_next")
+    j_next = builder.add(j_phi, ir.Constant(i64, 1), name="j_next")
     j_phi.add_incoming(j_next, inner_loop_body)
 
     builder.cbranch(chars_equal, inner_loop_cond, inner_loop_mismatch)
@@ -273,9 +272,9 @@ def _emit_search(
 
     builder = ir.IRBuilder(inner_loop_mismatch)
     if reverse:
-        pos_step = builder.sub(pos_phi, ir.Constant(i32, 1), name="pos_prev")
+        pos_step = builder.sub(pos_phi, ir.Constant(i64, 1), name="pos_prev")
     else:
-        pos_step = builder.add(pos_phi, ir.Constant(i32, 1), name="pos_next")
+        pos_step = builder.add(pos_phi, ir.Constant(i64, 1), name="pos_next")
     pos_phi.add_incoming(pos_step, inner_loop_mismatch)
     if carry_phi is not None:
         carry_phi.add_incoming(carry_phi, inner_loop_mismatch)
@@ -283,10 +282,10 @@ def _emit_search(
 
     if on_found is not None:
         builder = ir.IRBuilder(match_block)
-        empty_pos = str_size if reverse else ir.Constant(i32, 0)
+        empty_pos = str_size if reverse else ir.Constant(i64, 0)
 
         def found_pos() -> ir.Value:
-            phi = builder.phi(i32, name="found_pos")
+            phi = builder.phi(i64, name="found_pos")
             phi.add_incoming(empty_pos, empty_needle_check)
             phi.add_incoming(pos_phi, inner_loop_cond)
             return phi
@@ -296,7 +295,7 @@ def _emit_search(
     builder = ir.IRBuilder(exhausted_block)
     final_carry = None
     if carry_phi is not None:
-        final_carry = builder.phi(i32, name=f"final_{carry_phi.name}")
+        final_carry = builder.phi(i64, name=f"final_{carry_phi.name}")
         if empty_block is exhausted_block:
             final_carry.add_incoming(carry_initial, empty_needle_check)
         final_carry.add_incoming(carry_initial, size_check_block)
@@ -336,8 +335,7 @@ def _emit_string_find_at(module: ir.Module, func_name: str, reverse: bool) -> ir
     utf8_count = declare_utf8_count_intrinsic(module)
 
     def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
-        prefix_size = as_stored_i64(builder, found_pos())
-        _ret_maybe_some(builder, maybe_type, builder.call(utf8_count, [scan.str_data, prefix_size]))
+        _ret_maybe_some(builder, maybe_type, builder.call(utf8_count, [scan.str_data, found_pos()]))
 
     return _emit_search(
         module, func_name, maybe_type,
@@ -362,19 +360,19 @@ def emit_string_count(module: ir.Module) -> ir.Function:
     func = _defined(module, "string_count")
     if func is not None:
         return func
-    i32 = ir.IntType(32)
+    i64 = ir.IntType(64)
 
     def on_match(builder: ir.IRBuilder, scan: _Scan) -> tuple[ir.Value, ir.Value]:
         if scan.carry is None:
             raise ValueError("string_count carries a count")
-        count_incremented = builder.add(scan.carry, ir.Constant(i32, 1), name="count_incremented")
+        count_incremented = builder.add(scan.carry, ir.Constant(i64, 1), name="count_incremented")
         pos_skip = builder.add(scan.pos, scan.needle_size, name="pos_skip")
         return pos_skip, count_incremented
 
     return _emit_search(
         module, "string_count", ir.IntType(64),
         on_match=on_match,
-        carry=("count", ir.Constant(i32, 0)),
+        carry=("count", ir.Constant(i64, 0)),
         on_exhausted=_ret_carried,
     )
 
@@ -382,7 +380,7 @@ def emit_string_count(module: ir.Module) -> ir.Function:
 def _ret_carried(builder: ir.IRBuilder, carried: Optional[ir.Value]) -> None:
     if carried is None:
         raise ValueError("string_count carries a count")
-    builder.ret(as_stored_i64(builder, carried))
+    builder.ret(carried)
 
 
 def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> ir.Function:
@@ -394,7 +392,7 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
     func = _defined(module, func_name)
     if func is not None:
         return func
-    _i8, _i8_ptr, i32, i64, string_type = get_string_types()
+    _i8, _i8_ptr, _, i64, string_type = get_string_types()
     pair_type = get_tuple_type([string_type, string_type])
     maybe_type = get_maybe_type(pair_type)
     malloc = declare_malloc(module)
@@ -404,10 +402,10 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
         at = found_pos()
         after = builder.add(at, scan.needle_size, name="after")
         head = allocate_substring(builder, malloc, memcpy, scan.str_data,
-                                  ir.Constant(i32, 0), at, i32, i64)
+                                  ir.Constant(i64, 0), at, i64)
         tail = allocate_substring(builder, malloc, memcpy, scan.str_data,
                                   after, builder.sub(scan.str_size, after, name="tail_size"),
-                                  i32, i64)
+                                  i64)
         pair = builder.insert_value(ir.Constant(pair_type, ir.Undefined), head, 0)
         pair = builder.insert_value(pair, tail, 1, name="parts")
         _ret_maybe_some(builder, maybe_type, pair)

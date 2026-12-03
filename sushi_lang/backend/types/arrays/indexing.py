@@ -41,7 +41,7 @@ def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
     if isinstance(ty, ArrayType):
         return ir.Constant(codegen.types.i64, ty.size)
     if ty == BuiltinType.STRING:
-        return string_size_at(codegen.builder, base, name="string_len", stored=True)
+        return string_size_at(codegen.builder, base, name="string_len")
     if isinstance(ty, DynamicArrayType):
         return gep_utils.load_len(codegen, base, "array_len")
     if is_instance_of(ty, "List"):

@@ -104,16 +104,23 @@ class LLVMUtils:
 
     def index_as_i32(self, v: ir.Value) -> ir.Value:
         """The i64 value of an index position, saturated to the i32 range, for a string
-        function that still counts in i32. No string size it reads is above the i32
-        maximum, so the saturated value is out of range, or clamps, exactly when the i64
-        value does. A truncation is not sound: 2^32 would read as 0."""
+        function that still takes its index as an i32. A truncation is not sound: 2^32
+        would read as 0. An index above the i32 maximum into a string of more characters
+        reads at the i32 maximum: a known limit (docs/agents/known-limitations.md)."""
         return self._narrow(self.require_index(v), trap_above=False)
 
     def count_as_i32(self, v: ir.Value) -> ir.Value:
-        """The i64 value of a string count position as the i32 that the string functions
-        still take: a count above the i32 maximum stops the program with RE2033, and a count
-        below the i32 minimum saturates, so it stays negative and counts as zero."""
+        """The i64 value of a string count position as the i32 that `repeat`, `pad_left` and
+        `pad_right` still take: a count above the i32 maximum stops the program with RE2033,
+        and a count below the i32 minimum saturates, so it stays negative and counts as
+        zero. The functions count in i64 inside."""
         return self._narrow(self.require_index(v), trap_above=True)
+
+    def precision_as_i32(self, v: ir.Value) -> ir.Value:
+        """The i64 byte count of a `%.*s` operand as the C `int` that printf takes: a count
+        above the i32 maximum saturates, so the precision is never wrapped or negative.
+        Only a trap text reads it, and the program stops after it."""
+        return self._narrow(self.require_index(v), trap_above=False)
 
     def count_as_length(self, v: ir.Value) -> ir.Value:
         """The i64 value of a count position as the i64 of a length. SLIR saturated a `u64`

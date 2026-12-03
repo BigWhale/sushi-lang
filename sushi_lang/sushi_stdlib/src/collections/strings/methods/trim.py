@@ -1,7 +1,7 @@
 """Trim String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 from ..intrinsics import declare_isspace_intrinsic
 from ..common import declare_malloc, declare_memcpy, allocate_substring
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -34,10 +34,10 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    start_ptr = entry_alloca(builder, i32, name="start_ptr")
-    builder.store(ir.Constant(i32, 0), start_ptr)
+    start_ptr = entry_alloca(builder, i64, name="start_ptr")
+    builder.store(ir.Constant(i64, 0), start_ptr)
     builder.branch(loop_cond_block)
 
     builder = ir.IRBuilder(loop_cond_block)
@@ -55,7 +55,7 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(loop_body_block)
     start_val_inc = builder.load(start_ptr, name="start_inc")
-    next_start = builder.add(start_val_inc, ir.Constant(i32, 1), name="next_start")
+    next_start = builder.add(start_val_inc, ir.Constant(i64, 1), name="next_start")
     builder.store(next_start, start_ptr)
     builder.branch(loop_cond_block)
 
@@ -63,7 +63,7 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
     final_start = builder.load(start_ptr, name="final_start")
     new_size = builder.sub(size, final_start, name="new_size")
 
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64)
     builder.ret(result)
 
     return func
@@ -95,17 +95,17 @@ def emit_string_tright(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    end_ptr = entry_alloca(builder, i32, name="end_ptr")
+    end_ptr = entry_alloca(builder, i64, name="end_ptr")
     builder.store(size, end_ptr)
     builder.branch(loop_cond_block)
 
     builder = ir.IRBuilder(loop_cond_block)
     end_val = builder.load(end_ptr, name="end")
-    is_positive = builder.icmp_signed(">", end_val, ir.Constant(i32, 0), name="is_positive")
+    is_positive = builder.icmp_signed(">", end_val, ir.Constant(i64, 0), name="is_positive")
 
-    char_idx = builder.sub(end_val, ir.Constant(i32, 1), name="char_idx")
+    char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
     char_ptr = builder.gep(data, [char_idx], name="char_ptr")
     char_byte = builder.load(char_ptr, name="char_byte")
     char_extended = builder.zext(char_byte, i32, name="char_extended")
@@ -117,15 +117,15 @@ def emit_string_tright(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(loop_body_block)
     end_val_dec = builder.load(end_ptr, name="end_dec")
-    next_end = builder.sub(end_val_dec, ir.Constant(i32, 1), name="next_end")
+    next_end = builder.sub(end_val_dec, ir.Constant(i64, 1), name="next_end")
     builder.store(next_end, end_ptr)
     builder.branch(loop_cond_block)
 
     builder = ir.IRBuilder(after_loop_block)
     final_end = builder.load(end_ptr, name="final_end")
 
-    zero_offset = ir.Constant(i32, 0)
-    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, final_end, i32, i64)
+    zero_offset = ir.Constant(i64, 0)
+    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, final_end, i64)
     builder.ret(result)
 
     return func
@@ -159,11 +159,11 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    start_ptr = entry_alloca(builder, i32, name="start_ptr")
-    end_ptr = entry_alloca(builder, i32, name="end_ptr")
-    builder.store(ir.Constant(i32, 0), start_ptr)
+    start_ptr = entry_alloca(builder, i64, name="start_ptr")
+    end_ptr = entry_alloca(builder, i64, name="end_ptr")
+    builder.store(ir.Constant(i64, 0), start_ptr)
     builder.store(size, end_ptr)
     builder.branch(left_loop_cond_block)
 
@@ -183,7 +183,7 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(left_loop_body_block)
     start_val_inc = builder.load(start_ptr, name="start_inc")
-    next_start = builder.add(start_val_inc, ir.Constant(i32, 1), name="next_start")
+    next_start = builder.add(start_val_inc, ir.Constant(i64, 1), name="next_start")
     builder.store(next_start, start_ptr)
     builder.branch(left_loop_cond_block)
 
@@ -192,7 +192,7 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
     start_val_check = builder.load(start_ptr, name="start_check")
     is_positive = builder.icmp_signed(">", end_val, start_val_check, name="is_positive")
 
-    char_idx = builder.sub(end_val, ir.Constant(i32, 1), name="char_idx")
+    char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
     char_ptr_right = builder.gep(data, [char_idx], name="char_ptr_right")
     char_byte_right = builder.load(char_ptr_right, name="char_byte_right")
     char_extended_right = builder.zext(char_byte_right, i32, name="char_extended_right")
@@ -204,7 +204,7 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(right_loop_body_block)
     end_val_dec = builder.load(end_ptr, name="end_dec")
-    next_end = builder.sub(end_val_dec, ir.Constant(i32, 1), name="next_end")
+    next_end = builder.sub(end_val_dec, ir.Constant(i64, 1), name="next_end")
     builder.store(next_end, end_ptr)
     builder.branch(right_loop_cond_block)
 
@@ -213,7 +213,7 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
     final_end = builder.load(end_ptr, name="final_end")
     new_size = builder.sub(final_end, final_start, name="new_size")
 
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64)
     builder.ret(result)
 
     return func

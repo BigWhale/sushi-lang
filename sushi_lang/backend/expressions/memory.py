@@ -74,9 +74,28 @@ def emit_byte_size(codegen: 'LLVMCodegen', count: ir.Value, element_llvm_type: i
             return ir.Constant(i64, product)
     count_i64 = count if count.type == i64 else b.zext(count, i64, name=f"{name}_count")
     size_i64 = b.zext(element_size, i64, name=f"{name}_stride")
-    product = b.umul_with_overflow(count_i64, size_i64, name=f"{name}_product")
-    return b.select(b.extract_value(product, 1), ir.Constant(i64, -1),
-                    b.extract_value(product, 0), name=name)
+    return emit_byte_size_product(b, count_i64, size_i64, name=name)
+
+
+def emit_byte_size_product(builder: ir.IRBuilder, count: ir.Value, size: ir.Value,
+                           name: str = "byte_size") -> ir.Value:
+    """`count * size` bytes, two i64 read as unsigned. A product that no `u64` holds
+    becomes the `u64` maximum, so `malloc` or `realloc` answers NULL (RE2021)."""
+    return _saturated(builder, builder.umul_with_overflow(count, size, name=f"{name}_product"),
+                      name)
+
+
+def emit_byte_size_sum(builder: ir.IRBuilder, left: ir.Value, right: ir.Value,
+                       name: str = "byte_size") -> ir.Value:
+    """`left + right` bytes, saturated to the `u64` maximum as `emit_byte_size_product` is."""
+    return _saturated(builder, builder.uadd_with_overflow(left, right, name=f"{name}_sum"),
+                      name)
+
+
+def _saturated(builder: ir.IRBuilder, with_overflow: ir.Value, name: str) -> ir.Value:
+    return builder.select(builder.extract_value(with_overflow, 1),
+                          ir.Constant(with_overflow.type.elements[0], -1),
+                          builder.extract_value(with_overflow, 0), name=name)
 
 
 def calculate_llvm_type_size(llvm_type: 'ir.Type') -> int:
@@ -445,8 +464,7 @@ def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr
 
     before_growth = b.block
     with b.if_then(need_growth):
-        wrapped = b.icmp_signed("<", need, ir.Constant(i64, 0), name="need_wrapped")
-        need = b.select(wrapped, ir.Constant(i64, _I64_MAX), need, name="grow_need_fit")
+        need = saturate_wrapped_need(b, need, name="grow_need_fit")
         if policy is GrowPolicy.DOUBLE:
             cap_is_zero = b.icmp_unsigned("==", current_cap, ir.Constant(i64, 0))
             can_double = b.icmp_unsigned("<=", current_cap,
@@ -454,7 +472,7 @@ def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr
             double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i64, 2)), need)
             new_cap = b.select(cap_is_zero, ir.Constant(i64, 1), double_cap, name="new_cap")
         elif policy is GrowPolicy.AT_LEAST:
-            new_cap = _at_least_capacity(codegen, current_cap, need)
+            new_cap = at_least_capacity(b, current_cap, need)
         else:
             new_cap = need
         new_total_size = emit_byte_size(codegen, new_cap, element_llvm_type,
@@ -472,11 +490,16 @@ def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr
     return phi
 
 
-def _at_least_capacity(codegen: 'LLVMCodegen', current_cap: ir.Value,
-                       count: ir.Value) -> ir.Value:
+def saturate_wrapped_need(b: ir.IRBuilder, need: ir.Value, name: str) -> ir.Value:
+    """A need `len + count` that wrapped below zero becomes the i64 maximum, so its byte size
+    makes the allocation answer NULL (RE2021) and never a small buffer."""
+    wrapped = b.icmp_signed("<", need, ir.Constant(need.type, 0), name=f"{name}_wrapped")
+    return b.select(wrapped, ir.Constant(need.type, _I64_MAX), need, name=name)
+
+
+def at_least_capacity(b: ir.IRBuilder, current_cap: ir.Value, count: ir.Value) -> ir.Value:
     """`max(2 * current_cap, count)`, or `count` when the double is not a positive i64."""
-    b = codegen.builder
-    i64 = codegen.types.i64
+    i64 = current_cap.type
     can_double = b.icmp_unsigned("<=", current_cap, ir.Constant(i64, _LARGEST_DOUBLING_CAP))
     double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i64, 2)), count,
                           name="double_cap")

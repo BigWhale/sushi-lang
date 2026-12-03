@@ -1,0 +1,47 @@
+# The string functions read the size as an i64 and count in i64 (#1376). Each answer below
+# is the answer they gave when they counted in i32.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\nmostly harmless\nMostly harmless\nyes\nno\nyes\n2\n4\nHarmless\nMostly\nMostly Harmless\nharmless\n3\na-b-c\na|b|c\nxxyyxx\n42\n-17\n2.5\nlt\ngt\neq\nlt\nlt\n0\n12\nab\n"
+fn pick(bool b, string yes, string no) string:
+    if (b):
+        return yes.clone()
+    return no.clone()
+
+fn main() i32:
+    let string m = "Mostly Harmless"
+    println(m.upper())
+    println(m.lower())
+    println("mOSTLY HARMLESS".cap())
+    println(pick(m.starts_with("Most"), "yes", "no"))
+    println(pick(m.ends_with("Mostly"), "yes", "no"))
+    println(pick(m.contains("Harm"), "yes", "no"))
+    println("a-b-a-b".count("b"))
+    println("a-b-a-b".find_last("a").realise(-1))
+    println(m.strip_prefix("Mostly "))
+    println(m.strip_suffix(" Harmless"))
+    println("  Mostly Harmless \t".trim())
+    println("harmless  ".tright())
+    let string[] parts = "a,b,c".split(",")
+    println(parts.len())
+    println("-".join(parts))
+    let List@(string) xs = List.new()
+    xs.push("a")
+    xs.push("b")
+    xs.push("c")
+    println("|".join(xs))
+    println("aabbaa".replace("a", "x").replace("b", "y"))
+    println("42".to_i32().realise(0))
+    println("-17".to_i64().realise(0))
+    println("2.5".to_f64().realise(0.0))
+    println(pick("ab" < "abc", "lt", "ge"))
+    println(pick("b" > "abc", "gt", "le"))
+    println(pick("abc" == "abc", "eq", "ne"))
+    println(pick("" < "a", "lt", "ge"))
+    println(pick("abc" < "abd", "lt", "ge"))
+    println("".size())
+    let u8[] bytes = "Mostly Harmless".to_bytes()
+    println(bytes.len() - 3)
+    println("ab".concat(""))
+    xs.free()
+    return 0

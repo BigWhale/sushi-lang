@@ -20,8 +20,7 @@ def _emit_char_transform_loop(
     i64: ir.IntType,
 ) -> None:
     """Map each byte through transform_fn into a new owned string and return it."""
-    size_i64 = builder.zext(size, i64, name="size_i64")
-    new_data = emit_checked_malloc(builder, malloc_fn, size_i64, name="new_data")
+    new_data = emit_checked_malloc(builder, malloc_fn, size, name="new_data")
 
     exit_block = func.append_basic_block("loop_exit")
 
@@ -38,8 +37,8 @@ def _emit_char_transform_loop(
 
     IRLoopBuilder.build_counting_loop(
         func, builder,
-        ir.Constant(i32, 0), size,
-        transform_body, i32,
+        ir.Constant(i64, 0), size,
+        transform_body, i64,
         exit_block
     )
 
@@ -132,10 +131,9 @@ def emit_string_cap(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
     data, size = IRStructBuilder.extract_fat_pointer_fields(builder, func.args[0])
 
-    size_i64 = builder.zext(size, i64, name="size_i64")
-    new_data = emit_checked_malloc(builder, malloc, size_i64, name="new_data")
+    new_data = emit_checked_malloc(builder, malloc, size, name="new_data")
 
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(i64, 0)
     is_empty = builder.icmp_unsigned("==", size, zero, name="is_empty")
     empty_return = func.append_basic_block("empty_return")
     first_char_block = func.append_basic_block("first_char")
@@ -156,7 +154,7 @@ def emit_string_cap(module: ir.Module) -> ir.Function:
     new_first_ptr = builder.gep(new_data, [zero], name="new_first_ptr")
     builder.store(upper_first, new_first_ptr)
 
-    one = ir.Constant(i32, 1)
+    one = ir.Constant(i64, 1)
     loop_end_block = func.append_basic_block("loop_end")
 
     def lowercase_body(body_builder: ir.IRBuilder, i: ir.Value):
@@ -172,7 +170,7 @@ def emit_string_cap(module: ir.Module) -> ir.Function:
 
     IRLoopBuilder.build_counting_loop(
         func, builder, one, size,
-        lowercase_body, i32, loop_end_block
+        lowercase_body, i64, loop_end_block
     )
 
     builder = ir.IRBuilder(loop_end_block)

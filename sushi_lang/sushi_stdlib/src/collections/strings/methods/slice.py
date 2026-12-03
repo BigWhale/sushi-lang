@@ -97,7 +97,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
         name="byte_length_final"
     )
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
     builder.ret(result)
     return func
 
@@ -155,7 +155,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
         name="byte_length"
     )
 
-    result = allocate_substring(builder, malloc, memcpy, data, zero, byte_length, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, zero, byte_length, i64)
     builder.ret(result)
     return func
 
@@ -217,7 +217,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     byte_length = builder.sub(size, start_byte_final, name="byte_length")
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i64)
     builder.ret(result)
     return func
 
@@ -272,7 +272,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     char_length = builder.sub(end_byte_final, start_byte, name="char_length")
 
-    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i32, i64)
+    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i64)
     valid_end = builder.block
     builder.branch(merge_block)
 
@@ -375,6 +375,6 @@ def emit_string_s(module: ir.Module) -> ir.Function:
         name="byte_length_final"
     )
 
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i32, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
     builder.ret(result)
     return func

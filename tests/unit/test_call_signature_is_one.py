@@ -51,6 +51,8 @@ ALLOWED = {
                                                                             "method takes "
                                                                             "strings and "
                                                                             "scalars",
+    ("runtime/formatting.py", "_write_all"): "the write loop of a print takes the C types "
+                                             "of write(2)",
     ("functions/helpers.py", "declare_stdlib_function"): "the declaration of a stdlib "
                                                          "extern, with its fixed C types",
     ("runtime/string_builder.py", "_push_func"): "the push takes a pointer and scalars",

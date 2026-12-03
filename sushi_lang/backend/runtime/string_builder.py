@@ -16,7 +16,9 @@ from typing import TYPE_CHECKING
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64, string_value
 
-from sushi_lang.backend.expressions.memory import emit_memcpy_bytes, emit_realloc_call
+from sushi_lang.backend.expressions.memory import (
+    at_least_capacity, emit_memcpy_bytes, emit_realloc_call, saturate_wrapped_need,
+)
 from sushi_lang.backend.memory.allocas import entry_alloca
 
 if TYPE_CHECKING:
@@ -25,8 +27,6 @@ if TYPE_CHECKING:
 
 _PUSH_SYMBOL = "__sushi_sb_push"
 _MIN_CAPACITY = 16
-_I64_MAX = (1 << 63) - 1
-_LARGEST_DOUBLING_CAP = (1 << 62) - 1
 
 
 def buffer_type(codegen: 'LLVMCodegen') -> ir.LiteralStructType:
@@ -99,15 +99,11 @@ def _push_func(codegen: 'LLVMCodegen') -> ir.Function:
         cap_slot = builder.gep(buffer, [zero, ir.Constant(i32, 2)], name="cap_slot")
         old_len = builder.load(len_slot, name="old_len")
         cap = builder.load(cap_slot, name="cap")
-        needed = builder.add(old_len, length, name="needed")
-        wrapped = builder.icmp_signed("<", needed, ir.Constant(i64, 0), name="needed_wrapped")
-        needed = builder.select(wrapped, ir.Constant(i64, _I64_MAX), needed, name="needed_fit")
+        needed = saturate_wrapped_need(builder, builder.add(old_len, length, name="needed"),
+                                       name="needed_fit")
 
         with builder.if_then(builder.icmp_signed(">", needed, cap, name="must_grow")):
-            can_double = builder.icmp_signed("<=", cap, ir.Constant(i64, _LARGEST_DOUBLING_CAP))
-            doubled = builder.select(can_double, builder.mul(cap, ir.Constant(i64, 2)), needed,
-                                     name="doubled")
-            grown = builder.select(builder.icmp_signed(">", doubled, needed), doubled, needed)
+            grown = at_least_capacity(builder, cap, needed)
             new_cap = builder.select(
                 builder.icmp_signed("<", grown, ir.Constant(i64, _MIN_CAPACITY)),
                 ir.Constant(i64, _MIN_CAPACITY), grown, name="new_cap")

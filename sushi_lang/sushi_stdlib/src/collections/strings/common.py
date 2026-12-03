@@ -1,7 +1,7 @@
 """Common Utilities for String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size, string_value
+from sushi_lang.backend.string_layout import string_size_i64, string_value
 
 
 # ==============================================================================
@@ -31,8 +31,7 @@ def allocate_and_copy_bytes(
     byte_count: ir.Value,
     i64: ir.IntType
 ) -> ir.Value:
-    """Allocate memory and copy bytes from source."""
-    byte_count = byte_count if byte_count.type == i64 else builder.zext(byte_count, i64)
+    """Allocate `byte_count` bytes, an i64, and copy them from `src_ptr`."""
     new_data = emit_checked_malloc(builder, malloc, byte_count, name="new_data")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
@@ -48,10 +47,9 @@ def allocate_substring(
     src_data: ir.Value,
     start_offset: ir.Value,
     byte_length: ir.Value,
-    i32: ir.IntType,
     i64: ir.IntType
 ) -> ir.Value:
-    """Allocate and return a substring as a fat pointer struct."""
+    """An owned string of the `byte_length` bytes at `start_offset`; both are i64."""
     src_ptr = builder.gep(src_data, [start_offset], name="src_ptr")
 
     new_data = allocate_and_copy_bytes(builder, malloc, memcpy, src_ptr, byte_length, i64)
@@ -78,12 +76,10 @@ def clone_string_to_owned(
     """Copy a string fat pointer's bytes into a fresh heap buffer, returning an owned string."""
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    i64 = ir.IntType(64)
 
     src_data = builder.extract_value(string_val, 0, name="clone_src_data")
-    size = string_size(builder, string_val, name="clone_size")
-    size_i64 = builder.zext(size, i64, name="clone_size_i64")
-    new_data = emit_checked_malloc(builder, malloc, size_i64, name="clone_data")
+    size = string_size_i64(builder, string_val, name="clone_size")
+    new_data = emit_checked_malloc(builder, malloc, size, name="clone_data")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [new_data, src_data, builder.zext(size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [new_data, src_data, size, is_volatile])
     return build_string_struct(builder, new_data, size, owned=1)

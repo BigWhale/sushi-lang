@@ -2,7 +2,7 @@
 
 from typing import Callable, Optional, Tuple, Any
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.backend.memory.allocas import entry_alloca
 
 
@@ -14,9 +14,9 @@ class IRStructBuilder:
         builder: ir.IRBuilder,
         fat_ptr: ir.Value
     ) -> Tuple[ir.Value, ir.Value]:
-        """Extract data pointer and size from fat pointer struct."""
+        """The data pointer and the i64 size of a string value."""
         data = builder.extract_value(fat_ptr, 0, name="data")
-        size = string_size(builder, fat_ptr, name="size")
+        size = string_size_i64(builder, fat_ptr, name="size")
         return data, size
 
 class IRLoopBuilder:
@@ -29,7 +29,7 @@ class IRLoopBuilder:
         start: ir.Value,
         end: ir.Value,
         body_fn: Callable[[ir.IRBuilder, ir.Value], None],
-        i32: ir.IntType,
+        counter_type: ir.IntType,
         exit_block: Optional[Any] = None
     ) -> Any:
         """Build a counting loop: for (i = start; i < end; i++) { body_fn(i) }"""
@@ -38,7 +38,7 @@ class IRLoopBuilder:
         if exit_block is None:
             exit_block = func.append_basic_block("loop_exit")
 
-        i_ptr = entry_alloca(builder, i32, name="i_ptr")
+        i_ptr = entry_alloca(builder, counter_type, name="i_ptr")
         builder.store(start, i_ptr)
         builder.branch(loop_cond_block)
 
@@ -51,7 +51,7 @@ class IRLoopBuilder:
         i = builder.load(i_ptr, name="i")
         body_fn(builder, i)
 
-        i_next = builder.add(i, ir.Constant(i32, 1), name="i_next")
+        i_next = builder.add(i, ir.Constant(counter_type, 1), name="i_next")
         builder.store(i_next, i_ptr)
         builder.branch(loop_cond_block)
 

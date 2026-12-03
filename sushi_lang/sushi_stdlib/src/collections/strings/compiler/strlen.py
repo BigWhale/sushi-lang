@@ -6,7 +6,7 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 
 def emit_strlen_intrinsic(module: ir.Module) -> ir.Function:
-    """Emit `i32 llvm_strlen(i8* str)`."""
+    """Emit `i64 llvm_strlen(i8* str)`: the byte count of a NUL-terminated text."""
     func_name = "llvm_strlen"
 
     if func_name in module.globals:
@@ -14,9 +14,9 @@ def emit_strlen_intrinsic(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64 = get_basic_types()
+    i8, i8_ptr, _, i64 = get_basic_types()
 
-    fn_ty = ir.FunctionType(i32, [i8_ptr])
+    fn_ty = ir.FunctionType(i64, [i8_ptr])
     func = ir.Function(module, fn_ty, name=func_name)
     # Every unit that needs the helper emits its own body; linkonce_odr lets
     # the linker collapse them (two source-stdlib units in one program).
@@ -29,8 +29,8 @@ def emit_strlen_intrinsic(module: ir.Module) -> ir.Function:
     loop_exit = func.append_basic_block("loop_exit")
 
     builder = ir.IRBuilder(entry_block)
-    counter = entry_alloca(builder, i32, name="counter")
-    builder.store(ir.Constant(i32, 0), counter)
+    counter = entry_alloca(builder, i64, name="counter")
+    builder.store(ir.Constant(i64, 0), counter)
     builder.branch(loop_header)
 
     builder = ir.IRBuilder(loop_header)
@@ -44,7 +44,7 @@ def emit_strlen_intrinsic(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(loop_body)
     idx = builder.load(counter, name="idx")
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, counter)
     builder.branch(loop_header)
 

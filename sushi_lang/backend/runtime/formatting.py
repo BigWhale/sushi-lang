@@ -4,7 +4,7 @@ from __future__ import annotations
 import typing
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 
 from sushi_lang.backend.constants.llvm_values import make_i64_const
 from sushi_lang.backend.memory.heap import emit_malloc
@@ -15,6 +15,10 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 if typing.TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
+
+
+_WRITE_ALL = "__sushi_write_all"
+_WRITE_PART = 1 << 30
 
 
 class FormattingOperations:
@@ -42,14 +46,60 @@ class FormattingOperations:
 
         `length` is a byte count of any integer width; it is widened here so that no
         caller has to remember which width `write(2)` takes. `builder` names the builder
-        to emit into, for a generated method body that has one of its own.
+        to emit into, for a generated method body that has one of its own. The bytes go
+        out in parts (`_write_all`), so a count above the i32 maximum is written whole.
         """
         builder = builder if builder is not None else self.codegen.builder
         # A byte count is never negative, so the widening is a zext at every width.
         count = length if length.type == self.codegen.types.i64 \
             else builder.zext(length, self.codegen.types.i64, name="write_count")
-        builder.call(self.codegen.runtime.libc_stdio.fd_write,
-                     [ir.Constant(self.codegen.i32, fd), data_ptr, count])
+        builder.call(self._write_all(), [ir.Constant(self.codegen.i32, fd), data_ptr, count])
+
+    def _write_all(self) -> ir.Function:
+        """`void __sushi_write_all(i32 fd, i8* data, i64 count)`: `write(2)` in parts of at
+        most `_WRITE_PART` bytes until `count` bytes are out. macOS refuses a count above
+        the i32 maximum, and Linux writes at most 0x7ffff000 bytes in one call. A part that
+        writes nothing, or fails, ends the loop: a print has no error channel."""
+        module = self.codegen.module
+        existing = module.globals.get(_WRITE_ALL)
+        if isinstance(existing, ir.Function):
+            return existing
+        i64 = self.codegen.types.i64
+        i8_ptr = self.codegen.i8.as_pointer()
+        fn = ir.Function(module, ir.FunctionType(ir.VoidType(), [self.codegen.i32, i8_ptr, i64]),
+                         name=_WRITE_ALL)
+        fn.linkage = "internal"
+        fd, data, count = fn.args
+        entry = fn.append_basic_block("entry")
+        head = fn.append_basic_block("head")
+        body = fn.append_basic_block("body")
+        advance = fn.append_basic_block("advance")
+        done = fn.append_basic_block("done")
+        b = ir.IRBuilder(entry)
+        b.branch(head)
+
+        b.position_at_end(head)
+        at = b.phi(i8_ptr, name="at")
+        left = b.phi(i64, name="left")
+        at.add_incoming(data, entry)
+        left.add_incoming(count, entry)
+        b.cbranch(b.icmp_signed(">", left, ir.Constant(i64, 0)), body, done)
+
+        b.position_at_end(body)
+        part_max = ir.Constant(i64, _WRITE_PART)
+        part = b.select(b.icmp_unsigned(">", left, part_max), part_max, left, name="part")
+        written = b.call(self.codegen.runtime.libc_stdio.fd_write, [fd, at, part],
+                         name="written")
+        b.cbranch(b.icmp_signed(">", written, ir.Constant(written.type, 0)), advance, done)
+
+        b.position_at_end(advance)
+        at.add_incoming(b.gep(at, [written], name="next_at"), advance)
+        left.add_incoming(b.sub(left, written, name="next_left"), advance)
+        b.branch(head)
+
+        b.position_at_end(done)
+        b.ret_void()
+        return fn
 
     def _emit_formatted_write(self, fmt_ptr: ir.Value, value: ir.Value,
                               is_line: bool, size: int = 64) -> None:
@@ -84,7 +134,7 @@ class FormattingOperations:
             # place: no format pass, and no heap C-string copy (#141). A string of any
             # length goes out whole, which a frame buffer could not promise.
             data_ptr = self.codegen.builder.extract_value(v, 0)
-            size = string_size(self.codegen.builder, v)
+            size = string_size_i64(self.codegen.builder, v)
             self.emit_console_write(data_ptr, size)
             if is_line:
                 self._emit_newline()

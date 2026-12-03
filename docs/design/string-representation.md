@@ -23,8 +23,16 @@ bit-guarded: `if owned: free(data)`.
 
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
-The generated string functions still compute in `i32`: an internal read truncates the
-`i64` to the `i32`, and a write extends an `i32` size.
+Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop
+counter, an offset, a compare, a `malloc` or `mem*` count and a `write` count. No code cuts
+the size to `i32`. A byte size that is a product or a sum (`repeat`, `pad_left`,
+`pad_right`, `replace`, `join`) saturates at the `u64` maximum, so the allocation answers
+NULL (RE2021) and never gives a buffer that is too small. A print writes the bytes in parts
+of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. Three narrowings to
+`i32` stay, each with its own check, in `backend/llvm_utils.py`: an index argument of
+`s`, `ss`, `sleft`, `sright` and `char_at` saturates (`index_as_i32`); the count of `repeat`
+and the width of `pad_left` and `pad_right` stop above the `i32` maximum with RE2033
+(`count_as_i32`); the `%.*s` precision of a trap text saturates (`precision_as_i32`).
 
 We keep this representation. We do **not** switch to packing `owned` into the high bit
 of `size` (the 2-field alternative).
@@ -37,9 +45,8 @@ field. The backend type mapper and the stdlib generators both get the type from 
 | Entry | What it does |
 |---|---|
 | `string_type()` | the LLVM type |
-| `string_size(b, s)` | the size of a value, as the surface `i32` |
-| `string_size_i64(b, s)` | the size of a value at the stored width, for a byte count |
-| `string_size_at(b, p)` | the size of the string at an address, as the surface `i32` |
+| `string_size_i64(b, s)` | the size of a value at the stored width, the `i64` |
+| `string_size_at(b, p)` | the size of the string at an address, the `i64` |
 | `with_string_size(b, s, n)` | a value with a new size (an `i32` size is sign-extended, `backend/stored_width.py`) |
 | `string_value(b, data, n, owned)` | a new value |
 | `string_constant(data, n, owned)` | a new constant |
@@ -112,9 +119,8 @@ raw read or write of the size field outside `backend/string_layout.py`.
 The rules for compiler code touching strings:
 
 - Read and write the size only through `backend/string_layout.py`.
-- **Never pass a size as a `mem*` length without the `i64` width**: use
-  `string_size_i64`, or zero-extend the `i32` from `string_size`, and use the
-  `i64`-length intrinsic.
+- **Read the size at its `i64` width** (`string_size_i64`) and count in `i64`; pass it to
+  the `i64`-length `mem*` intrinsic as it is.
 
 See `sushi_lang/backend/runtime/strings.py` and the stdlib `declare_memcpy` helper
 (`sushi_lang/sushi_stdlib/src/libc_declarations.py`) for the pattern.

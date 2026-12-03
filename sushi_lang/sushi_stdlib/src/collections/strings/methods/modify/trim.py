@@ -1,7 +1,7 @@
 """String Strip/Trim Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...common import build_string_struct, clone_string_to_owned
@@ -17,7 +17,7 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
@@ -37,9 +37,9 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     prefix_data = builder.extract_value(func.args[1], 0, name="prefix_data")
-    prefix_size = string_size(builder, func.args[1], name="prefix_size")
+    prefix_size = string_size_i64(builder, func.args[1], name="prefix_size")
     builder.branch(size_check_block)
 
     builder = ir.IRBuilder(size_check_block)
@@ -47,8 +47,8 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
     builder.cbranch(size_ok, compare_loop_cond, return_original)
 
     builder = ir.IRBuilder(compare_loop_cond)
-    i_phi = builder.phi(i32, name="i")
-    i_phi.add_incoming(ir.Constant(i32, 0), size_check_block)
+    i_phi = builder.phi(i64, name="i")
+    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
     cond = builder.icmp_unsigned("<", i_phi, prefix_size, name="cond")
     builder.cbranch(cond, compare_loop_body, match_block)
 
@@ -59,7 +59,7 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
     prefix_ch = builder.load(prefix_ptr, name="prefix_ch")
     chars_equal = builder.icmp_unsigned("==", str_ch, prefix_ch, name="chars_equal")
 
-    i_next = builder.add(i_phi, ir.Constant(i32, 1), name="i_next")
+    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
     i_phi.add_incoming(i_next, compare_loop_body)
 
     builder.cbranch(chars_equal, compare_loop_cond, mismatch_block)
@@ -69,12 +69,11 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(match_block)
     new_size = builder.sub(str_size, prefix_size, name="new_size")
-    new_size_i64 = builder.zext(new_size, i64, name="new_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, new_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, new_size, name="result_data")
 
     new_data_ptr = builder.gep(str_data, [prefix_size], name="new_data_ptr")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [result_data, new_data_ptr, builder.zext(new_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [result_data, new_data_ptr, new_size, is_volatile])
 
     result = build_string_struct(builder, result_data, new_size, owned=1)
     builder.ret(result)
@@ -96,7 +95,7 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
@@ -116,9 +115,9 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     suffix_data = builder.extract_value(func.args[1], 0, name="suffix_data")
-    suffix_size = string_size(builder, func.args[1], name="suffix_size")
+    suffix_size = string_size_i64(builder, func.args[1], name="suffix_size")
     builder.branch(size_check_block)
 
     builder = ir.IRBuilder(size_check_block)
@@ -127,8 +126,8 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
     builder.cbranch(size_ok, compare_loop_cond, return_original)
 
     builder = ir.IRBuilder(compare_loop_cond)
-    i_phi = builder.phi(i32, name="i")
-    i_phi.add_incoming(ir.Constant(i32, 0), size_check_block)
+    i_phi = builder.phi(i64, name="i")
+    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
     cond = builder.icmp_unsigned("<", i_phi, suffix_size, name="cond")
     builder.cbranch(cond, compare_loop_body, match_block)
 
@@ -140,7 +139,7 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
     suffix_ch = builder.load(suffix_ptr, name="suffix_ch")
     chars_equal = builder.icmp_unsigned("==", str_ch, suffix_ch, name="chars_equal")
 
-    i_next = builder.add(i_phi, ir.Constant(i32, 1), name="i_next")
+    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
     i_phi.add_incoming(i_next, compare_loop_body)
 
     builder.cbranch(chars_equal, compare_loop_cond, mismatch_block)
@@ -150,11 +149,10 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(match_block)
     new_size = builder.sub(str_size, suffix_size, name="new_size")
-    new_size_i64 = builder.zext(new_size, i64, name="new_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, new_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, new_size, name="result_data")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [result_data, str_data, builder.zext(new_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [result_data, str_data, new_size, is_volatile])
 
     result = build_string_struct(builder, result_data, new_size, owned=1)
     builder.ret(result)

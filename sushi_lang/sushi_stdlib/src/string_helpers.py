@@ -41,3 +41,4 @@ def _null_checked(builder: ir.IRBuilder, raw: ir.Value) -> ir.Value:
     builder.cbranch(failed, fail, ok)
     builder.position_at_end(ok)
     return raw
+

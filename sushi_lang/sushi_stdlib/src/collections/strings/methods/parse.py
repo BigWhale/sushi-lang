@@ -1,7 +1,7 @@
 """String Parsing Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.sushi_stdlib.src.libc_declarations import (
     declare_free,
     declare_malloc,
@@ -46,14 +46,13 @@ def emit_string_to_i32(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
 
-    size_plus_one = builder.add(str_size, ir.Constant(i32, 1), name="size_plus_one")
-    size_plus_one_i64 = builder.zext(size_plus_one, i64, name="size_plus_one_i64")
-    buffer = emit_checked_malloc(builder, malloc, size_plus_one_i64, name="buffer")
+    size_plus_one = builder.add(str_size, ir.Constant(i64, 1), name="size_plus_one")
+    buffer = emit_checked_malloc(builder, malloc, size_plus_one, name="buffer")
 
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
 
     copy_loop = func.append_basic_block("copy_loop")
     copy_body = func.append_basic_block("copy_body")
@@ -71,7 +70,7 @@ def emit_string_to_i32(module: ir.Module) -> ir.Function:
     dst_ptr = builder.gep(buffer, [idx], name="dst_ptr")
     byte = builder.load(src_ptr, name="byte")
     builder.store(byte, dst_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(copy_loop)
 
@@ -154,14 +153,13 @@ def emit_string_to_i64(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
 
-    size_plus_one = builder.add(str_size, ir.Constant(i32, 1), name="size_plus_one")
-    size_plus_one_i64 = builder.zext(size_plus_one, i64, name="size_plus_one_i64")
-    buffer = emit_checked_malloc(builder, malloc, size_plus_one_i64, name="buffer")
+    size_plus_one = builder.add(str_size, ir.Constant(i64, 1), name="size_plus_one")
+    buffer = emit_checked_malloc(builder, malloc, size_plus_one, name="buffer")
 
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
 
     copy_loop = func.append_basic_block("copy_loop")
     copy_body = func.append_basic_block("copy_body")
@@ -179,7 +177,7 @@ def emit_string_to_i64(module: ir.Module) -> ir.Function:
     dst_ptr = builder.gep(buffer, [idx], name="dst_ptr")
     byte = builder.load(src_ptr, name="byte")
     builder.store(byte, dst_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(copy_loop)
 
@@ -230,7 +228,7 @@ def emit_string_to_f64(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _, i64, string_type = get_string_types()
     f64 = ir.DoubleType()
 
     # Maybe<f64> = {i32 tag, [1 x i64] data} (#300 phase 2)
@@ -251,14 +249,13 @@ def emit_string_to_f64(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
 
-    size_plus_one = builder.add(str_size, ir.Constant(i32, 1), name="size_plus_one")
-    size_plus_one_i64 = builder.zext(size_plus_one, i64, name="size_plus_one_i64")
-    buffer = emit_checked_malloc(builder, malloc, size_plus_one_i64, name="buffer")
+    size_plus_one = builder.add(str_size, ir.Constant(i64, 1), name="size_plus_one")
+    buffer = emit_checked_malloc(builder, malloc, size_plus_one, name="buffer")
 
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
 
     copy_loop = func.append_basic_block("copy_loop")
     copy_body = func.append_basic_block("copy_body")
@@ -276,7 +273,7 @@ def emit_string_to_f64(module: ir.Module) -> ir.Function:
     dst_ptr = builder.gep(buffer, [idx], name="dst_ptr")
     byte = builder.load(src_ptr, name="byte")
     builder.store(byte, dst_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(copy_loop)
 
