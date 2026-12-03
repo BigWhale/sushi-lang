@@ -82,6 +82,7 @@ def create_dynamic_array_from_elements(codegen: 'LLVMCodegen', element_llvm_type
     capacity = 1
     while capacity < initial_len:
         capacity *= 2
+    capacity = min(capacity, memory.I64_MAX)
 
     # The LLVM ABI ALLOC size, which is the stride GEP uses. A padded type's data size is
     # smaller -- a string fat pointer is 17 bytes of data in a 24-byte slot -- so sizing by

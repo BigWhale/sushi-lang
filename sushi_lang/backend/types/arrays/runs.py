@@ -176,13 +176,16 @@ def _clamp_count(codegen: 'LLVMCodegen', count: ir.Value) -> ir.Value:
 
 
 def readable_total(emitted: Sequence[EmittedRun]) -> Optional[int]:
-    """How many slots the runs fill, or None when one count is only known at run time."""
+    """How many slots the runs fill, or None when one count is only known at run time. A sum
+    above the i64 maximum is the i64 maximum, so its allocation answers NULL (RE2021)."""
+    from sushi_lang.backend.expressions.memory import I64_MAX
+
     total = 0
     for run in emitted:
         if not isinstance(run.count, ir.Constant):
             return None
         total += run.count.constant
-    return total
+    return min(total, I64_MAX)
 
 
 def constant_values(emitted: Sequence[EmittedRun],
@@ -205,14 +208,22 @@ def constant_values(emitted: Sequence[EmittedRun],
 
 
 def emit_total_length(codegen: 'LLVMCodegen', emitted: Sequence[EmittedRun]) -> ir.Value:
-    """The length as an i64 value, summing the counts. Constant when every count is."""
+    """The length as an i64 value, summing the counts. Constant when every count is. A sum
+    above the i64 maximum is the i64 maximum, so its allocation answers NULL (RE2021) and
+    never gives a small buffer."""
+    from sushi_lang.backend.expressions.memory import (
+        I64_MAX, emit_byte_size_sum, saturate_wrapped_need)
+
     i64 = codegen.types.i64
+    b = codegen.builder
     total: ir.Value = ir.Constant(i64, 0)
     for run in emitted:
         if isinstance(total, ir.Constant) and isinstance(run.count, ir.Constant):
-            total = ir.Constant(i64, total.constant + run.count.constant)
+            total = ir.Constant(i64, min(total.constant + run.count.constant, I64_MAX))
             continue
-        total = codegen.builder.add(total, run.count, name="run_total")
+        total = saturate_wrapped_need(b, emit_byte_size_sum(b, total, run.count,
+                                                            name="run_sum"),
+                                      name="run_total")
     return total
 
 

@@ -434,7 +434,7 @@ class GrowPolicy(enum.Enum):
 # The largest capacity that doubles and stays a positive i64.
 _LARGEST_DOUBLING_CAP = (1 << 62) - 1
 
-_I64_MAX = (1 << 63) - 1
+I64_MAX = (1 << 63) - 1
 
 
 def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr: ir.Value,
@@ -494,7 +494,7 @@ def saturate_wrapped_need(b: ir.IRBuilder, need: ir.Value, name: str) -> ir.Valu
     """A need `len + count` that wrapped below zero becomes the i64 maximum, so its byte size
     makes the allocation answer NULL (RE2021) and never a small buffer."""
     wrapped = b.icmp_signed("<", need, ir.Constant(need.type, 0), name=f"{name}_wrapped")
-    return b.select(wrapped, ir.Constant(need.type, _I64_MAX), need, name=name)
+    return b.select(wrapped, ir.Constant(need.type, I64_MAX), need, name=name)
 
 
 def at_least_capacity(b: ir.IRBuilder, current_cap: ir.Value, count: ir.Value) -> ir.Value:

@@ -58,7 +58,7 @@ class LLVMUtils:
                 return v
             if v.type.width == 1:
                 return self.codegen.builder.zext(v, self.codegen.i8)
-            if v.type.width > 8:
+            if v.type.width in (32, 64):
                 return self.codegen.builder.trunc(v, self.codegen.i8)
         raise_internal_error("CE0017", src=str(v.type), dst="i8")
 

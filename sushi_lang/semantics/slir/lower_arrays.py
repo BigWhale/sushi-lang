@@ -15,7 +15,8 @@ checked index reads the `i64` length (`length_of`), compares the two as `u64`, a
 the trap RE2020 on the failing edge, so a negative index and an index at or above the
 length both fail; a slice checks `0 <= start <= end <= len` the same way and goes to
 RE2028. An index under `dont_panic` has no check, and neither has a constant index that
-typecheck proved in range. The locals of a compare get no storage marker. Each arm is a free function that takes the `Lowering` of `lower.py` first.
+typecheck proved in range. The locals of a compare get no storage marker. Each arm is a free
+function that takes the `Lowering` of `lower.py` first.
 """
 from __future__ import annotations
 
