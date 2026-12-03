@@ -5,7 +5,7 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 
 def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
-    """Emit `i32 llvm_utf8_byte_offset(i8* data, i32 size, i32 char_index)`."""
+    """Emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
     func_name = "llvm_utf8_byte_offset"
 
     if func_name in module.globals:
@@ -15,10 +15,10 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     i8 = ir.IntType(8)
     i8_ptr = i8.as_pointer()
-    i32 = ir.IntType(32)
+    i64 = ir.IntType(64)
     i1 = ir.IntType(1)
 
-    fn_ty = ir.FunctionType(i32, [i8_ptr, i32, i32])
+    fn_ty = ir.FunctionType(i64, [i8_ptr, i64, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "data"
     func.args[1].name = "size"
@@ -33,10 +33,10 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
 
-    char_count = entry_alloca(builder, i32, name="char_count")
-    builder.store(ir.Constant(i32, 0), char_count)
-    byte_idx = entry_alloca(builder, i32, name="byte_idx")
-    builder.store(ir.Constant(i32, 0), byte_idx)
+    char_count = entry_alloca(builder, i64, name="char_count")
+    builder.store(ir.Constant(i64, 0), char_count)
+    byte_idx = entry_alloca(builder, i64, name="byte_idx")
+    builder.store(ir.Constant(i64, 0), byte_idx)
     builder.branch(loop_header)
 
     builder.position_at_end(loop_header)
@@ -67,7 +67,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(inc_char_block)
     char_count_val = builder.load(char_count, name="char_count_val")
-    incremented = builder.add(char_count_val, ir.Constant(i32, 1), name="incremented")
+    incremented = builder.add(char_count_val, ir.Constant(i64, 1), name="incremented")
     new_count = builder.select(is_start, incremented, char_count_val, name="new_count")
     builder.store(new_count, char_count)
     builder.branch(loop_continue)
@@ -78,7 +78,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(loop_continue)
     byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    next_idx = builder.add(byte_idx_val, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(byte_idx_val, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, byte_idx)
     builder.branch(loop_header)
 
@@ -87,7 +87,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
     target_reached = builder.icmp_signed("==", char_count_val, func.args[2], name="target_reached_exit")
 
     byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    result = builder.select(target_reached, byte_idx_val, ir.Constant(i32, -1), name="result")
+    result = builder.select(target_reached, byte_idx_val, ir.Constant(i64, -1), name="result")
     builder.ret(result)
 
     return func

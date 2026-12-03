@@ -32,11 +32,11 @@ def allocate_and_copy_bytes(
     i64: ir.IntType
 ) -> ir.Value:
     """Allocate memory and copy bytes from source."""
-    byte_count_i64 = builder.zext(byte_count, i64, name="byte_count_i64")
-    new_data = emit_checked_malloc(builder, malloc, byte_count_i64, name="new_data")
+    byte_count = byte_count if byte_count.type == i64 else builder.zext(byte_count, i64)
+    new_data = emit_checked_malloc(builder, malloc, byte_count, name="new_data")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [new_data, src_ptr, builder.zext(byte_count, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [new_data, src_ptr, byte_count, is_volatile])
 
     return new_data
 

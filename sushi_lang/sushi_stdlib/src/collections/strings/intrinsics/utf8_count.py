@@ -5,7 +5,7 @@ from sushi_lang.backend.memory.allocas import entry_alloca
 
 
 def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
-    """Emit `i32 llvm_utf8_count(i8* data, i32 size)`."""
+    """Emit `i64 llvm_utf8_count(i8* data, i64 size)`."""
     func_name = "llvm_utf8_count"
 
     if func_name in module.globals:
@@ -15,10 +15,10 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
 
     i8 = ir.IntType(8)
     i8_ptr = i8.as_pointer()
-    i32 = ir.IntType(32)
+    i64 = ir.IntType(64)
     i1 = ir.IntType(1)
 
-    fn_ty = ir.FunctionType(i32, [i8_ptr, i32])
+    fn_ty = ir.FunctionType(i64, [i8_ptr, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "data"
     func.args[1].name = "size"
@@ -31,10 +31,10 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
 
-    count = entry_alloca(builder, i32, name="count")
-    builder.store(ir.Constant(i32, 0), count)
-    idx = entry_alloca(builder, i32, name="idx")
-    builder.store(ir.Constant(i32, 0), idx)
+    count = entry_alloca(builder, i64, name="count")
+    builder.store(ir.Constant(i64, 0), count)
+    idx = entry_alloca(builder, i64, name="idx")
+    builder.store(ir.Constant(i64, 0), idx)
     builder.branch(loop_header)
 
     builder.position_at_end(loop_header)
@@ -56,7 +56,7 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
     is_start = builder.xor(is_continuation, ir.Constant(i1, 1), name="is_start")
 
     count_val = builder.load(count, name="count_val")
-    incremented = builder.add(count_val, ir.Constant(i32, 1), name="incremented")
+    incremented = builder.add(count_val, ir.Constant(i64, 1), name="incremented")
     new_count = builder.select(is_start, incremented, count_val, name="new_count")
     builder.store(new_count, count)
 
@@ -64,7 +64,7 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(loop_continue)
     idx_val = builder.load(idx, name="idx_val")
-    next_idx = builder.add(idx_val, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx_val, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx)
     builder.branch(loop_header)
 

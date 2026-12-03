@@ -1,7 +1,8 @@
 """String Padding and Repeat Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size, string_size_i64
+from sushi_lang.backend.stored_width import as_stored_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...intrinsics import declare_utf8_count_intrinsic
@@ -121,20 +122,19 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
-    width = func.args[1]
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
+    width = as_stored_i64(builder, func.args[1])
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
-    pad_size = string_size(builder, func.args[2], name="pad_size")
+    pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
     needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)
-    str_size_i64 = builder.zext(str_size, i64, name="str_size_i64")
-    no_pad_copy = emit_checked_malloc(builder, malloc, str_size_i64, name="no_pad_copy")
+    no_pad_copy = emit_checked_malloc(builder, malloc, str_size, name="no_pad_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [no_pad_copy, str_data, builder.zext(str_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [no_pad_copy, str_data, str_size, is_volatile])
     no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1)
     no_padding_end = builder.block
     builder.branch(return_block)
@@ -143,13 +143,12 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     needed_chars = builder.sub(width, current_chars, name="needed_chars")
     pad_bytes = builder.mul(needed_chars, pad_size, name="pad_bytes")
     total_size = builder.add(pad_bytes, str_size, name="total_size")
-    total_size_i64 = builder.zext(total_size, i64, name="total_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, total_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, total_size, name="result_data")
 
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
-    offset_ptr = entry_alloca(builder, i32, name="offset_ptr")
-    builder.store(ir.Constant(i32, 0), offset_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
+    offset_ptr = entry_alloca(builder, i64, name="offset_ptr")
+    builder.store(ir.Constant(i64, 0), offset_ptr)
     builder.branch(padding_loop_block)
 
     builder.position_at_end(padding_loop_block)
@@ -162,17 +161,17 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     builder.position_at_end(padding_body_block)
     offset = builder.load(offset_ptr, name="offset")
     dest_ptr = builder.gep(result_data, [offset], name="dest_ptr")
-    builder.call(memcpy, [dest_ptr, pad_data, builder.zext(pad_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [dest_ptr, pad_data, pad_size, is_volatile])
     new_offset = builder.add(offset, pad_size, name="new_offset")
     builder.store(new_offset, offset_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(padding_loop_block)
 
     builder.position_at_end(padding_done_block)
     final_offset = builder.load(offset_ptr, name="final_offset")
     str_dest_ptr = builder.gep(result_data, [final_offset], name="str_dest_ptr")
-    builder.call(memcpy, [str_dest_ptr, str_data, builder.zext(str_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [str_dest_ptr, str_data, str_size, is_volatile])
     padded_result = build_string_struct(builder, result_data, total_size, owned=1)
     builder.branch(return_block)
 
@@ -214,20 +213,19 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
-    width = func.args[1]
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
+    width = as_stored_i64(builder, func.args[1])
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
-    pad_size = string_size(builder, func.args[2], name="pad_size")
+    pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
     needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)
-    str_size_i64 = builder.zext(str_size, i64, name="str_size_i64")
-    no_pad_copy = emit_checked_malloc(builder, malloc, str_size_i64, name="no_pad_copy")
+    no_pad_copy = emit_checked_malloc(builder, malloc, str_size, name="no_pad_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [no_pad_copy, str_data, builder.zext(str_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [no_pad_copy, str_data, str_size, is_volatile])
     no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1)
     no_padding_end = builder.block
     builder.branch(return_block)
@@ -236,14 +234,13 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     needed_chars = builder.sub(width, current_chars, name="needed_chars")
     pad_bytes = builder.mul(needed_chars, pad_size, name="pad_bytes")
     total_size = builder.add(str_size, pad_bytes, name="total_size")
-    total_size_i64 = builder.zext(total_size, i64, name="total_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, total_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, total_size, name="result_data")
 
-    builder.call(memcpy, [result_data, str_data, builder.zext(str_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [result_data, str_data, str_size, is_volatile])
 
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
-    offset_ptr = entry_alloca(builder, i32, name="offset_ptr")
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
+    offset_ptr = entry_alloca(builder, i64, name="offset_ptr")
     builder.store(str_size, offset_ptr)
     builder.branch(padding_loop_block)
 
@@ -258,10 +255,10 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     builder.position_at_end(padding_body_block)
     offset = builder.load(offset_ptr, name="offset")
     dest_ptr = builder.gep(result_data, [offset], name="dest_ptr")
-    builder.call(memcpy, [dest_ptr, pad_data, builder.zext(pad_size, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [dest_ptr, pad_data, pad_size, is_volatile])
     new_offset = builder.add(offset, pad_size, name="new_offset")
     builder.store(new_offset, offset_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(padding_loop_block)
 

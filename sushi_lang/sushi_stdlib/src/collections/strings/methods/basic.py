@@ -2,7 +2,6 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size, string_size_i64
-from sushi_lang.backend.stored_width import as_stored_i64
 from ..intrinsics import declare_utf8_count_intrinsic
 from ..common import declare_malloc, declare_memcpy, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -54,10 +53,9 @@ def emit_string_len(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
 
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size(builder, func.args[0], name="size")
+    size = string_size_i64(builder, func.args[0], name="size")
 
-    char_count = builder.call(utf8_count, [data, size], name="char_count")
-    builder.ret(as_stored_i64(builder, char_count))
+    builder.ret(builder.call(utf8_count, [data, size], name="char_count"))
 
     return func
 

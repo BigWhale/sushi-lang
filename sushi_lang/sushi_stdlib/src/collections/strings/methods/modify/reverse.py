@@ -1,7 +1,7 @@
 """String Reverse Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...intrinsics import declare_utf8_count_intrinsic, declare_utf8_byte_offset_intrinsic
@@ -40,36 +40,35 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size(builder, func.args[0], name="str_size")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
     builder.branch(empty_check)
 
     builder = ir.IRBuilder(empty_check)
-    is_empty = builder.icmp_unsigned("==", str_size, ir.Constant(i32, 0), name="is_empty")
+    is_empty = builder.icmp_unsigned("==", str_size, ir.Constant(i64, 0), name="is_empty")
     builder.cbranch(is_empty, return_original, single_byte_check)
 
     builder = ir.IRBuilder(single_byte_check)
-    is_single = builder.icmp_unsigned("==", str_size, ir.Constant(i32, 1), name="is_single")
+    is_single = builder.icmp_unsigned("==", str_size, ir.Constant(i64, 1), name="is_single")
     builder.cbranch(is_single, return_original, reverse_block)
 
     builder = ir.IRBuilder(reverse_block)
     char_count = builder.call(utf8_count, [str_data, str_size], name="char_count")
 
-    str_size_i64 = builder.zext(str_size, i64, name="str_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, str_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, str_size, name="result_data")
 
-    initial_char_index = builder.sub(char_count, ir.Constant(i32, 1), name="initial_char_index")
+    initial_char_index = builder.sub(char_count, ir.Constant(i64, 1), name="initial_char_index")
     reverse_end = builder.block
 
     builder.branch(loop_cond)
 
     builder = ir.IRBuilder(loop_cond)
-    char_index_phi = builder.phi(i32, name="char_index")
-    output_pos_phi = builder.phi(i32, name="output_pos")
+    char_index_phi = builder.phi(i64, name="char_index")
+    output_pos_phi = builder.phi(i64, name="output_pos")
 
     char_index_phi.add_incoming(initial_char_index, reverse_end)
-    output_pos_phi.add_incoming(ir.Constant(i32, 0), reverse_end)
+    output_pos_phi.add_incoming(ir.Constant(i64, 0), reverse_end)
 
-    continue_loop = builder.icmp_signed(">=", char_index_phi, ir.Constant(i32, 0), name="continue_loop")
+    continue_loop = builder.icmp_signed(">=", char_index_phi, ir.Constant(i64, 0), name="continue_loop")
     builder.cbranch(continue_loop, loop_body, loop_done)
 
     builder = ir.IRBuilder(loop_body)
@@ -80,7 +79,7 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
         name="current_byte_offset"
     )
 
-    next_char_index = builder.add(char_index_phi, ir.Constant(i32, 1), name="next_char_index")
+    next_char_index = builder.add(char_index_phi, ir.Constant(i64, 1), name="next_char_index")
     next_byte_offset = builder.call(
         utf8_byte_offset,
         [str_data, str_size, next_char_index],
@@ -93,9 +92,9 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
     dst_ptr = builder.gep(result_data, [output_pos_phi], name="dst_ptr")
 
     is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [dst_ptr, src_ptr, builder.zext(char_byte_length, ir.IntType(64)), is_volatile])
+    builder.call(memcpy, [dst_ptr, src_ptr, char_byte_length, is_volatile])
 
-    char_index_next = builder.sub(char_index_phi, ir.Constant(i32, 1), name="char_index_next")
+    char_index_next = builder.sub(char_index_phi, ir.Constant(i64, 1), name="char_index_next")
     output_pos_next = builder.add(output_pos_phi, char_byte_length, name="output_pos_next")
 
     char_index_phi.add_incoming(char_index_next, loop_body)

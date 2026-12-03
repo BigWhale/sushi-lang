@@ -336,8 +336,8 @@ def _emit_string_find_at(module: ir.Module, func_name: str, reverse: bool) -> ir
     utf8_count = declare_utf8_count_intrinsic(module)
 
     def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
-        char_index = builder.call(utf8_count, [scan.str_data, found_pos()], name="char_index")
-        _ret_maybe_some(builder, maybe_type, as_stored_i64(builder, char_index))
+        prefix_size = as_stored_i64(builder, found_pos())
+        _ret_maybe_some(builder, maybe_type, builder.call(utf8_count, [scan.str_data, prefix_size]))
 
     return _emit_search(
         module, func_name, maybe_type,

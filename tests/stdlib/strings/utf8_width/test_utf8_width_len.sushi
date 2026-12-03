@@ -1,0 +1,10 @@
+# EXPECT_STDOUT_EXACT: "0\n15\n4\n6\n17\n"
+# EXPECT_RUNTIME_EXIT: 0
+
+fn main() i32:
+    println("".len())
+    println("Mostly Harmless".len())
+    println("Café".len())
+    println("Привет".len())
+    println("Mostly 🌍 Harmless".len())
+    return 0
