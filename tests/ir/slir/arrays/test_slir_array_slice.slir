@@ -2,26 +2,22 @@ unit test_slir_array_slice
 
 fn first(_1: i32[] @guaranteed) -> i32 {
     let _0: i32
-    let _2: i32
-    let _3: i64
-    let _4: u64
-    let _5: bool
+    let _2: i64
+    let _3: u64
+    let _4: bool
 
   bb0:
     StorageLive(_2)
     _2 = len(_1)
-    StorageLive(_3)
-    _3 = copy _2 as i64
-    _4 = copy _3 as u64
-    _5 = const 0_u64 < copy _4
-    switchInt(copy _5) -> [0: bb1, otherwise: bb2]
+    _3 = copy _2 as u64
+    _4 = const 0_u64 < copy _3
+    switchInt(copy _4) -> [0: bb1, otherwise: bb2]
 
   bb1:
-    trap RE2020(const 0_i64, copy _3)
+    trap RE2020(const 0_i64, copy _2)
 
   bb2:
     _0 = copy (_1[const 0_i64])
-    StorageDead(_3)
     StorageDead(_2)
     return
 }
@@ -33,31 +29,28 @@ fn main() -> i32 {
     let _3: i32                            // lo
     let _4: i32
     let _5: i64
-    let _6: i32
-    let _7: i64
-    let _8: u64
-    let _9: bool
-    let _10: u64
+    let _6: i64
+    let _7: u64
+    let _8: bool
+    let _9: u64
+    let _10: bool
     let _11: bool
-    let _12: bool
-    let _13: i32[]
-    let _14: i32
-    let _15: ~
-    let _16: i32[]
-    let _17: i32
-    let _18: ~
-    let _19: i32
-    let _20: i64
-    let _21: u64
+    let _12: i32[]
+    let _13: i32
+    let _14: ~
+    let _15: i32[]
+    let _16: i32
+    let _17: ~
+    let _18: i64
+    let _19: u64
+    let _20: bool
+    let _21: bool
     let _22: bool
-    let _23: bool
-    let _24: bool
-    let _25: i32[]
-    let _26: i32
-    let _27: i64
-    let _28: u64
-    let _29: bool
-    let _30: ~
+    let _23: i32[]
+    let _24: i64
+    let _25: u64
+    let _26: bool
+    let _27: ~
 
   bb0:
     StorageLive(_1)
@@ -72,77 +65,68 @@ fn main() -> i32 {
     _5 = copy _4 as i64
     StorageLive(_6)
     _6 = len(_1)
-    StorageLive(_7)
-    _7 = copy _6 as i64
-    _8 = copy _7 as u64
-    _9 = const 4_u64 <= copy _8
-    _10 = copy _5 as u64
-    _11 = copy _10 <= const 4_u64
-    _12 = copy _9 & copy _11
-    switchInt(copy _12) -> [0: bb1, otherwise: bb2]
+    _7 = copy _6 as u64
+    _8 = const 4_u64 <= copy _7
+    _9 = copy _5 as u64
+    _10 = copy _9 <= const 4_u64
+    _11 = copy _8 & copy _10
+    switchInt(copy _11) -> [0: bb1, otherwise: bb2]
 
   bb1:
-    trap RE2028(copy _5, const 4_i64, copy _7)
+    trap RE2028(copy _5, const 4_i64, copy _6)
 
   bb2:
+    StorageLive(_12)
+    _12 = slice(_1, copy _5, const 4_i64)
     StorageLive(_13)
-    _13 = slice(_1, copy _5, const 4_i64)
+    _13 = call @first(copy _12 @guaranteed)
     StorageLive(_14)
-    _14 = call @first(copy _13 @guaranteed)
-    StorageLive(_15)
-    _15 = call builtin println@(i32)(copy _14 @guaranteed)
-    StorageDead(_15)
+    _14 = call builtin println@(i32)(copy _13 @guaranteed)
     StorageDead(_14)
     StorageDead(_13)
-    StorageDead(_7)
+    StorageDead(_12)
     StorageDead(_6)
     StorageDead(_5)
     StorageDead(_4)
+    StorageLive(_15)
+    _15 = slice(_2, const 2_i64, const 4_i64)
     StorageLive(_16)
-    _16 = slice(_2, const 2_i64, const 4_i64)
+    _16 = call @first(copy _15 @guaranteed)
     StorageLive(_17)
-    _17 = call @first(copy _16 @guaranteed)
-    StorageLive(_18)
-    _18 = call builtin println@(i32)(copy _17 @guaranteed)
-    StorageDead(_18)
+    _17 = call builtin println@(i32)(copy _16 @guaranteed)
     StorageDead(_17)
     StorageDead(_16)
-    StorageLive(_19)
-    _19 = len(_1)
-    StorageLive(_20)
-    _20 = copy _19 as i64
-    _21 = copy _20 as u64
-    _22 = const 4_u64 <= copy _21
-    _23 = const 1_u64 <= const 4_u64
-    _24 = copy _22 & copy _23
-    switchInt(copy _24) -> [0: bb3, otherwise: bb4]
+    StorageDead(_15)
+    StorageLive(_18)
+    _18 = len(_1)
+    _19 = copy _18 as u64
+    _20 = const 4_u64 <= copy _19
+    _21 = const 1_u64 <= const 4_u64
+    _22 = copy _20 & copy _21
+    switchInt(copy _22) -> [0: bb3, otherwise: bb4]
 
   bb3:
-    trap RE2028(const 1_i64, const 4_i64, copy _20)
+    trap RE2028(const 1_i64, const 4_i64, copy _18)
 
   bb4:
-    StorageLive(_25)
-    _25 = slice(_1, const 1_i64, const 4_i64)
-    StorageLive(_26)
-    _26 = len(_25)
-    StorageLive(_27)
-    _27 = copy _26 as i64
-    _28 = copy _27 as u64
-    _29 = const 2_u64 < copy _28
-    switchInt(copy _29) -> [0: bb5, otherwise: bb6]
+    StorageLive(_23)
+    _23 = slice(_1, const 1_i64, const 4_i64)
+    StorageLive(_24)
+    _24 = len(_23)
+    _25 = copy _24 as u64
+    _26 = const 2_u64 < copy _25
+    switchInt(copy _26) -> [0: bb5, otherwise: bb6]
 
   bb5:
-    trap RE2020(const 2_i64, copy _27)
+    trap RE2020(const 2_i64, copy _24)
 
   bb6:
-    StorageLive(_30)
-    _30 = call builtin println@(i32)(copy (_25[const 2_i64]) @guaranteed)
-    StorageDead(_30)
+    StorageLive(_27)
+    _27 = call builtin println@(i32)(copy (_23[const 2_i64]) @guaranteed)
     StorageDead(_27)
-    StorageDead(_26)
-    StorageDead(_25)
-    StorageDead(_20)
-    StorageDead(_19)
+    StorageDead(_24)
+    StorageDead(_23)
+    StorageDead(_18)
     _0 = const 0_i32
     StorageDead(_3)
     StorageDead(_2)

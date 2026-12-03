@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from llvmlite import ir
 from sushi_lang.backend.string_layout import string_size_at
-from sushi_lang.backend.stored_width import as_surface_i32
 
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
@@ -36,22 +35,18 @@ def element_address(codegen: 'LLVMCodegen', base: ir.Value, ty: Type,
     return gep_utils.gep_array_element(codegen, array_data(codegen, base, ty), index, "elem_ptr")
 
 
-def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, *,
-                 surface: bool = False) -> ir.Value:
+def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
     """The length of the array, the `List@(T)` or the string at `base`, as the stored
-    `i64`. With `surface`, the `i32` that the SLIR `Len` of a direct walk still holds
-    (#1372 removes it)."""
+    `i64`."""
     if isinstance(ty, ArrayType):
-        return ir.Constant(codegen.types.i32 if surface else codegen.types.i64, ty.size)
+        return ir.Constant(codegen.types.i64, ty.size)
     if ty == BuiltinType.STRING:
-        return string_size_at(codegen.builder, base, name="string_len", stored=not surface)
+        return string_size_at(codegen.builder, base, name="string_len", stored=True)
     if isinstance(ty, DynamicArrayType):
-        length = gep_utils.load_len(codegen, base, "array_len")
-    elif is_instance_of(ty, "List"):
-        length = gep_utils.load_len(codegen, base, "list_len")
-    else:
-        raise_internal_error("CE0000", detail=f"the length of {ty}, which is no array")
-    return as_surface_i32(codegen.builder, length) if surface else length
+        return gep_utils.load_len(codegen, base, "array_len")
+    if is_instance_of(ty, "List"):
+        return gep_utils.load_len(codegen, base, "list_len")
+    raise_internal_error("CE0000", detail=f"the length of {ty}, which is no array")
 
 
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,

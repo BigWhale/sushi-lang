@@ -39,8 +39,8 @@ KNOWN_TRUNCS = {
     # The i64 counter of a range as a value, cut to the item type: the item of a range is in
     # the range of its type.
     ("runtime/iterators.py", "body"),
-    # The stored i64 size of a string, read as the i32 of the string functions, and the
-    # length of the SLIR `Len` of a direct walk (#1372 and #1376 remove the row).
+    # The stored i64 size of a string, read as the i32 of the string functions (#1376
+    # removes the row).
     ("stored_width.py", "as_surface_i32"),
 }
 

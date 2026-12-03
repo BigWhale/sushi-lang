@@ -1,0 +1,27 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "7\n1\n4\n8\n15\n3\n"
+# EXPECT_NO_LEAKS
+# EXPECT_IR_HOLDS: walk_three phi i64
+# The counter of a direct walk of a `T[N]` is i64, and its length is an i64 constant
+# (docs/adr/0001). The walk prints each item, then the count.
+
+fn walk_one(i32[1] xs) i32:
+    let i32 n = 0
+    foreach(x in xs.iter()):
+        println(x)
+        n := n + 1
+    return n
+
+fn walk_three(i32[3] xs) i32:
+    let i32 n = 0
+    foreach(x in xs.iter()):
+        println(x)
+        n := n + 1
+    return n
+
+fn main() i32:
+    let i32[1] one = [7]
+    println(walk_one(one))
+    let i32[3] many = [4, 8, 15]
+    println(walk_three(many))
+    return 0

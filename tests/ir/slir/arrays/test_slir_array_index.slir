@@ -25,62 +25,56 @@ fn main() -> i32 {
     let _8: bool
     let _9: i32
     let _10: i64
-    let _11: i32
-    let _12: i64
+    let _11: i64
+    let _12: u64
     let _13: u64
-    let _14: u64
-    let _15: bool
+    let _14: bool
+    let _15: i32
     let _16: i32
-    let _17: i32
+    let _17: i64
     let _18: i64
-    let _19: i32
-    let _20: i64
-    let _21: u64
-    let _22: u64
-    let _23: bool
-    let _24: i32
-    let _25: i64
-    let _26: u64
-    let _27: bool
-    let _28: i32
-    let _29: i32
-    let _30: i64
-    let _31: u64
-    let _32: bool
-    let _33: i32
-    let _34: i32
-    let _35: i64
-    let _36: i32
-    let _37: i64
-    let _38: u64
-    let _39: u64
-    let _40: bool
-    let _41: i32
-    let _42: i32
-    let _43: i64
+    let _19: u64
+    let _20: u64
+    let _21: bool
+    let _22: i32
+    let _23: i64
+    let _24: u64
+    let _25: bool
+    let _26: i32
+    let _27: i64
+    let _28: u64
+    let _29: bool
+    let _30: i32
+    let _31: i32
+    let _32: i64
+    let _33: i64
+    let _34: u64
+    let _35: u64
+    let _36: bool
+    let _37: i32
+    let _38: i32
+    let _39: i64
+    let _40: i64
+    let _41: u64
+    let _42: u64
+    let _43: bool
     let _44: i32
-    let _45: i64
-    let _46: u64
-    let _47: u64
-    let _48: bool
-    let _49: i32
-    let _50: ~
-    let _51: i32
+    let _45: ~
+    let _46: i32
+    let _47: ~
+    let _48: i64
+    let _49: u64
+    let _50: bool
+    let _51: u8
     let _52: ~
-    let _53: i32
-    let _54: i64
-    let _55: u64
-    let _56: bool
-    let _57: u8
-    let _58: ~
-    let _59: i32[2]
-    let _60: i32[2]
-    let _61: i32[2][2]                     // grid
-    let _62: i32
-    let _63: i64
-    let _64: u64
-    let _65: bool
-    let _66: ~
+    let _53: i32[2]
+    let _54: i32[2]
+    let _55: i32[2][2]                     // grid
+    let _56: i32
+    let _57: i64
+    let _58: u64
+    let _59: bool
+    let _60: ~
 
   bb0:
     StorageLive(_1)
@@ -109,187 +103,169 @@ fn main() -> i32 {
     _10 = copy _9 as i64
     StorageLive(_11)
     _11 = len(_2)
-    StorageLive(_12)
-    _12 = copy _11 as i64
-    _13 = copy _10 as u64
-    _14 = copy _12 as u64
-    _15 = copy _13 < copy _14
-    switchInt(copy _15) -> [0: bb3, otherwise: bb4]
+    _12 = copy _10 as u64
+    _13 = copy _11 as u64
+    _14 = copy _12 < copy _13
+    switchInt(copy _14) -> [0: bb3, otherwise: bb4]
 
   bb3:
-    trap RE2020(copy _10, copy _12)
+    trap RE2020(copy _10, copy _11)
 
   bb4:
+    StorageLive(_15)
+    _15 = user copy (_1[copy _6]) + copy (_2[copy _10])
     StorageLive(_16)
-    _16 = user copy (_1[copy _6]) + copy (_2[copy _10])
+    _16 = user copy _3 - const 1_i32
     StorageLive(_17)
-    _17 = user copy _3 - const 1_i32
+    _17 = copy _16 as i64
     StorageLive(_18)
-    _18 = copy _17 as i64
-    StorageLive(_19)
-    _19 = len(_2)
-    StorageLive(_20)
-    _20 = copy _19 as i64
-    _21 = copy _18 as u64
-    _22 = copy _20 as u64
-    _23 = copy _21 < copy _22
-    switchInt(copy _23) -> [0: bb5, otherwise: bb6]
+    _18 = len(_2)
+    _19 = copy _17 as u64
+    _20 = copy _18 as u64
+    _21 = copy _19 < copy _20
+    switchInt(copy _21) -> [0: bb5, otherwise: bb6]
 
   bb5:
-    trap RE2020(copy _18, copy _20)
+    trap RE2020(copy _17, copy _18)
 
   bb6:
-    (_2[copy _18]) = copy _16
-    StorageDead(_20)
-    StorageDead(_19)
+    (_2[copy _17]) = copy _15
     StorageDead(_18)
     StorageDead(_17)
     StorageDead(_16)
-    StorageDead(_12)
+    StorageDead(_15)
     StorageDead(_11)
     StorageDead(_10)
     StorageDead(_9)
     StorageDead(_6)
     StorageDead(_5)
-    StorageLive(_24)
-    _24 = copy _3
-    StorageLive(_25)
-    _25 = copy _24 as i64
-    _26 = copy _25 as u64
-    _27 = copy _26 < const 3_u64
-    switchInt(copy _27) -> [0: bb7, otherwise: bb8]
+    StorageLive(_22)
+    _22 = copy _3
+    StorageLive(_23)
+    _23 = copy _22 as i64
+    _24 = copy _23 as u64
+    _25 = copy _24 < const 3_u64
+    switchInt(copy _25) -> [0: bb7, otherwise: bb8]
 
   bb7:
-    trap RE2020(copy _25, const 3_i64)
+    trap RE2020(copy _23, const 3_i64)
 
   bb8:
-    StorageLive(_28)
-    _28 = user copy (_1[const 1_i64]) + copy (_1[copy _25])
-    StorageLive(_29)
-    _29 = len(_2)
-    StorageLive(_30)
-    _30 = copy _29 as i64
-    _31 = copy _30 as u64
-    _32 = const 0_u64 < copy _31
-    switchInt(copy _32) -> [0: bb9, otherwise: bb10]
+    StorageLive(_26)
+    _26 = user copy (_1[const 1_i64]) + copy (_1[copy _23])
+    StorageLive(_27)
+    _27 = len(_2)
+    _28 = copy _27 as u64
+    _29 = const 0_u64 < copy _28
+    switchInt(copy _29) -> [0: bb9, otherwise: bb10]
 
   bb9:
-    trap RE2020(const 0_i64, copy _30)
+    trap RE2020(const 0_i64, copy _27)
 
   bb10:
+    StorageLive(_30)
+    _30 = user copy _26 + copy (_2[const 0_i64])
+    StorageLive(_31)
+    _31 = user copy _3 - const 1_i32
+    StorageLive(_32)
+    _32 = copy _31 as i64
     StorageLive(_33)
-    _33 = user copy _28 + copy (_2[const 0_i64])
-    StorageLive(_34)
-    _34 = user copy _3 - const 1_i32
-    StorageLive(_35)
-    _35 = copy _34 as i64
-    StorageLive(_36)
-    _36 = len(_2)
-    StorageLive(_37)
-    _37 = copy _36 as i64
-    _38 = copy _35 as u64
-    _39 = copy _37 as u64
-    _40 = copy _38 < copy _39
-    switchInt(copy _40) -> [0: bb11, otherwise: bb12]
+    _33 = len(_2)
+    _34 = copy _32 as u64
+    _35 = copy _33 as u64
+    _36 = copy _34 < copy _35
+    switchInt(copy _36) -> [0: bb11, otherwise: bb12]
 
   bb11:
-    trap RE2020(copy _35, copy _37)
+    trap RE2020(copy _32, copy _33)
 
   bb12:
-    StorageLive(_41)
-    _41 = user copy _33 - copy (_2[copy _35])
-    StorageLive(_42)
-    _42 = copy _3
-    StorageLive(_43)
-    _43 = copy _42 as i64
-    StorageLive(_44)
-    _44 = len(_2)
-    StorageLive(_45)
-    _45 = copy _44 as i64
-    _46 = copy _43 as u64
-    _47 = copy _45 as u64
-    _48 = copy _46 < copy _47
-    switchInt(copy _48) -> [0: bb13, otherwise: bb14]
+    StorageLive(_37)
+    _37 = user copy _30 - copy (_2[copy _32])
+    StorageLive(_38)
+    _38 = copy _3
+    StorageLive(_39)
+    _39 = copy _38 as i64
+    StorageLive(_40)
+    _40 = len(_2)
+    _41 = copy _39 as u64
+    _42 = copy _40 as u64
+    _43 = copy _41 < copy _42
+    switchInt(copy _43) -> [0: bb13, otherwise: bb14]
 
   bb13:
-    trap RE2020(copy _43, copy _45)
+    trap RE2020(copy _39, copy _40)
 
   bb14:
-    StorageLive(_49)
-    _49 = user copy _41 + copy (_2[copy _43])
-    StorageLive(_50)
-    _50 = call builtin println@(i32)(copy _49 @guaranteed)
-    StorageDead(_50)
-    StorageDead(_49)
+    StorageLive(_44)
+    _44 = user copy _37 + copy (_2[copy _39])
+    StorageLive(_45)
+    _45 = call builtin println@(i32)(copy _44 @guaranteed)
     StorageDead(_45)
     StorageDead(_44)
-    StorageDead(_43)
-    StorageDead(_42)
-    StorageDead(_41)
+    StorageDead(_40)
+    StorageDead(_39)
+    StorageDead(_38)
     StorageDead(_37)
-    StorageDead(_36)
-    StorageDead(_35)
-    StorageDead(_34)
     StorageDead(_33)
+    StorageDead(_32)
+    StorageDead(_31)
     StorageDead(_30)
-    StorageDead(_29)
-    StorageDead(_28)
-    StorageDead(_25)
-    StorageDead(_24)
-    StorageLive(_51)
-    _51 = call @first(copy _2 @inout)
-    StorageLive(_52)
-    _52 = call builtin println@(i32)(copy _51 @guaranteed)
-    StorageDead(_52)
-    StorageDead(_51)
-    StorageLive(_53)
-    _53 = len(_4)
-    StorageLive(_54)
-    _54 = copy _53 as i64
-    _55 = copy _54 as u64
-    _56 = const 1_u64 < copy _55
-    switchInt(copy _56) -> [0: bb15, otherwise: bb16]
+    StorageDead(_27)
+    StorageDead(_26)
+    StorageDead(_23)
+    StorageDead(_22)
+    StorageLive(_46)
+    _46 = call @first(copy _2 @inout)
+    StorageLive(_47)
+    _47 = call builtin println@(i32)(copy _46 @guaranteed)
+    StorageDead(_47)
+    StorageDead(_46)
+    StorageLive(_48)
+    _48 = len(_4)
+    _49 = copy _48 as u64
+    _50 = const 1_u64 < copy _49
+    switchInt(copy _50) -> [0: bb15, otherwise: bb16]
 
   bb15:
-    trap RE2020(const 1_i64, copy _54)
+    trap RE2020(const 1_i64, copy _48)
 
   bb16:
-    StorageLive(_57)
-    _57 = user copy (_4[const 1_i64]) - const 107_u8
-    StorageLive(_58)
-    _58 = call builtin println@(u8)(copy _57 @guaranteed)
-    StorageDead(_58)
-    StorageDead(_57)
+    StorageLive(_51)
+    _51 = user copy (_4[const 1_i64]) - const 107_u8
+    StorageLive(_52)
+    _52 = call builtin println@(u8)(copy _51 @guaranteed)
+    StorageDead(_52)
+    StorageDead(_51)
+    StorageDead(_48)
+    StorageLive(_53)
+    _53 = [const 1_i32, const 2_i32]
+    StorageLive(_54)
+    _54 = [const 3_i32, const 4_i32]
+    StorageLive(_55)
+    _55 = [move _53, move _54]
     StorageDead(_54)
     StorageDead(_53)
-    StorageLive(_59)
-    _59 = [const 1_i32, const 2_i32]
-    StorageLive(_60)
-    _60 = [const 3_i32, const 4_i32]
-    StorageLive(_61)
-    _61 = [move _59, move _60]
-    StorageDead(_60)
-    StorageDead(_59)
-    StorageLive(_62)
-    _62 = user copy _3 - const 1_i32
-    StorageLive(_63)
-    _63 = copy _62 as i64
-    _64 = copy _63 as u64
-    _65 = copy _64 < const 2_u64
-    switchInt(copy _65) -> [0: bb17, otherwise: bb18]
+    StorageLive(_56)
+    _56 = user copy _3 - const 1_i32
+    StorageLive(_57)
+    _57 = copy _56 as i64
+    _58 = copy _57 as u64
+    _59 = copy _58 < const 2_u64
+    switchInt(copy _59) -> [0: bb17, otherwise: bb18]
 
   bb17:
-    trap RE2020(copy _63, const 2_i64)
+    trap RE2020(copy _57, const 2_i64)
 
   bb18:
-    ((_61[copy _63])[const 0_i64]) = const 77_i32
-    StorageDead(_63)
-    StorageDead(_62)
-    StorageLive(_66)
-    _66 = call builtin println@(i32)(copy ((_61[const 1_i64])[const 0_i64]) @guaranteed)
-    StorageDead(_66)
+    ((_55[copy _57])[const 0_i64]) = const 77_i32
+    StorageDead(_57)
+    StorageDead(_56)
+    StorageLive(_60)
+    _60 = call builtin println@(i32)(copy ((_55[const 1_i64])[const 0_i64]) @guaranteed)
+    StorageDead(_60)
     _0 = const 0_i32
-    StorageDead(_61)
+    StorageDead(_55)
     Drop(_4)
     StorageDead(_4)
     StorageDead(_3)

@@ -449,7 +449,7 @@ def _discriminant(state: FunctionState, rvalue: r.Discriminant) -> ir.Value:
 
 def _len(state: FunctionState, rvalue: r.Len) -> ir.Value:
     return array_length(state.codegen, place_address(state, rvalue.place),
-                        type_of_place(state, rvalue.place), surface=True)
+                        type_of_place(state, rvalue.place))
 
 
 def _slice(state: FunctionState, rvalue: r.Slice) -> ir.Value:

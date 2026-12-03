@@ -39,8 +39,9 @@ The run time follows these rules:
   the allocator answered NULL; a length limit never reports RE2021.
 - The counted walk (`emit_container_walk`) counts at the type of its count, so a walk over
   a length is `i64`.
-- The SLIR `Len` of a direct `foreach` walk is still an `i32` (`array_length(...,
-  surface=True)`); #1372 makes it `i64`.
+- The SLIR `Len` is an `i64` (`array_length`, #1372). It gives the count of a direct
+  `foreach` walk, whose counter is an `i64` too (`counted_walk`), and the length that the
+  bounds check of an index and of a slice reads.
 
 No other code takes the address of a length
 or a capacity (gate: `tests/unit/test_descriptor_gep_is_one.py`). The rule this document adds is about the value:

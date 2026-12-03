@@ -358,13 +358,12 @@ def counted_walk(low: Lowering, stmt: s.Loop, count: p.Operand,
                  item_type: Optional[Type] = None) -> None:
     """The counter `k` at 0, a header that compares it with `count`, the body, which writes
     the binders of `binds` at `k`, a step block that adds one to `k`, and the exit block.
-    A range gives its `item_type`: its count is an i64, so `k` is an i64 too, and `binds`
-    gets a copy of `k` at the item type that steps with it and wraps, because an item of
-    the range is in the range of its type. An i64 range reads `k` itself."""
+    The count and `k` are i64, the width of an index and a length (docs/adr/0001). A range
+    gives its `item_type`: `binds` gets a copy of `k` at the item type that steps with it
+    and wraps, because an item of the range is in the range of its type. An i64 range
+    reads `k` itself."""
     span = stmt.loc
-    wide = item_type is not None
-    counter = low.temporary(r.Use(i64(0) if wide else i32(0)),
-                            BuiltinType.I64 if wide else BuiltinType.I32, span)
+    counter = low.temporary(r.Use(i64(0)), BuiltinType.I64, span)
     at = counter
     if item_type is not None and item_type != BuiltinType.I64:
         at = low.temporary(r.Use(integer(0, item_type)), item_type, span)
@@ -377,7 +376,7 @@ def counted_walk(low: Lowering, stmt: s.Loop, count: p.Operand,
     exit_ = low.new_block()
     rounds(low, stmt, (cond, local, span), body, step, done, exit_, (among, at_header),
            binds(p.Copy(p.Local(at))))
-    steps = [(counter, i64(1) if wide else i32(1))]
+    steps = [(counter, i64(1))]
     if item_type is not None and at != counter:
         steps.append((at, integer(1, item_type)))
     for local, one in steps:

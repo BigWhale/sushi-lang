@@ -6,17 +6,17 @@ fn main() -> i32 {
     let _2: string
     let _3: string
     let _4: string[]                       // words
-    let _5: i32
-    let _6: i32
+    let _5: i64
+    let _6: i64
     let _7: bool
     let _8: string view                    // w
     let _9: ~
-    let _10: i32
-    let _11: i32
+    let _10: i64
+    let _11: i64
     let _12: bool
     let _13: string                        // w
-    let _14: i32
-    let _15: i32
+    let _14: i64
+    let _15: i64
     let _16: bool
     let _17: string view                   // w
     let _18: ~
@@ -35,7 +35,7 @@ fn main() -> i32 {
     StorageLive(_5)
     _5 = len(_4)
     StorageLive(_6)
-    _6 = const 0_i32
+    _6 = const 0_i64
     goto -> bb1
 
   bb1:
@@ -56,7 +56,7 @@ fn main() -> i32 {
     goto -> bb3
 
   bb3:
-    _6 = copy _6 + const 1_i32
+    _6 = copy _6 + const 1_i64
     goto -> bb1
 
   bb4:
@@ -69,7 +69,7 @@ fn main() -> i32 {
     StorageLive(_10)
     _10 = len(_4)
     StorageLive(_11)
-    _11 = const 0_i32
+    _11 = const 0_i64
     goto -> bb6
 
   bb6:
@@ -89,7 +89,7 @@ fn main() -> i32 {
     goto -> bb8
 
   bb8:
-    _11 = copy _11 + const 1_i32
+    _11 = copy _11 + const 1_i64
     goto -> bb6
 
   bb9:
@@ -102,7 +102,7 @@ fn main() -> i32 {
     StorageLive(_14)
     _14 = len(_4)
     StorageLive(_15)
-    _15 = const 0_i32
+    _15 = const 0_i64
     goto -> bb11
 
   bb11:
@@ -123,7 +123,7 @@ fn main() -> i32 {
     goto -> bb13
 
   bb13:
-    _15 = copy _15 + const 1_i32
+    _15 = copy _15 + const 1_i64
     goto -> bb11
 
   bb14:
