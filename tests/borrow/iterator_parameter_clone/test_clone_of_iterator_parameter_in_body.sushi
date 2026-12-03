@@ -1,0 +1,18 @@
+# A clone of an iterator parameter that is walked in the body and not returned is legal.
+# EXPECT_STDOUT_EXACT: 11\n22\n33\n
+use <collections/iter>
+
+fn show(Iterator@(i32) it) i32:
+    let Iterator@(i32) copy = it.clone()
+    foreach(x in copy):
+        println(x)
+    return 0
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(11)
+    xs.push(22)
+    xs.push(33)
+    let Iterator@(i32) src = xs.iter()
+    show(src)
+    return 0

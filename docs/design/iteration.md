@@ -434,7 +434,10 @@ a function takes the container instead.
 
 **`.clone()` copies the cursor, not the container.** The clone of a lent iterator borrows
 the same owners, and its cursor is a heap copy that its `drop_fn` frees. The clone of an
-owned iterator deep-copies what its state holds, so the two walk alone. The clone of an
+owned iterator deep-copies what its state holds, so the two walk alone. An `Iterator@(T)`
+parameter that is not `nom` can hold a lent iterator of the caller, so its clone, and a lazy
+adapter of that clone, is lent with the parameter as its owner, and it cannot leave through
+an owned return (CE2411, #1371). The clone of an
 iterator made by `Iterator.new` over a value that holds a resource has no deep copy, and
 the type of the iterator does not show it: the program stops there with
 **[RE2027](../error-catalog.md#re2027)**. Beside `clone()`, an iterator has the adapters of ruling 11.
