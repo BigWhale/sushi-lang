@@ -102,13 +102,6 @@ class LLVMUtils:
             raise_internal_error("CE0017", src=str(v.type), dst="i64")
         return v
 
-    def index_as_i32(self, v: ir.Value) -> ir.Value:
-        """The i64 value of an index position, saturated to the i32 range, for a string
-        function that still takes its index as an i32. A truncation is not sound: 2^32
-        would read as 0. An index above the i32 maximum into a string of more characters
-        reads at the i32 maximum: a known limit (docs/agents/known-limitations.md)."""
-        return self._narrow(self.require_index(v), trap_above=False)
-
     def count_as_i32(self, v: ir.Value) -> ir.Value:
         """The i64 value of a string count position as the i32 that `repeat`, `pad_left` and
         `pad_right` still take: a count above the i32 maximum stops the program with RE2033,

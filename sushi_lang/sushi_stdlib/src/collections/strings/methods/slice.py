@@ -2,7 +2,6 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64
-from sushi_lang.backend.stored_width import as_stored_i64
 from ..intrinsics import declare_utf8_count_intrinsic, declare_utf8_byte_offset_intrinsic
 from ..common import declare_malloc, declare_memcpy, allocate_substring, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -10,7 +9,7 @@ from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
 
 def emit_string_ss(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_ss({i8*, i64, i8} str, i32 start, i32 length)`."""
+    """Emit `{i8*, i64, i8} string_ss({i8*, i64, i8} str, i64 start, i64 length)`."""
     func_name = "string_ss"
 
     if func_name in module.globals:
@@ -25,7 +24,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
     utf8_count_fn = declare_utf8_count_intrinsic(module)
     utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "start"
@@ -36,7 +35,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
 
     data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
-    start, length = (as_stored_i64(builder, arg) for arg in func.args[1:])
+    start, length = func.args[1], func.args[2]
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
@@ -103,7 +102,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
 
 
 def emit_string_sleft(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_sleft({i8*, i64, i8} str, i32 n)`."""
+    """Emit `{i8*, i64, i8} string_sleft({i8*, i64, i8} str, i64 n)`."""
     func_name = "string_sleft"
 
     if func_name in module.globals:
@@ -118,7 +117,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
     utf8_count_fn = declare_utf8_count_intrinsic(module)
     utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "n"
@@ -128,7 +127,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
 
     data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
-    n = as_stored_i64(builder, func.args[1])
+    n = func.args[1]
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
@@ -161,7 +160,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
 
 
 def emit_string_sright(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_sright({i8*, i64, i8} str, i32 n)`."""
+    """Emit `{i8*, i64, i8} string_sright({i8*, i64, i8} str, i64 n)`."""
     func_name = "string_sright"
 
     if func_name in module.globals:
@@ -176,7 +175,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
     utf8_count_fn = declare_utf8_count_intrinsic(module)
     utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "n"
@@ -186,7 +185,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
-    n = as_stored_i64(builder, func.args[1])
+    n = func.args[1]
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
@@ -223,7 +222,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
 
 def emit_string_char_at(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_char_at({i8*, i64, i8} str, i32 index)`."""
+    """Emit `{i8*, i64, i8} string_char_at({i8*, i64, i8} str, i64 index)`."""
     func_name = "string_char_at"
 
     if func_name in module.globals:
@@ -237,7 +236,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
     memcpy = declare_memcpy(module)
     utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "index"
@@ -251,7 +250,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
-    index = as_stored_i64(builder, func.args[1])
+    index = func.args[1]
 
     start_byte = builder.call(utf8_byte_offset_fn, [data, size, index], name="start_byte")
 
@@ -292,7 +291,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
 
 def emit_string_s(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_s({i8*, i64, i8} str, i32 start, i32 end)`."""
+    """Emit `{i8*, i64, i8} string_s({i8*, i64, i8} str, i64 start, i64 end)`."""
     func_name = "string_s"
 
     if func_name in module.globals:
@@ -307,7 +306,7 @@ def emit_string_s(module: ir.Module) -> ir.Function:
     utf8_count_fn = declare_utf8_count_intrinsic(module)
     utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "start"
@@ -318,7 +317,7 @@ def emit_string_s(module: ir.Module) -> ir.Function:
 
     data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
-    start, end = (as_stored_i64(builder, arg) for arg in func.args[1:])
+    start, end = func.args[1], func.args[2]
 
     char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
 
