@@ -4,8 +4,9 @@
 A `T[]` descriptor and a `List@(T)` are `{i64 len, i64 cap, T* data}`. The length and the
 capacity have ONE spelling: the value helpers `load_len`, `load_cap`, `store_len`,
 `store_cap`, `extract_len`, `extract_cap`, `insert_len` and `insert_cap` of `gep_utils`.
-They hold the width of the stored field (i64) and of the surface value (i32,
-`backend/stored_width.py`), so no caller loads or stores a count of the wrong width.
+They hold the width of the stored field (i64): a read answers the i64, and a write
+sign-extends a narrower count (`backend/stored_width.py`), so no caller stores a count of
+the wrong width.
 `gep_dynamic_array_data` is the one spelling of the data address.
 
 This module refuses each retired name, and, outside `gep_utils.py`, a raw access to field 0
@@ -145,8 +146,7 @@ def test_no_raw_count_access_outside_the_seam():
     assert not found, (
         "read and write the length and the capacity of a T[] or a List@(T) through "
         "backend/gep_utils.py (load_len, load_cap, store_len, store_cap, extract_len, "
-        "extract_cap, insert_len, insert_cap); the field is an i64 and the surface is an "
-        "i32:\n" + "\n".join(found))
+        "extract_cap, insert_len, insert_cap); the field is an i64:\n" + "\n".join(found))
 
 
 def test_the_known_other_sites_exist():

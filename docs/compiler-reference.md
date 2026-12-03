@@ -1082,7 +1082,8 @@ Runtime Error RE2020: array index 10 out of bounds for array of size 3
 Runtime Error RE2021: memory allocation failed
 ```
 
-Occurs when system runs out of memory during dynamic allocation.
+`malloc` or `realloc` answered NULL: the system cannot give the memory. A length limit is
+never this error.
 
 ## Testing
 

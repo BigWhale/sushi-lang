@@ -40,14 +40,14 @@ def emit_array_extreme(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Val
 
     def read_best() -> ir.Value:
         builder.store(builder.load(data_ptr, name=f"{method}_first"), best_slot)
-        one = ir.Constant(codegen.types.i32, 1)
+        one = ir.Constant(count.type, 1)
         emit_container_walk(codegen, gep_utils.gep_array_element(codegen, data_ptr, one,
                                                                  f"{method}_rest"),
                             builder.sub(count, one, name=f"{method}_rest_count"),
                             keep_better, prefix=method)
         return builder.load(best_slot, name=f"{method}_result")
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(count.type, 0)
     return emit_checked_maybe(codegen, zero, count, element_type, read_best, prefix=method)
 
 

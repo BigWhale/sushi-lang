@@ -2,9 +2,10 @@
 or a `List@(T)`, and the index and the length of an array cursor (docs/adr/0001).
 
 A count is stored as the signed i64 of an index. `as_stored_i64` sign-extends a narrower
-count. `as_surface_i32` gives the i32 of an internal walk: every write extends an i32, so
-the stored value is in the i32 range and the truncation loses nothing. `len()`, `size()` and
-`capacity()` answer the stored i64.
+count. The length and the capacity of a `T[]` and a `List@(T)` are read as the stored i64
+(#1374). `as_surface_i32` gives the i32 that the string functions and the SLIR `Len` of a
+direct walk still read (#1372, #1376). `len()`, `size()` and `capacity()` answer the stored
+i64.
 """
 from __future__ import annotations
 

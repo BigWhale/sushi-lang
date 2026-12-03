@@ -13,7 +13,7 @@ from .types import get_list_element_type, get_list_data_ptr
 def emit_list_reserve(codegen: Any, list_ptr: ir.Value, _list_type: StructType,
                       args: Sequence[ir.Value]) -> ir.Value:
     """`list.reserve(additional)`: the capacity fits the length and `additional` more
-    elements, exactly."""
+    elements, exactly. A negative `additional` counts as zero."""
     from sushi_lang.backend.expressions import memory
 
     element_llvm_type = get_list_element_type(codegen, list_ptr.type.pointee)
@@ -23,8 +23,12 @@ def emit_list_reserve(codegen: Any, list_ptr: ir.Value, _list_type: StructType,
     current_cap = gep_utils.load_cap(codegen, list_ptr, "current_cap")
     data_ptr = codegen.builder.load(data_ptr_ptr, name="data_ptr")
 
-    needed_cap = codegen.builder.add(current_len, codegen.utils.count_as_i32(args[0]),
-                                     name="needed_cap")
+    count = codegen.utils.count_as_length(args[0])
+    zero = ir.Constant(count.type, 0)
+    count = codegen.builder.select(
+        codegen.builder.icmp_signed("<", count, zero, name="reserve_negative"), zero, count,
+        name="reserve_count")
+    needed_cap = codegen.builder.add(current_len, count, name="needed_cap")
 
     memory.emit_grow_to_fit(
         codegen, data_ptr=data_ptr, data_ptr_ptr=data_ptr_ptr, header=list_ptr,
@@ -52,7 +56,7 @@ def emit_list_shrink_to_fit(codegen: Any, list_ptr: ir.Value, list_type: StructT
     need_shrink = codegen.builder.icmp_unsigned("!=", current_len, current_cap)
 
     with codegen.builder.if_then(need_shrink):
-        zero = ir.Constant(codegen.types.i32, 0)
+        zero = ir.Constant(codegen.types.i64, 0)
         is_empty = codegen.builder.icmp_unsigned("==", current_len, zero)
 
         with codegen.builder.if_then(is_empty):

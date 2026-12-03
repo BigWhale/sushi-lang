@@ -104,7 +104,7 @@ def emit_array_index_of_from(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: 
     `data[start..count)`, and its index is moved back by `start`.
     """
     builder = codegen.builder
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(count.type, 0)
     low = builder.select(builder.icmp_signed("<", start, zero, name="from_negative"),
                          zero, start, name="from_low")
     clamped = builder.select(builder.icmp_signed(">", low, count, name="from_past_end"),

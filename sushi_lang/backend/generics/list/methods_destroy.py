@@ -28,7 +28,7 @@ def emit_list_destroy(codegen: Any, list_ptr: ir.Value, list_type: StructType) -
     data_void_ptr = codegen.builder.bitcast(data_ptr, ir.PointerType(codegen.types.i8))
     codegen.builder.call(free_func, [data_void_ptr])
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     null_ptr = ir.Constant(data_ptr.type, None)
 
     gep_utils.store_len(codegen, list_alloca, zero)
@@ -56,7 +56,7 @@ def emit_list_free(codegen: Any, list_ptr: ir.Value, list_type: StructType) -> i
     data_void_ptr = codegen.builder.bitcast(data_ptr, ir.PointerType(codegen.types.i8))
     codegen.builder.call(free_func, [data_void_ptr])
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     null_ptr = ir.Constant(data_ptr.type, None)
 
     gep_utils.store_len(codegen, list_alloca, zero)

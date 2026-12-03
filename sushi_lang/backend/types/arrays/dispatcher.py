@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Sequence
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_size
+from sushi_lang.backend.string_layout import string_size_i64
 
 from sushi_lang.backend.utils.validation import require_builder
 from sushi_lang.internals.errors import raise_internal_error
@@ -40,7 +40,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
     the family does not emit is an internal error."""
     element = array_type.base_type
     builder = require_builder(codegen)
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     def state() -> tuple[ir.Value, ir.Value]:
         return array_data(codegen, receiver, array_type), array_length(codegen, receiver,
@@ -48,7 +48,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
 
     match name:
         case "len":
-            return array_length(codegen, receiver, array_type, stored=True)
+            return array_length(codegen, receiver, array_type)
 
         case "capacity":
             return core.emit_dynamic_array_capacity(codegen, _descriptor(receiver, array_type,
@@ -64,7 +64,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             # index -1, which the bounds check turns into `Maybe.None()`.
             data, count = state()
             index = (zero if name == "first"
-                     else builder.sub(count, ir.Constant(codegen.types.i32, 1),
+                     else builder.sub(count, ir.Constant(codegen.types.i64, 1),
                                       name="last_index"))
             return emit_array_get_maybe(codegen, data, count, index, element)
 
@@ -111,7 +111,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
         case "clear" | "truncate" | "resize":
             # Only `resize` has a fill value, a borrow: each added slot takes its own copy.
             new_len = (zero if name == "clear"
-                       else codegen.utils.count_as_i32(args[0][0]) if name == "resize"
+                       else codegen.utils.count_as_length(args[0][0]) if name == "resize"
                        else _clamped(codegen, args[0]))
             fill = args[1][0] if name == "resize" else None
             return core.emit_dynamic_array_resize(codegen,
@@ -179,7 +179,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             descriptor = _descriptor(receiver, array_type, name)
             text = args[0][0]
             text_data = builder.extract_value(text, 0, name="extend_str_data")
-            text_size = string_size(builder, text, name="extend_str_size")
+            text_size = string_size_i64(builder, text, name="extend_str_size")
             return core.emit_dynamic_array_extend(codegen, descriptor,
                                                   _struct_type(codegen, array_type),
                                                   text_data, text_size, zero, text_size,
@@ -211,9 +211,9 @@ def _index(codegen: 'LLVMCodegen', arg: Argument) -> ir.Value:
 
 
 def _clamped(codegen: 'LLVMCodegen', arg: Argument) -> ir.Value:
-    """A count, a start or a bound that clamps: the i64 of the index position, saturated
-    to i32 (`index_as_i32`)."""
-    return codegen.utils.index_as_i32(arg[0])
+    """A count, a start or a bound that clamps: the i64 of the index position. The emitter
+    clamps it against the i64 length."""
+    return codegen.utils.require_index(arg[0])
 
 
 def _descriptor(receiver: ir.Value, array_type: Type, name: str) -> ir.Value:

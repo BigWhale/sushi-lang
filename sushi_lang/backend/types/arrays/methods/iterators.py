@@ -15,7 +15,7 @@ def fixed_array_slots(count: int) -> Callable[['LLVMCodegen', ir.Value], tuple[i
     """The reader of the length and the data of a `T[count]` at an address."""
     def slots(codegen: 'LLVMCodegen', held: ir.Value) -> tuple[ir.Value, ir.Value]:
         zero = ir.Constant(codegen.types.i32, 0)
-        return (ir.Constant(codegen.types.i32, count),
+        return (ir.Constant(codegen.types.i64, count),
                 gep_utils.gep_fixed_array_element(codegen, held, zero))
     return slots
 

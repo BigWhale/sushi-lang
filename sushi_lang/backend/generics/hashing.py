@@ -83,8 +83,7 @@ def _make_list_hash_emitter(list_type: Type) -> Any:
 
         # The length too: without it a list of one zero and a list of two hash alike.
         final = codegen.builder.load(accumulator)
-        return emit_fnv1a_combine(codegen, final,
-                                  codegen.builder.zext(length, u64, name="list_hash_len64"))
+        return emit_fnv1a_combine(codegen, final, length)
 
     return emitter
 

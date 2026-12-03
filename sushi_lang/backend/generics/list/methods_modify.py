@@ -43,7 +43,7 @@ def emit_list_append(codegen: Any, list_ptr: ir.Value, element_value: ir.Value) 
     element_ptr = gep_utils.gep_array_element(codegen, data_ptr, current_len, "element_ptr")
     emit_part_into(codegen, element_value, element_ptr)
 
-    new_len = codegen.builder.add(current_len, ir.Constant(codegen.types.i32, 1), name="new_len")
+    new_len = codegen.builder.add(current_len, ir.Constant(codegen.types.i64, 1), name="new_len")
     gep_utils.store_len(codegen, list_ptr, new_len)
 
 
@@ -65,7 +65,7 @@ def emit_list_pop(codegen: Any, list_ptr: ir.Value, list_type: StructType,
     data_ptr_ptr = get_list_data_ptr(builder, list_ptr)
     current_len = gep_utils.load_len(codegen, list_ptr, "current_len", builder=builder)
     data_ptr = builder.load(data_ptr_ptr, name="data_ptr")
-    is_empty = builder.icmp_unsigned("==", current_len, ir.Constant(codegen.types.i32, 0))
+    is_empty = builder.icmp_unsigned("==", current_len, ir.Constant(codegen.types.i64, 0))
 
     empty_block = codegen.func.append_basic_block("pop_empty")
     not_empty_block = codegen.func.append_basic_block("pop_not_empty")
@@ -82,7 +82,7 @@ def emit_list_pop(codegen: Any, list_ptr: ir.Value, list_type: StructType,
     empty_predecessor = builder.block
 
     builder.position_at_end(not_empty_block)
-    new_len = builder.sub(current_len, ir.Constant(codegen.types.i32, 1), name="new_len")
+    new_len = builder.sub(current_len, ir.Constant(codegen.types.i64, 1), name="new_len")
     gep_utils.store_len(codegen, list_ptr, new_len, builder=builder)
     element_ptr = gep_utils.gep_array_element(codegen, data_ptr, new_len, "element_ptr")
     some_value = None
@@ -118,8 +118,8 @@ def emit_list_end(codegen: Any, list_ptr: ir.Value, list_type: StructType, *,
     """`list.first()` is `get(0)`, and `list.last()` is `get(len() - 1)`. An empty list gives
     the index -1 for `last`, which the bounds check turns into `Maybe.None()`."""
     length, data = list_slots(codegen, list_ptr)
-    index = (codegen.builder.sub(length, ir.Constant(codegen.types.i32, 1), name="last_index")
-             if last else ir.Constant(codegen.types.i32, 0))
+    index = (codegen.builder.sub(length, ir.Constant(codegen.types.i64, 1), name="last_index")
+             if last else ir.Constant(codegen.types.i64, 0))
     return emit_array_get_maybe(codegen, data, length, index,
                                 extract_element_type(list_type, codegen), dest)
 
@@ -137,7 +137,7 @@ def emit_list_clear(codegen: Any, list_ptr: ir.Value, list_type: StructType) -> 
 
     _emit_destroy_elements_loop(codegen, data_ptr, current_len, element_type)
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     gep_utils.store_len(codegen, list_alloca, zero)
 
     return blank(codegen)

@@ -3738,7 +3738,7 @@ Array access with index outside valid range \[0, size). The index may be of any 
 
 **Message:** `memory allocation failed`
 
-System could not allocate memory (malloc/realloc returned NULL).
+`malloc` or `realloc` answered NULL, and only that. A byte size that no u64 holds becomes the u64 maximum, so the allocator answers NULL for it too. A length limit is never this error: the length of a `T[]` and a `List@(T)` is an i64 (see [the index-width decision](adr/0001-index-width-i64.md)).
 
 ### RE2022 {#re2022}
 
@@ -3824,9 +3824,9 @@ A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` 
 
 **Error** · runtime
 
-**Message:** `count %lld is too large for a length: a length holds at most 2147483647`
+**Message:** `count %lld is too large for a length`
 
-A count position (the count of a repeat run `[x; n]` or of a range run, `T[].resize`, `List.with_capacity`, `List.reserve`, `string.repeat`, and the width of `pad_left` and `pad_right`) takes any integer type (see [the index-width decision](adr/0001-index-width-i64.md)), but a length is still an i32. A count above the i32 maximum stops the program with exit code 1, because the program asked for more elements than the value can hold, and a smaller length is a wrong answer. A u64 count above the i64 maximum prints as the i64 maximum. A negative count of a signed type is not this error: it counts as zero. An index or a clamped bound out of the i32 range is not this error either: the bounds check ([RE2020](#re2020)) or the clamp answers it.
+A count position takes any integer type (see [the index-width decision](adr/0001-index-width-i64.md)). The length of a `T[]` and a `List@(T)` is an i64, so the count of a repeat run `[x; n]` or of a range run, `T[].resize`, `List.with_capacity` and `List.reserve` stops the program with exit code 1 only when no i64 length holds it: a u64 count above the i64 maximum, which prints as the i64 maximum. A count that an i64 holds but the memory does not is [RE2021](#re2021). The count of `string.repeat` and the width of `pad_left` and `pad_right` still stop above the i32 maximum, because the string functions still count in i32. A negative count of a signed type is not this error: it counts as zero. An index or a clamped bound out of range is not this error either: the bounds check ([RE2020](#re2020)) or the clamp answers it.
 
 ### RE2034 {#re2034}
 

@@ -19,7 +19,7 @@ def _emit_shift(codegen: Any, data_ptr: ir.Value, dest_index: ir.Value,
     """Move `count` slots from `src_index` to `dest_index`. The ranges overlap: memmove."""
     from sushi_lang.backend.expressions import memory
 
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(count.type, 0)
     with codegen.builder.if_then(codegen.builder.icmp_signed(">", count, zero)):
         src_ptr = gep_utils.gep_array_element(codegen, data_ptr, src_index, "shift_src")
         dest_ptr = gep_utils.gep_array_element(codegen, data_ptr, dest_index, "shift_dest")
@@ -75,14 +75,13 @@ def emit_descriptor_insert(codegen: Any, descriptor: ir.Value, index: ir.Value,
     emit_bounds_check(codegen, index, current_len, prefix="insert", on_fail=on_fail,
                       inclusive=True)
     end_block = err_state["end"]
-    index = codegen.utils.checked_as_i32(index)
 
     data_ptr = memory.emit_grow_to_fit(
         codegen, data_ptr=data_ptr, data_ptr_ptr=data_ptr_ptr, header=descriptor,
         current_cap=current_cap, count=current_len, element_llvm_type=element_llvm_type,
         policy=memory.GrowPolicy.DOUBLE)
 
-    one = ir.Constant(codegen.types.i32, 1)
+    one = ir.Constant(codegen.types.i64, 1)
     index_plus_one = codegen.builder.add(index, one, name="index_plus_one")
     num_to_move = codegen.builder.sub(current_len, index, name="num_to_move")
     _emit_shift(codegen, data_ptr, index_plus_one, index, num_to_move, element_llvm_type)
@@ -114,13 +113,12 @@ def emit_descriptor_remove(codegen: Any, descriptor: ir.Value, index: ir.Value,
     data_ptr = codegen.builder.load(data_ptr_ptr, name="remove_data")
 
     def remove_element() -> ir.Value:
-        at = codegen.utils.checked_as_i32(index)
-        element_ptr = gep_utils.gep_array_element(codegen, data_ptr, at, "element_ptr")
+        element_ptr = gep_utils.gep_array_element(codegen, data_ptr, index, "element_ptr")
         element_value = codegen.builder.load(element_ptr, name="removed_element")
-        one = ir.Constant(codegen.types.i32, 1)
-        index_plus_one = codegen.builder.add(at, one, name="index_plus_one")
+        one = ir.Constant(codegen.types.i64, 1)
+        index_plus_one = codegen.builder.add(index, one, name="index_plus_one")
         num_to_move = codegen.builder.sub(current_len, index_plus_one, name="num_to_move")
-        _emit_shift(codegen, data_ptr, at, index_plus_one, num_to_move, element_llvm_type)
+        _emit_shift(codegen, data_ptr, index, index_plus_one, num_to_move, element_llvm_type)
         gep_utils.store_len(codegen, descriptor, codegen.builder.sub(current_len, one, name="new_len"))
         return element_value
 

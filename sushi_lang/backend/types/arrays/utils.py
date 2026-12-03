@@ -53,9 +53,9 @@ def emit_empty_dynamic_array(codegen: 'LLVMCodegen', element_llvm_type: ir.Type)
     `new()` and a literal that counts nothing are the same array, and `emit_dynamic_array_push`
     already reads a capacity of zero as "allocate one", so this grows normally.
     """
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     null_ptr = ir.Constant(ir.PointerType(element_llvm_type), None)
-    return descriptor(codegen, element_llvm_type, zero_i32, zero_i32, null_ptr)
+    return descriptor(codegen, element_llvm_type, zero, zero, null_ptr)
 
 
 def create_dynamic_array_from_elements(codegen: 'LLVMCodegen', element_llvm_type: ir.Type,
@@ -86,7 +86,7 @@ def create_dynamic_array_from_elements(codegen: 'LLVMCodegen', element_llvm_type
     # The LLVM ABI ALLOC size, which is the stride GEP uses. A padded type's data size is
     # smaller -- a string fat pointer is 17 bytes of data in a 24-byte slot -- so sizing by
     # data size while GEP strides by alloc size overflows the buffer (#24, #29).
-    capacity_val = ir.Constant(codegen.types.i32, capacity)
+    capacity_val = ir.Constant(codegen.types.i64, capacity)
     total_bytes = memory.emit_byte_size(codegen, capacity_val, element_llvm_type,
                                         name="total_bytes")
 
@@ -98,5 +98,5 @@ def create_dynamic_array_from_elements(codegen: 'LLVMCodegen', element_llvm_type
     runs.fill_runs(codegen, typed_data_ptr, elements, element_llvm_type)
 
     return descriptor(codegen, element_llvm_type,
-                       ir.Constant(codegen.types.i32, initial_len),
-                       ir.Constant(codegen.types.i32, capacity), typed_data_ptr)
+                       ir.Constant(codegen.types.i64, initial_len),
+                       ir.Constant(codegen.types.i64, capacity), typed_data_ptr)

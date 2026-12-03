@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from llvmlite import ir
 from sushi_lang.backend.string_layout import string_size_at
+from sushi_lang.backend.stored_width import as_surface_i32
 
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
@@ -36,33 +37,34 @@ def element_address(codegen: 'LLVMCodegen', base: ir.Value, ty: Type,
 
 
 def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, *,
-                 stored: bool = False) -> ir.Value:
-    """The length of the array, the `List@(T)` or the string at `base`: as an `i32`, or as
-    the stored `i64` that `len()` answers when `stored` is set."""
+                 surface: bool = False) -> ir.Value:
+    """The length of the array, the `List@(T)` or the string at `base`, as the stored
+    `i64`. With `surface`, the `i32` that the SLIR `Len` of a direct walk still holds
+    (#1372 removes it)."""
     if isinstance(ty, ArrayType):
-        return ir.Constant(codegen.types.i64 if stored else codegen.types.i32, ty.size)
-    load = gep_utils.load_stored_len if stored else gep_utils.load_len
-    if isinstance(ty, DynamicArrayType):
-        return load(codegen, base, "array_len")
+        return ir.Constant(codegen.types.i32 if surface else codegen.types.i64, ty.size)
     if ty == BuiltinType.STRING:
-        return string_size_at(codegen.builder, base, name="string_len", stored=stored)
-    if is_instance_of(ty, "List"):
-        return load(codegen, base, "list_len")
-    raise_internal_error("CE0000", detail=f"the length of {ty}, which is no array")
+        return string_size_at(codegen.builder, base, name="string_len", stored=not surface)
+    if isinstance(ty, DynamicArrayType):
+        length = gep_utils.load_len(codegen, base, "array_len")
+    elif is_instance_of(ty, "List"):
+        length = gep_utils.load_len(codegen, base, "list_len")
+    else:
+        raise_internal_error("CE0000", detail=f"the length of {ty}, which is no array")
+    return as_surface_i32(codegen.builder, length) if surface else length
 
 
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,
                 end: ir.Value) -> ir.Value:
     """`data[start..end]`: the descriptor `{end - start, end - start, data + start}`, by
     value. It owns nothing: the array keeps its storage (#1226). The bounds are i64, and the
-    check before the slice proved `0 <= start <= end <= len`, so the length fits the i32
-    of the descriptor."""
+    check before the slice proved `0 <= start <= end <= len`."""
     from sushi_lang.backend.types.arrays.utils import descriptor
 
     if not isinstance(ty, (ArrayType, DynamicArrayType)):
         raise_internal_error("CE0000", detail=f"a slice of {ty}, which is no array")
     data = gep_utils.gep_array_element(codegen, array_data(codegen, base, ty), start, "slice_data")
-    length = codegen.utils.checked_as_i32(codegen.builder.sub(end, start, name="slice_len"))
+    length = codegen.builder.sub(end, start, name="slice_len")
     return descriptor(codegen, codegen.types.ll_type(ty.base_type), length, length, data)
 
 

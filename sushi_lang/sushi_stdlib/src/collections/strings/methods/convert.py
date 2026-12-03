@@ -336,7 +336,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     arr_len = extract_len(None, func.args[1], name="arr_len", builder=builder)
     arr_data = builder.extract_value(func.args[1], 2, name="arr_data")
 
-    is_empty = builder.icmp_signed("==", arr_len, ir.Constant(i32, 0), name="is_empty")
+    is_empty = builder.icmp_signed("==", arr_len, ir.Constant(i64, 0), name="is_empty")
     builder.cbranch(is_empty, empty_array_block, calc_size_block)
 
     builder.position_at_end(empty_array_block)
@@ -344,7 +344,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.branch(return_block)
 
     builder.position_at_end(calc_size_block)
-    is_single = builder.icmp_signed("==", arr_len, ir.Constant(i32, 1), name="is_single")
+    is_single = builder.icmp_signed("==", arr_len, ir.Constant(i64, 1), name="is_single")
     builder.cbranch(is_single, single_elem_block, size_loop_block)
 
     builder.position_at_end(single_elem_block)
@@ -361,8 +361,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.branch(return_block)
 
     builder.position_at_end(size_loop_block)
-    idx_ptr = entry_alloca(builder, i32, name="idx_ptr")
-    builder.store(ir.Constant(i32, 0), idx_ptr)
+    idx_ptr = entry_alloca(builder, i64, name="idx_ptr")
+    builder.store(ir.Constant(i64, 0), idx_ptr)
     total_size_ptr = entry_alloca(builder, i32, name="total_size_ptr")
     builder.store(ir.Constant(i32, 0), total_size_ptr)
 
@@ -383,22 +383,22 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     total_size = builder.load(total_size_ptr, name="total_size")
     new_total = builder.add(total_size, elem_size, name="new_total")
     builder.store(new_total, total_size_ptr)
-    next_idx = builder.add(idx, ir.Constant(i32, 1), name="next_idx")
+    next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(size_loop_cond)
 
     builder.position_at_end(size_done_block)
     parts_total_size = builder.load(total_size_ptr, name="parts_total_size")
-    num_separators = builder.sub(arr_len, ir.Constant(i32, 1), name="num_separators")
-    sep_total_size = builder.mul(num_separators, sep_size, name="sep_total_size")
-    final_size = builder.add(parts_total_size, sep_total_size, name="final_size")
+    num_separators = builder.sub(arr_len, ir.Constant(i64, 1), name="num_separators")
+    sep_total_size = builder.mul(num_separators, builder.sext(sep_size, i64), name="sep_total_size")
+    final_size = builder.add(builder.sext(parts_total_size, i64), sep_total_size, name="final_size")
     builder.branch(alloc_block)
 
     builder.position_at_end(alloc_block)
-    final_size_i64 = builder.zext(final_size, i64, name="final_size_i64")
-    result_data = emit_checked_malloc(builder, malloc, final_size_i64, name="result_data")
+    result_data = emit_checked_malloc(builder, malloc, final_size, name="result_data")
 
-    builder.store(ir.Constant(i32, 0), idx_ptr)
+    builder.store(ir.Constant(i64, 0), idx_ptr)
+
     offset_ptr = entry_alloca(builder, i32, name="offset_ptr")
     builder.store(ir.Constant(i32, 0), offset_ptr)
     builder.branch(copy_loop_block)
@@ -432,7 +432,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.branch(copy_continue_block)
 
     builder.position_at_end(copy_continue_block)
-    copy_next_idx = builder.add(copy_idx, ir.Constant(i32, 1), name="copy_next_idx")
+    copy_next_idx = builder.add(copy_idx, ir.Constant(i64, 1), name="copy_next_idx")
     builder.store(copy_next_idx, idx_ptr)
     builder.branch(copy_loop_block)
 

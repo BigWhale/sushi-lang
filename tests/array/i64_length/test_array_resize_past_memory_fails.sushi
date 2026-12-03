@@ -1,0 +1,11 @@
+# A new length above the i32 maximum is a length (docs/adr/0001), not RE2033. A length whose
+# byte size no u64 holds makes `realloc` answer NULL, and that is RE2021.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i64 big = 4611686018427387904
+    a.resize(big, 0)
+    println(a.len())
+    return 0

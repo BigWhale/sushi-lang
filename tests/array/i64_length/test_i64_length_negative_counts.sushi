@@ -1,0 +1,32 @@
+# A negative count counts as zero in each count position, also when it is larger than the
+# length: `reserve` keeps the capacity, `resize` empties the array, and `with_capacity`
+# gives an empty List. None of them asks for memory, so none of them is RE2021.
+# EXPECT_STDOUT_EXACT: "0 0\n1 1\n0 0\n0 []\n0 []\n0 0\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i64 neg = -3
+    let List@(i32) empty = List.new()
+    empty.reserve(neg)
+    println("{empty.len()} {empty.capacity()}")
+    let List@(i32) one = List.new()
+    one.push(1)
+    one.reserve(neg)
+    println("{one.len()} {one.capacity()}")
+    let List@(i32) huge = List.new()
+    huge.reserve(-9223372036854775807 as i64)
+    println("{huge.len()} {huge.capacity()}")
+    let i32[] none = new()
+    none.resize(neg, 5)
+    println("{none.len()} {none}")
+    let i32[] single = from([1])
+    single.resize(neg, 5)
+    println("{single.len()} {single}")
+    let List@(i32) wide = List.with_capacity(neg)
+    println("{wide.len()} {wide.capacity()}")
+    empty.free()
+    one.free()
+    huge.free()
+    wide.free()
+    return 0

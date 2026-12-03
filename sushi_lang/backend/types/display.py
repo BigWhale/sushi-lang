@@ -213,7 +213,7 @@ def _emit_fmt_body(codegen: 'LLVMCodegen', value: ir.Value, ty: Type,
         if not by_address:
             builder.store(value, slot)
         _sequence_fmt(codegen, ty.base_type, builder.gep(slot, [zero, zero]),
-                      ir.Constant(codegen.types.i32, ty.size), buffer)
+                      ir.Constant(codegen.types.i64, ty.size), buffer)
     else:
         raise_internal_error("CE0022", type=str(ty))
 

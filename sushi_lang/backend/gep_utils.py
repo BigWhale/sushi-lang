@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
-from sushi_lang.backend.stored_width import as_stored_i64, as_surface_i32
+from sushi_lang.backend.stored_width import as_stored_i64
 
 if TYPE_CHECKING:
     from llvmlite import ir
@@ -80,8 +80,7 @@ def _descriptor_field(
 
 def _load_count(codegen, header_ptr, field, name, builder) -> 'ir.Value':
     b = _builder_of(codegen, builder)
-    field_ptr = _descriptor_field(codegen, header_ptr, field, "", b)
-    return as_surface_i32(b, b.load(field_ptr), name)
+    return b.load(_descriptor_field(codegen, header_ptr, field, "", b), name=name)
 
 
 def _store_count(codegen, header_ptr, value, field, builder) -> None:
@@ -91,33 +90,14 @@ def _store_count(codegen, header_ptr, value, field, builder) -> None:
 
 def load_len(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', name: str = "len",
              builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The length of the `T[]` or `List@(T)` at `header_ptr`, as an i32."""
+    """The length of the `T[]` or `List@(T)` at `header_ptr`, the stored i64."""
     return _load_count(codegen, header_ptr, _DESCRIPTOR_LEN, name, builder)
 
 
 def load_cap(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', name: str = "cap",
              builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The capacity of the `T[]` or `List@(T)` at `header_ptr`, as an i32."""
+    """The capacity of the `T[]` or `List@(T)` at `header_ptr`, the stored i64."""
     return _load_count(codegen, header_ptr, _DESCRIPTOR_CAP, name, builder)
-
-
-def _load_stored_count(codegen, header_ptr, field, name, builder) -> 'ir.Value':
-    b = _builder_of(codegen, builder)
-    return b.load(_descriptor_field(codegen, header_ptr, field, "", b), name=name)
-
-
-def load_stored_len(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', name: str = "len",
-                    builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The length of the `T[]` or `List@(T)` at `header_ptr` at its stored width, the i64
-    that `len()` answers."""
-    return _load_stored_count(codegen, header_ptr, _DESCRIPTOR_LEN, name, builder)
-
-
-def load_stored_cap(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', name: str = "cap",
-                    builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The capacity of the `T[]` or `List@(T)` at `header_ptr` at its stored width, the i64
-    that `capacity()` answers."""
-    return _load_stored_count(codegen, header_ptr, _DESCRIPTOR_CAP, name, builder)
 
 
 def store_len(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', value: 'ir.Value',
@@ -134,16 +114,14 @@ def store_cap(codegen: 'LLVMCodegen | None', header_ptr: 'ir.Value', value: 'ir.
 
 def extract_len(codegen: 'LLVMCodegen | None', header: 'ir.Value', name: str = "len",
                 builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The length of the `T[]` or `List@(T)` VALUE `header`, as an i32."""
-    b = _builder_of(codegen, builder)
-    return as_surface_i32(b, b.extract_value(header, _DESCRIPTOR_LEN), name)
+    """The length of the `T[]` or `List@(T)` VALUE `header`, the stored i64."""
+    return _builder_of(codegen, builder).extract_value(header, _DESCRIPTOR_LEN, name=name)
 
 
 def extract_cap(codegen: 'LLVMCodegen | None', header: 'ir.Value', name: str = "cap",
                 builder: 'ir.IRBuilder | None' = None) -> 'ir.Value':
-    """The capacity of the `T[]` or `List@(T)` VALUE `header`, as an i32."""
-    b = _builder_of(codegen, builder)
-    return as_surface_i32(b, b.extract_value(header, _DESCRIPTOR_CAP), name)
+    """The capacity of the `T[]` or `List@(T)` VALUE `header`, the stored i64."""
+    return _builder_of(codegen, builder).extract_value(header, _DESCRIPTOR_CAP, name=name)
 
 
 def insert_len(codegen: 'LLVMCodegen | None', header: 'ir.Value', value: 'ir.Value',

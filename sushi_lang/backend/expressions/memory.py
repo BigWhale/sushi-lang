@@ -61,17 +61,22 @@ def emit_byte_size(codegen: 'LLVMCodegen', count: ir.Value, element_llvm_type: i
                    builder: Optional[ir.IRBuilder] = None) -> ir.Value:
     """The byte size of `count` elements, as an i64.
 
-    A count is an i32, and so is the element size. Their product passes the i32 range at
-    4 GiB, so both widen to i64 BEFORE the multiply. When the widening comes after the
-    multiply, the product has already wrapped, and `realloc` or `memcpy` gets a size that
-    is too small.
+    The count and the element size widen to i64 BEFORE the multiply. A product that no
+    `u64` holds becomes the `u64` maximum, so `malloc` or `realloc` answers NULL and the
+    program stops with RE2021. A wrapped product would give a buffer that is too small.
     """
     b = builder if builder is not None else codegen.builder
     i64 = codegen.types.i64
     element_size = get_element_size_constant(codegen, element_llvm_type)
+    if isinstance(count, ir.Constant) and isinstance(element_size, ir.Constant):
+        product = (count.constant % (1 << count.type.width)) * element_size.constant
+        if product < (1 << 64):
+            return ir.Constant(i64, product)
     count_i64 = count if count.type == i64 else b.zext(count, i64, name=f"{name}_count")
     size_i64 = b.zext(element_size, i64, name=f"{name}_stride")
-    return b.mul(count_i64, size_i64, name=name)
+    product = b.umul_with_overflow(count_i64, size_i64, name=f"{name}_product")
+    return b.select(b.extract_value(product, 1), ir.Constant(i64, -1),
+                    b.extract_value(product, 0), name=name)
 
 
 def calculate_llvm_type_size(llvm_type: 'ir.Type') -> int:
@@ -149,7 +154,7 @@ def emit_free_call(codegen: 'LLVMCodegen', ptr: ir.Value) -> None:
 
 def clone_dynamic_array_value(codegen: 'LLVMCodegen', array_struct: ir.Value, element_type: Type) -> ir.Value:
     """Clone a dynamic array struct value (creates deep copy with independent memory)."""
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     source_len = gep_utils.extract_len(codegen, array_struct, "source_len")
     source_cap = gep_utils.extract_cap(codegen, array_struct, "source_cap")
@@ -176,10 +181,7 @@ def clone_dynamic_array_value(codegen: 'LLVMCodegen', array_struct: ir.Value, el
 
     codegen.builder.position_at_end(non_empty_clone_bb)
 
-    sizeof_element_i32 = codegen.types.get_type_size_constant(element_type)
-    cap_i64 = codegen.builder.zext(source_cap, codegen.types.i64)
-    sizeof_element_i64 = codegen.builder.zext(sizeof_element_i32, codegen.types.i64)
-    total_bytes = codegen.builder.mul(cap_i64, sizeof_element_i64)
+    total_bytes = emit_byte_size(codegen, source_cap, element_llvm_type)
 
     new_data_ptr_i8 = emit_malloc(codegen, codegen.builder, total_bytes)
     new_data_ptr = codegen.builder.bitcast(new_data_ptr_i8, ir.PointerType(element_llvm_type))
@@ -410,8 +412,10 @@ class GrowPolicy(enum.Enum):
     AT_LEAST = "at_least"
 
 
-# The largest capacity that doubles and stays a positive i32.
-_LARGEST_DOUBLING_CAP = 0x3FFFFFFF
+# The largest capacity that doubles and stays a positive i64.
+_LARGEST_DOUBLING_CAP = (1 << 62) - 1
+
+_I64_MAX = (1 << 63) - 1
 
 
 def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr: ir.Value,
@@ -419,37 +423,36 @@ def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr
                      element_llvm_type: ir.Type, policy: GrowPolicy) -> ir.Value:
     """Grow a contiguous buffer so that it holds enough elements; answer its data pointer.
 
-    DOUBLE: `count` elements are in the buffer and one more must fit. The capacity
-    doubles (0 becomes 1); when the double is not a positive i32, the capacity becomes
-    `count + 1`. EXACT: `count` elements must fit, and the capacity becomes exactly
-    `count`. AT_LEAST: `count` elements must fit, and the capacity becomes
-    `max(2 * cap, count)`, so a sequence of bulk appends takes linear time; when `2 * cap`
-    is not a positive i32, the capacity becomes `count`. A need that is not a positive
-    i32 (a `len + count` that wrapped) is the allocation failure RE2021, because no i32
-    capacity holds it. The byte size is an i64 (`emit_byte_size`). The new capacity and
-    data pointer are stored in the `header` (the `T[]` or `List@(T)`) and through
-    `data_ptr_ptr`; the answer is
-    `data_ptr` or the grown pointer, whichever is live.
+    The count and the capacity are i64. DOUBLE: `count` elements are in the buffer and one
+    more must fit. The capacity doubles (0 becomes 1); when the double is not a positive
+    i64, the capacity becomes `count + 1`. EXACT: `count` elements must fit, and the
+    capacity becomes exactly `count`. AT_LEAST: `count` elements must fit, and the capacity
+    becomes `max(2 * cap, count)`, so a sequence of bulk appends takes linear time; when
+    `2 * cap` is not a positive i64, the capacity becomes `count`. A need that is not a
+    positive i64 (a `len + count` that wrapped) becomes the i64 maximum: its byte size
+    saturates (`emit_byte_size`), `realloc` answers NULL, and that is RE2021. The new
+    capacity and data pointer are stored in the `header` (the `T[]` or `List@(T)`) and
+    through `data_ptr_ptr`; the answer is `data_ptr` or the grown pointer, whichever is
+    live.
     """
     b = codegen.builder
-    i32 = codegen.types.i32
+    i64 = codegen.types.i64
     if policy is GrowPolicy.DOUBLE:
-        need = b.add(count, ir.Constant(i32, 1), name="grow_need")
+        need = b.add(count, ir.Constant(i64, 1), name="grow_need")
     else:
         need = count
     need_growth = b.icmp_unsigned(">", need, current_cap)
 
     before_growth = b.block
     with b.if_then(need_growth):
-        with b.if_then(b.icmp_signed("<", need, ir.Constant(i32, 0), name="need_too_large")):
-            codegen.runtime.errors.emit_runtime_error("RE2021")
-            b.unreachable()
+        wrapped = b.icmp_signed("<", need, ir.Constant(i64, 0), name="need_wrapped")
+        need = b.select(wrapped, ir.Constant(i64, _I64_MAX), need, name="grow_need_fit")
         if policy is GrowPolicy.DOUBLE:
-            cap_is_zero = b.icmp_unsigned("==", current_cap, ir.Constant(i32, 0))
+            cap_is_zero = b.icmp_unsigned("==", current_cap, ir.Constant(i64, 0))
             can_double = b.icmp_unsigned("<=", current_cap,
-                                         ir.Constant(i32, _LARGEST_DOUBLING_CAP))
-            double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i32, 2)), need)
-            new_cap = b.select(cap_is_zero, ir.Constant(i32, 1), double_cap, name="new_cap")
+                                         ir.Constant(i64, _LARGEST_DOUBLING_CAP))
+            double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i64, 2)), need)
+            new_cap = b.select(cap_is_zero, ir.Constant(i64, 1), double_cap, name="new_cap")
         elif policy is GrowPolicy.AT_LEAST:
             new_cap = _at_least_capacity(codegen, current_cap, need)
         else:
@@ -471,11 +474,11 @@ def emit_grow_to_fit(codegen: 'LLVMCodegen', *, data_ptr: ir.Value, data_ptr_ptr
 
 def _at_least_capacity(codegen: 'LLVMCodegen', current_cap: ir.Value,
                        count: ir.Value) -> ir.Value:
-    """`max(2 * current_cap, count)`, or `count` when the double is not a positive i32."""
+    """`max(2 * current_cap, count)`, or `count` when the double is not a positive i64."""
     b = codegen.builder
-    i32 = codegen.types.i32
-    can_double = b.icmp_unsigned("<=", current_cap, ir.Constant(i32, _LARGEST_DOUBLING_CAP))
-    double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i32, 2)), count,
+    i64 = codegen.types.i64
+    can_double = b.icmp_unsigned("<=", current_cap, ir.Constant(i64, _LARGEST_DOUBLING_CAP))
+    double_cap = b.select(can_double, b.mul(current_cap, ir.Constant(i64, 2)), count,
                           name="double_cap")
     double_is_enough = b.icmp_unsigned(">=", double_cap, count)
     return b.select(double_is_enough, double_cap, count, name="new_cap")
@@ -553,15 +556,11 @@ def _clone_list_value(codegen: 'LLVMCodegen', value: ir.Value, value_type: Struc
 
     is_not_null = b.icmp_unsigned("!=", data, ir.Constant(data.type, None))
     with b.if_then(is_not_null):
-        elem_size_i64 = b.zext(codegen.types.get_type_size_constant(elem_ty),
-                               ir.IntType(INT64_BIT_WIDTH))
-        cap_i64 = b.zext(cap, ir.IntType(INT64_BIT_WIDTH))
-        total_bytes = b.mul(cap_i64, elem_size_i64)
+        total_bytes = emit_byte_size(codegen, cap, elem_llvm)
         new_raw = emit_malloc(codegen, codegen.builder, total_bytes)
         new_data = b.bitcast(new_raw, ir.PointerType(elem_llvm), name="list_new_data")
 
-        len_i64 = b.zext(length, ir.IntType(INT64_BIT_WIDTH))
-        bytes_to_copy = b.mul(len_i64, elem_size_i64)
+        bytes_to_copy = emit_byte_size(codegen, length, elem_llvm, name="list_copy_bytes")
         old_i8 = b.bitcast(data, ir.PointerType(codegen.types.i8), name="list_old_i8")
         emit_memcpy_bytes(codegen, new_raw, old_i8, bytes_to_copy)
 

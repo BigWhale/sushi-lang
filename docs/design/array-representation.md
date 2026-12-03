@@ -15,16 +15,34 @@ A dynamic array value is a **3-field descriptor**:
 `ll_type(DynamicArrayType)` says so. The descriptor is 24 bytes. A `List@(T)` has the same
 layout, and so do the buckets of a `HashMap`.
 
-The length and the capacity are stored as `i64`, and `len()` and `capacity()` answer that
-`i64` (the contract step of `docs/adr/0001-index-width-i64.md`). One seam holds the two
-widths: the value helpers of `backend/gep_utils.py`. `load_stored_len` / `load_stored_cap`
-read the `i64` field that `len()` and `capacity()` answer. `load_len` / `load_cap` read a
-field through the address of a descriptor or a `List` as the `i32` of the internal walks,
-and `store_len` / `store_cap` write it; `extract_len` / `extract_cap` and `insert_len` /
-`insert_cap` do the same on a value. An internal read truncates the stored `i64` to an
-`i32`. A write extends an `i32` (or stores
-an `i64` as it is). Because each write comes from an `i32`, the stored value is always in the
-`i32` range, and the truncation loses nothing. No other code takes the address of a length
+The length and the capacity are `i64`: in the descriptor, in `len()` and `capacity()`, and
+in every read, write and growth step of the run time (`docs/adr/0001-index-width-i64.md`,
+#1374). So a `T[]` or a `List@(T)` can hold more than 2147483647 elements. One seam holds the
+fields: the value helpers of `backend/gep_utils.py`. `load_len` / `load_cap` read a field
+through the address of a descriptor or a `List`, and `store_len` / `store_cap` write it;
+`extract_len` / `extract_cap` and `insert_len` / `insert_cap` do the same on a value. A read
+answers the stored `i64`. A write stores an `i64` as it is, and sign-extends a narrower count
+(`as_stored_i64`, `backend/stored_width.py`).
+
+The run time follows these rules:
+
+- An index and a clamped bound are the `i64` of the index position, with no narrowing. A
+  count position (a repeat run, `resize`, `List.with_capacity`, `reserve`) is
+  `count_as_length` (`backend/llvm_utils.py`): it stops the program with RE2033 only at the
+  `i64` maximum, which is where SLIR saturates a `u64` count that no `i64` holds. A negative
+  count counts as zero.
+- The growth (`emit_grow_to_fit`, `backend/expressions/memory.py`) doubles an `i64`
+  capacity. A need that wrapped (`len + count` past the `i64` maximum) becomes the `i64`
+  maximum.
+- The byte size (`emit_byte_size`) is an `i64` product. A product that no `u64` holds
+  becomes the `u64` maximum, so `malloc` or `realloc` answers NULL. RE2021 means only that
+  the allocator answered NULL; a length limit never reports RE2021.
+- The counted walk (`emit_container_walk`) counts at the type of its count, so a walk over
+  a length is `i64`.
+- The SLIR `Len` of a direct `foreach` walk is still an `i32` (`array_length(...,
+  surface=True)`); #1372 makes it `i64`.
+
+No other code takes the address of a length
 or a capacity (gate: `tests/unit/test_descriptor_gep_is_one.py`). The rule this document adds is about the value:
 
 > **The value of a `T[]` is the DESCRIPTOR, by value** — the same contract every other type
@@ -223,7 +241,7 @@ So the fill holds no compile-time integer. `EmittedRun` carries an `ir.Value` co
 start; `fill_runs` threads a **cursor** instead:
 
 ```python
-cursor = ir.Constant(i32, 0)
+cursor = ir.Constant(i64, 0)
 for run in emitted:
     base = gep_array_element(codegen, data_ptr, cursor)
     ...                                     # fill run.count slots from base

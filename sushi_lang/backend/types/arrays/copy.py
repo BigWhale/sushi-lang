@@ -89,8 +89,7 @@ def clamp_range(codegen: 'LLVMCodegen', start: ir.Value, extent: ir.Value,
     compare there is safe by construction.
     """
     b = codegen.builder
-    i32 = codegen.types.i32
-    zero = ir.Constant(i32, 0)
+    zero = ir.Constant(source_len.type, 0)
 
     start = _clamp(codegen, start, zero, source_len, "copy_start")
 
@@ -110,9 +109,6 @@ def _clamp(codegen: 'LLVMCodegen', value: ir.Value, low: ir.Value, high: ir.Valu
     return b.select(b.icmp_signed(">", at_least, high), high, at_least, name=name)
 
 
-_I32_MAX = 0x7FFFFFFF
-
-
 def emit_dynamic_array_extend_back(codegen: 'LLVMCodegen', array_address: ir.Value,
                                    element_llvm_type: ir.Type, dist: ir.Value,
                                    count: ir.Value, element_type: 'Type') -> ir.Value:
@@ -122,7 +118,7 @@ def emit_dynamic_array_extend_back(codegen: 'LLVMCodegen', array_address: ir.Val
     count larger than the distance repeats the last `dist` elements (the LZ77 rule). A
     `dist` outside `1..len` or a `count` below 1 appends nothing, the no-op rule of the
     bulk-copy family. The array grows once, and the copy reads the data pointer that the
-    growth answers. A length past the i32 range is the allocation failure RE2021.
+    growth answers. A length that no allocation holds is RE2021, from the growth.
 
     The source is the receiver itself, so this is not a bulk write from a borrowed source.
     An owning element takes its own `copy_out` per slot in a forward walk; a plain one is a
@@ -133,8 +129,7 @@ def emit_dynamic_array_extend_back(codegen: 'LLVMCodegen', array_address: ir.Val
     from sushi_lang.backend.expressions import memory
 
     b = require_builder(codegen)
-    i32 = codegen.types.i32
-    one = ir.Constant(i32, 1)
+    one = ir.Constant(codegen.types.i64, 1)
 
     data_ptr_ptr = gep_utils.gep_dynamic_array_data(codegen, array_address)
     length = gep_utils.load_len(codegen, array_address, "back_len", builder=b)
@@ -144,11 +139,6 @@ def emit_dynamic_array_extend_back(codegen: 'LLVMCodegen', array_address: ir.Val
     appends = b.and_(dist_in_range, b.icmp_signed(">=", count, one), name="back_appends")
 
     with b.if_then(appends):
-        room = b.sub(ir.Constant(i32, _I32_MAX), length, name="back_room")
-        with b.if_then(b.icmp_signed(">", count, room, name="back_too_long")):
-            codegen.runtime.errors.emit_runtime_error("RE2021")
-            b.unreachable()
-
         needed = b.add(length, count, name="back_needed")
         data = memory.emit_grow_to_fit(
             codegen, data_ptr=b.load(data_ptr_ptr, name="back_data"),
@@ -172,7 +162,7 @@ def emit_dynamic_array_extend_back(codegen: 'LLVMCodegen', array_address: ir.Val
 
         gep_utils.store_len(codegen, array_address, needed, builder=b)
 
-    return ir.Constant(i32, 0)
+    return ir.Constant(codegen.types.i32, 0)
 
 
 def _emit_forward_run(codegen: 'LLVMCodegen', dest: ir.Value, data: ir.Value,

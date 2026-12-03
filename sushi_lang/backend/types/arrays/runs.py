@@ -142,19 +142,19 @@ def _emitted_runs(codegen: 'LLVMCodegen', element: 'Type', runs: Sequence[r.Arra
     at = 0
     for run in runs:
         if isinstance(run, r.RunOne) and by_address:
-            emitted.append(EmittedRun(count=ir.Constant(codegen.types.i32, 1),
+            emitted.append(EmittedRun(count=ir.Constant(codegen.types.i64, 1),
                                       source=parts[at]))
         elif isinstance(run, r.RunOne):
-            emitted.append(EmittedRun(count=ir.Constant(codegen.types.i32, 1), value=parts[at]))
+            emitted.append(EmittedRun(count=ir.Constant(codegen.types.i64, 1), value=parts[at]))
         elif isinstance(run, r.RunRepeat):
             emitted.append(EmittedRun(count=_clamp_count(codegen,
-                                                         codegen.utils.count_as_i32(parts[at + 1])),
+                                                         codegen.utils.count_as_length(parts[at + 1])),
                                       value=None if by_address else parts[at],
                                       source=parts[at] if by_address else None,
                                       owning=owning))
         else:
             emitted.append(EmittedRun(count=_clamp_count(codegen,
-                                                         codegen.utils.count_as_i32(parts[at + 1])),
+                                                         codegen.utils.count_as_length(parts[at + 1])),
                                       first=parts[at], step=run.step))
         at += r.run_width(run)
     return emitted
@@ -163,15 +163,15 @@ def _emitted_runs(codegen: 'LLVMCodegen', element: 'Type', runs: Sequence[r.Arra
 def _clamp_count(codegen: 'LLVMCodegen', count: ir.Value) -> ir.Value:
     """A run-time count, narrowed to zero when it is negative.
 
-    `emit_container_walk` compares with an unsigned predicate, so -1 would read as four
-    billion and the fill would run off the end of the buffer. The clamp removes that by
+    `emit_container_walk` compares with an unsigned predicate, so -1 would read as the
+    `u64` maximum and the fill would run off the end of the buffer. The clamp removes that by
     construction. A constant count is kept: typecheck refused one below one.
     """
     if isinstance(count, ir.Constant):
         return count
 
     b = codegen.builder
-    zero = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(count.type, 0)
     return b.select(b.icmp_signed("<", count, zero), zero, count, name="run_count")
 
 
@@ -205,12 +205,12 @@ def constant_values(emitted: Sequence[EmittedRun],
 
 
 def emit_total_length(codegen: 'LLVMCodegen', emitted: Sequence[EmittedRun]) -> ir.Value:
-    """The length as a value, summing the counts. Constant when every count is."""
-    i32 = codegen.types.i32
-    total: ir.Value = ir.Constant(i32, 0)
+    """The length as an i64 value, summing the counts. Constant when every count is."""
+    i64 = codegen.types.i64
+    total: ir.Value = ir.Constant(i64, 0)
     for run in emitted:
         if isinstance(total, ir.Constant) and isinstance(run.count, ir.Constant):
-            total = ir.Constant(i32, total.constant + run.count.constant)
+            total = ir.Constant(i64, total.constant + run.count.constant)
             continue
         total = codegen.builder.add(total, run.count, name="run_total")
     return total
@@ -219,8 +219,8 @@ def emit_total_length(codegen: 'LLVMCodegen', emitted: Sequence[EmittedRun]) -> 
 def fill_runs(codegen: 'LLVMCodegen', data_ptr: ir.Value,
               emitted: Sequence[EmittedRun], element_llvm_type: ir.Type) -> None:
     """Store every run into the slots that follow the cursor."""
-    i32 = codegen.types.i32
-    cursor: ir.Value = ir.Constant(i32, 0)
+    i64 = codegen.types.i64
+    cursor: ir.Value = ir.Constant(i64, 0)
 
     for number, run in enumerate(emitted):
         base = gep_utils.gep_array_element(codegen, data_ptr, cursor, f"run{number}_base")
@@ -231,7 +231,7 @@ def fill_runs(codegen: 'LLVMCodegen', data_ptr: ir.Value,
               and run.count.constant <= UNROLL_LIMIT):
             # Tier 1: literals. Byte for byte what a spelled-out literal emits.
             for offset in range(run.count.constant):
-                slot = gep_utils.gep_array_element(codegen, base, ir.Constant(i32, offset))
+                slot = gep_utils.gep_array_element(codegen, base, ir.Constant(i64, offset))
                 codegen.builder.store(ir.Constant(element_llvm_type,
                                                   run.first.constant + run.step * offset),
                                       slot)
@@ -242,13 +242,13 @@ def fill_runs(codegen: 'LLVMCodegen', data_ptr: ir.Value,
 
         cursor = codegen.builder.add(cursor, run.count, name=f"cursor{number}") \
             if not (isinstance(cursor, ir.Constant) and isinstance(run.count, ir.Constant)) \
-            else ir.Constant(i32, cursor.constant + run.count.constant)
+            else ir.Constant(i64, cursor.constant + run.count.constant)
 
 
 def _walk_range(codegen: 'LLVMCodegen', base: ir.Value, count: ir.Value, first: ir.Value,
                 step: int, number: int) -> None:
     """`slot i holds first + step * i`, over a counted walk, at the element type of the
-    slots: the type of `first`. The walk index is an i32, and it is cast to that type."""
+    slots: the type of `first`. The walk index is an i64, and it is cast to that type."""
     item = first.type
     step_value = ir.Constant(item, step)
 
