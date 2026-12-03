@@ -28,11 +28,9 @@ counter, an offset, a compare, a `malloc` or `mem*` count and a `write` count. N
 the size to `i32`. A byte size that is a product or a sum (`repeat`, `pad_left`,
 `pad_right`, `replace`, `join`) saturates at the `u64` maximum, so the allocation answers
 NULL (RE2021) and never gives a buffer that is too small. A print writes the bytes in parts
-of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. Three narrowings to
-`i32` stay, each with its own check, in `backend/llvm_utils.py`: an index argument of
-`s`, `ss`, `sleft`, `sright` and `char_at` saturates at the `i32` maximum with no error
-(`index_as_i32`), so on a string of more characters `char_at` gives the wrong character and
-`s`, `ss` and `sright` give a shorter substring; the count of `repeat`
+of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
+`s`, `ss`, `sleft`, `sright` and `char_at` is an `i64`, with no narrowing. Two narrowings to
+`i32` stay, each with its own check, in `backend/llvm_utils.py`: the count of `repeat`
 and the width of `pad_left` and `pad_right` stop above the `i32` maximum with RE2033
 (`count_as_i32`); the `%.*s` precision of a trap text saturates (`precision_as_i32`).
 
