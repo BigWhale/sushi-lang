@@ -34,6 +34,7 @@ there was no other spelling.
 | **S6** | A string slice `s[a..b]` is a borrowed `string` view, not a new type (ruling Q4a, 2026-12-04). The bounds are CHARACTER indexes, and the check of S2 compares them with the count of characters. The value is `{data + a', b' - a', owned = 0, ascii}`, where `a'` and `b'` are the byte offsets of the characters `a` and `b`, and `ascii` is the ASCII bit of `s`. A slice cuts at a character boundary, so it needs no boundary trap. Rules S4, S5 and S8 hold as for a `T[]` slice. A slice of a string literal is legal in a `let`: the literal lives for the whole program. `.clone()` is the copy that owns. For raw bytes, `s.as_bytes()` (#1359) returns a borrowed read-only `u8[]` view over the string buffer under the same rules (`s.as_bytes()[a..b]` slices it with no copy) |
 | **S7** | The `dont_panic` marker removes the bounds check of an element access `[]` (D2 of [dont_panic](dont-panic.md)), and NOT the range check of a slice. A bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length, so the undefined behaviour would reach code that is not marked (against D6). The check runs once, when the slice is made, not in the inner loop |
 | **S8** | A slice of a temporary lives for one statement. `send(make()[0..4])` is legal: the temporary lives until the end of the statement. `let u8[] h = make()[0..4]` is an error, because the array is freed at the end of the statement. A slice never copies, in any position. An index of a temporary is different: `let string s = make()[1]` takes the one element, and that stays |
+| **S9** | A `let` of a view (a slice, a string slice, a `s.as_bytes()` view) can be rebound to a view whose owners are the same owners or a part of them (ruling Q4c, 2026-12-04): `rest := rest[1..rest.len()]`. The new value is a slice or the view of a receiver (`answers_view`), and its owners, without the local itself, are owners of the local. The owner set of the local does not change: it never grows, and the owners stay frozen while the local lives (CE2412). A rebind to a view of another owner, to a value that is no view, and of a lent iterator stay CE2426 |
 
 **The value.** A slice is a BORROWED `T[]`, not a new type. Its descriptor is
 `{b - a, b - a, data + a}`, the `{i64 len, i64 cap, T* data}` layout of every `T[]`
@@ -61,7 +62,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 
 | Fault | Code |
 |---|---|
-| A write through a slice: an element write, a method that changes the array (`push`, `sort`), a `poke` argument, a `poke` item of a `foreach`, a rebind of a `let` of a slice | CE2426 |
+| A write through a slice: an element write, a method that changes the array (`push`, `sort`), a `poke` argument, a `poke` item of a `foreach`, a rebind of a `let` of a slice to a value that is not a view of a part of its owners (S9) | CE2426 |
 | A `nom` argument, a `return` from an owned return, a constructor field, a container insert, a capture | CE2411 |
 | A `return` of a slice of a local, of a temporary or of a parameter that is not a source, from a `peek` return | CE2443 |
 | A change of the array while a `let` of a slice of it lives | CE2412 |
@@ -132,6 +133,16 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `passes/borrow/reads.py`), with CE2426, before it reads the table of read-only
   receivers. An unmarked slice argument takes a shared borrow of the owner of its array
   (`register_implicit_borrow`), so a `poke` of that array in the same call is CE2407.
+  The rebind of S9 is `takes_a_smaller_view` (`passes/borrow/statements.py`): it is
+  accepted before the gate of CE2426, the write of the local is a use of it (CE2412 after a
+  change of an owner), and the value gets the row `REJECT` with no error, as at a `let`.
+  `borrows_from` does not change.
+- **The rebind in SLIR.** `rebind_view` (`semantics/slir/lower_views.py`) writes the view
+  local again with a `Copy` of the new view, in the region that its `let` began. The old
+  value owns nothing, so nothing drops, and the region keeps its owners and its end. The
+  verifier lets a view local be written again on a path when the new value comes from a
+  `Slice`, or from a call that answers a view, of the local itself or of an owner of its
+  regions (`docs/design/ir.md` 8.13).
 - **SLIR and the backend.** SLIR lowering (`view`, `semantics/slir/lower_arrays.py`) puts
   the bounds into locals of the statement, adds one to an inclusive end, and emits the
   check `end <= len` and `start <= end` as unsigned compares, with `Trap("RE2028")` on the

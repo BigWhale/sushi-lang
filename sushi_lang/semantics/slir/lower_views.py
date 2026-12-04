@@ -4,7 +4,8 @@ A borrowed view is a shallow `Copy` of a value that an owner keeps, in a VIEW lo
 never drops, never moves and is never an `Owned` argument. A `let` with a `REJECT` row at
 its value makes a view local, and its region is the region row of `borrow`: one
 `BeginBorrow` for each owner at the write, and one `EndBorrow` for each after the statement
-of each last use. An arm of an `if` or a `match` with no last use in it ends the region at
+of each last use. A rebind of the local with a `REJECT` row writes it again in that region
+(`rebind_view`). An arm of an `if` or a `match` with no last use in it ends the region at
 its top, when the branch holds a last use (a last use in the condition, or in another arm);
 an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of the view has
 its own ends, from the `leaving` field of the row (ir.md 7.9). An arm of a `match` ends the region of a
@@ -66,20 +67,8 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     borrowed = isinstance(called, e.Call) and low.typeck.sources_of(called.shir_id) is not None
     if not region.owners and not constant and not borrowed:
         low.holder = held_root(low, value)
-    written: r.Use | CallValue
-    held: tuple[p.Place, ...]
     try:
-        if isinstance(value, (e.LocalRef, e.Field, e.Index, e.Slice)):
-            read = p.Copy(agg.place_of(low, value))
-            written, held = r.Use(read), (p.root_of(read.place),)
-        elif isinstance(value, (e.Call, e.Try)):
-            lowered = low.value(value)
-            if not isinstance(lowered, ViewValue):
-                er.raise_internal_error("CE0000", span=value.loc,
-                                        detail="a borrowed let of a value that is no view")
-            written, held = lowered.value, lowered.owners
-        else:
-            dispatch.unhandled(STAGE, value, state="borrowed")
+        written, held = _view_of(low, value)
     finally:
         low.holder = None
     owners = ([_owner(low, owner, stmt.loc) for owner in region.owners] if region.owners
@@ -93,6 +82,28 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
         return
     low.emit(low.placement.begin_region(ident, owners, frozenset(region.until), stmt.loc))
     low.write(p.Local(ident), written, stmt.loc)
+
+
+def rebind_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
+    """`v := <view>` of a view local, to a view of a part of its owners (docs/design/slices.md,
+    S9): a write of the local in the region that its `let` began. The old value owns
+    nothing, so nothing drops."""
+    written, _ = _view_of(low, stmt.value)
+    low.write(p.Local(low.local_of(target.local, target.loc)), written, stmt.loc)
+
+
+def _view_of(low: Lowering, value: e.ShirExpr) -> tuple[r.Use | CallValue, tuple[p.Place, ...]]:
+    """The value that a view local takes, and the places that it reads."""
+    if isinstance(value, (e.LocalRef, e.Field, e.Index, e.Slice)):
+        read = p.Copy(agg.place_of(low, value))
+        return r.Use(read), (p.root_of(read.place),)
+    if isinstance(value, (e.Call, e.Try)):
+        lowered = low.value(value)
+        if not isinstance(lowered, ViewValue):
+            er.raise_internal_error("CE0000", span=value.loc,
+                                    detail="a borrowed let of a value that is no view")
+        return lowered.value, lowered.owners
+    dispatch.unhandled(STAGE, value, state="borrowed")
 
 
 def _changes_a_source(written: object) -> bool:

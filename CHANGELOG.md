@@ -372,6 +372,21 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **A string slice is a borrowed `string`, and a view local can take a smaller view.**
+  `s[a..b]` on a `string` gives a borrowed `string` view with no copy, under the rules of an
+  array slice: it is read-only, it does not escape, and a `let` of a slice of a temporary
+  is CE2437 (a slice of a literal is legal). The bounds are character indexes, and a slice
+  always cuts at a character boundary. `.clone()` gives a copy that owns. The descriptor of
+  a string has an ASCII bit: a literal sets it, an operation that keeps ASCII keeps it, and
+  a view keeps it. With the bit set, a character index is a byte offset; without it,
+  `len()` and the bounds count the characters a word at a time (8 bytes in each step). A
+  `let` of a slice, of a string slice or of an `as_bytes()` view can now be rebound to a
+  view whose owners are the same owners or a part of them: `rest := rest[1..rest.len()]`.
+  The owners stay frozen while the view lives (CE2412), and a view of another owner or a
+  value that is no view stays CE2426. RE2028 now says
+  `slice %lld..%lld is out of bounds for a length of %lld`, also for a string, where the
+  bounds and the length are character counts.
+
 - **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
   `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
   at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of

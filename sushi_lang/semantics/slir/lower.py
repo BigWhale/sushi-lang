@@ -397,6 +397,8 @@ class Lowering:
         elif stmt.is_init and self.answers.ownership.ownership_of(
                 stmt.value.shir_id) is Ownership.REJECT:
             views.let_view(self, stmt, target)
+        elif self.answers.ownership.ownership_of(stmt.value.shir_id) is Ownership.REJECT:
+            views.rebind_view(self, stmt, target)
         elif stmt.is_init:
             value = self.value(stmt.value)
             ident = self.declare_binder(target.local, stmt.loc)
