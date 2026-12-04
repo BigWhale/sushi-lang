@@ -10,6 +10,7 @@ from sushi_lang.semantics.ast import (
 )
 from sushi_lang.semantics.generics.tuples import TUPLE_BASE, intern_tuple
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter, TypePack
+from sushi_lang.semantics.lent_iterator_params import written_type_of
 from sushi_lang.semantics.typesys import (
     Type, EnumType, StructType, UnknownType,
     PointerType, ArrayType, DynamicArrayType, ReferenceType, IteratorType
@@ -35,7 +36,7 @@ def substituted_param(param, ty: "Type | None") -> 'Param':
     from sushi_lang.semantics.ast import Param
 
     kept = {f.name: getattr(param, f.name) for f in fields(Param) if hasattr(param, f.name)}
-    kept["written_ty"] = getattr(param, "written_ty", None) or param.ty
+    kept["written_ty"] = written_type_of(param)
     kept["ty"] = ty
     return Param(**kept)
 

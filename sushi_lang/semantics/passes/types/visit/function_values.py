@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
+from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator, written_type_of
 from sushi_lang.semantics.never_return import never_returns
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
@@ -157,7 +157,7 @@ def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
     parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it."""
     for param in sig.params:
         consumes = param_mode(param).consumes
-        written = getattr(param, "written_ty", None) or param.ty
+        written = written_type_of(param)
         if holds_lent_iterator(param.ty, consumes) and not holds_lent_iterator(written,
                                                                                consumes):
             er.emit(validator.reporter, er.ERR.CE2093, node.loc,

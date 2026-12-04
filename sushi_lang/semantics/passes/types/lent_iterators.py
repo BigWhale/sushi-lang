@@ -64,6 +64,12 @@ def _extension_template(validator: 'TypeValidator', method: ExtensionMethod) -> 
 
 
 def _perk_template_method(validator: 'TypeValidator', method: Any) -> Optional[Any]:
+    """The method of the generic perk implementation that `method` is a copy of.
+
+    A perk method with a `nom Iterator@(...)` parameter is legal on a concrete
+    implementation. Only the generic case, a `nom T` parameter in `extend Box@(T) with P:`
+    where the copy has `T = Iterator@(...)`, is refused today (CE4004).
+    """
     template_id = getattr(method, "template_id", None)
     if template_id is None:
         return None

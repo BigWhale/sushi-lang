@@ -258,6 +258,7 @@ class Param:
     is_pack: bool = False             # True for a v2 type-pack value-param (...Ts args);
     is_nom: bool = False              # `nom T name`: the CALLEE takes ownership. Read it
                                       # through semantics/param_modes.py, never directly.
+    written_ty: Optional[Type] = None  # read it through `written_type_of`
 
 
 def convert_param_types(

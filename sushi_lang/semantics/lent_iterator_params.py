@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from typing import Sequence
 
+from sushi_lang.semantics.param_modes import param_mode
 from sushi_lang.semantics.typesys import IteratorType
+
+
+def written_type_of(param: object) -> object:
+    """The type of `param` as the source writes it: `written_ty` on a copy of a
+    template, else `ty`."""
+    return param.ty if param.written_ty is None else param.written_ty
 
 
 def holds_lent_iterator(written: object, consumes: bool) -> bool:
@@ -19,7 +26,6 @@ def holds_lent_iterator(written: object, consumes: bool) -> bool:
 
 
 def _lent_iterator_params(params: Sequence[object]) -> tuple[tuple[int, str], ...]:
-    from sushi_lang.semantics.param_modes import param_mode
     return tuple(
         (index, param.name) for index, param in enumerate(params)
         if not getattr(param, "is_variadic", False) and not getattr(param, "is_pack", False)
