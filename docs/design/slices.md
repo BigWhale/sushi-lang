@@ -100,8 +100,9 @@ The lend has these limits:
 A `List@(T)` and a `T[]` have the same layout, `{len, cap, data}`
 ([array representation](array-representation.md)), so the lend copies no element. The
 typecheck pass records the lend as a row of `TypeckResults`. SLIR lowering reads that row
-and makes a whole-list view that owns nothing (`ir.md` 7.3, `semantics/list_lend.py`). The combinators of `<collections/iter>` use the lend: each one has
-one body, on `T[]`, and a `List@(T)` reaches it as an argument and as a receiver.
+and makes a whole-list view that owns nothing (`ir.md` 7.3, `semantics/list_lend.py`).
+The combinators of `<collections/iter>` use the lend: each one has one body, on `T[]`, and
+a `List@(T)` reaches it as an argument and as a receiver.
 
 ## 4. Build choices
 

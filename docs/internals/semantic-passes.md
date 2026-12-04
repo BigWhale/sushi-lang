@@ -1002,9 +1002,6 @@ extension table. It is the sanctioned way to replace a built-in. See
 A public method that a Sushi-source stdlib module declares on a built-in type is visible
 in every unit (R1 of `docs/design/extension-visibility.md`), so an extension of its name
 is [`CE2097`](../error-catalog.md#ce2097) too, with a note at the stdlib declaration.
-A stdlib `T[]` template has no generic base, so `_stdlib_method_beside` asks the array
-templates of the name directly: an `extend i32[] filter` and an `extend T[] filter` both
-collide with the `filter` of `<collections/iter>`.
 
 The same pass then gives [`CW3007`](../error-catalog.md#cw3007) where a unit's own extension
 hides a public extension that the unit imports (C3, `hides_import` in

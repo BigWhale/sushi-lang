@@ -1519,28 +1519,14 @@ class SemanticAnalyzer:
         Sushi-source stdlib module declares on a built-in type is visible in every unit,
         so an extension of its name in another unit could never be called. A
         generic-target stdlib method has no row until a call cuts its copy, so the one
-        lookup of the templates answers too (#1196). A `T[]` template has no generic base,
-        so the array templates of the name are asked here: each one whose target bound the
-        element satisfies, and each one when the element is a type parameter.
+        lookup of the templates answers too (#1196).
         """
-        from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-        from sushi_lang.semantics.generics.extensions import (
-            bounds_hold_for, target_methods_of)
-        from sushi_lang.semantics.generics.types import TypeParameter
-        from sushi_lang.semantics.typesys import DynamicArrayType
+        from sushi_lang.semantics.generics.extensions import target_methods_of
         from sushi_lang.semantics.visibility import is_stdlib_builtin_method
         tables = self.tables
         others = [*tables.extensions.declarations(target_type, method_name),
                   *target_methods_of(tables.generic_extensions, target_type, method_name,
                                      tables)]
-        if isinstance(target_type, DynamicArrayType):
-            element = target_type.base_type
-            others += [
-                template for template in tables.generic_extensions.declarations(
-                    ARRAY_BASE_KEY, method_name)
-                if not template.target_key and (
-                    isinstance(element, TypeParameter)
-                    or bounds_hold_for(template, (element,), tables))]
         for other in others:
             if (other.unit_name != method.unit_name
                     and is_stdlib_builtin_method(other, target_type)):
