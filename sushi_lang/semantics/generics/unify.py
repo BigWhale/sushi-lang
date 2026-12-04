@@ -17,7 +17,7 @@ from sushi_lang.semantics.typesys import (
 )
 from sushi_lang.semantics.generics.types import TypeParameter, GenericTypeRef
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.type_predicates import is_instance_of
+from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
 from sushi_lang.semantics.type_walk import map_named_types
 
 
@@ -109,11 +109,14 @@ def unify_types(param_type: Type, arg_type: Type, type_param_map: Dict[str, Type
     # fixed-size arrays additionally require equal size.
     # A `List@(U)` argument is lent as a `U[]` (`semantics/list_lend.py`), so it binds
     # through its element too; whether the lend is legal is an argument-validation question.
+    # The unifier has no tables: the element is read through the one reader with empty
+    # tables, so a name is unified as written, as in the other arms.
     if isinstance(param_type, DynamicArrayType) and isinstance(arg_type, DynamicArrayType):
         return unify_types(param_type.base_type, arg_type.base_type, type_param_map, why)
-    if (isinstance(param_type, DynamicArrayType) and is_instance_of(arg_type, "List")
-            and arg_type.generic_args is not None and len(arg_type.generic_args) == 1):
-        return unify_types(param_type.base_type, arg_type.generic_args[0], type_param_map, why)
+    if isinstance(param_type, DynamicArrayType):
+        elements = instance_type_arguments(arg_type, "List", TypeTables.of(None))
+        if elements is not None and len(elements) == 1:
+            return unify_types(param_type.base_type, elements[0], type_param_map, why)
     if isinstance(param_type, ArrayType) and isinstance(arg_type, ArrayType):
         if param_type.size != arg_type.size:
             if why is not None:

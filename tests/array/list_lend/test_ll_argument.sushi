@@ -1,7 +1,8 @@
 # A List@(T) is lent where a borrowed T[] is expected: a plain parameter, a `peek`
-# parameter, a generic `T[]` parameter, and an empty List.
+# parameter, a generic `T[]` parameter (with a List local and with a List from a call
+# return), and an empty List.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "6\n1\n2\n0\n"
+# EXPECT_STDOUT_EXACT: "6\n1\n2\n3\n0\n"
 # EXPECT_NO_LEAKS
 
 fn total(i32[] a) i64:
@@ -16,6 +17,13 @@ fn first(peek i32[] a) i32:
 fn count@(T)(T[] a) i64:
     return a.len()
 
+fn make_strings() List@(string):
+    let List@(string) names = List.new()
+    names.push("Arthur")
+    names.push("Ford")
+    names.push("Zaphod")
+    return names
+
 fn main() i32:
     let List@(i32) xs = List.new()
     xs.push(1)
@@ -27,6 +35,7 @@ fn main() i32:
     names.push("Arthur")
     names.push("Ford")
     println(count(names))
+    println(count(make_strings()))
     let List@(i32) empty = List.new()
     println(total(empty))
     return 0

@@ -89,8 +89,7 @@ def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
     keeps (#726): neither is FRESH, so a take of an owning one is refused. A field, an
     element and a slice are storage that the owner of their base keeps, so each is a read
     through that owner (BORROWED): a plain one is a copy, and a take of an owning one is
-    refused. A `List@(T)` that is lent as a `T[]` is a view of the list, a read through it
-    too. The answer of a container get-out (`answers_view`) is a view of what its
+    refused. The answer of a container get-out (`answers_view`) is a view of what its
     receiver holds, a read through the receiver too (BORROWED), and so is the answer of a
     call with a `peek` return, a `??` over one included (`borrowed_returns.py`). `r??` yields what `r` holds,
     and the payload has the provenance of `r` (#548): a borrowed `r` keeps its owner, so
@@ -108,8 +107,6 @@ def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
         if field_take(checker, node.place) is not None:
             return Provenance.OWNED
         return source_provenance(checker, node.place)
-    if checker.answers().is_list_lend(node.shir_id):
-        return Provenance.BORROWED
     if isinstance(node, e.LocalRef):
         return name_provenance(checker, node.local)
     if isinstance(node, (e.ConstRef, e.StorageRef)):
