@@ -446,13 +446,13 @@ public extend File read_at(i64 offset, i64 count) u8[] | IoError:
 ##:
 Writes bytes at an offset, without moving the file position.
 
-One pwrite(2). The bytes it covers are replaced and the rest of the file is left alone.
-It answers the count it took, which may be fewer than offered, and the loop is the
-caller's, exactly as it is for a socket's send().
+The bytes it covers are replaced and the rest of the file is left alone. The function
+writes all the bytes through `fd_pwrite`, in parts of at most 1 GiB, and it tries again
+after a short write.
 
 - Parameter offset: Where to write, in bytes from the start.
 - Parameter data: The bytes to write. The buffer stays the caller's.
-- Returns: How many bytes were written.
+- Returns: How many bytes were written. It is the length of `data`.
 - Errors: IoError, when the write failed.
 :##
 public extend File write_at(i64 offset, u8[] data) i64 | IoError:
