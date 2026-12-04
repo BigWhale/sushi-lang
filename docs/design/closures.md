@@ -714,6 +714,10 @@ its type parameters opaque, `docs/design/checked-generics.md`) and each copy sol
 generic-fn value as a concrete body does. A value behind an alias
 (`l.gen`) in the copy of a generic-target extension or perk implementation is not solved: it is
 [CE2093](../error-catalog.md#ce2093). Use the bare name there, or bind the value to a typed local in a concrete function.
+A function value of type `fn(nom Iterator@(...)) -> ...` takes a lent iterator at that
+position (`iteration.md` ruling 10). A function whose WRITTEN parameter there is not `nom
+Iterator@(...)` (a generic `nom T` at `T = Iterator@(...)`) cannot become such a value: it
+is [CE2093](../error-catalog.md#ce2093), because its body could keep the iterator.
 Extension methods, perk methods, and FFI externals remain outside
 [CE2093](../error-catalog.md#ce2093) entirely -- they are not in the function table at all, so a bare reference to one is [CE1001](../error-catalog.md#ce1001)
 (undeclared identifier), a distinct diagnostic for a distinct reason (incompatible ABI, not

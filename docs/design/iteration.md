@@ -373,8 +373,9 @@ writable alternative.
 
 **The state.** A producer over a PLACE (`xs.iter()`, `self.items.iter()`, `m.keys()`)
 makes a LENT iterator: its state is a stack slot of the function (an `entry_alloca`, no
-`malloc`), because a lent iterator can never leave its function, and its `drop_fn` is
-null. A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
+`malloc`), because a lent iterator stays in its function, and its `drop_fn` is
+null. A lent iterator that leaves through a `peek` return or goes to a lent parameter of a
+user function moves its state to the heap (below). A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
 OWNED iterator: the iterator takes the temporary, and its state holds the cursor and the
 container on the heap. A range and `Iterator.new` are owned too. The `drop_fn` of an owned
 state destroys the container or the value it holds, and then frees the state. A `drop_fn`
@@ -394,8 +395,10 @@ borrows the item of an `Iterator@(peek T)`, as it borrows an array element.
 
 **The borrow.** A lent iterator is a let-borrow of the owners of its place: the owners are
 frozen until the last use of the iterator (**[CE2412](../error-catalog.md#ce2412)**), and
-the iterator cannot be given with `nom`, returned, stored in a field or a container, or
-captured (**[CE2411](../error-catalog.md#ce2411)**). It is still DESTROYED at scope exit,
+the iterator cannot be returned as an owned value, stored in a field or a container, or
+captured (**[CE2411](../error-catalog.md#ce2411)**). It can be given with `nom` only to a
+position that takes a lent iterator: a built-in adapter (ruling 11) and a `nom
+Iterator@(...)` parameter of a user function (below). It is still DESTROYED at scope exit,
 because it owns its value: "it borrows its source" and "it owns its value" are two facts,
 and the borrow pass keeps them apart (`borrow-model.md` §10g): the source is a borrow, and
 the local of the iterator is an owning local of drop placement (`ir.md` 8.10, rule 7). A
@@ -428,9 +431,52 @@ adapter state holds its inner iterator by value, and the state pointer of that i
 must not point into the frame. A heap lent cursor frees its block in its `drop_fn`, and a
 heap adapter state destroys what it holds and frees its block. The caller holds a lent
 iterator (§10g): the owners of the source arguments are frozen, and the caller destroys the
-answer. `peek Iterator@(T) | E` gives the iterator in the `Ok` payload. A user function that
-ADAPTS a borrowed iterator (a `nom Iterator@(...)` parameter) is still not in this design:
-a function takes the container instead.
+answer. `peek Iterator@(T) | E` gives the iterator in the `Ok` payload.
+
+**A lent iterator parameter.** A parameter holds a lent iterator when its mode is `nom` and
+its WRITTEN type is `Iterator@(...)`, bare or behind a unit alias (`it.Iterator@(...)`).
+This is one predicate (`holds_lent_iterator`, `semantics/lent_iterator_params.py`). A
+generic `nom T` stays owned-only, also when `T` is an iterator: it can keep the value, so a
+lent iterator at that position is [CE2411](../error-catalog.md#ce2411) at the call.
+
+```sushi
+use <collections/iter>
+
+fn count(nom Iterator@(peek string) w) i64:
+    let i64 n = 0
+    foreach(_ in w):
+        n := n + 1
+    return n
+
+fn evens(nom Iterator@(i32) w) peek Iterator@(i32):
+    return w.filter(nom |i32 x| x % 2 == 0)
+
+fn main() i32:
+    let string[] names = from(["a", "", "b"])
+    println(count(nom names.iter()))   # 3
+    let i32[] xs = from([1, 2, 3, 4])
+    foreach(x in evens(nom xs.iter())): # the answer borrows xs
+        println(x)
+    foreach(x in evens(nom 0..5)):     # an owned argument: the answer borrows nothing
+        println(x)
+    return 0
+```
+
+- **The caller** gives a lent iterator with `nom`; a `let` that held it is spent, as for a
+  built-in adapter. An owned iterator (`nom 0..3`) is legal too. Each link of a lent chain
+  given to the parameter moves its state to the heap (`lend_to_the_caller`), because the
+  callee drops it.
+- **The callee** can walk the parameter, adapt it, give it on to another lent position, and
+  drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
+  names the parameter: a store in a field, a return as an owned value, a returned clone, a
+  push into a container, and a capture.
+- **A `peek` return** can give back the parameter, or a lazy adapter over it. The parameter
+  is a member of the source set of the `peek` return (`borrow-model.md` §10h). The answer
+  borrows the owners of the caller's argument; an owned argument gives no owner.
+- **A function value.** A function value of type `fn(nom Iterator@(...)) -> ...` takes a
+  lent iterator at that position. A function whose written parameter at that position does
+  not hold a lent iterator (a generic `nom T` at `T = Iterator@(...)`) cannot become such a
+  value: [CE2093](../error-catalog.md#ce2093).
 
 **`.clone()` copies the cursor, not the container.** The clone of a lent iterator borrows
 the same owners, and its cursor is a heap copy that its `drop_fn` frees. The clone of an
@@ -497,9 +543,9 @@ fn main() i32:
 ```
 
 **Why the compiler.** A Sushi body cannot hold a `peek` item: `peek` is a legal type
-argument only in `Iterator@(...)`, so there is no `Maybe@(peek T)`. And a Sushi function
-cannot adapt a borrowed iterator (below). So the adapters are a method family of the
-compiler (`"iterator"` in `METHOD_TYPE_REGISTRY`), and they travel with the type: no import.
+argument only in `Iterator@(...)`, so there is no `Maybe@(peek T)`, and a Sushi struct
+cannot hold a lent iterator as the state of an adapter (a store in a field is CE2411). So the adapters are a method
+family of the compiler (`"iterator"` in `METHOD_TYPE_REGISTRY`), and they travel with the type: no import.
 `use <collections/iter>` is necessary only to write the name. An import used only for an
 adapter gets [CW3006](../error-catalog.md#cw3006): a name that stands only behind a dot as
 a called method is no use of a function of the same name that the import brings.
@@ -539,9 +585,9 @@ may own, so the check holds where the template is written.
 a LENT iterator as its receiver, and `zip` accepts one as its argument
 (`take_lent_iterator`, `semantics/passes/borrow/iterators.py`): a `let` that held it is
 spent, as `f(nom it)` spends a local. The result borrows the owners of each lent input, so
-`zip` of two lent iterators borrows both. This holds ONLY for a built-in adapter: a user
-function with a `nom Iterator@(...)` parameter refuses a lent iterator
-([CE2411](../error-catalog.md#ce2411)), because its type does not show the borrow. A
+`zip` of two lent iterators borrows both. A user function takes a lent iterator at a
+`nom Iterator@(...)` parameter (ruling 10, "A lent iterator parameter"), and it can adapt
+it there with these adapters. A
 `foreach` over a lent value that a `let` does not hold (an adapter chain, `it.clone()`)
 freezes its owners for the whole loop, as a direct walk freezes its container.
 
@@ -597,6 +643,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the range value | `check_range`, `semantics/passes/types/visit/ranges.py` |
 | `Iterator.new` | `check_iterator_new`, `semantics/passes/types/visit/iterator_methods.py`; `emit_new_iterator`, `backend/runtime/iterators.py` |
 | the lent and the owned iterator in the borrow pass | `semantics/passes/borrow/iterators.py` |
+| a parameter that takes a lent iterator | `holds_lent_iterator`, `semantics/lent_iterator_params.py`; the callee side is `declare_lent_iterator_param`, `semantics/passes/borrow/iterators.py` |
 | the value, the state and the three functions of each source | `backend/runtime/iterators.py` |
 | the HashMap cursor | `bucket_source`, `backend/generics/hashmap/methods/iterators.py` |
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |

@@ -470,7 +470,8 @@ another value keeps (#1259). It is two things at one time, and the two are kept 
   takes it is the consuming use of a borrow ([CE2411](../error-catalog.md#ce2411)): a `nom`
   argument, a `return`, a constructor field, a payload, a container element and a capture.
   The help names the escape: clone the container first, so that the iterator owns the copy
-  it walks.
+  it walks. Two `nom` positions take a lent iterator and are not an escape: a built-in
+  adapter, and a LENT ITERATOR PARAMETER (below).
 - **It owns its value.** Its state, its cursor and what a later adapter keeps, belongs to
   it and to nothing else. So a write through the `let` is legal (a `poke` argument, an
   in-place `foreach`), a rebind is refused as for every let-borrow, and the scope exit
@@ -487,6 +488,25 @@ freezes those owners and not the `let`.
 
 An iterator over a TEMPORARY owns everything it walks, a range and `Iterator.new` too. Its
 provenance is FRESH, and it moves like any owned value.
+
+**A lent iterator parameter.** A parameter holds a lent iterator when its mode is `nom` and
+its WRITTEN type is `Iterator@(...)`, bare or behind a unit alias. This is one predicate
+(`holds_lent_iterator`, `semantics/lent_iterator_params.py`). The declared type of a copy of
+a template is not read: a generic `nom T` stays owned-only, also at `T = Iterator@(...)`, so a
+lent iterator at that position is [CE2411](../error-catalog.md#ce2411) at the call.
+
+- The caller gives a lent iterator with `nom`; a `let` that held it is spent. An owned
+  iterator (`nom 0..3`) is legal too. The callee owns and drops the iterator, so each link of
+  a lent chain at that position moves its state to the heap (`lend_to_the_caller`).
+- In the callee the parameter is a lent iterator whose owner is the parameter itself: it can
+  be walked, adapted, given on to another lent position, and dropped. Every other escape is
+  [CE2411](../error-catalog.md#ce2411), with a help that names the parameter: a store in a
+  field, a return as an owned value, a returned clone, a push into a container, and a
+  capture.
+- A function value of type `fn(nom Iterator@(...)) -> ...` takes a lent iterator at that
+  position. A function whose written parameter there does not hold a lent iterator (a
+  generic `nom T` at `T = Iterator@(...)`) cannot become such a value
+  ([CE2093](../error-catalog.md#ce2093)), because its body could keep the iterator.
 
 ## 10h. A borrowed return: `peek T`
 
@@ -529,8 +549,9 @@ every implementer, so it cannot state a source.
 
 **The source set.** `self` when the receiver is a borrow (`self`, `peek self`, `poke self`),
 plus each parameter that is not `nom` and whose type owns a resource (`T[]`, `List@(T)`,
-`string`, an owning struct, a `Drop` type). A plain parameter (`poke Cursor cur` when
-`Cursor` holds an `i32`) is not a member, and a `nom` parameter is freed at the return. An
+`string`, an owning struct, a `Drop` type), plus each lent iterator parameter (§10g). A
+plain parameter (`poke Cursor cur` when `Cursor` holds an `i32`) is not a member, and any
+other `nom` parameter is freed at the return. An
 empty set is [CE2438](../error-catalog.md#ce2438) at the return type. Two or more members are
 legal. A generic template is judged where it is WRITTEN: a bare type parameter counts as
 owning, so `fn first@(T)(T[] xs) peek T` has one member and `fn pick@(T)(T a, T b, bool left)
@@ -567,6 +588,13 @@ writes where the sources stand in the call (the source row of `TypeckResults`,
 freed at the end of the statement. A string literal is not a temporary: it is storage the
 program keeps.
 
+**A lent iterator parameter as a source.** A `peek` return can give back a lent iterator
+parameter, or a lazy adapter over it (`return w.filter(...)`). At the call, the answer
+borrows the owners of the argument at that position; an owned argument (`nom 0..6`) gives no
+owner and no temporary. The set is by parameter, not by flow: a lent iterator parameter is a
+member also when the body returns an iterator over another source, so its owner is frozen
+while the answer lives. This is a conservative over-refusal.
+
 **An iterator answer.** `fn evens(i32[] xs) peek Iterator@(i32)` returns a lent iterator
 (§10g). The answer borrows the owners of the sources and owns its state, so the caller
 destroys it and may adapt it. The state of a lent iterator is on the stack of its function,
@@ -580,9 +608,8 @@ legal: the `Result` owns the iterator in its `Ok`, and `??` gives the iterator t
 extension (templates schema 11), and `--lib-info` prints it. The consumer reads the `peek`
 from the source text, which it compiles.
 
-**Not in this design.** A user function that adapts a borrowed iterator (a `nom
-Iterator@(...)` parameter that takes a lent iterator): a function takes the container
-instead, or walks an iterator through `poke`.
+**Not in this design.** A source set by flow: the set is computed from the parameters,
+so a member that no return reaches still freezes its owner at the call.
 
 ## 11. Not designed
 

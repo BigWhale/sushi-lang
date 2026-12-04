@@ -87,10 +87,10 @@ over a `peek` item of an owning type (a `string`) they are
 `.clone_each().collect()`.
 
 **Borrow.** An adapter over a borrowed iterator borrows the same owners: the container is
-frozen until the last use of the chain, and the chain cannot leave its function
-([CE2411](../../error-catalog.md#ce2411)). `zip` of two borrowed iterators borrows both
-owners. A user function with a `nom Iterator@(...)` parameter refuses a borrowed iterator;
-only a built-in adapter takes one.
+frozen until the last use of the chain, and the chain leaves its function only through a
+`peek` return ([CE2411](../../error-catalog.md#ce2411)). `zip` of two borrowed iterators
+borrows both owners. A user function takes a borrowed iterator at a `nom Iterator@(...)`
+parameter, and it can adapt it there; a generic `nom T` parameter does not take one.
 
 ```sushi
 fn main() i32:

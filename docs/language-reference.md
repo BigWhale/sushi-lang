@@ -1397,14 +1397,20 @@ fn main() i32:
 
 | Source | The iterator |
 |---|---|
-| `xs.iter()`, `m.keys()` over a place | BORROWS the owner of the place: the owner is frozen until the last use of the iterator ([CE2412](error-catalog.md#ce2412)), and the iterator cannot be given with `nom`, returned, stored or captured ([CE2411](error-catalog.md#ce2411)) |
+| `xs.iter()`, `m.keys()` over a place | BORROWS the owner of the place: the owner is frozen until the last use of the iterator ([CE2412](error-catalog.md#ce2412)), and the iterator cannot be returned, stored or captured ([CE2411](error-catalog.md#ce2411)); `nom` gives it only to an adapter or a `nom Iterator@(...)` parameter |
 | `from([1, 2]).iter()`, `make().keys()` over a temporary | OWNS the temporary, and moves freely |
 | a range in an `Iterator@(i32)` position | owns its state, and moves freely |
 | `Iterator.new(nom x)` | owns `x`; `x` has `next()` answering `Maybe@(T)`, and the items are owned |
 
 A borrowed iterator is still destroyed at the end of its scope, because it owns its own
 state. A callee walks an iterator through `poke`, and a `foreach` over a `let` that
-borrows walks it in place. `it.clone()` copies the cursor and not the container; the
+borrows walks it in place. A `nom` parameter whose written type is `Iterator@(...)` takes a
+borrowed iterator: the caller gives it with `nom` (a `let` that held it is spent), and the
+callee can walk it, adapt it, give it on and drop it. The callee cannot keep it: a store, an
+owned return, a push and a capture are [CE2411](error-catalog.md#ce2411). A `peek` return can
+give it back, or an adapter over it, and the answer borrows the owner of the caller's
+argument. A generic `nom T` does not take a borrowed iterator, also when `T` is an
+iterator. `it.clone()` copies the cursor and not the container; the
 clone of a borrowed iterator borrows the same owner. `Iterator.new` names the type, so it
 needs `use <collections/iter>`. There is no implicit conversion from a type with `next()`.
 
