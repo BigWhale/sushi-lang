@@ -390,10 +390,14 @@ public fn fd_pread(i32 fd, i64 offset, i64 count) u8[] | FileError:
         return Result.Ok(buf)
     return Result.Err(FileError.from_errno(code))
 
+##: The most bytes that one `write()` call gets (1 GiB). macOS refuses a count above 2147483647. :##
+const i64 WRITE_MAX = 1073741824
+
 ##:
 Writes all the bytes to a descriptor, and moves the file position.
 
 The function calls `write()` again after a short write, until all the bytes are written.
+Each call gets at most 1 GiB (1073741824 bytes), so a large array is written in parts.
 When a signal stops a call before a byte is written, the function calls `write()` again.
 A call that writes zero bytes stops the function with an error.
 
@@ -414,7 +418,11 @@ public fn fd_write(i32 fd, u8[] data) i64 | FileError:
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.write(fd, data[done..total], total - done)
+        let i64 left = total - done
+        let i64 part = left
+        if (left > WRITE_MAX):
+            part := WRITE_MAX
+        let i64 wrote = libc.write(fd, data[done..total], part)
         let i32 code = errno()
         if (wrote > 0 as i64):
             done := done + wrote

@@ -270,11 +270,14 @@ fn send_flags() i32:
         return MSG_NOSIGNAL
     return 0
 
+##: The most bytes that one `send()` call gets (1 GiB). macOS refuses a count above 2147483647. :##
+const i64 SEND_MAX = 1073741824
+
 ##:
 Sends bytes on a socket.
 
-The function calls `send()` one time. The kernel can take fewer bytes than the length of
-`data`, and the answer is the count that it took. To send all the bytes, use
+The function calls `send()` one time. The call gets at most 1 GiB (1073741824 bytes) of
+`data`. The kernel can take fewer bytes than that, and the answer is the count that it took. To send all the bytes, use
 `TcpStream.send_all()` of `<net/tcp>`. A send to a closed peer gives an error, not
 SIGPIPE.
 
@@ -292,7 +295,10 @@ SIGPIPE.
   This prints `not sent`.
 :##
 public fn sock_send(i32 fd, u8[] data) i64 | NetError:
-    let i64 sent = libc.send(fd, data, data.len(), send_flags())
+    let i64 want = data.len()
+    if (want > SEND_MAX):
+        want := SEND_MAX
+    let i64 sent = libc.send(fd, data, want, send_flags())
     let i32 code = errno()
     if (sent >= 0 as i64):
         return Result.Ok(sent)
