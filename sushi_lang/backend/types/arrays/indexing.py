@@ -29,9 +29,6 @@ def element_address(codegen: 'LLVMCodegen', base: ir.Value, ty: Type,
     """The address of element `index` of the array, the `List@(T)` or the string at `base`."""
     if isinstance(ty, ArrayType):
         return gep_utils.gep_fixed_array_element(codegen, base, index, "elem_ptr")
-    if is_instance_of(ty, "List"):
-        data = codegen.builder.load(get_list_data_ptr(codegen.builder, base), name="list_data")
-        return gep_utils.gep_array_element(codegen, data, index, "elem_ptr")
     return gep_utils.gep_array_element(codegen, array_data(codegen, base, ty), index, "elem_ptr")
 
 
@@ -52,22 +49,26 @@ def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,
                 end: ir.Value) -> ir.Value:
     """`data[start..end]`: the descriptor `{end - start, end - start, data + start}`, by
-    value. It owns nothing: the array keeps its storage (#1226). The bounds are i64, and the
-    check before the slice proved `0 <= start <= end <= len`."""
+    value. It owns nothing: the array or the `List@(T)` keeps its storage (#1226). The
+    bounds are i64, and the check before the slice proved `0 <= start <= end <= len`."""
     from sushi_lang.backend.types.arrays.utils import descriptor
 
-    if not isinstance(ty, (ArrayType, DynamicArrayType)):
+    if not (isinstance(ty, (ArrayType, DynamicArrayType)) or is_instance_of(ty, "List")):
         raise_internal_error("CE0000", detail=f"a slice of {ty}, which is no array")
-    data = gep_utils.gep_array_element(codegen, array_data(codegen, base, ty), start, "slice_data")
+    first = array_data(codegen, base, ty)
+    data = gep_utils.gep_array_element(codegen, first, start, "slice_data")
     length = codegen.builder.sub(end, start, name="slice_len")
-    return descriptor(codegen, codegen.types.ll_type(ty.base_type), length, length, data)
+    return descriptor(codegen, first.type.pointee, length, length, data)
 
 
 def array_data(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
-    """The address of the first element of the array or the string at `base`."""
+    """The address of the first element of the array, the `List@(T)` or the string at
+    `base`."""
     if isinstance(ty, ArrayType):
         zero = ir.Constant(codegen.types.i32, 0)
         return codegen.builder.gep(base, [zero, zero], name="first_elem")
+    if is_instance_of(ty, "List"):
+        return codegen.builder.load(get_list_data_ptr(codegen.builder, base), name="list_data")
     if isinstance(ty, DynamicArrayType):
         return codegen.builder.load(gep_utils.gep_dynamic_array_data(codegen, base),
                                     name="array_data")

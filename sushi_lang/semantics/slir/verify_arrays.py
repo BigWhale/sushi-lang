@@ -77,13 +77,13 @@ def _fixed_size(check: Check, ty: ArrayType, runs: Sequence[r.ArrayRun],
 
 
 def length_or_slice(check: Check, value: r.Len | r.Slice, span: Span) -> None:
-    """`Len` reads an array, a `List@(T)` or a string; `Slice` reads an array with two `i64`
-    bounds."""
+    """`Len` reads an array, a `List@(T)` or a string; `Slice` reads an array or a
+    `List@(T)` with two `i64` bounds."""
     ty = check.place(value.place, span).ty
     kinds: tuple[type, ...] = (ArrayType, DynamicArrayType)
-    if isinstance(value, r.Len) and (ty == BuiltinType.STRING or is_instance_of(ty, "List")):
+    if isinstance(value, r.Len) and ty == BuiltinType.STRING:
         return
-    if ty is not None and not isinstance(ty, kinds):
+    if ty is not None and not isinstance(ty, kinds) and not is_instance_of(ty, "List"):
         check.fail(LENGTH_SLICE, f"{show(value)} reads a value that is no array", span)
     if isinstance(value, r.Slice):
         for bound in (value.start, value.end):
