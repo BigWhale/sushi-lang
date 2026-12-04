@@ -5,12 +5,13 @@
 Comprehensive string manipulation methods. Sushi strings are UTF-8 encoded fat pointers
 with three fields: `{i8* data, i64 size, i8 owned}`.
 
-An index or a count argument, which the signatures below write as `i32`, is an index
-position: it takes a value of any integer type, and a bare literal there takes `i64` (see
-[ADR 0001](../../adr/0001-index-width-i64.md)). This holds for `sleft`, `sright`, `char_at`, `repeat`, `s`, `ss`,
-`pad_left` and `pad_right`. An index or a bound above the `i32` range clamps as any value
-above the size does. The count of `repeat` and the width of `pad_left` and `pad_right` set
-the length of the result, so a value above the `i32` range stops the program with RE2033.
+An index or a count argument is an index position: it takes a value of any integer type, and a
+bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
+`sleft`, `sright`, `char_at`, `repeat`, `s`, `ss`, `pad_left` and `pad_right`. The argument is an
+`i64`, with no narrowing, so an index or a bound above the `i32` range clamps as any value above
+the size does. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
+of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
+byte size that no `u64` holds is RE2021.
 
 ## String Literals
 
@@ -219,7 +220,7 @@ println(text.count("oo"))  # 0
 
 ## Slicing Methods
 
-### `.sleft(i32 n) -> string`
+### `.sleft(i64 n) -> string`
 
 Get first n UTF-8 characters.
 
@@ -231,7 +232,7 @@ let string utf8 = "café"
 println(utf8.sleft(3))  # "caf"
 ```
 
-### `.sright(i32 n) -> string`
+### `.sright(i64 n) -> string`
 
 Get last n UTF-8 characters.
 
@@ -240,7 +241,7 @@ let string text = "hello"
 println(text.sright(3))  # "llo"
 ```
 
-### `.char_at(i32 index) -> string`
+### `.char_at(i64 index) -> string`
 
 Get UTF-8 character at index.
 
@@ -250,7 +251,7 @@ println(text.char_at(0))  # "h"
 println(text.char_at(4))  # "o"
 ```
 
-### `.s(i32 start, i32 end) -> string`
+### `.s(i64 start, i64 end) -> string`
 
 Slice by UTF-8 character indices.
 
@@ -260,7 +261,7 @@ println(text.s(0, 5))  # "hello"
 println(text.s(6, 11))  # "world"
 ```
 
-### `.ss(i32 start, i32 length) -> string`
+### `.ss(i64 start, i64 length) -> string`
 
 Substring by character offset and character count (UTF-8 aware, like `.s()`).
 `"héllo".ss(1, 3)` is `"éll"`.
@@ -317,7 +318,7 @@ receiver, so the receiver can be any string: a local, a parameter or a temporary
 (`p.reverse()`, `"café".reverse()`). The in-place `.reverse()` of an array is a different
 method.
 
-### `.repeat(i32 n) -> string`
+### `.repeat(i64 n) -> string`
 
 Repeat string n times.
 
@@ -412,7 +413,7 @@ let string clean = "hello  ".tright()  # "hello"
 
 ## Padding Methods
 
-### `.pad_left(i32 width, string char) -> string`
+### `.pad_left(i64 width, string char) -> string`
 
 Pad to width by prepending character.
 
@@ -427,7 +428,7 @@ println(name.pad_left(10, ' '))  # "     Alice"
 println("{s.pad_left(5, '0')}")
 ```
 
-### `.pad_right(i32 width, string char) -> string`
+### `.pad_right(i64 width, string char) -> string`
 
 Pad to width by appending character.
 

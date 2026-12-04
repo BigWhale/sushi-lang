@@ -2,7 +2,6 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64
-from sushi_lang.backend.stored_width import as_stored_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...intrinsics import declare_utf8_count_intrinsic
@@ -13,7 +12,7 @@ from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
 
 def emit_string_repeat(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_repeat({i8*, i64, i8} str, i32 n)`."""
+    """Emit `{i8*, i64, i8} string_repeat({i8*, i64, i8} str, i64 n)`."""
     func_name = "string_repeat"
 
     if func_name in module.globals:
@@ -21,12 +20,12 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _i32, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "n"
@@ -43,7 +42,7 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
     str_size = string_size_i64(builder, func.args[0], name="str_size")
-    n = as_stored_i64(builder, func.args[1])
+    n = func.args[1]
     builder.branch(check_n)
 
     builder = ir.IRBuilder(check_n)
@@ -93,7 +92,7 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
 
 
 def emit_string_pad_left(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_pad_left({i8*, i64, i8} str, i32 width, {i8*, i64, i8} pad_char)`."""
+    """Emit `{i8*, i64, i8} string_pad_left({i8*, i64, i8} str, i64 width, {i8*, i64, i8} pad_char)`."""
     func_name = "string_pad_left"
 
     if func_name in module.globals:
@@ -101,13 +100,13 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _i32, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
     utf8_count = declare_utf8_count_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32, string_type])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "width"
@@ -123,12 +122,14 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
     str_size = string_size_i64(builder, func.args[0], name="str_size")
-    width = as_stored_i64(builder, func.args[1])
+    width = func.args[1]
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
-    needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
+    is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
+    has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
+    needs_padding = builder.and_(is_short, has_pad, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)
@@ -185,7 +186,7 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
 
 
 def emit_string_pad_right(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_pad_right({i8*, i64, i8} str, i32 width, {i8*, i64, i8} pad_char)`."""
+    """Emit `{i8*, i64, i8} string_pad_right({i8*, i64, i8} str, i64 width, {i8*, i64, i8} pad_char)`."""
     func_name = "string_pad_right"
 
     if func_name in module.globals:
@@ -193,13 +194,13 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    i8, i8_ptr, _i32, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
     utf8_count = declare_utf8_count_intrinsic(module)
 
-    fn_ty = ir.FunctionType(string_type, [string_type, i32, string_type])
+    fn_ty = ir.FunctionType(string_type, [string_type, i64, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "width"
@@ -214,12 +215,14 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(entry_block)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
     str_size = string_size_i64(builder, func.args[0], name="str_size")
-    width = as_stored_i64(builder, func.args[1])
+    width = func.args[1]
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
     current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
-    needs_padding = builder.icmp_signed("<", current_chars, width, name="needs_padding")
+    is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
+    has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
+    needs_padding = builder.and_(is_short, has_pad, name="needs_padding")
     builder.cbranch(needs_padding, do_padding_block, no_padding_block)
 
     builder.position_at_end(no_padding_block)

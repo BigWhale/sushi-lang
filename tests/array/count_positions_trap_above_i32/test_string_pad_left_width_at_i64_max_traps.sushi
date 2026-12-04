@@ -1,0 +1,10 @@
+# A pad width is an i64 length (docs/adr/0001). Only the i64 maximum, which SLIR gives to a
+# u64 width that no i64 holds, stops the program with RE2033.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2033: count 9223372036854775807 is too large for a length"
+fn main() i32:
+    let i64 width = 9223372036854775807
+    let string s = "ab".pad_left(width, " ")
+    println(s.len())
+    return 0
