@@ -15,6 +15,7 @@ from sushi_lang.semantics.typesys import (
     IteratorType)
 from sushi_lang.backend.constants import INT8_BIT_WIDTH
 from sushi_lang.backend import gep_utils
+from sushi_lang.backend.string_layout import owned_of
 from sushi_lang.backend.constants.llvm_values import ZERO_I32, ONE_I32, make_i32_const
 
 if TYPE_CHECKING:
@@ -129,9 +130,7 @@ def emit_string_destructor_from_value(
     """Owned-bit-guarded free given the SSA fat value directly (`if owned: free(data)`) (#145).
     """
     builder = codegen.builder
-    owned = builder.extract_value(fat, 2, name="string_owned")
-    is_owned = builder.icmp_unsigned("!=", owned, ir.Constant(owned.type, 0))
-    with builder.if_then(is_owned):
+    with builder.if_then(owned_of(builder, fat)):
         data_ptr = builder.extract_value(fat, 0, name="string_data")
         free_fn = codegen.get_free_func()
         builder.call(free_fn, [data_ptr])

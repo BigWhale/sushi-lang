@@ -18,9 +18,12 @@ if typing.TYPE_CHECKING:
 
 def literal_fat_pointer(data: ir.GlobalVariable) -> ir.Constant:
     """The string constant over the global byte array `data` of a literal. The bytes live
-    in a read-only global, so the owned field is 0 and RAII never frees them (#145)."""
+    in a read-only global, so the owned bit is clear and RAII never frees them (#145). The
+    ASCII bit is set when every byte is below 0x80."""
     zero = ir.Constant(ir.IntType(INT32_BIT_WIDTH), 0)
-    return string_constant(data.gep([zero, zero]), data.value_type.count, owned=0)
+    text = bytes(data.initializer.constant) if data.initializer is not None else b"\x80"
+    return string_constant(data.gep([zero, zero]), data.value_type.count, owned=0,
+                           ascii=text.isascii())
 
 
 class StringOperations:
@@ -171,14 +174,15 @@ class StringOperations:
 
         return c_str
 
-    def emit_cstr_to_fat_pointer(self, c_str: ir.Value, owned: int) -> ir.Value:
+    def emit_cstr_to_fat_pointer(self, c_str: ir.Value, owned: int,
+                                 ascii: bool = False) -> ir.Value:
         """Convert null-terminated C string to fat pointer struct."""
         if self.codegen.builder is None:
             raise_internal_error("CE0009")
 
         size = self.codegen.builder.call(self.codegen.runtime.libc_strings.strlen, [c_str])
 
-        return string_value(self.codegen.builder, c_str, size, owned)
+        return string_value(self.codegen.builder, c_str, size, owned, ascii=ascii)
 
     def emit_cstr_to_owned_fat_pointer(self, c_str: ir.Value) -> ir.Value:
         """Copy a foreign C `char*` into a fresh Sushi-owned buffer (owned=1)."""

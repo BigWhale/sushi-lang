@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import string_size_i64, with_string_size
 from ..common import allocate_substring
-from ..intrinsics import declare_utf8_count_intrinsic
+from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
@@ -147,6 +147,7 @@ _Exhausted = Callable[[ir.IRBuilder, Optional[ir.Value]], None]
 class _Scan:
     """The values of one search that a hook can read."""
 
+    string: ir.Value
     str_data: ir.Value
     str_size: ir.Value
     needle_size: ir.Value
@@ -238,7 +239,7 @@ def _emit_search(
         pos_ok = builder.icmp_unsigned("<=", pos_phi, max_start, name="pos_ok")
     builder.cbranch(pos_ok, outer_loop_body, exhausted_block)
 
-    scan = _Scan(str_data, str_size, needle_size, pos_phi, carry_phi)
+    scan = _Scan(func.args[0], str_data, str_size, needle_size, pos_phi, carry_phi)
 
     builder = ir.IRBuilder(outer_loop_body)
     builder.branch(inner_loop_cond)
@@ -332,10 +333,10 @@ def _emit_string_find_at(module: ir.Module, func_name: str, reverse: bool) -> ir
     if func is not None:
         return func
     maybe_type = get_maybe_type(ir.IntType(64))
-    utf8_count = declare_utf8_count_intrinsic(module)
 
     def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
-        _ret_maybe_some(builder, maybe_type, builder.call(utf8_count, [scan.str_data, found_pos()]))
+        prefix = with_string_size(builder, scan.string, found_pos(), name="prefix")
+        _ret_maybe_some(builder, maybe_type, emit_char_count(builder, prefix))
 
     return _emit_search(
         module, func_name, maybe_type,

@@ -1,9 +1,9 @@
 """Basic String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
-from ..intrinsics import declare_utf8_count_intrinsic
-from ..common import declare_malloc, declare_memcpy, build_string_struct
+from sushi_lang.backend.string_chars import emit_char_count
+from sushi_lang.backend.string_layout import ascii_of, owned_of, string_size_i64, string_value
+from ..common import declare_malloc, declare_memcpy
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_realloc
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc, emit_checked_realloc
@@ -47,15 +47,8 @@ def emit_string_len(module: ir.Module) -> ir.Function:
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
 
-    utf8_count = declare_utf8_count_intrinsic(module)
-
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-
-    builder.ret(builder.call(utf8_count, [data, size], name="char_count"))
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
+    builder.ret(emit_char_count(builder, func.args[0]))
 
     return func
 
@@ -97,8 +90,9 @@ def emit_string_concat(module: ir.Module) -> ir.Function:
     offset_ptr = builder.gep(new_data, [size1], name="offset_ptr")
     builder.call(memcpy, [offset_ptr, data2, size2, is_volatile])
 
-    result = build_string_struct(builder, new_data, total_size, owned=1)
-    builder.ret(result)
+    ascii = builder.and_(ascii_of(builder, func.args[0]), ascii_of(builder, func.args[1]),
+                         name="ascii")
+    builder.ret(string_value(builder, new_data, total_size, owned=1, ascii=ascii, name="result"))
 
     return func
 
@@ -133,9 +127,7 @@ def emit_string_append(module: ir.Module) -> ir.Function:
     grow_block = func.append_basic_block("grow")
     copy_block = func.append_basic_block("copy")
 
-    owned = builder.extract_value(func.args[0], 2, name="owned")
-    is_owned = builder.icmp_unsigned("!=", owned, ir.Constant(owned.type, 0), name="is_owned")
-    builder.cbranch(is_owned, grow_block, copy_block)
+    builder.cbranch(owned_of(builder, func.args[0]), grow_block, copy_block)
 
     builder.position_at_end(copy_block)
     builder.ret(builder.call(concat, [func.args[0], func.args[1]], name="copied"))
@@ -163,6 +155,8 @@ def emit_string_append(module: ir.Module) -> ir.Function:
     tail = builder.gep(new_data, [size1], name="tail")
     builder.call(memcpy, [tail, source, size2, ir.Constant(ir.IntType(1), 0)])
 
-    builder.ret(build_string_struct(builder, new_data, total_size, owned=1))
+    ascii = builder.and_(ascii_of(builder, func.args[0]), ascii_of(builder, func.args[1]),
+                         name="ascii")
+    builder.ret(string_value(builder, new_data, total_size, owned=1, ascii=ascii, name="result"))
 
     return func

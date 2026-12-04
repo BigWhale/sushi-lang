@@ -3,7 +3,8 @@
 [← Back to Standard Library](../../standard-library.md)
 
 Comprehensive string manipulation methods. Sushi strings are UTF-8 encoded fat pointers
-with three fields: `{i8* data, i64 size, i8 owned}`.
+with three fields: `{i8* data, i64 size, i8 flags}`. The flags are the owned bit and the
+ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
 An index or a count argument is an index position: it takes a value of any integer type, and a
 bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for

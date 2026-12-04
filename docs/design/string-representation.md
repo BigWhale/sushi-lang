@@ -7,19 +7,64 @@ Status: **Decided** (keep the 3-field fat pointer; the size is an `i64`).
 A `string` value is a **3-field fat pointer**:
 
 ```
-{ i8* data, i64 size, i8 owned }   // 24 bytes (aligned)
+{ i8* data, i64 size, i8 flags }   // 24 bytes (aligned)
 ```
 
 | Field | Offset | Type |
 |---|---|---|
 | `data` | 0 | `i8*` |
 | `size` | 8 | `i64` |
-| `owned` | 16 | `i8` |
+| `flags` | 16 | `i8` |
 | padding | 17..24 | |
 
-`owned` is a runtime ownership discriminator: `1` = heap buffer (RAII frees at scope
-exit), `0` = global-backed literal or borrow (never freed). The destructor is
-bit-guarded: `if owned: free(data)`.
+The `flags` field holds two bits:
+
+| Bit | Value | Meaning |
+|---|---|---|
+| `OWNED_BIT` | 1 | the value owns a heap buffer, and RAII frees it at scope exit. Clear: a global-backed literal or a borrow, never freed |
+| `ASCII_BIT` | 2 | every byte is below 0x80, so a character index is a byte offset |
+
+The destructor reads the owned bit only: `if flags & OWNED_BIT: free(data)`. A test of the
+whole field (`flags != 0`) reads the ASCII bit as the owned bit, and frees a literal.
+
+### The ASCII bit
+
+A clear ASCII bit means "not known". It is always safe: the count and the offset then scan
+the bytes. A set bit on text that is not ASCII gives a WRONG ANSWER (a byte offset read as
+a character index), so a producer sets the bit only when it knows that every byte is ASCII:
+
+| Producer | The ASCII bit |
+|---|---|
+| a literal (`literal_fat_pointer`, `backend/runtime/strings.py`) | set when every byte of its text is below 0x80; the compiler knows the text |
+| `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
+| `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
+| `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
+| every other producer | clear |
+
+### The character count and the character offset
+
+`backend/string_chars.py` holds the ONE entry for each:
+
+- `emit_char_count(b, s)`: the size when the ASCII bit is set, else `llvm_utf8_count`.
+- `emit_byte_offset(b, s, i)`: when the ASCII bit is set, `i` for `0 <= i <= size` and -1
+  for an index out of that range, else `llvm_utf8_byte_offset`, which gives the same answers.
+
+Every string method that counts characters or finds the byte of a character calls them.
+They live in the backend, so the backend and the stdlib generators can both call them (the
+generators import the backend, never the reverse of the layering rule).
+
+`llvm_utf8_count` counts the bytes that are not continuation bytes (`10xxxxxx`), eight at a
+time, as Rust `core::str::count` does. It loads eight bytes as one `i64` with alignment 1
+and computes:
+
+```
+lead   = ((~w >> 7) | (w >> 6)) & 0x0101010101010101
+count += ctpop(lead)
+```
+
+Bit 0 of each byte of `lead` is set when bit 7 of that byte is 0 (ASCII) or bit 6 is 1 (a
+lead byte). A byte loop counts the tail of fewer than eight bytes. A character can cross
+the edge of a word: the count reads each byte alone, so the edge has no effect.
 
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
@@ -41,7 +86,8 @@ of `size` (the 2-field alternative).
 ### The one seam
 
 `sushi_lang/backend/string_layout.py` is the one definition of the type and of its size
-field. The backend type mapper and the stdlib generators both get the type from it.
+field, and of its flags. The backend type mapper and the stdlib generators both get the
+type from it.
 
 | Entry | What it does |
 |---|---|
@@ -49,12 +95,15 @@ field. The backend type mapper and the stdlib generators both get the type from 
 | `string_size_i64(b, s)` | the size of a value at the stored width, the `i64` |
 | `string_size_at(b, p)` | the size of the string at an address, the `i64` |
 | `with_string_size(b, s, n)` | a value with a new size (an `i32` size is sign-extended, `backend/stored_width.py`) |
-| `string_value(b, data, n, owned)` | a new value |
-| `string_constant(data, n, owned)` | a new constant |
-| `STRING_BYTES`, `SIZE_OFFSET`, `OWNED_OFFSET` | the ABI size and the byte offsets |
+| `string_value(b, data, n, owned, ascii=False)` | a new value; each flag is an `int` or an `i1` |
+| `string_constant(data, n, owned=0, ascii=False)` | a new constant; every field stays concrete |
+| `owned_of(b, s)`, `ascii_of(b, s)` | one flag of a value, an `i1` |
+| `with_flags(b, s, owned, ascii)` | a value with new flags |
+| `STRING_BYTES`, `SIZE_OFFSET`, `FLAGS_OFFSET` | the ABI size and the byte offsets |
 
 The gate `tests/unit/test_string_size_is_one_seam.py` refuses a raw access to field 1
-outside this module, and a second spelling of the type.
+outside this module, and a second spelling of the type. The gate
+`tests/unit/test_string_flags_have_one_reader.py` refuses a raw access to field 2.
 
 ## Why a runtime ownership bit at all
 
