@@ -7,16 +7,16 @@ fn main() -> i32 {
     let _3: string
     let _4: ~
     let _5: Maybe@(string) view
-    let _6: i32
+    let _6: i64
     let _7: i32
     let _8: string view                    // v
     let _9: ~
     let _10: Maybe@(string*) view
-    let _11: i32
+    let _11: i64
     let _12: i32
     let _13: string                        // v
     let _14: Maybe@(string) view
-    let _15: i32
+    let _15: i64
     let _16: i32
     let _17: string view                   // v
     let _18: ~
@@ -35,7 +35,7 @@ fn main() -> i32 {
     StorageDead(_3)
     StorageLive(_5)
     StorageLive(_6)
-    _6 = const 0_i32
+    _6 = const 0_i64
     goto -> bb1
 
   bb1:
@@ -65,7 +65,7 @@ fn main() -> i32 {
     StorageDead(_5)
     StorageLive(_10)
     StorageLive(_11)
-    _11 = const 0_i32
+    _11 = const 0_i64
     goto -> bb5
 
   bb5:
@@ -96,7 +96,7 @@ fn main() -> i32 {
     StorageDead(_10)
     StorageLive(_14)
     StorageLive(_15)
-    _15 = const 0_i32
+    _15 = const 0_i64
     goto -> bb9
 
   bb9:
