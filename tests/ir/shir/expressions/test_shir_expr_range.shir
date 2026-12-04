@@ -11,7 +11,7 @@ ShirBody total
   locals : [_1 "sum": i32, _2 "i": i32]
   block  :
     Assign(LocalRef(_1), adopt Lit(0), is_init: true)
-    Loop(Items(move LocalRef(_0), _2, Bare), [Assign(LocalRef(_1), adopt Binary(+, LocalRef(_1), LocalRef(_2)), is_init: false)], in_place: false)
+    Loop(Items(LocalRef(_0), _2, Bare), [Assign(LocalRef(_1), adopt Binary(+, LocalRef(_1), LocalRef(_2)), is_init: false)], in_place: true)
     Return(adopt LocalRef(_1))
 
 ShirBody main
