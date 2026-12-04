@@ -35,7 +35,7 @@ from .reads import borrow_owner, names_an_owner
 
 if TYPE_CHECKING:
     from . import BorrowChecker
-    from .state import Owner
+    from .state import BorrowState, Owner
 
 
 def _builtin_of(checker: 'BorrowChecker', node: object) -> Optional[Builtin]:
@@ -184,9 +184,10 @@ def write_heap_decisions(checker: 'BorrowChecker', ownership: OwnershipResults) 
 
 
 def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> None:
-    """Each link of a lent iterator that leaves through a `peek` return goes on the heap. A
-    `let` is followed to the value that it holds, and a clone and a borrowed call are on the
-    heap already."""
+    """Each link of a lent iterator that leaves through a `peek` return, or that goes to a
+    `nom Iterator@(T)` parameter (the callee drops it), goes on the heap. A `let` is
+    followed to the value that it holds, and a clone and a borrowed call are on the heap
+    already."""
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         if state is not None and state.lent_value is not None:
@@ -203,16 +204,20 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
             lend_to_the_caller(checker, source)
 
 
-def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr) -> bool:
-    """A built-in adapter takes a lent iterator with `nom` (#1228). True when it did: the
-    answer borrows the same owners, so the borrow does not leave with it. A `let` that holds
-    the iterator is spent, and a lent temporary goes to the adapter whole. Any other position
-    that takes a lent iterator refuses it (CE2411)."""
+def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr, *,
+                       lent_position: bool = False) -> bool:
+    """A built-in adapter (#1228) and a `nom Iterator@(T)` parameter of any callee
+    (`lent_position`) take a lent iterator with `nom`. True when it did: the callee holds it
+    as lent, so the borrow does not leave with it. A `let` that holds the iterator is spent,
+    and a lent temporary goes to the callee whole. Any other position that takes a lent
+    iterator refuses it (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
-    if (not isinstance(callee, Builtin) or callee.method.family != ITERATOR_FAMILY
-            or lent_owners(checker, source) is None):
+    adapter = isinstance(callee, Builtin) and callee.method.family == ITERATOR_FAMILY
+    if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
+    if not adapter:
+        lend_to_the_caller(checker, source)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
     else:
@@ -234,13 +239,35 @@ def owns_its_items(ty: object) -> bool:
     return isinstance(iterator, IteratorType) and not iterator.peeks
 
 
+def declare_lent_iterator_param(state: 'BorrowState') -> None:
+    """A `nom Iterator@(T)` parameter can hold a lent iterator: it is a lent iterator that
+    borrows itself, so each escape of it, of its clone and of an adapter over it is CE2411.
+    It is not frozen by its own borrow, and it still owns its value."""
+    state.is_lent_iterator = True
+    state.is_borrowed_binding = True
+    state.is_let_borrow = True
+    state.borrows_from = (state.local,)
+
+
+def _is_lent_iterator_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    state = checker.borrow_state.get(owner)
+    return state is not None and state.is_lent_iterator and state.borrows_from == (owner,)
+
+
 LENT_HELP = ("this iterator borrows {owners}, so it cannot leave the function or be kept: "
              "walk it here, or clone the container first, so that the iterator owns the "
              "copy it walks")
 
+LENT_PARAM_HELP = ("'{name}' can hold an iterator that borrows the caller's storage, so it "
+                   "cannot leave the function or be kept: walk it or adapt it here, or "
+                   "return it through a `peek` return")
+
 
 def lent_iterator_help(checker: 'BorrowChecker', owners: tuple['Owner', ...]) -> str:
-    """The help of CE2411 for a lent iterator: its escape is an owned source."""
+    """The help of CE2411 for a lent iterator: its escape is an owned source, or, when its
+    only owner is a `nom` parameter, a `peek` return."""
+    if len(owners) == 1 and _is_lent_iterator_param(checker, owners[0]):
+        return LENT_PARAM_HELP.format(name=checker.name_of(owners[0]))
     named = ", ".join(f"'{checker.name_of(owner)}'" for owner in owners) or "a container"
     return LENT_HELP.format(owners=named)
 

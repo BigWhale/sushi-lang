@@ -32,6 +32,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.internals.report import Reporter
 from sushi_lang.semantics.error_reporter import PassErrorReporter
+from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
 from sushi_lang.semantics.namespaces import NamespaceTable
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
@@ -47,7 +48,7 @@ from .borrows import BY_ADDRESS
 from .consume import binds_a_bare_literal_string
 from .flow import FlowFacts, LoopFrame, record_exit, terminates
 from .methods import MUTATING_METHODS
-from .iterators import write_heap_decisions
+from .iterators import declare_lent_iterator_param, write_heap_decisions
 from .regions import write_regions
 from .state import BorrowState
 from .statements import check_block
@@ -280,6 +281,8 @@ class BorrowChecker:
         caller = (param.convention is Convention.GUARANTEED
                   and self.types.type_class(ty) is TypeClass.MOVE)
         state.holds_caller_value = state.holds_caller_value_on_every_path = caller
+        if holds_lent_iterator(self.locals[param.local].declared, consumes=not is_borrow):
+            declare_lent_iterator_param(state)
         self.declare(state)
 
 
