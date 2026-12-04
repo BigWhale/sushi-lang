@@ -29,6 +29,7 @@ from sushi_lang.semantics.passes.types.borrowed_returns import reject_borrowed_f
 from sushi_lang.semantics.passes.types.calls.generics import (
     constraints_hold_in_template, reject_unsolved_generic_value, solved_value_type_args,
     substituted_sig)
+from sushi_lang.semantics.passes.types.lent_iterators import record_value_lent_positions
 from sushi_lang.semantics.passes.types.calls.namespaced import reject_unknown_namespace_call
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
 from sushi_lang.semantics.passes.types.method_registry import MethodFamily
@@ -204,6 +205,7 @@ def _value_arguments(validator: TypeValidator, node: e.Call, called: FunctionTyp
         er.emit(validator.reporter, er.ERR.CE2092, loc, expected=display_type(called),
                 actual=f"a call with {len(node.args)} argument(s)")
         return yields
+    record_value_lent_positions(validator, node, called)
     modes = effective_modes(called.modes, CalleeKind.INDIRECT)
     declared = Parameters(node.shir_id, modes,
                           [f"#{index + 1}" for index in range(len(node.args))])

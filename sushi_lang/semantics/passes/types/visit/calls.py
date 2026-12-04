@@ -44,6 +44,7 @@ and whose name the unit did not lose. Every other target, and a call that anothe
 types (a C function that `visit/extern_calls.py` does not type, a method of a type whose name the unit lost), is an internal error. The trailing arguments of a variadic
 function are its tail (`visit/variadic_tails.py`). A
 call of a function or a method with a `peek` return has the source row of the call (`record_call_sources`).
+A call of a function or a method has the lent row of the call (`record_call_lent_positions`).
 
 An `Interp` is a `string`, and each hole has a string form; the display type of each hole
 is an answer. A `Borrow` (`peek x`, `poke x` outside a call argument) is a value of a
@@ -90,6 +91,7 @@ from sushi_lang.semantics.passes.types.calls.methods import (
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
+from sushi_lang.semantics.passes.types.lent_iterators import record_call_lent_positions
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily, string_method_return_type)
@@ -227,19 +229,22 @@ def _check_generic_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef
     if callee is None:
         return None
     return _check_function_call(validator, node, ref, callee.sig, written, callee.decl,
-                                callee.type_args, callee.typed)
+                                callee.type_args, callee.typed, template=template)
 
 
 def _check_function_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef, sig: FuncSig,
                          written: str, decl: DeclId, type_args: tuple[Type, ...] = (),
-                         typed: Mapping[int, Optional[Type]] = NOTHING_TYPED) -> Optional[Type]:
-    """The callee row, the source row of a `peek` return, the type of the reference, and the
-    arguments through the one argument check. The call yields what the function yields.
-    The arguments after the fixed prefix of a variadic function are its tail."""
+                         typed: Mapping[int, Optional[Type]] = NOTHING_TYPED, *,
+                         template: Optional[GenericFuncDef] = None) -> Optional[Type]:
+    """The callee row, the source row of a `peek` return, the lent row, the type of the
+    reference, and the arguments through the one argument check. The call yields what the
+    function yields. The arguments after the fixed prefix of a variadic function are its
+    tail. The lent row of a call of a generic function reads its `template`."""
     tail = variadic_tail(validator, sig.params)
     answers = validator.body_answers()
     answers.record_callee(node.shir_id, user_callee(Free(decl), sig, type_args, tail))
     record_call_sources(validator, node, sig)
+    record_call_lent_positions(validator, node, template or sig)
     function_type = function_type_of_sig(sig)
     if function_type is not None:
         visit.answer(validator, ref, function_type)
@@ -480,6 +485,7 @@ def check_method_arguments(validator: TypeValidator, node: e.Call, owner: Type, 
     """The arguments of a method, an extension or a method of a perk implementation, through
     the one argument check, and what the call yields."""
     record_call_sources(validator, node, method)
+    record_call_lent_positions(validator, node, method)
     params = [_parameter_type(validator, param) for param in method.params]
     kind = CalleeKind.STATIC_METHOD if isinstance(callee, Static) else CalleeKind.METHOD
     declared = Parameters(node.shir_id, modes_for(method.params, kind),

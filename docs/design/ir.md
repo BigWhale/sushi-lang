@@ -680,6 +680,7 @@ the value of a pattern (7.8). That covers more than types:
 | the value that an integer literal holds (8.5), the value of a negated integer literal, and the value of the constant that a `ConstRef` names | the `Lit`'s, the negation's or the `ConstRef`'s `shir_id` |
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
+| the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
 
@@ -731,6 +732,14 @@ of each argument in the source set of the declaration, and the receiver as the p
 `-1` (`RECEIVER_POSITION`, `semantics/borrowed_return.py`). It is an answer of `typecheck`,
 so it is a row and not a stamp on the AST. `borrow` reads it: the answer of
 the call is a view of the owner of each source argument (7.9).
+The lent row of a call holds the argument index of each parameter of the callee that
+takes a lent iterator: a `nom` parameter whose WRITTEN type is `Iterator@(T)`, bare or
+behind a unit alias. The one predicate is `holds_lent_iterator`
+(`semantics/lent_iterator_params.py`). A type parameter `T` is no iterator, so a call of a
+copy of a template reads the parameters of the template, never the substituted ones. A
+call of a function value reads the declared modes and the parameter types of its function
+type. A call with no such parameter has no row, and `lent_positions_of` answers the empty
+set. The writer is `passes/types/lent_iterators.py`.
 
 The completeness check is `check_answers` in `semantics/shir/typeck_check.py`. It walks the
 body through the one walk of the SHIR tree (`semantics/shir/walk.py`). A missing answer is
