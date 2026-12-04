@@ -78,18 +78,19 @@ def borrowed_call(checker: 'BorrowChecker', node: object) -> Optional[e.Call]:
     return None
 
 
-def call_sources(checker: 'BorrowChecker', call: e.Call) -> tuple[e.ShirExpr, ...]:
-    """The arguments of a borrowed call at the positions of its source row: the receiver of
-    a method, and each source argument."""
+def call_sources(checker: 'BorrowChecker',
+                 call: e.Call) -> tuple[tuple[int, e.ShirExpr], ...]:
+    """The arguments of a borrowed call at the positions of its source row, each with its
+    position: the receiver of a method, and each source argument."""
     answers = checker.answers()
     resolved = answers.callee_of(call.shir_id)
-    out: list[e.ShirExpr] = []
+    out: list[tuple[int, e.ShirExpr]] = []
     for position in answers.sources_of(call.shir_id) or ():
         if position == RECEIVER_POSITION:
             if resolved is not None and isinstance(resolved.callee, Method):
-                out.append(resolved.callee.recv)
+                out.append((position, resolved.callee.recv))
         elif position < len(call.args):
-            out.append(call.args[position].value)
+            out.append((position, call.args[position].value))
     return tuple(out)
 
 
@@ -97,17 +98,23 @@ def call_owners(checker: 'BorrowChecker',
                 call: e.Call) -> tuple[tuple[Owner, ...], Optional[e.ShirExpr]]:
     """The owners that the answer of a borrowed call views, and its first temporary source.
 
-    A source that is the answer of a borrowed call views the owners of that call. A literal
-    is storage that the program keeps: it has no owner. A place views its root and the
-    owners of the root (`view_owners`). Any other source is a temporary.
+    A source at a lent-iterator position views the owners of the lent iterator; an owned
+    iterator there goes to the callee, so it gives no owner and no temporary. A source that
+    is the answer of a borrowed call views the owners of that call. A literal is storage
+    that the program keeps: it has no owner. A place views its root and the owners of the
+    root (`view_owners`). Any other source is a temporary.
     """
     from .consume import view_owners
+    from .iterators import lent_owners
+    lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple[Owner, ...] = ()
     temporary: Optional[e.ShirExpr] = None
-    for source in call_sources(checker, call):
+    for position, source in call_sources(checker, call):
         inner = borrowed_call(checker, source)
         found: tuple[Owner, ...] = ()
-        if inner is not None:
+        if position in lent_positions:
+            found = lent_owners(checker, source) or ()
+        elif inner is not None:
             found, temp = call_owners(checker, inner)
             temporary = temporary or temp
         elif names_an_owner(checker, source):
