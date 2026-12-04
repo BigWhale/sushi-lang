@@ -15,9 +15,9 @@ CE2019). A dynamic literal answers `T[]` when its elements agree. An empty `from
 An `Index` reads an element of a `T[N]` or a `T[]`, or a `u8` of a `string`. The index is
 an index position, of any integer type (CE2121). A base of another type is CE2114. An index of a fixed array that
 the compiler can read is in range (CE2056, CE2012). An index answers its element type also
-after an error of the index. A `Slice` is a `T[]` view of either array kind: its bounds
-are index positions, and readable bounds go up (CE2125). A string has no slice (CE2122), and
-a base of another type is CE2114. A base of a type that the pass has no rule for (a
+after an error of the index. A `Slice` is a `T[]` view of either array kind and of a
+`List@(T)`, and a `string` view of a string: its bounds are index positions, and readable
+bounds go up (CE2125). A base of another type is CE2114. A base of a type that the pass has no rule for (a
 type pack, a type whose name the unit lost) is an internal error.
 """
 from __future__ import annotations
@@ -233,21 +233,16 @@ def check_index(validator: TypeValidator, node: e.Index,
 
 def check_slice(validator: TypeValidator, node: e.Slice,
                 _expected: Optional[Type]) -> Optional[Type]:
-    """The `T[]` view that `a[i..j]` reads from an array or a `List@(T)`
-    (docs/design/slices.md)."""
+    """The `T[]` view that `a[i..j]` reads from an array or a `List@(T)`, and the `string`
+    view that it reads from a string (docs/design/slices.md)."""
     base = deref_type(visit.check_expr(validator, node.base))
     span = _join(node.start.loc, node.end.loc)
-    if base == BuiltinType.STRING:
-        er.emit_with(validator.reporter, er.ERR.CE2122, span) \
-            .help("a string has no slice: copy the part with `s.s(a, b)`, or index one byte "
-                  "with `s[i]`") \
-            .emit()
-        check_slice_bounds(validator, (node.start, node.end))
-        return None
     check_slice_bounds(validator, (node.start, node.end))
     _reject_bounds_that_go_down(validator, node, span)
     if base is None:
         return None
+    if base == BuiltinType.STRING:
+        return BuiltinType.STRING
     if is_instance_of(base, "List"):
         element = parse_list_types(base, validator)
         return None if element is None else DynamicArrayType(element)

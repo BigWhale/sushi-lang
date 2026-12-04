@@ -15,8 +15,8 @@ on the local that a `Discriminant` of its block writes, a `Discriminant` of an e
 variant (an rvalue or a constant) that its enum declares with each value of its payload, a
 struct or a tuple (an rvalue or a constant) with each field of its type, each part of the
 type of its payload value or of its field, an array (an rvalue or a constant) whose parts
-fit its runs and its element type, a `Len` of an array or a string, a `Slice` of an array
-with two `i32` bounds, a view (a local that a `Slice` writes) that nothing else writes,
+fit its runs and its element type, a `Len` of an array or a string (a `Len` that counts
+characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a view (a local that a `Slice` writes) that nothing else writes,
 moves or drops, a typed place for each `BeginBorrow`, no `Move` of an element, a `Drop` of an
 element only of an owning type, no `Move` of the value of a repeat run, the
 conventions of a `Direct` callee, a
@@ -436,8 +436,9 @@ class Check:
         self.rvalue(stmt.rvalue, stmt.span)
         if isinstance(stmt.rvalue, r.Slice):
             ty = self.place(stmt.place, stmt.span).ty
-            if not isinstance(ty, DynamicArrayType):
-                self.fail(VIEW, f"the view {show(stmt.place)} is no T[]", stmt.span)
+            if not isinstance(ty, DynamicArrayType) and ty != BuiltinType.STRING:
+                self.fail(VIEW, f"the view {show(stmt.place)} is no T[] and no string",
+                          stmt.span)
         else:
             self.not_a_view(stmt.place, stmt.span)
             self.no_view_copy(stmt)

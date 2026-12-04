@@ -10,7 +10,7 @@ fn make() string:
 fn main() i32:
     let string owner = make()
     let string v = owner[0..6]
-    foreach(i in 0..3):
+    foreach(_ in 0..3):
         println(v)
     println(v.len())
     println(owner)

@@ -494,23 +494,24 @@ def reject_slice_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bo
     """CE2437 for a `let` of a slice or string byte view of a temporary (S8).
 
     The temporary is freed at the end of the statement, and the binding lives on. Storage
-    that a local, a constant or a `var` keeps is no temporary, and a string literal under
-    `as_bytes()` is static storage too.
+    that a local, a constant or a `var` keeps is no temporary, and a string literal is
+    static storage too.
     """
     if not isinstance(value, e.Slice) and string_byte_view_receiver(checker, value) is None:
         return False
     walked = walk_place(
         value, Step.MEMBER | Step.INDEX | Step.CALL,
         crosses_call=lambda call: string_byte_view_receiver(checker, call) is not None)
-    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef)):
+    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
         return False
     is_byte_view = any(
         isinstance(step, e.Call) and string_byte_view_receiver(checker, step) is not None
         for step in walked.path)
-    if is_byte_view and isinstance(walked.node, e.Lit):
-        return False
-    help_text = ("bind the string first, or copy the bytes with `.to_bytes()`"
-                 if is_byte_view
-                 else "bind the array first, or copy the part with `.ss(start, count)`")
+    if is_byte_view:
+        help_text = "bind the string first, or copy the bytes with `.to_bytes()`"
+    elif checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
+        help_text = "bind the string first, or copy the part with `.clone()`"
+    else:
+        help_text = "bind the array first, or copy the part with `.ss(start, count)`"
     checker.err.emit_with(er.ERR.CE2437, value.loc).help(help_text).emit()
     return True

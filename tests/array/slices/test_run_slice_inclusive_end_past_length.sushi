@@ -2,7 +2,7 @@
 # the end as an exclusive end.
 # EXPECT_RUNTIME_EXIT: 1
 # EXPECT_STDOUT_EXACT: ""
-# EXPECT_STDERR_CONTAINS: "slice 1..4 is out of bounds for an array of size 3"
+# EXPECT_STDERR_CONTAINS: "slice 1..4 is out of bounds for a length of 3"
 
 fn main() i32:
     let i32[3] data = [1, 2, 3]

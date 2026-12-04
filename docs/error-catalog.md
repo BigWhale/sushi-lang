@@ -1911,11 +1911,11 @@ An index position takes a value of any integer type, of any width and any sign (
 
 **Error** · type
 
-**Message:** `` a range is a value only where an `Iterator@(T)` of an integer `T` is expected, and a slice only in the index of an array ``
+**Message:** `` a range is a value only where an `Iterator@(T)` of an integer `T` is expected, and a slice only in the index of an array or a string ``
 
 **Help:** `` walk it with `foreach`, spell it into an array (`from([a..b])`), or give it to a position of the type `Iterator@(T)` ``
 
-A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` (`foreach(i in 0..3):`), which walks it directly. It is an element of an array literal (`[0..3]`, `from([0..n])`), where it is a run of elements. It is the index of an array (`data[1..3]`), where it is a slice: a borrowed `T[]` view of a part of a `T[]` or a `T[N]` (see [the slice design](design/slices.md)). A string has no slice, and a reversed range (`data[(0..3).rev()]`) has no slice, so a range in those two index positions is this error: copy a part of a string with `s.s(a, b)`. And it is a VALUE, an owned `Iterator@(T)`, in every position where an `Iterator@(T)` of an integer `T` is expected, written or propagated: a `let` of that type, an argument, a `return`, a constructor field, an enum payload and a container element. In every other position a range is this error: an `i32` position, an operand, a `let` of another type, and a generic `T` that nothing else solves (`f(nom 0..3)` over `fn f@(T)(nom T x)`). Walk it with `foreach`, spell it into an array with `from([a..b])`, or give it to a position of the type `Iterator@(T)`. The item type of a range is the type of its bounds (see [ADR 0001](adr/0001-index-width-i64.md)), and a value position gives `T` to its literal bounds: `let Iterator@(i64) r = 0..5` is an i64 range. `.rev()` is the one method a range takes, and the result is a range again, with the same positions: `foreach(i in (0..3).rev()):`, `[(0..3).rev()]` and `let Iterator@(i32) d = (0..3).rev()`. Any other method on a range is this error. See [the iteration design](design/iteration.md), ruling 10.
+A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` (`foreach(i in 0..3):`), which walks it directly. It is an element of an array literal (`[0..3]`, `from([0..n])`), where it is a run of elements. It is the index of an array or a string (`data[1..3]`), where it is a slice: a borrowed `T[]` view of a part of a `T[]`, a `T[N]` or a `List@(T)`, or a borrowed `string` view of a part of a string (see [the slice design](design/slices.md)). A reversed range (`data[(0..3).rev()]`) has no slice, so a range in that index position is this error. And it is a VALUE, an owned `Iterator@(T)`, in every position where an `Iterator@(T)` of an integer `T` is expected, written or propagated: a `let` of that type, an argument, a `return`, a constructor field, an enum payload and a container element. In every other position a range is this error: an `i32` position, an operand, a `let` of another type, and a generic `T` that nothing else solves (`f(nom 0..3)` over `fn f@(T)(nom T x)`). Walk it with `foreach`, spell it into an array with `from([a..b])`, or give it to a position of the type `Iterator@(T)`. The item type of a range is the type of its bounds (see [ADR 0001](adr/0001-index-width-i64.md)), and a value position gives `T` to its literal bounds: `let Iterator@(i64) r = 0..5` is an i64 range. `.rev()` is the one method a range takes, and the result is a range again, with the same positions: `foreach(i in (0..3).rev()):`, `[(0..3).rev()]` and `let Iterator@(i32) d = (0..3).rev()`. Any other method on a range is this error. See [the iteration design](design/iteration.md), ruling 10.
 
 ### CE2123 {#ce2123}
 
@@ -2330,7 +2330,7 @@ This is the rule for UNIT-LEVEL STORAGE, and both kinds read it. A `var` declara
 
 **Error** · borrow
 
-**Message:** `cannot bind a slice of a temporary array: the array is freed at the end of the statement`
+**Message:** `cannot bind a slice of a temporary array or string: the value is freed at the end of the statement`
 
 **Help:** `` bind the array first, or copy the part with `.ss(start, count)` ``
 
@@ -3784,9 +3784,9 @@ An `assert(cond)` or `assert(cond, message)` found its condition false. The text
 
 **Error** · runtime
 
-**Message:** `slice %lld..%lld is out of bounds for an array of size %lld`
+**Message:** `slice %lld..%lld is out of bounds for a length of %lld`
 
-A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
+A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). On a string, the bounds and the length are character counts, not byte counts. The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
 
 ### RE2029 {#re2029}
 

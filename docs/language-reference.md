@@ -1134,6 +1134,24 @@ fn main() i32:
 An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` and
 `u8[].to_string()` stay for the cases that want a copy.
 
+A range in the index of a string is a SLICE: `s[a..b]` is a borrowed `string` view of the
+characters a to b-1, and `s[a..=b]` of the characters a to b. The bounds are CHARACTER
+indexes, not byte offsets, and the view copies no byte. The rules are the rules of an
+array slice (see [Slices](#slices)): a range outside `0 <= a <= b <= s.len()` is
+[RE2028](error-catalog.md#re2028), a view is read-only, it does not escape, and a `let` of
+it freezes the string. A `let` of a view of a string literal is legal, because the literal
+lives for the whole program. `.clone()` gives a string that owns a copy.
+
+```sushi
+fn main() i32:
+    let string s = "čaj: x"
+    let string tea = s[0..3]                  # čaj: three characters, four bytes
+    println("{tea} {tea.len()}")              # čaj 3
+    let string own = s[0..3].clone()          # a string that owns its bytes
+    println(own)                              # čaj
+    return 0
+```
+
 ### Other
 
 - `as` - Type casting, and a declared conversion between two error types
@@ -1792,8 +1810,9 @@ fn main() i32:
   `total(make()[0..2])`. A `let` of one is [CE2437](error-catalog.md#ce2437), because the
   array is freed at the end of the statement. An index of a temporary (`make()[1]`) reads
   one element out, and that stays legal.
-- **Not a slice.** A string has no slice (`s[0..3]` is [CE2122](error-catalog.md#ce2122);
-  copy the part with `s.s(a, b)`), and a reversed range (`data[(0..3).rev()]`) is
+- **A string.** A slice of a string is a borrowed `string`, with character bounds (see
+  [String](#string)).
+- **Not a slice.** A reversed range (`data[(0..3).rev()]`) is
   [CE2122](error-catalog.md#ce2122).
 
 **The lend of a `List`.** A `List@(T)` is lent whole as a `T[]` in two positions, with no

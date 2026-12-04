@@ -39,6 +39,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
 | `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
+| a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
 | every other producer | clear |
 
 ### The character count and the character offset
@@ -266,6 +267,29 @@ S8):
   `let u8[] b = "Mostly Harmless".as_bytes()` is legal.
 - Passing `s.as_bytes()` beside `poke s` in one call is refused ([`CE2407`](../error-catalog.md#ce2407)).
 - Slicing the view (`s.as_bytes()[a..b]`) views the same string buffer with no copy.
+
+## Update (2026-12-05): `s[a..b]` gives a borrowed `string` view
+
+A slice of a string is a `string` that borrows the bytes of its source (ruling Q4a; rule S6
+of [the slice design](slices.md)). The bounds are character indexes. The value is
+`{data + a', b' - a', flags}`, where `a'` and `b'` are the byte offsets of the characters
+`a` and `b` (`emit_byte_offset`). The owned bit of the view is clear, so RAII never frees
+the bytes through it, and a stray drop of a view is safe. The ASCII bit is kept: a part of
+an ASCII string is ASCII.
+
+The view has no new type and no new layout. Its rules are the rules of a `T[]` slice:
+
+- The check `0 <= a <= b <= count` is against the count of characters (`emit_char_count`),
+  and a failed check is [`RE2028`](../error-catalog.md#re2028) with character numbers. A
+  slice cuts at a character boundary, so it needs no boundary trap.
+- It is read-only ([`CE2426`](../error-catalog.md#ce2426)), it does not escape
+  ([`CE2411`](../error-catalog.md#ce2411)), and a `let` of it freezes its source
+  ([`CE2412`](../error-catalog.md#ce2412)). A `peek string` return may return a view of a
+  source.
+- A `let` of a view of a temporary string is [`CE2437`](../error-catalog.md#ce2437). A
+  string literal is static storage, so `let string w = "Mostly Harmless"[0..6]` is legal.
+- A `let` of a view lowers to a VIEW local, which owns nothing and has no drop.
+- `.clone()` of a view is a string that owns a copy of the bytes.
 
 ## Update (2026-10-02): `s := s.concat(x)` appends in place
 

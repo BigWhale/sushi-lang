@@ -287,7 +287,7 @@ _add(ErrorMessage("CE2434", Severity.ERROR,
     "for the cell that survives the move, which is a later change."))
 
 _add(ErrorMessage("CE2437", Severity.ERROR,
-    "cannot bind a slice of a temporary array: the array is freed at the end of the statement",
+    "cannot bind a slice of a temporary array or string: the value is freed at the end of the statement",
     Category.BORROW,
     "A slice `data[a..b]` is a borrowed view of a part of an array, and it never copies "
     "(#1226, docs/design/slices.md, rule S8). A temporary array -- a call result, a "

@@ -221,6 +221,18 @@ println(text.count("oo"))  # 0
 
 ## Slicing Methods
 
+The methods of this section are COPIES: each one answers a new string that owns its bytes,
+and an index out of range is clamped. The slice `s[a..b]` is not a method. It is a borrowed
+`string` view with no copy, its bounds are character indexes, and a range out of
+`0 <= a <= b <= s.len()` stops the program with RE2028 (see the String section of the
+language reference). `s[a..b].clone()` is a copy that owns.
+
+```sushi
+let string text = "café au lait"
+println(text[0..4])     # "café": a view, no copy
+println(text.s(0, 4))   # "café": a copy
+```
+
 ### `.sleft(i64 n) -> string`
 
 Get first n UTF-8 characters.

@@ -93,11 +93,14 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end."""
+    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The
+    length of a string is its count of characters."""
     span = node.loc
     start = index_operand(low, node.start)
     end = _add(low, index_operand(low, node.end), node.inclusive, span)
-    length = length_of(low, base, low.type_of(node.base), span)
+    ty = low.type_of(node.base)
+    length = (_char_count(low, base, span) if deref_type(ty) == BuiltinType.STRING
+              else length_of(low, base, ty, span))
     first, last, size = int_of(start), int_of(end), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
         end_ok = _compare(low, "<=", end, length, span)
@@ -163,6 +166,11 @@ def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
     if isinstance(held, ArrayType):
         return i64(held.size)
     return p.Copy(p.Local(low.temporary(r.Len(base), I64, span)))
+
+
+def _char_count(low: Lowering, base: p.Place, span: Span) -> p.Operand:
+    """The count of characters of a string, as an `i64`, into a local of the statement."""
+    return p.Copy(p.Local(low.temporary(r.Len(base, chars=True), I64, span)))
 
 
 def _compare(low: Lowering, op: BinOp, left: p.Operand, right: p.Operand,

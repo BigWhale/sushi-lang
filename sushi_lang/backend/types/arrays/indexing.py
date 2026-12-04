@@ -10,7 +10,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_size_at
+from sushi_lang.backend.string_chars import (
+    define_char_scans, emit_byte_offset, emit_char_count)
+from sushi_lang.backend.string_layout import ascii_of, string_size_at, string_value
 
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
@@ -46,19 +48,44 @@ def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
     raise_internal_error("CE0000", detail=f"the length of {ty}, which is no array")
 
 
+def char_length(codegen: 'LLVMCodegen', base: ir.Value) -> ir.Value:
+    """The count of characters of the string at `base`, as an `i64`. It adds blocks."""
+    define_char_scans(codegen.module)
+    return emit_char_count(codegen.builder, codegen.builder.load(base, name="string"))
+
+
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,
                 end: ir.Value) -> ir.Value:
     """`data[start..end]`: the descriptor `{end - start, end - start, data + start}`, by
     value. It owns nothing: the array or the `List@(T)` keeps its storage (#1226). The
-    bounds are i64, and the check before the slice proved `0 <= start <= end <= len`."""
+    bounds are i64, and the check before the slice proved `0 <= start <= end <= len`. A
+    string gives a string view; its bounds are character indexes."""
     from sushi_lang.backend.types.arrays.utils import descriptor
 
+    if ty == BuiltinType.STRING:
+        return _string_view(codegen, base, start, end)
     if not (isinstance(ty, (ArrayType, DynamicArrayType)) or is_instance_of(ty, "List")):
         raise_internal_error("CE0000", detail=f"a slice of {ty}, which is no array")
     first = array_data(codegen, base, ty)
     data = gep_utils.gep_array_element(codegen, first, start, "slice_data")
     length = codegen.builder.sub(end, start, name="slice_len")
     return descriptor(codegen, first.type.pointee, length, length, data)
+
+
+def _string_view(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
+                 end: ir.Value) -> ir.Value:
+    """The string `{data + start', end' - start', owned=0, ascii}`, where `start'` and `end'`
+    are the byte offsets of the two character indexes. It keeps the ASCII bit."""
+    builder = codegen.builder
+    define_char_scans(codegen.module)
+    fat = builder.load(base, name="string")
+    first = emit_byte_offset(builder, fat, start)
+    last = emit_byte_offset(builder, fat, end)
+    data = builder.gep(builder.extract_value(fat, _STRING_DATA, name="string_data"), [first],
+                       name="view_data")
+    size = builder.sub(last, first, name="view_size")
+    return string_value(builder, data, size, owned=0, ascii=ascii_of(builder, fat),
+                        name="string_view")
 
 
 def array_data(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
