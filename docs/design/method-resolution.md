@@ -18,6 +18,16 @@ Stated as precedence, highest first:
 | 1 | **built-in** | `arr.len()`, `n.to_str()`, `p.hash()`, `xs.push(1)` | not by an extension -- [`CE2097`](../error-catalog.md#ce2097) |
 | 2 | **perk implementation** | `extend Point with Hashable: fn hash() u64` | this *is* the replacement mechanism |
 | 3 | **extension method** | `extend i32 squared() i32` | only for names no built-in carries |
+| 4 | **the lend of a `List@(T)` as a `T[]`** | `xs.min()`, `xs.map(f)` on a `List@(i32)` | no: it is the fallback of rows 1 to 3 |
+
+Row 4 applies only to a `List@(T)` receiver, and only when rows 1 to 3 answer nothing for
+it. Then the built-in methods and the extension methods of `T[]` answer the call, and the
+`List` is lent to the method as a `T[]` view that owns nothing (`semantics/list_lend.py`).
+The method must read its receiver: a plain or a `peek` `self`. A `T[]` method that writes or
+takes `self` (`fill`, a `poke self` or a `nom self` extension) is not reached through the
+lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why. Because the
+`List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
+over an extension of `T[]` with the same name.
 
 The consequence that motivates the error: because every layer resolves a built-in first, an
 extension method whose name collides with one is *compiled and then never called*. It is not
@@ -43,7 +53,12 @@ One table reads the precedence: the family table, `METHOD_TYPE_REGISTRY` in
 argument count and the parameter modes of its methods. The ladder of the typecheck pass,
 `resolve_dotted` (`semantics/passes/types/calls/dotcall.py`), asks the claim first, then a
 perk implementation, then an extension, and the arm of the call in `visit/calls.py` checks
-what answered and writes its type as a row of `TypeckResults`. The backend keeps no
+what answered and writes its type as a row of `TypeckResults`. Its last rung is row 4: for a
+`List@(T)` receiver that no extension of its own answers, it asks the claim and the
+extension again on the `T[]`. When that answer reads its receiver, the arm writes the lend
+row of the receiver (`TypeckResults.record_list_lend`) and types the call on the `T[]`, so
+the callee row and the copy of an extension template are keyed on the `T[]`. SLIR lowering
+reads the row and passes the whole-list view as the receiver (`lower_arrays.lent`). The backend keeps no
 dispatcher of its own: the `Callee` of each SLIR `Call` (`docs/design/ir.md` 7.6) names the
 body that runs.
 

@@ -497,6 +497,17 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
     return None, None
 
 
+def extension_answering(validator: 'TypeValidator', receiver_type, method_name: str,
+                        site: Optional[Span] = None):
+    """The extension method or the method-generic template that answers `method_name` on a
+    receiver, asked with no report: the method, the template, RESOLUTION_REPORTED, or None."""
+    method = resolve_extension_method(validator, receiver_type, method_name, report=False,
+                                      site=site)
+    if method is not None:
+        return method
+    return find_method_generic_template(validator, receiver_type, method_name, site, False)[0]
+
+
 def unsolved_margs_help(bare_lambda: bool, count: int) -> str:
     """The help of CE2063, from its cause: a bare-param lambda, or no argument at all."""
     if bare_lambda:

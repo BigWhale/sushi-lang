@@ -20,7 +20,7 @@ function that takes the `Lowering` of `lower.py` first.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -107,22 +107,42 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     return _view_local(low, base, start, end, low.type_of(node), span)
 
 
+def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:
+    """The whole-list view of a node that typecheck lent as a `T[]` (`is_list_lend`), or
+    None for any other node. An argument and a receiver read the row here."""
+    return lent_view(low, value) if low.typeck.is_list_lend(value.shir_id) else None
+
+
+def used_type(low: Lowering, value: e.ShirExpr) -> Type:
+    """The type of a node at its use: the `T[]` of a lent `List@(T)`, else its own type."""
+    if low.typeck.is_list_lend(value.shir_id):
+        return _lent_type(low, value)
+    return low.type_of(value)
+
+
 def lent_view(low: Lowering, value: e.ShirExpr) -> p.Operand:
     """The whole-list view `Slice(list, 0, len)` of a `List@(T)` that is lent as a `T[]`
     (`semantics/list_lend.py`). A list that is no place goes into a temporary of the
     statement, which drops it at the end of the statement. The view needs no check."""
     span = value.loc
     ty = low.type_of(value)
-    element = parse_list_types(ty, TypeTables.of(low.tables))
-    if element is None:
-        er.raise_internal_error("CE0000", span=span,
-                                detail=f"a lend of {display_type(ty)}, which is no List")
+    viewed = _lent_type(low, value)
     if isinstance(value, (e.LocalRef, e.StorageRef, e.Field, e.Index)):
         base = agg.place_of(low, value)
     else:
         base = p.Local(low.temporary(low.value(value), ty, span))
     length = length_of(low, base, ty, span)
-    return p.Copy(_view_local(low, base, i64(0), length, DynamicArrayType(element), span))
+    return p.Copy(_view_local(low, base, i64(0), length, viewed, span))
+
+
+def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
+    """The `T[]` that the `List@(T)` of a lent node is viewed as."""
+    ty = low.type_of(value)
+    element = parse_list_types(ty, TypeTables.of(low.tables))
+    if element is None:
+        er.raise_internal_error("CE0000", span=value.loc,
+                                detail=f"a lend of {display_type(ty)}, which is no List")
+    return DynamicArrayType(element)
 
 
 def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
