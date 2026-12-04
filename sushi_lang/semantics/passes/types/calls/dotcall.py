@@ -24,8 +24,8 @@ from sushi_lang.semantics.list_lend import LEND_HELP, lent_array
 from sushi_lang.semantics.method_effects import receiver_convention
 from sushi_lang.semantics.param_modes import Convention, receiver_mode
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type
-from .methods import (RESOLUTION_REPORTED, declaration_was_refused, explain_unpromised_method,
-                      extension_answering)
+from .methods import (AMBIGUOUS, RESOLUTION_REPORTED, declaration_was_refused,
+                      explain_unpromised_method, extension_answering)
 from ..call_facts import declaring_units
 from ..method_registry import METHOD_TYPE_REGISTRY, MethodFamily
 
@@ -64,7 +64,9 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
     The family of the table first: its claim puts a perk implementation before a family
     that yields to it (`MethodFamily.claims`). Then a perk implementation, then an
     extension method of the name in any unit. Last, a `List@(T)` receiver that no
-    extension of its own answers is lent as a `T[]` (`_lend_rung`), and else nothing.
+    extension of its own answers is lent as a `T[]` (`_lend_rung`), and else nothing. An
+    extension of the `List` that the calling unit cannot see is no answer. Two that it can
+    see are an answer, so the extension rungs report CE3023.
     """
     family = METHOD_TYPE_REGISTRY.claim(receiver_type, name, validator)
     if family is not None:
@@ -73,8 +75,8 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
         return MethodAnswer(MethodRung.PERK)
     extension = bool(declaring_units(validator, name))
     lent = lent_array(validator, receiver_type)
-    if extension and (lent is None
-                      or extension_answering(validator, receiver_type, name, site) is not None):
+    if extension and (lent is None or extension_answering(validator, receiver_type, name, site,
+                                                          AMBIGUOUS) is not None):
         return MethodAnswer(MethodRung.EXTENSION)
     if lent is not None:
         lend = _lend_rung(validator, lent, name, site)
@@ -87,14 +89,17 @@ def _lend_rung(validator: 'TypeValidator', lent: DynamicArrayType, name: str,
                site: Span) -> Optional[MethodAnswer]:
     """The family rung and the extension rung on the `T[]` that a `List@(T)` is lent as.
     The answer stands only when the method reads its receiver (a plain or a `peek` self).
+    Two visible `T[]` extensions answer, so the extension rungs report CE3023 on the `T[]`.
     None when no `T[]` method of the name exists."""
     family = METHOD_TYPE_REGISTRY.claim(lent, name, validator)
     if family is not None:
         return _kept(receiver_convention(family.callee(name)),
                      MethodAnswer(MethodRung.FAMILY, family, lent))
-    method = extension_answering(validator, lent, name, site)
+    method = extension_answering(validator, lent, name, site, AMBIGUOUS)
     if method is None or method is RESOLUTION_REPORTED:
         return None
+    if method is AMBIGUOUS:
+        return MethodAnswer(MethodRung.EXTENSION, lent=lent)
     return _kept(receiver_mode(method.self_mode).convention,
                  MethodAnswer(MethodRung.EXTENSION, lent=lent))
 

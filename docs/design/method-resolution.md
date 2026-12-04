@@ -29,6 +29,12 @@ lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why.
 `List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
 over an extension of `T[]` with the same name.
 
+An extension of `List@(T)` that the calling unit cannot see (a private extension of a
+different unit, or a public extension of a unit that it does not import) is not a candidate
+for rows 1 to 3. Thus row 4 answers the call. Two or more visible imported extensions of
+`List@(T)` with the name are a candidate: the call is [`CE3023`](../error-catalog.md#ce3023),
+and row 4 does not answer it.
+
 The consequence that motivates the error: because every layer resolves a built-in first, an
 extension method whose name collides with one is *compiled and then never called*. It is not
 lower-priority; it is unreachable.

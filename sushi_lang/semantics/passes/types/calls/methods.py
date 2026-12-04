@@ -227,7 +227,8 @@ class ResolvedMethod:
 
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
                              method_name: str, report: bool = True,
-                             static: bool = False, site: Optional[Span] = None):
+                             static: bool = False, site: Optional[Span] = None,
+                             ambiguous: object = None):
     """The EXTENSION rungs, in the order every caller reads them.
 
     The extension table, then a `T[]` template instantiated at this call site, then a
@@ -241,8 +242,9 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
 
     Whatever a rung answers, the calling unit must be allowed to call it
     (`docs/design/extension-visibility.md`): `_choose_visible` reads the one predicate.
-    A refusal stands at `site`. The method-generic rung does not run here: the arm of the
-    call asks it after this answer (`visit/method_templates.py`).
+    A refusal stands at `site`. With no report, two visible extensions answer `ambiguous`.
+    The method-generic rung does not run here: the arm of the call asks it after this
+    answer (`visit/method_templates.py`).
     """
     records = validator.extension_table.declarations(receiver_type, method_name)
     templates = _uncut_templates(validator, receiver_type, method_name, records)
@@ -257,7 +259,7 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
         if not matching:
             return None
         chosen = _choose_visible(validator, receiver_type, method_name, matching, site,
-                                 report)
+                                 report, ambiguous)
         if not isinstance(chosen, GenericExtensionMethod):
             return chosen
         if isinstance(receiver_type, DynamicArrayType):
@@ -280,7 +282,8 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
         return method
     if bool(getattr(method, "is_static", False)) != static:
         return None
-    return _choose_visible(validator, receiver_type, method_name, [method], site, report)
+    return _choose_visible(validator, receiver_type, method_name, [method], site, report,
+                           ambiguous)
 
 
 def _uncut_templates(validator: 'TypeValidator', receiver_type, method_name: str,
@@ -311,13 +314,16 @@ def _target_templates(validator: 'TypeValidator', receiver_type, method_name: st
 
 
 def _choose_visible(validator: 'TypeValidator', receiver_type, method_name: str,
-                    records: list, site: Optional[Span], report: bool):
+                    records: list, site: Optional[Span], report: bool,
+                    ambiguous: object = None):
     """The one extension of `records` that the calling unit calls, or a refusal.
 
     An own extension wins (C3, C5). One visible extension answers. Two or more visible
     ones are CE3023 at the call (C4). No visible one is CE3022 or CE3005. A refusal is
     reported only with `report` and a call site to point at, and answers RESOLUTION_REPORTED,
-    so the caller adds no CE2008. A reader with no unit of its own takes the first.
+    so the caller adds no CE2008. With no report, two or more visible ones answer
+    `ambiguous` (None unless the caller asks for a marker), and none answers None. A reader
+    with no unit of its own takes the first.
     """
     from sushi_lang.semantics.passes.types.visibility import (
         calling_unit, extension_reaches, reject_ambiguous_extension,
@@ -335,7 +341,7 @@ def _choose_visible(validator: 'TypeValidator', receiver_type, method_name: str,
     if len(visible) == 1:
         return visible[0]
     if not (report and site is not None):
-        return None
+        return ambiguous if len(visible) > 1 else None
     if visible:
         reject_ambiguous_extension(validator, receiver_type, method_name, visible, site)
     else:
@@ -441,7 +447,8 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
 
 
 def find_method_generic_template(validator: 'TypeValidator', receiver_type,
-                                 method_name: str, site: Optional[Span], report: bool):
+                                 method_name: str, site: Optional[Span], report: bool,
+                                 ambiguous: object = None):
     """The method-generic template a receiver answers to, plus its receiver substitution.
 
     Three receiver shapes: a `T[]` (the `$array` templates, element substitution), an
@@ -461,7 +468,8 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
                 and not (t.target_key and t.target_key != target_key)]
 
     def choose(templates):
-        return _choose_visible(validator, receiver_type, method_name, templates, site, report)
+        return _choose_visible(validator, receiver_type, method_name, templates, site, report,
+                               ambiguous)
 
     table = validator.generic_extension_table
     if isinstance(receiver_type, DynamicArrayType):
@@ -498,14 +506,21 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
 
 
 def extension_answering(validator: 'TypeValidator', receiver_type, method_name: str,
-                        site: Optional[Span] = None):
+                        site: Optional[Span] = None, ambiguous: object = None):
     """The extension method or the method-generic template that answers `method_name` on a
-    receiver, asked with no report: the method, the template, RESOLUTION_REPORTED, or None."""
+    receiver, asked with no report: the method, the template, RESOLUTION_REPORTED,
+    `ambiguous` when two or more visible ones answer (C4), or None."""
     method = resolve_extension_method(validator, receiver_type, method_name, report=False,
-                                      site=site)
+                                      site=site, ambiguous=ambiguous)
     if method is not None:
         return method
-    return find_method_generic_template(validator, receiver_type, method_name, site, False)[0]
+    return find_method_generic_template(validator, receiver_type, method_name, site, False,
+                                        ambiguous)[0]
+
+
+# Answered with no report when two or more visible extensions answer a call (C4): the call
+# goes to the extension rungs, which report CE3023.
+AMBIGUOUS = object()
 
 
 def unsolved_margs_help(bare_lambda: bool, count: int) -> str:

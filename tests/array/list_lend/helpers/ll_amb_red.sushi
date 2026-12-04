@@ -1,0 +1,5 @@
+public extend List@(i32) total() i64:
+    return 1
+
+public fn red_total(peek List@(i32) xs) i64:
+    return xs.total()
