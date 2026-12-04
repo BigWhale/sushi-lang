@@ -28,6 +28,7 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
+from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_closures as closures
 from sushi_lang.semantics.slir import lower_copies as copies
 from sushi_lang.semantics.slir import lower_iterators as iters
@@ -172,11 +173,14 @@ def arguments(low: Lowering, node: e.Call,
 def argument(low: Lowering, node: e.Call, index: int,
              arg: e.Arg) -> tuple[p.Operand, Convention]:
     """An argument with the convention of its typecheck row (L8). The value of an index
-    position is widened to `i64` (docs/adr/0001)."""
+    position is widened to `i64` (docs/adr/0001). A lent `List@(T)` is its whole-list view
+    (`lower_arrays.lent_view`)."""
     convention = low.typeck.convention_of(node.shir_id, index)
     if convention is None:
         er.raise_internal_error("CE0000", span=arg.value.loc,
                                 detail="an argument with no convention reached SLIR")
+    if low.typeck.is_list_lend(arg.value.shir_id):
+        return arrays.lent_view(low, arg.value), convention
     operand = _by_convention(low, arg.value, convention, node.args[index + 1:])
     if low.typeck.is_index_position(arg.value.shir_id):
         operand = widen_index(low, operand, low.type_of(arg.value), arg.value.loc)

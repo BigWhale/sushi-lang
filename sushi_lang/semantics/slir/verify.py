@@ -41,13 +41,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING, Callable, Mapping, NoReturn, Optional, Sequence, get_args
+from typing import TYPE_CHECKING, Callable, NoReturn, Optional, Sequence, get_args
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors.registry import REGISTRY, Category
 from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.generics.list import instance_type_arguments
+from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.integer_width import fits_integer_type, integer_range
 from sushi_lang.semantics.param_modes import Convention
@@ -126,7 +126,7 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
                     public: bool = False, tables: Optional[SymbolTables] = None) -> None:
     """CE0158 at the first rule of ir.md 8.13 that `function` breaks. With no `tables`, the
     type argument of a `List@(T)` is read with no table to resolve it."""
-    check = Check(function, drops, declared, filename, _TypeTables.of(tables))
+    check = Check(function, drops, declared, filename, TypeTables.of(tables))
     check.structure()
     if public:
         check_ptr_quarantine(function, check.fail)
@@ -134,24 +134,6 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
     stack_iterators(check, function)
     check_regions(function, check.fail)
     Flow(check).run()
-
-
-@dataclass(frozen=True, slots=True)
-class _Table:
-    by_name: Mapping[str, Type]
-
-
-@dataclass(frozen=True, slots=True)
-class _TypeTables:
-    """The struct and enum tables in the shape that `instance_type_arguments` reads."""
-    struct_table: _Table
-    enum_table: _Table
-
-    @staticmethod
-    def of(tables: Optional[SymbolTables]) -> _TypeTables:
-        if tables is None:
-            return _TypeTables(_Table({}), _Table({}))
-        return _TypeTables(_Table(tables.structs.by_name), _Table(tables.enums.by_name))
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +165,7 @@ class Check:
     drops: frozenset[str]
     declared: DeclaredLookup
     filename: Optional[str]
-    types: _TypeTables
+    types: TypeTables
     blocks: dict[BlockId, SlirBlock] = field(default_factory=dict)
     conventions: dict[LocalId, Convention] = field(default_factory=dict)
     owning: set[LocalId] = field(default_factory=set)

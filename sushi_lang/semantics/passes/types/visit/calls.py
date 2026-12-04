@@ -519,7 +519,6 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
     if not miscount and spec is not None:
         _check_builtin_arguments(validator, node, name, family, spec.arg_types,
                                  er.ERR.CE2006, callee_name=spec.name,
-                                 also_accepts=spec.also_accepts,
                                  typed=_index_arguments(validator, node, spec.indexes,
                                                         spec.arg_types))
     yielded = string_method_return_type(validator, name)
@@ -545,7 +544,6 @@ def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,
                              family: MethodFamily, params: Sequence[Type],
                              mismatch_code: er.ErrorMessage, *,
                              callee_name: Optional[str] = None,
-                             also_accepts: Sequence[Sequence[Type]] = (),
                              typed: Mapping[int, Optional[Type]] = NOTHING_TYPED) -> None:
     """The arguments of the built-in method `name` whose count fits, through the one
     argument check: each argument at the type of its row, with the mode of its row."""
@@ -553,7 +551,7 @@ def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,
     declared = Parameters(node.shir_id, modes, [f"#{i}" for i in range(1, len(modes) + 1)])
     check_arguments(validator, callee_name or name, params, node.args, node.loc,
                     mismatch_code=mismatch_code, arity_code=er.ERR.CE2009,
-                    declared=declared, also_accepts=also_accepts, typed=typed)
+                    declared=declared, typed=typed)
 
 
 def _check_result_method(validator: TypeValidator, node: e.Call, receiver: Type,

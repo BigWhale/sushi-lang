@@ -20,7 +20,8 @@ row holds the symbol of the global of the `var` that a `StorageRef` names. The s
 of a call of a callable with a `peek` return holds the position of each argument in the
 source set of the declaration, and -1 for the receiver (`RECEIVER_POSITION`). The lent row
 of a call holds the argument index of each parameter that takes a lent iterator
-(`semantics/lent_iterator_params.py`); a call with no such parameter has no row.
+(`semantics/lent_iterator_params.py`); a call with no such parameter has no row. The lend
+row holds each node whose `List@(T)` value is lent as a `T[]` (`semantics/list_lend.py`).
 """
 from __future__ import annotations
 
@@ -121,6 +122,7 @@ class TypeckResults(SideTable):
     _lent_rows: dict[ShirId, frozenset[int]] = row_table()
     _iterator_nexts: dict[ShirId, ResolvedCall] = row_table()
     _index_positions: dict[ShirId, None] = row_table()
+    _list_lends: dict[ShirId, None] = row_table()
 
     # -- the read API: None when the table holds no answer ------------------------------
 
@@ -161,6 +163,10 @@ class TypeckResults(SideTable):
         """Whether an expression is the value of an index position, which SLIR widens to
         i64 (docs/adr/0001)."""
         return node in self._index_positions
+
+    def is_list_lend(self, node: ShirId) -> bool:
+        """Whether the `List@(T)` value of a node is lent as a `T[]` (`list_lend.py`)."""
+        return node in self._list_lends
 
     def conversion_of(self, node: ShirId) -> Optional[ConversionChoice]:
         """What a `Cast` or a `Try` calls."""
@@ -239,6 +245,9 @@ class TypeckResults(SideTable):
 
     def record_index_position(self, node: ShirId) -> None:
         write_once(self._index_positions, node, None, "typecheck", "index position")
+
+    def record_list_lend(self, node: ShirId) -> None:
+        write_once(self._list_lends, node, None, "typecheck", "list lend")
 
     def record_conversion(self, node: ShirId, conversion: ConversionChoice) -> None:
         write_once(self._conversions, node, conversion, "typecheck", "conversion")

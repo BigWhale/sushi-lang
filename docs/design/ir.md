@@ -681,6 +681,7 @@ the value of a pattern (7.8). That covers more than types:
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
 | the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
+| whether a `List@(T)` value is lent as a `T[]` at a plain or a `peek` parameter (`is_list_lend`); SLIR lowering makes the whole-list view of it | the lent node's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
 
