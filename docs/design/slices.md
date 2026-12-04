@@ -69,7 +69,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 | A bulk copy into the array from a slice of the same array (`data.extend(data[0..2])`) | CE2430 |
 | A `let` of a slice of a temporary (a slice of a string literal is legal) | CE2437 |
 | A `let peek` or a `let poke` of a slice: a slice is a value, not a place | CE2404 |
-| A bound that is not i32 | CE2121 |
+| A bound that is not an integer (any width and sign is legal), or a typed bound of another type than the other bound | CE2121 |
 | Readable bounds that go down (`data[3..1]`) | CE2125 |
 | A slice with a reversed range (`data[(0..3).rev()]`) | CE2122 |
 | A range outside `0 <= a <= b <= len()` at run time | RE2028 |
@@ -142,9 +142,10 @@ a `List@(T)` reaches it as an argument and as a receiver.
   The path is the same for every base. On a string, the length of the check is a `Len`
   with `chars` set, a count of characters (`emit_char_count`), and `slice_value` changes
   each bound to a byte offset (`emit_byte_offset`, `backend/string_chars.py`). The view
-  clears the owned bit and keeps the ASCII bit. A module that slices a string defines the
-  two UTF-8 scans itself with `linkonce_odr` linkage (`define_char_scans`), so a program
-  with no string method links no stdlib unit for them. A method receiver, a chained index
+  clears the owned bit and keeps the ASCII bit. The two UTF-8 scans are in the bitcode of
+  `<collections/strings>`, and a unit with a slice links it with no `use` (`CHAR_SCANS`,
+  `semantics/stdlib_registry.py`). The AST has no type, so a slice of an array links it
+  too. A method receiver, a chained index
   and a `peek` argument read the view local as any other place.
 - **No free.** The slice is BORROWED: a view local owns nothing, so drop placement gives
   it no drop. Nothing frees a slice.

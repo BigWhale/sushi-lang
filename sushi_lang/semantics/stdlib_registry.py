@@ -90,8 +90,22 @@ def stdlib_imports(program: 'Program') -> tuple[str, ...]:
     return tuple(use_stmt.path for use_stmt in program.uses if use_stmt.is_stdlib)
 
 
+#: The need of the UTF-8 scans of `<collections/strings>` (`llvm_utf8_count`,
+#: `llvm_utf8_byte_offset`), which the compiler calls outside a string method. It is no
+#: identifier, so no method has this name.
+CHAR_SCANS = "<char scans>"
+
+
+def needs_char_scans(node: object) -> bool:
+    """Whether the compiler can call a UTF-8 scan for this node: a slice, because its base
+    can be a string (the AST has no type)."""
+    from sushi_lang.semantics.ast import IndexAccess
+    return isinstance(node, IndexAccess) and node.is_slice
+
+
 def named_methods(program: 'Program') -> frozenset:
-    """Every method name that one unit calls, or declares as an extension.
+    """Every method name that one unit calls, or declares as an extension, and
+    `CHAR_SCANS` when a node needs the UTF-8 scans (`needs_char_scans`).
 
     A declaration counts, so that an extension which takes the name of a stdlib method
     on a built-in type meets that method and its refusal (C2).
@@ -106,6 +120,8 @@ def named_methods(program: 'Program') -> frozenset:
             names.add(node.method)
         elif isinstance(node, ExtendDef):
             names.add(node.name)
+        elif needs_char_scans(node):
+            names.add(CHAR_SCANS)
         return True
 
     walk_nodes(program, visit)
@@ -115,10 +131,11 @@ def named_methods(program: 'Program') -> frozenset:
 def builtin_type_method_bitcode(names: AbstractSet[str]) -> frozenset:
     """The stdlib modules whose bitcode holds a method of a built-in type named in
     `names`: the generator half of `<collections/strings>`. A build links such a module
-    with no `use`, for the reason of R1."""
+    with no `use`, for the reason of R1. `CHAR_SCANS` links it too: it defines the UTF-8
+    scans."""
     from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS
-    return (frozenset({"collections/strings"}) if not names.isdisjoint(METHOD_SPECS)
-            else frozenset())
+    return (frozenset({"collections/strings"})
+            if CHAR_SCANS in names or not names.isdisjoint(METHOD_SPECS) else frozenset())
 
 
 # One `public extend` line: the target as written, then the method name, after `static`.

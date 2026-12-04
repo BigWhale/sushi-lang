@@ -4,9 +4,8 @@ for each (docs/design/string-representation.md, "The ASCII bit").
 With the ASCII bit set, the count is the size and a character index is a byte offset.
 Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count` or
 `llvm_utf8_byte_offset`. The builder must be at the end of its block: the entry adds blocks.
-A module of the program that calls a scan defines it first (`define_char_scans`), with
-`linkonce_odr` linkage, so it needs no stdlib unit; the definition of the stdlib wins at
-the link.
+A unit of the program that calls a scan outside a string method links
+`<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.py`).
 """
 from __future__ import annotations
 
@@ -32,20 +31,6 @@ def declare_utf8_count(module: ir.Module) -> ir.Function:
 def declare_utf8_byte_offset(module: ir.Module) -> ir.Function:
     """`i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
     return declare_extern(module, "llvm_utf8_byte_offset", _I64, [_I8_PTR, _I64, _I64])
-
-
-def define_char_scans(module: ir.Module) -> None:
-    """Define the two UTF-8 scans in a module of the program, when the module has no
-    definition and no declaration of them."""
-    from sushi_lang.sushi_stdlib.src.collections.strings.intrinsics.utf8_byte_offset import (
-        emit_utf8_byte_offset_intrinsic)
-    from sushi_lang.sushi_stdlib.src.collections.strings.intrinsics.utf8_count import (
-        emit_utf8_count_intrinsic)
-
-    for name, emit in ((UTF8_COUNT, emit_utf8_count_intrinsic),
-                       (UTF8_BYTE_OFFSET, emit_utf8_byte_offset_intrinsic)):
-        if name not in module.globals:
-            emit(module).linkage = "linkonce_odr"
 
 
 def _ascii_or_scan(builder: ir.IRBuilder, fat: ir.Value, fast: ir.Value,

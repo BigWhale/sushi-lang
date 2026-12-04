@@ -10,8 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from llvmlite import ir
-from sushi_lang.backend.string_chars import (
-    define_char_scans, emit_byte_offset, emit_char_count)
+from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
 from sushi_lang.backend.string_layout import ascii_of, string_size_at, string_value
 
 from sushi_lang.backend import gep_utils
@@ -50,7 +49,6 @@ def array_length(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:
 
 def char_length(codegen: 'LLVMCodegen', base: ir.Value) -> ir.Value:
     """The count of characters of the string at `base`, as an `i64`. It adds blocks."""
-    define_char_scans(codegen.module)
     return emit_char_count(codegen.builder, codegen.builder.load(base, name="string"))
 
 
@@ -77,7 +75,6 @@ def _string_view(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
     """The string `{data + start', end' - start', owned=0, ascii}`, where `start'` and `end'`
     are the byte offsets of the two character indexes. It keeps the ASCII bit."""
     builder = codegen.builder
-    define_char_scans(codegen.module)
     fat = builder.load(base, name="string")
     first = emit_byte_offset(builder, fat, start)
     last = emit_byte_offset(builder, fat, end)
