@@ -84,7 +84,7 @@ Take the next connection waiting on a listener, and the peer address that `accep
 
 ### `sock_send(i32 fd, u8[] data) i64 | NetError`
 
-Write bytes, and answer how many went. **One write may take fewer bytes than it was offered**; `send_all()` in `<net/tcp>` is the loop. The buffer stays the caller's: this borrows it and never frees it.
+Write bytes, and answer how many went. **One write may take fewer bytes than it was offered**; `send_all()` in `<net/tcp>` is the loop. One call gets at most 1 GiB, so a larger buffer gives a short count. The buffer stays the caller's: this borrows it and never frees it.
 
 ### `sock_recv(i32 fd, i64 max) u8[] | NetError`
 

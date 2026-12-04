@@ -3,7 +3,7 @@
 from typing import Any, Sequence
 from sushi_lang.semantics.typesys import StructType
 import llvmlite.ir as ir
-from ..types import HashMapFields, get_entry_type, get_hashmap_field_ptrs, emit_key_hash_i32, ENTRY_OCCUPIED, ENTRY_TOMBSTONE
+from ..types import HashMapFields, get_entry_type, get_hashmap_field_ptrs, emit_key_hash, ENTRY_OCCUPIED, ENTRY_TOMBSTONE
 from sushi_lang.backend.constants import (
     HASHMAP_CAPACITY_INDICES,
     ENTRY_KEY_INDICES,
@@ -23,7 +23,7 @@ from sushi_lang.backend.generics.container_table import blank
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.expressions.memory import get_element_size_constant
+from sushi_lang.backend.expressions.memory import emit_byte_size, saturate_wrapped_need
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.destructors import destroy_old_value
 
@@ -42,7 +42,8 @@ def emit_hashmap_insert(
 
     entry_type = get_entry_type(codegen, key_type, value_type)
 
-    one_i32 = ir.Constant(codegen.types.i32, 1)
+    i64 = codegen.types.i64
+    one = ir.Constant(i64, 1)
 
     if len(args) != 2:
         raise_internal_error("CE0023", method="insert", expected=2, got=len(args))
@@ -66,8 +67,8 @@ def emit_hashmap_insert(
     # If load factor > 0.75, resize to next power-of-two capacity
     # We use integer arithmetic: (size + tombstones) * 4 > capacity * 3
     size_plus_tombstones = builder.add(size, tombstones, name="size_plus_tombstones")
-    lhs = builder.mul(size_plus_tombstones, ir.Constant(codegen.types.i32, 4), name="lhs")
-    rhs = builder.mul(capacity, ir.Constant(codegen.types.i32, 3), name="rhs")
+    lhs = builder.mul(size_plus_tombstones, ir.Constant(i64, 4), name="lhs")
+    rhs = builder.mul(capacity, ir.Constant(i64, 3), name="rhs")
     should_resize = builder.icmp_unsigned(">", lhs, rhs, name="should_resize")
 
     resize_bb = builder.append_basic_block(name="resize_hashmap")
@@ -75,7 +76,10 @@ def emit_hashmap_insert(
     builder.cbranch(should_resize, resize_bb, continue_insert_bb)
 
     builder.position_at_end(resize_bb)
-    new_capacity = builder.shl(capacity, ir.Constant(codegen.types.i32, 1), name="new_capacity")
+    # A double that is not a positive i64 saturates: its byte size saturates too, and the
+    # allocation answers NULL (RE2021).
+    doubled = builder.shl(capacity, ir.Constant(i64, 1), name="doubled_capacity")
+    new_capacity = saturate_wrapped_need(builder, doubled, name="new_capacity")
 
     emit_hashmap_resize_to_capacity(codegen, hashmap_value, hashmap_type, new_capacity)
     builder.branch(continue_insert_bb)
@@ -84,15 +88,15 @@ def emit_hashmap_insert(
     capacity = builder.load(capacity_ptr, name="capacity_current")
     buckets_data = builder.load(buckets_data_ptr, name="buckets_data_current")
 
-    hash_i32 = emit_key_hash_i32(codegen, key_type, key_value)
+    key_hash = emit_key_hash(codegen, key_type, key_value)
 
     insert_done_bb = builder.append_basic_block(name="insert_done")
 
     # Loop-carried across probe steps: the first tombstone this chain passed, or
     # -1. The key may still be live further along the chain, so a tombstone cannot
     # end the probe -- but if the chain runs out, that slot is where the key goes.
-    first_tombstone_idx = entry_alloca(builder, codegen.types.i32, name="first_tombstone_idx")
-    no_tombstone = ir.Constant(codegen.types.i32, -1)
+    first_tombstone_idx = entry_alloca(builder, i64, name="first_tombstone_idx")
+    no_tombstone = ir.Constant(i64, -1)
     builder.store(no_tombstone, first_tombstone_idx)
 
     def on_occupied(slot: ProbeSlot) -> None:
@@ -140,13 +144,13 @@ def emit_hashmap_insert(
         builder.position_at_end(use_tombstone_bb)
         tombstone_entry_ptr = builder.gep(buckets_data, [first_tombstone], name="tombstone_entry_ptr")
         emit_insert_entry(codegen, tombstone_entry_ptr, key_value, value_value, entry_type)
-        builder.store(builder.add(size, one_i32, name="new_size"), size_ptr)
-        builder.store(builder.sub(tombstones, one_i32, name="new_tombstones"), tombstones_ptr)
+        builder.store(builder.add(size, one, name="new_size"), size_ptr)
+        builder.store(builder.sub(tombstones, one, name="new_tombstones"), tombstones_ptr)
         builder.branch(insert_done_bb)
 
         builder.position_at_end(use_empty_bb)
         emit_insert_entry(codegen, slot.entry_ptr, key_value, value_value, entry_type)
-        builder.store(builder.add(size, one_i32, name="new_size"), size_ptr)
+        builder.store(builder.add(size, one, name="new_size"), size_ptr)
         builder.branch(insert_done_bb)
 
     # A live map always resizes below a 0.75 load factor, so there is always an
@@ -156,7 +160,7 @@ def emit_hashmap_insert(
     no_slot_bb = builder.append_basic_block(name="insert_no_slot")
 
     emit_probe_loop(
-        codegen, buckets_data, capacity, hash_i32,
+        codegen, buckets_data, capacity, key_hash,
         on_occupied=on_occupied, on_empty=on_empty, on_tombstone=on_tombstone,
         exhausted_bb=no_slot_bb, prefix="probe",
     )
@@ -180,7 +184,7 @@ def emit_hashmap_remove(
     builder = codegen.builder
 
     key_type, value_type = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
-    one_i32 = ir.Constant(codegen.types.i32, 1)
+    one = ir.Constant(codegen.types.i64, 1)
     key_value = lookup_key(args, "remove")
 
     fields = get_hashmap_field_ptrs(codegen, hashmap_value)
@@ -209,9 +213,9 @@ def emit_hashmap_remove(
 
     builder.store(ir.Constant(codegen.types.i8, ENTRY_TOMBSTONE), state_ptr)
 
-    new_size = builder.sub(size, one_i32, name="new_size")
+    new_size = builder.sub(size, one, name="new_size")
     builder.store(new_size, size_ptr)
-    new_tombstones = builder.add(tombstones, one_i32, name="new_tombstones")
+    new_tombstones = builder.add(tombstones, one, name="new_tombstones")
     builder.store(new_tombstones, tombstones_ptr)
 
     return emit_lookup_maybe(codegen, lookup, value_type, entry_value, "remove_result")
@@ -230,7 +234,7 @@ def emit_hashmap_resize_to_capacity(
 
     entry_type = get_entry_type(codegen, key_type, value_type)
 
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     fields = get_hashmap_field_ptrs(codegen, hashmap_value)
     capacity_ptr = fields.capacity
@@ -240,11 +244,8 @@ def emit_hashmap_resize_to_capacity(
 
     old_buckets_data = builder.load(buckets_data_ptr, name="old_buckets_data")
 
-    entry_size = get_element_size_constant(codegen, entry_type)
-    total_bytes = builder.mul(entry_size, new_capacity, name="bucket_bytes")
-
-    total_bytes_i64 = builder.zext(total_bytes, ir.IntType(64), name="total_bytes_i64")
-    new_bucket_ptr_i8 = emit_malloc(codegen, builder, total_bytes_i64)
+    total_bytes = emit_byte_size(codegen, new_capacity, entry_type, name="bucket_bytes")
+    new_bucket_ptr_i8 = emit_malloc(codegen, builder, total_bytes)
     new_bucket_ptr = builder.bitcast(new_bucket_ptr_i8, ir.PointerType(entry_type), name="new_buckets_ptr")
 
     emit_init_buckets_empty(codegen, new_bucket_ptr, new_capacity)
@@ -258,7 +259,7 @@ def emit_hashmap_resize_to_capacity(
         old_value_ptr = builder.gep(old_entry_ptr, ENTRY_VALUE_INDICES, name="old_value_ptr")
         old_value = builder.load(old_value_ptr, name="old_value")
 
-        hash_i32 = emit_key_hash_i32(codegen, key_type, old_key)
+        key_hash = emit_key_hash(codegen, key_type, old_key)
         inserted_bb = builder.append_basic_block(name="rehash_inserted")
         no_slot_bb = builder.append_basic_block(name="rehash_no_slot")
 
@@ -270,7 +271,7 @@ def emit_hashmap_resize_to_capacity(
             builder.branch(inserted_bb)
 
         emit_probe_loop(
-            codegen, new_bucket_ptr, new_capacity, hash_i32,
+            codegen, new_bucket_ptr, new_capacity, key_hash,
             on_empty=on_empty, exhausted_bb=no_slot_bb, prefix="rehash_probe",
         )
 
@@ -290,7 +291,7 @@ def emit_hashmap_resize_to_capacity(
 
     builder.store(new_capacity, capacity_ptr)
 
-    builder.store(zero_i32, tombstones_ptr)
+    builder.store(zero, tombstones_ptr)
 
     # Free old buckets to prevent memory leak
     old_buckets_void_ptr = builder.bitcast(old_buckets_data, ir.PointerType(codegen.types.i8), name="old_buckets_void_ptr")
@@ -322,23 +323,20 @@ def emit_hashmap_free(
     """Emit HashMap<K, V>.free() -> ~ -- the map stays usable, empty, at the initial capacity."""
     builder = codegen.builder
 
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
-    initial_capacity = ir.Constant(codegen.types.i32, 16)
+    zero = ir.Constant(codegen.types.i64, 0)
+    initial_capacity = ir.Constant(codegen.types.i64, 16)
 
     fields, entry_type = _release_buckets(codegen, hashmap_value, hashmap_type, null_guard=False)
 
-    entry_size = get_element_size_constant(codegen, entry_type)
-    total_bytes = builder.mul(entry_size, initial_capacity, name="bucket_bytes")
-
-    total_bytes_i64 = builder.zext(total_bytes, ir.IntType(64), name="total_bytes_i64")
-    new_bucket_ptr_i8 = emit_malloc(codegen, builder, total_bytes_i64)
+    total_bytes = emit_byte_size(codegen, initial_capacity, entry_type, name="bucket_bytes")
+    new_bucket_ptr_i8 = emit_malloc(codegen, builder, total_bytes)
     new_bucket_ptr = builder.bitcast(new_bucket_ptr_i8, ir.PointerType(entry_type), name="new_buckets_ptr")
 
     emit_init_buckets_empty(codegen, new_bucket_ptr, initial_capacity)
 
-    builder.store(zero_i32, fields.size)
+    builder.store(zero, fields.size)
     builder.store(initial_capacity, fields.capacity)
-    builder.store(zero_i32, fields.tombstones)
+    builder.store(zero, fields.tombstones)
     builder.store(new_bucket_ptr, fields.buckets_data)
 
     return blank(codegen)
@@ -352,13 +350,13 @@ def emit_hashmap_destroy(
     """Emit HashMap<K, V>.destroy() -> ~ -- the map keeps no buckets and capacity 0."""
     builder = codegen.builder
 
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
 
     fields, entry_type = _release_buckets(codegen, hashmap_value, hashmap_type, null_guard=True)
 
-    builder.store(zero_i32, fields.size)
-    builder.store(zero_i32, fields.capacity)
-    builder.store(zero_i32, fields.tombstones)
+    builder.store(zero, fields.size)
+    builder.store(zero, fields.capacity)
+    builder.store(zero, fields.tombstones)
     builder.store(ir.Constant(ir.PointerType(entry_type), None), fields.buckets_data)
 
     return blank(codegen)

@@ -6,7 +6,7 @@ import llvmlite.ir as ir
 
 from sushi_lang.backend.constants import ENTRY_KEY_INDICES, ENTRY_STATE_INDICES
 from sushi_lang.semantics.typesys import Type
-from .types import ENTRY_EMPTY, ENTRY_OCCUPIED, emit_key_hash_i32
+from .types import ENTRY_EMPTY, ENTRY_OCCUPIED, emit_key_hash
 from sushi_lang.backend.types.contracts import emit_value_eq
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
@@ -16,7 +16,7 @@ from sushi_lang.internals.errors import raise_internal_error
 class ProbeSlot(NamedTuple):
     """The slot a probe step landed on."""
     entry_ptr: ir.Value   # Entry<K, V>* for this slot
-    index: ir.Value       # i32 bucket index
+    index: ir.Value       # i64 bucket index
     continue_bb: ir.Block  # branch here to probe the next slot
 
 
@@ -27,7 +27,7 @@ def emit_probe_loop(
     codegen: Any,
     buckets_data: ir.Value,
     capacity: ir.Value,
-    hash_i32: ir.Value,
+    key_hash: ir.Value,
     *,
     on_empty: SlotFn,
     on_occupied: Optional[SlotFn] = None,
@@ -35,17 +35,19 @@ def emit_probe_loop(
     exhausted_bb: Optional[ir.Block] = None,
     prefix: str = "probe",
 ) -> None:
-    """Linear-probe the buckets from `hash_i32`, dispatching on each slot's state.
+    """Linear-probe the buckets from `key_hash`, dispatching on each slot's state.
+
+    The hash, the offset, the capacity and the slot index are i64.
 
     A slot state with no handler probes the next slot.
     """
     builder = codegen.builder
-    i32 = codegen.types.i32
+    i64 = codegen.types.i64
     i8 = codegen.types.i8
-    one = ir.Constant(i32, 1)
+    one = ir.Constant(i64, 1)
 
-    probe_offset = entry_alloca(builder, i32, name=f"{prefix}_offset")
-    builder.store(ir.Constant(i32, 0), probe_offset)
+    probe_offset = entry_alloca(builder, i64, name=f"{prefix}_offset")
+    builder.store(ir.Constant(i64, 0), probe_offset)
 
     loop_bb = builder.append_basic_block(name=f"{prefix}_loop")
     empty_bb = builder.append_basic_block(name=f"{prefix}_empty")
@@ -66,7 +68,7 @@ def emit_probe_loop(
 
     # index = (hash + offset) & (capacity - 1) -- an AND, not a modulo, which is
     # only correct because every capacity in the growth table is a power of two.
-    hash_plus_offset = builder.add(hash_i32, offset, name="hash_plus_offset")
+    hash_plus_offset = builder.add(key_hash, offset, name="hash_plus_offset")
     capacity_minus_1 = builder.sub(capacity, one, name="capacity_minus_1")
     index = builder.and_(hash_plus_offset, capacity_minus_1, name="index")
 
@@ -132,7 +134,7 @@ def emit_find_key(
     Both blocks are empty; the caller fills them and joins them in `{op}_done`.
     """
     builder = codegen.builder
-    hash_i32 = emit_key_hash_i32(codegen, key_type, key_value)
+    key_hash = emit_key_hash(codegen, key_type, key_value)
 
     found_bb = builder.append_basic_block(name=f"{op}_found")
     not_found_bb = builder.append_basic_block(name=f"{op}_not_found")
@@ -155,7 +157,7 @@ def emit_find_key(
         builder.cbranch(keys_equal, found_bb, slot.continue_bb)
 
     emit_probe_loop(
-        codegen, buckets_data, capacity, hash_i32,
+        codegen, buckets_data, capacity, key_hash,
         on_occupied=on_occupied, on_empty=on_empty,
         exhausted_bb=not_found_bb, prefix=f"{op}_probe",
     )

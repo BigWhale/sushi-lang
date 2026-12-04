@@ -215,9 +215,9 @@ class TypeMapper:
         buckets_type = self.get_dynamic_array_struct_type(entry_type)
         llvm_struct = ir.LiteralStructType([
             buckets_type,
-            self.i32,
-            self.i32,
-            self.i32,
+            self.i64,
+            self.i64,
+            self.i64,
         ])
 
         self.cache.cache_struct(struct_type.name, llvm_struct)

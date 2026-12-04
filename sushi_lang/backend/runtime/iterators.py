@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 #: The name of the `next_fn` pointer at a walk of a value; a fixture reads it in the IR.
 NEXT_FN_NAME = "iter_next_fn"
 
-# The fields of a cursor, `{i32 index, i32 length, E* data}`.
+# The fields of a cursor, `{i64 index, i64 length, E* data}`.
 _INDEX, _LENGTH, _DATA = 0, 1, 2
 # The fields of an owned state, `{cursor, container}`.
 _CURSOR, _CONTAINER = 0, 1

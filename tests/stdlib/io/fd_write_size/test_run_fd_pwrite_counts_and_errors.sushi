@@ -1,0 +1,24 @@
+# fd_pwrite gives the whole length back for a short array and for an 8 MiB one, and it gives
+# an error for a descriptor that is not open and for a negative offset. The 8 MiB write is
+# far below the 1 GiB part size, so it gives one part; the many-part path is verified by
+# hand only.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n8388608\nnot written\nnot written\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+
+fn main() i32:
+    let i32 fd = fd_open("/dev/null", 1, 0).realise(-1)
+    println(fd_pwrite(fd, 0 as i64, from([1 as u8, 2, 3])).realise(-1 as i64))
+    let u8[] big = from([7 as u8; 8388608])
+    println(fd_pwrite(fd, 16 as i64, big).realise(-1 as i64))
+    match fd_pwrite(fd, -1 as i64, big):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("not written")
+    fd_close(fd).realise(0)
+    match fd_pwrite(-1, 0 as i64, big):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("not written")
+    return 0

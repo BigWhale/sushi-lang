@@ -39,7 +39,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
 | `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
-| `fd_write`, `fd_write_str`, `fd_pwrite` | The `write()` or `pwrite()` call fails. For `fd_write` and `fd_write_str`, a call that writes zero bytes is also an error |
+| `fd_write`, `fd_write_str`, `fd_pwrite` | The `write()` or `pwrite()` call fails. For `fd_write`, `fd_write_str` and `fd_pwrite`, a call that writes zero bytes is also an error |
 | `fd_readln` | The `read()` or `pread()` call fails |
 
 ## Overview
@@ -166,7 +166,7 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `writeln` | `(poke self, string data) ~ \| IoError` | `File` |
 | `tell` | `(poke self) i64 \| IoError` | `File` |
 | `read_at` | `(i64 offset, i64 count) u8[] \| IoError` -- one read at an offset; the position does not move | `File` |
-| `write_at` | `(i64 offset, u8[] data) i64 \| IoError` -- one write at an offset, answers the count; the position does not move | `File` |
+| `write_at` | `(i64 offset, u8[] data) i64 \| IoError` -- all the bytes at an offset, answers the length; the position does not move | `File` |
 | `share` | `() File \| IoError` -- `dup(2)`: a second OWNER over the SAME open file description, so the offset is SHARED | `File` |
 | `is_open` | `() bool` -- false once `close()` has run | `File` |
 | `is_terminal` | `() bool` -- true only for a terminal | `File` |
@@ -404,10 +404,11 @@ a new kind of type: the offset stops being shared state the moment it becomes an
 argument.
 
 `read_at` is one `pread(2)` and answers what was there, which may be fewer bytes than
-asked for and is empty past the end of the file. `write_at` is one `pwrite(2)`: the bytes
-it covers are replaced, the rest of the file is left alone, and it answers the count it
-took, which may be fewer than offered -- the loop is the caller's, exactly as it is for a
-socket's `send()`. A pipe has no offset, and both answer an error on one.
+asked for and is empty past the end of the file. `write_at` writes all of the
+bytes through `fd_pwrite`: the bytes it covers are replaced, the rest of the file is left
+alone, and it answers the length of `data`. A pipe has no offset, and `read_at` and a
+`write_at` with bytes to write answer an error on one. A `write_at` of an empty array
+makes no call and answers `Ok(0)`.
 
 ```sushi
 use <io/fs>
@@ -1014,8 +1015,10 @@ I/O converged on this primitive — C and POSIX have `pread(2)` and `pwrite(2)`,
 
 `fd_pread` makes ONE `pread(2)` call and answers what ARRIVED, which may be fewer than
 `count` bytes and is empty at end of file. It does not call `pread(2)` again after `EINTR`.
-`fd_pwrite` makes one `pwrite(2)` call and answers the count it took; looping until the
-whole buffer is gone is the caller's job.
+`fd_pwrite` writes all of `data`, in parts of at most 1 GiB (1073741824 bytes) for each
+`pwrite(2)` call. It tries again on `EINTR`, a call that writes zero bytes is an error, and
+the answer is the length of `data`. An empty `data` makes no call and answers `Ok(0)`, so
+a pipe or a negative offset is an error only when `data` is not empty.
 
 The `count` of `fd_pread` is the same as the `max` of `fd_read`: a negative count stops the
 program with `RE2026`, and a count above 2147483647 (the largest length of an array) reads
@@ -1056,7 +1059,8 @@ than the read itself (issue #1357).
 ### `fd_write(i32 fd, u8[] data) i64 | FileError`
 ### `fd_write_str(i32 fd, string data) i64 | FileError`
 
-Write every byte, looping past a short write, and answer the count. When a signal stops a
+Write every byte, looping past a short write, and answer the count. Each `write(2)` call
+gets at most 1 GiB, so the function loops for a larger array. When a signal stops a
 call before a byte moves (`EINTR`), the function calls `write(2)` again. A call that writes
 zero bytes is an error. `fd_write` borrows the array and does not copy it. `fd_write_str`
 calls `fd_write` over `data.as_bytes()`, which borrows the string's own bytes with no copy.

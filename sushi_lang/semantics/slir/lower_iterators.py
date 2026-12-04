@@ -111,7 +111,7 @@ def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCurso
     owner = _container(low, producer)
     answer, some = _step_answer(low, source, span)
     stepped = _step_local(low, answer, True, owner, span)
-    cursor = low.temporary(r.Use(ctl.i32(0)), BuiltinType.I32, span)
+    cursor = low.temporary(r.Use(ctl.i64(0)), BuiltinType.I64, span)
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (
         (p.Copy(owner), Convention.IN_GUARANTEED),

@@ -1,0 +1,22 @@
+# fd_write gives the whole length back for a short array and for a large one, and it gives
+# an error for a descriptor that is not open. A write to /dev/null needs no disk. The 8 MiB
+# write is far below the 1 GiB part size, so it gives one part; the many-part path is
+# verified by hand only.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n0\n8388608\nnot written\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+
+fn main() i32:
+    let i32 fd = fd_open("/dev/null", 1, 0).realise(-1)
+    println(fd_write(fd, from([1 as u8, 2, 3])).realise(-1 as i64))
+    println(fd_write(fd, from([])).realise(-1 as i64))
+    let u8[] big = from([7 as u8; 8388608])
+    println(fd_write(fd, big).realise(-1 as i64))
+    fd_close(fd).realise(0)
+    match fd_write(-1, big):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("not written")
+    return 0

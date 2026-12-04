@@ -152,9 +152,9 @@ def hashmap_generic_struct() -> 'GenericStructType':
         type_params=(TypeParameter(name="K"), TypeParameter(name="V")),
         fields=(
             ("buckets", DynamicArrayType(base_type=BuiltinType.I32)),
-            ("size", BuiltinType.I32),
-            ("capacity", BuiltinType.I32),
-            ("tombstones", BuiltinType.I32),
+            ("size", BuiltinType.I64),
+            ("capacity", BuiltinType.I64),
+            ("tombstones", BuiltinType.I64),
         ),
     )
 
