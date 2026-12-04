@@ -923,7 +923,7 @@ answers the element type of its base, or `u8` for a `string`. A base that is no 
 [CE2012](../error-catalog.md#ce2012) or [CE2056](../error-catalog.md#ce2056). A `Slice`
 answers `T[]`: a `string` base is [CE2122](../error-catalog.md#ce2122), and readable bounds
 that go down are CE2125. An element write (`a[i] := v`) checks the value at the element
-type. A byte of a `string` is [CE2113](../error-catalog.md#ce2113), and an element of a
+type. A write of a character of a `string` is [CE2113](../error-catalog.md#ce2113), and an element of a
 constant is CE2096. Every index position (an index, a slice bound, a repeat count, the position
 or count argument of a built-in method) goes through ONE seam (`check_index_operand` and
 `reject_non_index`, `passes/types/arrays.py`, docs/adr/0001-index-width-i64.md). A bare
@@ -2980,7 +2980,8 @@ Place    = Local(id: LocalId)
          | Global(symbol: str, ty: Type)      # a unit-level `var`, and its type
          | Field(Place, index: int)
          | Index(Place, Operand)              # an element of a `T[N]`, a `T[]` or a
-                                              # `List@(T)`; a byte (`u8`) of a `string`
+                                              # `List@(T)`; `s[i]` of a `string` is a
+                                              # `Slice` of `i..i+1`, not an `Index`
          | Downcast(Place, variant: str)      # narrow an enum to one variant
          | Deref(Place)
 

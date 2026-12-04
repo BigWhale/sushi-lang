@@ -97,10 +97,10 @@ CHAR_SCANS = "<char scans>"
 
 
 def needs_char_scans(node: object) -> bool:
-    """Whether the compiler can call a UTF-8 scan for this node: a slice, because its base
-    can be a string (the AST has no type)."""
+    """Whether the compiler can call a UTF-8 scan for this node: an index or a slice,
+    because its base can be a string (the AST has no type)."""
     from sushi_lang.semantics.ast import IndexAccess
-    return isinstance(node, IndexAccess) and node.is_slice
+    return isinstance(node, IndexAccess)
 
 
 def named_methods(program: 'Program') -> frozenset:

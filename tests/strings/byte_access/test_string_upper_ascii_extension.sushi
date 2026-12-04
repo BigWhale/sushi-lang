@@ -8,7 +8,7 @@ use <collections/strings>
 extend string upper_ascii() string:
     let u8[] out = from([0; self.size()])
     foreach(i in 0..self.size()):
-        let u8 b = self[i]
+        let u8 b = self.as_bytes()[i]
         if (b >= 97 and b <= 122):
             out[i] := b - 32
         else:

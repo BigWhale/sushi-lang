@@ -822,7 +822,7 @@ See [Array Types](language-reference.md#array-types) for the full order table.
 Every `a[i]` and `s[i]` has a bounds check, and an index out of range stops the program
 with [`RE2020`](error-catalog.md#re2020). Usually the check costs almost nothing, because
 LLVM removes it from a simple loop. In some hot loops LLVM cannot prove the index is in
-range, and the check stays. A naive substring search is an example: `hay[i + j]` needs two
+range, and the check stays. A naive substring search is an example: `h[i + j]` needs two
 facts for the proof. In such a loop, the checks can make the function more than two times
 slower.
 
@@ -835,10 +835,12 @@ required. Write in it the guards that keep every index in range:
 fn contains_naive(string hay, string needle) bool dont_panic because "i + m <= n and j < m hold i + j < n":
     let i64 n = hay.size()
     let i64 m = needle.size()
+    let u8[] h = hay.as_bytes()
+    let u8[] w = needle.as_bytes()
     let i64 i = 0
     while (i + m <= n):
         let i64 j = 0
-        while (j < m and hay[i + j] == needle[j]):
+        while (j < m and h[i + j] == w[j]):
             j := j + 1
         if (j == m):
             return true

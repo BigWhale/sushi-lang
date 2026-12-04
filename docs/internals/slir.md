@@ -101,7 +101,7 @@ classes.
 | `Global` | `symbol`, `ty` | A unit-level `var`. It is never moved out of. |
 | `Field` | `base`, `index` | A field of a struct or a tuple, or a payload slot. |
 | `Capture` | `base`, `index` | A subclass of `Field`. A slot of the environment of a lifted lambda. |
-| `Index` | `base`, `index` | An element of an array, a `List@(T)` or a byte of a string. `index` is an operand. |
+| `Index` | `base`, `index` | An element of an array or a `List@(T)`. `index` is an operand. A string has no `Index`: `s[i]` is a view local that `Slice(s, i, i + 1)` writes. |
 | `Downcast` | `base`, `variant` | An enum read as one variant. Valid only under that variant. |
 | `Deref` | `base` | The value behind a pointer (a `peek` or `poke` reference). |
 

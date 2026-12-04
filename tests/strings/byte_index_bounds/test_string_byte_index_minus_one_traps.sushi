@@ -9,6 +9,6 @@ fn same(i32 x) i32:
 
 fn main() i32:
     let string s = "Mostly Harmless"
-    let u8 b = s[same(-1)]
+    let u8 b = s.as_bytes()[same(-1)]
     println(b)
     return 0

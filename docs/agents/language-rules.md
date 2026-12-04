@@ -267,7 +267,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   takes the type of the range. It is legal in an expression, a `const` and a `match`
   arm; not as an array size or a negative arm. The `a` touches the quote (`a '/'` is CE6001).
 - **An index position takes any integer type** (docs/adr/0001-index-width-i64.md, the Go
-  rule): `arr[i]`, `s[i]`, a slice bound, a repeat count, and the position or count
+  rule): `arr[i]`, `s[i]` (a one-character `string` view at a CHARACTER index; the byte is
+  `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
   argument of a built-in method of `T[]`, `List@(T)` and `string`. A bare literal there takes
   `i64`. A float is CE2121 (CE2006 as a method argument). The bounds check compares the
   index and the length at 64 bits, so a negative index and an index of 2^32 both trap

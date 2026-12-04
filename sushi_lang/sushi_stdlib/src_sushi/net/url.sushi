@@ -219,10 +219,11 @@ RFC 3986 wants a letter first, then letters, digits, `+`, `-` and `.`.
 - Returns: True when every character is allowed and the first is a letter.
 :##
 fn is_scheme(string text) bool:
-    if (text.size() == 0 or not text[0].is_ascii_alpha()):
+    let u8[] bytes = text.as_bytes()
+    if (text.size() == 0 or not bytes[0].is_ascii_alpha()):
         return false
     foreach(i in 1..text.size()):
-        let u8 c = text[i]
+        let u8 c = bytes[i]
         if (not (c.is_ascii_alnum() or c == a'+' or c == a'-' or c == a'.')):
             return false
     return true

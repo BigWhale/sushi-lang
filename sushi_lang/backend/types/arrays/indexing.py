@@ -27,7 +27,7 @@ _STRING_DATA = 0
 
 def element_address(codegen: 'LLVMCodegen', base: ir.Value, ty: Type,
                     index: ir.Value) -> ir.Value:
-    """The address of element `index` of the array, the `List@(T)` or the string at `base`."""
+    """The address of element `index` of the array or the `List@(T)` at `base`."""
     if isinstance(ty, ArrayType):
         return gep_utils.gep_fixed_array_element(codegen, base, index, "elem_ptr")
     return gep_utils.gep_array_element(codegen, array_data(codegen, base, ty), index, "elem_ptr")

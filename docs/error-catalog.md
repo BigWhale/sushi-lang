@@ -1837,9 +1837,9 @@ A generic enum constructor takes its instance from the position that holds it: a
 
 **Error** · type
 
-**Message:** `` a string is immutable: `s[i]` reads a byte and cannot be written ``
+**Message:** `` a string is immutable: `s[i]` reads a character and cannot be written ``
 
-A string gives its bytes in place for a read: `s[i]` answers the `u8` at byte offset `i`, bounds-checked like an array index. A write through it is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which takes the buffer with no second copy.
+A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which takes the buffer with no second copy.
 
 ### CE2114 {#ce2114}
 
@@ -1847,7 +1847,7 @@ A string gives its bytes in place for a read: `s[i]` answers the `u8` at byte of
 
 **Message:** `` a value of type {type} is not indexable: only an array or a string takes `[i]` ``
 
-An index reads an element of an array (`T[N]`, `T[]`) or a byte of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
+An index reads an element of an array (`T[N]`, `T[]`) or a one-character view of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
 
 ### CE2115 {#ce2115}
 

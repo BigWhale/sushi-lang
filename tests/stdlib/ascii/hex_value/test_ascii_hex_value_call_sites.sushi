@@ -14,7 +14,7 @@ fn main() i32:
     let i32 n = 0
     let i32 i = 0
     while (i < s.size() as i32):
-        n := n * 16 + (s[i].hex_value().realise(0) as i32)
+        n := n * 16 + (s.as_bytes()[i].hex_value().realise(0) as i32)
         i := i + 1
     println(n)
     println(a'7'.hex_value().realise(255))

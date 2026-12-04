@@ -128,11 +128,9 @@ def _pointee_type(state: FunctionState, base: p.Place) -> Type:
 
 
 def _element_type(state: FunctionState, base: p.Place) -> Type:
-    """The type of an element of the array or the `List@(T)`, or of a byte of the string, in
-    `base`."""
+    """The type of an element of the array or the `List@(T)` in `base`. A string has no
+    element: SLIR lowers its index to a view."""
     ty = type_of_place(state, base)
-    if ty == BuiltinType.STRING:
-        return BuiltinType.U8
     if isinstance(ty, StructType) and is_instance_of(ty, "List"):
         return extract_element_type(ty, state.codegen)
     if not isinstance(ty, (ArrayType, DynamicArrayType)):

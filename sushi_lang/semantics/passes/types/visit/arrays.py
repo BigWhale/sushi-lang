@@ -214,7 +214,8 @@ def _reject_mixed_elements(validator: TypeValidator, node: e.ArrayInit,
 
 def check_index(validator: TypeValidator, node: e.Index,
                 _expected: Optional[Type]) -> Optional[Type]:
-    """The element that `a[i]` reads: the element of an array, or the `u8` of a string."""
+    """The element that `a[i]` reads: the element of an array, or the one-character `string`
+    view of a string (the index counts characters, docs/design/slices.md)."""
     base = deref_type(visit.check_expr(validator, node.base))
     position = STRING_INDEX if base == BuiltinType.STRING else ARRAY_INDEX
     reject_non_index(validator, node.index, check_index_operand(validator, node.index),
@@ -222,7 +223,7 @@ def check_index(validator: TypeValidator, node: e.Index,
     if base is None:
         return None
     if base == BuiltinType.STRING:
-        return BuiltinType.U8
+        return BuiltinType.STRING
     if not isinstance(base, (ArrayType, DynamicArrayType)):
         _reject_not_indexable(validator, node, node.base, base)
         return None

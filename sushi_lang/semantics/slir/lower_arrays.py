@@ -5,6 +5,7 @@ values in the written order (ruling R1), the value of a repeat before its count 
 A range is a sequence: two constant bounds give its first value and its count as constants
 (`plan_range`), and a computed bound gives them as locals of the statement. An element is
 the place `Index(place, i)`, and a slice is a `Slice` in a VIEW local, which owns nothing.
+An index of a string is the slice of one character, and its check goes to RE2020.
 A value of an owning element: a `Single` value moves into its slot, and a repeated value is
 a borrow that the emitter copies into each slot. A write of an owning element drops the old
 element after the new value and the check of the index (`lower_aggregate.part_write`).
@@ -80,7 +81,10 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 
 
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
-    """`Index(base, i)`: the index into a local of the statement, then the bounds check."""
+    """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
+    index of a string is the view of the characters `i..i+1` (`char_view`)."""
+    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
+        return char_view(low, base, node)
     index = index_operand(low, node.index)
     if not node.unchecked:
         length = length_of(low, base, low.type_of(node.base), node.loc)
@@ -108,6 +112,20 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
         ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
         _guard(low, ok, tm.Trap("RE2028", (start, end, length), span), span)
     return _view_local(low, base, start, end, low.type_of(node), span)
+
+
+def char_view(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
+    """`s[i]` of a string: the view local of the one character `i..i+1`, after the check
+    `0 <= i < len` against the count of characters, which goes to RE2020 as an array index
+    does."""
+    span = node.loc
+    index = index_operand(low, node.index)
+    if not node.unchecked:
+        length = _char_count(low, base, span)
+        ok = _compare(low, "<", index, length, span)
+        _guard(low, ok, tm.Trap("RE2020", (index, length), span), span)
+    return _view_local(low, base, index, _add(low, index, True, span), BuiltinType.STRING,
+                       span)
 
 
 def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:

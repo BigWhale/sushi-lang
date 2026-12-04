@@ -558,8 +558,10 @@ malformed input).
 Three primitives of the string itself need no import and copy nothing (#1091, #1359). With
 them a string method or I/O call can read or build string bytes without copying.
 
-- **`s[i] -> u8`**: the byte at offset `i`, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) past `size`). A read
-  only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113).
+- **`s[i] -> string`**: a borrowed one-character view of the character at index `i`, which
+  counts characters as `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). It is
+  `s[i..i+1]`. A read only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is
+  `s.as_bytes()[i]`.
 - **`s.as_bytes() -> u8[]`**: a borrowed, read-only `u8[]` view over the string's own bytes
   with no copy (#1359). It follows the borrow rules of a slice: it cannot be written
   ([`CE2426`](../../error-catalog.md#ce2426)), cannot escape ([`CE2411`](../../error-catalog.md#ce2411)), freezes the source string while bound
@@ -571,8 +573,9 @@ them a string method or I/O call can read or build string bytes without copying.
 ```sushi
 extend string upper_ascii() string:
     let u8[] out = from([0; self.size()])
+    let u8[] bytes = self.as_bytes()
     foreach(i in 0..self.size()):
-        let u8 b = self[i]
+        let u8 b = bytes[i]
         if (b >= a'a' and b <= a'z'):
             out[i] := b - 32
         else:

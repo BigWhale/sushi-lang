@@ -8,7 +8,7 @@
 fn byte_walk(string s) i32:
     let i32 n = 0
     foreach(i in 0..s.len()):
-        println(s[i] as i32)
+        println(s.as_bytes()[i] as i32)
         n := n + 1
     return n
 

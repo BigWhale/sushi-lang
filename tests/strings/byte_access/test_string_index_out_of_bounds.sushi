@@ -6,6 +6,6 @@ use <collections/strings>
 
 fn main() i32:
     let string s = "Mostly Harmless"
-    let u8 past = s[s.size()]
+    let u8 past = s.as_bytes()[s.size()]
     println(past)
     return 0

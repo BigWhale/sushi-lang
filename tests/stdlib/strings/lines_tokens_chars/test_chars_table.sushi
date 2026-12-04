@@ -14,7 +14,7 @@ fn bytes_of(string s) string:
     foreach(i in 0..s.size()):
         if (i > 0):
             out := "{out} "
-        out := "{out}{s[i]}"
+        out := "{out}{s.as_bytes()[i]}"
     return "{out}]"
 
 fn show(string s) string:

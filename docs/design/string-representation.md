@@ -249,6 +249,14 @@ representation: every string operation reads `size`, and a C boundary copies thr
 writes a NUL, which nothing needs. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
 is in `.rodata`, and a string is immutable in every other position too.
 
+## Update (2026-12-05): `s[i]` reads a character
+
+Ruling Q4b changes the first primitive (BREAKING). `s[i]` is a borrowed one-character
+`string` view, `{data + a, b - a, owned = 0, ascii}`, where `a` and `b` are the byte offsets
+of the characters `i` and `i + 1`. It is the string slice `s[i..i+1]` (docs/design/slices.md,
+S6), and its bounds check compares `i` with the count of characters (RE2020). The byte
+`data[i]` is `s.as_bytes()[i]`, which checks against `size`.
+
 ## Update (2026-11-27): `s.as_bytes()` gives a borrowed read-only `u8[]` view
 
 `s.as_bytes()` returns a borrowed, read-only `u8[]` descriptor `{size, size, data}` over

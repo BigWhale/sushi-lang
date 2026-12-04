@@ -6,6 +6,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`s[i]` on a string gives a one-character `string` view, and the byte is
+  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. The view
+  copies no byte and follows the rules of a string slice: it is `s[i..i+1]`. An index at or
+  past `len()` stops the program with RE2020, and the numbers in the message are
+  characters. Before, `s[i]` gave the `u8` at byte offset `i`. A program that reads a byte
+  must now write `s.as_bytes()[i]`, and a compare of `s[i]` with a byte literal is CE2513.
+  The stdlib byte reads in `<collections/strings>`, `<encoding/hex>`, `<encoding/base64>`
+  and `<net/url>` use `as_bytes()`. A unit with an index links the UTF-8 scans of
+  `<collections/strings>` with no `use`. BREAKING.
 - **`<net/socket>` is Sushi source, and the stdlib has no registry of free functions.**
   The 17 functions of `<net/socket>` are now in `src_sushi/net/socket.sushi`, as wrappers
   over the C library in an `unsafe external` block. The module reads the layout of

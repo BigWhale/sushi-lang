@@ -82,10 +82,12 @@ two do not depend on each other. Rust has both.
 public fn contains_naive(string hay, string needle) bool dont_panic because "i + m <= n and j < m hold i + j < n":
     let i64 n = hay.size()
     let i64 m = needle.size()
+    let u8[] h = hay.as_bytes()
+    let u8[] w = needle.as_bytes()
     let i64 i = 0
     while (i + m <= n):
         let i64 j = 0
-        while (j < m and hay[i + j] == needle[j]):
+        while (j < m and h[i + j] == w[j]):
             j := j + 1
         if (j == m):
             return true

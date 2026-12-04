@@ -11,7 +11,7 @@ fn main() i32:
     let i64 four = 4 as i64
     let i32[] a = from([10, 20, 30, 40])
     let string s = "Mostly Harmless"
-    println("{a[one]} {s[zero]}")
+    println("{a[one]} {s.as_bytes()[zero]}")
     let i32[] v = a[one..three]
     println("{v.len()} {v[zero]}")
     let i32[] r = from([7; three])
