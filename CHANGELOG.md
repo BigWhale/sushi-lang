@@ -380,7 +380,9 @@ All notable changes to Sushi Lang will be documented in this file.
   (CE2006 at a parameter, CE2008 at a receiver, each with the lend rule as help), and never
   across element types. Each combinator of `<collections/iter>` now has one body, on `T[]`:
   the free functions take a `T[]` (and `zip` a `U[]`, `unzip` a `(T, U)[]`), so they take
-  a list and an array alike (`zip(xs, arr)`).
+  a list and an array alike (`zip(xs, arr)`). A function value of the type
+  `fn(List@(T), ...)` no longer takes them: `let fn(List@(i32)) -> i32 g = total` is now
+  CE2002. BREAKING.
 
 - **A `nom Iterator@(T)` parameter of a user function takes a borrowed iterator.** The
   caller gives it with `nom`: `count(nom names.iter())`, and a `let` that held it is spent.
