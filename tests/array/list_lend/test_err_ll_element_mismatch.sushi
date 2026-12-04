@@ -1,0 +1,13 @@
+# A List@(i64) is not an i32[]: the element types differ, so there is no lend and no help
+# about it.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+# EXPECT_STDERR_LACKS: "is lent as a"
+
+fn total(i32[] a) i64:
+    return a.len()
+
+fn main() i32:
+    let List@(i64) xs = List.new()
+    xs.push(1)
+    println(total(xs))
+    return 0

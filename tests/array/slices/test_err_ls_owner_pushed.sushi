@@ -1,0 +1,11 @@
+# The List is frozen while a slice of it lives: a growth would move the viewed storage.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    let i32[] v = xs[0..2]
+    xs.push(9)
+    println(v.len())
+    return 0

@@ -1,0 +1,37 @@
+# The combinators of <collections/iter> on a List@(T): the methods, and the free functions
+# with a List.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "20\n2\n10\n0: 1\n1: 2\n2: 3\n3: 4\n1 10\n2 20\n2 2\n20\n2\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn double(i32 x) i32:
+    return x * 2
+
+fn is_even(i32 x) bool:
+    return x % 2 == 0
+
+fn add(i32 acc, i32 x) i32:
+    return acc + x
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    xs.push(4)
+    let List@(i32) ys = List.new()
+    ys.push(10)
+    ys.push(20)
+    println(xs.map(double).fold(0, add))
+    println(xs.filter(is_even).len())
+    println(xs.fold(0, add))
+    foreach((i, x) in xs.enumerate().iter()):
+        println("{i}: {x}")
+    foreach((a, b) in xs.zip(ys).iter()):
+        println("{a} {b}")
+    let (even, odd) = xs.partition(is_even)
+    println("{even.len()} {odd.len()}")
+    println(map(xs, double).fold(0, add))
+    println(zip(xs, ys).len())
+    return 0

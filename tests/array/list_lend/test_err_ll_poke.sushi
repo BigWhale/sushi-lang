@@ -1,0 +1,12 @@
+# A List@(T) is lent as a read-only T[]; it cannot go to a `poke T[]` parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+# EXPECT_STDERR_CONTAINS: "is lent as a"
+
+fn grow(poke i32[] a) ~:
+    a.push(1)
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    grow(poke xs)
+    println(xs.len())
+    return 0

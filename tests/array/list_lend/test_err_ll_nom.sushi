@@ -1,0 +1,12 @@
+# A List@(T) is lent as a borrowed T[]; it cannot go to a `nom T[]` parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+# EXPECT_STDERR_CONTAINS: "is lent as a"
+
+fn take(nom i32[] a) i64:
+    return a.len()
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    println(take(nom xs))
+    return 0

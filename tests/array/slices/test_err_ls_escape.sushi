@@ -1,0 +1,12 @@
+# S5: a slice of a local List@(T) cannot be returned.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn f() i32[]:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    return xs[0..1]
+
+fn main() i32:
+    println(f().len())
+    return 0

@@ -1,0 +1,25 @@
+# A method of List@(T) wins over a T[] method of the same name: the lend is a fallback.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "list\narray\n4\n3\ntrue\n"
+# EXPECT_NO_LEAKS
+
+extend List@(i32) tag() string:
+    return "list"
+
+extend i32[] tag() string:
+    return "array"
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    println(xs.tag())
+    let i32[] arr = from([1, 2])
+    println(arr.tag())
+    let List@(i32) c = xs.clone()
+    c.push(4)
+    println(c.len())
+    println(xs.len())
+    println(xs.contains(2))
+    return 0
