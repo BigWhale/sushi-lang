@@ -1,9 +1,9 @@
-# The iter module declares three methods on List@(T). One of them, enumerate(), names
-# a larger List instance in its signature. The program calls partition() on a
-# List@(i32) alone, so that is the one copy of the three.
+# The iter module declares its combinators on T[]. One of them, enumerate(), names a
+# larger List instance in its signature. The program calls partition() on a List@(i32),
+# which is lent as an i32[], so the i32[] copy of partition() is the one copy.
 # EXPECT_STDOUT_EXACT: "1 2\n1\n"
-# EXPECT_IR_FUNCTION: List__i32_partition
-# EXPECT_IR_NO_FUNCTION: List__string_partition
+# EXPECT_IR_FUNCTION: arr__i32_partition
+# EXPECT_IR_NO_FUNCTION: arr__string_partition
 # EXPECT_IR_NO_FUNCTION: *_enumerate
 # EXPECT_IR_NO_FUNCTION: *_filter
 use <collections/iter>

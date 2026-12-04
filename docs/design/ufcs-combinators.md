@@ -28,7 +28,7 @@ eager method is a one-line forwarder over them, with the same signature and the 
 promise:
 
 ```sushi
-public extend List@(T) map@(U)(fn(T) -> U f) List@(U):
+public extend T[] map@(U)(fn(T) -> U f) List@(U):
     return self.iter().map(nom f.clone()).collect()
 ```
 
@@ -36,8 +36,8 @@ The adapter takes its function with `nom`, and the eager method borrows its `f`,
 forwarder gives a clone. `filter`, `enumerate`, `zip` and `partition` keep their
 `T: Clone` bound and clone the items before `collect` keeps them
 (`.clone_each().collect()`): in the template `T` is opaque and may own, and `collect`
-refuses a borrowed item of an owning type (CE2129). The `T[]` twin of each method is the
-same line.
+refuses a borrowed item of an owning type (CE2129). Each method has one body, on `T[]`. A
+`List@(T)` receiver is lent to it as a `T[]` (`slices.md` 3.4).
 
 A bare combinator is correct here because it is total over its inputs: it cannot fail
 unless its function argument fails, and a bare function argument cannot. A bare function
@@ -89,7 +89,8 @@ receiver and `i32[3]` for an `i32[3][]` one.
 
 ### 4. Scope: List and T[]; HashMap later
 
-The stdlib method form ships on `List@(T)` and `T[]` in `<collections/iter>`. A HashMap
+The stdlib method form ships on `T[]` in `<collections/iter>`, and a `List@(T)` reaches it
+through the lend (`slices.md` 3.4). A HashMap
 module comes later, separately.
 
 ### 5. Chain semantics (the matrix)

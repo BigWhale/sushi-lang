@@ -437,7 +437,7 @@ fn main() i32:
   one; owned-element combinators are deferred (Part II §2).
 - **Two call forms:** the free function `map(xs, f)` and the method form `xs.map(f)` (Gap B, Part
   II §1). The method form is an extension with a method-level type parameter
-  (`extend List@(T) map@(U)`, `extend T[] map@(U)`). It is bare, and it answers a `List@(U)` for a `List@(T)` and for a `T[]`
+  (`extend T[] map@(U)`; a `List@(T)` receiver is lent as a `T[]`). It is bare, and it answers a `List@(U)` for a `List@(T)` and for a `T[]`
   receiver alike. Every combinator takes a bare function and yields the value, so a call takes no
   `??`.
 - **Function argument must be a typed-param lambda or a function reference** — a bare-param lambda

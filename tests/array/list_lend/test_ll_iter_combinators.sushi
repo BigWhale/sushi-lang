@@ -1,7 +1,7 @@
 # The combinators of <collections/iter> on a List@(T): the methods, and the free functions
 # with a List.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "20\n2\n10\n0: 1\n1: 2\n2: 3\n3: 4\n1 10\n2 20\n2 2\n20\n2\n"
+# EXPECT_STDOUT_EXACT: "20\n2\n10\n0: 1\n1: 2\n2: 3\n3: 4\n1 10\n2 20\n2 2\n20\n2\n1 7\n2 8\n3 9\n"
 # EXPECT_NO_LEAKS
 use <collections/iter>
 
@@ -34,4 +34,7 @@ fn main() i32:
     println("{even.len()} {odd.len()}")
     println(map(xs, double).fold(0, add))
     println(zip(xs, ys).len())
+    let i32[] arr = from([7, 8, 9])
+    foreach((a, b) in zip(xs, arr).iter()):
+        println("{a} {b}")
     return 0

@@ -28,7 +28,7 @@ there was no other spelling.
 |---|---|
 | **S1** | The spelling is `data[a..b]` and `data[a..=b]`. A range in an index position is a slice. The index is a position of a range, beside a `foreach` iterable, an array-literal element and a value where `Iterator@(i32)` is expected. `.s()` and `.ss()` stay: they are the copies |
 | **S2** | Outside `0 <= a <= b <= len()` is a run-time trap. This is the rule of `arr[i]`, not the clamp rule of `.s()` and `.ss()`. `a == b` is an empty view. A range whose readable bounds go down is CE2125, as in every other range position |
-| **S3** | The receivers are `T[]`, `T[N]` and `List@(T)`. The value is always a `T[]`. A slice starts at index 0 |
+| **S3** | The receivers are `T[]`, `T[N]` and `List@(T)`. The value is always a `T[]`. A slice starts at index 0. A whole `List@(T)` is also lent as a `T[]`, with no slice syntax (3.4) |
 | **S4** | A slice is read-only. It is not a `poke` view: a callee could `push` on a `poke T[]` and move the storage that an interior pointer points into. A writable view needs its own no-growth rule, and that is not in this design |
 | **S5** | A slice does not escape. It cannot be returned, stored in a field or a container, captured, or given with `nom`. One exception: a function or a method with a borrowed return (`peek T`, #1229) returns a slice of a SOURCE of it (`return xs[a..b]`), and the caller's answer is a let-borrow of the owners of the source arguments (`borrow-model.md` §10h) |
 | **S6** | A string slice `s[a..b]` is not in this design. For raw bytes, `s.as_bytes()` (#1359) returns a borrowed read-only `u8[]` view over the string buffer under rules S4, S5, and S8 (`s.as_bytes()[a..b]` slices it with no copy) |
@@ -79,6 +79,29 @@ The check is `0 <= a <= b <= len()`. The end is exclusive: `data[a..=b]` checks
 then `start <= end` holds the start in `[0, end]`. RE2028 prints both bounds and the
 length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 prints
 `slice 1..4 is out of bounds for an array of size 3`.
+
+### 3.4 The lend of a `List@(T)` as a `T[]`
+
+A `List@(T)` is lent whole as a `T[]` in two positions:
+
+- at a plain or a `peek` parameter of the type `T[]`;
+- at the plain or `peek` receiver of a `T[]` method (a built-in method or an extension),
+  after the `List` methods. A method of the `List` with the name wins
+  (`method-resolution.md`, row 4).
+
+The lend has these limits:
+
+- It is never at a `nom` or a `poke` parameter or receiver: the callee could free the
+  `List` or grow it. A parameter is CE2006 and a receiver is CE2008, and the help of each
+  gives this rule.
+- It is never across element types: a `List@(i32)` is not lent as an `i64[]`.
+- A lent `List` is a borrow, as a slice is: CE2411, CE2412 and CE2426 hold.
+
+A `List@(T)` and a `T[]` have the same layout, `{len, cap, data}`
+([array representation](array-representation.md)), so the lend copies no element. The
+typecheck pass records the lend as a row of `TypeckResults`. SLIR lowering reads that row
+and makes a whole-list view that owns nothing (`ir.md` 7.3, `semantics/list_lend.py`). The combinators of `<collections/iter>` use the lend: each one has
+one body, on `T[]`, and a `List@(T)` reaches it as an argument and as a receiver.
 
 ## 4. Build choices
 

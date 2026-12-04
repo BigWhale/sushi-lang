@@ -27,7 +27,9 @@ The method must read its receiver: a plain or a `peek` `self`. A `T[]` method th
 takes `self` (`fill`, a `poke self` or a `nom self` extension) is not reached through the
 lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why. Because the
 `List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
-over an extension of `T[]` with the same name.
+over an extension of `T[]` with the same name. A user `extend List@(T)` method that hides a `T[]`
+method reached through the lend compiles with no diagnostic: it wins, and the call calls it.
+The full lend rule is in [Slices](slices.md), section 3.4.
 
 An extension of `List@(T)` that the calling unit cannot see (a private extension of a
 different unit, or a public extension of a unit that it does not import) is not a candidate
@@ -586,8 +588,8 @@ added bounds, and nothing more (`docs/design/checked-generics.md` section 5). A 
 type argument does not satisfy an added bound is CE4006 at the call, and no copy of the
 method is made for it. The method is not invisible to that receiver: a template and a
 concrete target of one method on one base stay CE0101, so no other declaration could
-answer the call, and CE4006 names the reason. `extend List@(T: Clone) filter(...)` in
-`<collections/iter>` is the stdlib case: a `List@(File)` gets no `filter`.
+answer the call, and CE4006 names the reason. `extend (T: Clone)[] filter(...)` in
+`<collections/iter>` is the stdlib case: a `File[]` gets no `filter`.
 
 ## Related
 

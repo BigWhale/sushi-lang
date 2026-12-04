@@ -13,9 +13,16 @@ are built into the compiler ([Lazy adapters](#lazy-adapters-on-iteratort)).
 use <collections/iter>
 ```
 
-The import brings the free functions. The methods need no import: they are on
-`List@(T)` and `T[]`, built-in types, so they are available in every unit
+The import brings the free functions. The methods need no import: they are on `T[]`, a
+built-in type, so they are available in every unit
 ([Extension visibility](../../design/extension-visibility.md), R1).
+
+**One body, on `T[]`.** Each combinator has one body, and it takes a `T[]`. A `List@(T)`
+is lent as a `T[]` at a plain parameter and at a plain receiver, so `map(xs, f)` and
+`xs.map(f)` take a `List@(T)` and a `T[]` alike, with no copy. The lend is a borrow, and a
+method of the `List` with the same name comes first
+([The lend of a List](../../language-reference.md#slices),
+[Slices](../../design/slices.md) 3.4).
 
 ## Overview
 
@@ -109,15 +116,15 @@ fn main() i32:
 
 ## Methods
 
-Each method is a bare extension method, and a one-line forwarder over the built-in
-adapters: `xs.map(f)` is `xs.iter().map(nom f.clone()).collect()`. On a `T[]` receiver
-the collecting methods return a `List` — a dynamic array has no empty generic
-constructor to fill.
+Each method is a bare extension method on `T[]`, and a `List@(T)` receiver is lent to it.
+Each method is a one-line forwarder over the built-in adapters: `xs.map(f)` is
+`xs.iter().map(nom f.clone()).collect()`. The collecting methods return a `List`, because
+a dynamic array has no empty generic constructor to fill.
 
 ### `xs.map@(U)(fn(T) -> U f) -> List@(U)`
 
-On `List@(T)` and on `T[]`. Applies `f` to every element, collecting the results into
-a new list.
+On `T[]`, and on a `List@(T)` through the lend. Applies `f` to every element, and
+collects the results into a new list.
 
 ```sushi
 fn doubled_sum() i32:
@@ -134,14 +141,14 @@ fn main() i32:
 
 ### `xs.filter(fn(T) -> bool pred) -> List@(T)`
 
-On `List@(T: Clone)` and on `(T: Clone)[]`. Keeps the elements for which `pred` answers
+On `(T: Clone)[]`, and on a `List@(T: Clone)` through the lend. Keeps the elements for which `pred` answers
 true, cloning each kept element. The element type must be `Clone`: a value that holds no
 resource. A list of handles has no `filter`, and a call on one is CE4006.
 
 ### `xs.fold@(U: Clone)(U init, fn(U, T) -> U f) -> U`
 
-On `List@(T)` and on `T[]`. Reduces left to right, threading the accumulator through
-`f`. `init` is cloned once, so the accumulator type must be `Clone`.
+On `T[]`, and on a `List@(T)` through the lend. Reduces from left to right, and gives
+the accumulator to `f` at each step. `init` is cloned once, so the accumulator type must be `Clone`.
 
 ### Chaining
 
@@ -151,7 +158,9 @@ a `Result`.
 
 ## Free functions
 
-### `map@(T, U)(List@(T) xs, fn(T) -> U f) -> List@(U)`
+Each free function takes a `T[]`, and a `List@(T)` is lent there.
+
+### `map@(T, U)(T[] xs, fn(T) -> U f) -> List@(U)`
 
 Apply `f` to every element, collecting the results into a new list.
 
@@ -169,7 +178,7 @@ fn main() i32:
     return 0
 ```
 
-### `filter@(T: Clone)(List@(T) xs, fn(T) -> bool pred) -> List@(T)`
+### `filter@(T: Clone)(T[] xs, fn(T) -> bool pred) -> List@(T)`
 
 Keep the elements for which `pred` returns `true`. Each kept element is a clone.
 
@@ -188,9 +197,10 @@ fn main() i32:
     return 0
 ```
 
-### `fold@(T, U: Clone)(List@(T) xs, U init, fn(U, T) -> U f) -> U`
+### `fold@(T, U: Clone)(T[] xs, U init, fn(U, T) -> U f) -> U`
 
-Reduce the list left-to-right, threading `acc` through `f`.
+Reduce the array or the list from left to right, and give the accumulator to `f` at
+each step.
 
 ```sushi
 use <collections/iter>
@@ -233,21 +243,21 @@ fn main() i32:
 ## Tuple combinators
 
 Four combinators answer [tuples](../../language-reference.md#tuples). They follow `map`
-and `filter`: each one is a free function and a bare method on `List@(T)` and on `T[]`,
-except `unzip`, which is a free function only (an extension on a tuple type is refused). Each
+and `filter`: each one is a free function and a bare method on `T[]`, which a `List@(T)`
+reaches through the lend, except `unzip`, which is a free function only (an extension on a tuple type is refused). Each
 one answers a new `List`, reads its receiver as a borrow, and clones each element as
 `filter` does, so each element type must be `Clone`. A `List` is not an iterator itself: walk
 the answer with `.iter()`, and destructure the item in the `foreach`.
 
 | Free function | Answer |
 |---|---|
-| `enumerate@(T: Clone)(List@(T) xs)` | `List@((i64, T))`: each element with its index, from 0 |
-| `zip@(T: Clone, U: Clone)(List@(T) xs, List@(U) ys)` | `List@((T, U))`: the elements side by side; it stops at the shorter list |
-| `partition@(T: Clone)(List@(T) xs, fn(T) -> bool pred)` | `(List@(T), List@(T))`: the elements that `pred` keeps, then the others, each in order |
-| `unzip@(T: Clone, U: Clone)(List@((T, U)) xs)` | `(List@(T), List@(U))`: the first elements, then the second elements |
+| `enumerate@(T: Clone)(T[] xs)` | `List@((i64, T))`: each element with its index, from 0 |
+| `zip@(T: Clone, U: Clone)(T[] xs, U[] ys)` | `List@((T, U))`: the elements side by side; it stops at the shorter one |
+| `partition@(T: Clone)(T[] xs, fn(T) -> bool pred)` | `(List@(T), List@(T))`: the elements that `pred` keeps, then the others, each in order |
+| `unzip@(T: Clone, U: Clone)((T, U)[] xs)` | `(List@(T), List@(U))`: the first elements, then the second elements |
 
-The methods are `xs.enumerate()`, `xs.zip(ys)` and `xs.partition(pred)`; on a `T[]`
-receiver, `zip` takes a `U[]`.
+The methods are `xs.enumerate()`, `xs.zip(ys)` and `xs.partition(pred)`. `zip` takes a
+`U[]`, and a `List@(U)` is lent there too, so `zip(xs, arr)` pairs a list with an array.
 
 ```sushi
 use <collections/iter>
