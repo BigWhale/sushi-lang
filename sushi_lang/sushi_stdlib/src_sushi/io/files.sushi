@@ -465,8 +465,9 @@ A call that writes zero bytes stops the function with an error.
 - Parameter offset: Where to write, in bytes from the start of the file.
 - Parameter data: The bytes to write. The array stays the caller's.
 - Returns: The number of bytes written. It is the length of `data`.
-- Errors: FileError, when the descriptor cannot be written at the offset (for example a
-  negative offset or a pipe).
+- Errors: FileError, when `data` is not empty and the descriptor cannot be written at the
+  offset (for example a negative offset or a pipe). An empty `data` makes no call and
+  gives `Ok(0)`.
 - Example:
   ```sushi
   match fd_pwrite(-1, 0 as i64, from([1, 2, 3])):
