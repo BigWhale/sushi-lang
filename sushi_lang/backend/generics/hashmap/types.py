@@ -48,8 +48,9 @@ def get_hashmap_field_ptrs(codegen: Any, hashmap_ptr: ir.Value) -> HashMapFields
     )
 
 
-def emit_key_hash_i32(codegen: Any, key_type: Type, key_value: ir.Value) -> ir.Value:
-    """The probe start of a key: its hash, truncated to i32.
+def emit_key_hash(codegen: Any, key_type: Type, key_value: ir.Value) -> ir.Value:
+    """The probe start of a key: its whole 64-bit hash, which the probe masks by the i64
+    capacity.
 
     A key is a held value, so it hashes through `emit_value_hash`: a perk
     implementation wins, exactly as it does for `.hash()` and in every other held
@@ -58,6 +59,5 @@ def emit_key_hash_i32(codegen: Any, key_type: Type, key_value: ir.Value) -> ir.V
     """
     from sushi_lang.backend.types.value_hash import emit_value_hash
 
-    hash_value = emit_value_hash(codegen, key_value, key_type)
-    return codegen.builder.trunc(hash_value, codegen.types.i32, name="hash_i32")
+    return emit_value_hash(codegen, key_value, key_type)
 

@@ -620,10 +620,7 @@ def _clone_hashmap_value(codegen: 'LLVMCodegen', value: ir.Value, value_type: St
 
     is_not_null = b.icmp_unsigned("!=", data, ir.Constant(data.type, None))
     with b.if_then(is_not_null):
-        entry_size_i64 = b.zext(get_element_size_constant(codegen, entry_llvm),
-                                ir.IntType(INT64_BIT_WIDTH))
-        cap_i64 = b.zext(capacity, ir.IntType(INT64_BIT_WIDTH))
-        total_bytes = b.mul(cap_i64, entry_size_i64)
+        total_bytes = emit_byte_size(codegen, capacity, entry_llvm, name="hm_clone_bytes")
         new_raw = emit_malloc(codegen, codegen.builder, total_bytes)
         new_data = codegen.builder.bitcast(new_raw, ir.PointerType(entry_llvm),
                                            name="hm_new_data")

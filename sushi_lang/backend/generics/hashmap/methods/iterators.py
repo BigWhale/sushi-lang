@@ -3,7 +3,7 @@
 SLIR lowering makes a producer an `AggIterator`, so no call reaches the rows of
 `HASHMAP_EMITTERS` that name them.
 
-Each walks the buckets, `{Entry<K, V>[] buckets, i32 size, i32 capacity, i32 tombstones}`,
+Each walks the buckets, `{Entry<K, V>[] buckets, i64 size, i64 capacity, i64 tombstones}`,
 and steps over a bucket that holds no entry. The cursor is the bucket index, the capacity
 and the bucket data; `backend/runtime/iterators.py` makes the value of it (#1259).
 """

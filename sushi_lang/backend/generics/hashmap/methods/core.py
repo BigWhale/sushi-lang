@@ -4,7 +4,6 @@ from typing import Any, Sequence
 from sushi_lang.semantics.typesys import StructType
 import llvmlite.ir as ir
 from sushi_lang.backend import gep_utils
-from sushi_lang.backend.stored_width import as_stored_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_dynamic_array_type
 from ..types import get_entry_type
 from sushi_lang.backend.constants import (
@@ -19,7 +18,7 @@ from sushi_lang.semantics.generics.hashmap import parse_hashmap_types
 from ..utils import emit_init_buckets_empty
 from ..probe import emit_find_key, emit_lookup_maybe, lookup_key
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.expressions.memory import get_element_size_constant
+from sushi_lang.backend.expressions.memory import emit_byte_size
 
 
 def emit_hashmap_new(codegen: Any, hashmap_type: StructType) -> ir.Value:
@@ -29,17 +28,13 @@ def emit_hashmap_new(codegen: Any, hashmap_type: StructType) -> ir.Value:
     entry_type = get_entry_type(codegen, key_type, value_type)
     hashmap_llvm_type = codegen.types.ll_type(hashmap_type)
 
-    initial_capacity = 16
-    capacity_const = ir.Constant(codegen.types.i32, initial_capacity)
+    capacity_const = ir.Constant(codegen.types.i64, 16)
 
-    entry_size = get_element_size_constant(codegen, entry_type)
-    total_bytes = codegen.builder.mul(entry_size, capacity_const, name="bucket_bytes")
-
-    total_bytes_i64 = codegen.builder.zext(total_bytes, ir.IntType(64), name="total_bytes_i64")
-    bucket_ptr_i8 = emit_malloc(codegen, codegen.builder, total_bytes_i64)
+    total_bytes = emit_byte_size(codegen, capacity_const, entry_type, name="bucket_bytes")
+    bucket_ptr_i8 = emit_malloc(codegen, codegen.builder, total_bytes)
     bucket_ptr = codegen.builder.bitcast(bucket_ptr_i8, ir.PointerType(entry_type), name="buckets_ptr")
 
-    zero_i32 = ir.Constant(codegen.types.i32, 0)
+    zero = ir.Constant(codegen.types.i64, 0)
     emit_init_buckets_empty(codegen, bucket_ptr, capacity_const)
 
     buckets_array_type = get_dynamic_array_type(entry_type)
@@ -50,18 +45,18 @@ def emit_hashmap_new(codegen: Any, hashmap_type: StructType) -> ir.Value:
 
     result = ir.Constant(hashmap_llvm_type, ir.Undefined)
     result = codegen.builder.insert_value(result, buckets_array, 0, name="hm_buckets")
-    result = codegen.builder.insert_value(result, zero_i32, 1, name="hm_size")
+    result = codegen.builder.insert_value(result, zero, 1, name="hm_size")
     result = codegen.builder.insert_value(result, capacity_const, 2, name="hm_capacity")
-    result = codegen.builder.insert_value(result, zero_i32, 3, name="hm_tombstones")
+    result = codegen.builder.insert_value(result, zero, 3, name="hm_tombstones")
 
     return result
 
 
 def emit_hashmap_len(codegen: Any, hashmap_value: ir.Value) -> ir.Value:
-    """`HashMap@(K, V).len()`: the i32 size field as the i64 of a count."""
+    """`HashMap@(K, V).len()`: the i64 size field."""
     builder = codegen.builder
     size_ptr = builder.gep(hashmap_value, HASHMAP_SIZE_INDICES, name="size_ptr")
-    return as_stored_i64(builder, builder.load(size_ptr, name="hashmap_size"))
+    return builder.load(size_ptr, name="hashmap_size")
 
 
 def emit_hashmap_is_empty(codegen: Any, hashmap_value: ir.Value) -> ir.Value:
@@ -72,10 +67,10 @@ def emit_hashmap_is_empty(codegen: Any, hashmap_value: ir.Value) -> ir.Value:
 
 
 def emit_hashmap_tombstone_count(codegen: Any, hashmap_value: ir.Value) -> ir.Value:
-    """`HashMap@(K, V).tombstone_count()`: the i32 field as the i64 of a count."""
+    """`HashMap@(K, V).tombstone_count()`: the i64 tombstones field."""
     builder = codegen.builder
     tombstones_ptr = builder.gep(hashmap_value, HASHMAP_TOMBSTONES_INDICES, name="tombstones_ptr")
-    return as_stored_i64(builder, builder.load(tombstones_ptr, name="hashmap_tombstones"))
+    return builder.load(tombstones_ptr, name="hashmap_tombstones")
 
 
 def emit_hashmap_get(

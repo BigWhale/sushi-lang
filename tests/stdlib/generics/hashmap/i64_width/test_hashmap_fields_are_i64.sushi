@@ -1,0 +1,36 @@
+# The size, the capacity and the tombstones of a `HashMap@(K, V)` are i64, as every count
+# is (docs/adr/0001). So is the probe: the start of a key is its whole 64-bit hash, and
+# the slot index is the hash plus the offset, masked by the i64 capacity. A grow doubles
+# the i64 capacity, and a double that is not a positive i64 saturates, so the byte size
+# saturates and the allocation stops with RE2021. The cursor of a direct walk is i64 in
+# the step function too.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_HOLDS: total { { i64, i64, ptr }, i64, i64, i64 }
+# EXPECT_IR_LACKS: total { { i64, i64, ptr }, i32, i32, i32 }
+# EXPECT_IR_HOLDS: fill %index = and i64
+# EXPECT_IR_LACKS: fill %index = and i32
+# EXPECT_IR_HOLDS: fill %first_tombstone_idx = alloca i64
+# EXPECT_IR_LACKS: fill %hash_i32
+# EXPECT_IR_HOLDS: fill %new_capacity_wrapped
+# EXPECT_IR_HOLDS: hashmap_cursor_next_values_HashMap_Li32_Ci32_G %first = load i64
+# EXPECT_IR_HOLDS: hashmap_cursor_next_values_HashMap_Li32_Ci32_G %after = add i64
+# EXPECT_STDOUT_EXACT: "70 1\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn fill(poke HashMap@(i32, i32) map) ~:
+    map.insert(7, 70)
+    return ~
+
+fn total(HashMap@(i32, i32) map) i32:
+    let i32 sum = 0
+    foreach(v in map.values()):
+        sum := sum + v
+    return sum
+
+fn main() i32:
+    let HashMap@(i32, i32) map = HashMap.new()
+    fill(poke map)
+    println("{total(map)} {map.len()}")
+    return 0

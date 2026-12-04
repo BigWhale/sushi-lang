@@ -42,7 +42,7 @@ def _step_function(codegen: Any, view: str, map_type: StructType,
     if isinstance(found, ir.Function):
         return found
     signature = call_signature(codegen.types.ll_type(answer), [
-        codegen.types.ll_type(map_type).as_pointer(), codegen.types.i32.as_pointer()])
+        codegen.types.ll_type(map_type).as_pointer(), codegen.types.i64.as_pointer()])
     fn = ir.Function(codegen.module, signature.function_type, name=symbol)
     fn.linkage = "linkonce_odr"
     saved_builder, saved_func = codegen.builder, codegen.func
@@ -75,7 +75,7 @@ def _emit_step(codegen: Any, fn: ir.Function, view: str, payload: Type) -> None:
     def on_slot(entry: ir.Value, index: ir.Value) -> None:
         held = emit_entry_state_check(codegen, entry, ENTRY_OCCUPIED, "is_occupied")
         with builder.if_then(held):
-            after = builder.add(builder.add(first, index), ir.Constant(codegen.types.i32, 1),
+            after = builder.add(builder.add(first, index), ir.Constant(codegen.types.i64, 1),
                                 name="after")
             builder.store(after, cursor)
             emit_return(codegen, fn,

@@ -1,0 +1,38 @@
+# A direct walk over a map visits each entry one time after the map grows, with the i64
+# cursor and capacity: 200 inserts grow the 16 slots five times, and 50 removes leave
+# tombstones on the walk. Each view sees 150 entries, and the sum of the keys and of the
+# values is that of the live entries.
+# EXPECT_STDOUT_EXACT: "150 150 15000 150 150000 150 15000 150000\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32) map = HashMap.new()
+    let i32 i = 1
+    while (i <= 200):
+        map.insert(i, i * 10)
+        i := i + 1
+    i := 1
+    while (i <= 50):
+        map.remove(i * 4)
+        i := i + 1
+    let i32 keys = 0
+    let i32 key_sum = 0
+    foreach(k in map.keys()):
+        keys := keys + 1
+        key_sum := key_sum + k
+    let i32 values = 0
+    let i32 value_sum = 0
+    foreach(v in map.values()):
+        values := values + 1
+        value_sum := value_sum + v
+    let i32 pairs = 0
+    let i32 pair_keys = 0
+    let i32 pair_values = 0
+    foreach(p in map.pairs()):
+        pairs := pairs + 1
+        pair_keys := pair_keys + p.0
+        pair_values := pair_values + p.1
+    println("{map.len()} {keys} {key_sum} {values} {value_sum} {pairs} {pair_keys} {pair_values}")
+    return 0

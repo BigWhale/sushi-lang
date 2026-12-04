@@ -19,8 +19,6 @@ BACKEND = Path(__file__).resolve().parents[2] / "sushi_lang" / "backend"
 SEAM_MODULE = "llvm_utils.py"
 
 KNOWN_TRUNCS = {
-    # A hash: the low 32 bits of a 64-bit hash pick the bucket.
-    ("generics/hashmap/types.py", "emit_key_hash_i32"),
     # The answer of a bit count (`count_ones` and its siblings), at most 64.
     ("types/primitives/bit_ops.py", "_count_to_i32"),
     # The amount of a shift, which the caller compared with the width first.
