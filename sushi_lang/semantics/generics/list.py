@@ -3,12 +3,18 @@
 The typecheck pass checks a call of a method with the arm of the family
 (`passes/types/visit/list_methods.py`).
 """
+from __future__ import annotations
+
+from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from sushi_lang.semantics.typesys import StructType, Type
 from sushi_lang.semantics.method_effects import CONTAINER_INSERT_METHODS
 from sushi_lang.semantics.param_modes import BuiltinModes
+
+if TYPE_CHECKING:
+    from sushi_lang.semantics.tables import SymbolTables
 
 
 #: Every built-in `List@(T)` method and the number of arguments it takes. The family
@@ -52,6 +58,25 @@ def instance_type_arguments(instance: Any, base: str, tables: Any) -> Optional[t
     structs = tables.struct_table.by_name
     enums = tables.enum_table.by_name
     return tuple(resolve_type_recursively(arg, structs, enums) for arg in instance.generic_args)
+
+
+@dataclass(frozen=True, slots=True)
+class _ByName:
+    by_name: Mapping[str, Type]
+
+
+@dataclass(frozen=True, slots=True)
+class TypeTables:
+    """The struct and enum tables of a `SymbolTables` in the shape that
+    `instance_type_arguments` reads, for a stage after the typecheck pass."""
+    struct_table: _ByName
+    enum_table: _ByName
+
+    @staticmethod
+    def of(tables: Optional[SymbolTables]) -> TypeTables:
+        if tables is None:
+            return TypeTables(_ByName({}), _ByName({}))
+        return TypeTables(_ByName(tables.structs.by_name), _ByName(tables.enums.by_name))
 
 
 def parse_list_types(list_type: StructType, validator: Any) -> Optional[Type]:

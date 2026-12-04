@@ -22,9 +22,6 @@ questions, each a keyword:
                      the tail, not a fault, and the tail carries its own rule at each
                      caller.
   ``stop_on_arity``  the callers that report the count and then say nothing more.
-  ``also_accepts``   per parameter, the other types it takes (`string.join` takes a
-                     `List@(string)` beside a `string[]`). The mismatch names the
-                     declared type, and the help names the others.
   ``field_names``    per parameter, the field that it fills, for a mismatch code whose
                      text names the field (a struct construction: CE2028, CE2083).
   ``compares_nom``   False for a C function, whose `nom` marker is inert (no CE2427).
@@ -48,6 +45,7 @@ from typing import TYPE_CHECKING, Any, Collection, Dict, Mapping, Optional, Sequ
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.list_lend import LEND_HELP, lends_as_array
 from sushi_lang.semantics.param_modes import Convention, ParamMode
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.passes.types import visit
@@ -91,7 +89,6 @@ def check_arguments(
     declared: Optional[Parameters] = None,
     minimum_arity: bool = False,
     stop_on_arity: bool = False,
-    also_accepts: Sequence[Sequence[Type]] = (),
     field_names: Sequence[str] = (),
     compares_nom: bool = True,
     typed: Mapping[int, Optional[Type]] = NOTHING_TYPED,
@@ -121,17 +118,17 @@ def check_arguments(
     for index, (arg, expected) in enumerate(zip(args, params, strict=False), start=1):
         if reject_misplaced_spread(validator, arg):
             continue
-        others = also_accepts[index - 1] if index <= len(also_accepts) else ()
         field = field_names[index - 1] if index <= len(field_names) else None
+        mode = (declared.modes[index - 1]
+                if declared is not None and index <= len(declared.modes) else None)
         if index - 1 in typed:
             fits = compare_argument(validator, callee_name, arg, index, typed[index - 1],
-                                    expected, mismatch_code=mismatch_code, others=others,
-                                    field=field)
+                                    expected, mismatch_code=mismatch_code, field=field,
+                                    mode=mode)
         else:
             fits = check_argument(validator, callee_name, arg, index, expected,
-                                  mismatch_code=mismatch_code, others=others, field=field)
-        if declared is not None and index <= len(declared.modes):
-            mode = declared.modes[index - 1]
+                                  mismatch_code=mismatch_code, field=field, mode=mode)
+        if declared is not None and mode is not None:
             if compares_nom and reject_nom_marker(validator, arg, mode,
                                                   declared.names[index - 1]):
                 fits = False
@@ -229,32 +226,50 @@ def record_builtin_conventions(validator: 'TypeValidator', call: ShirId,
 
 def check_argument(validator: 'TypeValidator', callee_name: str, arg: e.Arg, index: int,
                    expected: Optional[Type], *, mismatch_code: er.ErrorMessage,
-                   others: Sequence[Type] = (), field: Optional[str] = None,
-                   typed_by_position: bool = True) -> bool:
+                   field: Optional[str] = None, typed_by_position: bool = True,
+                   mode: Optional[ParamMode] = None) -> bool:
     """Check ONE argument at the type of the parameter that it fills, at the position
     `index` (from 1), and answer whether it fits. A mismatch is `mismatch_code` at the
     argument. `typed_by_position` False checks the value with no type from its position."""
     position = deref_type(expected) if typed_by_position else None
     actual = marked_type(arg, visit.check_expr(validator, arg.value, position))
     return compare_argument(validator, callee_name, arg, index, actual, expected,
-                            mismatch_code=mismatch_code, others=others, field=field)
+                            mismatch_code=mismatch_code, field=field, mode=mode)
 
 
 def compare_argument(validator: 'TypeValidator', callee_name: str, arg: e.Arg, index: int,
                      actual: Optional[Type], expected: Optional[Type], *,
-                     mismatch_code: er.ErrorMessage, others: Sequence[Type] = (),
-                     field: Optional[str] = None) -> bool:
+                     mismatch_code: er.ErrorMessage, field: Optional[str] = None,
+                     mode: Optional[ParamMode] = None) -> bool:
     """Compare ONE argument that the pass typed, `actual`, with the type of the parameter
     that it fills, and answer whether it fits. A mismatch is `mismatch_code` at the
-    argument. A call whose parameter types its arguments solve types them first."""
+    argument. A call whose parameter types its arguments solve types them first.
+
+    A `List@(T)` fits a `T[]` as a lend at a declared parameter that only reads it (a plain
+    or a `peek` parameter), and the argument gets the lend row. At a `nom` or a `poke`
+    parameter, and at a position with no declared mode, the lend is refused."""
     if actual is None or expected is None:
         return False
-    if (types_compatible(validator, actual, expected)
-            or any(types_compatible(validator, actual, other) for other in others)):
+    if types_compatible(validator, actual, expected):
+        return True
+    lends = fits_as_lend(validator, actual, expected)
+    if lends and mode is not None and mode.convention.read_only:
+        validator.body_answers().record_list_lend(arg.value.shir_id)
         return True
     _emit_mismatch(validator, mismatch_code, callee_name, arg, index, expected, actual,
-                   others, field)
+                   field, lend_refused=lends)
     return False
+
+
+def fits_as_lend(validator: 'TypeValidator', actual: Type, expected: Type) -> bool:
+    """Whether `actual` fits `expected` when its `List@(T)` is read as a `T[]`. A borrow
+    keeps its marker, so `peek xs` fits a `peek T[]` and a missing marker stays a fault."""
+    inner = deref_type(expected)
+    if inner is None or not lends_as_array(validator, deref_type(actual), inner):
+        return False
+    viewed = (ReferenceType(inner, actual.mutability) if isinstance(actual, ReferenceType)
+              else inner)
+    return types_compatible(validator, viewed, expected)
 
 
 def marked_type(arg: e.Arg, ty: Optional[Type]) -> Optional[Type]:
@@ -350,8 +365,9 @@ def argument_span(arg: e.Arg) -> Optional[Span]:
 
 def _emit_mismatch(validator: 'TypeValidator', code: er.ErrorMessage, callee_name: str,
                    arg: e.Arg, index: int, expected_ty: Type, actual_ty: Type,
-                   others: Sequence[Type] = (), field: Optional[str] = None) -> None:
-    """Report the mismatch, and say how to borrow when the parameter wants a borrow."""
+                   field: Optional[str] = None, *, lend_refused: bool = False) -> None:
+    """Report the mismatch, and say how to borrow when the parameter wants a borrow, or
+    why a `List@(T)` is not lent here."""
     diag = er.emit_with(validator.reporter, code, argument_span(arg),
                         index=index, expected=display_type(expected_ty),
                         got=display_type(actual_ty), actual=display_type(actual_ty),
@@ -363,9 +379,8 @@ def _emit_mismatch(validator: 'TypeValidator', code: er.ErrorMessage, callee_nam
         _help_a_value_call(validator, diag, arg, actual_ty, expected_ty)
     elif place is not None and isinstance(expected_ty, ReferenceType):
         diag.help(f"borrow it at the call site: `{expected_ty.mutability} {place}`")
-    if others:
-        spelled = ", ".join(f"`{display_type(other)}`" for other in others)
-        diag.help(f"this argument also takes {spelled}")
+    if lend_refused:
+        diag.help(LEND_HELP)
     diag.emit()
 
 

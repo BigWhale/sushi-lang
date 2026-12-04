@@ -145,7 +145,7 @@ Output:
 ```
 
 Chapter 19 uses these forms: the standard library declares `extend T[] map@(U)(...)` and
-`extend List@(T: Clone) filter(...)`.
+`extend (T: Clone)[] filter(...)`.
 
 ## Static methods: a constructor on the type
 

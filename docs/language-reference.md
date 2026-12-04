@@ -1756,7 +1756,8 @@ from an owner (**[CE2426](error-catalog.md#ce2426)**), an unbound chained receiv
 
 A range in an index position is a SLICE: `data[a..b]` is a view of the elements a to b-1,
 and `data[a..=b]` a view of the elements a to b. A slice does not copy. It is a borrowed
-`T[]` that points into the storage of the array, on a `T[]` and on a `T[N]` alike.
+`T[]` that points into the storage of the array, on a `T[]`, a `T[N]` and a `List@(T)`
+alike.
 
 ```sushi
 fn total(i32[] xs) i32:
@@ -1792,8 +1793,38 @@ fn main() i32:
   array is freed at the end of the statement. An index of a temporary (`make()[1]`) reads
   one element out, and that stays legal.
 - **Not a slice.** A string has no slice (`s[0..3]` is [CE2122](error-catalog.md#ce2122);
-  copy the part with `s.s(a, b)`), a `List@(T)` has no slice, and a reversed range
-  (`data[(0..3).rev()]`) is [CE2122](error-catalog.md#ce2122).
+  copy the part with `s.s(a, b)`), and a reversed range (`data[(0..3).rev()]`) is
+  [CE2122](error-catalog.md#ce2122).
+
+**The lend of a `List`.** A `List@(T)` is lent whole as a `T[]` in two positions, with no
+copy and no slice syntax:
+
+- at a plain or a `peek` parameter of the type `T[]`: `total(xs)` with a `List@(i32) xs`;
+- at the plain or `peek` receiver of a `T[]` method, when no method of the `List` has the
+  name: `xs.min()`, or `xs.map(f)` from `<collections/iter>`.
+
+A lent `List` is a borrow, as a slice is: CE2411, CE2412 and CE2426 hold. A `nom` or a
+`poke` parameter of the type `T[]` does not take a `List` (the callee could free it or grow
+it): that is [CE2006](error-catalog.md#ce2006) at a parameter and
+[CE2008](error-catalog.md#ce2008) at a receiver, and the help gives the lend rule. The
+element types must be equal: a `List@(i32)` is not lent as an `i64[]`.
+
+```sushi
+fn total(i32[] xs) i32:
+    let i32 sum = 0
+    foreach(x in xs.iter()):
+        sum := sum + x
+    return sum
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    println(total(xs))          # 6: the List is lent as an i32[]
+    println(total(xs[1..3]))    # 5: a slice of a List is an i32[] too
+    return 0
+```
 
 The design record is [Slices](design/slices.md).
 

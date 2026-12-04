@@ -78,9 +78,6 @@ class MethodSpec:
     The return-type reader and the back end both read this row, and the back end turns
     each Sushi type into its LLVM type through `llvm_value_type`.
 
-    `also_accepts` holds, per argument, the other types that the argument takes. Each one
-    has the LLVM shape of the declared type, so the back end reads it as that type.
-
     `indexes` holds the arguments that are an index position: each takes any integer type
     (docs/adr/0001). The generated function takes an index and a count as an `i64`.
     `counts` holds the index positions that are a count of the result: the i64 maximum traps.
@@ -88,7 +85,6 @@ class MethodSpec:
     name: str
     arg_types: tuple
     returns: Any
-    also_accepts: tuple = ()
     indexes: frozenset = frozenset()
     counts: frozenset = frozenset()
 
@@ -108,14 +104,10 @@ def _maybe(payload: Type | GenericTypeRef) -> GenericTypeRef:
     return GenericTypeRef(base_name="Maybe", type_args=(payload,))
 
 
-def _list(element: Type) -> GenericTypeRef:
-    return GenericTypeRef(base_name="List", type_args=(element,))
-
-
-def _spec(name: str, args: tuple, returns: Any, also_accepts: tuple = ()) -> MethodSpec:
+def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
     return MethodSpec(f"string.{name}",
                       tuple(_I64 if arg in (_IDX, _COUNT) else arg for arg in args),
-                      returns, also_accepts,
+                      returns,
                       frozenset(at for at, arg in enumerate(args) if arg in (_IDX, _COUNT)),
                       frozenset(at for at, arg in enumerate(args) if arg is _COUNT))
 
@@ -155,7 +147,7 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("split", (_S,), DynamicArrayType(_S)),
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
-    ("join", (DynamicArrayType(_S),), _S, ((_list(_S),),)),
+    ("join", (DynamicArrayType(_S),), _S),
 
     ("replace", (_S, _S), _S),
     ("pad_left", (_COUNT, _S), _S),

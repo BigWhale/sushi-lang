@@ -1,0 +1,11 @@
+# S4: a slice of a List@(T) is a read-only view. A write through a `let` of it is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2426
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    let i32[] v = xs[0..2]
+    v[0] := 5
+    println(xs.len())
+    return 0

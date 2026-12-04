@@ -86,8 +86,8 @@ from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
 from sushi_lang.semantics.passes.types.calls.methods import (
-    RESOLUTION_REPORTED, extension_call_result_type, find_method_generic_template,
-    reject_uncloneable, reject_unhandled_channel_chain, resolve_extension_method)
+    RESOLUTION_REPORTED, extension_answering, extension_call_result_type, reject_uncloneable,
+    reject_unhandled_channel_chain)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
@@ -285,7 +285,10 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     called = fn_field_call_type(validator, receiver, target.name)
     if called is not None:
         return check_field_call(validator, node, target, receiver, called)
-    answer = resolve_dotted(validator, receiver, target.name)
+    answer = resolve_dotted(validator, receiver, target.name, node.loc)
+    if answer.lent is not None:
+        validator.body_answers().record_list_lend(target.recv.shir_id)
+        receiver = answer.lent
     family = answer.family or promised_contract_family(validator, receiver, target.name)
     if family is not None:
         arm = FAMILY_ARMS.get(family.name)
@@ -310,7 +313,8 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     if found.method is None:
         if not (isinstance(target.recv, e.LocalRef)
                 and target.recv.local in validator.refused_locals):
-            reject_unknown_method(validator, receiver, target.name, node.loc)
+            reject_unknown_method(validator, receiver, target.name, node.loc,
+                                  lend_refused=answer.lend_refused)
         return None
     convention = receiver_mode(found.method.self_mode).convention
     callee = Method(target.recv, validator.method_decl(receiver, target.name), convention)
@@ -427,10 +431,7 @@ def _rejects_a_chain(validator: TypeValidator, node: e.Call, target: e.Dotted,
     if not (isinstance(receiver, EnumType)
             and (is_instance_of(receiver, "Result") or is_instance_of(receiver, "Maybe"))):
         return False
-    if (resolve_extension_method(validator, receiver, target.name, report=False,
-                                 site=node.loc) is not None
-            or find_method_generic_template(validator, receiver, target.name, node.loc,
-                                            False)[0] is not None):
+    if extension_answering(validator, receiver, target.name, node.loc) is not None:
         return False
     return reject_unhandled_channel_chain(validator, target.name, receiver, node.loc,
                                           target.recv.loc, _called_name(validator,
@@ -519,7 +520,6 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
     if not miscount and spec is not None:
         _check_builtin_arguments(validator, node, name, family, spec.arg_types,
                                  er.ERR.CE2006, callee_name=spec.name,
-                                 also_accepts=spec.also_accepts,
                                  typed=_index_arguments(validator, node, spec.indexes,
                                                         spec.arg_types))
     yielded = string_method_return_type(validator, name)
@@ -545,7 +545,6 @@ def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,
                              family: MethodFamily, params: Sequence[Type],
                              mismatch_code: er.ErrorMessage, *,
                              callee_name: Optional[str] = None,
-                             also_accepts: Sequence[Sequence[Type]] = (),
                              typed: Mapping[int, Optional[Type]] = NOTHING_TYPED) -> None:
     """The arguments of the built-in method `name` whose count fits, through the one
     argument check: each argument at the type of its row, with the mode of its row."""
@@ -553,7 +552,7 @@ def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,
     declared = Parameters(node.shir_id, modes, [f"#{i}" for i in range(1, len(modes) + 1)])
     check_arguments(validator, callee_name or name, params, node.args, node.loc,
                     mismatch_code=mismatch_code, arity_code=er.ERR.CE2009,
-                    declared=declared, also_accepts=also_accepts, typed=typed)
+                    declared=declared, typed=typed)
 
 
 def _check_result_method(validator: TypeValidator, node: e.Call, receiver: Type,

@@ -20,10 +20,11 @@ function that takes the `Lowering` of `lower.py` first.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.list import TypeTables, parse_list_types
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.operators import BinOp
 from sushi_lang.semantics.shir import exprs as e
@@ -37,7 +38,7 @@ from sushi_lang.semantics.slir.lower_control import (
     i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
-    ArrayType, BuiltinType, DynamicArrayType, Type, deref_type,
+    ArrayType, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
 )
 
 if TYPE_CHECKING:
@@ -103,7 +104,52 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
         start_ok = _compare(low, "<=", start, end, span)
         ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
         _guard(low, ok, tm.Trap("RE2028", (start, end, length), span), span)
-    ident = low.new_local(low.type_of(node), None, None)
+    return _view_local(low, base, start, end, low.type_of(node), span)
+
+
+def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:
+    """The whole-list view of a node that typecheck lent as a `T[]` (`is_list_lend`), or
+    None for any other node. An argument and a receiver read the row here."""
+    return lent_view(low, value) if low.typeck.is_list_lend(value.shir_id) else None
+
+
+def used_type(low: Lowering, value: e.ShirExpr) -> Type:
+    """The type of a node at its use: the `T[]` of a lent `List@(T)`, else its own type."""
+    if low.typeck.is_list_lend(value.shir_id):
+        return _lent_type(low, value)
+    return low.type_of(value)
+
+
+def lent_view(low: Lowering, value: e.ShirExpr) -> p.Operand:
+    """The whole-list view `Slice(list, 0, len)` of a `List@(T)` that is lent as a `T[]`
+    (`semantics/list_lend.py`). A list that is no place goes into a temporary of the
+    statement, which drops it at the end of the statement. The view needs no check."""
+    span = value.loc
+    ty = low.type_of(value)
+    viewed = _lent_type(low, value)
+    if isinstance(value, (e.LocalRef, e.StorageRef, e.Field, e.Index)):
+        base = agg.place_of(low, value)
+    else:
+        base = p.Local(low.temporary(low.value(value), ty, span))
+    length = length_of(low, base, ty, span)
+    return p.Copy(_view_local(low, base, i64(0), length, viewed, span))
+
+
+def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
+    """The `T[]` that the `List@(T)` of a lent node is viewed as."""
+    ty = low.type_of(value)
+    element = (parse_list_types(ty, TypeTables.of(low.tables))
+               if isinstance(ty, StructType) else None)
+    if element is None:
+        er.raise_internal_error("CE0000", span=value.loc,
+                                detail=f"a lend of {display_type(ty)}, which is no List")
+    return DynamicArrayType(element)
+
+
+def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
+                span: Span) -> p.Place:
+    """A view local of the type `ty` that `Slice(base, start, end)` writes."""
+    ident = low.new_local(ty, None, None)
     low.placement.temporary(ident, False)
     low.emit([st.StorageLive(ident, span), st.Assign(p.Local(ident),
                                                       r.Slice(base, start, end), span)])

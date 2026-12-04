@@ -28,7 +28,7 @@ there was no other spelling.
 |---|---|
 | **S1** | The spelling is `data[a..b]` and `data[a..=b]`. A range in an index position is a slice. The index is a position of a range, beside a `foreach` iterable, an array-literal element and a value where `Iterator@(i32)` is expected. `.s()` and `.ss()` stay: they are the copies |
 | **S2** | Outside `0 <= a <= b <= len()` is a run-time trap. This is the rule of `arr[i]`, not the clamp rule of `.s()` and `.ss()`. `a == b` is an empty view. A range whose readable bounds go down is CE2125, as in every other range position |
-| **S3** | The receivers are `T[]` and `T[N]`. The value is always a `T[]`. A `List@(T)` receiver is not in this design |
+| **S3** | The receivers are `T[]`, `T[N]` and `List@(T)`. The value is a `T[]` from index 0 |
 | **S4** | A slice is read-only. It is not a `poke` view: a callee could `push` on a `poke T[]` and move the storage that an interior pointer points into. A writable view needs its own no-growth rule, and that is not in this design |
 | **S5** | A slice does not escape. It cannot be returned, stored in a field or a container, captured, or given with `nom`. One exception: a function or a method with a borrowed return (`peek T`, #1229) returns a slice of a SOURCE of it (`return xs[a..b]`), and the caller's answer is a let-borrow of the owners of the source arguments (`borrow-model.md` §10h) |
 | **S6** | A string slice `s[a..b]` is not in this design. For raw bytes, `s.as_bytes()` (#1359) returns a borrowed read-only `u8[]` view over the string buffer under rules S4, S5, and S8 (`s.as_bytes()[a..b]` slices it with no copy) |
@@ -40,6 +40,8 @@ there was no other spelling.
 ([array representation](array-representation.md)). An index read is already a borrow, so
 a `let` of a slice is a let-borrow: the owner is frozen while the slice lives, and a
 consuming use and a write through the slice are refused. No lifetimes are necessary.
+
+**The lend.** A whole `List@(T)` is also lent as a `T[]`. This needs no slice syntax (3.4).
 
 **Ruled out.** The Go model, where a slice shares the array with no check, and the Swift
 model, copy-on-write with a reference count. Sushi frees an array at scope exit and has no
@@ -80,6 +82,30 @@ then `start <= end` holds the start in `[0, end]`. RE2028 prints both bounds and
 length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 prints
 `slice 1..4 is out of bounds for an array of size 3`.
 
+### 3.4 The lend of a `List@(T)` as a `T[]`
+
+A `List@(T)` is lent whole as a `T[]` in two positions:
+
+- at a plain or a `peek` parameter of the type `T[]`;
+- at the plain or `peek` receiver of a `T[]` method (a built-in method or an extension),
+  after the `List` methods. A method of the `List` with the name wins
+  (`method-resolution.md`, row 4).
+
+The lend has these limits:
+
+- It is never at a `nom` or a `poke` parameter or receiver: the callee could free the
+  `List` or grow it. A parameter is CE2006 and a receiver is CE2008, and the help of each
+  gives this rule.
+- It is never across element types: a `List@(i32)` is not lent as an `i64[]`.
+- A lent `List` is a borrow, as a slice is: CE2411, CE2412 and CE2426 hold.
+
+A `List@(T)` and a `T[]` have the same layout, `{len, cap, data}`
+([array representation](array-representation.md)), so the lend copies no element. The
+typecheck pass records the lend as a row of `TypeckResults`. SLIR lowering reads that row
+and makes a whole-list view that owns nothing (`ir.md` 7.3, `semantics/list_lend.py`).
+The combinators of `<collections/iter>` use the lend: each one has one body, on `T[]`, and
+a `List@(T)` reaches it as an argument and as a receiver.
+
 ## 4. Build choices
 
 - **The node.** In the AST, a slice is an `IndexAccess` whose index is a `RangeExpr`, and
@@ -90,7 +116,9 @@ length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 pr
 - **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks
   each bound at `i32` through the one seam of an `i32` position (CE2121), refuses bounds
   that the compiler can read and that go down (CE2125) and a string base (CE2122), and
-  answers `T[]` in the type row of the node. `holds_a_range_value` (`semantics/ranges.py`)
+  answers `T[]` in the type row of the node. A `List@(T)` base answers `T[]` with the
+  element type of the instance (`parse_list_types`, `semantics/generics/list.py`). An
+  element read `xs[i]` on a `List@(T)` stays CE2114. `holds_a_range_value` (`semantics/ranges.py`)
   takes a slice index as a legal position of a range, so a slice in a generic argument
   solves its type.
 - **The borrow pass.** `source_provenance` answers BORROWED for a slice, and its row is
@@ -107,8 +135,9 @@ length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 pr
   failing edge. A check that the compiler can prove is left out. Then a `Slice` rvalue
   writes a VIEW local (`docs/design/ir.md` 8.7). The emitter makes the descriptor with
   `slice_value` (`backend/types/arrays/indexing.py`) through the `gep_utils` descriptor
-  trio. A method receiver, a chained index and a `peek` argument read the view local as
-  any other place.
+  trio. A `List@(T)` has the layout of a `T[]`, and `array_data` reads its data pointer.
+  The path is the same for every base. A method receiver, a chained index and a `peek`
+  argument read the view local as any other place.
 - **No free.** The slice is BORROWED: a view local owns nothing, so drop placement gives
   it no drop. Nothing frees a slice.
 - **`dont_panic`.** `stamp_unchecked_indexes` does not stamp a slice, and SLIR lowering
@@ -117,13 +146,13 @@ length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 pr
 
 ## 5. The tests
 
-The fixtures are in `tests/array/slices/`. They cover `a..b`, `a..=b` and `a..a` on `T[]`
-and `T[N]`, an owning element type (`string[]`), a plain and a `peek` argument, a slice of
-a temporary in one statement, computed bounds, a slice in many reading positions, the
+The fixtures are in `tests/array/slices/`. They cover `a..b`, `a..=b` and `a..a` on `T[]`,
+`T[N]` and `List@(T)`, an owning element type (`string[]`), a plain and a `peek` argument,
+a slice of a temporary in one statement, computed bounds, a slice in many reading positions, the
 run-time traps (an end past the length, bounds that go down, a negative start, an
 inclusive end at the length), the `dont_panic` body, and each refusal of section 3.2.
 
 ## 6. Not in this design
 
-A `List@(T)` slice, a string view, and a writable slice. A function returns a slice
+A string view and a writable slice. A function returns a slice
 through a borrowed return (`peek T`, `borrow-model.md` §10h, #1229).

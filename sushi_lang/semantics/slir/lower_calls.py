@@ -28,6 +28,7 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
+from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_closures as closures
 from sushi_lang.semantics.slir import lower_copies as copies
 from sushi_lang.semantics.slir import lower_iterators as iters
@@ -87,8 +88,16 @@ def receiver(low: Lowering, callee: Callee,
              node: e.Call) -> tuple[tuple[p.Operand, Convention], ...]:
     """The receiver of a method call, the first operand: a contract call with a read before
     each later argument that can call, any other built-in method with the answer of the
-    receiver partition, an extension method with the convention of its `self`. Any other
-    callee has none."""
+    receiver partition, an extension method with the convention of its `self`. A lent
+    `List@(T)` is its whole-list view (`lower_arrays.lent`). Any other callee has none."""
+    if isinstance(callee, Method):
+        viewed = arrays.lent(low, callee.recv)
+        if viewed is not None:
+            return ((viewed, callee.receiver),)
+    if isinstance(callee, Builtin):
+        viewed = arrays.lent(low, callee.recv)
+        if viewed is not None:
+            return ((viewed, receiver_convention(callee.method)),)
     if isinstance(callee, Builtin) and callee.method.family in CONTRACT_FAMILIES:
         return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args),
                  Convention.GUARANTEED),)
@@ -146,7 +155,8 @@ def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee
 def user_method(low: Lowering, callee: Method | Static, resolved: ResolvedCall) -> st.Direct:
     """An extension method or a static by its symbol and its written name `<type>.<method>`,
     and a perk method by the perk symbol of the implementation of the receiver type."""
-    owner = callee.ty if isinstance(callee, Static) else deref_type(low.type_of(callee.recv))
+    owner = (callee.ty if isinstance(callee, Static)
+             else deref_type(arrays.used_type(low, callee.recv)))
     name = low.decls.name_of(callee.decl)
     method = unqualified(name)
     if (isinstance(callee, Method) and owner is not None
@@ -172,11 +182,15 @@ def arguments(low: Lowering, node: e.Call,
 def argument(low: Lowering, node: e.Call, index: int,
              arg: e.Arg) -> tuple[p.Operand, Convention]:
     """An argument with the convention of its typecheck row (L8). The value of an index
-    position is widened to `i64` (docs/adr/0001)."""
+    position is widened to `i64` (docs/adr/0001). A lent `List@(T)` is its whole-list view
+    (`lower_arrays.lent_view`)."""
     convention = low.typeck.convention_of(node.shir_id, index)
     if convention is None:
         er.raise_internal_error("CE0000", span=arg.value.loc,
                                 detail="an argument with no convention reached SLIR")
+    viewed = arrays.lent(low, arg.value)
+    if viewed is not None:
+        return viewed, convention
     operand = _by_convention(low, arg.value, convention, node.args[index + 1:])
     if low.typeck.is_index_position(arg.value.shir_id):
         operand = widen_index(low, operand, low.type_of(arg.value), arg.value.loc)

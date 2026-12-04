@@ -1,0 +1,18 @@
+# A List@(string) is lent as a borrowed string[]. The lend does not move the elements:
+# the List keeps them, and main walks them again.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nArthur\nMostly Harmless\nArthur\n"
+# EXPECT_NO_LEAKS
+
+fn show(string[] a) ~:
+    foreach(s in a.iter()):
+        println(s)
+
+fn main() i32:
+    let List@(string) names = List.new()
+    names.push("Mostly Harmless")
+    names.push("Arthur")
+    show(names)
+    foreach(s in names.iter()):
+        println(s)
+    return 0

@@ -681,6 +681,7 @@ the value of a pattern (7.8). That covers more than types:
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
 | the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
+| whether a `List@(T)` value is lent as a `T[]` at a plain or a `peek` parameter or receiver (`is_list_lend`); SLIR lowering makes the whole-list view of it | the lent node's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
 
@@ -993,7 +994,9 @@ the type holds (`300 as u8` is 44). The fold reads that operand at the target ty
 type. Then the ladder of the call (`resolve_dotted`, `passes/types/calls/dotcall.py`) finds
 the callee in one order: the family of `METHOD_TYPE_REGISTRY` that claims the receiver and
 the name (the claim puts a perk implementation before a family that yields to it), then a
-perk implementation, then an extension method of the name in any unit, and else nothing. A
+perk implementation, then an extension method of the name in any unit. Last, a `List@(T)`
+receiver that no extension of its own answers is lent as a `T[]`: the family and the extension
+of the `T[]` answer, and the receiver gets the lend row. Else nothing answers. A
 call that nothing answers is [CE2008](../error-catalog.md#ce2008), except when the collect
 pass refused an extension of that name on that type. A perk template that gives the method and
 whose target bound fails for the receiver has no copy, and its call is

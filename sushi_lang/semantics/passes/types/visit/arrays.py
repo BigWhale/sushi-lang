@@ -28,6 +28,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics import array_runs
 from sushi_lang.semantics.const_eval import is_integer_constant
+from sushi_lang.semantics.generics.list import parse_list_types
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arrays import (
@@ -36,6 +37,7 @@ from sushi_lang.semantics.passes.types.arrays import (
 from sushi_lang.semantics.passes.types.visit.ranges import check_range_run, check_slice_bounds
 from sushi_lang.semantics.ranges import RangePlan, plan_range, reject_a_range_that_goes_down
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.type_predicates import is_instance_of
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, Type, UnknownType, deref_type)
 
@@ -231,7 +233,8 @@ def check_index(validator: TypeValidator, node: e.Index,
 
 def check_slice(validator: TypeValidator, node: e.Slice,
                 _expected: Optional[Type]) -> Optional[Type]:
-    """The `T[]` view that `a[i..j]` reads (docs/design/slices.md)."""
+    """The `T[]` view that `a[i..j]` reads from an array or a `List@(T)`
+    (docs/design/slices.md)."""
     base = deref_type(visit.check_expr(validator, node.base))
     span = _join(node.start.loc, node.end.loc)
     if base == BuiltinType.STRING:
@@ -245,6 +248,9 @@ def check_slice(validator: TypeValidator, node: e.Slice,
     _reject_bounds_that_go_down(validator, node, span)
     if base is None:
         return None
+    if is_instance_of(base, "List"):
+        element = parse_list_types(base, validator)
+        return None if element is None else DynamicArrayType(element)
     if not isinstance(base, (ArrayType, DynamicArrayType)):
         _reject_not_indexable(validator, node, node.base, base)
         return None

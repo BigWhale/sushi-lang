@@ -1,0 +1,21 @@
+# A temporary List@(T) is lent as a borrowed T[], and it is destroyed after the call.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "42\n42\n"
+# EXPECT_NO_LEAKS
+
+fn total(i32[] a) i64:
+    let i64 sum = 0
+    foreach(x in a.iter()):
+        sum := sum + (x as i64)
+    return sum
+
+fn make() List@(i32):
+    let List@(i32) xs = List.new()
+    xs.push(40)
+    xs.push(2)
+    return xs
+
+fn main() i32:
+    println(total(make()))
+    println(total(make()))
+    return 0

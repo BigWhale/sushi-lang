@@ -1,0 +1,14 @@
+# Two imported public extensions of List@(i32) with one name are ambiguous (CE3023). The
+# visible T[] method of the name does not take the call through the lend.
+# EXPECT_ERROR_CODES_EXACT: CE3023
+use "helpers/ll_amb_red"
+use "helpers/ll_amb_blue"
+
+extend T[] total() i64:
+    return 3
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    println(xs.total())
+    return 0

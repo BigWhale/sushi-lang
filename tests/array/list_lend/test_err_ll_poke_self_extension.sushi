@@ -1,0 +1,13 @@
+# A user T[] extension with a `poke self` receiver is not reached on a List@(i32) through
+# the lend.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_STDERR_CONTAINS: "is lent as a"
+
+extend T[] zero_first(poke self) i64:
+    return 0
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    println(xs.zero_first())
+    return 0

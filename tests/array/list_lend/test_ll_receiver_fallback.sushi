@@ -1,0 +1,22 @@
+# A T[] method that List@(T) does not have takes a List as its receiver: two built-in
+# methods, a user extension with a plain `self`, and a user extension with `peek self`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\ntrue\n3\n3\n"
+# EXPECT_NO_LEAKS
+
+extend (T: Clone)[] second() T:
+    return self[1].clone()
+
+extend T[] size(peek self) i64:
+    return self.len()
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(5)
+    xs.push(3)
+    xs.push(8)
+    println(xs.min().realise(0))
+    println(xs.starts_with(from([5, 3])))
+    println(xs.second())
+    println(xs.size())
+    return 0

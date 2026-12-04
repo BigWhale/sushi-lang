@@ -372,6 +372,18 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
+  `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
+  at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of
+  a `T[]` method when no method of the `List` has the name (`xs.min()`). The lend copies
+  nothing and is a borrow, as a slice is. It is never at a `nom` or a `poke` position
+  (CE2006 at a parameter, CE2008 at a receiver, each with the lend rule as help), and never
+  across element types. Each combinator of `<collections/iter>` now has one body, on `T[]`:
+  the free functions take a `T[]` (and `zip` a `U[]`, `unzip` a `(T, U)[]`), so they take
+  a list and an array alike (`zip(xs, arr)`). A function value of the type
+  `fn(List@(T), ...)` no longer takes them: `let fn(List@(i32)) -> i32 g = total` is now
+  CE2002. BREAKING.
+
 - **A `nom Iterator@(T)` parameter of a user function takes a borrowed iterator.** The
   caller gives it with `nom`: `count(nom names.iter())`, and a `let` that held it is spent.
   An owned iterator (`nom 0..3`) is legal too. The callee can walk the parameter, adapt it,
