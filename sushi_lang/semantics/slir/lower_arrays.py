@@ -38,7 +38,7 @@ from sushi_lang.semantics.slir.lower_control import (
     i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
-    ArrayType, BuiltinType, DynamicArrayType, Type, deref_type,
+    ArrayType, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
 )
 
 if TYPE_CHECKING:
@@ -138,7 +138,8 @@ def lent_view(low: Lowering, value: e.ShirExpr) -> p.Operand:
 def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
     """The `T[]` that the `List@(T)` of a lent node is viewed as."""
     ty = low.type_of(value)
-    element = parse_list_types(ty, TypeTables.of(low.tables))
+    element = (parse_list_types(ty, TypeTables.of(low.tables))
+               if isinstance(ty, StructType) else None)
     if element is None:
         er.raise_internal_error("CE0000", span=value.loc,
                                 detail=f"a lend of {display_type(ty)}, which is no List")

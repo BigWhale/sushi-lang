@@ -90,11 +90,14 @@ def receiver(low: Lowering, callee: Callee,
     each later argument that can call, any other built-in method with the answer of the
     receiver partition, an extension method with the convention of its `self`. A lent
     `List@(T)` is its whole-list view (`lower_arrays.lent`). Any other callee has none."""
-    viewed = (arrays.lent(low, callee.recv) if isinstance(callee, (Builtin, Method))
-              else None)
-    if viewed is not None:
-        return ((viewed, callee.receiver if isinstance(callee, Method)
-                 else receiver_convention(callee.method)),)
+    if isinstance(callee, Method):
+        viewed = arrays.lent(low, callee.recv)
+        if viewed is not None:
+            return ((viewed, callee.receiver),)
+    if isinstance(callee, Builtin):
+        viewed = arrays.lent(low, callee.recv)
+        if viewed is not None:
+            return ((viewed, receiver_convention(callee.method)),)
     if isinstance(callee, Builtin) and callee.method.family in CONTRACT_FAMILIES:
         return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args),
                  Convention.GUARANTEED),)
