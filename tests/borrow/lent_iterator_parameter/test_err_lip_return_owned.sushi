@@ -1,0 +1,13 @@
+# An adapter over a lent iterator parameter cannot leave through an owned return.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: can hold an iterator that borrows the caller's storage
+use <collections/iter>
+
+fn f(nom Iterator@(i32) w) Iterator@(i32):
+    return w.map(nom |i32 x| x + 1)
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    foreach(x in f(nom xs.iter())):
+        println(x)
+    return 0

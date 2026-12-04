@@ -1,0 +1,15 @@
+# A struct field cannot hold a lent iterator parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: can hold an iterator that borrows the caller's storage
+use <collections/iter>
+
+struct Box:
+    Iterator@(i32) held
+
+fn keep(nom Iterator@(i32) w) Box:
+    return Box(w)
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    keep(nom xs.iter())
+    return 0
