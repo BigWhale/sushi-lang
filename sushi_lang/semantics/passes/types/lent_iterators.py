@@ -3,12 +3,14 @@
 The row holds the argument index of each parameter of the callee that takes a lent
 iterator (docs/design/ir.md 7.3). The rule is `semantics/lent_iterator_params.py`'s, and
 it reads the parameters as written. A copy of a generic template has the substituted
-types, so the row of a call of a copy reads the parameters of its template.
+types, so the row of a call of a copy reads the parameters of its template: an extension
+template or a generic perk implementation.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional
 
+from sushi_lang.semantics.generics.extension_targets import perk_template_id
 from sushi_lang.semantics.lent_iterator_params import (
     holds_lent_iterator, lent_iterator_positions)
 from sushi_lang.semantics.passes.collect.functions import ExtensionMethod
@@ -20,9 +22,8 @@ if TYPE_CHECKING:
 
 def record_call_lent_positions(validator: 'TypeValidator', call: Any, callee: Any) -> None:
     """The lent row of the SHIR `call` of `callee`: a declaration or a signature, or the
-    template of a generic function. An extension method that is a copy reads its template."""
-    written = _written_extension(validator, callee) if isinstance(callee, ExtensionMethod) \
-        else callee
+    template of a generic function. A copy of a template reads the template."""
+    written = _written_callee(validator, callee)
     positions = lent_iterator_positions(getattr(written, "params", None) or ())
     validator.body_answers().record_lent_positions(call.shir_id, positions)
 
@@ -38,19 +39,37 @@ def record_value_lent_positions(validator: 'TypeValidator', call: Any,
     validator.body_answers().record_lent_positions(call.shir_id, positions)
 
 
-def _written_extension(validator: 'TypeValidator', method: ExtensionMethod) -> Any:
-    """The generic template that `method` is a copy of, or `method` itself. A copy keeps
-    the name, the unit and the span of its template."""
-    template = _template_at(validator, method.name, method.unit_name, method.loc)
-    return method if template is None else template
+def _written_callee(validator: 'TypeValidator', callee: Any) -> Any:
+    """The method of the generic template that `callee` is a copy of, or `callee` itself.
+
+    A copy of an extension template keeps the name, the unit and the span of the template.
+    A copy of a method of a generic perk implementation keeps the identity of the
+    implementation (`template_id`) and the name of the method.
+    """
+    if isinstance(callee, ExtensionMethod):
+        found = _extension_template(validator, callee)
+    else:
+        found = _perk_template_method(validator, callee)
+    return callee if found is None else found
 
 
-def _template_at(validator: 'TypeValidator', name: str, unit: Optional[str],
-                 loc: Any) -> Optional[Any]:
-    if loc is None:
+def _extension_template(validator: 'TypeValidator', method: ExtensionMethod) -> Optional[Any]:
+    if method.loc is None:
         return None
     for templates in validator.generic_extension_table.by_type.values():
-        for (template_name, _key, template_unit), template in templates.items():
-            if template_name == name and template_unit == unit and template.loc == loc:
+        for (name, _key, unit), template in templates.items():
+            if name == method.name and unit == method.unit_name and template.loc == method.loc:
                 return template
+    return None
+
+
+def _perk_template_method(validator: 'TypeValidator', method: Any) -> Optional[Any]:
+    template_id = getattr(method, "template_id", None)
+    if template_id is None:
+        return None
+    for templates in validator.tables.generic_perk_impls.by_base.values():
+        for template in templates:
+            if perk_template_id(template) == template_id:
+                return next((each for each in template.impl.methods
+                             if each.name == method.name), None)
     return None

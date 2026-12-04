@@ -91,8 +91,8 @@ from sushi_lang.semantics.passes.types.calls.methods import (
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
-from sushi_lang.semantics.passes.types.lent_iterators import record_call_lent_positions
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
+from sushi_lang.semantics.passes.types.lent_iterators import record_call_lent_positions
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily, string_method_return_type)
 from sushi_lang.semantics.passes.types.expressions import top_level_contract

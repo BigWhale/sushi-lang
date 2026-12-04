@@ -29,9 +29,9 @@ from sushi_lang.semantics.passes.types.borrowed_returns import reject_borrowed_f
 from sushi_lang.semantics.passes.types.calls.generics import (
     constraints_hold_in_template, reject_unsolved_generic_value, solved_value_type_args,
     substituted_sig)
-from sushi_lang.semantics.passes.types.lent_iterators import record_value_lent_positions
 from sushi_lang.semantics.passes.types.calls.namespaced import reject_unknown_namespace_call
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
+from sushi_lang.semantics.passes.types.lent_iterators import record_value_lent_positions
 from sushi_lang.semantics.passes.types.method_registry import MethodFamily
 from sushi_lang.semantics.passes.types.resolution import call_yield, resolve_variable_type
 from sushi_lang.semantics.passes.types.visibility import (
