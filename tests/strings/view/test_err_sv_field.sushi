@@ -1,0 +1,11 @@
+# S5: a string view cannot be stored in a struct field.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+struct Keep:
+    string part
+
+fn main() i32:
+    let string s = "Mostly ".concat("Harmless")
+    let Keep k = Keep(s[0..6])
+    println(k.part)
+    return 0

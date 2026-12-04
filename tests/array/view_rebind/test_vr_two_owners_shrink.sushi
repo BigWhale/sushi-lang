@@ -1,0 +1,25 @@
+# A view with two owners can take a view of one of them. The view comes from a `peek`
+# answer of a function with two borrowed lists, so its owners are both lists.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3 1\n2 2\n1 3\n"
+# EXPECT_NO_LEAKS
+
+fn pick(List@(i32) a, List@(i32) b, bool left) peek i32[]:
+    if (left):
+        return a[0..a.len()]
+    return b[0..b.len()]
+
+fn main() i32:
+    let List@(i32) x = List.new()
+    x.push(1)
+    x.push(2)
+    x.push(3)
+    let List@(i32) y = List.new()
+    y.push(4)
+    let i32[] v = pick(x, y, true)
+    println("{v.len()} {v[0]}")
+    v := x[1..x.len()]
+    println("{v.len()} {v[0]}")
+    v := v[1..v.len()]
+    println("{v.len()} {v[0]}")
+    return 0

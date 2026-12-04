@@ -1,0 +1,13 @@
+# A view local cannot take a value that is not a view: the slot views storage that its owner
+# keeps.
+# EXPECT_ERROR_CODES_EXACT: CE2426
+
+fn make_list() i32[]:
+    return from([7, 8])
+
+fn main() i32:
+    let i32[] data = from([1, 2, 3, 4])
+    let i32[] rest = data[0..2]
+    rest := make_list()
+    println(rest.len())
+    return 0

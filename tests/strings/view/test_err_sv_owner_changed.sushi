@@ -1,0 +1,9 @@
+# The owner is frozen while a view of it lives: a rebind frees the bytes that the view reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "Mostly ".concat("Harmless")
+    let string v = s[0..6]
+    s := "x"
+    println(v)
+    return 0

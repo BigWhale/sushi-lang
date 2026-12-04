@@ -1,0 +1,10 @@
+# A view local cannot take a view of another owner: its owner set never grows.
+# EXPECT_ERROR_CODE: CE2426
+
+fn main() i32:
+    let i32[] data = from([1, 2, 3, 4])
+    let i32[] other = from([5, 6])
+    let i32[] rest = data[0..2]
+    rest := other[0..1]
+    println(rest.len())
+    return 0

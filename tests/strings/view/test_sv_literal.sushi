@@ -1,0 +1,9 @@
+# A slice of a string literal is legal: the literal lives for the whole program.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly\nHarmless\n"
+
+fn main() i32:
+    println("Mostly Harmless"[0..6])
+    let string tail = "Mostly Harmless"[7..15]
+    println(tail)
+    return 0

@@ -1,0 +1,12 @@
+# A text of 1000 characters, made by repeat of a mixed text of 5 characters (6 bytes). The
+# count and a substring from the middle count characters, not bytes.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1000\n1200\nj-xčaj\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string text = "čaj-x".repeat(200)
+    println(text.len())
+    println(text.size())
+    println(text.ss(497, 6))
+    return 0
