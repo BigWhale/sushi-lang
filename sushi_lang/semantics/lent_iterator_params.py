@@ -7,13 +7,13 @@ iterator, also in a copy where `T` is `Iterator@(...)`.
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Optional, Sequence
 
 from sushi_lang.semantics.param_modes import param_mode
-from sushi_lang.semantics.typesys import IteratorType
+from sushi_lang.semantics.typesys import IteratorType, Type
 
 
-def written_type_of(param: object) -> object:
+def written_type_of(param: Any) -> Optional[Type]:
     """The type of `param` as the source writes it: `written_ty` on a copy of a
     template, else `ty`."""
     return param.ty if param.written_ty is None else param.written_ty
