@@ -372,6 +372,19 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **A `nom Iterator@(T)` parameter of a user function takes a borrowed iterator.** The
+  caller gives it with `nom`: `count(nom names.iter())`, and a `let` that held it is spent.
+  An owned iterator (`nom 0..3`) is legal too. The callee can walk the parameter, adapt it,
+  give it on and drop it. A store in a field, a return as an owned value, a returned clone,
+  a push into a container and a capture are CE2411, with a help that names the parameter.
+  A `peek` return can give back the parameter or a lazy adapter over it, and the answer
+  borrows the owner of the caller's argument (`evens(nom xs.iter())` freezes `xs`); an owned
+  argument gives no owner. Only a `nom` parameter whose WRITTEN type is `Iterator@(...)`
+  takes a borrowed iterator: a generic `nom T` does not, also at `T = Iterator@(...)`
+  (CE2411 at the call), and such a generic cannot become a function value of type
+  `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function refused a
+  borrowed iterator with CE2411.
+
 - **A program can link a C library.** A `link` clause on an `unsafe external` block names
   the C libraries that the block needs: `unsafe external "C" link "z" as zlib because
   "...":`. The compiler collects the clauses of every block of the program and gives each

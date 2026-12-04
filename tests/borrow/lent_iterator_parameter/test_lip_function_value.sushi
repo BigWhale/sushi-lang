@@ -1,0 +1,17 @@
+# A function value of a function with a `nom Iterator@(T)` parameter takes a lent iterator.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn count(nom Iterator@(peek string) w) i64:
+    let i64 n = 0
+    foreach(_ in w):
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string[] names = from(["a", "", "b"])
+    let fn(nom Iterator@(peek string)) -> i64 f = count
+    println(f(nom names.iter()))
+    return 0

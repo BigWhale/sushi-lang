@@ -10,6 +10,7 @@ from sushi_lang.semantics.ast import (
 )
 from sushi_lang.semantics.generics.tuples import TUPLE_BASE, intern_tuple
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter, TypePack
+from sushi_lang.semantics.lent_iterator_params import written_type_of
 from sushi_lang.semantics.typesys import (
     Type, EnumType, StructType, UnknownType,
     PointerType, ArrayType, DynamicArrayType, ReferenceType, IteratorType
@@ -30,11 +31,12 @@ def substituted_param(param, ty: "Type | None") -> 'Param':
     Every field the source carries is kept: the declared MODE is the same for every
     instantiation (docs/design/borrow-model.md S7), and so are the spans. A generic
     function's parameter is the collected record, so the copy is built as an AST `Param`
-    from the fields the two share.
+    from the fields the two share. The copy keeps the written type in `written_ty`.
     """
     from sushi_lang.semantics.ast import Param
 
     kept = {f.name: getattr(param, f.name) for f in fields(Param) if hasattr(param, f.name)}
+    kept["written_ty"] = written_type_of(param)
     kept["ty"] = ty
     return Param(**kept)
 
@@ -71,6 +73,7 @@ def fan_out_pack_param(param, pack: TypePack) -> List['Param']:
             is_pack=True,
             is_nom=getattr(param, 'is_nom', False),
             nom_span=getattr(param, 'nom_span', None),
+            written_ty=param.ty,
         )
         for i, element_type in enumerate(pack.types)
     ]

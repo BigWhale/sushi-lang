@@ -159,6 +159,8 @@ class Param:
                                       # mode bit the type cannot carry -- peek/poke ride on
                                       # ReferenceType. See docs/design/borrow-model.md S6.
     nom_span: Optional[Span] = None   # the `nom` marker itself, for diagnostics
+    written_ty: Optional[Type] = None  # on a copy of a template: the type as the source
+                                       # writes it, where `ty` is substituted
 
 
 @dataclass(slots=True)

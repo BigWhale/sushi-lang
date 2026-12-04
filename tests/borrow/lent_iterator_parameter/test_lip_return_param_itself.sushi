@@ -1,0 +1,17 @@
+# A `peek` return gives back the parameter itself, with a lent and with an owned argument.
+# The callee does not drop it; the caller drops the answer once.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "7\n8\n0\n1\n2\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn pass(nom Iterator@(i32) w) peek Iterator@(i32):
+    return w
+
+fn main() i32:
+    let i32[] xs = from([7, 8])
+    foreach(x in pass(nom xs.iter())):
+        println(x)
+    foreach(r in pass(nom 0..3)):
+        println(r)
+    return 0

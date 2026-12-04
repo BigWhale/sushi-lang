@@ -1,0 +1,31 @@
+# A helper adapts a lent iterator and returns the adapter through a `peek` return. The
+# caller walks the answer, adapts it again, binds it with `let`, breaks out of a walk, and
+# gives one answer to a second helper.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nA!\nB!\na\n2\n4\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn non_empty(nom Iterator@(peek string) w) peek Iterator@(peek string):
+    return w.filter(nom |string x| x.len() > 0)
+
+fn evens(nom Iterator@(i32) w) peek Iterator@(i32):
+    return w.filter(nom |i32 x| x % 2 == 0)
+
+fn small(nom Iterator@(i32) w) peek Iterator@(i32):
+    return w.filter(nom |i32 x| x < 5)
+
+fn main() i32:
+    let string[] names = from(["a", "", "b"])
+    foreach(w in non_empty(nom names.iter())):
+        println(w)
+    foreach(u in non_empty(nom names.iter()).map(nom |string x| "{x.upper()}!")):
+        println(u)
+    let Iterator@(peek string) kept = non_empty(nom names.iter())
+    foreach(k in kept):
+        println(k)
+        break
+    let i32[] xs = from([1, 2, 3, 4, 5, 6])
+    foreach(x in small(nom evens(nom xs.iter()))):
+        println(x)
+    return 0

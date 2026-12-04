@@ -18,7 +18,9 @@ that an integer literal holds at its type (ir.md 8.5, ruling R-W), and the value
 constant that a `ConstRef` names. An initializer has no value row (ir.md 7.3). The global
 row holds the symbol of the global of the `var` that a `StorageRef` names. The source row
 of a call of a callable with a `peek` return holds the position of each argument in the
-source set of the declaration, and -1 for the receiver (`RECEIVER_POSITION`).
+source set of the declaration, and -1 for the receiver (`RECEIVER_POSITION`). The lent row
+of a call holds the argument index of each parameter that takes a lent iterator
+(`semantics/lent_iterator_params.py`); a call with no such parameter has no row.
 """
 from __future__ import annotations
 
@@ -116,6 +118,7 @@ class TypeckResults(SideTable):
     _values: dict[ShirId, ConstantValue] = row_table()
     _globals: dict[ShirId, str] = row_table()
     _source_rows: dict[ShirId, tuple[int, ...]] = row_table()
+    _lent_rows: dict[ShirId, frozenset[int]] = row_table()
     _iterator_nexts: dict[ShirId, ResolvedCall] = row_table()
     _index_positions: dict[ShirId, None] = row_table()
 
@@ -196,6 +199,11 @@ class TypeckResults(SideTable):
         each argument in the source set, and -1 for the receiver. None for any other call."""
         return self._source_rows.get(call)
 
+    def lent_positions_of(self, call: ShirId) -> frozenset[int]:
+        """The argument index of each parameter of the callee that takes a lent iterator
+        (`nom Iterator@(T)` as written). Empty for any other call."""
+        return self._lent_rows.get(call, frozenset())
+
     def iterator_next_of(self, call: ShirId) -> Optional[ResolvedCall]:
         """The `next()` that the state of an `Iterator.new` calls."""
         return self._iterator_nexts.get(call)
@@ -258,3 +266,7 @@ class TypeckResults(SideTable):
 
     def record_sources(self, call: ShirId, positions: tuple[int, ...]) -> None:
         write_once(self._source_rows, call, positions, "typecheck", "sources")
+
+    def record_lent_positions(self, call: ShirId, positions: frozenset[int]) -> None:
+        if positions:
+            write_once(self._lent_rows, call, positions, "typecheck", "lent positions")

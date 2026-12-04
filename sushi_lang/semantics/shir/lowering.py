@@ -51,6 +51,7 @@ from sushi_lang.semantics.ast import (
 )
 from sushi_lang.semantics.ast_walk import is_written
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.lent_iterator_params import written_type_of
 from sushi_lang.semantics.param_modes import param_mode, receiver_mode
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.passes.collect.functions import Param as SignatureParam
@@ -396,7 +397,8 @@ def _frame(decl: Declaration, bindings: Bindings,
         params.append(ShirParam(local, ty, param_mode(param).convention,
                                 _span(getattr(param, "loc", None), param.name_span, decl.loc),
                                 pack=param.is_pack and ctx.template is not None))
-        locals_.append(ShirLocal(local, param.name, ty, param.name_span, param.type_span))
+        locals_.append(ShirLocal(local, param.name, written_param_type(written_type_of(param)),
+                                 param.name_span, param.type_span))
     return params, locals_
 
 

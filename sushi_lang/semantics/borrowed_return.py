@@ -1,7 +1,8 @@
 """The borrowed return `peek T` (#1229, docs/design/borrow-model.md S10h).
 
 A named function or method returns a view of a SOURCE. The source set is `self` when the
-receiver is a borrow, and each borrowed parameter whose type owns a resource. The set is
+receiver is a borrow, each borrowed parameter whose type owns a resource, and each
+parameter that takes a lent iterator (`nom Iterator@(T)`). The set is
 judged where the declaration is WRITTEN, with each type parameter as a type that owns, so
 each copy of a template has the same set. The record keeps the written parameters for
 that reason: a copy shares the record of its template, and its own parameter types are
@@ -28,13 +29,15 @@ RECEIVER_POSITION = -1
 class BorrowedReturn:
     """A `peek` return as written: where, and the candidates for the source set.
 
-    `candidates` holds each parameter that is not `nom`, with its written type. `refused`
+    `candidates` holds each parameter that is not `nom`, with its written type.
+    `lent_iterators` holds each parameter that takes a lent iterator. `refused`
     marks a position that the borrowed return is not valid in (a lambda, a perk method, a
     `nom self` method): the diagnostic was given, and no later rule judges it again.
     """
     span: Optional[Span]
     receiver: bool = False
     candidates: Tuple[Tuple[str, Optional[Type]], ...] = ()
+    lent_iterators: Tuple[str, ...] = ()
     type_params: FrozenSet[str] = frozenset()
     refused: bool = False
 
@@ -45,12 +48,14 @@ class BorrowedReturn:
 def record_of(span: Optional[Span], params: Sequence[Any], *, receiver: bool = False,
               type_params: Sequence[str] = ()) -> BorrowedReturn:
     """The record of a written `peek` return over `params` (each a `Param`)."""
+    from sushi_lang.semantics.lent_iterator_params import lent_iterator_names
     from sushi_lang.semantics.param_modes import param_mode
     candidates = tuple(
         (param.name, param.ty) for param in params
         if not param_mode(param).consumes
         and not getattr(param, "is_variadic", False) and not getattr(param, "is_pack", False))
     return BorrowedReturn(span=span, receiver=receiver, candidates=candidates,
+                          lent_iterators=lent_iterator_names(params),
                           type_params=frozenset(type_params))
 
 
@@ -71,12 +76,15 @@ def _as_owning(ty: Type, type_params: FrozenSet[str]) -> Type:
 
 
 def return_sources(record: BorrowedReturn, owns: Callable[[Type], bool]) -> Tuple[str, ...]:
-    """The source set: `self` first, then each source parameter in declaration order."""
+    """The source set: `self` first, then each owning candidate in declaration order, then
+    each parameter that takes a lent iterator. A lent iterator borrows its owners, so it is
+    a source whatever its item type."""
     if record.refused:
         return ()
     names = (RECEIVER,) if record.receiver else ()
     return names + tuple(name for name, ty in record.candidates
-                         if ty is not None and owns(_as_owning(ty, record.type_params)))
+                         if ty is not None and owns(_as_owning(ty, record.type_params))) \
+        + record.lent_iterators
 
 
 def owner_in(tables: Any) -> Callable[[Type], bool]:

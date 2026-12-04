@@ -1,0 +1,16 @@
+# A lambda cannot capture a lent iterator parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: can hold an iterator that borrows the caller's storage
+use <collections/iter>
+
+fn f(nom Iterator@(i32) w) i32:
+    let fn() -> i32 g = |~|:
+        foreach(x in w):
+            println(x)
+        return 0
+    return g()
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    println(f(nom xs.iter()))
+    return 0

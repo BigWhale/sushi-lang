@@ -91,9 +91,12 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     if isinstance(callee, Builtin):
         settle_iterator_call(checker, node, callee)
     taken: StatementTakes = {}
-    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
+    lent_positions = checker.answers().lent_positions_of(node.shir_id)
+    for position, (arg, convention, mode) in enumerate(
+            zip(node.args, conventions, modes, strict=True)):
         if mode is None and convention is Convention.OWNED:
-            if not take_lent_iterator(checker, callee, arg.value):
+            if not take_lent_iterator(checker, callee, arg.value,
+                                      lent_position=position in lent_positions):
                 consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
         elif mode is None:
             apply_convention(checker, arg.value, convention)

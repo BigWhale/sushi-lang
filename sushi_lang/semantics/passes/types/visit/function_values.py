@@ -18,10 +18,11 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator, written_type_of
 from sushi_lang.semantics.never_return import never_returns
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.param_modes import CalleeKind, effective_modes
+from sushi_lang.semantics.param_modes import CalleeKind, effective_modes, param_mode
 from sushi_lang.semantics.passes.collect.functions import FuncSig, GenericFuncDef
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import Parameters, check_arguments
@@ -31,6 +32,7 @@ from sushi_lang.semantics.passes.types.calls.generics import (
     substituted_sig)
 from sushi_lang.semantics.passes.types.calls.namespaced import reject_unknown_namespace_call
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
+from sushi_lang.semantics.passes.types.lent_iterators import record_value_lent_positions
 from sushi_lang.semantics.passes.types.method_registry import MethodFamily
 from sushi_lang.semantics.passes.types.resolution import call_yield, resolve_variable_type
 from sushi_lang.semantics.passes.types.visibility import (
@@ -139,12 +141,32 @@ def _value(validator: TypeValidator, node: e.GlobalRef, sig: FuncSig, decl: Decl
     if never_returns(sig):
         er.emit(validator.reporter, er.ERR.CE0163, node.loc, name=validator.decl_name(node.decl))
         return None
+    if _reject_unwritten_lent_param(validator, node, sig):
+        return None
     function_type = function_type_of_sig(sig)
     if function_type is None:
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail="a function value of a function with no type")
     validator.body_answers().record_callee(node.shir_id, user_callee(Free(decl), sig, type_args))
     return replace(resolve_variable_type(validator, function_type, node.loc), captures=())
+
+
+def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
+                                 sig: FuncSig) -> bool:
+    """CE2093 when a parameter of the value's type takes a lent iterator and the written
+    parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it."""
+    for param in sig.params:
+        consumes = param_mode(param).consumes
+        written = written_type_of(param)
+        if holds_lent_iterator(param.ty, consumes) and not holds_lent_iterator(written,
+                                                                               consumes):
+            er.emit(validator.reporter, er.ERR.CE2093, node.loc,
+                    name=validator.decl_name(node.decl),
+                    reason=f"the parameter '{param.name}' is not written as "
+                           f"`nom Iterator@(...)`, so it can keep the lent iterator that a "
+                           f"call of the value gives it")
+            return True
+    return False
 
 
 def function_behind_local(validator: TypeValidator, node: e.Call) -> Optional[e.GlobalRef]:
@@ -204,6 +226,7 @@ def _value_arguments(validator: TypeValidator, node: e.Call, called: FunctionTyp
         er.emit(validator.reporter, er.ERR.CE2092, loc, expected=display_type(called),
                 actual=f"a call with {len(node.args)} argument(s)")
         return yields
+    record_value_lent_positions(validator, node, called)
     modes = effective_modes(called.modes, CalleeKind.INDIRECT)
     declared = Parameters(node.shir_id, modes,
                           [f"#{index + 1}" for index in range(len(node.args))])
