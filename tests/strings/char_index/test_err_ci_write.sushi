@@ -1,0 +1,7 @@
+# A string is immutable: `s[i]` is a read, and a write through it is refused.
+# EXPECT_ERROR_CODE: CE2113
+
+fn main() i32:
+    let string s = "Mostly Harmless"
+    s[0] := "x"
+    return 0

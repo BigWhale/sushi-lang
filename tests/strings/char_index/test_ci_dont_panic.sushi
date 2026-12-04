@@ -1,0 +1,28 @@
+# A marked naive search over characters: the guards hold every index in range, so the
+# marked body emits no bounds check. The answers are the same as with the checks.
+# COMPILER_FLAGS: --dont-panic
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "true\nfalse\ntrue\nfalse\ntrue\n"
+use <collections/strings>
+
+fn contains_naive(string hay, string needle) bool dont_panic because "i + m <= n and j < m hold i + j < n":
+    let i64 n = hay.len()
+    let i64 m = needle.len()
+    let i64 i = 0
+    while (i + m <= n):
+        let i64 j = 0
+        while (j < m and hay[i + j] == needle[j]):
+            j := j + 1
+        if (j == m):
+            return true
+        i := i + 1
+    return false
+
+fn main() i32:
+    let string hay = "čaj in kava"
+    println(contains_naive(hay, "j in"))
+    println(contains_naive(hay, "čas"))
+    println(contains_naive(hay, ""))
+    println(contains_naive("čaj", hay))
+    println(contains_naive(hay, "čaj"))
+    return 0

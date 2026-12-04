@@ -1,0 +1,9 @@
+# `s[0]` is a one-character string, not a byte: a compare with a `u8` is a type mismatch.
+# The byte is `s.as_bytes()[0]`.
+# EXPECT_ERROR_CODE: CE2513
+
+fn main() i32:
+    let string s = "Mostly Harmless"
+    if (s[0] == a'M'):
+        return 1
+    return 0
