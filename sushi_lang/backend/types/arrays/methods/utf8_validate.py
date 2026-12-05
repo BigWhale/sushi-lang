@@ -1,4 +1,9 @@
-"""UTF-8 well-formedness validation for the checked byte-array -> string conversion."""
+"""The one UTF-8 check of bytes: `string.from_bytes` and `u8[].to_string_checked()` call it.
+
+The helper answers `{i64 valid_up_to, i1 ascii}`. `valid_up_to` is the byte offset where the
+first bad sequence starts, or the length when every byte is valid. `ascii` is 1 when every
+byte is below 0x80; it is only correct when the bytes are valid.
+"""
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
@@ -13,7 +18,7 @@ _VALIDATE_FN_NAME = "sushi_utf8_validate"
 
 
 def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
-    """Get or emit the `i1 sushi_utf8_validate(i8* data, i64 len)` helper."""
+    """Get or emit the `{i64, i1} sushi_utf8_validate(i8* data, i64 len)` helper."""
     module = codegen.module
     existing = module.globals.get(_VALIDATE_FN_NAME)
     if isinstance(existing, ir.Function):
@@ -24,7 +29,8 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     i64 = ir.IntType(INT64_BIT_WIDTH)
     i8p = ir.PointerType(i8)
 
-    fn = ir.Function(module, ir.FunctionType(i1, [i8p, i64]), name=_VALIDATE_FN_NAME)
+    answer = ir.LiteralStructType([i64, i1])
+    fn = ir.Function(module, ir.FunctionType(answer, [i8p, i64]), name=_VALIDATE_FN_NAME)
     fn.linkage = "internal"
     data, length = fn.args
     data.name, length.name = "data", "len"
@@ -32,6 +38,8 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b = ir.IRBuilder(fn.append_basic_block("entry"))
     idx = entry_alloca(b, i64, name="i")
     b.store(ir.Constant(i64, 0), idx)
+    all_ascii = entry_alloca(b, i1, name="all_ascii")
+    b.store(ir.Constant(i1, 1), all_ascii)
 
     head = fn.append_basic_block("head")
     body = fn.append_basic_block("body")
@@ -56,6 +64,7 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b.branch(head)
 
     b.position_at_end(multi_bb)
+    b.store(ir.Constant(i1, 0), all_ascii)
     bad_lead = b.or_(
         b.icmp_unsigned("<", b0, ir.Constant(i8, 0xC2)),
         b.icmp_unsigned(">", b0, ir.Constant(i8, 0xF4)),
@@ -113,8 +122,21 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
     b.branch(head)
 
     b.position_at_end(ret_true)
-    b.ret(ir.Constant(i1, 1))
+    valid = b.insert_value(ir.Constant(answer, ir.Undefined), length, 0)
+    b.ret(b.insert_value(valid, b.load(all_ascii), 1))
     b.position_at_end(ret_false)
-    b.ret(ir.Constant(i1, 0))
+    bad = b.insert_value(ir.Constant(answer, ir.Undefined), b.load(idx), 0)
+    b.ret(b.insert_value(bad, ir.Constant(i1, 0), 1))
 
     return fn
+
+
+def emit_utf8_check(codegen: "LLVMCodegen", data: ir.Value,
+                    length: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:
+    """The check of `length` bytes at `data`: `(valid, valid_up_to, ascii)`, an i1, an i64
+    and an i1."""
+    builder = codegen.builder
+    answer = builder.call(get_or_emit_utf8_validate(codegen), [data, length], name="utf8")
+    valid_up_to = builder.extract_value(answer, 0, name="utf8_valid_up_to")
+    valid = builder.icmp_unsigned("==", valid_up_to, length, name="utf8_valid")
+    return valid, valid_up_to, builder.extract_value(answer, 1, name="utf8_ascii")

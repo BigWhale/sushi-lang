@@ -22,7 +22,7 @@ fn main() i32:
     let u8 b = 50
     println((a + b).to_hex())
     let string s = "Mostly Harmless"
-    println(s[0].to_hex_width(2))
+    println(s.as_bytes()[0].to_hex_width(2))
     let f64 x = 2.718
     println("n = {n.to_bin()}, x = {x.to_fixed(2)}")
     println(a'A'.to_hex())

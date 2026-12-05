@@ -8,7 +8,7 @@
 # index and the length in locals, compares the two as `u32`, and goes to the trap RE2020 on
 # the failing edge (ir.md 8.9). A constant index of a `T[N]` has no check, and neither has
 # an index under `dont_panic`. A write checks its index after its value. A string byte is
-# an index of a string.
+# an index of the `u8[]` view that `as_bytes()` gives.
 
 fn first(poke i32[] xs) i32 dont_panic because "the caller passes a non-empty array":
     xs[0] := xs[0] + 100
@@ -22,7 +22,7 @@ fn main() i32:
     d[i - 1] := fixed[i] + d[i]
     println(fixed[1] + fixed[i] + d[0] - d[i - 1] + d[i])
     println(first(poke d))
-    println(s[1] - 107)
+    println(s.as_bytes()[1] - 107)
     let i32[2][2] grid = [[1, 2], [3, 4]]
     grid[i - 1][0] := 77
     println(grid[1][0])

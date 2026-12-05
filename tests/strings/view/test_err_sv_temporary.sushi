@@ -1,0 +1,11 @@
+# S8: a `let` of a view of a temporary string is refused: the string is freed at the end of
+# the statement, and the view would read freed bytes.
+# EXPECT_ERROR_CODES_EXACT: CE2437
+
+fn make() string:
+    return "Mostly ".concat("Harmless")
+
+fn main() i32:
+    let string v = make()[0..2]
+    println(v)
+    return 0

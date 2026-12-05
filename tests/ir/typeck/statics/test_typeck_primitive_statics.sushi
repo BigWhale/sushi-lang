@@ -10,5 +10,5 @@ fn main() i32:
     let f64 v = 1.5
     println(f64.from_bits(v.to_bits()))
     let u8[] bytes = from([a'h', a'i'])
-    println(string.from_bytes(nom bytes))
+    println(string.from_bytes(nom bytes).realise(""))
     return 0

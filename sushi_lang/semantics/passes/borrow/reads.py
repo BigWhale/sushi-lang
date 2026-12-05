@@ -147,7 +147,8 @@ def chain_call_boundary(expr: object) -> Optional[Span]:
 
 def readonly_view_on_path(checker: 'BorrowChecker',
                           expr: object) -> Optional[e.Slice | e.Call]:
-    """The slice or string byte view a write through `expr` crosses, or None (S4)."""
+    """The slice or the bytes `s.as_bytes()` that a write through `expr` crosses, or None
+    (S4)."""
     walked = walk_place(
         expr, Step.MEMBER | Step.INDEX | Step.CALL,
         crosses_call=lambda call: string_byte_view_receiver(checker, call) is not None)

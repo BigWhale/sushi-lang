@@ -1837,9 +1837,9 @@ A generic enum constructor takes its instance from the position that holds it: a
 
 **Error** · type
 
-**Message:** `` a string is immutable: `s[i]` reads a byte and cannot be written ``
+**Message:** `` a string is immutable: `s[i]` reads a character and cannot be written ``
 
-A string gives its bytes in place for a read: `s[i]` answers the `u8` at byte offset `i`, bounds-checked like an array index. A write through it is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which takes the buffer with no second copy.
+A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`).
 
 ### CE2114 {#ce2114}
 
@@ -1847,7 +1847,7 @@ A string gives its bytes in place for a read: `s[i]` answers the `u8` at byte of
 
 **Message:** `` a value of type {type} is not indexable: only an array or a string takes `[i]` ``
 
-An index reads an element of an array (`T[N]`, `T[]`) or a byte of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
+An index reads an element of an array (`T[N]`, `T[]`) or a one-character view of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
 
 ### CE2115 {#ce2115}
 
@@ -1911,11 +1911,11 @@ An index position takes a value of any integer type, of any width and any sign (
 
 **Error** · type
 
-**Message:** `` a range is a value only where an `Iterator@(T)` of an integer `T` is expected, and a slice only in the index of an array ``
+**Message:** `` a range is a value only where an `Iterator@(T)` of an integer `T` is expected, and a slice only in the index of an array or a string ``
 
 **Help:** `` walk it with `foreach`, spell it into an array (`from([a..b])`), or give it to a position of the type `Iterator@(T)` ``
 
-A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` (`foreach(i in 0..3):`), which walks it directly. It is an element of an array literal (`[0..3]`, `from([0..n])`), where it is a run of elements. It is the index of an array (`data[1..3]`), where it is a slice: a borrowed `T[]` view of a part of a `T[]` or a `T[N]` (see [the slice design](design/slices.md)). A string has no slice, and a reversed range (`data[(0..3).rev()]`) has no slice, so a range in those two index positions is this error: copy a part of a string with `s.s(a, b)`. And it is a VALUE, an owned `Iterator@(T)`, in every position where an `Iterator@(T)` of an integer `T` is expected, written or propagated: a `let` of that type, an argument, a `return`, a constructor field, an enum payload and a container element. In every other position a range is this error: an `i32` position, an operand, a `let` of another type, and a generic `T` that nothing else solves (`f(nom 0..3)` over `fn f@(T)(nom T x)`). Walk it with `foreach`, spell it into an array with `from([a..b])`, or give it to a position of the type `Iterator@(T)`. The item type of a range is the type of its bounds (see [ADR 0001](adr/0001-index-width-i64.md)), and a value position gives `T` to its literal bounds: `let Iterator@(i64) r = 0..5` is an i64 range. `.rev()` is the one method a range takes, and the result is a range again, with the same positions: `foreach(i in (0..3).rev()):`, `[(0..3).rev()]` and `let Iterator@(i32) d = (0..3).rev()`. Any other method on a range is this error. See [the iteration design](design/iteration.md), ruling 10.
+A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` (`foreach(i in 0..3):`), which walks it directly. It is an element of an array literal (`[0..3]`, `from([0..n])`), where it is a run of elements. It is the index of an array or a string (`data[1..3]`), where it is a slice: a borrowed `T[]` view of a part of a `T[]`, a `T[N]` or a `List@(T)`, or a borrowed `string` view of a part of a string (see [the slice design](design/slices.md)). A reversed range (`data[(0..3).rev()]`) has no slice, so a range in that index position is this error. And it is a VALUE, an owned `Iterator@(T)`, in every position where an `Iterator@(T)` of an integer `T` is expected, written or propagated: a `let` of that type, an argument, a `return`, a constructor field, an enum payload and a container element. In every other position a range is this error: an `i32` position, an operand, a `let` of another type, and a generic `T` that nothing else solves (`f(nom 0..3)` over `fn f@(T)(nom T x)`). Walk it with `foreach`, spell it into an array with `from([a..b])`, or give it to a position of the type `Iterator@(T)`. The item type of a range is the type of its bounds (see [ADR 0001](adr/0001-index-width-i64.md)), and a value position gives `T` to its literal bounds: `let Iterator@(i64) r = 0..5` is an i64 range. `.rev()` is the one method a range takes, and the result is a range again, with the same positions: `foreach(i in (0..3).rev()):`, `[(0..3).rev()]` and `let Iterator@(i32) d = (0..3).rev()`. Any other method on a range is this error. See [the iteration design](design/iteration.md), ruling 10.
 
 ### CE2123 {#ce2123}
 
@@ -2229,7 +2229,7 @@ The receiver parameter is the FIRST parameter of an EXTENSION or PERK method: `e
 
 **Help:** `the write ({what}) reaches storage another value owns and still frees, so it is lost from the owner's view, a reallocating write frees the owner's buffer, and a rebind frees a value the owner still holds; write to the owner directly -- otherwise {escape}`
 
-A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. A write through it is not merely lost, which is what [CE2414](#ce2414) says for a match/foreach binding: the binding holds its own copy of the descriptor while the DATA is shared, so a mutating method updates a length nobody reads, a field assignment lands on the private copy, and a `.push()` that reallocates frees the OWNER's buffer -- a double free plus a read of released memory. Write to the owner directly (`h.items.push(9)`), or take an independent value with `.clone()`, mutate it, and store it back. A rebind of the binding itself reads the same code: the slot holds a descriptor over data the owner keeps, so the store frees a value the owner still holds. [CE2412](#ce2412) is the complementary question -- may the OWNER be changed while the binding lives -- not an alternative to this one.
+A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. A write through it is not merely lost, which is what [CE2414](#ce2414) says for a match/foreach binding: the binding holds its own copy of the descriptor while the DATA is shared, so a mutating method updates a length nobody reads, a field assignment lands on the private copy, and a `.push()` that reallocates frees the OWNER's buffer -- a double free plus a read of released memory. Write to the owner directly (`h.items.push(9)`), or take an independent value with `.clone()`, mutate it, and store it back. A rebind of the binding itself reads the same code: the slot holds a descriptor over data the owner keeps, so the store frees a value the owner still holds. One rebind is legal ([slices](design/slices.md), rule S9): a `let` of a view (a slice, a string slice, an `as_bytes()` view) can take a view whose owners are the same owners or a part of them, `rest := rest[1..rest.len()]`; a view of another owner, a value that is no view and a lent iterator stay CE2426. [CE2412](#ce2412) is the complementary question -- may the OWNER be changed while the binding lives -- not an alternative to this one.
 
 ### CE2427 {#ce2427}
 
@@ -2330,7 +2330,7 @@ This is the rule for UNIT-LEVEL STORAGE, and both kinds read it. A `var` declara
 
 **Error** · borrow
 
-**Message:** `cannot bind a slice of a temporary array: the array is freed at the end of the statement`
+**Message:** `cannot bind a slice of a temporary array or string: the value is freed at the end of the statement`
 
 **Help:** `` bind the array first, or copy the part with `.ss(start, count)` ``
 
@@ -3784,9 +3784,9 @@ An `assert(cond)` or `assert(cond, message)` found its condition false. The text
 
 **Error** · runtime
 
-**Message:** `slice %lld..%lld is out of bounds for an array of size %lld`
+**Message:** `slice %lld..%lld is out of bounds for a length of %lld`
 
-A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
+A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). On a string, the bounds and the length are character counts, not byte counts. The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
 
 ### RE2029 {#re2029}
 

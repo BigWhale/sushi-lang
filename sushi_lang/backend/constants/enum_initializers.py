@@ -32,7 +32,7 @@ from sushi_lang.semantics.typesys import (
     FunctionType,
     BuiltinType, StructType, EnumType, EnumVariantInfo, ArrayType, Type, deref_type)
 from sushi_lang.backend.constants.sizes import ENUM_TAG_SIZE_BYTES
-from sushi_lang.backend.string_layout import OWNED_OFFSET, SIZE_OFFSET, SIZE_TYPE
+from sushi_lang.backend.string_layout import FLAGS_OFFSET, SIZE_OFFSET, SIZE_TYPE
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.const_eval import AggregateConstant
@@ -318,11 +318,11 @@ def _write(blob: _PayloadBytes, offset: int, ty: Type, value: k.Constant, types,
         if finish_string is None:
             return False
         text = value.value.decode("utf-8", "surrogatepass")
-        data_pointer, size, owned = finish_string(text, data_name).constant
+        data_pointer, size, flags = finish_string(text, data_name).constant
         blob.pointers[offset // WORD_BYTES] = data_pointer
         size_at, size_bytes = offset + SIZE_OFFSET, SIZE_TYPE.width // 8
         blob.bytes[size_at:size_at + size_bytes] = size.constant.to_bytes(size_bytes, "little")
-        blob.bytes[offset + OWNED_OFFSET] = owned.constant
+        blob.bytes[offset + FLAGS_OFFSET] = flags.constant
         return True
 
     return False

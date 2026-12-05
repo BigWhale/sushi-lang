@@ -1,0 +1,11 @@
+# S5: a string view cannot be returned as an owned string. The string that it views stays
+# with the caller.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn head(string s) string:
+    return s[0..1]
+
+fn main() i32:
+    let string s = "Mostly ".concat("Harmless")
+    println(head(s))
+    return 0

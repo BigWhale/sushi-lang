@@ -2,11 +2,12 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.string_chars import UTF8_BYTE_OFFSET
 
 
 def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
     """Emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
-    func_name = "llvm_utf8_byte_offset"
+    func_name = UTF8_BYTE_OFFSET
 
     if func_name in module.globals:
         func = module.globals[func_name]

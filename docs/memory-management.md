@@ -756,7 +756,10 @@ fn main() i32:
 
 3. **Rebinding the binding itself is [`CE2426`](error-catalog.md#ce2426)**. The binding names storage the owner keeps,
    so `x := "bye"` would free a value `w` still holds. Write to the owner (`w.inner := "bye"`),
-   or take a value of your own with `.clone()` and rebind that. A `match`/`foreach` binding
+   or take a value of your own with `.clone()` and rebind that. One rebind is legal: a `let`
+   of a slice, of a string slice or of an `as_bytes()` view can take a smaller view of the
+   same owners, `rest := rest[1..rest.len()]`. The owners stay frozen while the binding
+   lives ([slices](design/slices.md), rule S9). A `match`/`foreach` binding
    reads [`CE2414`](error-catalog.md#ce2414) for the same reason, and a `peek` reference [`CE2408`](error-catalog.md#ce2408).
 
 **A `let` may also declare a reference *type***: `let poke T x = <place>` binds a

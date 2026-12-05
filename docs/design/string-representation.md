@@ -7,19 +7,65 @@ Status: **Decided** (keep the 3-field fat pointer; the size is an `i64`).
 A `string` value is a **3-field fat pointer**:
 
 ```
-{ i8* data, i64 size, i8 owned }   // 24 bytes (aligned)
+{ i8* data, i64 size, i8 flags }   // 24 bytes (aligned)
 ```
 
 | Field | Offset | Type |
 |---|---|---|
 | `data` | 0 | `i8*` |
 | `size` | 8 | `i64` |
-| `owned` | 16 | `i8` |
+| `flags` | 16 | `i8` |
 | padding | 17..24 | |
 
-`owned` is a runtime ownership discriminator: `1` = heap buffer (RAII frees at scope
-exit), `0` = global-backed literal or borrow (never freed). The destructor is
-bit-guarded: `if owned: free(data)`.
+The `flags` field holds two bits:
+
+| Bit | Value | Meaning |
+|---|---|---|
+| `OWNED_BIT` | 1 | the value owns a heap buffer, and RAII frees it at scope exit. Clear: a global-backed literal or a borrow, never freed |
+| `ASCII_BIT` | 2 | every byte is below 0x80, so a character index is a byte offset |
+
+The destructor reads the owned bit only: `if flags & OWNED_BIT: free(data)`. A test of the
+whole field (`flags != 0`) reads the ASCII bit as the owned bit, and frees a literal.
+
+### The ASCII bit
+
+A clear ASCII bit means "not known". It is always safe: the count and the offset then scan
+the bytes. A set bit on text that is not ASCII gives a WRONG ANSWER (a byte offset read as
+a character index), so a producer sets the bit only when it knows that every byte is ASCII:
+
+| Producer | The ASCII bit |
+|---|---|
+| a literal (`literal_fat_pointer`, `backend/runtime/strings.py`) | set when every byte of its text is below 0x80; the compiler knows the text |
+| `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
+| `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
+| `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
+| a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
+| every other producer | clear |
+
+### The character count and the character offset
+
+`backend/string_chars.py` holds the ONE entry for each:
+
+- `emit_char_count(b, s)`: the size when the ASCII bit is set, else `llvm_utf8_count`.
+- `emit_byte_offset(b, s, i)`: when the ASCII bit is set, `i` for `0 <= i <= size` and -1
+  for an index out of that range, else `llvm_utf8_byte_offset`, which gives the same answers.
+
+Every string method that counts characters or finds the byte of a character calls them.
+They live in the backend, so the backend and the stdlib generators can both call them (the
+generators import the backend, never the reverse of the layering rule).
+
+`llvm_utf8_count` counts the bytes that are not continuation bytes (`10xxxxxx`), eight at a
+time, as Rust `core::str::count` does. It loads eight bytes as one `i64` with alignment 1
+and computes:
+
+```
+lead   = ((~w >> 7) | (w >> 6)) & 0x0101010101010101
+count += ctpop(lead)
+```
+
+Bit 0 of each byte of `lead` is set when bit 7 of that byte is 0 (ASCII) or bit 6 is 1 (a
+lead byte). A byte loop counts the tail of fewer than eight bytes. A character can cross
+the edge of a word: the count reads each byte alone, so the edge has no effect.
 
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
@@ -41,7 +87,8 @@ of `size` (the 2-field alternative).
 ### The one seam
 
 `sushi_lang/backend/string_layout.py` is the one definition of the type and of its size
-field. The backend type mapper and the stdlib generators both get the type from it.
+field, and of its flags. The backend type mapper and the stdlib generators both get the
+type from it.
 
 | Entry | What it does |
 |---|---|
@@ -49,12 +96,15 @@ field. The backend type mapper and the stdlib generators both get the type from 
 | `string_size_i64(b, s)` | the size of a value at the stored width, the `i64` |
 | `string_size_at(b, p)` | the size of the string at an address, the `i64` |
 | `with_string_size(b, s, n)` | a value with a new size (an `i32` size is sign-extended, `backend/stored_width.py`) |
-| `string_value(b, data, n, owned)` | a new value |
-| `string_constant(data, n, owned)` | a new constant |
-| `STRING_BYTES`, `SIZE_OFFSET`, `OWNED_OFFSET` | the ABI size and the byte offsets |
+| `string_value(b, data, n, owned, ascii=False)` | a new value; each flag is an `int` or an `i1` |
+| `string_constant(data, n, owned=0, ascii=False)` | a new constant; every field stays concrete |
+| `owned_of(b, s)`, `ascii_of(b, s)` | one flag of a value, an `i1` |
+| `with_flags(b, s, owned, ascii)` | a value with new flags |
+| `STRING_BYTES`, `SIZE_OFFSET`, `FLAGS_OFFSET` | the ABI size and the byte offsets |
 
 The gate `tests/unit/test_string_size_is_one_seam.py` refuses a raw access to field 1
-outside this module, and a second spelling of the type.
+outside this module, and a second spelling of the type. The gate
+`tests/unit/test_string_flags_have_one_reader.py` refuses a raw access to field 2.
 
 ## Why a runtime ownership bit at all
 
@@ -192,12 +242,22 @@ Two primitives of the representation are in the language now (#1091). `s[i]` rea
 byte `data[i]` after a bounds check against `size`, and `string.from_bytes(nom b)` moves
 a `u8[]` descriptor's `data` into the string with `size = len` and `owned = 1`. The
 array's capacity is dropped: a string frees `data` and nothing reads past `size`.
+Since Phase C of the string view, `from_bytes` checks the bytes as UTF-8 first and
+answers `string | Utf8Error`; the same scan sets the ASCII bit, and bad bytes are freed.
 
 A string made this way has no NUL after its last byte, and that is correct for the
 representation: every string operation reads `size`, and a C boundary copies through
 `emit_to_cstr`, which writes its own NUL. `u8[].to_string()` still copies and still
 writes a NUL, which nothing needs. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
 is in `.rodata`, and a string is immutable in every other position too.
+
+## Update (2026-12-05): `s[i]` reads a character
+
+Ruling Q4b changes the first primitive (BREAKING). `s[i]` is a borrowed one-character
+`string` view, `{data + a, b - a, owned = 0, ascii}`, where `a` and `b` are the byte offsets
+of the characters `i` and `i + 1`. It is the string slice `s[i..i+1]` (docs/design/slices.md,
+S6), and its bounds check compares `i` with the count of characters (RE2020). The byte
+`data[i]` is `s.as_bytes()[i]`, which checks against `size`.
 
 ## Update (2026-11-27): `s.as_bytes()` gives a borrowed read-only `u8[]` view
 
@@ -217,6 +277,29 @@ S8):
   `let u8[] b = "Mostly Harmless".as_bytes()` is legal.
 - Passing `s.as_bytes()` beside `poke s` in one call is refused ([`CE2407`](../error-catalog.md#ce2407)).
 - Slicing the view (`s.as_bytes()[a..b]`) views the same string buffer with no copy.
+
+## Update (2026-12-05): `s[a..b]` gives a borrowed `string` view
+
+A slice of a string is a `string` that borrows the bytes of its source (ruling Q4a; rule S6
+of [the slice design](slices.md)). The bounds are character indexes. The value is
+`{data + a', b' - a', flags}`, where `a'` and `b'` are the byte offsets of the characters
+`a` and `b` (`emit_byte_offset`). The owned bit of the view is clear, so RAII never frees
+the bytes through it, and a stray drop of a view is safe. The ASCII bit is kept: a part of
+an ASCII string is ASCII.
+
+The view has no new type and no new layout. Its rules are the rules of a `T[]` slice:
+
+- The check `0 <= a <= b <= count` is against the count of characters (`emit_char_count`),
+  and a failed check is [`RE2028`](../error-catalog.md#re2028) with character numbers. A
+  slice cuts at a character boundary, so it needs no boundary trap.
+- It is read-only ([`CE2426`](../error-catalog.md#ce2426)), it does not escape
+  ([`CE2411`](../error-catalog.md#ce2411)), and a `let` of it freezes its source
+  ([`CE2412`](../error-catalog.md#ce2412)). A `peek string` return may return a view of a
+  source.
+- A `let` of a view of a temporary string is [`CE2437`](../error-catalog.md#ce2437). A
+  string literal is static storage, so `let string w = "Mostly Harmless"[0..6]` is legal.
+- A `let` of a view lowers to a VIEW local, which owns nothing and has no drop.
+- `.clone()` of a view is a string that owns a copy of the bytes.
 
 ## Update (2026-10-02): `s := s.concat(x)` appends in place
 

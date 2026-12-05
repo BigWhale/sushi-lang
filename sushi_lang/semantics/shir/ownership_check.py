@@ -35,8 +35,9 @@ producer and each lazy adapter has LENT or OWNED, except the iterable of a direc
 (`Cursor`, `HashMapCursor`), which makes no value; each lent one has its heap decision;
 each `Loop` of kind `Protocol` or `IteratorValue` has its walk in place. The conditionally
 moved locals have no check: no row for a local is the answer "moved on no path, or on
-every path". REJECT is an error of `borrow`, except at four positions, where it is a
+every path". REJECT is an error of `borrow`, except at five positions, where it is a
 borrowed view with no error: the value of a `let` (a let-borrow of the owner), the value
+of a rebind of the local of such a `let` (a view of a part of its owners), the value
 of a destructure (each binder views its element), the
 operand of a `??` that reads through a borrowed owning wrapper or through the answer of a
 call with a `peek` return, and the receiver of an
@@ -250,7 +251,7 @@ def _binder_borrows(loop: s.Loop, typeck: TypeckResults) -> bool:
 def borrowed_views(body: ShirBody, typeck: TypeckResults,
                    ownership: OwnershipResults) -> set[ShirId]:
     """The positions where a REJECT row is a borrowed view and no error: the value of a
-    `let` and of a destructure, the operand of a `??` that reads through a borrowed wrapper
+    `let`, of a rebind of its local, and of a destructure, the operand of a `??` that reads through a borrowed wrapper
     or through the answer of a call with a `peek` return, and the receiver of a
     read-through `or_err` that is the operand of a `??`. A rebind
     form takes each owning element, so `borrow` refuses its borrowed value (CE2411) at each
@@ -258,9 +259,13 @@ def borrowed_views(body: ShirBody, typeck: TypeckResults,
     wrapper that owns, so the operand of the `??` is a local that holds a borrow, or a `??`
     over one (a nested `??`)."""
     borrowed = _borrowed_locals(body, typeck, ownership)
+    view_lets = _view_lets(body, typeck, ownership)
     views: set[ShirId] = set()
     for _path, value in walk(body.block, "block", body, typeck):
         if (isinstance(value, s.Assign) and value.is_init) or isinstance(value, s.Destructure):
+            views.add(value.value.shir_id)
+        elif (isinstance(value, s.Assign) and isinstance(value.target, e.LocalRef)
+                and value.target.local in view_lets):
             views.add(value.value.shir_id)
         elif isinstance(value, e.Try) and (
                 walk_place(value.inner, Step.TRY).local in borrowed
@@ -271,6 +276,15 @@ def borrowed_views(body: ShirBody, typeck: TypeckResults,
             if receiver is not None:
                 views.add(receiver.shir_id)
     return views
+
+
+def _view_lets(body: ShirBody, typeck: TypeckResults,
+               ownership: OwnershipResults) -> set[LocalId]:
+    """The locals of each `let` with a REJECT row at its value: the view locals."""
+    return {value.target.local for _path, value in walk(body.block, "block", body, typeck)
+            if isinstance(value, s.Assign) and value.is_init
+            and isinstance(value.target, e.LocalRef)
+            and ownership.ownership_of(value.value.shir_id) is Ownership.REJECT}
 
 
 def _borrowed_call(node: object, typeck: TypeckResults) -> bool:

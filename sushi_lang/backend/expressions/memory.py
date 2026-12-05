@@ -4,7 +4,7 @@ import enum
 from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64, with_flags
 from sushi_lang.semantics.type_predicates import is_instance_of
 from sushi_lang.backend.constants import INT64_BIT_WIDTH
 from sushi_lang.semantics.typesys import (
@@ -516,8 +516,7 @@ def _clone_string_value(codegen: 'LLVMCodegen', fat: ir.Value) -> ir.Value:
     new_data = emit_malloc(codegen, codegen.builder, size_i64)  # i8*
     emit_memcpy_bytes(codegen, new_data, data, size_i64)
     cloned = b.insert_value(fat, new_data, 0)
-    cloned = b.insert_value(cloned, ir.Constant(codegen.types.i8, 1), 2)
-    return cloned
+    return with_flags(b, cloned, owned=1, ascii=ascii_of(b, fat))
 
 
 def _clone_function_value(codegen: 'LLVMCodegen', fat: ir.Value) -> ir.Value:

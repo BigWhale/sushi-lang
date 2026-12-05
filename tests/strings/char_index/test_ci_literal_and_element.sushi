@@ -1,0 +1,15 @@
+# `s[i]` on a string literal is legal in a `let`: the literal is static storage. An element
+# index of a temporary array is legal too: it reads a value out.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "č\n20\n"
+# EXPECT_NO_LEAKS
+
+fn make() i32[]:
+    return from([10, 20, 30])
+
+fn main() i32:
+    let string c = "čaj"[0]
+    println(c)
+    let i32 n = make()[1]
+    println(n)
+    return 0

@@ -1,0 +1,27 @@
+# A view local can take a smaller view of its own owner: `rest := rest[1..rest.len()]`. The
+# loop eats one item at each step, on an i32[] view, a string view and an as_bytes() view.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3 10\n2 20\n1 30\n0\nčaj!\naj!\nj!\n!\n0\n5 196\n4 141\n3 97\n2 106\n1 33\n0\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32[] data = from([10, 20, 30])
+    let i32[] rest = data[0..data.len()]
+    while (rest.len() > 0):
+        println("{rest.len()} {rest[0]}")
+        rest := rest[1..rest.len()]
+    println(rest.len())
+
+    let string s = "čaj".concat("!")
+    let string text = s[0..s.len()]
+    while (text.len() > 0):
+        println(text)
+        text := text[1..text.len()]
+    println(text.len())
+
+    let u8[] bytes = s.as_bytes()
+    while (bytes.len() > 0):
+        println("{bytes.len()} {bytes[0]}")
+        bytes := bytes[1..bytes.len()]
+    println(bytes.len())
+    return 0

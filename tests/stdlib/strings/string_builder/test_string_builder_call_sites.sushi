@@ -25,7 +25,7 @@ fn digits(i32 n) string:
     let StringBuilder sb = StringBuilder.new()
     foreach(i in 0..n):
         sb.push("{i}")
-    return sb.finish()
+    return sb.finish().realise("")
 
 fn pieces(string param, i32 n) string:
     let StringBuilder sb = StringBuilder.new()
@@ -40,7 +40,7 @@ fn pieces(string param, i32 n) string:
     sb.push(" ")
     sb.push("{40 + 2} ")
     sb.push(param.ss(0, 1))
-    return sb.finish()
+    return sb.finish().realise("")
 
 fn unfinished() ~:
     let StringBuilder sb = StringBuilder.new()
@@ -54,14 +54,14 @@ fn main() i32:
     let string name = "Ford"
     sb.push(" ")
     greet(poke sb, name)
-    println(sb.finish())
+    println(sb.finish().realise(""))
 
     let Report r = Report(StringBuilder.new(), 0)
     r.line("one")
     r.line("two")
     println("{r.count} {r.out.size()}")
     let StringBuilder taken = nom r.out
-    println(taken.finish())
+    println(taken.finish().realise(""))
 
     let string kept = digits(5)
     println(kept)

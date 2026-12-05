@@ -7,9 +7,12 @@ fn main() -> i32 {
     let _3: i64
     let _4: ~
     let _5: i32
-    let _6: string
+    let _6: Result@(string, Utf8Error)
     let _7: string
-    let _8: ~
+    let _8: i32
+    let _9: string
+    let _10: string
+    let _11: ~
 
   bb0:
     StorageLive(_1)
@@ -27,13 +30,31 @@ fn main() -> i32 {
     StorageLive(_6)
     _6 = call builtin string.from_bytes@(u8[])(move _1 @owned)
     StorageLive(_7)
-    _7 = call builtin interp@(i32, string, string)(copy _5 @guaranteed, const ": " @guaranteed, copy _6 @guaranteed)
-    StorageLive(_8)
-    _8 = call builtin println@(string)(copy _7 @guaranteed)
-    StorageDead(_8)
-    Drop(_7)
-    StorageDead(_7)
+    _8 = discriminant(_6)
+    switchInt(copy _8) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    _7 = move ((_6 as Ok).0)
+    goto -> bb3
+
+  bb2:
+    _7 = const ""
     Drop(_6)
+    goto -> bb3
+
+  bb3:
+    StorageLive(_9)
+    _9 = move _7
+    StorageLive(_10)
+    _10 = call builtin interp@(i32, string, string)(copy _5 @guaranteed, const ": " @guaranteed, copy _9 @guaranteed)
+    StorageLive(_11)
+    _11 = call builtin println@(string)(copy _10 @guaranteed)
+    StorageDead(_11)
+    Drop(_10)
+    StorageDead(_10)
+    Drop(_9)
+    StorageDead(_9)
+    StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
     _0 = const 0_i32

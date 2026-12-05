@@ -31,7 +31,7 @@ fn main() i32:
     buf.extend_str("{n}")
     add_param(poke buf, "par")
     let u8[] raw = from([a'h', a'i'])
-    let string made = string.from_bytes(nom raw)
+    let string made = string.from_bytes(nom raw).realise("")
     buf.extend_str("-")
     buf.extend_str(made)
     buf.extend_str("]")

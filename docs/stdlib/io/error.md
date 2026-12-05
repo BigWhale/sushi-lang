@@ -62,6 +62,7 @@ public error FileError:
     InvalidPath         # ENAMETOOLONG, ENOTDIR, ELOOP
     IOError             # EIO
     Other               # all other errno values
+    InvalidUtf8(i64)    # a line is not UTF-8: the offset of the first bad sequence
 ```
 
 `FileError` is what the path utilities (`stat`, `walk`, `mkdir_all`, `remove_all`,
@@ -105,10 +106,10 @@ A variant of each is only ever appended, so that the order stays the same.
 
 ## Conversions
 
-This module declares two conversions (see
+This module declares three conversions (see
 [Error Conversion](../../error-handling.md#error-conversion)). A conversion lives in the unit
-that declares its TARGET type, and this module is the home of `IoError`, so both live
-here. For `NetError` the module imports `<net/error>` (a plain `use`, not a re-export), so a
+that declares its TARGET type, and this module is the home of `IoError` and `FileError`, so
+the three live here. For `NetError` the module imports `<net/error>` (a plain `use`, not a re-export), so a
 program that uses `<io/fs>` also loads the `<net/error>` unit.
 
 ### `FileError as IoError`
@@ -120,7 +121,17 @@ extend FileError as IoError
 Turns a file-system error into the one channel the io contracts answer. Every `FileError`
 variant with no twin in `IoError` belongs to an open rather than to a read or a write, so
 nothing a contract method can answer is lost; `InvalidPath` becomes `InvalidInput`, and
-`IOError` has already thrown its `errno` away and collapses to `Other`.
+`IOError` has already thrown its `errno` away and collapses to `Other`. `InvalidUtf8`
+belongs to a line read of `<io/files>`, which answers `FileError`; it becomes `Other`.
+
+### `Utf8Error as FileError`
+
+```sushi
+extend Utf8Error as FileError
+```
+
+Turns the error of `string.from_bytes` into `FileError.InvalidUtf8`, with the same byte
+offset. The line reads of `<io/files>` take it with `??`.
 
 ### `NetError as IoError`
 

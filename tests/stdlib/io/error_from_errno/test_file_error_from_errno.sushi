@@ -16,6 +16,7 @@ fn name(FileError e) string:
         FileError.InvalidPath -> return "InvalidPath"
         FileError.IOError -> return "IOError"
         FileError.Other -> return "Other"
+        FileError.InvalidUtf8(_) -> return "InvalidUtf8"
 
 fn main() i32:
     let i32[13] codes = [ENOENT, EPERM, EACCES, EEXIST, EISDIR, ENOSPC, EMFILE, ENAMETOOLONG,

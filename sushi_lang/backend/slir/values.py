@@ -45,7 +45,8 @@ from sushi_lang.backend.expressions.operators import (
 )
 from sushi_lang.backend.slir.foreign import extern_variable, read_extern_variable
 from sushi_lang.backend.slir.state import FunctionState
-from sushi_lang.backend.types.arrays.indexing import array_length, element_address, slice_value
+from sushi_lang.backend.types.arrays.indexing import (
+    array_length, char_length, element_address, slice_value)
 from sushi_lang.backend.types.arrays.runs import (
     emit_array_value, emit_aggregate_copy, emit_fixed_array_into, moves_by_address)
 from sushi_lang.backend.types.structs import emit_struct_into, emit_struct_value
@@ -127,11 +128,9 @@ def _pointee_type(state: FunctionState, base: p.Place) -> Type:
 
 
 def _element_type(state: FunctionState, base: p.Place) -> Type:
-    """The type of an element of the array or the `List@(T)`, or of a byte of the string, in
-    `base`."""
+    """The type of an element of the array or the `List@(T)` in `base`. A string has no
+    element: SLIR lowers its index to a view."""
     ty = type_of_place(state, base)
-    if ty == BuiltinType.STRING:
-        return BuiltinType.U8
     if isinstance(ty, StructType) and is_instance_of(ty, "List"):
         return extract_element_type(ty, state.codegen)
     if not isinstance(ty, (ArrayType, DynamicArrayType)):
@@ -448,6 +447,8 @@ def _discriminant(state: FunctionState, rvalue: r.Discriminant) -> ir.Value:
 
 
 def _len(state: FunctionState, rvalue: r.Len) -> ir.Value:
+    if rvalue.chars:
+        return char_length(state.codegen, place_address(state, rvalue.place))
     return array_length(state.codegen, place_address(state, rvalue.place),
                         type_of_place(state, rvalue.place))
 

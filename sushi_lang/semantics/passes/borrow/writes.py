@@ -180,7 +180,7 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
 
 def reject_write_through_view(checker: 'BorrowChecker', receiver: e.ShirExpr,
                               span: Optional[Span], what: str) -> bool:
-    """CE2426 for a write whose receiver crosses a slice or a string byte view (S4)."""
+    """CE2426 for a write whose receiver crosses a slice or the bytes `s.as_bytes()` (S4)."""
     view = readonly_view_on_path(checker, receiver)
     if view is None:
         return False

@@ -1,0 +1,10 @@
+# A character index at the character count stops the program. The numbers in the message
+# are characters: "čaj" has 3 characters and 4 bytes.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2020"
+# EXPECT_STDERR_CONTAINS: "array index 3 out of bounds for array of size 3"
+
+fn main() i32:
+    println("čaj"[3])
+    return 0

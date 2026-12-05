@@ -7,5 +7,5 @@ use "helpers/ev_r3_builder"
 
 fn main() i32:
     println(greeting().size())
-    println(greeting().finish())
+    println(greeting().finish().realise(""))
     return 0

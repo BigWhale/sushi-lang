@@ -10,6 +10,6 @@
 fn main() i32:
     let f32 w = 2.25
     let u8[] bytes = from([a'o', a'k'])
-    let string s = string.from_bytes(nom bytes)
+    let string s = string.from_bytes(nom bytes).realise("")
     println("{f32.from_bits(w.to_bits())} {s}")
     return 0

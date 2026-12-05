@@ -5,7 +5,7 @@
 fn main() i32:
     let i32 n = 42
     let string s = "{n}"
-    let u8 a = s[0]
-    let u8 b = "{n}"[1]
+    let u8 a = s.as_bytes()[0]
+    let u8 b = "{n}".as_bytes()[1]
     println("{a} {b}")
     return 0

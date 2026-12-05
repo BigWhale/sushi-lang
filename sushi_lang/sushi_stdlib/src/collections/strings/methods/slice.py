@@ -2,7 +2,7 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64
-from ..intrinsics import declare_utf8_count_intrinsic, declare_utf8_byte_offset_intrinsic
+from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
 from ..common import declare_malloc, declare_memcpy, allocate_substring, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
@@ -21,8 +21,6 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count_fn = declare_utf8_count_intrinsic(module)
-    utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -37,7 +35,7 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
     size = string_size_i64(builder, func.args[0], name="size")
     start, length = func.args[1], func.args[2]
 
-    char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
+    char_count = emit_char_count(builder, func.args[0])
 
     zero = ir.Constant(i64, 0)
     start_clamped = builder.select(
@@ -70,8 +68,8 @@ def emit_string_ss(module: ir.Module) -> ir.Function:
 
     end_char = builder.add(start_final, length_final, name="end_char")
 
-    start_byte = builder.call(utf8_byte_offset_fn, [data, size, start_final], name="start_byte")
-    end_byte = builder.call(utf8_byte_offset_fn, [data, size, end_char], name="end_byte")
+    start_byte = emit_byte_offset(builder, func.args[0], start_final)
+    end_byte = emit_byte_offset(builder, func.args[0], end_char)
 
     start_byte_final = builder.select(
         builder.icmp_signed("<", start_byte, zero),
@@ -114,8 +112,6 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count_fn = declare_utf8_count_intrinsic(module)
-    utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -129,7 +125,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
     size = string_size_i64(builder, func.args[0], name="size")
     n = func.args[1]
 
-    char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
+    char_count = emit_char_count(builder, func.args[0])
 
     zero = ir.Constant(i64, 0)
     n_clamped = builder.select(
@@ -145,7 +141,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
         name="n_final"
     )
 
-    byte_offset = builder.call(utf8_byte_offset_fn, [data, size, n_final], name="byte_offset")
+    byte_offset = emit_byte_offset(builder, func.args[0], n_final)
 
     byte_length = builder.select(
         builder.icmp_signed("<", byte_offset, zero),
@@ -172,8 +168,6 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count_fn = declare_utf8_count_intrinsic(module)
-    utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -187,7 +181,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
     size = string_size_i64(builder, func.args[0], name="size")
     n = func.args[1]
 
-    char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
+    char_count = emit_char_count(builder, func.args[0])
 
     zero = ir.Constant(i64, 0)
     n_clamped = builder.select(
@@ -205,7 +199,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     start_char = builder.sub(char_count, n_final, name="start_char")
 
-    start_byte = builder.call(utf8_byte_offset_fn, [data, size, start_char], name="start_byte")
+    start_byte = emit_byte_offset(builder, func.args[0], start_char)
 
     start_byte_final = builder.select(
         builder.icmp_signed("<", start_byte, zero),
@@ -234,7 +228,6 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -252,7 +245,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
     size = string_size_i64(builder, func.args[0], name="size")
     index = func.args[1]
 
-    start_byte = builder.call(utf8_byte_offset_fn, [data, size, index], name="start_byte")
+    start_byte = emit_byte_offset(builder, func.args[0], index)
 
     zero = ir.Constant(i64, 0)
     is_valid = builder.icmp_signed(">=", start_byte, zero, name="is_valid")
@@ -260,7 +253,7 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(valid_index_block)
     next_index = builder.add(index, ir.Constant(i64, 1), name="next_index")
-    end_byte = builder.call(utf8_byte_offset_fn, [data, size, next_index], name="end_byte")
+    end_byte = emit_byte_offset(builder, func.args[0], next_index)
 
     end_byte_final = builder.select(
         builder.icmp_signed("<", end_byte, zero),
@@ -303,8 +296,6 @@ def emit_string_s(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count_fn = declare_utf8_count_intrinsic(module)
-    utf8_byte_offset_fn = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -319,7 +310,7 @@ def emit_string_s(module: ir.Module) -> ir.Function:
     size = string_size_i64(builder, func.args[0], name="size")
     start, end = func.args[1], func.args[2]
 
-    char_count = builder.call(utf8_count_fn, [data, size], name="char_count")
+    char_count = emit_char_count(builder, func.args[0])
 
     zero = ir.Constant(i64, 0)
     start_clamped = builder.select(
@@ -348,8 +339,8 @@ def emit_string_s(module: ir.Module) -> ir.Function:
         name="end_final"
     )
 
-    start_byte = builder.call(utf8_byte_offset_fn, [data, size, start_final], name="start_byte")
-    end_byte = builder.call(utf8_byte_offset_fn, [data, size, end_final], name="end_byte")
+    start_byte = emit_byte_offset(builder, func.args[0], start_final)
+    end_byte = emit_byte_offset(builder, func.args[0], end_final)
 
     start_byte_final = builder.select(
         builder.icmp_signed("<", start_byte, zero),

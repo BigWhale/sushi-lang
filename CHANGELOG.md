@@ -6,6 +6,40 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **A string slice is a borrowed `string`, and a view local can take a smaller view.**
+  `s[a..b]` on a `string` gives a borrowed `string` view with no copy, under the rules of an
+  array slice: it is read-only, it does not escape, and a `let` of a slice of a temporary
+  is CE2437 (a slice of a literal is legal). The bounds are character indexes, and a slice
+  always cuts at a character boundary. `.clone()` gives a copy that owns. The descriptor of
+  a string has an ASCII bit: a literal sets it, an operation that keeps ASCII keeps it, and
+  a view keeps it. With the bit set, a character index is a byte offset; without it,
+  `len()` and the bounds count the characters a word at a time (8 bytes in each step). A
+  `let` of a slice, of a string slice or of an `as_bytes()` view can now be rebound to a
+  view whose owners are the same owners or a part of them: `rest := rest[1..rest.len()]`.
+  The owners stay frozen while the view lives (CE2412), and a view of another owner or a
+  value that is no view stays CE2426. RE2028 now says
+  `slice %lld..%lld is out of bounds for a length of %lld`, also for a string, where the
+  bounds and the length are character counts.
+- **`s[i]` on a string gives a one-character `string` view, and the byte is
+  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. The view
+  copies no byte and follows the rules of a string slice: it is `s[i..i+1]`. An index at or
+  past `len()` stops the program with RE2020, and the numbers in the message are
+  characters. Before, `s[i]` gave the `u8` at byte offset `i`. A program that reads a byte
+  must now write `s.as_bytes()[i]`, and a compare of `s[i]` with a byte literal is CE2513.
+  The stdlib byte reads in `<collections/strings>`, `<encoding/hex>`, `<encoding/base64>`
+  and `<net/url>` use `as_bytes()`. A unit with an index links the UTF-8 scans of
+  `<collections/strings>` with no `use`. BREAKING.
+- **`string.from_bytes(nom b)` checks that the bytes are UTF-8, and answers
+  `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
+  `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
+  as `StdError` does. Bad bytes are freed. The same scan sets the ASCII bit of a good
+  string. `u8[].to_string_checked()` uses the same validator. A call site must now take
+  the value with `??`, `.realise(default)` or a `match`. In the stdlib:
+  `StringBuilder.finish` answers `string | Utf8Error`; the line reads of `<io/files>` give
+  the new `FileError.InvalidUtf8(i64)` (through the new conversion
+  `Utf8Error as FileError`); `run` of `<sys/process>` gives the new
+  `ProcessError.InvalidUtf8(i64)` when the output is not UTF-8. A `match` that names each
+  variant of `FileError` or `ProcessError` must add the new arm. BREAKING.
 - **`<net/socket>` is Sushi source, and the stdlib has no registry of free functions.**
   The 17 functions of `<net/socket>` are now in `src_sushi/net/socket.sushi`, as wrappers
   over the C library in an `unsafe external` block. The module reads the layout of

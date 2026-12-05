@@ -184,7 +184,7 @@ const u8 SEPARATOR = a'/'
 
 fn main() i32:
     let string path = "usr/bin"
-    let bool slash = path[3] == SEPARATOR
+    let bool slash = path.as_bytes()[3] == SEPARATOR
     let i32 code = a'A'                 # 65: the position gives i32
     let u8 next = a'a' + 1              # 98: the pair rule gives u8
     println("{a'/'} {slash} {code} {next} {is_digit(a'7')}")   # 47 true 65 98 true
@@ -1111,28 +1111,57 @@ let string b = "bar"
 let string combined = "{a}{b}"   # "foobar"
 ```
 
-Two primitives give a string's bytes in place, with no copy (#1091):
+An index of a string reads a CHARACTER, and two primitives give a string's bytes in place,
+with no copy (#1091):
 
-- **`s[i]`** answers the `u8` at byte offset `i`. The index is of any integer type, and it is
-  bounds-checked like `arr[i]`: an offset past `size` is [`RE2020`](error-catalog.md#re2020). It is a read and never
-  a write: `s[i] := v` is [`CE2113`](error-catalog.md#ce2113), because a string is immutable.
+- **`s[i]`** answers a borrowed one-character `string` view of the character at index `i`.
+  The index counts characters, not bytes, as `len()` does. It is of any integer type, and
+  it is bounds-checked like `arr[i]`: an index at or past `len()` is
+  [`RE2020`](error-catalog.md#re2020), with the count of characters in the message. The
+  view copies no byte, and it follows the rules of a string slice below: `s[i]` is
+  `s[i..i+1]`. It is a read and never a write: `s[i] := v` is
+  [`CE2113`](error-catalog.md#ce2113), because a string is immutable. `.clone()` gives a
+  string that owns a copy.
+- **`s.as_bytes()[i]`** answers the `u8` at byte offset `i`, bounds-checked against
+  `size()`. `s.as_bytes()` is a borrowed read-only `u8[]` view of the bytes.
 - **`string.from_bytes(nom b)`** is a static that TAKES a `u8[]`: the array's buffer
   becomes the string's data, its `len` becomes the string's size, and no byte is copied.
-  The array is spent, so a later use of `b` is [`CE2405`](error-catalog.md#ce2405). The bytes are not checked for
-  UTF-8.
+  The array is spent, so a later use of `b` is [`CE2405`](error-catalog.md#ce2405). The bytes are checked
+  for UTF-8 first, so the call answers `string | Utf8Error`: bad bytes give
+  `Utf8Error.Invalid(offset)`, the byte offset of the first bad sequence, and the buffer
+  is freed. `Utf8Error` is predefined, as `StdError` is, and needs no `use`.
 
 ```sushi
 fn main() i32:
-    let string s = "Mostly Harmless"
-    let u8 first = s[0]                       # 77
+    let string s = "čaj"
+    let string c = s[0]                       # č
+    let u8 first = s.as_bytes()[0]            # 196
     let u8[] b = from([77, 111, 115, 116, 108, 121])
-    let string word = string.from_bytes(nom b)
-    println("{first} {word}")                 # 77 Mostly
+    let string word = string.from_bytes(nom b).realise("")
+    println("{c} {first} {word}")             # č 196 Mostly
     return 0
 ```
 
 An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` and
 `u8[].to_string()` stay for the cases that want a copy.
+
+A range in the index of a string is a SLICE: `s[a..b]` is a borrowed `string` view of the
+characters a to b-1, and `s[a..=b]` of the characters a to b. The bounds are CHARACTER
+indexes, not byte offsets, and the view copies no byte. The rules are the rules of an
+array slice (see [Slices](#slices)): a range outside `0 <= a <= b <= s.len()` is
+[RE2028](error-catalog.md#re2028), a view is read-only, it does not escape, and a `let` of
+it freezes the string. A `let` of a view of a string literal is legal, because the literal
+lives for the whole program. `.clone()` gives a string that owns a copy.
+
+```sushi
+fn main() i32:
+    let string s = "čaj: x"
+    let string tea = s[0..3]                  # čaj: three characters, four bytes
+    println("{tea} {tea.len()}")              # čaj 3
+    let string own = s[0..3].clone()          # a string that owns its bytes
+    println(own)                              # čaj
+    return 0
+```
 
 ### Other
 
@@ -1790,10 +1819,12 @@ fn main() i32:
   `peek` argument are legal.
 - **A temporary array.** A slice of a temporary is legal inside one statement:
   `total(make()[0..2])`. A `let` of one is [CE2437](error-catalog.md#ce2437), because the
-  array is freed at the end of the statement. An index of a temporary (`make()[1]`) reads
-  one element out, and that stays legal.
-- **Not a slice.** A string has no slice (`s[0..3]` is [CE2122](error-catalog.md#ce2122);
-  copy the part with `s.s(a, b)`), and a reversed range (`data[(0..3).rev()]`) is
+  array is freed at the end of the statement. An element index of a temporary array
+  (`make()[1]`) reads one element out, and that stays legal. An index of a temporary
+  string is a view, as a slice is: `let string c = make()[0]` is CE2437 too.
+- **A string.** A slice of a string is a borrowed `string`, with character bounds (see
+  [String](#string)).
+- **Not a slice.** A reversed range (`data[(0..3).rev()]`) is
   [CE2122](error-catalog.md#ce2122).
 
 **The lend of a `List`.** A `List@(T)` is lent whole as a `T[]` in two positions, with no
@@ -1832,8 +1863,9 @@ The design record is [Slices](design/slices.md).
 
 A function header may carry the marker `dont_panic because "<reason>"`. It follows the
 return type and the error channel, and it comes before the colon. In the body, `a[i]` on an
-array and `s[i]` on a string emit no bounds check, for a read and for a write. Nothing
-else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
+array and `s[i]` on a string emit no bounds check, for a read and for a write. For a
+string that is not ASCII, `s[i]` still counts the characters to find the byte offset.
+Nothing else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
 the range of a slice `a[i..j]` is still checked, `assert` still traps, and every diagnostic
 stays.
 
@@ -1842,10 +1874,12 @@ stays.
 fn contains_naive(string hay, string needle) bool dont_panic because "i + m <= n and j < m hold i + j < n":
     let i64 n = hay.size()
     let i64 m = needle.size()
+    let u8[] h = hay.as_bytes()
+    let u8[] w = needle.as_bytes()
     let i64 i = 0
     while (i + m <= n):
         let i64 j = 0
-        while (j < m and hay[i + j] == needle[j]):
+        while (j < m and h[i + j] == w[j]):
             j := j + 1
         if (j == m):
             return true
@@ -2731,8 +2765,8 @@ fn starts_with_slash(u8[] bytes) bool:
 
 fn main() i32:
     let string path = "a.b/c"
-    println(kind(path[1]))              # 2
-    println(kind(path[3]))              # 1
+    println(kind(path.as_bytes()[1]))   # 2
+    println(kind(path.as_bytes()[3]))   # 1
     let u8[] bytes = from([a'/', a'x'])
     println(starts_with_slash(bytes))   # true
     return 0

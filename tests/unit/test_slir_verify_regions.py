@@ -19,7 +19,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, SlirLocal
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
 from sushi_lang.semantics.slir.verify import DeclaredParams
-from sushi_lang.semantics.typesys import BorrowMode, Type
+from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, Type
 
 from tests.unit.test_slir_verifier import (
     BAD, BLANK, BOOL, GUARANTEED, I32, OWNED, SPAN, STRING, _block, _copy, _dead, _drop,
@@ -347,6 +347,35 @@ def test_one_path_that_writes_a_view_local_two_times_is_refused():
     _refused(_alternatives(
         (_begin(0, 2, 3), _set(3, r.Use(_copy(2))), _set(3, r.Use(_copy(2)), BAD)),
         (_begin(0, 2, 3), _set(3, r.Use(_copy(2))))), VIEW, declared=READ)
+
+
+def _slice_of(source: int) -> st.Assign:
+    """`_4 = slice(_source, 0, 1)`: a view of a part of `_source`."""
+    zero, one = p.Const(k.Int(0, BuiltinType.I64)), p.Const(k.Int(1, BuiltinType.I64))
+    return _set(4, r.Slice(_local(source), zero, one))
+
+
+def _rewritten(source: int) -> SlirFunction:
+    """`_1` owns a string, `_2` is a view of it in the region `b0`, `_3` owns a second
+    string, and `_2` is written again with a slice of `_source` (ir.md 8.13)."""
+    return _function(
+        [BLANK, STRING, STRING, STRING, STRING], {2},
+        _block(0, _ret(), _live(1), _text(1), _live(3), _text(3), _live(2), _begin(0, 1, 2),
+               _set(2, r.Use(_copy(1))), _live(4), _slice_of(source),
+               _set(2, r.Use(_copy(4)), BAD), _dead(4), _end(0), _dead(2), _drop(3), _dead(3),
+               _drop(1), _dead(1), _blank()))
+
+
+def test_a_view_local_written_again_with_a_slice_of_itself_passes():
+    _passes(_rewritten(2))
+
+
+def test_a_view_local_written_again_with_a_slice_of_its_owner_passes():
+    _passes(_rewritten(1))
+
+
+def test_a_view_local_written_again_with_a_slice_of_another_owner_is_refused():
+    _refused(_rewritten(3), VIEW)
 
 
 def test_a_view_local_that_one_statement_writes_in_each_round_of_a_loop_passes():

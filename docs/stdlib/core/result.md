@@ -97,9 +97,9 @@ mixes them and is [CE2085](../../error-catalog.md#ce2085).
 
 ## Standard Error Types
 
-Sushi provides built-in enums. Five of them are error types: `StdError`,
+Sushi provides built-in enums. Six of them are error types: `StdError`, `Utf8Error`,
 `FileError`, `IoError`, `NetError` and `EnvError`. `FileMode` and
-`SeekFrom` are plain enums, so they cannot be the `E` of a `Result`. Each one but `StdError` has a HOME module, and the import
+`SeekFrom` are plain enums, so they cannot be the `E` of a `Result`. Each one but `StdError` and `Utf8Error` has a HOME module, and the import
 of that module brings the bare name into a unit (see
 [Unit namespaces](../../design/unit-namespaces.md)). A module whose calls answer an enum
 re-exports its home (`public use`), so the import that a program already writes is the
@@ -108,6 +108,7 @@ one that brings the name:
 | enum | home | also brought by |
 |---|---|---|
 | `StdError` | none -- in scope everywhere | |
+| `Utf8Error` | none -- in scope everywhere | |
 | `FileMode` | `use <io/fs>` | |
 | `IoError`, `FileError` | `use <io/error>` | `<io/contracts>`, `<io/fs>`, `<io/buf>`, `<io/files>`, `<net/tcp>` |
 | `SeekFrom` | `use <io/contracts>` | `<io/fs>`, `<io/buf>`, `<net/tcp>` |
@@ -119,6 +120,13 @@ one that brings the name:
 Generic fallback for simple errors.
 
 - `StdError.Error` - Generic error condition
+
+### Utf8Error
+
+The error of `string.from_bytes` and of `StringBuilder.finish`, when the bytes are not
+UTF-8.
+
+- `Utf8Error.Invalid(i64)` - The byte offset where the first bad sequence starts
 
 ### FileError
 
@@ -133,6 +141,7 @@ File system operation errors.
 - `FileError.InvalidPath` - Invalid file path
 - `FileError.IOError` - Generic I/O error
 - `FileError.Other` - Any other error
+- `FileError.InvalidUtf8(i64)` - A line is not UTF-8; the payload is the byte offset of the first bad sequence
 
 ### IoError
 
@@ -188,6 +197,7 @@ not a built-in enum.
 
 - `ProcessError.SpawnFailed` - The program did not start
 - `ProcessError.SignalReceived` - A signal stopped the program
+- `ProcessError.InvalidUtf8(i64)` - The output is not UTF-8; the payload is the byte offset of the first bad sequence
 
 A non-zero exit is no error: the exit code is in `ProcessOutput.exit_code`.
 

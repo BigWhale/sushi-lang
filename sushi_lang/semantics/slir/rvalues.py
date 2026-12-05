@@ -202,12 +202,16 @@ class Clone:
 
 @dataclass(frozen=True, slots=True)
 class Len:
+    """The length of `place` as an `i64`. `chars` counts the characters of a string, not
+    its bytes."""
     place: Place
+    chars: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Slice:
-    """A borrowed `T[]` view of `place`, from `start` to `end`."""
+    """A borrowed view of `place`, from `start` to `end`: a `T[]` of an array, a `string` of
+    a string, whose bounds are character indexes."""
     place: Place
     start: Operand
     end: Operand

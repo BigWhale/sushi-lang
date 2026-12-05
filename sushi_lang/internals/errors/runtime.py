@@ -28,9 +28,10 @@ _add(ErrorMessage("RE2020", Severity.ERROR,
 # A slice range outside the array. The text is the printf format: three %lld, matching the
 # (start, exclusive end, size) triple the range check passes, each an i64.
 _add(ErrorMessage("RE2028", Severity.ERROR,
-    "slice %lld..%lld is out of bounds for an array of size %lld",
+    "slice %lld..%lld is out of bounds for a length of %lld",
     Category.RUNTIME, "A slice `data[a..b]` views the elements a to b-1 of an array, and "
-    "`data[a..=b]` the elements a to b (#1226, docs/design/slices.md). The range must hold "
+    "`data[a..=b]` the elements a to b (#1226, docs/design/slices.md). On a string, the "
+    "bounds and the length are CHARACTER counts, not byte counts. The range must hold "
     "`0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of "
     "range does (RE2020). This is not the clamp rule of `.s()` and `.ss()`, which are the "
     "copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of "
@@ -38,7 +39,9 @@ _add(ErrorMessage("RE2028", Severity.ERROR,
     "down are the compile error CE2125; computed bounds that go down are this error, and "
     "not an empty view. The `dont_panic` marker does not remove this check (S7): a bad "
     "slice is a descriptor with a wrong length that leaves the marked body, and every "
-    "callee checks against that length. The check runs once, when the slice is made."))
+    "callee checks against that length. The check runs once, when the slice is made. Until "
+    "#1390 the text said `for an array of size`, which was wrong for a string and a "
+    "`List@(T)`."))
 
 # A count that a length cannot hold. The text is the printf format: one %lld, the count as
 # an i64.

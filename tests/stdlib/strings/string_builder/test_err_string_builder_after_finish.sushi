@@ -5,7 +5,7 @@ use <collections/strings>
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     sb.push("Mostly Harmless")
-    let string s = sb.finish()
+    let string s = sb.finish().realise("")
     sb.push("!")
     println(s)
     return 0

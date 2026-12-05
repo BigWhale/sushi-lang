@@ -1,0 +1,15 @@
+# `.clone()` of a view is a string that owns its bytes, so a function can return it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "čaj\n3\n"
+# EXPECT_NO_LEAKS
+
+fn head(string s) string:
+    let string c = s[0..3].clone()
+    return c
+
+fn main() i32:
+    let string s = "čaj".concat(": x")
+    let string h = head(s)
+    println(h)
+    println(h.len())
+    return 0

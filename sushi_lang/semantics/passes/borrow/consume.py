@@ -19,7 +19,7 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer
-from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType
+from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners, reject_view_of_temporary
 from .iterators import lent_owners
@@ -491,26 +491,35 @@ def view_owners(checker: 'BorrowChecker', owner) -> tuple:
 
 
 def reject_slice_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """CE2437 for a `let` of a slice or string byte view of a temporary (S8).
+    """CE2437 for a `let` of a view of a temporary (S8): a slice, a character `s[i]` of a
+    string, or the bytes `s.as_bytes()`.
 
     The temporary is freed at the end of the statement, and the binding lives on. Storage
-    that a local, a constant or a `var` keeps is no temporary, and a string literal under
-    `as_bytes()` is static storage too.
+    that a local, a constant or a `var` keeps is no temporary, and a string literal is
+    static storage too. An element of a `T[]` is a value read out, not a view.
     """
-    if not isinstance(value, e.Slice) and string_byte_view_receiver(checker, value) is None:
+    if (not isinstance(value, e.Slice) and not is_string_index(checker, value)
+            and string_byte_view_receiver(checker, value) is None):
         return False
     walked = walk_place(
         value, Step.MEMBER | Step.INDEX | Step.CALL,
         crosses_call=lambda call: string_byte_view_receiver(checker, call) is not None)
-    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef)):
+    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
         return False
     is_byte_view = any(
         isinstance(step, e.Call) and string_byte_view_receiver(checker, step) is not None
         for step in walked.path)
-    if is_byte_view and isinstance(walked.node, e.Lit):
-        return False
-    help_text = ("bind the string first, or copy the bytes with `.to_bytes()`"
-                 if is_byte_view
-                 else "bind the array first, or copy the part with `.ss(start, count)`")
+    if is_byte_view:
+        help_text = "bind the string first, or copy the bytes with `.to_bytes()`"
+    elif checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
+        help_text = "bind the string first, or copy the part with `.clone()`"
+    else:
+        help_text = "bind the array first, or copy the part with `.ss(start, count)`"
     checker.err.emit_with(er.ERR.CE2437, value.loc).help(help_text).emit()
     return True
+
+
+def is_string_index(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Whether `value` is `s[i]` on a string, the one-character view `s[i..i+1]`."""
+    return (isinstance(value, e.Index)
+            and deref_type(read_type(checker, value.base)) == BuiltinType.STRING)

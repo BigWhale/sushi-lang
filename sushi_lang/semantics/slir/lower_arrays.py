@@ -5,6 +5,7 @@ values in the written order (ruling R1), the value of a repeat before its count 
 A range is a sequence: two constant bounds give its first value and its count as constants
 (`plan_range`), and a computed bound gives them as locals of the statement. An element is
 the place `Index(place, i)`, and a slice is a `Slice` in a VIEW local, which owns nothing.
+An index of a string is the slice of one character, and its check goes to RE2020.
 A value of an owning element: a `Single` value moves into its slot, and a repeated value is
 a borrow that the emitter copies into each slot. A write of an owning element drops the old
 element after the new value and the check of the index (`lower_aggregate.part_write`).
@@ -80,7 +81,10 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 
 
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
-    """`Index(base, i)`: the index into a local of the statement, then the bounds check."""
+    """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
+    index of a string is the view of the characters `i..i+1` (`char_view`)."""
+    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
+        return char_view(low, base, node)
     index = index_operand(low, node.index)
     if not node.unchecked:
         length = length_of(low, base, low.type_of(node.base), node.loc)
@@ -93,11 +97,14 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end."""
+    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The
+    length of a string is its count of characters."""
     span = node.loc
     start = index_operand(low, node.start)
     end = _add(low, index_operand(low, node.end), node.inclusive, span)
-    length = length_of(low, base, low.type_of(node.base), span)
+    ty = low.type_of(node.base)
+    length = (_char_count(low, base, span) if deref_type(ty) == BuiltinType.STRING
+              else length_of(low, base, ty, span))
     first, last, size = int_of(start), int_of(end), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
         end_ok = _compare(low, "<=", end, length, span)
@@ -105,6 +112,20 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
         ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
         _guard(low, ok, tm.Trap("RE2028", (start, end, length), span), span)
     return _view_local(low, base, start, end, low.type_of(node), span)
+
+
+def char_view(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
+    """`s[i]` of a string: the view local of the one character `i..i+1`, after the check
+    `0 <= i < len` against the count of characters, which goes to RE2020 as an array index
+    does."""
+    span = node.loc
+    index = index_operand(low, node.index)
+    if not node.unchecked:
+        length = _char_count(low, base, span)
+        ok = _compare(low, "<", index, length, span)
+        _guard(low, ok, tm.Trap("RE2020", (index, length), span), span)
+    return _view_local(low, base, index, _add(low, index, True, span), BuiltinType.STRING,
+                       span)
 
 
 def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:
@@ -163,6 +184,11 @@ def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
     if isinstance(held, ArrayType):
         return i64(held.size)
     return p.Copy(p.Local(low.temporary(r.Len(base), I64, span)))
+
+
+def _char_count(low: Lowering, base: p.Place, span: Span) -> p.Operand:
+    """The count of characters of a string, as an `i64`, into a local of the statement."""
+    return p.Copy(p.Local(low.temporary(r.Len(base, chars=True), I64, span)))
 
 
 def _compare(low: Lowering, op: BinOp, left: p.Operand, right: p.Operand,

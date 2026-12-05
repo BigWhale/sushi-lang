@@ -4,7 +4,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
-from ...intrinsics import declare_utf8_count_intrinsic
+from sushi_lang.backend.string_chars import emit_char_count
 from ...common import build_string_struct
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
@@ -104,7 +104,6 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count = declare_utf8_count_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -126,7 +125,7 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
-    current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
+    current_chars = emit_char_count(builder, func.args[0])
     is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
     has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
     needs_padding = builder.and_(is_short, has_pad, name="needs_padding")
@@ -198,7 +197,6 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count = declare_utf8_count_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type, i64, string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -219,7 +217,7 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     pad_data = builder.extract_value(func.args[2], 0, name="pad_data")
     pad_size = string_size_i64(builder, func.args[2], name="pad_size")
 
-    current_chars = builder.call(utf8_count, [str_data, str_size], name="current_chars")
+    current_chars = emit_char_count(builder, func.args[0])
     is_short = builder.icmp_signed("<", current_chars, width, name="is_short")
     has_pad = builder.icmp_signed(">", pad_size, ir.Constant(i64, 0), name="has_pad")
     needs_padding = builder.and_(is_short, has_pad, name="needs_padding")

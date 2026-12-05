@@ -56,7 +56,7 @@ from .borrowed_returns import check_borrowed_return
 from .borrows import clear_borrows
 from .consume import (
     bind, binds_a_bare_literal_string, consume, decide, settle_function_value,
-    settle_rebound_function_value, source_provenance, value_owners)
+    settle_rebound_function_value, source_provenance, value_owners, view_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -68,7 +68,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .reads import borrow_owner, read_type
+from .reads import borrow_owner, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, record_owners
@@ -152,12 +152,16 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     # No "rebind while borrowed" check here, deliberately: this runs BEFORE the value
     # walk, and moving it after would reject `x := f(peek x)`. CE2401 lives at the
     # consuming use instead.
-    if _reject_readonly_rebind(checker, node.target, node.loc, node.value):
+    smaller = takes_a_smaller_view(checker, local, node.value)
+    if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
     arms.check(checker, node.value)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
     check_owner_not_borrowed(checker, local, node.loc, "assign", place=node.target)
-    consume(checker, node.value)
+    if smaller:
+        decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
+    else:
+        consume(checker, node.value)
     _reinitialize(checker, local)
     state = checker.borrow_state.get(local)
     if state is not None:
@@ -174,13 +178,38 @@ def _check_storage_rebind(checker: 'BorrowChecker', node: s.Assign) -> None:
     consume(checker, node.value)
 
 
+def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
+                         value: e.ShirExpr) -> bool:
+    """Whether the rebind of the view local `local` takes a view of a part of its owners
+    (docs/design/slices.md, rule S9): the local is a `let`-borrow that is no lent iterator
+    and no reference, the value is a slice or a view of a receiver (`answers_view`), and
+    the owners of the value, without the local itself, are owners of the local. Its owner
+    set does not change."""
+    state = checker.borrow_state.get(local)
+    if (state is None or not state.is_let_borrow or state.is_lent_iterator
+            or isinstance(state.var_type, ReferenceType)):
+        return False
+    if not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
+        return False
+    owner = borrow_owner(checker, value)
+    if owner is None:
+        return False
+    return set(view_owners(checker, owner)) - {local} <= set(state.borrows_from)
+
+
 def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
-                            span: Optional[Span], value: Optional[e.ShirExpr]) -> bool:
+                            span: Optional[Span], value: Optional[e.ShirExpr],
+                            *, smaller: bool = False) -> bool:
     """The gates of a rebind of a local, before its value. `value` is None for a place of a
     destructure, which takes an element and never a literal. True when the rebind of a lent
-    iterator is refused: that is the one fault, and the pass does not judge its value."""
+    iterator is refused: that is the one fault, and the pass does not judge its value.
+    `smaller` is a rebind of a view local to a view of a part of its owners: it is legal,
+    and the write of the local is a use of it."""
     state = checker.borrow_state.get(target.local)
     if state is None:
+        return False
+    if smaller:
+        reject_a_use_after_the_change(checker, target.local, target.loc)
         return False
     # THE gate, in the rebind position: a name that is a view of another value's storage
     # cannot be rebound, a name with storage of its own can. A `poke` reference is the

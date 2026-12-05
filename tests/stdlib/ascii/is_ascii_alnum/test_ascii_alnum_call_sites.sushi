@@ -11,9 +11,9 @@ fn main() i32:
     println(under.is_ascii_alnum())
 
     let string s = "Z9-"
-    print("{s[0].is_ascii_alnum()} ")
-    print("{s[1].is_ascii_alnum()} ")
-    println(s[2].is_ascii_alnum())
+    print("{s.as_bytes()[0].is_ascii_alnum()} ")
+    print("{s.as_bytes()[1].is_ascii_alnum()} ")
+    println(s.as_bytes()[2].is_ascii_alnum())
 
     println(a'q'.is_ascii_alnum())
     println(a'/'.is_ascii_alnum())

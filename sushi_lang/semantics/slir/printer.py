@@ -221,7 +221,7 @@ PRINTERS: dict[type, Render] = {
     r.Aggregate: _aggregate,
     r.Discriminant: lambda n: f"discriminant({show(n.place)})",
     r.Clone: lambda n: f"clone({show(n.operand)})",
-    r.Len: lambda n: f"len({show(n.place)})",
+    r.Len: lambda n: f"{'chars' if n.chars else 'len'}({show(n.place)})",
     r.Slice: lambda n: f"slice({show(n.place)}, {show(n.start)}, {show(n.end)})",
     r.Ref: lambda n: f"ref {_MODES[n.mode]} {show(n.place)}",
     # callees (ir.md 8.6)

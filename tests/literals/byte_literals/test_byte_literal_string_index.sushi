@@ -11,14 +11,14 @@ fn is_digit(u8 b) bool:
 fn count_slashes(string path) i32:
     let i32 n = 0
     foreach(i in 0..path.size()):
-        if (path[i] == a'/'):
+        if (path.as_bytes()[i] == a'/'):
             n := n + 1
     return n
 
 fn count_digits(string s) i32:
     let i32 n = 0
     foreach(i in 0..s.size()):
-        if (is_digit(s[i])):
+        if (is_digit(s.as_bytes()[i])):
             n := n + 1
     return n
 
@@ -26,6 +26,6 @@ fn main() i32:
     println(count_slashes("/usr/local/bin"))
     println(count_digits("abc123x9"))
     let string code = "7z"
-    println(is_digit(code[0]))
-    println(is_digit(code[1]))
+    println(is_digit(code.as_bytes()[0]))
+    println(is_digit(code.as_bytes()[1]))
     return 0

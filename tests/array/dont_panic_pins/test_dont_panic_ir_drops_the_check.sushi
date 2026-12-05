@@ -33,10 +33,10 @@ fn write_dynamic_checked(poke i32[] xs, i32 i) ~:
     xs[i] := 9
 
 fn read_byte(string s, i32 i) u8 dont_panic because "the caller passes i < s.size()":
-    return s[i]
+    return s.as_bytes()[i]
 
 fn read_byte_checked(string s, i32 i) u8:
-    return s[i]
+    return s.as_bytes()[i]
 
 fn main() i32:
     let i32[] xs = from([4, 2])

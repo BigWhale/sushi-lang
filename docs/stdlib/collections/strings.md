@@ -3,7 +3,8 @@
 [← Back to Standard Library](../../standard-library.md)
 
 Comprehensive string manipulation methods. Sushi strings are UTF-8 encoded fat pointers
-with three fields: `{i8* data, i64 size, i8 owned}`.
+with three fields: `{i8* data, i64 size, i8 flags}`. The flags are the owned bit and the
+ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
 An index or a count argument is an index position: it takes a value of any integer type, and a
 bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
@@ -219,6 +220,18 @@ println(text.count("oo"))  # 0
 ```
 
 ## Slicing Methods
+
+The methods of this section are COPIES: each one answers a new string that owns its bytes,
+and an index out of range is clamped. The slice `s[a..b]` is not a method. It is a borrowed
+`string` view with no copy, its bounds are character indexes, and a range out of
+`0 <= a <= b <= s.len()` stops the program with RE2028 (see the String section of the
+language reference). `s[a..b].clone()` is a copy that owns.
+
+```sushi
+let string text = "café au lait"
+println(text[0..4])     # "café": a view, no copy
+println(text.s(0, 4))   # "café": a copy
+```
 
 ### `.sleft(i64 n) -> string`
 
@@ -545,26 +558,31 @@ malformed input).
 Three primitives of the string itself need no import and copy nothing (#1091, #1359). With
 them a string method or I/O call can read or build string bytes without copying.
 
-- **`s[i] -> u8`**: the byte at offset `i`, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) past `size`). A read
-  only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113).
+- **`s[i] -> string`**: a borrowed one-character view of the character at index `i`, which
+  counts characters as `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). It is
+  `s[i..i+1]`. A read only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is
+  `s.as_bytes()[i]`.
 - **`s.as_bytes() -> u8[]`**: a borrowed, read-only `u8[]` view over the string's own bytes
   with no copy (#1359). It follows the borrow rules of a slice: it cannot be written
   ([`CE2426`](../../error-catalog.md#ce2426)), cannot escape ([`CE2411`](../../error-catalog.md#ce2411)), freezes the source string while bound
   ([`CE2412`](../../error-catalog.md#ce2412)), and lives for one statement on a temporary string ([`CE2437`](../../error-catalog.md#ce2437)). Use
   `s.to_bytes()` when you need an owned mutable copy.
-- **`string.from_bytes(nom u8[] b) -> string`**: the string takes the array's buffer.
-  No byte is copied and none is checked for UTF-8.
+- **`string.from_bytes(nom u8[] b) -> string | Utf8Error`**: the bytes are checked as
+  UTF-8, then the string takes the array's buffer. No byte is copied. Bytes that are not
+  UTF-8 give `Utf8Error.Invalid(offset)`, the byte offset of the first bad sequence, and
+  the buffer is freed. `Utf8Error` is predefined and needs no `use`.
 
 ```sushi
 extend string upper_ascii() string:
     let u8[] out = from([0; self.size()])
+    let u8[] bytes = self.as_bytes()
     foreach(i in 0..self.size()):
-        let u8 b = self[i]
+        let u8 b = bytes[i]
         if (b >= a'a' and b <= a'z'):
             out[i] := b - 32
         else:
             out[i] := b
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")   # ASCII in, ASCII out: never Err
 
 fn main() i32:
     println("Mostly Harmless".upper_ascii())   # MOSTLY HARMLESS
@@ -803,7 +821,7 @@ continuation byte (`b & 0xC0 != 0x80`). That is the rule of `len()`, so
 `s.chars().len()` equals `s.len()` for every string.
 
 The rule applies to text that is not valid UTF-8 too (for example from
-`string.from_bytes`). A continuation byte joins the character before it, and continuation
+`u8[].to_string()`, which does not check the bytes). A continuation byte joins the character before it, and continuation
 bytes at the start join the first character. A text of continuation bytes alone has no
 character, so it gives `[]`, because its `len()` is 0.
 
@@ -922,7 +940,7 @@ contract: use the methods.
 | `push_byte` | `extend StringBuilder push_byte(poke self, u8 b) ~` | Appends one byte. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
 | `is_empty` | `extend StringBuilder is_empty() bool` | Gives true when the builder holds no byte. An empty piece appends no byte. |
-| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. |
+| `finish` | `extend StringBuilder finish(nom self) string \| Utf8Error` | Gives the string and spends the builder. `push_byte` can add any byte, so the bytes are checked as UTF-8: bad bytes give `Utf8Error.Invalid(offset)`. |
 
 `size()` counts bytes, and the `len()` of the result counts characters: `"é"` is 2 bytes
 and 1 character. `finish` takes `nom self`, so a use of the builder after `finish` is
@@ -943,7 +961,7 @@ fn main() i32:
     label(poke sb, "answer", 42)
     label(poke sb, "towels", 1)
     println("{sb.size()} {sb.is_empty()}")
-    let string text = sb.finish()
+    let string text = sb.finish().realise("")
     println(text)
     return 0
 ```

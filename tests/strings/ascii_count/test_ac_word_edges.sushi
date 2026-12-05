@@ -1,0 +1,41 @@
+# len() counts the characters of a string, not its bytes. The strings have 0, 1, 7, 8, 9,
+# 15, 16 and 17 bytes. A 2-, 3- and 4-byte character crosses byte 8 and byte 16, and some
+# multibyte characters are in the tail of fewer than 8 bytes.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n1\n7\n8\n9\n15\n16\n17\n8\n9\n16\n17\n7\n8\n15\n17\n6\n8\n15\n16\n3\n4\n5\n5\n4\n7\n1\n1\n1\n10\n"
+
+fn count(string s) i64:
+    return s.len()
+
+fn main() i32:
+    println(count(""))
+    println(count("a"))
+    println(count("abcdefg"))
+    println(count("abcdefgh"))
+    println(count("abcdefghi"))
+    println(count("abcdefghijklmno"))
+    println(count("abcdefghijklmnop"))
+    println(count("abcdefghijklmnopq"))
+    println(count("abcdefgé"))
+    println(count("abcdefgéx"))
+    println(count("abcdefghijklmnoé"))
+    println(count("abcdefghijklmnoéx"))
+    println(count("abcdef€"))
+    println(count("abcdefg€"))
+    println(count("abcdefghijklmn€"))
+    println(count("abcdefghijklmno€x"))
+    println(count("abcde𝄞"))
+    println(count("abcdefg𝄞"))
+    println(count("abcdefghijklm𝄞x"))
+    println(count("abcdefghijklmno𝄞"))
+    println(count("éé€"))
+    println(count("éééé"))
+    println(count("ééééa"))
+    println(count("€€€€€"))
+    println(count("𝄞𝄞𝄞𝄞"))
+    println(count("é€𝄞é€𝄞x"))
+    println(count("é"))
+    println(count("€"))
+    println(count("𝄞"))
+    println(count("abcdefghé€"))
+    return 0

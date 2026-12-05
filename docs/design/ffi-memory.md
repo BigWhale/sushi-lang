@@ -155,10 +155,13 @@ Every string method is a byte loop, an ASCII test or a search. Written over `to_
 and `to_string()`, each would copy twice. Two primitives remove both copies, and they stay
 in the compiler as the string's own:
 
-- **`s[i]`** reads `data[i]` after a bounds check against `size` ([`RE2020`](../error-catalog.md#re2020)). A write is
+- **`s[i]`** gives a one-character view, the view `s[i..i+1]`, after a check of `i` against the count
+  of characters ([`RE2020`](../error-catalog.md#re2020)). The byte path is `s.as_bytes()[i]`. A write is
   [`CE2113`](../error-catalog.md#ce2113): a literal is in `.rodata`, and a string is immutable everywhere.
-- **`string.from_bytes(nom b)`** moves the array's `data` into a string with
-  `size = len` and `owned = 1`. The grammar now accepts `string` before a dot, as it
+- **`string.from_bytes(nom b)`** checks that the bytes are UTF-8, then moves the array's
+  `data` into a string with `size = len` and `owned = 1`. It answers `string | Utf8Error`:
+  bad bytes give `Utf8Error.Invalid(offset)`, the byte offset of the first bad sequence,
+  and the buffer is freed. The same scan sets the ASCII bit. The grammar now accepts `string` before a dot, as it
   accepts `f64` and `f32`, and the three statics on a primitive type name are one table,
   `PRIMITIVE_STATICS` (`passes/types/calls/dotcall.py`). The static declares its parameter
   `nom`, so the borrow pass applies the ordinary marker rule and spends the array.
@@ -175,6 +178,5 @@ string to array type`); it is [`CE2114`](../error-catalog.md#ce2114) now.
 - A C-layout struct declaration.
 - A write to a C global.
 - An element type other than `u8` in a byte buffer.
-- A checked `string.from_bytes` that validates UTF-8.
 - The move of any stdlib unit from a Python generator to Sushi. These features are its
   preconditions, and the move is separate work.

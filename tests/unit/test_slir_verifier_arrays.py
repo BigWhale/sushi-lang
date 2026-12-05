@@ -92,10 +92,15 @@ def test_an_element_read_a_length_and_a_bounds_switch_pass():
         params=((1, GUARANTEED), (2, GUARANTEED))))
 
 
-def test_a_byte_of_a_string_and_its_length_pass():
-    _passes(_function([BLANK, STRING, BuiltinType.U8, I32], _block(
-        0, _ret(), _set(2, r.Use(p.Copy(p.Index(_local(1), _i32(0))))),
-        _set(3, r.Len(_local(1))), _done()), params=((1, GUARANTEED),)))
+def test_a_byte_index_of_a_string_is_refused():
+    _refused(_function([BLANK, STRING, BuiltinType.U8, I32], _block(
+        0, _ret(), _set(2, r.Use(p.Copy(p.Index(_local(1), _i32(0)))), BAD), _done()),
+        params=((1, GUARANTEED),)), TYPED_PLACES)
+
+
+def test_the_length_of_a_string_passes():
+    _passes(_function([BLANK, STRING, I32], _block(
+        0, _ret(), _set(2, r.Len(_local(1))), _done()), params=((1, GUARANTEED),)))
 
 
 def test_a_view_that_a_slice_writes_drops_nothing_and_passes():

@@ -16,7 +16,7 @@ fn kind(u8 b) string:
 fn main() i32:
     let string s = "x/.\n"
     foreach(i in 0..s.size()):
-        println(kind(s[i]))
+        println(kind(s.as_bytes()[i]))
     let u8[] tail = from([a'\xff'])
     println(kind(tail[0]))
     return 0

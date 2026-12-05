@@ -923,7 +923,7 @@ answers the element type of its base, or `u8` for a `string`. A base that is no 
 [CE2012](../error-catalog.md#ce2012) or [CE2056](../error-catalog.md#ce2056). A `Slice`
 answers `T[]`: a `string` base is [CE2122](../error-catalog.md#ce2122), and readable bounds
 that go down are CE2125. An element write (`a[i] := v`) checks the value at the element
-type. A byte of a `string` is [CE2113](../error-catalog.md#ce2113), and an element of a
+type. A write of a character of a `string` is [CE2113](../error-catalog.md#ce2113), and an element of a
 constant is CE2096. Every index position (an index, a slice bound, a repeat count, the position
 or count argument of a built-in method) goes through ONE seam (`check_index_operand` and
 `reject_non_index`, `passes/types/arrays.py`, docs/adr/0001-index-width-i64.md). A bare
@@ -1629,7 +1629,8 @@ carries only the syntactic `CallTarget` of 7.4.
 A `BuiltinStatic` callee is a static of `BUILTIN_STATICS` (`semantics/statics.py`). The
 statics of a primitive type name (`f64.from_bits`, `f32.from_bits`, `string.from_bytes`)
 are the rows of `PRIMITIVE_STATICS` (`calls/dotcall.py`): one parameter each, with its mode
-(`from_bytes` takes its `u8[]` with `nom`), and the type that it answers. `method` is the
+(`from_bytes` takes its `u8[]` with `nom`), and the type that it answers (a row with an
+`error` answers the `Result` of the two: `from_bytes` answers `string | Utf8Error`). `method` is the
 row of the family of `ty` (`primitive` for a float, `string` for `string`). A static of a
 built-in container (`List.new`, `List.with_capacity`, `HashMap.new`, `Own.alloc`) is the
 same row: `ty` is the instance that the call builds, which its position gives, and
@@ -1931,14 +1932,17 @@ The rows of `OwnershipResults`:
   gives `Copy`; `ADOPT` on a fresh value gives `Move` of its temporary. By the table of
   `classify()`, a place that gets `ADOPT` holds a PLAIN value, or a `string` that is bound
   directly from a literal: such a string owns no heap and copies freely. Its local keeps
-  its drop at each exit, and the emitter guards the drop of a string with the `owned`
-  byte of the string, so that drop frees nothing. So the verifier refuses a `Copy` of an
+  its drop at each exit, and the emitter guards the drop of a string with the owned bit
+  of the flags of the string, so that drop frees nothing. So the verifier refuses a `Copy` of an
   owning value into an `Owned` argument for every type except `string` (8.13). An
   initializer body is the one exception: there each value is new, so a `ConstRef` of an
   owning constant gets `ADOPT` too, and no rule above applies, because an initializer body
-  never goes to SLIR (8.2). `REJECT` is an error of `borrow`, except at three positions.
+  never goes to SLIR (8.2). `REJECT` is an error of `borrow`, except at four positions.
   There it is a borrowed view with no error:
   - the value of an `Assign` with `is_init`: a let-borrow of the owner;
+  - the value of an `Assign` that rebinds the local of such a `let` to a view of a part of
+    its owners (rule S9 of `slices.md`): the local keeps its owners and its region. A
+    place of a rebind form of a `Destructure` gets no such exception;
   - the value of a `Destructure`: in the `let` form each binder borrows its element (see
     "A destructure in `borrow`" below); a rebind form refuses each place of an owning
     element (CE2411), so with no error it copies plain elements alone;
@@ -2469,7 +2473,7 @@ error. It reads `TypeckResults` and `LiftResults` for the positions, and it need
 container and each lazy adapter, except the iterable of a `Cursor` or a `HashMapCursor`
 walk, which makes no value; a heap decision for each lent one; and a walk-in-place answer
 for each `Loop` of kind `Protocol` or `IteratorValue`. A `REJECT` row is legal only at
-the three positions of a borrowed view above. The clone of an iterator and a borrowed call
+the four positions of a borrowed view above. The clone of an iterator and a borrowed call
 that answers an iterator (a call with a source row, 7.3, whose answer is an iterator) have
 LENT or OWNED too, and the check asks for them (`_makes_an_iterator`). The conditionally
 moved locals have no check, because no row is an answer. `check_lift`
@@ -2600,7 +2604,10 @@ SlirBlock
 **A view local.** A local with `view` holds a borrowed VIEW: a shallow copy of a value that
 an owner keeps. Lowering writes it with a `Copy` of the place that it views, ONE time on
 each path, and nothing writes it again on that path: a binder of an alternative of a
-pattern is written one time on each path of its arm (8.9). Four sources make a view local:
+pattern is written one time on each path of its arm (8.9). The one exception is the rebind
+of a `let` of a view to a view of a part of its owners (rule S9 of `slices.md`,
+`rebind_view`): it writes the local again in the region that its `let` began, and drops
+nothing. Four sources make a view local:
 a `REJECT` row at a position of a borrowed view (7.9), a bare binder over an owning payload
 (8.9), the answer of a call that is a view (7.9), and the answer of a call of a function
 with a `peek` return (8.9). A binder of the `let` form of a `Destructure` that borrows (7.9,
@@ -2974,7 +2981,8 @@ Place    = Local(id: LocalId)
          | Global(symbol: str, ty: Type)      # a unit-level `var`, and its type
          | Field(Place, index: int)
          | Index(Place, Operand)              # an element of a `T[N]`, a `T[]` or a
-                                              # `List@(T)`; a byte (`u8`) of a `string`
+                                              # `List@(T)`; `s[i]` of a `string` is a
+                                              # `Slice` of `i..i+1`, not an `Index`
          | Downcast(Place, variant: str)      # narrow an enum to one variant
          | Deref(Place)
 
@@ -3225,7 +3233,9 @@ name, `Builtin(Intrinsic("f64.from_bits"), types)`, and its one operand has the 
 of its row: `f64.from_bits` and `f32.from_bits` read a `Guaranteed` integer and answer its
 bits as a float; `string.from_bytes` takes an `Owned` `u8[]`, and the buffer of the array
 becomes the buffer of the string, with no copy (#1091), so the array has no drop after the
-call. A `BuiltinStatic` callee of a built-in container lowers the same way
+call. The emitter checks the bytes as UTF-8 and builds the `Result` of its destination:
+`Ok` with the ASCII bit of the scan, or `Err(Utf8Error.Invalid(offset))` after it frees
+the buffer. A `BuiltinStatic` callee of a built-in container lowers the same way
 (`Builtin(Intrinsic("List.new"), types)`), each operand with the convention of
 `argument_conventions`, and its destination is a fresh owning local that the drop
 placement drops (8.10). The emitter reads the instance that the static builds from the type
@@ -3634,6 +3644,7 @@ backstop of the checker.
 | `Cast(e)` | a numeric cast and a cast to the type of `e` are the `Cast` rvalue; a cast with a `Conversion` row is the call `Direct(<conversion symbol>, "<source>.as")` of the body of the conversion, with `e` as its one `Owned` operand. The body of a conversion is a function with `_1` owned (`nom self`), and its symbol is `extension_decl_symbol`: the symbol of `as` on the source with the target after it, with no unit |
 | `Try(e)` that reads through a borrowed owning wrapper (a `REJECT` row, 7.9) | `e` is a place, and nothing takes it: `Discriminant` of the place into a local and `SwitchInt` as above. The `Ok` block writes a view local (8.2) with a `Copy` of `Field(Downcast(place, Ok), 0)`. The `Err` block copies the error into the `Err` of `_0` with `Copy`, runs the drops of every scope that it leaves and returns: `borrow` refuses an owning error there (CE2411, `tests/borrow/try_on_a_borrowed_owning_result/`), so the error is plain |
 | a let-borrow (an `Assign` with `is_init` and a `REJECT` row, 7.9) | a view local (8.2), written with a `Copy` of the place |
+| the rebind of a let-borrow to a view of a part of its owners (an `Assign` with no `is_init` and a `REJECT` row, 7.9) | the view local of the `let`, written again with a `Copy` of the new view; no drop and no new region (`rebind_view`) |
 | `Try(Call(or_err, [e]))` over a borrowed `Maybe` (a `REJECT` row on the receiver, 7.9) | ONE named shape, with no call and no `Result` value: `Discriminant` of the `Maybe` place into a local and `SwitchInt` on it. The `Some` block writes a view local (8.2) with a `Copy` of the payload projection `Field(Downcast(place, Some), 0)`. The `None` block builds `Err(e)` into `_0` with the `Move` of `e`, runs the drops of every scope that it leaves and returns. The `Maybe` place is read first (`taken_wrapper`: a get-out receiver goes into a view temporary), then `e`, before the switch; a named `e` and a field take go into a temporary of the statement, so the `None` path moves the temporary and the `Some` path drops it at the top of its block. When the `Maybe` is a get-out of a temporary container, the `let` of the payload keeps the container in a hidden owner local of the block: the walk to it crosses each `??`, each get-out and each read-through `or_err`. Over an owned receiver, `or_err` is an ordinary `Builtin` call with an `Owned` receiver, and `??` is the ordinary `Try` (8.3) |
 | a reference `let` (an `Assign` with `is_init` whose value is a `Borrow`, 7.5) | an address local (8.2): `_5 = ref poke <place>` (or `ref peek`), after a `BeginBorrow` of the root of the place with the same mode, to the last uses of its region row (7.9). A constant is first copied into a hidden local of the block that drops nothing, and the `Ref` reads that local |
 | a `peek` or `poke` binder of a pattern, `Own(poke x)` included | an address local of the scope of the arm, written with the `Ref` of its payload place (for a variant, `Field(Downcast(place, variant), index)`; for the pointee of an `Own(...)`, `Deref(Field(place, 0))`), in a region over the root of that place, with the mode of the `Ref`, to the last uses of its region row (7.9) |
@@ -4201,7 +4212,12 @@ CE0158. It checks:
   local with (a dataflow; its storage markers forget them), and a write is refused when
   another statement wrote the local on a path. Two paths that each wrote it one time can
   meet (the binder of an alternative, 8.9), and a later round of a loop writes it again
-  with the same statement (the answer of the step of a walk, 8.9). The
+  with the same statement (the answer of the step of a walk, 8.9). One more write is
+  legal: the rebind of the local to a view of a part of its owners (rule S9 of
+  `slices.md`). Its value comes, through copies of locals that one statement writes, from
+  a `Slice`, or from a call that answers a view, of the view local itself or of an owner
+  of a region that names it (`_rewrites_a_part`). The region rule does not change: the
+  write is a use of the local, so its regions are open there. The
   `_0` of a `peek` return is written one time on each path to a `return` (the rule of the
   written return slot). A view local with one write on each path has the regions that name
   it on each path. A view local of an owning type is never the place of a `Drop` or a

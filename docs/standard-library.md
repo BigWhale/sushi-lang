@@ -426,8 +426,8 @@ brings `FileError` too.
 - `getpid()` - Get the process ID
 - `getuid()` - Get the user ID
 - `run()` - Spawn a program by argv (no shell), capturing stdout/stderr and exit code. A
-  non-zero exit is `Ok`; the error is `ProcessError.SpawnFailed` or
-  `ProcessError.SignalReceived`
+  non-zero exit is `Ok`; the error is `ProcessError.SpawnFailed`,
+  `ProcessError.SignalReceived` or `ProcessError.InvalidUtf8(i64)`
 
 ## Design Principles
 

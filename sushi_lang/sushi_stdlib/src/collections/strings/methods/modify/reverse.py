@@ -4,7 +4,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
-from ...intrinsics import declare_utf8_count_intrinsic, declare_utf8_byte_offset_intrinsic
+from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
 from ...common import build_string_struct, clone_string_to_owned
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
@@ -22,8 +22,6 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
-    utf8_count = declare_utf8_count_intrinsic(module)
-    utf8_byte_offset = declare_utf8_byte_offset_intrinsic(module)
 
     fn_ty = ir.FunctionType(string_type, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -52,7 +50,7 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
     builder.cbranch(is_single, return_original, reverse_block)
 
     builder = ir.IRBuilder(reverse_block)
-    char_count = builder.call(utf8_count, [str_data, str_size], name="char_count")
+    char_count = emit_char_count(builder, func.args[0])
 
     result_data = emit_checked_malloc(builder, malloc, str_size, name="result_data")
 
@@ -73,18 +71,10 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(loop_body)
 
-    current_byte_offset = builder.call(
-        utf8_byte_offset,
-        [str_data, str_size, char_index_phi],
-        name="current_byte_offset"
-    )
+    current_byte_offset = emit_byte_offset(builder, func.args[0], char_index_phi)
 
     next_char_index = builder.add(char_index_phi, ir.Constant(i64, 1), name="next_char_index")
-    next_byte_offset = builder.call(
-        utf8_byte_offset,
-        [str_data, str_size, next_char_index],
-        name="next_byte_offset"
-    )
+    next_byte_offset = emit_byte_offset(builder, func.args[0], next_char_index)
 
     char_byte_length = builder.sub(next_byte_offset, current_byte_offset, name="char_byte_length")
 
@@ -97,8 +87,8 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
     char_index_next = builder.sub(char_index_phi, ir.Constant(i64, 1), name="char_index_next")
     output_pos_next = builder.add(output_pos_phi, char_byte_length, name="output_pos_next")
 
-    char_index_phi.add_incoming(char_index_next, loop_body)
-    output_pos_phi.add_incoming(output_pos_next, loop_body)
+    char_index_phi.add_incoming(char_index_next, builder.block)
+    output_pos_phi.add_incoming(output_pos_next, builder.block)
 
     builder.branch(loop_cond)
 

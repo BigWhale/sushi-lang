@@ -4,11 +4,14 @@ fn main() -> i32 {
     let _0: i32
     let _1: f32                            // w
     let _2: u8[]                           // bytes
-    let _3: string                         // s
-    let _4: u32
-    let _5: f32
-    let _6: string
-    let _7: ~
+    let _3: Result@(string, Utf8Error)
+    let _4: string
+    let _5: i32
+    let _6: string                         // s
+    let _7: u32
+    let _8: f32
+    let _9: string
+    let _10: ~
 
   bb0:
     StorageLive(_1)
@@ -18,21 +21,39 @@ fn main() -> i32 {
     StorageLive(_3)
     _3 = call builtin string.from_bytes@(u8[])(move _2 @owned)
     StorageLive(_4)
-    _4 = call builtin primitive.to_bits(copy _1 @guaranteed)
-    StorageLive(_5)
-    _5 = call builtin f32.from_bits@(u32)(copy _4 @guaranteed)
+    _5 = discriminant(_3)
+    switchInt(copy _5) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    _4 = move ((_3 as Ok).0)
+    goto -> bb3
+
+  bb2:
+    _4 = const ""
+    Drop(_3)
+    goto -> bb3
+
+  bb3:
     StorageLive(_6)
-    _6 = call builtin interp@(f32, string, string)(copy _5 @guaranteed, const " " @guaranteed, copy _3 @guaranteed)
+    _6 = move _4
+    StorageDead(_4)
+    StorageDead(_3)
     StorageLive(_7)
-    _7 = call builtin println@(string)(copy _6 @guaranteed)
+    _7 = call builtin primitive.to_bits(copy _1 @guaranteed)
+    StorageLive(_8)
+    _8 = call builtin f32.from_bits@(u32)(copy _7 @guaranteed)
+    StorageLive(_9)
+    _9 = call builtin interp@(f32, string, string)(copy _8 @guaranteed, const " " @guaranteed, copy _6 @guaranteed)
+    StorageLive(_10)
+    _10 = call builtin println@(string)(copy _9 @guaranteed)
+    StorageDead(_10)
+    Drop(_9)
+    StorageDead(_9)
+    StorageDead(_8)
     StorageDead(_7)
+    _0 = const 0_i32
     Drop(_6)
     StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    _0 = const 0_i32
-    Drop(_3)
-    StorageDead(_3)
     StorageDead(_2)
     StorageDead(_1)
     return

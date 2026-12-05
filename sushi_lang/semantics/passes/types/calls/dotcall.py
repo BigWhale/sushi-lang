@@ -138,11 +138,13 @@ def _names_an_enum(validator: 'TypeValidator', name: str) -> bool:
 
 @dataclass(frozen=True)
 class PrimitiveStatic:
-    """A static on a primitive type name: its one parameter, and what it answers."""
+    """A static on a primitive type name: its one parameter, and what it answers. With an
+    `error`, the call answers `Result@(returns, error)`; `error` names a predefined enum."""
     param: Type
     param_name: str
     returns: Type
     consumes: bool = False
+    error: Optional[str] = None
 
 
 #: The statics a primitive type name holds, by (type name, method). The backend emits
@@ -150,8 +152,9 @@ class PrimitiveStatic:
 PRIMITIVE_STATICS: dict[tuple[str, str], PrimitiveStatic] = {
     ("f64", "from_bits"): PrimitiveStatic(BuiltinType.U64, "bits", BuiltinType.F64),
     ("f32", "from_bits"): PrimitiveStatic(BuiltinType.U32, "bits", BuiltinType.F32),
-    # The array's buffer BECOMES the string's, with no copy (#1091).
+    # The array's buffer BECOMES the string's, with no copy (#1091), when it is UTF-8.
     ("string", "from_bytes"): PrimitiveStatic(DynamicArrayType(BuiltinType.U8), "bytes",
-                                              BuiltinType.STRING, consumes=True),
+                                              BuiltinType.STRING, consumes=True,
+                                              error="Utf8Error"),
 }
 

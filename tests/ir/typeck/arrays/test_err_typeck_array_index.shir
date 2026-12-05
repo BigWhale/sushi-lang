@@ -7,7 +7,7 @@ ShirBody main
     Assign(LocalRef(_0), ArrayInit(Fixed, [Single(ArrayInit(Fixed, [Single(Lit(1)), Single(Lit(2))])), Single(ArrayInit(Fixed, [Single(Lit(3)), Single(Lit(4))]))]), is_init: true)
     Assign(LocalRef(_1), ArrayInit(Dynamic, [Single(Lit(5)), Single(Lit(6)), Single(Lit(7))]), is_init: true)
     Assign(LocalRef(_2), Lit("Mostly Harmless"), is_init: true)
-    Assign(LocalRef(_3), Index(LocalRef(_2), Lit(a'\x00'), unchecked: false), is_init: true)
+    Assign(LocalRef(_3), Index(Call(Builtin(LocalRef(_2), "as_bytes"), []), Lit(a'\x00'), unchecked: false), is_init: true)
     Assign(Index(Index(LocalRef(_0), Lit(1), unchecked: false), Lit(0), unchecked: false), Index(LocalRef(_1), Lit(2), unchecked: false), is_init: false)
     Assign(Index(LocalRef(_1), Lit(0), unchecked: false), Index(Index(LocalRef(_0), Lit(0), unchecked: false), Lit(1), unchecked: false), is_init: false)
     Assign(LocalRef(_4), Slice(LocalRef(_1), Lit(0), Lit(2), inclusive: false), is_init: true)

@@ -114,8 +114,9 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   NAMED owning wrapper spends it (S10d). A `peek T` return with no source is CE2438 (S10h).
 - `main`'s `string[] args` is a borrowed argv view; a move of it is an error (a bloom
   `args...` is a borrow, so it is legal).
-- Representation traps: a string is `{i8* data, i64 size, i8 owned}`; read and write the size
-  only through `backend/string_layout.py`, and use the `i64` size as a `mem*` length
+- Representation traps: a string is `{i8* data, i64 size, i8 flags}`; read and write the size
+  and the flags (the owned bit and the ASCII bit) only through `backend/string_layout.py`,
+  count characters only through `backend/string_chars.py`, and use the `i64` size as a `mem*` length
   ([`string-representation.md`](../design/string-representation.md)); a `T[]` is its
   descriptor BY VALUE ([`array-representation.md`](../design/array-representation.md)).
 
@@ -266,7 +267,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   takes the type of the range. It is legal in an expression, a `const` and a `match`
   arm; not as an array size or a negative arm. The `a` touches the quote (`a '/'` is CE6001).
 - **An index position takes any integer type** (docs/adr/0001-index-width-i64.md, the Go
-  rule): `arr[i]`, `s[i]`, a slice bound, a repeat count, and the position or count
+  rule): `arr[i]`, `s[i]` (a one-character `string` view at a CHARACTER index; the byte is
+  `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
   argument of a built-in method of `T[]`, `List@(T)` and `string`. A bare literal there takes
   `i64`. A float is CE2121 (CE2006 as a method argument). The bounds check compares the
   index and the length at 64 bits, so a negative index and an index of 2^32 both trap

@@ -66,8 +66,8 @@ class TypeMapper:
         self.str_ptr: ir.PointerType = ir.PointerType(self.i8)
         self.void: ir.VoidType = ir.VoidType()
 
-        # `{i8* data, i64 size, i8 owned}`, from `backend/string_layout.py`. `owned` is the
-        # runtime discriminator (#145): 0 = literal or borrow, never freed; 1 = heap.
+        # `{i8* data, i64 size, i8 flags}`, from `backend/string_layout.py`: the owned bit
+        # (#145) and the ASCII bit.
         self.string_struct: ir.LiteralStructType = string_type()
 
         # `{i8* fn_ptr, i8* env_ptr, i8* drop_ptr, i8* clone_ptr}`. `clone_ptr` is

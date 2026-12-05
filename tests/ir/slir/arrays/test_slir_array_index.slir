@@ -62,19 +62,20 @@ fn main() -> i32 {
     let _45: ~
     let _46: i32
     let _47: ~
-    let _48: i64
-    let _49: u64
-    let _50: bool
-    let _51: u8
-    let _52: ~
-    let _53: i32[2]
+    let _48: u8[] view
+    let _49: i64
+    let _50: u64
+    let _51: bool
+    let _52: u8
+    let _53: ~
     let _54: i32[2]
-    let _55: i32[2][2]                     // grid
-    let _56: i32
-    let _57: i64
-    let _58: u64
-    let _59: bool
-    let _60: ~
+    let _55: i32[2]
+    let _56: i32[2][2]                     // grid
+    let _57: i32
+    let _58: i64
+    let _59: u64
+    let _60: bool
+    let _61: ~
 
   bb0:
     StorageLive(_1)
@@ -222,50 +223,55 @@ fn main() -> i32 {
     StorageDead(_47)
     StorageDead(_46)
     StorageLive(_48)
-    _48 = len(_4)
-    _49 = copy _48 as u64
-    _50 = const 1_u64 < copy _49
-    switchInt(copy _50) -> [0: bb15, otherwise: bb16]
+    BeginBorrow(b0, _4, peek, for _48)
+    _48 = call builtin string.as_bytes(copy _4 @guaranteed)
+    StorageLive(_49)
+    _49 = len(_48)
+    _50 = copy _49 as u64
+    _51 = const 1_u64 < copy _50
+    switchInt(copy _51) -> [0: bb15, otherwise: bb16]
 
   bb15:
-    trap RE2020(const 1_i64, copy _48)
+    trap RE2020(const 1_i64, copy _49)
 
   bb16:
-    StorageLive(_51)
-    _51 = user copy (_4[const 1_i64]) - const 107_u8
     StorageLive(_52)
-    _52 = call builtin println@(u8)(copy _51 @guaranteed)
-    StorageDead(_52)
-    StorageDead(_51)
-    StorageDead(_48)
+    _52 = user copy (_48[const 1_i64]) - const 107_u8
     StorageLive(_53)
-    _53 = [const 1_i32, const 2_i32]
-    StorageLive(_54)
-    _54 = [const 3_i32, const 4_i32]
-    StorageLive(_55)
-    _55 = [move _53, move _54]
-    StorageDead(_54)
+    _53 = call builtin println@(u8)(copy _52 @guaranteed)
+    EndBorrow(b0)
     StorageDead(_53)
+    StorageDead(_52)
+    StorageDead(_49)
+    StorageDead(_48)
+    StorageLive(_54)
+    _54 = [const 1_i32, const 2_i32]
+    StorageLive(_55)
+    _55 = [const 3_i32, const 4_i32]
     StorageLive(_56)
-    _56 = user copy _3 - const 1_i32
+    _56 = [move _54, move _55]
+    StorageDead(_55)
+    StorageDead(_54)
     StorageLive(_57)
-    _57 = copy _56 as i64
-    _58 = copy _57 as u64
-    _59 = copy _58 < const 2_u64
-    switchInt(copy _59) -> [0: bb17, otherwise: bb18]
+    _57 = user copy _3 - const 1_i32
+    StorageLive(_58)
+    _58 = copy _57 as i64
+    _59 = copy _58 as u64
+    _60 = copy _59 < const 2_u64
+    switchInt(copy _60) -> [0: bb17, otherwise: bb18]
 
   bb17:
-    trap RE2020(copy _57, const 2_i64)
+    trap RE2020(copy _58, const 2_i64)
 
   bb18:
-    ((_55[copy _57])[const 0_i64]) = const 77_i32
+    ((_56[copy _58])[const 0_i64]) = const 77_i32
+    StorageDead(_58)
     StorageDead(_57)
-    StorageDead(_56)
-    StorageLive(_60)
-    _60 = call builtin println@(i32)(copy ((_55[const 1_i64])[const 0_i64]) @guaranteed)
-    StorageDead(_60)
+    StorageLive(_61)
+    _61 = call builtin println@(i32)(copy ((_56[const 1_i64])[const 0_i64]) @guaranteed)
+    StorageDead(_61)
     _0 = const 0_i32
-    StorageDead(_55)
+    StorageDead(_56)
     Drop(_4)
     StorageDead(_4)
     StorageDead(_3)
