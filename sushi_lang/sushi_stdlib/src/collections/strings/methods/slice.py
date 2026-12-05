@@ -3,9 +3,8 @@
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
-from ..common import declare_malloc, declare_memcpy, allocate_substring, build_string_struct
+from ..common import declare_malloc, declare_memcpy, allocate_substring, empty_string
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
-from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
 
 def emit_string_ss(module: ir.Module) -> ir.Function:
@@ -186,7 +185,6 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
     entry_block = func.append_basic_block("entry")
     valid_index_block = func.append_basic_block("valid_index")
     invalid_index_block = func.append_basic_block("invalid_index")
-    merge_block = func.append_basic_block("merge")
 
     builder = ir.IRBuilder(entry_block)
 
@@ -200,6 +198,9 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
     is_valid = builder.icmp_signed(">=", start_byte, zero, name="is_valid")
     builder.cbranch(is_valid, valid_index_block, invalid_index_block)
 
+    builder.position_at_end(invalid_index_block)
+    builder.ret(empty_string(module))
+
     builder.position_at_end(valid_index_block)
     next_index = builder.add(index, ir.Constant(i64, 1), name="next_index")
     end_byte = emit_byte_offset(builder, func.args[0], next_index)
@@ -209,22 +210,8 @@ def emit_string_char_at(module: ir.Module) -> ir.Function:
 
     char_length = builder.sub(end_byte_final, start_byte, name="char_length")
 
-    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i64,
-                                      ascii_of(builder, func.args[0]))
-    valid_end = builder.block
-    builder.branch(merge_block)
-
-    builder.position_at_end(invalid_index_block)
-    empty_data = emit_checked_malloc(builder, malloc, ir.Constant(i64, 1), name="empty_data")
-    result_invalid = build_string_struct(builder, empty_data, zero, owned=1, ascii=1)
-    invalid_end = builder.block
-    builder.branch(merge_block)
-
-    builder.position_at_end(merge_block)
-    result = builder.phi(string_type, name="result")
-    result.add_incoming(result_valid, valid_end)
-    result.add_incoming(result_invalid, invalid_end)
-    builder.ret(result)
+    builder.ret(allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i64,
+                                   ascii_of(builder, func.args[0])))
 
     return func
 

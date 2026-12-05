@@ -1,7 +1,11 @@
 """Common Utilities for String Operations"""
 
+from typing import Callable
+
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import Flag, ascii_of, string_size_i64, string_value
+from sushi_lang.backend.string_layout import (
+    Flag, ascii_of, string_constant, string_size_i64, string_value,
+)
 
 
 # ==============================================================================
@@ -51,12 +55,50 @@ def allocate_substring(
     ascii: Flag,
 ) -> ir.Value:
     """An owned string of the `byte_length` bytes at `start_offset`; both are i64. `ascii` is
-    the ASCII bit of the answer."""
-    src_ptr = builder.gep(src_data, [start_offset], name="src_ptr")
+    the ASCII bit of the answer. No bytes give the empty string of `empty_string`."""
+    def copy(b: ir.IRBuilder) -> ir.Value:
+        src_ptr = b.gep(src_data, [start_offset], name="src_ptr")
+        new_data = allocate_and_copy_bytes(b, malloc, memcpy, src_ptr, byte_length, i64)
+        return build_string_struct(b, new_data, byte_length, owned=1, ascii=ascii)
 
-    new_data = allocate_and_copy_bytes(builder, malloc, memcpy, src_ptr, byte_length, i64)
+    return string_or_empty(builder, byte_length, copy)
 
-    return build_string_struct(builder, new_data, byte_length, owned=1, ascii=ascii)
+
+_EMPTY_DATA = "__sushi_empty_string"
+
+
+def empty_string(module: ir.Module) -> ir.Constant:
+    """The empty string: size 0 over the one static zero byte of `module`, not owned and
+    ASCII. RAII frees no buffer of it, and `string_append` copies it before it grows."""
+    data = module.globals.get(_EMPTY_DATA)
+    if data is None:
+        byte = ir.ArrayType(ir.IntType(8), 1)
+        data = ir.GlobalVariable(module, byte, name=_EMPTY_DATA)
+        data.linkage = "private"
+        data.global_constant = True
+        data.initializer = ir.Constant(byte, None)
+    return string_constant(data.bitcast(ir.PointerType(ir.IntType(8))), 0, owned=0, ascii=True)
+
+
+def string_or_empty(builder: ir.IRBuilder, size: ir.Value,
+                    build: Callable[[ir.IRBuilder], ir.Value]) -> ir.Value:
+    """`build(builder)`, a string of the i64 `size` bytes, or `empty_string` with no
+    allocation when `size` is 0. The builder continues in a new block."""
+    func = builder.function
+    build_block = func.append_basic_block("build_string")
+    join_block = func.append_basic_block("string_or_empty")
+    empty_from = builder.block
+    builder.cbranch(builder.icmp_unsigned("==", size, ir.Constant(size.type, 0), name="no_bytes"),
+                    join_block, build_block)
+    builder.position_at_end(build_block)
+    built = build(builder)
+    built_from = builder.block
+    builder.branch(join_block)
+    builder.position_at_end(join_block)
+    result = builder.phi(built.type, name="string_or_empty")
+    result.add_incoming(empty_string(builder.module), empty_from)
+    result.add_incoming(built, built_from)
+    return result
 
 
 def build_string_struct(

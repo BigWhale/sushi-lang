@@ -20,8 +20,6 @@ def _c(ret: str, *params: str, var_arg: bool = False) -> LibcSignature:
     return LibcSignature(ret, params, var_arg)
 
 
-_CTYPE = _c("int", "int")
-
 #: Every libc symbol that the compiler declares. The key is the C name.
 LIBC_SIGNATURES: dict[str, LibcSignature] = {
     # Memory and process
@@ -39,11 +37,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "strtoll": _c("long long", "const char*", "char**", "int"),
     "strtod": _c("double", "const char*", "char**"),
     "sprintf": _c("int", "char*", "const char*", var_arg=True),
-    "toupper": _CTYPE,
-    "tolower": _CTYPE,
-    "isspace": _CTYPE,
-    "isdigit": _CTYPE,
-    "isalnum": _CTYPE,
     # stdio
     "fprintf": _c("int", "FILE*", "const char*", var_arg=True),
     "fwrite": _c("size_t", "const void*", "size_t", "size_t", "FILE*"),

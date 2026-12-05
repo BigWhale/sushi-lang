@@ -400,6 +400,9 @@ fn main() i32:
 
 ## Whitespace Trimming
 
+White space is the bytes 9, 10, 11, 12, 13 and 32 (the C `isspace` set). A byte of 0x80
+or more is never white space, so the non-breaking space U+00A0 stays.
+
 ### `.trim() -> string`
 
 Remove leading/trailing whitespace.

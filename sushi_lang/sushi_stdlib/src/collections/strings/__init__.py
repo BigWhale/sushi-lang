@@ -11,11 +11,6 @@ from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType
 
 from .intrinsics.utf8_count import emit_utf8_count_intrinsic
 from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
-from .intrinsics.char_ops import (
-    emit_toupper_intrinsic,
-    emit_tolower_intrinsic,
-    emit_isspace_intrinsic,
-)
 
 from .methods.basic import (
     emit_string_size,
@@ -197,9 +192,6 @@ def generate_module_ir() -> ir.Module:
 
     emit_utf8_count_intrinsic(module)
     emit_utf8_char_range_intrinsic(module)
-    emit_toupper_intrinsic(module)
-    emit_tolower_intrinsic(module)
-    emit_isspace_intrinsic(module)
 
     emit_string_size(module)
     emit_string_len(module)
