@@ -956,10 +956,11 @@ class RangeExpr(Node):
     """Range expression: start..end or start..=end, and `(start..end).rev()`.
 
     A range always goes up. `reverse` is set by `.rev()`, which the AST builder folds into
-    the node: the same values, last first. A second `.rev()` clears it.
+    the node: the same values, last first. A second `.rev()` clears it. `end` is None only
+    in the index of an open slice `xs[a..]`, where the end is the length.
     """
     start: "Expr"           # Start expression (must evaluate to integer)
-    end: "Expr"             # End expression (must evaluate to integer)
+    end: Optional["Expr"]   # End expression (must evaluate to integer)
     inclusive: bool         # True for ..=, False for ..
     reverse: bool = False   # True after an odd number of `.rev()` calls
 

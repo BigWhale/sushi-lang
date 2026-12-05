@@ -7,7 +7,7 @@ trio, the one descriptor GEP seam.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
 from sushi_lang.backend.string_chars import emit_char_count, emit_char_range
@@ -53,9 +53,10 @@ def char_length(codegen: 'LLVMCodegen', base: ir.Value) -> ir.Value:
 
 
 def char_range(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
-               end: ir.Value) -> ir.Value:
+               end: Optional[ir.Value]) -> ir.Value:
     """The `[3 x i64]` of the characters `start..end` of the string at `base`: the two byte
-    offsets and the check as 0 or 1 (`CharRange`, `emit_char_range`). It adds blocks."""
+    offsets and the check as 0 or 1 (`CharRange`, `emit_char_range`). With no `end` the end
+    is the count. It adds blocks."""
     builder = codegen.builder
     first, last, ok = emit_char_range(builder, builder.load(base, name="string"), start, end)
     value: ir.Value = ir.Constant(ir.ArrayType(codegen.types.i64, 3), ir.Undefined)

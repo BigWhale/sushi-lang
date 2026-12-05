@@ -1,0 +1,46 @@
+# An open slice `x[a..]` views the elements from `a` to the end, on a T[], a List@(T), a
+# fixed array, a string (an ASCII literal, a literal that is not ASCII, a computed string),
+# an as_bytes() view and an empty end. The parser loop `rest := rest[1..]` eats a view one
+# item at a time.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3 3\n2 4\n3 20\n1 10\nx\nHarmless\naj!\n4 141\n0 []\n3 10\n2 20\n1 30\n0\nčaj!\naj!\nj!\n!\n0\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3, 4, 5])
+    let i32[] tail = xs[2..]
+    println("{tail.len()} {tail[0]}")
+    let i64 n = 3
+    println("{xs[n..].len()} {xs[n..][0]}")
+
+    let List@(i32) list = List.new()
+    list.push(10)
+    list.push(20)
+    list.push(30)
+    list.push(40)
+    let i32[] rest_of_list = list[1..]
+    println("{rest_of_list.len()} {rest_of_list[0]}")
+
+    let i32[4] fixed = [7, 8, 9, 10]
+    println("{fixed[3..].len()} {fixed[3..][0]}")
+
+    println("čaj: x"[5..])
+    println("Mostly Harmless"[7..])
+    let string s = "čaj".concat("!")
+    println(s[1..])
+    println("{s.as_bytes()[1..].len()} {s.as_bytes()[1..][0]}")
+    println("{s[s.len()..].len()} [{s[s.len()..]}]")
+
+    let i32[] data = from([10, 20, 30])
+    let i32[] rest = data[0..]
+    while (rest.len() > 0):
+        println("{rest.len()} {rest[0]}")
+        rest := rest[1..]
+    println(rest.len())
+
+    let string text = s[0..]
+    while (text.len() > 0):
+        println(text)
+        text := text[1..]
+    println(text.len())
+    return 0

@@ -33,9 +33,9 @@ What a written name before a dot denotes decides each node, and lowering reads i
 - `a[i]` is an `Index` with the index as written, and with the `unchecked` mark that the
   AST builder puts on an index in a `dont_panic` body (ir.md 4.9). A range in the index
   position is a slice (docs/design/slices.md): a `Slice` with the bounds and `inclusive` of
-  the range. A slice with a reversed range is an error hole: the program always has an
-  error (CE2122), and a `Slice` has no field for `.rev()`, so the hole never stops strict
-  mode.
+  the range. The open slice `a[i..]` has no end. A slice with a reversed range is an error
+  hole: the program always has an error (CE2122), and a `Slice` has no field for `.rev()`,
+  so the hole never stops strict mode.
 
 `from([...])` and `new()` are an `ArrayInit` of the kind `Dynamic`, and `[...]` one of the
 kind `Fixed`, with a run for each element: `Single`, `Repeat` (the value, then the count:
@@ -151,14 +151,9 @@ def _run(lw: BodyLowerer, element: a.ArrayElement) -> e.ArrayRun:
 def lower_range(lw: BodyLowerer, node: a.RangeExpr) -> e.Range:
     """`a..b`, `a..=b` and `(a..b).rev()`."""
     ident = lw.ident()
-    start, end = _bounds(lw, node)
-    return e.Range(ident, lw.span(node), start, end, node.inclusive, node.reverse)
-
-
-def _bounds(lw: BodyLowerer, node: a.RangeExpr) -> tuple[e.ShirExpr, e.ShirExpr]:
-    """The start and the end of a range or a slice, in this order."""
     start = lw.expr(node.start)
-    return start, lw.expr(node.end)
+    return e.Range(ident, lw.span(node), start, lw.expr(cast(a.Expr, node.end)),
+                   node.inclusive, node.reverse)
 
 
 # -- an index and a slice --------------------------------------------------------------
@@ -174,8 +169,9 @@ def lower_index(lw: BodyLowerer, node: a.IndexAccess) -> e.ShirExpr:
 
 
 def _slice(lw: BodyLowerer, node: a.IndexAccess, bounds: a.RangeExpr) -> e.ShirExpr:
-    """`a[i..j]` and `a[i..=j]`: a borrowed view. A reversed range is an error hole (CE2122)
-    with the span of the range, where the error points.
+    """`a[i..j]`, `a[i..=j]` and `a[i..]`: a borrowed view. An open slice has no end. A
+    reversed range is an error hole (CE2122) with the span of the range, where the error
+    points.
 
     A borrow of the slice in a `let peek` is refused first (CE2404, the slice is a
     temporary), so the hole accepts CE2404 too.
@@ -184,7 +180,8 @@ def _slice(lw: BodyLowerer, node: a.IndexAccess, bounds: a.RangeExpr) -> e.ShirE
         return lw.error_hole(bounds, "CE2122", "CE2404")
     ident = lw.ident()
     base = lw.expr(node.array)
-    start, end = _bounds(lw, bounds)
+    start = lw.expr(bounds.start)
+    end = None if bounds.end is None else lw.expr(bounds.end)
     return e.Slice(ident, lw.span(node), base, start, end, bounds.inclusive)
 
 

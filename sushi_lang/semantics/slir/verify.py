@@ -17,7 +17,7 @@ struct or a tuple (an rvalue or a constant) with each field of its type, each pa
 type of its payload value or of its field, an array (an rvalue or a constant) whose parts
 fit its runs and its element type, a `Len` of an array or a string (a `Len` that counts
 characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a
-`CharRange` of a string with two `i64` bounds into a `CHAR_RANGE` local, a view (a local
+`CharRange` of a string with one or two `i64` bounds into a `CHAR_RANGE` local, a view (a local
 that a `Slice` writes) that nothing else writes,
 moves or drops, a typed place for each `BeginBorrow`, no `Move` of an element, a `Drop` of an
 element only of an owning type, no `Move` of the value of a repeat run, the

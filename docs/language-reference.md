@@ -1146,7 +1146,8 @@ An index on anything else than an array or a string is [`CE2114`](error-catalog.
 `u8[].to_string()` stay for the cases that want a copy.
 
 A range in the index of a string is a SLICE: `s[a..b]` is a borrowed `string` view of the
-characters a to b-1, and `s[a..=b]` of the characters a to b. The bounds are CHARACTER
+characters a to b-1, `s[a..=b]` of the characters a to b, and `s[a..]` of the characters
+from a to the end. The bounds are CHARACTER
 indexes, not byte offsets, and the view copies no byte. The rules are the rules of an
 array slice (see [Slices](#slices)): a range outside `0 <= a <= b <= s.len()` is
 [RE2028](error-catalog.md#re2028), a view is read-only, it does not escape, and a `let` of
@@ -1800,6 +1801,22 @@ fn main() i32:
     println(total(data[1..3]))     # 50: the call reads data[1] and data[2]
     let i32[] head = data[0..=1]   # a view of 10 and 20
     println(head.len())            # 2
+    return 0
+```
+
+**The open slice.** `data[a..]` is a view of the elements from a to the end: the end is
+`len()`. Only the start is checked, `0 <= a <= len()`, and a start outside that is
+[RE2028](error-catalog.md#re2028). `data[data.len()..]` is an empty view. On a string the
+start is a character index, and the end is the end of the bytes: the compiler does not
+scan for it. A range with no end is legal only in the index of `[]`: `data[a..=]` and
+`foreach(i in 5..)` are [CE6001](error-catalog.md#ce6001).
+
+```sushi
+fn main() i32:
+    let i32[] data = from([10, 20, 30, 40])
+    println(data[2..].len())       # 2: a view of 30 and 40
+    let string rest = "key: value"[5..]
+    println(rest)                  # value
     return 0
 ```
 

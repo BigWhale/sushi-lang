@@ -1,0 +1,13 @@
+# An open slice checks only its start: `0 <= start <= len`. A start past the count of
+# characters of a string that is not ASCII stops the program with RE2028. The end in the
+# message is the count of characters, which is the end of an open slice.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 9..4 is out of bounds for a length of 4"
+
+fn main(string[] args) i32:
+    let string s = "čaj".concat("!")
+    let i64 start = args.len() + 8
+    println(s[start..])
+    return 0

@@ -465,7 +465,8 @@ class TypeSubstitutor:
             case RangeExpr():
                 result = copy.copy(expr)
                 result.start = self.substitute_expr(expr.start, substitution)
-                result.end = self.substitute_expr(expr.end, substitution)
+                result.end = (None if expr.end is None
+                              else self.substitute_expr(expr.end, substitution))
                 return result
             case Spread():
                 result = copy.copy(expr)

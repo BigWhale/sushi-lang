@@ -255,7 +255,9 @@ method_call: "." method_name "(" [args] ")"
 member_access: "." method_name
              | "." INT -> tuple_index
              | "." FLOAT -> tuple_index_pair
+# A range with no end (`xs[a..]`) is legal only here: the end is the length of the base.
 index: "[" expr "]"
+     | "[" shift RANGE "]"
 try_op: DOUBLE_QUESTION
 // A keyword after a DOT is a method name, never a statement: `new` has been admitted
 // here since dynamic arrays, and `extend` joins it for `a.extend(b)` (#462). Contextual,

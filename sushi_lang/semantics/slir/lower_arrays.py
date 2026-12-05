@@ -101,37 +101,46 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end. A string
-    is a `_char_view`: its bounds and its length are counts of characters."""
+    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The open
+    slice `a[i..]` ends at the length, so its check is `0 <= start <= len`. A string is a
+    `_char_view`: its bounds and its length are counts of characters."""
     span = node.loc
     start = index_operand(low, node.start)
-    end = _add(low, index_operand(low, node.end), node.inclusive, span)
+    end = None if node.end is None else \
+        _add(low, index_operand(low, node.end), node.inclusive, span)
     ty = low.type_of(node.base)
     if deref_type(ty) == BuiltinType.STRING:
-        return _char_view(low, base, start, end, ("RE2028", (start, end)), span)
+        bounds = (start,) if end is None else (start, end)
+        return _char_view(low, base, start, end, ("RE2028", bounds), span)
     length = length_of(low, base, ty, span)
-    first, last, size = int_of(start), int_of(end), int_of(length)
+    stop = length if end is None else end
+    first, last, size = int_of(start), int_of(stop), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
-        end_ok = _compare(low, "<=", end, length, span)
-        start_ok = _compare(low, "<=", start, end, span)
-        ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
-        _guard(low, ok, tm.Trap("RE2028", (start, end, length), span), span)
-    return _view_local(low, base, start, end, low.type_of(node), span)
+        if end is None:
+            ok = _compare(low, "<=", start, length, span)
+        else:
+            end_ok = _compare(low, "<=", end, length, span)
+            start_ok = _compare(low, "<=", start, end, span)
+            ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
+        _guard(low, ok, tm.Trap("RE2028", (start, stop, length), span), span)
+    return _view_local(low, base, start, stop, low.type_of(node), span)
 
 
-def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand,
+def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
                trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
     """The string view of the characters `start..end`: ONE `CharRange` into a local of the
     statement gives the two byte offsets and the check, and the `Slice` reads the offsets.
     `trap` is the code and the first values of the trap; the failing block counts the
-    characters for the length of the message. With no `trap` there is no check."""
+    characters for the length of the message, and gives the end too when `end` is None
+    (the open slice ends at the count). With no `trap` there is no check."""
     found = p.Local(low.temporary(r.CharRange(base, start, end), r.CHAR_RANGE, span))
     if trap is not None:
         code, values = trap
         fail = _guard(low, p.Copy(p.Index(found, i64(r.CHAR_RANGE_OK))), None, span)
         low.block, after = fail, low.block
         length = _check_local(low, r.Len(base, chars=True), I64, span)
-        fail.terminator = tm.Trap(code, (*values, length), span)
+        ends = (length,) if end is None else ()
+        fail.terminator = tm.Trap(code, (*values, *ends, length), span)
         low.block = after
     return _view_local(low, base, p.Copy(p.Index(found, i64(r.CHAR_RANGE_START))),
                        p.Copy(p.Index(found, i64(r.CHAR_RANGE_END))), BuiltinType.STRING, span)

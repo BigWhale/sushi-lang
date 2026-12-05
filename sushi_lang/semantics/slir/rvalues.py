@@ -221,10 +221,12 @@ class Slice:
 class CharRange:
     """The characters `start..end` of the string in `place`, as the `CHAR_RANGE` value: the
     byte offset of `start`, the byte offset of `end`, and 1 when `0 <= start <= end <= count`
-    holds, else 0. The two offsets are valid only under that check."""
+    holds, else 0. The two offsets are valid only under that check. With no `end` (the open
+    slice `s[a..]`) the end is the count: its byte offset is the size, and the check is
+    `0 <= start <= count`."""
     place: Place
     start: Operand
-    end: Operand
+    end: Optional[Operand]
 
 
 #: The type of the value of a `CharRange`, and the index of each of its three `i64` values.
@@ -255,7 +257,9 @@ def operands_of(value: Rvalue) -> tuple[Operand | Place, ...]:
         return value.parts
     if isinstance(value, (Discriminant, Len, Ref)):
         return (value.place,)
-    if isinstance(value, (Slice, CharRange)):
+    if isinstance(value, Slice):
         return (value.place, value.start, value.end)
+    if isinstance(value, CharRange):
+        return (value.place, value.start) + (() if value.end is None else (value.end,))
     er.raise_internal_error("CE0000", detail=f"no operands for the SLIR rvalue "
                                              f"{type(value).__name__}")

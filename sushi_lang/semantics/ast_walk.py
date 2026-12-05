@@ -400,7 +400,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
             yield from _expr_types(expr.right)
         case a.RangeExpr():
             yield from _expr_types(expr.start)
-            yield from _expr_types(expr.end)
+            if expr.end is not None:
+                yield from _expr_types(expr.end)
         case a.Call():
             yield from _call_type_args(expr)
             yield from _expr_types(expr.callee)

@@ -153,7 +153,8 @@ def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     position that takes it over is refused (CE2411)."""
     arms.check(checker, node.base)
     arms.check(checker, node.start)
-    arms.check(checker, node.end)
+    if node.end is not None:
+        arms.check(checker, node.end)
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:

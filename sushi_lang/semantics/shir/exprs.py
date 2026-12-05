@@ -116,10 +116,11 @@ class Index(ExprNode):
 
 @dataclass(slots=True)
 class Slice(ExprNode):
-    """`data[a..b]`: a borrowed view (docs/design/slices.md)."""
+    """`data[a..b]`: a borrowed view (docs/design/slices.md). The open slice `data[a..]`
+    has no `end`: the end is the length of the base."""
     base: ShirExpr
     start: ShirExpr
-    end: ShirExpr
+    end: Optional[ShirExpr]
     inclusive: bool
 
 

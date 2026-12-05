@@ -235,11 +235,15 @@ def check_index(validator: TypeValidator, node: e.Index,
 def check_slice(validator: TypeValidator, node: e.Slice,
                 _expected: Optional[Type]) -> Optional[Type]:
     """The `T[]` view that `a[i..j]` reads from an array or a `List@(T)`, and the `string`
-    view that it reads from a string (docs/design/slices.md)."""
+    view that it reads from a string (docs/design/slices.md). The open slice `a[i..]` has
+    only a start."""
     base = deref_type(visit.check_expr(validator, node.base))
-    span = _join(node.start.loc, node.end.loc)
-    check_slice_bounds(validator, (node.start, node.end))
-    _reject_bounds_that_go_down(validator, node, span)
+    if node.end is None:
+        check_slice_bounds(validator, (node.start,))
+    else:
+        check_slice_bounds(validator, (node.start, node.end))
+        _reject_bounds_that_go_down(validator, node, node.end,
+                                    _join(node.start.loc, node.end.loc))
     if base is None:
         return None
     if base == BuiltinType.STRING:
@@ -253,10 +257,11 @@ def check_slice(validator: TypeValidator, node: e.Slice,
     return DynamicArrayType(base.base_type)
 
 
-def _reject_bounds_that_go_down(validator: TypeValidator, node: e.Slice, span: Span) -> None:
+def _reject_bounds_that_go_down(validator: TypeValidator, node: e.Slice, end_node: e.ShirExpr,
+                                span: Span) -> None:
     folder, answers = validator.body_folder(), validator.body_answers()
     start = folder.scalar(node.start, answers.type_of(node.start.shir_id))
-    end = folder.scalar(node.end, answers.type_of(node.end.shir_id))
+    end = folder.scalar(end_node, answers.type_of(end_node.shir_id))
     if (start is None or end is None or not is_integer_constant(start)
             or not is_integer_constant(end)):
         return

@@ -10,7 +10,7 @@ method links `<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.p
 """
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Optional
 
 from llvmlite import ir
 
@@ -91,12 +91,16 @@ def emit_byte_offset(builder: ir.IRBuilder, fat: ir.Value, char_index: ir.Value)
 
 
 def emit_char_range(builder: ir.IRBuilder, fat: ir.Value, start: ir.Value,
-                    end: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:
+                    end: Optional[ir.Value]) -> tuple[ir.Value, ir.Value, ir.Value]:
     """`(start_byte, end_byte, ok)` of the characters `start..end` of the string value
     `fat`: two i64 byte offsets and an i1. `ok` is `0 <= start <= end <= count`; the offsets
     are valid only when it holds. With the ASCII bit the offsets are the indexes, else ONE
-    forward scan finds both."""
+    forward scan finds both. With no `end` the end is the count: its offset is the size, and
+    only the start is found."""
     size = string_size_i64(builder, fat, name="scan_size")
+    if end is None:
+        first = emit_byte_offset(builder, fat, start)
+        return first, size, builder.icmp_signed(">=", first, ir.Constant(_I64, 0))
     scan_range = declare_utf8_char_range(builder.module)
     fast_ok = builder.and_(builder.icmp_unsigned("<=", start, end),
                            builder.icmp_unsigned("<=", end, size))

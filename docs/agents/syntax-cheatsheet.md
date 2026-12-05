@@ -184,6 +184,7 @@ foreach(line?? in r.lines()):
     println(line)
 foreach(i in 0..10):                        # ranges: .. exclusive, ..= inclusive
     println(i)
+let i32[] tail = arr[1..]                   # an open slice: from 1 to the end (only in [])
 let i32 v = arr.get(0).or_err(nom StdError.Error)??   # safe (in a `| StdError` body); arr[0] traps
 arr[1] := 42                                # indexed assignment (consuming position)
 

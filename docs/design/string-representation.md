@@ -61,6 +61,8 @@ a character index), so a producer sets the bit only when it knows that every byt
   check `0 <= a <= e <= count`. When the ASCII bit is set, the offsets are `a` and `e`,
   else `llvm_utf8_char_range` finds the offset of `a` and goes on from it to `e`: ONE
   forward scan. A string slice and a string index call it (`CharRange`, docs/design/ir.md).
+  With no `e` (the open slice `s[a..]`) the end offset is the size, the check is
+  `0 <= a <= count`, and only `emit_byte_offset` finds the offset of `a`.
 
 Every string method that counts characters or finds the byte of a character calls them.
 They live in the backend, so the backend and the stdlib generators can both call them (the

@@ -960,7 +960,8 @@ class ScopeAnalyzer:
 
     def _check_range(self, expr: RangeExpr) -> None:
         self._check_expression(expr.start)
-        self._check_expression(expr.end)
+        if expr.end is not None:
+            self._check_expression(expr.end)
 
     def _check_spread(self, expr: Spread) -> None:
         self._check_expression(expr.value)

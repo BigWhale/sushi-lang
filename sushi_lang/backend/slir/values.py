@@ -461,7 +461,8 @@ def _slice(state: FunctionState, rvalue: r.Slice) -> ir.Value:
 
 def _char_range(state: FunctionState, rvalue: r.CharRange) -> ir.Value:
     return char_range(state.codegen, place_address(state, rvalue.place),
-                      operand_value(state, rvalue.start), operand_value(state, rvalue.end))
+                      operand_value(state, rvalue.start),
+                      None if rvalue.end is None else operand_value(state, rvalue.end))
 
 
 _RVALUES: dict[type, Callable[[FunctionState, Any], ir.Value]] = {
