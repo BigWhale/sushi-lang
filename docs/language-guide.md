@@ -1410,9 +1410,7 @@ fn largest@(T: Ord)(nom T a, nom T b) T:
     return b
 
 fn main() i32:
-    let string arthur = "Arthur"
-    let string ford = "Ford"
-    println("{largest(nom 3, nom 9)} {largest(nom arthur, nom ford)}")
+    println("{largest(nom 3, nom 9)} {largest(nom "Arthur", nom "Ford")}")
     return 0
 ```
 

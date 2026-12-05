@@ -9,7 +9,7 @@ use <collections/strings>
 fn show(string[] xs) string:
     let string out = "{xs.len()}"
     foreach(x in xs.iter()):
-        out := "{out} [{x.replace('\r', '<CR>')}]"
+        out := "{out} [{x.replace("\r", "<CR>")}]"
     return out
 
 fn main() i32:

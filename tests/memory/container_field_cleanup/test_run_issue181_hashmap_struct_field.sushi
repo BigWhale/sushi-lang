@@ -14,8 +14,8 @@ struct Holder:
 
 fn main() i32:
     let HashMap@(string, i32) map = HashMap.new()
-    map.insert("alpha-{'x'}", 1)
-    map.insert("beta-{'y'}", 2)
+    map.insert("alpha-{"x"}", 1)
+    map.insert("beta-{"y"}", 2)
     let Holder h = Holder(map)
     # map was MOVED into h; h owns and frees it at scope exit (no map.free()).
     println("count = {h.m.len()}")

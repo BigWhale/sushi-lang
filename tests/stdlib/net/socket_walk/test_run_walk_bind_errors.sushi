@@ -20,14 +20,14 @@ fn shown(Result@(i32, NetError) r) string:
 fn main() i32:
     let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
     let i32 port = sock_local_port(lfd).realise(-1)
-    println("tcp twice {shown(sock_tcp_listen('127.0.0.1', port, 8))}")
+    println("tcp twice {shown(sock_tcp_listen("127.0.0.1", port, 8))}")
     sock_close(lfd).realise(-1)
 
     let i32 ufd = sock_udp_bind("127.0.0.1", 0).realise(-1)
     let i32 uport = sock_local_port(ufd).realise(-1)
-    println("udp twice {shown(sock_udp_bind('127.0.0.1', uport))}")
+    println("udp twice {shown(sock_udp_bind("127.0.0.1", uport))}")
     sock_close(ufd).realise(-1)
 
-    println("tcp not local {shown(sock_tcp_listen('192.0.2.1', 0, 8))}")
-    println("udp not local {shown(sock_udp_bind('192.0.2.1', 0))}")
+    println("tcp not local {shown(sock_tcp_listen("192.0.2.1", 0, 8))}")
+    println("udp not local {shown(sock_udp_bind("192.0.2.1", 0))}")
     return 0

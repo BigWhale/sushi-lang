@@ -11,8 +11,8 @@ struct Holder:
 
 fn main() i32:
     let List@(string) l = List.new()
-    l.push("mostly-{'x'}")
-    l.push("harmless-{'y'}")
+    l.push("mostly-{"x"}")
+    l.push("harmless-{"y"}")
     let Holder h = Holder(l)
     println("len = {h.m.len()}")
     return 0

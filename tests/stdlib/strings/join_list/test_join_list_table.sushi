@@ -49,14 +49,14 @@ fn main() i32:
     show("-".join(middle))
 
     let string[] abc_array = from(["a", "b", "c"])
-    println("list [{', '.join(abc)}]")
-    println("array [{', '.join(abc_array)}]")
+    println("list [{", ".join(abc)}]")
+    println("array [{", ".join(abc_array)}]")
 
     let string[] wide_array = from(["é", "ü"])
-    println("list [{'→'.join(wide)}]")
-    println("array [{'→'.join(wide_array)}]")
+    println("list [{"→".join(wide)}]")
+    println("array [{"→".join(wide_array)}]")
 
     let string[] empty_array = from([])
-    println("list [{'+'.join(empty)}]")
-    println("array [{'+'.join(empty_array)}]")
+    println("list [{"+".join(empty)}]")
+    println("array [{"+".join(empty_array)}]")
     return 0

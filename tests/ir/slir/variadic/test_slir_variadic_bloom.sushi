@@ -11,6 +11,6 @@ fn count(...string xs) i32:
     return xs.len() as i32
 
 fn main() i32:
-    let string[] words = from(["a", "b", "{'c'}"])
+    let string[] words = from(["a", "b", "{"c"}"])
     println(count(words...))
     return 0

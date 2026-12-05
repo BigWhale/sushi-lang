@@ -2,10 +2,10 @@
 # EXPECT_RUNTIME_EXIT: 0
 
 fn main() i32:
-    println("[{''.reverse()}]")
-    println("[{'M'.reverse()}]")
-    println("[{'Mostly Harmless'.reverse()}]")
-    println("[{'Café'.reverse()}]")
-    println("[{'Привет'.reverse()}]")
-    println("[{'Mostly 🌍 Harmless'.reverse()}]")
+    println("[{"".reverse()}]")
+    println("[{"M".reverse()}]")
+    println("[{"Mostly Harmless".reverse()}]")
+    println("[{"Café".reverse()}]")
+    println("[{"Привет".reverse()}]")
+    println("[{"Mostly 🌍 Harmless".reverse()}]")
     return 0

@@ -7,8 +7,8 @@
 var List@(string) words = List.new()
 
 fn main() i32:
-    words.push("{'one'}")
-    words.push("{'two'}")
+    words.push("{"one"}")
+    words.push("{"two"}")
     foreach(w in words.iter()):
         println(w)
     foreach(poke w in words.iter()):

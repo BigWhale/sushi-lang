@@ -15,6 +15,6 @@ struct Holder:
 
 
 fn main() i32:
-    let Holder h = Holder(names: ["xxxxxxxxxxxx{'abcd'}", "xxxxxxxxxxxx{'efgh'}", "xxxxxxxxxxxx{'ijkl'}"], count: 3)
+    let Holder h = Holder(names: ["xxxxxxxxxxxx{"abcd"}", "xxxxxxxxxxxx{"efgh"}", "xxxxxxxxxxxx{"ijkl"}"], count: 3)
     println("count = {h.count}")
     return 0

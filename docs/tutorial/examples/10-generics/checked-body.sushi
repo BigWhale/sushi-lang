@@ -13,7 +13,6 @@ fn twice_the_measure@(T: Measured)(T x) i32:
     return x.measure() * 2
 
 fn main() i32:
-    let string word = "four"
-    println("a string measures {twice_the_measure(word)}")
+    println("a string measures {twice_the_measure("four")}")
     println("a number measures {twice_the_measure(21)}")
     return 0

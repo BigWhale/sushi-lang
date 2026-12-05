@@ -16,7 +16,7 @@ fn shown(Result@(i32, NetError) r) string:
         Result.Err(e) -> return "{e}"
 
 fn main() i32:
-    println("connect {shown(sock_tcp_connect('no-such-host.invalid', 80))}")
-    println("listen {shown(sock_tcp_listen('no-such-host.invalid', 0, 8))}")
-    println("udp {shown(sock_udp_bind('no-such-host.invalid', 0))}")
+    println("connect {shown(sock_tcp_connect("no-such-host.invalid", 80))}")
+    println("listen {shown(sock_tcp_listen("no-such-host.invalid", 0, 8))}")
+    println("udp {shown(sock_udp_bind("no-such-host.invalid", 0))}")
     return 0

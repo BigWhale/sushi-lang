@@ -33,7 +33,7 @@ fn main() i32:
     println("g".parse_u8(b + 6).realise(7))
     println("f".parse_u8(b + 6).realise(7))
 
-    println("hole {'fff'.parse_u16(16).realise(0)}")
+    println("hole {"fff".parse_u16(16).realise(0)}")
 
     let string padded = "  12 ".clone()
     println(padded.trim().parse_u32(10).realise(0))

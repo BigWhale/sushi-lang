@@ -9,8 +9,7 @@ fn run@(T)(fn(T) -> string f, T x) string:
 
 fn main() i32:
     let fn(string) -> string g = describe
-    let string towel = "towel"
-    println("a let gives T = string: {g(towel)}")
+    println("a let gives T = string: {g("towel")}")
 
     println("a parameter gives T = i32: {call_with_42(describe)}")
 

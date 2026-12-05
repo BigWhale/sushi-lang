@@ -18,12 +18,12 @@ fn main() i32:
                 keys.push(key.clone())
                 match value.parse_u32(10):
                     Maybe.Some(n) -> println("{key}={n} (0x{n.to_hex()}, 0b{n.to_bin()})")
-                    Maybe.None -> println("{key}={value.trim_end_matches('/')}")
+                    Maybe.None -> println("{key}={value.trim_end_matches("/")}")
             Maybe.None -> println("bad row")
     let f64 ratio = 0.75
     println("ratio {ratio.to_fixed(2)}")
-    println("tokens {'  a b\tc\n d '.split_whitespace().len()}")
-    println("chars {'café'.chars().len()}")
+    println("tokens {"  a b\tc\n d ".split_whitespace().len()}")
+    println("chars {"café".chars().len()}")
     let List@(string) sorted = List.new()
     sorted.push("mode")
     sorted.push("path")

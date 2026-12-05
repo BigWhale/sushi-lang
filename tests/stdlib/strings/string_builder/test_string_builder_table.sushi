@@ -57,12 +57,12 @@ fn main() i32:
     blank.push("b")
     let i64 blank_size = blank.size()
     let bool blank_empty = blank.is_empty()
-    println("{blank.finish().realise('')} {blank_size} {blank_empty}")
+    println("{blank.finish().realise("")} {blank_size} {blank_empty}")
 
     let StringBuilder nothing = StringBuilder.new()
     nothing.push("")
     nothing.push("")
     let i64 nothing_size = nothing.size()
     let bool nothing_empty = nothing.is_empty()
-    println("{nothing_size} {nothing_empty} [{nothing.finish().realise('')}]")
+    println("{nothing_size} {nothing_empty} [{nothing.finish().realise("")}]")
     return 0

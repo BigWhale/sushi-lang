@@ -20,8 +20,8 @@ fn shown(Result@(i32, NetError) r) string:
 fn main() i32:
     let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
     let i32 port = sock_local_port(lfd).realise(-1)
-    println("listen {shown(sock_tcp_listen('', 0, 8))}")
-    println("connect {shown(sock_tcp_connect('', port))}")
-    println("udp {shown(sock_udp_bind('', 0))}")
+    println("listen {shown(sock_tcp_listen("", 0, 8))}")
+    println("connect {shown(sock_tcp_connect("", port))}")
+    println("udp {shown(sock_udp_bind("", 0))}")
     sock_close(lfd).realise(-1)
     return 0

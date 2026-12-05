@@ -8,6 +8,6 @@ struct Holder:
     Result@(string, StdError) r
 
 fn main() i32:
-    let Holder h = Holder(r: Result.Ok("xxxxxxxxxxxx{'abcd'}"))
+    let Holder h = Holder(r: Result.Ok("xxxxxxxxxxxx{"abcd"}"))
     println("ok = {h.r.is_ok()}")
     return 0

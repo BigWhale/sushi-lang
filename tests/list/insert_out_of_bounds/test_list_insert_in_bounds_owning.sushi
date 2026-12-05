@@ -19,5 +19,5 @@ fn main() i32:
     match l.insert(2, "c".concat("")):
         Result.Ok(_) -> print("")
         Result.Err(_) -> println("err")
-    println("{l.get(0).realise('?')} {l.get(1).realise('?')} {l.get(2).realise('?')} {l.get(3).realise('?')}")
+    println("{l.get(0).realise("?")} {l.get(1).realise("?")} {l.get(2).realise("?")} {l.get(3).realise("?")}")
     return 0

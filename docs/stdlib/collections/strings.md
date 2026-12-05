@@ -20,13 +20,12 @@ Sushi has one string literal syntax:
 
 - **Double quotes (`"..."`)**: the one string literal. It supports interpolation with `{expr}` syntax.
 
-The escape sequences are `\n`, `\t`, `\\`, `\"`, `\{`, `\}`, `\xNN` and `\uNNNN`. `\{` and `\}` give a literal brace. A string literal cannot stand inside a hole: bind it to a local first.
+The escape sequences are `\n`, `\t`, `\\`, `\"`, `\{`, `\}`, `\xNN` and `\uNNNN`. `\{` and `\}` give a literal brace. A hole can hold a string literal.
 
 ```sushi
 let string s1 = "double quotes"       # With interpolation
 let string s2 = "\{no hole\}"         # The text {no hole}
-let string padded = s1.pad_left(20, "*")
-println("{padded}")
+println("{s1.pad_left(20, "*")}")      # A string literal in a hole
 ```
 
 ## Import
@@ -353,9 +352,8 @@ println(text.replace("world", "there"))  # "hello there"
 let string censored = "damn damn".replace("damn", "****")
 println(censored)  # "**** ****"
 
-# In interpolation, bind the literal arguments to a local first:
-let string replaced = text.replace("world", "there")
-println("{replaced}")
+# Works in interpolation too:
+println("{text.replace("world", "there")}")
 ```
 
 ### `.concat(string other) -> string`
@@ -441,9 +439,8 @@ println(s.pad_left(5, "0"))  # "00042"
 let string name = "Alice"
 println(name.pad_left(10, " "))  # "     Alice"
 
-# In interpolation, bind the result to a local first:
-let string zeros = s.pad_left(5, "0")
-println("{zeros}")
+# Works in interpolation too:
+println("{s.pad_left(5, "0")}")
 ```
 
 ### `.pad_right(i64 width, string char) -> string`
@@ -494,7 +491,7 @@ let string[] parts = "a,b,c".split(",")
 ```
 
 A `string[]` in an interpolation hole prints each element in quotes: `["a", "b", "c"]`.
-To write the parts as one string, join them: `println("Parts: {','.join(parts)}")`.
+To write the parts as one string, join them: `println("Parts: {",".join(parts)}")`.
 
 ### `.split_once(string sep) -> Maybe@((string, string))`
 
@@ -531,8 +528,7 @@ println(",".join(words))  # "a,b,c"
 
 println("".join(words))  # "abc"
 
-let string joined = ",".join(words)
-println("{joined}")
+println("{",".join(words)}")
 
 let List@(string) crew = List.new()
 crew.push("Arthur")
@@ -905,8 +901,7 @@ fn main() i32:
     println(pi.to_fixed(0))
     println(half.to_fixed(0))
     println(tenth.to_fixed(10))
-    let string fixed = pi.to_fixed(3).pad_left(8, " ")
-    println("[{fixed}]")
+    println("[{pi.to_fixed(3).pad_left(8, " ")}]")
     return 0
 ```
 

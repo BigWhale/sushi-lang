@@ -12,7 +12,7 @@ use <collections/strings>
 fn test_chained_methods() ~ | StdError:
     let string s = "  hello  "
     let string result = s.trim().pad_left(10, "*")
-    let string interp = "{s.trim().pad_left(10, '*')}"
+    let string interp = "{s.trim().pad_left(10, "*")}"
     if (interp == result):
         println("PASS: Chained method calls")
     else:
@@ -21,7 +21,7 @@ fn test_chained_methods() ~ | StdError:
 
 fn test_contains() ~ | StdError:
     let string s = "hello world"
-    let string interp = "{s.contains('world')}"
+    let string interp = "{s.contains("world")}"
     if (interp == "true"):
         println("PASS: contains method")
     else:
@@ -30,7 +30,7 @@ fn test_contains() ~ | StdError:
 
 fn test_starts_with() ~ | StdError:
     let string s = "hello world"
-    let string interp = "{s.starts_with('hello')}"
+    let string interp = "{s.starts_with("hello")}"
     if (interp == "true"):
         println("PASS: starts_with method")
     else:
@@ -39,7 +39,7 @@ fn test_starts_with() ~ | StdError:
 
 fn test_ends_with() ~ | StdError:
     let string s = "hello world"
-    let string interp = "{s.ends_with('world')}"
+    let string interp = "{s.ends_with("world")}"
     if (interp == "true"):
         println("PASS: ends_with method")
     else:
@@ -48,7 +48,7 @@ fn test_ends_with() ~ | StdError:
 
 fn test_count() ~ | StdError:
     let string s = "hello"
-    let string interp = "{s.count('l')}"
+    let string interp = "{s.count("l")}"
     if (interp == "2"):
         println("PASS: count method")
     else:

@@ -27,7 +27,7 @@ fn main() i32:
     let string value = "b"
     println(br("--{key}={value}--".trim_start_matches("-").trim_end_matches("-")))
     let string seven = "0007"
-    println("[{seven.trim_start_matches('0')}]")
+    println("[{seven.trim_start_matches("0")}]")
     println(br("::b c::".trim_start_matches(":").trim_end_matches(":")))
     println(take(nom "xxhixx".trim_start_matches("x").trim_end_matches("x")))
     println(br(tail_of("---tail")))

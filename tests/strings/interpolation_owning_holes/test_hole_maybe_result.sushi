@@ -14,8 +14,8 @@ fn load(i32 n) string | StdError:
     return Result.Err(StdError.Error)
 
 fn main() i32:
-    println("{find(1).realise('none')} {find(0).realise('none')}")
+    println("{find(1).realise("none")} {find(0).realise("none")}")
     let Result@(string, StdError) r = load(1)
-    println("{r.realise('bad')}")
-    println("{load(0).realise('bad')}")
+    println("{r.realise("bad")}")
+    println("{load(0).realise("bad")}")
     return 0

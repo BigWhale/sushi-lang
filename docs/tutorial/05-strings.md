@@ -59,8 +59,8 @@ Ford Prefect
 ```
 
 This is also how you concatenate: `"{first} {last}"` produces a brand-new string. A string
-literal cannot stand inside the braces, because its quote would close the outer literal.
-Bind it to a local first, as `padded` does above.
+literal can stand inside the braces, as in `"42".pad_left(5, "0")`: the quote that opens it
+does not close the outer literal.
 
 ## Inspecting strings
 

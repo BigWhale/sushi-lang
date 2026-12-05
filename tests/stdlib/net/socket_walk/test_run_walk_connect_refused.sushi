@@ -26,6 +26,6 @@ fn outcome(string host) string:
     return "wrong: each port had a listener"
 
 fn main() i32:
-    println("v4 {outcome('127.0.0.1')}")
-    println("v6 {outcome('::1')}")
+    println("v4 {outcome("127.0.0.1")}")
+    println("v6 {outcome("::1")}")
     return 0

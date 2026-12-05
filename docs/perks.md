@@ -105,8 +105,8 @@ extend Point with Describe:
         return "Point(x: {self.x}, y: {self.y})"
 ```
 
-A `{` in a string literal opens an interpolation hole, and a hole cannot hold a string
-literal. For a literal brace, write the escape `\{` (and `\}` for the closing brace).
+A `{` in a string literal opens an interpolation hole. For a literal brace, write the escape
+`\{` (and `\}` for the closing brace).
 
 **Implementation Rules:**
 - All methods defined in the perk must be implemented ([CE4005](error-catalog.md#ce4005))

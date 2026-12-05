@@ -11,8 +11,7 @@
 #
 # String interpolation uses {expression} syntax in double-quote strings.
 # This is the primary way to build strings in Sushi (no + operator for
-# strings). A string argument cannot stand inside a hole: bind it to a
-# local first.
+# strings). A hole can hold a string literal: "{s.pad_left(5, "0")}".
 
 fn main() i32:
     let i32 answer = 42
@@ -66,11 +65,10 @@ fn main() i32:
     println(full)
 
     # A method call is an expression, so it fits in a hole.
-    # A string literal cannot stand in a hole: bind it to a local first.
+    # A string literal can stand in a hole too.
     let string text = "mostly harmless"
     println("Uppercase: {text.upper()}")  # No args
-    let string spaced = "  spaces  "
-    println("Trimmed: {spaced.trim()}")
+    println("Trimmed: {"  spaces  ".trim()}")
 
     # A string with no hole is a plain constant.
     # The escapes \{ and \} give a literal brace.

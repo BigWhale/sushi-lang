@@ -10,7 +10,7 @@ semantics are in `docs/language-reference.md` and `docs/language-guide.md`. Use
 
 <!-- docs-sweep: skip (a cheatsheet of fragments, not one program) -->
 ```sushi
-# Strings: one syntax, double quotes; a hole interpolates ("Hello, {name}!"), "\{" and "\}" give a brace
+# Strings: one syntax, double quotes; a hole interpolates ("Hello, {name}!") and may hold a string ("{xs.join(", ")}"); "\{" and "\}" give a brace
 
 # Doc blocks are part of the declaration: above it, first in a body, or first in a file
 # (the unit block). A blank line or a `#` comment breaks the attachment.

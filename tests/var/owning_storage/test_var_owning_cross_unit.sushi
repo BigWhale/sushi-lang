@@ -8,7 +8,7 @@ use "helpers/current"
 
 fn main() i32:
     println("{current} {current_len()}")
-    current := "{'main'}!"
+    current := "{"main"}!"
     println("{current} {current_len()}")
     set_current("unit")
     println("{current} {current_len()}")

@@ -25,7 +25,7 @@ fn show(peek string s) ~:
 fn main() i32:
     add(poke text, " Harmless")
     show(peek text)
-    last.name := "{'Arthur'}"
+    last.name := "{"Arthur"}"
     println(last.name)
     text := "{text}!"
     text := "end"

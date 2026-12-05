@@ -31,11 +31,11 @@ fn main() i32:
     let string base = "there"
     let string b = "hi-{base}"
     take(b)
-    take("fresh-{'one'}")
+    take("fresh-{"one"}")
     take("lit")
-    let string back = bounce(nom "hi-{'again'}")
+    let string back = bounce(nom "hi-{"again"}")
     println("back:{back}")
-    forward("fwd-{'deep'}")
-    let string p = "p-{'yo'}"
+    forward("fwd-{"deep"}")
+    let string p = "p-{"yo"}"
     shout(p, 1, 2)
     return 0

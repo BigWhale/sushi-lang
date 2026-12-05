@@ -6,7 +6,7 @@
 # EXPECT_NO_LEAKS: true
 
 fn mk() string:
-    return "xxxxxxxxxxxx{'abcd'}"
+    return "xxxxxxxxxxxx{"abcd"}"
 
 fn probe() ~:
     let string v = mk()

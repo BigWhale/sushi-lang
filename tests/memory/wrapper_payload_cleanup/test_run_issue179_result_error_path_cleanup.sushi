@@ -11,7 +11,7 @@ error MyErr:
     Boom
 
 fn mk() string | StdError:
-    return Result.Ok("xxxxxxxxxxxx{'abcd'}")
+    return Result.Ok("xxxxxxxxxxxx{"abcd"}")
 
 fn fails() i32 | MyErr:
     return Result.Err(MyErr.Boom)

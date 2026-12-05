@@ -6,6 +6,6 @@ fn tot2(...string xs) i32:
     return xs.len() as i32
 
 fn main() i32:
-    let string w = "Mostly {'Harmless'}"
+    let string w = "Mostly {"Harmless"}"
     println(tot2(w, w))
     return 0
