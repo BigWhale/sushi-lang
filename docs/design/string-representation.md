@@ -127,6 +127,63 @@ The gate `tests/unit/test_string_size_is_one_seam.py` refuses a raw access to fi
 outside this module, and a second spelling of the type. The gate
 `tests/unit/test_string_flags_have_one_reader.py` refuses a raw access to field 2.
 
+## How the design differs from Rust, and why
+
+Rust is the nearest model: UTF-8 text, a `char` that is a Unicode scalar value, and views
+that are checked at compile time. Sushi makes six different choices. "Planned" marks a part
+that is not in the compiler yet.
+
+**1. One string type.** Rust has `String`, `&str`, `Box<str>`, `Cow<str>`, `OsString` /
+`OsStr` and `CString` / `CStr`. Sushi has one `string`. A view is a `string` with the owned
+bit clear. Thus a user learns no conversions between types, and each method works on an
+owned value and on a view. Rust keeps a view safe with a lifetime in its type; Sushi keeps
+it safe with the borrow checker, which follows the owner of each view and refuses a view
+that lives longer than its owner (CE2411, CE2412). The cost: a flags byte in each value,
+and a test of the owned bit before each `free`.
+
+**2. Facts about the text are in the value.** The ASCII bit is set when a string is made,
+and every producer keeps it (the table in "The ASCII bit"). Rust has no such bit, because
+its indexes are byte offsets. Sushi counts characters (point 3), so it needs a fast path:
+with the bit, a character index is a byte offset, and `s[i]` and `s[a..b]` cost O(1). The
+cost: a set bit on text that is not ASCII gives a wrong answer, not a crash. Thus the flags
+have one reader and one writer, and a gate for each ("The one seam").
+
+**3. An index counts characters.** `len()` and `[]` count characters; `size()` counts bytes.
+No index can cut a character in two, so Sushi has no equivalent of the Rust panic "byte
+index is not a char boundary" (`&s[a..b]`, `split_at`, `truncate`, `insert`, `drain`).
+The cost: a scan on text that is not ASCII. Thus the scans have one entry each
+(`backend/string_chars.py`), read eight bytes at a time, and make one pass for a range.
+
+**4. The compiler knows a string range.** In Rust, a slice of a `str` is library code (the
+`Index` trait), and LLVM optimizes it. In Sushi a cut is the SLIR value `CharRange`
+(docs/design/ir.md). Thus the compiler makes one scan, not three; it counts the full length
+for the trap text only in the trap block; it takes the end of `s[a..]` as the size with no
+scan; and it links the scan code only into a program whose SLIR cuts or counts a string
+(#1395). The cost: a row in the SLIR verifier and in each totality gate.
+
+**5. Validity is guarded at one place, not by a type.** Rust keeps the bytes of the OS in
+`OsString`, and the user converts them when needed; `env::args()` stops the program on an
+argument that is not Unicode. Sushi converts at one repair seam: each run of bad bytes
+becomes U+FFFD, and a byte twin gives the exact bytes (`args_bytes()`, `getenv_bytes()`,
+`name_bytes()`). The unchecked conversion of bytes to a string goes, and every other
+conversion checks (planned). Thus every `string` is valid UTF-8, and no decoder needs a
+defensive path. The cost: the repair changes bytes without a message, unless the user
+reads the twin.
+
+**6. A privilege belongs to a unit, not to `unsafe`.** Rust's `String` uses `unsafe`
+(`from_utf8_unchecked`) in its own code. Sushi has no `unsafe`. The fast path of the
+string builder is an intrinsic that only a bundled stdlib unit can call, as `dont_panic`
+is (planned). Thus no user code can make a string that is not valid UTF-8.
+
+The same as Rust: `char` is a Unicode scalar value of 32 bits (planned); `trim` and the
+methods like it answer views (planned, as Rust answers `&str`); an iterator is lazy. The
+iterator adapters (`take`, `skip`, `chain`, `step_by`, `take_while`) are compiler
+built-ins, not generic library code (planned; docs/design/iteration.md).
+
+A trap stays where the user asks for it: `s[a..b]` and `s[i]` stop the program with RE2028
+and RE2020 when the range is not in the text. Each has a twin that cannot fail: `sleft` and
+`sright` clamp, and `get` answers a `Maybe` (planned).
+
 ## Why a runtime ownership bit at all
 
 String-value RAII has to free heap strings (interpolation, string methods,
