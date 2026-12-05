@@ -1,0 +1,18 @@
+# Invalid bytes give `Utf8Error.Invalid` with the byte offset of the first bad byte. The
+# bytes are freed when the check fails.
+# EXPECT_STDOUT_EXACT: "invalid at 1\ninvalid at 0\ninvalid at 2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn report(nom u8[] b) ~:
+    match string.from_bytes(nom b):
+        Result.Ok(s) ->
+            println("ok {s}")
+        Result.Err(Utf8Error.Invalid(at)) ->
+            println("invalid at {at}")
+    return ~
+
+fn main() i32:
+    report(nom from([a'a', 0xc3, 0x28]))
+    report(nom from([0x80 as u8, a'a']))
+    report(nom from([a'a', a'b', 0xe2, 0x82]))
+    return 0
