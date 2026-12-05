@@ -78,16 +78,15 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 
 ### 3.3 The run-time check
 
-The check is `0 <= a <= b <= len()`. The end is exclusive: `data[a..=b]` checks
-`b + 1`. Two unsigned compares hold it: `end <= len()` holds the end in `[0, len()]`, and
-then `start <= end` holds the start in `[0, end]`. RE2028 prints both bounds and the
-length, with the end as an exclusive end: `data[1..=3]` on an array of size 3 prints
-`slice 1..4 is out of bounds for a length of 3`. On a string, the bounds and the length are
-character counts: `"čaj"[1..5]` prints `slice 1..5 is out of bounds for a length of 3`.
-The open slice `data[a..]` has one compare, `a <= len()` as unsigned values, and its message
-gives the length as the end: `data[4..]` on an array of size 3 prints
-`slice 4..3 is out of bounds for a length of 3`. Until
-#1390 the text said `for an array of size`.
+The check is `0 <= a <= b <= len()`. The end is exclusive: `data[a..=b]` checks `b + 1`.
+Two unsigned compares hold it: `end <= len()` holds the end in `[0, len()]`, and then
+`start <= end` holds the start in `[0, end]`. RE2028 prints both bounds and the length,
+with the end as an exclusive end: `data[1..=3]` on an array of size 3 prints
+`slice 1..4 is out of bounds for a length of 3`. On a string, the bounds and the length
+are character counts: `"čaj"[1..5]` prints `slice 1..5 is out of bounds for a length of 3`.
+Until #1390 the text said `for an array of size`. The open slice `data[a..]` has one
+compare, `a <= len()` as unsigned values, and its message gives the length as the end:
+`data[4..]` on an array of size 3 prints `slice 4..3 is out of bounds for a length of 3`.
 
 ### 3.4 The lend of a `List@(T)` as a `T[]`
 
@@ -120,8 +119,9 @@ a `List@(T)` reaches it as an argument and as a receiver.
   (`lower_index`, `semantics/shir/lower_aggregates.py`), with the two bounds and the
   `inclusive` flag. The grammar gives an open slice only in the `index` rule
   (`"[" shift RANGE "]"`), and its `RangeExpr` and its `Slice` have no end (`end = None`).
-  Each stage has one arm for the missing end; there is no second path. Every walk that reads a place (`walk_place`, `borrow_owner`) sees a
-  `Slice` as a read through the owner of its array.
+  Each stage has one arm for the missing end; there is no second path. Every walk that
+  reads a place (`walk_place`, `borrow_owner`) sees a `Slice` as a read through the owner
+  of its array.
 - **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks
   each bound at `i32` through the one seam of an `i32` position (CE2121), refuses bounds
   that the compiler can read and that go down (CE2125), and answers `T[]` in the type row
@@ -150,24 +150,24 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `Slice`, or from a call that answers a view, of the local itself or of an owner of its
   regions (`docs/design/ir.md` 8.13).
 - **SLIR and the backend.** SLIR lowering (`view`, `semantics/slir/lower_arrays.py`) puts
-  the bounds into locals of the statement, adds one to an inclusive end, and emits the
-  check `end <= len` and `start <= end` as unsigned compares, with `Trap("RE2028")` on the
-  failing edge. A check that the compiler can prove is left out. An open slice reads the
-  length as its end and checks only `start <= len`. Then a `Slice` rvalue
-  writes a VIEW local (`docs/design/ir.md` 8.7). The emitter makes the descriptor with
-  `slice_value` (`backend/types/arrays/indexing.py`) through the `gep_utils` descriptor
-  trio. A `List@(T)` has the layout of a `T[]`, and `array_data` reads its data pointer.
-  On a string, ONE `CharRange` gives the byte offsets of the two bounds and the check
-  (`emit_char_range`, `backend/string_chars.py`): with the ASCII bit the offsets are the
-  bounds, else one forward scan stops at the character `end`. The failing edge alone
-  counts the characters, for the length of the message. The `Slice` then reads the two
-  byte offsets. The `CharRange` of an open slice has no end: its end offset is the size,
-  with no scan, and only the start goes through the byte-offset entry (`emit_byte_offset`)
-  of `emit_char_range`. The view clears the owned bit and keeps the ASCII bit. The UTF-8 scans are
-  in the bitcode of `<collections/strings>`. A unit whose SLIR holds a `CharRange` links it
-  with no `use` (`CHAR_SCANS`, `semantics/stdlib_registry.py`); a slice of an array does
-  not. A method receiver, a chained index
-  and a `peek` argument read the view local as any other place.
+  the bounds into locals of the statement, adds one to an inclusive end, and emits the check
+  `end <= len` and `start <= end` as unsigned compares, with `Trap("RE2028")` on the failing
+  edge. A check that the compiler can prove is left out. An open slice reads the length as
+  its end and checks only `start <= len`. Then a `Slice` rvalue writes a VIEW local
+  (`docs/design/ir.md` 8.7). The emitter makes the descriptor with `slice_value`
+  (`backend/types/arrays/indexing.py`) through the `gep_utils` descriptor trio. A `List@(T)`
+  has the layout of a `T[]`, and `array_data` reads its data pointer. On a string, ONE
+  `CharRange` gives the byte offsets of the two bounds and the check (`emit_char_range`,
+  `backend/string_chars.py`): with the ASCII bit the offsets are the bounds, else one
+  forward scan stops at the character `end`. The failing edge alone counts the characters,
+  for the length of the message. The `Slice` then reads the two byte offsets. The
+  `CharRange` of an open slice has no end: its end offset is the size, with no scan, and
+  only the start goes through the byte-offset entry (`emit_byte_offset`) of
+  `emit_char_range`. The view clears the owned bit and keeps the ASCII bit. The UTF-8 scans
+  are in the bitcode of `<collections/strings>`. A unit whose SLIR holds a `CharRange` links
+  it with no `use` (`CHAR_SCANS`, `semantics/stdlib_registry.py`); a slice of an array does
+  not. A method receiver, a chained index and a `peek` argument read the view local as any
+  other place.
 - **No free.** The slice is BORROWED: a view local owns nothing, so drop placement gives
   it no drop. Nothing frees a slice.
 - **`dont_panic`.** `stamp_unchecked_indexes` does not stamp a slice, and SLIR lowering
@@ -177,11 +177,12 @@ a `List@(T)` reaches it as an argument and as a receiver.
 ## 5. The tests
 
 The fixtures are in `tests/array/slices/`, the fixtures of the string view are in
-`tests/strings/view/`, and the fixtures of the open slice are in `tests/array/open_slice/`. They cover `a..b`, `a..=b` and `a..a` on `T[]`,
-`T[N]` and `List@(T)`, an owning element type (`string[]`), a plain and a `peek` argument,
-a slice of a temporary in one statement, computed bounds, a slice in many reading positions, the
-run-time traps (an end past the length, bounds that go down, a negative start, an
-inclusive end at the length), the `dont_panic` body, and each refusal of section 3.2.
+`tests/strings/view/`, and the fixtures of the open slice are in `tests/array/open_slice/`.
+They cover `a..b`, `a..=b` and `a..a` on `T[]`, `T[N]` and `List@(T)`, an owning element
+type (`string[]`), a plain and a `peek` argument, a slice of a temporary in one statement,
+computed bounds, a slice in many reading positions, the run-time traps (an end past the
+length, bounds that go down, a negative start, an inclusive end at the length), the
+`dont_panic` body, and each refusal of section 3.2.
 
 ## 6. Not in this design
 

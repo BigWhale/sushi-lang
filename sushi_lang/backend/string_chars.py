@@ -95,8 +95,9 @@ def emit_char_range(builder: ir.IRBuilder, fat: ir.Value, start: ir.Value,
     """`(start_byte, end_byte, ok)` of the characters `start..end` of the string value
     `fat`: two i64 byte offsets and an i1. `ok` is `0 <= start <= end <= count`; the offsets
     are valid only when it holds. With the ASCII bit the offsets are the indexes, else ONE
-    forward scan finds both. With no `end` the end is the count: its offset is the size, and
-    only the start is found."""
+    forward scan finds both. With no `end` the end is the count: its offset is the size,
+    only the offset `first` of the start is found (`emit_byte_offset`), and `ok` is the
+    test `first >= 0`."""
     size = string_size_i64(builder, fat, name="scan_size")
     if end is None:
         first = emit_byte_offset(builder, fat, start)
