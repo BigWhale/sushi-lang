@@ -1,6 +1,6 @@
 """String processing utilities for handling escape sequences and interpolation."""
 from __future__ import annotations
-from typing import List, Tuple, Union, TYPE_CHECKING
+from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 from lark import Token
 
 if TYPE_CHECKING:
@@ -17,8 +17,18 @@ def strip_string_token(tok: Token) -> str:
     return raw
 
 
-def process_string_escapes(raw_string: str) -> str:
-    r"""Process escape sequences in a string literal."""
+# A refused escape: its index in the raw text, its spelling, the reason and the help.
+RefuseEscape = Callable[[int, str, str, Optional[str]], None]
+
+_SURROGATES = range(0xD800, 0xE000)
+
+
+def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = None) -> str:
+    r"""Process escape sequences in a string literal.
+
+    A `\x` escape above `\x7f` and a `\u` escape of a surrogate go to `refuse` (CE6016).
+    The text keeps the character the help asks for, and U+FFFD for a surrogate.
+    """
     simple_escapes = {
         'n': '\n',
         't': '\t',
@@ -41,6 +51,11 @@ def process_string_escapes(raw_string: str) -> str:
             elif next_char == 'x' and i + 3 < len(raw_string):
                 try:
                     hex_value = int(raw_string[i + 2:i + 4], 16)
+                    if hex_value > 0x7f and refuse is not None:
+                        refuse(i, raw_string[i:i + 4],
+                               "a '\\x' escape in a string goes up to '\\x7f'",
+                               f"write '\\u{hex_value:04x}' for the character "
+                               f"U+{hex_value:04X}, or use a u8[] for the byte {hex_value}")
                     result.append(chr(hex_value))
                     i += 4
                 except (ValueError, OverflowError):
@@ -49,6 +64,12 @@ def process_string_escapes(raw_string: str) -> str:
             elif next_char == 'u' and i + 5 < len(raw_string):
                 try:
                     unicode_value = int(raw_string[i + 2:i + 6], 16)
+                    if unicode_value in _SURROGATES:
+                        if refuse is not None:
+                            refuse(i, raw_string[i:i + 6],
+                                   f"U+{unicode_value:04X} is a surrogate, and UTF-8 "
+                                   "cannot encode it", None)
+                        unicode_value = 0xFFFD
                     result.append(chr(unicode_value))
                     i += 6
                 except (ValueError, OverflowError):
@@ -77,14 +98,20 @@ def _file_position(raw_string: str, index: int, span: 'Span') -> Tuple[int, int]
     return span.line + newlines, index - before.rfind('\n')
 
 
-def parse_interpolated_string(raw_string: str, span: 'Span') -> Tuple[List[Union[str, str]], List['Span']]:
-    """Parse a string with {expression} interpolations."""
+def parse_interpolated_string(
+        raw_string: str, span: 'Span') -> Tuple[List[str], List['Span'], List[int]]:
+    """Parse a string with {expression} interpolations.
+
+    Answers the parts (text and hole by turns), the span of each hole, and the index in
+    `raw_string` where each text part starts.
+    """
     from sushi_lang.internals.diagnostics import SyntaxDiagnostic
     from sushi_lang.internals.report import Span
 
     parts = []
     expr_spans = []
-    current_part = []
+    text_starts = [0]
+    current_part: List[str] = []
     i = 0
 
     while i < len(raw_string):
@@ -120,6 +147,7 @@ def parse_interpolated_string(raw_string: str, span: 'Span') -> Tuple[List[Union
             line, col = _file_position(raw_string, text_start, span)
             end_line, end_col = _file_position(raw_string, text_end, span)
             expr_spans.append(Span(line=line, col=col, end_line=end_line, end_col=end_col))
+            text_starts.append(i)
 
         else:
             current_part.append(char)
@@ -127,7 +155,7 @@ def parse_interpolated_string(raw_string: str, span: 'Span') -> Tuple[List[Union
 
     parts.append(''.join(current_part))
 
-    return parts, expr_spans
+    return parts, expr_spans, text_starts
 
 
 def apply_location_offset(node: object, base_span: 'Span') -> None:
@@ -220,23 +248,38 @@ def parse_interpolation_expr(expr_text: str, ast_builder: 'ASTBuilder', fallback
 def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLit', 'InterpolatedString']:
     """Parse a STRING or CHAR_STRING token into either StringLit or InterpolatedString."""
     from sushi_lang.semantics.ast import StringLit, InterpolatedString, Name
-    from sushi_lang.internals.report import span_of
+    from sushi_lang.internals.diagnostics import SyntaxDiagnostic
+    from sushi_lang.internals.report import Span, span_of
 
     raw_value = str(tok.value)
     unquoted_value = raw_value[1:-1]  # Strip opening and closing quotes
     span = span_of(tok)
+    assert span is not None, "a string token from the lexer carries its position"
+
+    def refuse_from(start: int) -> RefuseEscape:
+        def refuse(index: int, escape: str, reason: str, help_text: Optional[str]) -> None:
+            line, col = _file_position(unquoted_value, start + index, span)
+            end_line, end_col = _file_position(unquoted_value, start + index + len(escape), span)
+            diag = SyntaxDiagnostic("CE6016", span=Span(line, col, end_line, end_col),
+                                    escape=escape, reason=reason)
+            if help_text is not None:
+                diag.help(help_text)
+            if ast_builder is None:
+                raise diag
+            ast_builder.recover(diag, None)
+        return refuse
 
     is_interpolation_capable = (tok.type == 'STRING')
 
     if is_interpolation_capable and '{' in unquoted_value:
-        parts, expr_spans = parse_interpolated_string(unquoted_value, span)
+        parts, expr_spans, text_starts = parse_interpolated_string(unquoted_value, span)
 
         ast_parts: List[Union[str, Expr]] = []
         expr_index = 0
 
         for i, part in enumerate(parts):
             if i % 2 == 0:
-                processed_string = process_string_escapes(part)
+                processed_string = process_string_escapes(part, refuse_from(text_starts[i // 2]))
                 ast_parts.append(processed_string)
             else:
                 expr_text = part
@@ -251,5 +294,5 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
 
         return InterpolatedString(parts=ast_parts, loc=span)
     else:
-        string_value = process_string_escapes(unquoted_value)
+        string_value = process_string_escapes(unquoted_value, refuse_from(0))
         return StringLit(value=string_value, loc=span)

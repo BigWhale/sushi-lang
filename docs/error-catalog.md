@@ -3347,6 +3347,16 @@ A byte literal `a'x'` holds exactly one character from 0 to 127, or exactly one 
 
 A Sushi string is UTF-8, so a character above 127 is two to four bytes, and one byte literal cannot hold it. The help gives the UTF-8 bytes and the escape for a byte from 128 to 255. No character set is assumed.
 
+### CE6016 {#ce6016}
+
+**Error** · syntax
+
+**Message:** `the escape '{escape}' is not legal in a string literal: {reason}`
+
+**Help:** `write '\uNNNN' for the character U+NNNN, or use a u8[] for the byte {value}` (for a `\x` escape above `\x7f` only)
+
+Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a byte literal, `a'\xe9'` is the one byte 233. In a string, the same spelling would be the character U+00E9, which is two bytes. The help gives the `\u` escape of the character and the byte for a `u8[]`. A `\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 form and is refused too. Rust refuses the same escapes in a `str`.
+
 ### CE6101 {#ce6101}
 
 **Error** · syntax

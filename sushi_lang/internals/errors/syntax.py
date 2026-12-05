@@ -76,6 +76,15 @@ _add(ErrorMessage("CE6015", Severity.ERROR,
                      "bytes and the escape for a byte from 128 to 255. No character set is "
                      "assumed."))
 
+_add(ErrorMessage("CE6016", Severity.ERROR,
+    "the escape '{escape}' is not legal in a string literal: {reason}",
+    Category.SYNTAX, "Every string holds valid UTF-8 text. In a string, `\\x` goes up to "
+                     "`\\x7f`. In a byte literal, `a'\\xe9'` is the one byte 233. In a string, "
+                     "the same spelling would be the character U+00E9, which is two bytes. "
+                     "The help gives the `\\u` escape of the character and the byte for a "
+                     "`u8[]`. A `\\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 "
+                     "form and is refused too. Rust refuses the same escapes in a `str`."))
+
 _add(ErrorMessage("CE6101", Severity.ERROR,
     "nested function definitions are not supported",
     Category.SYNTAX, "A function may only be defined at the top level. Use a lambda for a "

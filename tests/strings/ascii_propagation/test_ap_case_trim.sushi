@@ -37,7 +37,7 @@ fn main() i32:
     edges(12, "\x0c")
     edges(13, "\r")
     edges(32, " ")
-    let string nb = "\xa0x\xa0"
+    let string nb = "\u00a0x\u00a0"
     println("160: {nb.trim().size()} {nb.tleft().size()} {nb.tright().size()}")
     let string blank = "   "
     let string owned_blank = blank.clone()

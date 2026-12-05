@@ -206,7 +206,8 @@ A byte literal is not an array size, and `-a'x'` is not a match arm. In an expre
 `-a'/'` follows the number-literal rules: with no context it is CE2073 (-47 does not fit
 `u8`), and in an `i32` position it is -47.
 
-A byte literal is not a string. In a string, `\xNN` gives a character: `"\xe9"` is the
+A byte literal is not a string. In a string, `\xNN` goes up to `\x7f` and gives that
+ASCII character. `"\xe9"` is **[CE6016](error-catalog.md#ce6016)**: write `"\u00e9"` for the
 character U+00E9, which is two bytes in UTF-8. `a'\xe9'` is the one byte 233. A string
 also keeps an unknown escape as text (`"\q"` is the two characters `\q`), but a byte
 literal refuses it (CE6014).
@@ -3986,8 +3987,13 @@ Both quote styles support the same escape sequences:
 - `\t` - Tab
 - `\r` - Carriage return
 - `\0` - Null character
-- `\xNN` - Hexadecimal escape (e.g., `\x41` = 'A')
-- `\uNNNN` - Unicode escape (e.g., `\u0041` = 'A')
+- `\xNN` - Hexadecimal escape, `\x00` to `\x7f` (e.g., `\x41` = 'A')
+- `\uNNNN` - Unicode escape, exactly four hex digits (e.g., `\u010d` = 'č')
+
+A string holds valid UTF-8 text, so two escapes are
+**[CE6016](error-catalog.md#ce6016)**: a `\x` escape above `\x7f` (write `\uNNNN` for the
+character, or use a `u8[]` for the bytes) and a `\u` escape of a surrogate, `\ud800` to
+`\udfff`.
 
 ## String Interpolation
 
