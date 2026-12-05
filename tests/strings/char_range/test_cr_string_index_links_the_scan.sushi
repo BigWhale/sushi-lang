@@ -1,0 +1,12 @@
+# #1395: a string index and a string slice in a program with no string method link
+# <collections/strings>, which defines the UTF-8 scan. The twin is
+# test_cr_array_index_links_no_scan.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "č\nMostly\n"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "stdlib / collections / strings"
+# EXPECT_IR_FUNCTION: llvm_utf8_char_range
+
+fn main() i32:
+    println("čaj"[0])
+    println("Mostly Harmless"[0..6])
+    return 0

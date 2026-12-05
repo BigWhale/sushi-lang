@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 1
+RECORD_FORMAT = 2
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -182,6 +182,7 @@ class _Decision:
     library: bool
     replay: list = field(default_factory=list)
     record: Optional[BodyRecord] = None
+    char_scans: bool = False
 
 
 class UnitReuse:
@@ -217,20 +218,25 @@ class UnitReuse:
             key = self.key_of(unit, copies, drops)
             replay = self._read_record(unit, key)
             if replay is not None and self.object_path(unit, key).is_file():
-                self._decisions[unit.name] = _Decision(key, True, unit.from_library, replay)
+                instances, char_scans = replay
+                self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
+                                                       char_scans=char_scans)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
                                                        record=BodyRecord())
 
-    def _read_record(self, unit: "Unit", key: str) -> Optional[list]:
+    def _read_record(self, unit: "Unit", key: str) -> Optional[tuple[list, bool]]:
+        """The instances of the record and whether the object calls a UTF-8 scan."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         if not isinstance(data, dict) or data.get("format") != RECORD_FORMAT:
             return None
-        instances = data.get("instances")
-        return instances if isinstance(instances, list) else None
+        instances, char_scans = data.get("instances"), data.get("char_scans")
+        if not isinstance(instances, list) or not isinstance(char_scans, bool):
+            return None
+        return instances, char_scans
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -277,15 +283,22 @@ class UnitReuse:
             return None
         return decision.base_key
 
-    def record_text(self, unit: "Unit") -> Optional[str]:
+    def record_text(self, unit: "Unit", char_scans: bool) -> Optional[str]:
         """The record of a unit whose body passes ran, as the text of its file, or None
-        when the body asked a question that no record holds."""
+        when the body asked a question that no record holds. `char_scans` says that the
+        object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`)."""
         decision = self._decisions.get(unit.name)
         record = None if decision is None else decision.record
         if record is None or record.refusal is not None:
             return None
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
-                           "instances": record.instances}, indent=1) + "\n"
+                           "instances": record.instances, "char_scans": char_scans},
+                          indent=1) + "\n"
+
+    def char_scan_units(self) -> frozenset[str]:
+        """Each reused unit whose cached object calls a UTF-8 scan, from its record."""
+        return frozenset(name for name, decision in self._decisions.items()
+                         if decision.reused and decision.char_scans)
 
     def reused_count(self, library: bool) -> int:
         """The reused stdlib units, or with `library` the reused source library units."""

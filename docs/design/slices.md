@@ -150,13 +150,14 @@ a `List@(T)` reaches it as an argument and as a receiver.
   writes a VIEW local (`docs/design/ir.md` 8.7). The emitter makes the descriptor with
   `slice_value` (`backend/types/arrays/indexing.py`) through the `gep_utils` descriptor
   trio. A `List@(T)` has the layout of a `T[]`, and `array_data` reads its data pointer.
-  The path is the same for every base. On a string, the length of the check is a `Len`
-  with `chars` set, a count of characters (`emit_char_count`), and `slice_value` changes
-  each bound to a byte offset (`emit_byte_offset`, `backend/string_chars.py`). The view
-  clears the owned bit and keeps the ASCII bit. The two UTF-8 scans are in the bitcode of
-  `<collections/strings>`, and a unit with a slice links it with no `use` (`CHAR_SCANS`,
-  `semantics/stdlib_registry.py`). The AST has no type, so a slice of an array links it
-  too. A method receiver, a chained index
+  On a string, ONE `CharRange` gives the byte offsets of the two bounds and the check
+  (`emit_char_range`, `backend/string_chars.py`): with the ASCII bit the offsets are the
+  bounds, else one forward scan stops at the character `end`. The failing edge alone
+  counts the characters, for the length of the message. The `Slice` then reads the two
+  byte offsets. The view clears the owned bit and keeps the ASCII bit. The UTF-8 scans are
+  in the bitcode of `<collections/strings>`. A unit whose SLIR holds a `CharRange` links it
+  with no `use` (`CHAR_SCANS`, `semantics/stdlib_registry.py`); a slice of an array does
+  not. A method receiver, a chained index
   and a `peek` argument read the view local as any other place.
 - **No free.** The slice is BORROWED: a view local owns nothing, so drop placement gives
   it no drop. Nothing frees a slice.

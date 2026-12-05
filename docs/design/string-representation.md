@@ -50,13 +50,17 @@ a character index), so a producer sets the bit only when it knows that every byt
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element, `char_at` out of range) | set |
 | every other producer | clear |
 
-### The character count and the character offset
+### The character count, the character offset and the character range
 
 `backend/string_chars.py` holds the ONE entry for each:
 
 - `emit_char_count(b, s)`: the size when the ASCII bit is set, else `llvm_utf8_count`.
 - `emit_byte_offset(b, s, i)`: when the ASCII bit is set, `i` for `0 <= i <= size` and -1
   for an index out of that range, else `llvm_utf8_byte_offset`, which gives the same answers.
+- `emit_char_range(b, s, a, e)`: the byte offsets of the characters `a` and `e`, and the
+  check `0 <= a <= e <= count`. When the ASCII bit is set, the offsets are `a` and `e`,
+  else `llvm_utf8_char_range` finds the offset of `a` and goes on from it to `e`: ONE
+  forward scan. A string slice and a string index call it (`CharRange`, docs/design/ir.md).
 
 Every string method that counts characters or finds the byte of a character calls them.
 They live in the backend, so the backend and the stdlib generators can both call them (the

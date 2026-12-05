@@ -80,6 +80,10 @@ class SlirProgram:
             er.raise_internal_error("CE0000", detail="SLIR lowering lowered one body two times")
         self._outcomes[body] = outcome
 
+    def functions(self) -> tuple[SlirFunction, ...]:
+        """Every function that SLIR lowering lowered, in the order it lowered them."""
+        return tuple(self._outcomes.values())
+
     def outcome_of(self, body: DeclId) -> Optional[SlirFunction]:
         """The function of the body `body`, or None when the body did not reach SLIR."""
         return self._outcomes.get(body)

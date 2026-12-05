@@ -1067,6 +1067,9 @@ diagnostic to show.
   can answer gives no record, so the unit is never reused: a call that an extension
   template can answer (`resolve_extension_method`, `_queue_extension_instantiation`), and a
   lookup of the perk-implementation table that a perk template can answer (`on_question`).
+  The record also says whether the object calls a UTF-8 scan (`char_scans`, the
+  `needs_char_scans` rule over the SLIR of the unit), so a build that reuses the unit still
+  links `<collections/strings>` for it.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`).
   So the home unit of an instance gets the same copy as in a full build: the body of

@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import (
     Reporter, diagnostic_identity, in_source_order)
-from sushi_lang.semantics.stdlib_registry import flat_stdlib_reach
+from sushi_lang.semantics.stdlib_registry import flat_stdlib_reach, needs_char_scans
 from sushi_lang.semantics.ast import ExtendDef, ExtendWithDef, FuncDef
 from sushi_lang.semantics.passes.collect import CollectorPass
 from sushi_lang.semantics.passes.collect.dont_panic import MarkerGate
@@ -376,6 +376,15 @@ class SemanticAnalyzer:
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
+
+    def char_scan_units(self) -> frozenset[str]:
+        """The units whose object calls a UTF-8 scan outside a string method: from the SLIR
+        of each unit (`needs_char_scans`), and from the record of each reused unit."""
+        found = {function.unit for function in self.slir.functions()
+                 if needs_char_scans(function)}
+        if self.reuse is not None:
+            found |= self.reuse.char_scan_units()
+        return frozenset(found)
 
     def check_error_holes(self) -> None:
         """CE0000 at the first error hole whose codes no error offered (ir.md 7.4), for an
