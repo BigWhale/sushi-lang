@@ -342,6 +342,25 @@ All notable changes to Sushi Lang will be documented in this file.
   is now the bytes 9 to 13 and 32, the same set as `split_whitespace()` (the C `isspace`
   set). A byte of 0x80 or more is never white space, so the non-breaking space U+00A0
   stays. Before, these methods removed only 9, 10, 13 and 32.
+- **The string engine is faster, and each string keeps its ASCII bit.** The answers do not
+  change. On the benchmark `24_string_utf8` (64 KiB of text that is not ASCII, `--opt O2`)
+  the time goes from 2429 ms to 262 ms.
+  - `s[a..b]` and `s[i]` find the two byte offsets in ONE forward scan that stops at the
+    end character. With the ASCII bit set, no scan runs. The count of characters for the
+    RE2028 or RE2020 message is made only when the check fails.
+  - The scan for a byte offset steps 8 bytes at a time.
+  - `reverse()` reads the receiver one time. Before, it scanned from the start for each
+    character, so on text that is not ASCII it took quadratic time.
+  - `contains`, `find`, `find_last`, `find_from`, `count`, `split`, `split_once`,
+    `rsplit_once` and `replace` find a match with `memchr` and `memcmp`. `starts_with` and
+    `ends_with` are one `memcmp`.
+  - `upper()`, `lower()`, `cap()`, `trim()`, `tleft()` and `tright()` test each byte inline,
+    with no call of the C `toupper`, `tolower` or `isspace`.
+  - An empty answer of a string method is one static empty string, with no allocation.
+  - Each method that makes a string sets its ASCII bit: a copy of a part of one string keeps
+    the bit of that string, `upper()`, `lower()` and `cap()` keep it, and `replace`,
+    `pad_left`, `pad_right` and `join` set it only when all their inputs have it. So a
+    later `len()`, slice or index of the answer needs no scan.
 
 ### Removed
 
@@ -367,6 +386,13 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A program that cuts no string does not link the UTF-8 scans (#1395).** The scans of
+  `s[a..b]` and `s[i]` are in the stdlib unit `collections/strings`. Before, the compiler
+  linked that unit for each index and each slice, also of an array, because it made the
+  choice before the typecheck. A program that indexed only an array linked
+  `collections/strings`: about 40 ms more compile time and about 2.2 KB more binary. Now
+  the choice reads the types: only a slice or an index of a `string`, or a `len()` that
+  counts characters, links the unit.
 - **`trim()`, `tleft()` and `tright()` read only inside the string (#1396).** The loop of each
   method loaded the next byte before it tested the bounds. On an empty string or a string of
   whitespace only, it read one byte after the end (or before the start) of the buffer, and a
@@ -416,6 +442,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
+  an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
+  a start outside `0 <= a <= len()` stops the program with RE2028. On a string the start
+  is a character index, and the end is the end of the bytes, so no scan finds the end.
+  `rest := rest[n..]` replaces `rest := rest[n..rest.len()]`. A range with no end is legal
+  only in the index of `[]`: `x[a..=]` and `foreach(i in 5..)` are CE6001.
 - **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
   `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
   at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of
