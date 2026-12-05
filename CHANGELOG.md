@@ -70,7 +70,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
   `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
   as `StdError` does. Bad bytes are freed. The same scan sets the ASCII bit of a good
-  string. `u8[].to_string_checked()` uses the same validator. A call site must now take
+  string. A call site must now take
   the value with `??`, `.realise(default)` or a `match`. In the stdlib:
   `StringBuilder.finish` answers `string | Utf8Error`; the line reads of `<io/files>` give
   the new `FileError.InvalidUtf8(i64)` (through the new conversion
