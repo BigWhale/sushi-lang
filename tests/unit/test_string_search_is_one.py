@@ -2,7 +2,7 @@
 
 `contains`, `find`, `find_last` and `count` differ only in their answer and in the scan
 direction, so each is a caller of the one skeleton. A function in `search.py` that builds a
-scan loop of its own -- an `outer_loop_cond` or `inner_loop_cond` block -- is a copy of the
+scan loop of its own -- an `outer_loop_cond` block -- is a copy of the
 search, and a fault in a copy must then be fixed more than once.
 
 The byte scan itself is one helper, `emit_find_bytes` (`memchr` for the first byte, then
@@ -26,7 +26,7 @@ HELPER_CALLERS = {
     METHODS / "convert.py": "emit_string_split",
     METHODS / "modify" / "replace.py": "emit_string_replace",
 }
-LOOP_BLOCKS = {"outer_loop_cond", "inner_loop_cond"}
+LOOP_BLOCKS = {"outer_loop_cond"}
 PUBLIC = {
     "emit_string_contains",
     "emit_string_find",
@@ -86,7 +86,7 @@ def test_every_search_method_emits_the_same_scan():
     for name in sorted(PUBLIC):
         func = getattr(search, name)(module)
         blocks = {b.name for b in func.blocks}
-        assert LOOP_BLOCKS | {"empty_needle_check", "size_check", "inner_loop_mismatch"} <= blocks
+        assert LOOP_BLOCKS | {"empty_needle_check", "size_check", "match"} <= blocks
 
 
 def test_the_skeleton_scans_with_the_helper():

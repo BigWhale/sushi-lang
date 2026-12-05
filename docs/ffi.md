@@ -106,8 +106,7 @@ to. External variables follow the same rule.
 
 `malloc`, `free` and `exit` are the compiler's own: each is the first declaration of its
 name, so `fn malloc(i32 n) ptr = "malloc"` is [`CE5001`](error-catalog.md#ce5001) too. Every other libc symbol that
-the compiler declares (`write`, `fwrite`, `fprintf`, `setvbuf`, the ctype functions, the
-stdio handles, and the rest) is independent of a user declaration of the same name. Each
+the compiler declares (`write`, `fprintf`, `setvbuf`, the stdio handles, and the rest) is independent of a user declaration of the same name. Each
 call goes through the type of its own declaration, so a user `write` with a wrong count
 type does not change what `println` calls. As in C, a user declaration that does not match
 the C library is the user's fault.

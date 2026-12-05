@@ -179,10 +179,7 @@ def _emit_search(
     empty_needle_check = func.append_basic_block("empty_needle_check")
     size_check_block = func.append_basic_block("size_check")
     outer_loop_cond = func.append_basic_block("outer_loop_cond")
-    outer_loop_body = func.append_basic_block("outer_loop_body")
-    inner_loop_cond = func.append_basic_block("inner_loop_cond")
-    match_block = func.append_basic_block("inner_loop_match")
-    inner_loop_mismatch = func.append_basic_block("inner_loop_mismatch")
+    match_block = func.append_basic_block("match")
     exhausted_block = func.append_basic_block("exhausted")
     if on_found is not None:
         found_block = func.append_basic_block("found")
@@ -214,16 +211,11 @@ def _emit_search(
         carry_name, carry_initial = carry
         carry_phi = builder.phi(i64, name=carry_name)
         carry_phi.add_incoming(carry_initial, size_check_block)
-    builder.branch(outer_loop_body)
-
-    builder = ir.IRBuilder(outer_loop_body)
     at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, pos_phi)
-    builder.branch(inner_loop_cond)
     scan = _Scan(func.args[0], str_data, str_size, needle_size, at, carry_phi)
-
-    builder = ir.IRBuilder(inner_loop_cond)
     hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
-    builder.cbranch(hit, match_block, inner_loop_mismatch)
+    miss_block = builder.block
+    builder.cbranch(hit, match_block, exhausted_block)
 
     builder = ir.IRBuilder(match_block)
     if on_match is not None:
@@ -235,9 +227,6 @@ def _emit_search(
     else:
         builder.branch(found_block)
 
-    builder = ir.IRBuilder(inner_loop_mismatch)
-    builder.branch(exhausted_block)
-
     builder = ir.IRBuilder(exhausted_block)
     final_carry = None
     if carry_phi is not None:
@@ -245,7 +234,7 @@ def _emit_search(
         if empty_block is exhausted_block:
             final_carry.add_incoming(carry_initial, empty_needle_check)
         final_carry.add_incoming(carry_initial, size_check_block)
-        final_carry.add_incoming(carry_phi, inner_loop_mismatch)
+        final_carry.add_incoming(carry_phi, miss_block)
     if on_found is None:
         on_exhausted(builder, final_carry)
         return func

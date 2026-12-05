@@ -39,7 +39,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "sprintf": _c("int", "char*", "const char*", var_arg=True),
     # stdio
     "fprintf": _c("int", "FILE*", "const char*", var_arg=True),
-    "fwrite": _c("size_t", "const void*", "size_t", "size_t", "FILE*"),
     "setvbuf": _c("int", "FILE*", "char*", "int", "size_t"),
     # Files and descriptors
     "write": _c("ssize_t", "int", "const void*", "size_t"),
