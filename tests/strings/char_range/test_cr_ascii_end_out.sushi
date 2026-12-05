@@ -1,0 +1,12 @@
+# S2: an end past the length of an ASCII string stops the program with RE2028. The ASCII
+# bit gives the check with no scan; the length in the message is the count of characters.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 2..6 is out of bounds for a length of 5"
+
+fn main(string[] args) i32:
+    let string s = "towel"
+    let i64 end = args.len() + 5
+    println(s[2..end])
+    return 0
