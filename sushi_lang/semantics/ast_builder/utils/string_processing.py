@@ -18,7 +18,7 @@ def strip_string_token(tok: Token) -> str:
 
 
 # A refused escape: its index in the raw text, its spelling, the reason and the help.
-RefuseEscape = Callable[[int, str, str, Optional[str]], None]
+RefuseEscape = Callable[[int, str, str, str], None]
 
 _SURROGATES = range(0xD800, 0xE000)
 
@@ -68,7 +68,8 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
                         if refuse is not None:
                             refuse(i, raw_string[i:i + 6],
                                    f"U+{unicode_value:04X} is a surrogate, and UTF-8 "
-                                   "cannot encode it", None)
+                                   "cannot encode it",
+                                   "write the character itself, or use a u8[] for bytes")
                         unicode_value = 0xFFFD
                     result.append(chr(unicode_value))
                     i += 6
@@ -257,13 +258,12 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
     assert span is not None, "a string token from the lexer carries its position"
 
     def refuse_from(start: int) -> RefuseEscape:
-        def refuse(index: int, escape: str, reason: str, help_text: Optional[str]) -> None:
+        def refuse(index: int, escape: str, reason: str, help_text: str) -> None:
             line, col = _file_position(unquoted_value, start + index, span)
             end_line, end_col = _file_position(unquoted_value, start + index + len(escape), span)
             diag = SyntaxDiagnostic("CE6016", span=Span(line, col, end_line, end_col),
                                     escape=escape, reason=reason)
-            if help_text is not None:
-                diag.help(help_text)
+            diag.help(help_text)
             if ast_builder is None:
                 raise diag
             ast_builder.recover(diag, None)
