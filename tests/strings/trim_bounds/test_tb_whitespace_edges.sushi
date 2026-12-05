@@ -1,0 +1,36 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0 0 0\n0 0 0\n[ab] [ab  ] [  ab]\n[ab] [ab ] [ ab]\n[x] [x] [x]\n"
+# EXPECT_NO_LEAKS: true
+# trim, tleft and tright read a byte only inside the string (#1396). The heap buffer of an
+# owned string has exactly its size, so a load at data[size] or data[-1] reads outside it.
+# The first line sums the result sizes of an empty string and of owned whitespace strings
+# of 1 to 40 bytes; the other lines are text with whitespace at each end, a view of it, and
+# a string of one byte that is no whitespace.
+
+fn spaces(i32 n) string:
+    let string s = ""
+    let i32 i = 0
+    while (i < n):
+        s := s.concat(" ")
+        i := i + 1
+    return s
+
+fn main() i32:
+    let string empty = spaces(0)
+    println("{empty.trim().size()} {empty.tleft().size()} {empty.tright().size()}")
+    let i64 a = 0
+    let i64 b = 0
+    let i64 c = 0
+    foreach(n in 1..41):
+        let string s = spaces(n)
+        a := a + s.trim().size()
+        b := b + s.tleft().size()
+        c := c + s.tright().size()
+    println("{a} {b} {c}")
+    let string text = spaces(2).concat("ab").concat(spaces(2))
+    println("[{text.trim()}] [{text.tleft()}] [{text.tright()}]")
+    let string v = text[1..5]
+    println("[{v.trim()}] [{v.tleft()}] [{v.tright()}]")
+    let string one = "x".clone()
+    println("[{one.trim()}] [{one.tleft()}] [{one.tright()}]")
+    return 0
