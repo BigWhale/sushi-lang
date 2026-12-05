@@ -33,7 +33,7 @@ public fn encode(u8[] data) string:
         let u8 b = data[i]
         out[2 * i] := digits[(b >> 4) as i32]
         out[2 * i + 1] := digits[(b & 0x0f) as i32]
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")
 
 ##:
 Reads hex text as bytes.

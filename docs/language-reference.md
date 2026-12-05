@@ -1126,8 +1126,10 @@ with no copy (#1091):
   `size()`. `s.as_bytes()` is a borrowed read-only `u8[]` view of the bytes.
 - **`string.from_bytes(nom b)`** is a static that TAKES a `u8[]`: the array's buffer
   becomes the string's data, its `len` becomes the string's size, and no byte is copied.
-  The array is spent, so a later use of `b` is [`CE2405`](error-catalog.md#ce2405). The bytes are not checked for
-  UTF-8.
+  The array is spent, so a later use of `b` is [`CE2405`](error-catalog.md#ce2405). The bytes are checked
+  for UTF-8 first, so the call answers `string | Utf8Error`: bad bytes give
+  `Utf8Error.Invalid(offset)`, the byte offset of the first bad sequence, and the buffer
+  is freed. `Utf8Error` is predefined, as `StdError` is, and needs no `use`.
 
 ```sushi
 fn main() i32:
@@ -1135,7 +1137,7 @@ fn main() i32:
     let string c = s[0]                       # č
     let u8 first = s.as_bytes()[0]            # 196
     let u8[] b = from([77, 111, 115, 116, 108, 121])
-    let string word = string.from_bytes(nom b)
+    let string word = string.from_bytes(nom b).realise("")
     println("{c} {first} {word}")             # č 196 Mostly
     return 0
 ```

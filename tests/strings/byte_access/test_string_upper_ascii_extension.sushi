@@ -13,7 +13,7 @@ extend string upper_ascii() string:
             out[i] := b - 32
         else:
             out[i] := b
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")
 
 fn main() i32:
     let string s = "Mostly Harmless"

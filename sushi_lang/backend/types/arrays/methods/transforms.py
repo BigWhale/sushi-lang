@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_value
+from sushi_lang.backend.string_layout import Flag, string_value
 from sushi_lang.backend.constants.llvm_values import ZERO_I8
 from sushi_lang.backend.memory.heap import emit_malloc
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -12,7 +12,8 @@ from sushi_lang.backend import gep_utils
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
-def emit_byte_array_to_string(codegen: "LLVMCodegen", receiver_value: ir.Value) -> ir.Value:
+def emit_byte_array_to_string(codegen: "LLVMCodegen", receiver_value: ir.Value,
+                              ascii: Flag = False) -> ir.Value:
     """A fresh owned string with the bytes of the `u8[]` at the address `receiver_value`."""
     byte_count = gep_utils.load_len(codegen, receiver_value)
 
@@ -33,7 +34,7 @@ def emit_byte_array_to_string(codegen: "LLVMCodegen", receiver_value: ir.Value) 
     null_term_ptr = codegen.builder.gep(string_ptr, [byte_count])
     codegen.builder.store(ZERO_I8, null_term_ptr)
 
-    return string_value(codegen.builder, string_ptr, byte_count, owned=1)
+    return string_value(codegen.builder, string_ptr, byte_count, owned=1, ascii=ascii)
 
 
 def emit_byte_array_to_string_checked(codegen: "LLVMCodegen",
@@ -42,14 +43,13 @@ def emit_byte_array_to_string_checked(codegen: "LLVMCodegen",
     `receiver_value` are valid UTF-8, else `Result.Err(StdError.Error)`."""
     from sushi_lang.semantics.typesys import BuiltinType
     from sushi_lang.semantics.generics.results import ensure_result_type_in_table
-    from sushi_lang.backend.types.arrays.methods.utf8_validate import get_or_emit_utf8_validate
+    from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_utf8_check
 
     byte_count = gep_utils.load_len(codegen, receiver_value)
     data_ptr_ptr = gep_utils.gep_dynamic_array_data(codegen, receiver_value, "")
     data_ptr = codegen.builder.load(data_ptr_ptr)
 
-    validate_fn = get_or_emit_utf8_validate(codegen)
-    is_valid = codegen.builder.call(validate_fn, [data_ptr, byte_count], name="utf8_valid")
+    is_valid, _, is_ascii = emit_utf8_check(codegen, data_ptr, byte_count)
 
     std_error = codegen.enum_table.by_name.get("StdError")
     result_type = ensure_result_type_in_table(codegen.enum_table, BuiltinType.STRING, std_error, struct_table=codegen.struct_table.by_name)
@@ -63,7 +63,7 @@ def emit_byte_array_to_string_checked(codegen: "LLVMCodegen",
     codegen.builder.cbranch(is_valid, ok_bb, err_bb)
 
     codegen.builder.position_at_end(ok_bb)
-    string_value = emit_byte_array_to_string(codegen, receiver_value)
+    string_value = emit_byte_array_to_string(codegen, receiver_value, ascii=is_ascii)
     ok_value = ir.Constant(result_llvm_type, ir.Undefined)
     ok_value = codegen.builder.insert_value(
         ok_value, ir.Constant(codegen.types.i32, ok_index), 0, name="Result_Ok_tag")

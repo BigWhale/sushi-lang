@@ -11,19 +11,19 @@ use <collections/strings>
 fn main() i32:
     let StringBuilder empty = StringBuilder.new()
     println("{empty.size()} {empty.is_empty()}")
-    let string e = empty.finish()
+    let string e = empty.finish().realise("")
     println("[{e}] {e.size()} {e.len()}")
 
     let StringBuilder one = StringBuilder.new()
     one.push("Mostly Harmless")
     println("{one.size()} {one.is_empty()}")
-    println(one.finish())
+    println(one.finish().realise(""))
 
     let StringBuilder many = StringBuilder.new()
     foreach(i in 0..10000):
         many.push("{i},")
     println("{many.size()} {many.is_empty()}")
-    let string all = many.finish()
+    let string all = many.finish().realise("")
     println(all.ss(0, 20))
     println(all.ss(all.len() - 20, 20))
 
@@ -32,13 +32,13 @@ fn main() i32:
     bytes.push_byte(a'b')
     bytes.push_byte(a'\t')
     bytes.push_byte(a'!')
-    let string b = bytes.finish()
+    let string b = bytes.finish().realise("")
     println("{b} {b.size()}")
 
     let StringBuilder eacute = StringBuilder.new()
     eacute.push_byte(a'\xc3')
     eacute.push_byte(a'\xa9')
-    let string ea = eacute.finish()
+    let string ea = eacute.finish().realise("")
     println("{ea} {ea.size()} {ea.len()}")
 
     let StringBuilder utf = StringBuilder.new()
@@ -46,7 +46,7 @@ fn main() i32:
     utf.push(" ")
     utf.push("wörld😀")
     let i64 utf_size = utf.size()
-    let string u = utf.finish()
+    let string u = utf.finish().realise("")
     println("{utf_size} {u.len()} {u}")
 
     let StringBuilder blank = StringBuilder.new()
@@ -57,12 +57,12 @@ fn main() i32:
     blank.push("b")
     let i64 blank_size = blank.size()
     let bool blank_empty = blank.is_empty()
-    println("{blank.finish()} {blank_size} {blank_empty}")
+    println("{blank.finish().realise('')} {blank_size} {blank_empty}")
 
     let StringBuilder nothing = StringBuilder.new()
     nothing.push("")
     nothing.push("")
     let i64 nothing_size = nothing.size()
     let bool nothing_empty = nothing.is_empty()
-    println("{nothing_size} {nothing_empty} [{nothing.finish()}]")
+    println("{nothing_size} {nothing_empty} [{nothing.finish().realise('')}]")
     return 0

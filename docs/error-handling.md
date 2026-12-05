@@ -179,10 +179,11 @@ that re-exports the home module brings the name too: `use <io/fs>` brings `IoErr
 `FileError`.
 
 - **StdError** - Generic fallback (`StdError.Error`); in scope everywhere, no import
-- **FileError** (`<io/error>`, also through `<io/fs>`) - Path and descriptor errors (`NotFound`, `PermissionDenied`, `AlreadyExists`, `IsDirectory`, `DiskFull`, `TooManyOpen`, `InvalidPath`, `IOError`, `Other`)
+- **Utf8Error** - What `string.from_bytes` answers for bytes that are not UTF-8 (`Invalid(i64)`, the byte offset of the first bad sequence); in scope everywhere, no import
+- **FileError** (`<io/error>`, also through `<io/fs>`) - Path and descriptor errors (`NotFound`, `PermissionDenied`, `AlreadyExists`, `IsDirectory`, `DiskFull`, `TooManyOpen`, `InvalidPath`, `IOError`, `Other`, `InvalidUtf8(i64)`)
 - **IoError** (`<io/error>`, also through `<io/contracts>`, `<io/fs>` and `<io/buf>`) - What every read, write, seek, `open()` and `close()` answers (`NotFound`, `PermissionDenied`, `AlreadyExists`, `IsDirectory`, `ConnectionReset`, `TimedOut`, `Closed`, `Interrupted`, `WouldBlock`, `DiskFull`, `TooManyOpen`, `InvalidInput`, `Os(i32)`, `Other`)
 - **NetError** (`<net/error>`) - Connect, bind and resolve errors (`ConnectionRefused`, `TimedOut`, `ResolveFailed`, ...)
-- **ProcessError** (`<sys/process>`) - What `run` answers (`SpawnFailed`, `SignalReceived`); a non-zero exit is data in `Ok`
+- **ProcessError** (`<sys/process>`) - What `run` answers (`SpawnFailed`, `SignalReceived`, `InvalidUtf8(i64)`); a non-zero exit is data in `Ok`
 - **EnvError** (`<sys/env>`) - Environment variables (`NotFound`, `InvalidValue`, `PermissionDenied`)
 
 See [Result@(T, E) API Reference](stdlib/core/result.md) for complete details.

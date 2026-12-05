@@ -13,5 +13,5 @@ fn main() i32:
     println(n.to_hex())
     let cs.StringBuilder sb = cs.StringBuilder.new()
     sb.push("Harmless")
-    println(sb.finish())
+    println(sb.finish().realise(""))
     return 0

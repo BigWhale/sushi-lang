@@ -38,5 +38,5 @@ fn main() i32:
     sb.push("{keys.len()}")
     sb.push_byte(a' ')
     sb.push("keys")
-    println(sb.finish())
+    println(sb.finish().realise(""))
     return 0

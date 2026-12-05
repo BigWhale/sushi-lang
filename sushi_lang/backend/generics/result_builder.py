@@ -82,7 +82,7 @@ def build_ok_variant(
     ok_value: Optional[ir.Value] = None
 ) -> ir.Value:
     """Construct a Result.Ok(value) LLVM value for a concrete Result enum."""
-    return _build_payload_variant(codegen, result_type, "Ok", ok_value)
+    return build_payload_variant(codegen, result_type, "Ok", ok_value)
 
 
 def build_err_from_return_type(
@@ -131,16 +131,16 @@ def _build_err_variant(
     error_value: Optional[ir.Value],
 ) -> ir.Value:
     """Construct a Result.Err(error) LLVM value for a concrete Result enum."""
-    return _build_payload_variant(codegen, result_type, "Err", error_value)
+    return build_payload_variant(codegen, result_type, "Err", error_value)
 
 
-def _build_payload_variant(
+def build_payload_variant(
     codegen: 'LLVMCodegen',
     result_type: EnumType,
     variant: str,
     payload_value: Optional[ir.Value] = None
 ) -> ir.Value:
-    """Construct one variant of a concrete Result enum, with an optional payload."""
+    """Construct one variant of a concrete enum, with an optional payload."""
     from sushi_lang.backend import enum_utils
 
     tag = result_type.get_variant_index(variant)

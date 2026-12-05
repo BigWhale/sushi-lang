@@ -14,7 +14,7 @@ fn pattern(i32 length) string:
     while (i < length):
         bytes.push((97 + i % 26) as u8)
         i := i + 1
-    return string.from_bytes(nom bytes)
+    return string.from_bytes(nom bytes).realise("")
 
 fn check(i32 fd, string expected) ~:
     match fd_readln(fd):

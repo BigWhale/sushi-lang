@@ -56,7 +56,7 @@ public fn encode(u8[] data) string:
         out[at + 1] := alphabet[(((b0 & 0x03) << 4) | (b1 >> 4)) as i32]
         out[at + 2] := alphabet[((b1 & 0x0f) << 2) as i32]
         out[at + 3] := a'='
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")
 
 ##:
 Reads Base64 text as bytes.

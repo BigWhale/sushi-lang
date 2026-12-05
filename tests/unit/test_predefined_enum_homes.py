@@ -1,4 +1,4 @@
-"""Every predefined enum but StdError has a HOME module, and the home is a real module.
+"""Every predefined enum but StdError and Utf8Error has a HOME module, and the home is a real module.
 
 `docs/design/unit-namespaces.md` section 4 says a name no import brings can sit in no
 namespace. #574 (Ruling 3) gives each synthesized enum a module: the import gates the
@@ -35,9 +35,9 @@ def test_every_synthesized_enum_carries_its_stamp():
         assert enum.home_module == PREDEFINED_ENUM_HOMES[name], name
 
 
-def test_std_error_is_the_one_global():
+def test_std_error_and_utf8_error_are_the_globals():
     unhomed = sorted(name for name, home in PREDEFINED_ENUM_HOMES.items() if home is None)
-    assert unhomed == ["StdError"]
+    assert unhomed == ["StdError", "Utf8Error"]
 
 
 def test_every_home_is_a_stdlib_module():

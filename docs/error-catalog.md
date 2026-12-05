@@ -1839,7 +1839,7 @@ A generic enum constructor takes its instance from the position that holds it: a
 
 **Message:** `` a string is immutable: `s[i]` reads a character and cannot be written ``
 
-A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which takes the buffer with no second copy.
+A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`).
 
 ### CE2114 {#ce2114}
 

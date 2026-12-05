@@ -330,8 +330,10 @@ call, and the caller keeps it.
 - `Result.Err(ProcessError.SpawnFailed)` if the program could not be started (e.g. command
   not found), or if a `tmpfile()` capture stream could not be opened
 - `Result.Err(ProcessError.SignalReceived)` if the program was killed by a signal
+- `Result.Err(ProcessError.InvalidUtf8(offset))` if the standard output or the standard
+  error is not UTF-8; `offset` is the byte offset of the first bad sequence
 
-`ProcessError` has these two variants and no other. A non-zero exit is not an error, so
+`ProcessError` has these three variants and no other. A non-zero exit is not an error, so
 there is no variant for it.
 
 **How it works:** `run` starts the program with `posix_spawnp` and gives it the environment

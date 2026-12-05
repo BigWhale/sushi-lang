@@ -448,7 +448,7 @@ _add(ErrorMessage("CE2111", Severity.ERROR,
 
 _add(ErrorMessage("CE2113", Severity.ERROR,
     "a string is immutable: `s[i]` reads a character and cannot be written",
-    Category.TYPE, "A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i` (#1091). A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which takes the buffer with no second copy."))
+    Category.TYPE, "A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i` (#1091). A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`)."))
 
 _add(ErrorMessage("CE2114", Severity.ERROR,
     "a value of type {type} is not indexable: only an array or a string takes `[i]`",

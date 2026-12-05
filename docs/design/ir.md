@@ -1629,7 +1629,8 @@ carries only the syntactic `CallTarget` of 7.4.
 A `BuiltinStatic` callee is a static of `BUILTIN_STATICS` (`semantics/statics.py`). The
 statics of a primitive type name (`f64.from_bits`, `f32.from_bits`, `string.from_bytes`)
 are the rows of `PRIMITIVE_STATICS` (`calls/dotcall.py`): one parameter each, with its mode
-(`from_bytes` takes its `u8[]` with `nom`), and the type that it answers. `method` is the
+(`from_bytes` takes its `u8[]` with `nom`), and the type that it answers (a row with an
+`error` answers the `Result` of the two: `from_bytes` answers `string | Utf8Error`). `method` is the
 row of the family of `ty` (`primitive` for a float, `string` for `string`). A static of a
 built-in container (`List.new`, `List.with_capacity`, `HashMap.new`, `Own.alloc`) is the
 same row: `ty` is the instance that the call builds, which its position gives, and
@@ -3232,7 +3233,9 @@ name, `Builtin(Intrinsic("f64.from_bits"), types)`, and its one operand has the 
 of its row: `f64.from_bits` and `f32.from_bits` read a `Guaranteed` integer and answer its
 bits as a float; `string.from_bytes` takes an `Owned` `u8[]`, and the buffer of the array
 becomes the buffer of the string, with no copy (#1091), so the array has no drop after the
-call. A `BuiltinStatic` callee of a built-in container lowers the same way
+call. The emitter checks the bytes as UTF-8 and builds the `Result` of its destination:
+`Ok` with the ASCII bit of the scan, or `Err(Utf8Error.Invalid(offset))` after it frees
+the buffer. A `BuiltinStatic` callee of a built-in container lowers the same way
 (`Builtin(Intrinsic("List.new"), types)`), each operand with the convention of
 `argument_conventions`, and its destination is a fresh owning local that the drop
 placement drops (8.10). The emitter reads the instance that the static builds from the type

@@ -357,7 +357,8 @@ def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.St
                             static: PrimitiveStatic) -> Type:
     """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`: the one
     argument through the one argument check, with the mode of the row. A wrong count is
-    CE2009 and skips the argument. The call yields the type of the row after either fault."""
+    CE2009 and skips the argument. The call yields the type of the row after either fault:
+    with an error enum, the `Result` of the two, through the intern seam."""
     family = STRING_FAMILY if target.ty == BuiltinType.STRING else PRIMITIVE_FAMILY
     callee = BuiltinStatic(target.ty, METHOD_TYPE_REGISTRY.family(family).callee(target.name))
     validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
@@ -366,7 +367,12 @@ def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.St
                     node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
                     declared=Parameters(node.shir_id, (mode,), [static.param_name]),
                     stop_on_arity=True)
-    return static.returns
+    if static.error is None:
+        return static.returns
+    from sushi_lang.semantics.generics.results import ensure_result_type_in_table
+    return ensure_result_type_in_table(validator.enum_table, static.returns,
+                                       validator.enum_table.by_name.get(static.error),
+                                       struct_table=validator.struct_table.by_name)
 
 
 def _static_owner(validator: TypeValidator, node: e.Call, target: e.Static,

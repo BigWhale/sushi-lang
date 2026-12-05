@@ -1,9 +1,9 @@
-# What a program sees of FileError: the nine variants in their order, the text of each,
+# What a program sees of FileError: the ten variants in their order, the text of each,
 # the errno map, the conversion into IoError, and the qualified name behind an alias.
 # StdError has no conversion from FileError, so `.map_err(f)??` converts at the site.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
-# EXPECT_STDOUT_EXACT: "0 FileError.NotFound\n1 FileError.PermissionDenied\n2 FileError.AlreadyExists\n3 FileError.IsDirectory\n4 FileError.DiskFull\n5 FileError.TooManyOpen\n6 FileError.InvalidPath\n7 FileError.IOError\n8 FileError.Other\nerrno FileError.NotFound\nio IoError.NotFound\nstd StdError.Error\nalias 6\n"
+# EXPECT_STDOUT_EXACT: "0 FileError.NotFound\n1 FileError.PermissionDenied\n2 FileError.AlreadyExists\n3 FileError.IsDirectory\n4 FileError.DiskFull\n5 FileError.TooManyOpen\n6 FileError.InvalidPath\n7 FileError.IOError\n8 FileError.Other\n9 FileError.InvalidUtf8(3)\nerrno FileError.NotFound\nio IoError.NotFound\nstd StdError.Error\nalias 6\n"
 use <io/files>
 use <io/error> as ie
 use <sys/platform>
@@ -19,6 +19,7 @@ fn index(FileError e) i32:
         FileError.InvalidPath -> return 6
         FileError.IOError -> return 7
         FileError.Other -> return 8
+        FileError.InvalidUtf8(_) -> return 9
 
 fn fail(FileError e) i32 | FileError:
     return Result.Err(e)
@@ -41,9 +42,10 @@ fn alias_index(ie.FileError e) i32:
         _ -> return -1
 
 fn main() i32:
-    let FileError[9] all = [FileError.NotFound, FileError.PermissionDenied,
+    let FileError[10] all = [FileError.NotFound, FileError.PermissionDenied,
         FileError.AlreadyExists, FileError.IsDirectory, FileError.DiskFull,
-        FileError.TooManyOpen, FileError.InvalidPath, FileError.IOError, FileError.Other]
+        FileError.TooManyOpen, FileError.InvalidPath, FileError.IOError, FileError.Other,
+        FileError.InvalidUtf8(3)]
     foreach(e in all.iter()):
         println("{index(e)} {e}")
     println("errno {FileError.from_errno(ENOENT)}")

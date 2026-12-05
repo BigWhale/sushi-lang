@@ -145,7 +145,7 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
 - **`<sys/process>` is Sushi source**: `src_sushi/sys/process.sushi` (a
   `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `run`, `exit`, `getpid`,
   `getuid`, `chdir` and `getcwd`, and declares `ProcessError` (an `error` enum with
-  `SpawnFailed` and `SignalReceived`) and `ProcessOutput` (a `public struct`). The functions
+  `SpawnFailed`, `SignalReceived` and `InvalidUtf8(i64)`) and `ProcessOutput` (a `public struct`). The functions
   call the C library through an `unsafe external` block. `exit` is `public fn exit(i32 code) !`
   over the extern `fn exit(i32 code) ! = "exit"` (docs/design/never-return.md). `chdir` and `getcwd` answer `FileError`, with
   the variant from `errno()` through `FileError.from_errno` (`<io/error>`, the ONE

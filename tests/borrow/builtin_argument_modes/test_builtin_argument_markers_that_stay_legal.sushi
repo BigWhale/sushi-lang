@@ -23,7 +23,7 @@ fn main() i32:
     ws.push(nom w)
     println(ws.len())
     let u8[] bytes = from([97 as u8, 98 as u8])
-    println(string.from_bytes(nom bytes))
+    println(string.from_bytes(nom bytes).realise(""))
     let Maybe@(i32) none = Maybe.None
     println(none.realise(7))
     let i32[] ns = from([3])

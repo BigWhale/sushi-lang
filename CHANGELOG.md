@@ -6,6 +6,17 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`string.from_bytes(nom b)` checks that the bytes are UTF-8, and answers
+  `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
+  `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
+  as `StdError` does. Bad bytes are freed. The same scan sets the ASCII bit of a good
+  string. `u8[].to_string_checked()` uses the same validator. A call site must now take
+  the value with `??`, `.realise(default)` or a `match`. In the stdlib:
+  `StringBuilder.finish` answers `string | Utf8Error`; the line reads of `<io/files>` give
+  the new `FileError.InvalidUtf8(i64)` (through the new conversion
+  `Utf8Error as FileError`); `run` of `<sys/process>` gives the new
+  `ProcessError.InvalidUtf8(i64)` when the output is not UTF-8. A `match` that names each
+  variant of `FileError` or `ProcessError` must add the new arm. BREAKING.
 - **`s[i]` on a string gives a one-character `string` view, and the byte is
   `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. The view
   copies no byte and follows the rules of a string slice: it is `s[i..i+1]`. An index at or

@@ -51,6 +51,8 @@ public error FileError:
     IOError
     ##: An error that has no other variant. :##
     Other
+    ##: The bytes of a line are not UTF-8. The payload is the byte offset of the first bad byte. :##
+    InvalidUtf8(i64)
 
 ##:
 Gives the FileError variant for an errno number of a failed file-system call.
@@ -98,6 +100,7 @@ Turns a file-system error into the one channel the io contracts answer.
 Every FileError variant with no twin in IoError belongs to an open rather than to a read or
 a write, so nothing a contract method can answer is lost here. IOError has already thrown
 its errno away, so it collapses to Other rather than pretending to carry a number.
+InvalidUtf8 belongs to a line read of `<io/files>`, and it collapses to Other.
 
 - Returns: The IoError that says the same thing.
 :##
@@ -112,6 +115,16 @@ extend FileError as IoError:
         FileError.InvalidPath -> return IoError.InvalidInput
         FileError.IOError -> return IoError.Other
         FileError.Other -> return IoError.Other
+        FileError.InvalidUtf8(_) -> return IoError.Other
+
+##:
+Turns a UTF-8 error of `string.from_bytes` into a file-system error.
+
+- Returns: `FileError.InvalidUtf8` with the byte offset of the first bad byte.
+:##
+extend Utf8Error as FileError:
+    match self:
+        Utf8Error.Invalid(at) -> return FileError.InvalidUtf8(at)
 
 ##:
 Turns a socket error into the one channel the io contracts answer.

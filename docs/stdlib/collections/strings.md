@@ -567,8 +567,10 @@ them a string method or I/O call can read or build string bytes without copying.
   ([`CE2426`](../../error-catalog.md#ce2426)), cannot escape ([`CE2411`](../../error-catalog.md#ce2411)), freezes the source string while bound
   ([`CE2412`](../../error-catalog.md#ce2412)), and lives for one statement on a temporary string ([`CE2437`](../../error-catalog.md#ce2437)). Use
   `s.to_bytes()` when you need an owned mutable copy.
-- **`string.from_bytes(nom u8[] b) -> string`**: the string takes the array's buffer.
-  No byte is copied and none is checked for UTF-8.
+- **`string.from_bytes(nom u8[] b) -> string | Utf8Error`**: the bytes are checked as
+  UTF-8, then the string takes the array's buffer. No byte is copied. Bytes that are not
+  UTF-8 give `Utf8Error.Invalid(offset)`, the byte offset of the first bad sequence, and
+  the buffer is freed. `Utf8Error` is predefined and needs no `use`.
 
 ```sushi
 extend string upper_ascii() string:
@@ -580,7 +582,7 @@ extend string upper_ascii() string:
             out[i] := b - 32
         else:
             out[i] := b
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")   # ASCII in, ASCII out: never Err
 
 fn main() i32:
     println("Mostly Harmless".upper_ascii())   # MOSTLY HARMLESS
@@ -819,7 +821,7 @@ continuation byte (`b & 0xC0 != 0x80`). That is the rule of `len()`, so
 `s.chars().len()` equals `s.len()` for every string.
 
 The rule applies to text that is not valid UTF-8 too (for example from
-`string.from_bytes`). A continuation byte joins the character before it, and continuation
+`u8[].to_string()`, which does not check the bytes). A continuation byte joins the character before it, and continuation
 bytes at the start join the first character. A text of continuation bytes alone has no
 character, so it gives `[]`, because its `len()` is 0.
 
@@ -938,7 +940,7 @@ contract: use the methods.
 | `push_byte` | `extend StringBuilder push_byte(poke self, u8 b) ~` | Appends one byte. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
 | `is_empty` | `extend StringBuilder is_empty() bool` | Gives true when the builder holds no byte. An empty piece appends no byte. |
-| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. |
+| `finish` | `extend StringBuilder finish(nom self) string \| Utf8Error` | Gives the string and spends the builder. `push_byte` can add any byte, so the bytes are checked as UTF-8: bad bytes give `Utf8Error.Invalid(offset)`. |
 
 `size()` counts bytes, and the `len()` of the result counts characters: `"é"` is 2 bytes
 and 1 character. `finish` takes `nom self`, so a use of the builder after `finish` is
@@ -959,7 +961,7 @@ fn main() i32:
     label(poke sb, "answer", 42)
     label(poke sb, "towels", 1)
     println("{sb.size()} {sb.is_empty()}")
-    let string text = sb.finish()
+    let string text = sb.finish().realise("")
     println(text)
     return 0
 ```

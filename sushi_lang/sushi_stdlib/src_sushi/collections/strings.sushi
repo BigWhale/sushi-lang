@@ -214,7 +214,7 @@ fn cut_bytes(string s, i64 start, i64 end) string:
     let u8[] bytes = s.as_bytes()
     foreach(i in start..end):
         out[i - start] := bytes[i]
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")
 
 ##:
 Tests if the bytes of `t` are in `s` at the offset `at`.
@@ -585,7 +585,7 @@ fn radix_digits(u64 v, u64 base, i32 width) string:
             out[i] := a'a' + d - 10
         left := left / base
         i := i - 1
-    return string.from_bytes(nom out)
+    return string.from_bytes(nom out).realise("")
 
 ##:
 Writes a value with a count of digits after the point, through C `snprintf`.
@@ -603,7 +603,7 @@ fn fixed_digits(f64 v, i32 p) string:
     let u8[] buf = from([0; need + 1])
     let i32 got = libc.snprintf(poke buf, (need + 1) as i64, "%.*f", places, v)
     buf.truncate(got)
-    return string.from_bytes(nom buf)
+    return string.from_bytes(nom buf).realise("")
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -1133,7 +1133,7 @@ Appends the bytes of a string.
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly Harmless")
-  println(sb.finish())
+  println(sb.finish().realise(""))
   ```
 :##
 public extend StringBuilder push(poke self, string s) ~:
@@ -1147,7 +1147,7 @@ Appends one byte.
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push_byte(a'!')
-  println(sb.finish())
+  println(sb.finish().realise(""))
   ```
 :##
 public extend StringBuilder push_byte(poke self, u8 b) ~:
@@ -1182,16 +1182,19 @@ public extend StringBuilder is_empty() bool:
 ##:
 Makes the string, and spends the builder.
 
-The string takes the buffer: no byte is copied.
+The string takes the buffer: no byte is copied. `push_byte` can add any byte, so the bytes
+are checked as UTF-8.
 
 - Returns: The collected text.
+- Errors: `Utf8Error.Invalid` with the byte offset of the first bad byte, when the bytes
+  are not UTF-8. The buffer is freed.
 - Example:
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly ")
   sb.push("Harmless")
-  println(sb.finish())
+  println(sb.finish().realise(""))
   ```
 :##
-public extend StringBuilder finish(nom self) string:
-    return string.from_bytes(nom self.bytes)
+public extend StringBuilder finish(nom self) string | Utf8Error:
+    return Result.Ok(string.from_bytes(nom self.bytes)??)

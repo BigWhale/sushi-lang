@@ -6,7 +6,8 @@ Each row gives the LLVM values of every operand to an emitter family of the back
 Q7), and the family reads the type of each operand from the callee. A static of a container
 reads the instance that it builds from the type of its destination. Every operand is
 evaluated before the family emits anything (ir.md 11.9). An operand is only read, except
-the array of `string.from_bytes`, which the string takes, and the value of `Own.alloc`,
+the array of `string.from_bytes`, which the string takes (or which is freed when its bytes
+are not UTF-8), and the value of `Own.alloc`,
 which the allocation takes.
 """
 from __future__ import annotations
@@ -18,21 +19,24 @@ from sushi_lang.backend.string_layout import string_value
 
 from sushi_lang.backend.destructors import emit_value_destructor
 from sushi_lang.backend.generics.hashmap import emit_hashmap_static
+from sushi_lang.backend.generics.result_builder import build_ok_variant, build_payload_variant
 from sushi_lang.backend.generics.list import emit_list_static
 from sushi_lang.backend.generics.own import emit_own_static
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.memory.heap import emit_free
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     by_address_or_value, constant_value, operand_value, type_of_place)
 from sushi_lang.backend.types.arrays.addressing import as_array_address
 from sushi_lang.backend.types.arrays.indexing import array_data, array_length
+from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_utf8_check
 from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
 from sushi_lang.backend.types.value_hash import emit_value_hash
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.type_predicates import is_numeric_type
-from sushi_lang.semantics.typesys import BuiltinType, StructType, Type
+from sushi_lang.semantics.typesys import BuiltinType, EnumType, StructType, Type
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_errno_location
 
 if TYPE_CHECKING:
@@ -157,16 +161,32 @@ def _from_bits(float_type: ir.Type) -> Callable[[FunctionState, st.Call], ir.Val
 
 
 def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
-    """`string.from_bytes(nom b)` (#1091): the buffer of the array becomes the buffer of
-    the string, with no copy. The string owns it (`owned` is 1)."""
+    """`string.from_bytes(nom b)` (#1091): the one UTF-8 check of the bytes. Valid bytes
+    give `Ok`: the buffer of the array becomes the buffer of the string, with no copy, and
+    the string owns it; the check sets the ASCII bit. Bad bytes give
+    `Err(Utf8Error.Invalid(offset))` and the buffer is freed. The `Result` is the type of
+    the destination."""
     parts = operands(state, statement)
     if len(parts) != 1:
         state.fault(f"a from_bytes of {len(parts)} values")
     (value, ty), = parts
+    result_type = type_of_place(state, statement.dest)
+    utf8_error = state.codegen.enum_table.by_name.get("Utf8Error")
+    if not isinstance(result_type, EnumType) or utf8_error is None:
+        state.fault(f"a from_bytes into the type {result_type}")
     codegen = state.codegen
+    builder = state.builder
     address = as_array_address(codegen, value)
-    return string_value(state.builder, array_data(codegen, address, ty),
-                        array_length(codegen, address, ty), owned=1, name="from_bytes")
+    data = array_data(codegen, address, ty)
+    size = array_length(codegen, address, ty)
+    valid, valid_up_to, ascii = emit_utf8_check(codegen, data, size)
+    text = string_value(builder, data, size, owned=1, ascii=ascii, name="from_bytes")
+    ok = build_ok_variant(codegen, result_type, text)
+    error = build_payload_variant(codegen, utf8_error, "Invalid", valid_up_to)
+    err = build_payload_variant(codegen, result_type, "Err", error)
+    with builder.if_then(builder.not_(valid)):
+        emit_free(builder, codegen, data)
+    return builder.select(valid, ok, err, name="from_bytes_result")
 
 
 #: The emitter of a container static: the codegen, the value of each operand, and the

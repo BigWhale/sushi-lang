@@ -48,8 +48,8 @@ class PredefinedEnum:
 # The HOME of every predefined enum (#574, Ruling 3). `docs/design/unit-namespaces.md`
 # section 4 says a name no import brings can sit in no namespace, so each is given a
 # module: the import GATES the bare name, as `<collections/hashmap>` gates `HashMap`
-# (#506), and the alias holds it (`fs.FileMode`). `StdError` is the implicit Result arm
-# and stays global.
+# (#506), and the alias holds it (`fs.FileMode`). `StdError` is the implicit Result arm,
+# and `Utf8Error` is the error of `string.from_bytes`: both stay global.
 #
 # `SeekFrom` is homed at `<io/contracts>` and not at `<io/fs>`: `Seek.seek(SeekFrom)` is
 # declared there, and `<io/fs>` imports `<io/contracts>` to implement the contracts, so
@@ -72,6 +72,10 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
     PredefinedEnum("StdError", None, (
         "Error",        # Generic error
     ), is_error=True),
+    # Utf8Error - the error of `string.from_bytes`, which needs no `use`, so it has no home.
+    PredefinedEnum("Utf8Error", None, (
+        "Invalid",      # the byte offset of the first bad byte
+    ), payloads={"Invalid": (BuiltinType.I64,)}, is_error=True),
     # IoError - the ONE channel every io contract method answers (HANDLES.md, rulings R4
     # and R20). A perk contract carries one signature and there is no Self type, so
     # `Reader.read` cannot answer FileError on a File and NetError on a TcpStream. The
@@ -102,7 +106,7 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
 
 
 def predefined_enums() -> tuple[EnumType, ...]:
-    """The four synthesized enums, each stamped with its home module."""
+    """The synthesized enums, each stamped with its home module."""
     return tuple(
         EnumType(
             name=predefined.name,

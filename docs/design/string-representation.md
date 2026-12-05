@@ -242,6 +242,8 @@ Two primitives of the representation are in the language now (#1091). `s[i]` rea
 byte `data[i]` after a bounds check against `size`, and `string.from_bytes(nom b)` moves
 a `u8[]` descriptor's `data` into the string with `size = len` and `owned = 1`. The
 array's capacity is dropped: a string frees `data` and nothing reads past `size`.
+Since Phase C of the string view, `from_bytes` checks the bytes as UTF-8 first and
+answers `string | Utf8Error`; the same scan sets the ASCII bit, and bad bytes are freed.
 
 A string made this way has no NUL after its last byte, and that is correct for the
 representation: every string operation reads `size`, and a C boundary copies through
