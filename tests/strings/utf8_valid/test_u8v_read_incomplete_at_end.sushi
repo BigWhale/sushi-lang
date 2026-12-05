@@ -1,0 +1,31 @@
+# At the end of the input, a character that has lost its last bytes is not UTF-8: the
+# read gives `IoError.InvalidUtf8` with the offset where the character starts.
+# EXPECT_STDOUT_EXACT: "wide 2\nnarrow 2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+
+fn show(string label, Result@(string, IoError) r) ~:
+    match r:
+        Result.Ok(s) -> println("{label} ok {s}")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("{label} {at}")
+        Result.Err(_) -> println("{label} other")
+    return ~
+
+fn run() ~ | IoError:
+    let File w = open("cut.txt", FileMode.Write())??
+    w.write_bytes(from([a'a', a'b', 0xe2, 0x82]))??
+    w.close()??
+    let File f = open("cut.txt", FileMode.Read())??
+    show("wide", f.read(10))
+    let File g = open("cut.txt", FileMode.Read())??
+    show("narrow", g.read(3))
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) ->
+            println("io failed")
+            return 1

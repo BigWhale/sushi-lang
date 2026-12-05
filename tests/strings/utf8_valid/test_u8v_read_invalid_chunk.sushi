@@ -1,0 +1,47 @@
+# A read of bytes that are not UTF-8 gives `IoError.InvalidUtf8` with the offset of the
+# first bad byte in the answer: `File.read`, `BufReader.read`, `BufReader.read_line` and
+# `read_all`. `read_bytes` gives the exact bytes.
+# EXPECT_STDOUT_EXACT: "file 2\nbuf 2\nline 1\nall 2\nbytes 5\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+use <io/buf>
+
+fn put(string path, u8[] bytes) ~ | IoError:
+    let File w = open(path, FileMode.Write())??
+    w.write_bytes(bytes)??
+    return Result.Ok(~)
+
+fn show(string label, Result@(string, IoError) r) ~:
+    match r:
+        Result.Ok(s) -> println("{label} ok {s}")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("{label} {at}")
+        Result.Err(_) -> println("{label} other")
+    return ~
+
+fn run() ~ | IoError:
+    put("bad.txt", from([a'a', a'b', 0xff, a'c', a'd']))??
+    let File f = open("bad.txt", FileMode.Read())??
+    show("file", f.read(10))
+    let BufReader@(File) r = BufReader.new(nom open("bad.txt", FileMode.Read())??, 64)
+    show("buf", r.read(10))
+    put("line.txt", from([a'x', 0xc3, a'(', a'\n']))??
+    let BufReader@(File) l = BufReader.new(nom open("line.txt", FileMode.Read())??, 64)
+    match l.read_line():
+        Result.Ok(_) -> println("line ok")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("line {at}")
+        Result.Err(_) -> println("line other")
+    let File g = open("bad.txt", FileMode.Read())??
+    show("all", read_all(poke g))
+    let File h = open("bad.txt", FileMode.Read())??
+    let u8[] raw = h.read_bytes(10)??
+    println("bytes {raw.len()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) ->
+            println("io failed")
+            return 1

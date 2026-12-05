@@ -1,0 +1,27 @@
+# `BufReader.read(max)` never cuts a character, also when the character crosses a refill
+# of the window: it reads the missing bytes from the next refill.
+# EXPECT_STDOUT_EXACT: "[abcé] 4 5\n[x€] 2 4\n[€] 1 3\n[é€] 2 5\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+use <io/buf>
+
+fn run() ~ | IoError:
+    let File w = open("text.txt", FileMode.Write())??
+    w.write_bytes("abcéx€€é€".to_bytes())??
+    w.close()??
+    let BufReader@(File) r = BufReader.new(nom open("text.txt", FileMode.Read())??, 4)
+    while (true):
+        let string s = r.read(4)??
+        if (s.size() == 0):
+            break
+        println("[{s}] {s.len()} {s.size()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) ->
+            println("io failed")
+            return 1
