@@ -32,6 +32,7 @@ unsafe external "C" as libc because "the path and descriptor calls of the C libr
     fn readdir(ptr dir) Maybe@(ptr) = READDIR_SYMBOL
     fn closedir(ptr dir) i32 = "closedir"
     fn strstr(ptr text, string empty) string = "strstr"
+    fn strlen(ptr text) i64 = "strlen"
     fn errno_location() ptr = ERRNO_LOCATION_SYMBOL
 
 ##: The `access()` mode that asks only if the path exists. It is 0 on each platform. :##
@@ -980,28 +981,65 @@ fn entry_name(ptr entry) string:
     return libc.strstr(entry.offset(DIRENT_NAME_OFFSET), "")
 
 ##:
+Copies the bytes of the name of a directory entry, without a change.
+
+A `ptr` cannot be in a public signature (CE5008), so this copy cannot be shared with the
+same copy in `<sys/env>`.
+
+- Parameter entry: The `struct dirent` of the entry.
+- Returns: The bytes of the name, without the 0 byte.
+:##
+fn entry_name_bytes(ptr entry) u8[]:
+    let ptr name = entry.offset(DIRENT_NAME_OFFSET)
+    let u8[] out = from([])
+    foreach(i in 0..libc.strlen(name)):
+        out.push(name.load_u8(i))
+    return out
+
+##:
 Reads all the entries of an open directory, and closes it.
 
 - Parameter dir: The directory, from `opendir()`. The function closes it on each path.
-- Returns: The entry names, in the order of `readdir()`, without `.` and `..`.
+- Parameter as_bytes: `true` to collect the exact bytes of each name into `raw`, `false`
+  to collect the repaired names into `names`.
+- Parameter names: The entry names, in the order of `readdir()`, without `.` and `..`.
+- Parameter raw: The bytes of the entry names, in the same order.
 - Errors: FileError, when `readdir()` fails.
 :##
-fn read_entries(ptr dir) string[] | FileError:
-    let string[] names = from([])
+fn read_entries(ptr dir, bool as_bytes, poke string[] names,
+                poke List@(u8[]) raw) ~ | FileError:
     while (true):
         clear_errno()
         let Maybe@(ptr) next = libc.readdir(dir)
         let i32 code = errno()
         match next:
             Maybe.Some(entry) ->
-                if (not is_dot_entry(entry)):
+                if (is_dot_entry(entry)):
+                    continue
+                if (as_bytes):
+                    raw.push(entry_name_bytes(entry))
+                else:
                     names.push(entry_name(entry))
             Maybe.None ->
                 libc.closedir(dir)
                 if (code != 0):
                     return Result.Err(FileError.from_errno(code))
-                return Result.Ok(names)
-    return Result.Ok(names)
+                return Result.Ok(~)
+    return Result.Ok(~)
+
+##:
+Opens a directory for `readdir()`.
+
+- Parameter path: The directory to open.
+- Returns: The directory, for `read_entries`.
+- Errors: FileError, when the directory cannot be opened.
+:##
+fn open_dir(string path) ptr | FileError:
+    let Maybe@(ptr) opened = libc.opendir(path)
+    let i32 code = errno()
+    match opened:
+        Maybe.Some(dir) -> return Result.Ok(dir)
+        Maybe.None -> return Result.Err(FileError.from_errno(code))
 
 ##:
 Lists the entries of a directory.
@@ -1011,7 +1049,8 @@ path. A failed `readdir()` gives an error, not a short list.
 
 - Parameter path: The directory to list.
 - Returns: The entry names, not the full paths, in the order of the operating system. The
-  list does not include `.` and `..`. Each bad byte sequence of a name becomes U+FFFD.
+  list does not include `.` and `..`. Each bad byte sequence of a name becomes U+FFFD;
+  `read_dir_bytes` gives the exact bytes.
 - Errors: FileError, when the directory cannot be opened or read (for example
   `FileError.NotFound`, `FileError.PermissionDenied` or `FileError.InvalidPath`).
 - Example:
@@ -1023,8 +1062,31 @@ path. A failed `readdir()` gives an error, not a short list.
   This prints `not listed`.
 :##
 public fn read_dir(string path) string[] | FileError:
-    let Maybe@(ptr) opened = libc.opendir(path)
-    let i32 code = errno()
-    match opened:
-        Maybe.Some(dir) -> return Result.Ok(read_entries(dir)??)
-        Maybe.None -> return Result.Err(FileError.from_errno(code))
+    let string[] names = from([])
+    let List@(u8[]) raw = List.new()
+    read_entries(open_dir(path)??, false, poke names, poke raw)??
+    return Result.Ok(names)
+
+##:
+Lists the exact bytes of the entry names of a directory.
+
+The twin of `read_dir`: a name that is not UTF-8 keeps its bytes, so a C call that takes
+the bytes (with a 0 byte added) can open the file again.
+
+- Parameter path: The directory to list.
+- Returns: The bytes of each entry name, in the order of the operating system. The list
+  does not include `.` and `..`.
+- Errors: FileError, when the directory cannot be opened or read, as for `read_dir`.
+- Example:
+  ```sushi
+  match read_dir_bytes("/no/such/dir"):
+      Result.Ok(_) -> println("listed")
+      Result.Err(_) -> println("not listed")
+  ```
+  This prints `not listed`.
+:##
+public fn read_dir_bytes(string path) List@(u8[]) | FileError:
+    let string[] names = from([])
+    let List@(u8[]) raw = List.new()
+    read_entries(open_dir(path)??, true, poke names, poke raw)??
+    return Result.Ok(raw)

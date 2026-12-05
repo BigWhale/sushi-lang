@@ -113,13 +113,13 @@ def _get_or_emit_repair(codegen: "LLVMCodegen") -> ir.Function:
             b.store(ir.Constant(i8, byte), b.gep(out, [b.add(o, ir.Constant(i64, offset))]))
         b.store(b.add(o, ir.Constant(i64, len(_REPLACEMENT))), written)
         b.store(b.add(i, _maximal_subpart(fn, b, data, size, i)), at)
-        run_block = fn.append_basic_block("valid_run")
+        run_block = fn.append_basic_block("run_head")
         done_block = fn.append_basic_block("done")
         b.branch(run_block)
 
         b.position_at_end(run_block)
         i = b.load(at)
-        more_block = fn.append_basic_block("measure_run")
+        more_block = fn.append_basic_block("run_body")
         b.cbranch(b.icmp_unsigned("<", i, size), more_block, done_block)
 
         b.position_at_end(more_block)

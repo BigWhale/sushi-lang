@@ -138,7 +138,7 @@ boundary, and each boundary repairs them in ONE place, `emit_utf8_repair`
 |---|---|---|
 | the arguments of the program | `main(string[] args)` | `args_bytes()` of `<sys/env>` |
 | the environment | `getenv` of `<sys/env>` | `getenv_bytes` of `<sys/env>` |
-| a directory entry | `read_dir` of `<io/files>` | (planned) |
+| a directory entry | `read_dir` of `<io/files>` | `read_dir_bytes` of `<io/files>` |
 | a C function that answers `string` or `Maybe@(string)` | the answer | declare a `ptr` return |
 
 The repair copies valid bytes as they are. Each maximal bad subsequence becomes ONE U+FFFD
@@ -159,7 +159,8 @@ program for bytes that it only prints.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
-`args_bytes()` works also when `main` takes no arguments.
+`args_bytes()` works also when `main` takes no arguments. Only a bundled stdlib unit may
+declare the two globals (CE5013 refuses them in another unit).
 
 ## How the design differs from Rust, and why
 
@@ -199,7 +200,7 @@ scan; and it links the scan code only into a program whose SLIR cuts or counts a
 `OsString`, and the user converts them when needed; `env::args()` stops the program on an
 argument that is not Unicode. Sushi converts at one repair seam: each run of bad bytes
 becomes U+FFFD, and a byte twin gives the exact bytes (`args_bytes()`, `getenv_bytes()`,
-`name_bytes()`). The unchecked conversion of bytes to a string goes, and every other
+`read_dir_bytes()`). The unchecked conversion of bytes to a string goes, and every other
 conversion checks (planned). Thus every `string` is valid UTF-8, and no decoder needs a
 defensive path. The cost: the repair changes bytes without a message, unless the user
 reads the twin.

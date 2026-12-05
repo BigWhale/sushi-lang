@@ -44,9 +44,10 @@ INLINE_RUNTIME_SYMBOLS: frozenset[str] = frozenset({
 USER_MAIN_SYMBOL = "user_main"
 
 # The C `main` keeps argc and argv in these two globals. `<sys/env>` declares them as C
-# variables in its `unsafe external` block (`args_bytes()`), so they are not in
-# GENERATED_INLINE_SYMBOLS: CE5013 would refuse that declaration.
+# variables in its `unsafe external` block (`args_bytes()`). CE5013 refuses them in every
+# other unit; a bundled stdlib unit may declare them.
 SAVED_ARGC_SYMBOL = "sushi_saved_argc"
 SAVED_ARGV_SYMBOL = "sushi_saved_argv"
+STDLIB_ONLY_SYMBOLS: frozenset[str] = frozenset({SAVED_ARGC_SYMBOL, SAVED_ARGV_SYMBOL})
 
 GENERATED_INLINE_SYMBOLS: frozenset[str] = INLINE_RUNTIME_SYMBOLS | {USER_MAIN_SYMBOL}

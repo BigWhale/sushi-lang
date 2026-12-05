@@ -1,9 +1,10 @@
 # A directory entry with a name that is not UTF-8 comes from `read_dir` repaired: each
-# maximal bad subsequence becomes one U+FFFD. The fixture makes the file through a C call
-# that takes the bytes of the name. macOS (APFS) refuses such a name, so the fixture runs
+# maximal bad subsequence becomes one U+FFFD. `read_dir_bytes` gives the exact bytes, and
+# the file opens again through them. The fixture makes the file through a C call that
+# takes the bytes of the name. macOS (APFS) refuses such a name, so the fixture runs
 # on Linux only.
 # ONLY_ON: linux
-# EXPECT_STDOUT_EXACT: "x�y 3 5 �y\n"
+# EXPECT_STDOUT_EXACT: "x�y 3 5 �y\n[120, 255, 121]\nopened\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 use <io/files>
@@ -12,6 +13,7 @@ unsafe external "C" as libc because "a file name that is not UTF-8":
     fn creat(u8[] path, i32 mode) i32 = "creat"
     fn close(i32 fd) i32 = "close"
     fn unlink(u8[] path) i32 = "unlink"
+    fn open(u8[] path, i32 flags, ...) i32 = "open"
 
 fn main() i32:
     let u8[] name = from([a'x', 0xff, a'y', 0])
@@ -20,6 +22,17 @@ fn main() i32:
         Result.Ok(names) ->
             foreach(n in names.iter()):
                 println("{n} {n.len()} {n.size()} {n[1..n.len()]}")
+        Result.Err(_) -> println("not listed")
+    match read_dir_bytes("."):
+        Result.Ok(raw) ->
+            foreach(b in raw.iter()):
+                println("{b}")
+                let u8[] path = b.clone()
+                path.push(0)
+                let i32 fd = libc.open(path, 0)
+                if (fd >= 0):
+                    println("opened")
+                    libc.close(fd)
         Result.Err(_) -> println("not listed")
     libc.unlink(name)
     return 0

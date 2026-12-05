@@ -540,7 +540,8 @@ class SemanticAnalyzer:
             fold_link_names(unit_reporter, unit.ast, self.tables, unit.name)
             reject_external_naming_a_defined_symbol(
                 unit_reporter, unit.ast, self.tables, unit.name,
-                generated_symbols=self.generated_symbols)
+                generated_symbols=self.generated_symbols,
+                stdlib_unit=unit.is_bundled_stdlib)
             self._merge_unit(unit_reporter)
 
         # One C symbol has one signature in the program (#1099). The names of every unit

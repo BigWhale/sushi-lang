@@ -1,0 +1,12 @@
+# The C `main` keeps argc and argv for `args_bytes()` of <sys/env>, in two globals that
+# the compiler defines. A user `unsafe external` cannot name them: CE5013, with the same
+# rule as for every symbol this build defines. The two declarations give one error each.
+# EXPECT_ERROR_CODES_EXACT: CE5013, CE5013
+
+unsafe external "C" as raw because "naming the saved argv of the compiler":
+    var i32 argc = "sushi_saved_argc"
+    var ptr argv = "sushi_saved_argv"
+
+fn main() i32:
+    println("{raw.argc}")
+    return 0

@@ -835,7 +835,7 @@ fn main() i32:
 - The result holds entry NAMES, not paths. Join with the directory yourself.
 - A `string` holds valid UTF-8, so each bad byte sequence of a name becomes U+FFFD (see
   [The valid-UTF-8 rule](../../design/string-representation.md#the-valid-utf-8-rule)).
-  A repaired name does not open the file again.
+  A repaired name does not open the file again: use `read_dir_bytes` for the exact bytes.
 - The order is the order the OS returns; it is unspecified. Do not depend on it.
 - Every kind of entry is listed: files, directories, symlinks.
 - The function closes the directory on each path.
@@ -843,6 +843,41 @@ fn main() i32:
   end and on an error, and it sets `errno` only on an error. So `read_dir` sets `errno` to 0
   before each `readdir()` call, and a NULL with an `errno` that is not 0 is
   `Result.Err(FileError.from_errno(errno))`.
+
+### read_dir_bytes
+
+List the exact bytes of the entry names of a directory: the twin of `read_dir`.
+
+```sushi
+fn read_dir_bytes(string path) List@(u8[]) | FileError
+```
+
+**Parameters:**
+- `path` - Directory path to list
+
+**Returns:**
+- `Result.Ok(List@(u8[]))` - The bytes of each entry name, without a change, also when
+  they are not UTF-8. `.` and `..` are not included.
+- `Result.Err(FileError)` - The same errors as `read_dir`
+
+**Example:**
+```sushi
+use <io/files>
+
+fn main() i32:
+    match read_dir_bytes("/tmp"):
+        Result.Ok(names) ->
+            foreach(b in names.iter()):
+                println("{b.len()} bytes")
+        Result.Err(_) -> println("Cannot list /tmp")
+
+    return 0
+```
+
+**Notes:**
+- A C function that takes the bytes as a path can open the file again. Add a 0 byte to the
+  end of the bytes first, because C reads a path up to its 0 byte.
+- The order and the errors are the same as for `read_dir`.
 
 ### mkdir
 
