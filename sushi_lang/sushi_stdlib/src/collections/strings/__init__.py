@@ -10,7 +10,7 @@ from sushi_lang.semantics.generics.types import GenericTypeRef
 from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType
 
 from .intrinsics.utf8_count import emit_utf8_count_intrinsic
-from .intrinsics.utf8_byte_offset import emit_utf8_byte_offset_intrinsic
+from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
 from .intrinsics.char_ops import (
     emit_toupper_intrinsic,
     emit_tolower_intrinsic,
@@ -196,7 +196,7 @@ def generate_module_ir() -> ir.Module:
     module = create_stdlib_module("collections.strings")
 
     emit_utf8_count_intrinsic(module)
-    emit_utf8_byte_offset_intrinsic(module)
+    emit_utf8_char_range_intrinsic(module)
     emit_toupper_intrinsic(module)
     emit_tolower_intrinsic(module)
     emit_isspace_intrinsic(module)

@@ -223,6 +223,7 @@ PRINTERS: dict[type, Render] = {
     r.Clone: lambda n: f"clone({show(n.operand)})",
     r.Len: lambda n: f"{'chars' if n.chars else 'len'}({show(n.place)})",
     r.Slice: lambda n: f"slice({show(n.place)}, {show(n.start)}, {show(n.end)})",
+    r.CharRange: lambda n: f"char_range({show(n.place)}, {show(n.start)}, {show(n.end)})",
     r.Ref: lambda n: f"ref {_MODES[n.mode]} {show(n.place)}",
     # callees (ir.md 8.6)
     st.Direct: lambda c: f"@{c.name}",

@@ -46,7 +46,7 @@ from sushi_lang.backend.expressions.operators import (
 from sushi_lang.backend.slir.foreign import extern_variable, read_extern_variable
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.types.arrays.indexing import (
-    array_length, char_length, element_address, slice_value)
+    array_length, char_length, char_range, element_address, slice_value)
 from sushi_lang.backend.types.arrays.runs import (
     emit_array_value, emit_aggregate_copy, emit_fixed_array_into, moves_by_address)
 from sushi_lang.backend.types.structs import emit_struct_into, emit_struct_value
@@ -459,6 +459,11 @@ def _slice(state: FunctionState, rvalue: r.Slice) -> ir.Value:
                        operand_value(state, rvalue.end))
 
 
+def _char_range(state: FunctionState, rvalue: r.CharRange) -> ir.Value:
+    return char_range(state.codegen, place_address(state, rvalue.place),
+                      operand_value(state, rvalue.start), operand_value(state, rvalue.end))
+
+
 _RVALUES: dict[type, Callable[[FunctionState, Any], ir.Value]] = {
     r.Use: _use,
     r.Binary: _binary,
@@ -469,4 +474,5 @@ _RVALUES: dict[type, Callable[[FunctionState, Any], ir.Value]] = {
     r.Clone: _clone,
     r.Len: _len,
     r.Slice: _slice,
+    r.CharRange: _char_range,
 }

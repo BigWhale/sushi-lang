@@ -101,7 +101,7 @@ classes.
 | `Global` | `symbol`, `ty` | A unit-level `var`. It is never moved out of. |
 | `Field` | `base`, `index` | A field of a struct or a tuple, or a payload slot. |
 | `Capture` | `base`, `index` | A subclass of `Field`. A slot of the environment of a lifted lambda. |
-| `Index` | `base`, `index` | An element of an array or a `List@(T)`. `index` is an operand. A string has no `Index`: `s[i]` is a view local that `Slice(s, i, i + 1)` writes. |
+| `Index` | `base`, `index` | An element of an array or a `List@(T)`. `index` is an operand. A string has no `Index`: `s[i]` is a view local that `Slice` writes over the byte offsets of the `CharRange(s, i, i + 1)`. |
 | `Downcast` | `base`, `variant` | An enum read as one variant. Valid only under that variant. |
 | `Deref` | `base` | The value behind a pointer (a `peek` or `poke` reference). |
 
@@ -150,7 +150,8 @@ evaluator makes the value. Lowering carries it through.
 | `Discriminant` | `place` | The tag of the enum in `place`, as an `i32`. |
 | `Clone` | `operand` | The one deep copy. |
 | `Len` | `place` | The length of an array, a `List@(T)` or a string. |
-| `Slice` | `place`, `start`, `end` | A borrowed `T[]` view of `place`. |
+| `Slice` | `place`, `start`, `end` | A borrowed `T[]` view of `place`. On a string, the bounds are byte offsets and the view is a `string`. |
+| `CharRange` | `place`, `start`, `end` | The characters `start..end` of the string in `place`, as an `i64[3]` (`CHAR_RANGE`): the two byte offsets and 1 when `0 <= start <= end <= count` holds, else 0. One scan, or none with the ASCII bit. |
 | `Ref` | `place`, `mode` | The address of a place (`peek` or `poke`). It writes an address local. |
 
 `operands_of(rvalue)` lists what an rvalue reads, in order.
@@ -298,7 +299,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | an enum value | `verify.py` | A variant that the enum does not declare, or a payload part of a wrong count or type. A `Discriminant` of a value that is no enum. |
 | a struct value | `verify.py` | A struct value of a type that is no struct, or with a wrong field count or type. |
 | an array value | `verify.py`, `verify_arrays.py` | An array value of a type that is no array.<br>Parts that do not fit the runs.<br>Parts that do not fit the element type.<br>A repeat run that moves its part.<br>A sequence run whose element is no `i32`.<br>A run count that is no constant. |
-| a length and a slice | `verify_arrays.py` | A `Len` of a type that has no length. A `Slice` of a non-array, or with a bound that is no `i64`. |
+| a length and a slice | `verify_arrays.py` | A `Len` of a type that has no length. A `Slice` of a non-array, or with a bound that is no `i64`. A `CharRange` of a value that is no string, with a bound that is no `i64`, or into a local that is no `CHAR_RANGE`. |
 | a view | `verify.py`, `verify_arrays.py` | A view local that is no `T[]`.<br>A view local that a statement other than a `Slice` writes.<br>A move or a drop of a view local.<br>A copy of a view into a local that owns.<br>A drop of a part of a view. |
 | a peek return | `verify.py` | A `Copy` of an owning value into `_0` when `_0` is no view local. |
 | registered trap | `verify.py` | A `Trap` with an unknown code, or with operands that do not fit the conversions of its text. |

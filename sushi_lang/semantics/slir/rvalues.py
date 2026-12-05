@@ -14,7 +14,7 @@ from sushi_lang.semantics.operators import BinOp, UnOp
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir.places import Operand, Place
 from sushi_lang.semantics.typesys import (
-    BorrowMode, FunctionType, IteratorType, StructType, Type)
+    ArrayType, BorrowMode, BuiltinType, FunctionType, IteratorType, StructType, Type)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,10 +211,25 @@ class Len:
 @dataclass(frozen=True, slots=True)
 class Slice:
     """A borrowed view of `place`, from `start` to `end`: a `T[]` of an array, a `string` of
-    a string, whose bounds are character indexes."""
+    a string, whose bounds are byte offsets (a `CharRange` gives them)."""
     place: Place
     start: Operand
     end: Operand
+
+
+@dataclass(frozen=True, slots=True)
+class CharRange:
+    """The characters `start..end` of the string in `place`, as the `CHAR_RANGE` value: the
+    byte offset of `start`, the byte offset of `end`, and 1 when `0 <= start <= end <= count`
+    holds, else 0. The two offsets are valid only under that check."""
+    place: Place
+    start: Operand
+    end: Operand
+
+
+#: The type of the value of a `CharRange`, and the index of each of its three `i64` values.
+CHAR_RANGE = ArrayType(BuiltinType.I64, 3)
+CHAR_RANGE_START, CHAR_RANGE_END, CHAR_RANGE_OK = 0, 1, 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +239,8 @@ class Ref:
 
 
 Rvalue: TypeAlias = (
-    Use | Binary | Unary | Cast | Aggregate | Discriminant | Clone | Len | Slice | Ref
+    Use | Binary | Unary | Cast | Aggregate | Discriminant | Clone | Len | Slice | CharRange
+    | Ref
 )
 
 
@@ -239,7 +255,7 @@ def operands_of(value: Rvalue) -> tuple[Operand | Place, ...]:
         return value.parts
     if isinstance(value, (Discriminant, Len, Ref)):
         return (value.place,)
-    if isinstance(value, Slice):
+    if isinstance(value, (Slice, CharRange)):
         return (value.place, value.start, value.end)
     er.raise_internal_error("CE0000", detail=f"no operands for the SLIR rvalue "
                                              f"{type(value).__name__}")

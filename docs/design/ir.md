@@ -2982,7 +2982,8 @@ Place    = Local(id: LocalId)
          | Field(Place, index: int)
          | Index(Place, Operand)              # an element of a `T[N]`, a `T[]` or a
                                               # `List@(T)`; `s[i]` of a `string` is a
-                                              # `Slice` of `i..i+1`, not an `Index`
+                                              # `CharRange` of `i..i+1` and a `Slice`,
+                                              # not an `Index`
          | Downcast(Place, variant: str)      # narrow an enum to one variant
          | Deref(Place)
 
@@ -3441,6 +3442,7 @@ Rvalue = Use(Operand)
        | Clone(Operand)                          # the ONE deep copy, still one seam
        | Len(Place)
        | Slice(Place, start: Operand, end: Operand)   # a borrowed `T[]` view
+       | CharRange(Place, start: Operand, end: Operand)  # the byte range of characters
        | Ref(Place, mode: BorrowMode)            # peek / poke
 ```
 
@@ -3520,7 +3522,16 @@ drops it at the end of the statement.
 (ADR 0001). It is the length that a bounds check and a walk read; the counter of a walk is
 an `i64` too. The method `len()` is a call and not a `Len`: it answers the stored `i64`.
 `Slice(place, start, end)` reads a `T[N]` or a `T[]`: two `i64` operands, and `end` is
-exclusive. Its value is a `T[]` descriptor that views the storage of `place`. **A VIEW** is
+exclusive. Its value is a `T[]` descriptor that views the storage of `place`. On a `string`,
+the two bounds are BYTE offsets, and the value is a `string` view that keeps the ASCII bit.
+
+`CharRange(place, start, end)` reads a `string` and two `i64` character indexes. Its value
+is an `i64[3]` (`CHAR_RANGE`): the byte offset of the character `start`, the byte offset of
+the character `end`, and 1 when `0 <= start <= end <= count` holds, else 0. The two offsets
+are valid only when the check holds. It is ONE rvalue, so a string slice reads the text ONE
+time: with the ASCII bit, the offsets are the indexes and no scan runs; else one forward
+scan (`llvm_utf8_char_range`) stops at the character `end`. The emitter is
+`emit_char_range` (`backend/string_chars.py`). **A VIEW** is
 a local that a `Slice` writes, or a view local that a `Copy` writes (8.2): it owns nothing,
 so drop placement gives it no drop, nothing moves it, no other statement writes it, and no
 statement copies it into an owning local (8.13).
@@ -3672,6 +3683,7 @@ backstop of the checker.
 | the concat peephole: a rebind `s := s.concat(x)` of a local whose old value the function holds, where the receiver of `concat` is the local itself | `Call(Builtin(string.concat_in_place), [(copy s @inout), (x @guaranteed)])` into a `~` temporary, and NO `Drop` of the old value: the emitter grows the buffer of `s` in place when `s` owns it, and copies it when `s` does not (`string_append`). The argument is evaluated first, and the call reads `s` after it: when the argument rebinds `s` through a `poke`, the append reads the new value of `s`. The local must hold a value of its own on the straight line: a live local, an `Inout` parameter or a `poke` address local. A local whose state is unknown or moved (a `Guaranteed` parameter before its first rebind) takes the general path (rule 6 of 8.10), and so does a local over which a borrow region is open at the rebind, and a field or an element target (`semantics/slir/lower_rebind.py`) |
 | `Index` write (`arr[i] := v`) | the value first (a value that is no constant goes into a temporary), then the index and the same bounds check, then the store into the place `Index`. Over an owning element, rule 6 of 8.10: then `Drop(Index(place, i))` of the old element before the store, which moves the temporary (`part_write`, the drop from `drops.py`) |
 | `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out |
+| `Slice` of a `string`, and `Index` of a `string` | the bounds into locals of the statement (an inclusive end plus one; `s[i]` is `i..i+1`), then ONE `CharRange` into a local of the statement, `SwitchInt` on its third value, and on the failing edge `Len(base, chars)` into a local and `Trap("RE2028", [start, end, length])` (a slice) or `Trap("RE2020", [index, length])` (an index). The count of characters for the message is made only on that edge. Then the `Slice` of the two byte offsets into a view local. An `unchecked` index has no switch (`semantics/slir/lower_arrays.py`) |
 | an integer `/` or `%` | the two operands, then `SwitchInt(divisor, [(0, zero_bb)], otherwise: next_bb)`; `zero_bb` ends in `Trap("RE2030", [])`. On a signed type the switch also has `(-1, minus_bb)`, and `minus_bb` is `SwitchInt(dividend, [(MIN, overflow_bb)], otherwise: next_bb)`; `overflow_bb` ends in `Trap("RE2031", [])`. The `-1` case is in `trap` mode alone: in `wrap` mode the backend gives the answer. Then the `Binary` in `next_bb`. The switches read the operands, so the check makes no local. A constant operand that proves a case false leaves out that case, and a switch with no case left is not emitted: a divisor of `-1` goes directly to the switch on the dividend |
 | a method of an array | a `Call` of `Builtin(BuiltinMethod)`: the receiver first (a `Copy` of its place, a constant, or a temporary of the statement), then each argument with the convention of its row (8.3). The emitter gives the family the address of the receiver (8.6), and one emitter of the family serves a `T[N]` and a `T[]` (`backend/types/arrays/dispatcher.py`) |
 | `Assert` | `SwitchInt(c, [(0, fail_bb)], otherwise: next_bb)`. The failing block evaluates the message in a scope of its own and ends in `Trap("RE2026", [position, message])` (8.8); its temporaries get no drop. The next block goes on with the state of the locals before the failing block. The blocks are made in the order fail, next. A condition local ends at the top of the two blocks, as for an `If` |
@@ -4198,7 +4210,8 @@ CE0158. It checks:
   `Aggregate` of a `T[N]` gives one part for each element, of the
   element type
 - a length and a slice: `Len` reads a `T[N]`, a `T[]`, a `List@(T)` or a `string`, and
-  `Slice` reads a `T[N]` or a `T[]` with two `i64` bounds
+  `Slice` reads a `T[N]` or a `T[]` with two `i64` bounds. `CharRange` reads a `string`
+  with two `i64` bounds, into a local of the type `CHAR_RANGE`
 - an index: the index of an `Index` place is an `i32`. The element of a `List@(T)` has the
   type `T`: the verifier reads the type argument of the instance with
   `instance_type_arguments`, over the struct and enum tables that `SlirStage.lower_body`

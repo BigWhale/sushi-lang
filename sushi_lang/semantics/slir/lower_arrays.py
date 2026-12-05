@@ -5,7 +5,9 @@ values in the written order (ruling R1), the value of a repeat before its count 
 A range is a sequence: two constant bounds give its first value and its count as constants
 (`plan_range`), and a computed bound gives them as locals of the statement. An element is
 the place `Index(place, i)`, and a slice is a `Slice` in a VIEW local, which owns nothing.
-An index of a string is the slice of one character, and its check goes to RE2020.
+A slice and an index of a string are ONE `CharRange`, which gives the byte offsets and the
+check, and a `Slice` of the byte offsets; an index is the slice of one character, and its
+check goes to RE2020. Only the failing block counts the characters, for the message.
 A value of an owning element: a `Single` value moves into its slot, and a repeated value is
 a borrow that the emitter copies into each slot. A write of an owning element drops the old
 element after the new value and the check of the index (`lower_aggregate.part_write`).
@@ -43,7 +45,7 @@ from sushi_lang.semantics.typesys import (
 )
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.slir.lower import Lowering
+    from sushi_lang.semantics.slir.lower import Block, Lowering
 
 I64, U64, BOOL = BuiltinType.I64, BuiltinType.U64, BuiltinType.BOOL
 
@@ -82,10 +84,12 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
-    index of a string is the view of the characters `i..i+1` (`char_view`)."""
-    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
-        return char_view(low, base, node)
+    index of a string is the view of the characters `i..i+1`, and its check goes to RE2020
+    as an array index does."""
     index = index_operand(low, node.index)
+    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
+        return _char_view(low, base, index, _add(low, index, True, node.loc),
+                          None if node.unchecked else ("RE2020", (index,)), node.loc)
     if not node.unchecked:
         length = length_of(low, base, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
@@ -97,14 +101,15 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The
-    length of a string is its count of characters."""
+    inclusive end is one more, so the `Slice` and the trap read an exclusive end. A string
+    is a `_char_view`: its bounds and its length are counts of characters."""
     span = node.loc
     start = index_operand(low, node.start)
     end = _add(low, index_operand(low, node.end), node.inclusive, span)
     ty = low.type_of(node.base)
-    length = (_char_count(low, base, span) if deref_type(ty) == BuiltinType.STRING
-              else length_of(low, base, ty, span))
+    if deref_type(ty) == BuiltinType.STRING:
+        return _char_view(low, base, start, end, ("RE2028", (start, end)), span)
+    length = length_of(low, base, ty, span)
     first, last, size = int_of(start), int_of(end), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
         end_ok = _compare(low, "<=", end, length, span)
@@ -114,18 +119,22 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     return _view_local(low, base, start, end, low.type_of(node), span)
 
 
-def char_view(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
-    """`s[i]` of a string: the view local of the one character `i..i+1`, after the check
-    `0 <= i < len` against the count of characters, which goes to RE2020 as an array index
-    does."""
-    span = node.loc
-    index = index_operand(low, node.index)
-    if not node.unchecked:
-        length = _char_count(low, base, span)
-        ok = _compare(low, "<", index, length, span)
-        _guard(low, ok, tm.Trap("RE2020", (index, length), span), span)
-    return _view_local(low, base, index, _add(low, index, True, span), BuiltinType.STRING,
-                       span)
+def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand,
+               trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
+    """The string view of the characters `start..end`: ONE `CharRange` into a local of the
+    statement gives the two byte offsets and the check, and the `Slice` reads the offsets.
+    `trap` is the code and the first values of the trap; the failing block counts the
+    characters for the length of the message. With no `trap` there is no check."""
+    found = p.Local(low.temporary(r.CharRange(base, start, end), r.CHAR_RANGE, span))
+    if trap is not None:
+        code, values = trap
+        fail = _guard(low, p.Copy(p.Index(found, i64(r.CHAR_RANGE_OK))), None, span)
+        low.block, after = fail, low.block
+        length = _check_local(low, r.Len(base, chars=True), I64, span)
+        fail.terminator = tm.Trap(code, (*values, length), span)
+        low.block = after
+    return _view_local(low, base, p.Copy(p.Index(found, i64(r.CHAR_RANGE_START))),
+                       p.Copy(p.Index(found, i64(r.CHAR_RANGE_END))), BuiltinType.STRING, span)
 
 
 def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:
@@ -186,11 +195,6 @@ def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
     return p.Copy(p.Local(low.temporary(r.Len(base), I64, span)))
 
 
-def _char_count(low: Lowering, base: p.Place, span: Span) -> p.Operand:
-    """The count of characters of a string, as an `i64`, into a local of the statement."""
-    return p.Copy(p.Local(low.temporary(r.Len(base, chars=True), I64, span)))
-
-
 def _compare(low: Lowering, op: BinOp, left: p.Operand, right: p.Operand,
              span: Span) -> p.Operand:
     """`left op right` over the two `i64` values read as `u64`: a negative value is above
@@ -214,13 +218,16 @@ def _check_local(low: Lowering, value: r.Rvalue, ty: Type, span: Span) -> p.Oper
     return p.Copy(p.Local(ident))
 
 
-def _guard(low: Lowering, ok: p.Operand, trap: tm.Trap, span: Span) -> None:
+def _guard(low: Lowering, ok: p.Operand, trap: Optional[tm.Trap], span: Span) -> Block:
     """`switchInt(ok, [(0, fail)], otherwise: next)`; the failing block ends in `trap`,
-    which drops nothing. The blocks are made in the order fail, next."""
+    which drops nothing, and lowering goes on in `next`. The blocks are made in the order
+    fail, next. With no `trap` the caller ends the failing block, which this answers."""
     fail, next_ = low.new_block(), low.new_block()
     low.jump(tm.SwitchInt(ok, ((0, fail.id),), next_.id, span))
-    fail.terminator = trap
+    if trap is not None:
+        fail.terminator = trap
     low.block = next_
+    return fail
 
 
 def _add(low: Lowering, operand: p.Operand, one: bool, span: Span) -> p.Operand:

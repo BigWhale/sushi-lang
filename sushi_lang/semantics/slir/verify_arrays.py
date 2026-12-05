@@ -6,8 +6,9 @@ An `Aggregate(AggArray)` gives the parts of each run: a value of the element typ
 run is a borrow, never a `Move`. The counts of a `T[N]` are constants that add up to `N`. A
 `Drop` of a field, an element or a payload is of an owning type, off a local that is no
 view. `Len` reads an array, a `List@(T)` or a string, and a `Len` that counts characters
-reads a string. `Slice` reads an array, a `List@(T)` or a string with two `i64` bounds. Each check is a free function that takes the `Check` of
-`verify.py` first.
+reads a string. `Slice` reads an array, a `List@(T)` or a string with two `i64` bounds, and
+`CharRange` reads a string with two `i64` bounds into a `CHAR_RANGE` local. Each check is a
+free function that takes the `Check` of `verify.py` first.
 """
 from __future__ import annotations
 
@@ -76,25 +77,31 @@ def _fixed_size(check: Check, ty: ArrayType, runs: Sequence[r.ArrayRun],
         check.fail(ARRAY_VALUE, f"the runs of {display_type(ty)} fill {total} slots", span)
 
 
-def length_or_slice(check: Check, value: r.Len | r.Slice, span: Span) -> None:
+def length_or_slice(check: Check, value: r.Len | r.Slice | r.CharRange, span: Span) -> None:
     """`Len` reads an array, a `List@(T)` or a string, and a `Len` that counts characters
     reads a string; `Slice` reads an array, a `List@(T)` or a string with two `i64`
-    bounds."""
+    bounds, and `CharRange` reads a string with two `i64` bounds."""
     ty = check.place(value.place, span).ty
     kinds: tuple[type, ...] = (ArrayType, DynamicArrayType)
-    if isinstance(value, r.Len) and value.chars:
+    if isinstance(value, r.CharRange) or (isinstance(value, r.Len) and value.chars):
         if ty not in (BuiltinType.STRING, None):
             check.fail(LENGTH_SLICE, f"{show(value)} counts the characters of a value that "
                                      f"is no string", span)
-        return
-    if ty not in (BuiltinType.STRING, None) and not isinstance(ty, kinds) \
+    elif ty not in (BuiltinType.STRING, None) and not isinstance(ty, kinds) \
             and not is_instance_of(ty, "List"):
         check.fail(LENGTH_SLICE, f"{show(value)} reads a value that is no array", span)
-    if isinstance(value, r.Slice):
+    if isinstance(value, (r.Slice, r.CharRange)):
         for bound in (value.start, value.end):
             if check.operand_type(bound, span) not in (BuiltinType.I64, None):
                 check.fail(LENGTH_SLICE, f"the bound {show(bound)} of {show(value)} is no "
                                          f"i64", span)
+
+
+def char_range_target(check: Check, stmt: st.Assign) -> None:
+    """A `CharRange` goes into a local of the type `CHAR_RANGE`."""
+    if check.place(stmt.place, stmt.span).ty not in (r.CHAR_RANGE, None):
+        check.fail(LENGTH_SLICE, f"{show(stmt.place)} holds {show(stmt.rvalue)}, which is "
+                                 f"{display_type(r.CHAR_RANGE)}", stmt.span)
 
 
 def part_drop(check: Check, stmt: st.Drop) -> None:

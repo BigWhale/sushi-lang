@@ -146,6 +146,23 @@ def test_a_length_or_a_slice_of_a_value_that_is_no_array_is_refused(value):
         params=((1, GUARANTEED), (3, GUARANTEED))), LENGTH_SLICE)
 
 
+def test_a_char_range_of_a_string_into_its_local_passes():
+    _passes(_function([BLANK, STRING, r.CHAR_RANGE, I64], _block(
+        0, _ret(), _set(2, r.CharRange(_local(1), _i64(0), _i64(1))),
+        _set(3, r.Use(p.Copy(p.Index(_local(2), _i64(r.CHAR_RANGE_OK))))), _done()),
+        params=((1, GUARANTEED),)))
+
+
+@pytest.mark.parametrize("types,value", [
+    ([BLANK, NUMBERS, r.CHAR_RANGE], r.CharRange(_local(1), _i64(0), _i64(1))),
+    ([BLANK, STRING, r.CHAR_RANGE], r.CharRange(_local(1), _i32(0), _i64(1))),
+    ([BLANK, STRING, TRIPLE], r.CharRange(_local(1), _i64(0), _i64(1))),
+], ids=["of-an-array", "bound-type", "target-type"])
+def test_a_char_range_that_breaks_its_rule_is_refused(types, value):
+    _refused(_function(types, _block(0, _ret(), _set(2, value, BAD), _done()),
+                       params=((1, GUARANTEED),)), LENGTH_SLICE)
+
+
 @pytest.mark.parametrize("ty", [BuiltinType.U64, U32], ids=["u64", "u32"])
 def test_an_element_at_an_index_that_is_no_i64_is_refused(ty):
     element = p.Index(_local(1), _copy(2))

@@ -16,7 +16,9 @@ variant (an rvalue or a constant) that its enum declares with each value of its 
 struct or a tuple (an rvalue or a constant) with each field of its type, each part of the
 type of its payload value or of its field, an array (an rvalue or a constant) whose parts
 fit its runs and its element type, a `Len` of an array or a string (a `Len` that counts
-characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a view (a local that a `Slice` writes) that nothing else writes,
+characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a
+`CharRange` of a string with two `i64` bounds into a `CHAR_RANGE` local, a view (a local
+that a `Slice` writes) that nothing else writes,
 moves or drops, a typed place for each `BeginBorrow`, no `Move` of an element, a `Drop` of an
 element only of an owning type, no `Move` of the value of a repeat run, the
 conventions of a `Direct` callee, a
@@ -63,7 +65,7 @@ from sushi_lang.semantics.slir.verify_calls import (
     DeclaredLookup, DeclaredParams as DeclaredParams, check_call, declared_params,
 )
 from sushi_lang.semantics.slir.verify_arrays import (
-    array_value, length_or_slice, part_drop,
+    array_value, char_range_target, length_or_slice, part_drop,
 )
 from sushi_lang.semantics.slir.verify_flow import Flow, successors
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
@@ -412,7 +414,7 @@ class Check:
             closure_value(self, value.kind, value.parts, span)
         if isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator):
             iterator_value(self, value.kind, value.parts, span)
-        if isinstance(value, (r.Len, r.Slice)):
+        if isinstance(value, (r.Len, r.Slice, r.CharRange)):
             length_or_slice(self, value, span)
 
     def cast(self, value: r.Cast, span: Span) -> None:
@@ -443,6 +445,8 @@ class Check:
             self.not_a_view(stmt.place, stmt.span)
             self.no_view_copy(stmt)
             self.no_copy_into_return_slot(stmt)
+        if isinstance(stmt.rvalue, r.CharRange):
+            char_range_target(self, stmt)
 
     def no_view_copy(self, stmt: st.Assign) -> None:
         """A view goes into no owning local: that local would drop storage it does not own."""

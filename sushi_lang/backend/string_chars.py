@@ -1,11 +1,12 @@
-"""The character count and the character-to-byte offset of a string value: the ONE entry
-for each (docs/design/string-representation.md, "The ASCII bit").
+"""The character count, the character-to-byte offset and the byte range of the characters
+`start..end` of a string value: the ONE entry for each (docs/design/string-representation.md,
+"The ASCII bit").
 
 With the ASCII bit set, the count is the size and a character index is a byte offset.
-Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count` or
-`llvm_utf8_byte_offset`. The builder must be at the end of its block: the entry adds blocks.
-A unit of the program that calls a scan outside a string method links
-`<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.py`).
+Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count`,
+`llvm_utf8_byte_offset` or `llvm_utf8_char_range`. The builder must be at the end of its
+block: the entry adds blocks. A unit of the program that calls a scan outside a string
+method links `<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.py`).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ _I64 = ir.IntType(64)
 
 UTF8_COUNT = "llvm_utf8_count"
 UTF8_BYTE_OFFSET = "llvm_utf8_byte_offset"
+UTF8_CHAR_RANGE = "llvm_utf8_char_range"
 
 
 def declare_utf8_count(module: ir.Module) -> ir.Function:
@@ -33,9 +35,15 @@ def declare_utf8_byte_offset(module: ir.Module) -> ir.Function:
     return declare_extern(module, "llvm_utf8_byte_offset", _I64, [_I8_PTR, _I64, _I64])
 
 
-def _ascii_or_scan(builder: ir.IRBuilder, fat: ir.Value, fast: ir.Value,
-                   scan: Callable[[], ir.Value], name: str) -> ir.Value:
-    """`fast` when the ASCII bit of `fat` is set, else the value of `scan`."""
+def declare_utf8_char_range(module: ir.Module) -> ir.Function:
+    """`{i64, i64} llvm_utf8_char_range(i8* data, i64 size, i64 start, i64 end)`."""
+    return declare_extern(module, "llvm_utf8_char_range", ir.LiteralStructType([_I64, _I64]),
+                          [_I8_PTR, _I64, _I64, _I64])
+
+
+def _ascii_or_scan(builder: ir.IRBuilder, fat: ir.Value, fast: tuple[ir.Value, ...],
+                   scan: Callable[[], tuple[ir.Value, ...]], name: str) -> tuple[ir.Value, ...]:
+    """The values `fast` when the ASCII bit of `fat` is set, else the values of `scan`."""
     is_ascii = ascii_of(builder, fat)
     fast_end = builder.block
     scan_block = builder.append_basic_block(f"{name}_scan")
@@ -46,10 +54,13 @@ def _ascii_or_scan(builder: ir.IRBuilder, fat: ir.Value, fast: ir.Value,
     scan_end = builder.block
     builder.branch(done)
     builder.position_at_end(done)
-    result = builder.phi(_I64, name=name)
-    result.add_incoming(fast, fast_end)
-    result.add_incoming(scanned, scan_end)
-    return result
+    results = []
+    for fast_value, scan_value in zip(fast, scanned, strict=True):
+        result = builder.phi(fast_value.type, name=name)
+        result.add_incoming(fast_value, fast_end)
+        result.add_incoming(scan_value, scan_end)
+        results.append(result)
+    return tuple(results)
 
 
 def emit_char_count(builder: ir.IRBuilder, fat: ir.Value) -> ir.Value:
@@ -57,11 +68,11 @@ def emit_char_count(builder: ir.IRBuilder, fat: ir.Value) -> ir.Value:
     size = string_size_i64(builder, fat, name="scan_size")
     count = declare_utf8_count(builder.module)
 
-    def scan() -> ir.Value:
+    def scan() -> tuple[ir.Value, ...]:
         data = builder.extract_value(fat, 0, name="scan_data")
-        return builder.call(count, [data, size])
+        return (builder.call(count, [data, size]),)
 
-    return _ascii_or_scan(builder, fat, size, scan, "char_count")
+    return _ascii_or_scan(builder, fat, (size,), scan, "char_count")[0]
 
 
 def emit_byte_offset(builder: ir.IRBuilder, fat: ir.Value, char_index: ir.Value) -> ir.Value:
@@ -72,8 +83,30 @@ def emit_byte_offset(builder: ir.IRBuilder, fat: ir.Value, char_index: ir.Value)
     in_range = builder.icmp_unsigned("<=", char_index, size)
     fast = builder.select(in_range, char_index, ir.Constant(_I64, -1))
 
-    def scan() -> ir.Value:
+    def scan() -> tuple[ir.Value, ...]:
         data = builder.extract_value(fat, 0, name="scan_data")
-        return builder.call(offset, [data, size, char_index])
+        return (builder.call(offset, [data, size, char_index]),)
 
-    return _ascii_or_scan(builder, fat, fast, scan, "byte_offset")
+    return _ascii_or_scan(builder, fat, (fast,), scan, "byte_offset")[0]
+
+
+def emit_char_range(builder: ir.IRBuilder, fat: ir.Value, start: ir.Value,
+                    end: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:
+    """`(start_byte, end_byte, ok)` of the characters `start..end` of the string value
+    `fat`: two i64 byte offsets and an i1. `ok` is `0 <= start <= end <= count`; the offsets
+    are valid only when it holds. With the ASCII bit the offsets are the indexes, else ONE
+    forward scan finds both."""
+    size = string_size_i64(builder, fat, name="scan_size")
+    scan_range = declare_utf8_char_range(builder.module)
+    fast_ok = builder.and_(builder.icmp_unsigned("<=", start, end),
+                           builder.icmp_unsigned("<=", end, size))
+
+    def scan() -> tuple[ir.Value, ...]:
+        data = builder.extract_value(fat, 0, name="scan_data")
+        found = builder.call(scan_range, [data, size, start, end], name="char_range")
+        last = builder.extract_value(found, 1)
+        return (builder.extract_value(found, 0), last,
+                builder.icmp_signed(">=", last, ir.Constant(_I64, 0)))
+
+    first, last, ok = _ascii_or_scan(builder, fat, (start, end, fast_ok), scan, "char_range")
+    return first, last, ok
