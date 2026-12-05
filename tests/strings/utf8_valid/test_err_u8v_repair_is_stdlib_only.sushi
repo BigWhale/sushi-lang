@@ -1,0 +1,8 @@
+# `__sushi_string_repaired` is the stdlib-only call of the one repair seam. Only a bundled
+# stdlib unit may call it; in the code of a user the name is not defined.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+fn main() i32:
+    let u8[] b = from([a'a', 0xff])
+    let string s = __sushi_string_repaired(nom b)
+    println(s)
+    return 0

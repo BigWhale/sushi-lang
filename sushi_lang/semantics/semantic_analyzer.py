@@ -929,7 +929,8 @@ class SemanticAnalyzer:
             in_library_unit=unit.provenance is not None,
             namespaces=namespaces, checks_templates=_checks_templates(unit),
             shir=self.shir, next_stage=lift.check_body,
-            program_failed=lambda: self.reporter.has_errors)
+            program_failed=lambda: self.reporter.has_errors,
+            marker_gate=MarkerGate.for_unit(unit, self.dont_panic))
         return _UnitPasses(scope, typecheck, lift, borrow, slir)
 
     @staticmethod

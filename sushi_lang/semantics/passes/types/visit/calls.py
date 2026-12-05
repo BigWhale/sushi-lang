@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
+from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION, STRING_REPAIRED_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
@@ -112,7 +112,8 @@ from sushi_lang.semantics.passes.types.visit.container_statics import (
 from sushi_lang.semantics.passes.types.visit.contract_calls import (
     check_contract_method, promised_contract_family)
 from sushi_lang.semantics.passes.types.visit.extern_calls import (
-    ERRNO, ErrnoFunction, check_errno_call, check_extern_call, check_foreign_ptr_call)
+    ERRNO, STRING_REPAIRED, ErrnoFunction, StringRepairedFunction, check_errno_call,
+    check_extern_call, check_foreign_ptr_call, check_string_repaired_call)
 from sushi_lang.semantics.passes.types.visit.function_values import (
     check_field_call, check_function_clone, check_value_call, function_behind_local)
 from sushi_lang.semantics.passes.types.visit.generic_calls import resolve_generic_call
@@ -214,6 +215,8 @@ def _check_free_call(validator: TypeValidator, node: e.Call,
         return None
     if isinstance(sig, ErrnoFunction):
         return check_errno_call(validator, node, ref)
+    if isinstance(sig, StringRepairedFunction):
+        return check_string_repaired_call(validator, node, ref)
     if isinstance(sig, ExternalSig):
         return check_extern_call(validator, node, ref, sig)
     if reject_private_call(validator, "function", sig, ref.loc):
@@ -638,7 +641,8 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 
 
 def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
-                       name: str) -> Optional[FuncSig | GenericFuncDef | ErrnoFunction]:
+                       name: str) -> Optional[FuncSig | GenericFuncDef | ErrnoFunction
+                                          | StringRepairedFunction]:
     """The function that a bare name calls in this unit, or None after its error.
 
     The own concrete function of the unit wins over a generic function of the scope. A call
@@ -655,6 +659,9 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
     if sig is None:
         if name == ERRNO_FUNCTION:
             return ERRNO
+        gate = validator.marker_gate
+        if name == STRING_REPAIRED_FUNCTION and gate is not None and gate.stdlib:
+            return STRING_REPAIRED
         reject_undefined_function(validator, name, ref.loc)
         return None
     if reject_ambiguous_name(validator, "function", name, ref.loc):

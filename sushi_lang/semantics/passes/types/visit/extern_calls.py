@@ -25,13 +25,13 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ffi_boundary import (
-    ERRNO_FUNCTION, is_c_abi_scalar, unit_declares_external_block)
+    ERRNO_FUNCTION, STRING_REPAIRED_FUNCTION, is_c_abi_scalar, unit_declares_external_block)
 from sushi_lang.semantics.foreign_memory import CHECKED_STRING, FOREIGN_PTR_METHODS, MAYBE_PTR
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.results import ensure_result_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import FOREIGN_PTR_FAMILY
-from sushi_lang.semantics.param_modes import mode_of_type
+from sushi_lang.semantics.param_modes import ParamMode, mode_of_type
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import (
     Parameters, argument_span, check_arguments, marked_type, record_reads,
@@ -42,7 +42,8 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin, Extern, Intrinsic
 from sushi_lang.semantics.never_return import never_returns, returned_value
 from sushi_lang.semantics.shir.typeck import ResolvedCall
-from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType, FunctionType, Type
+from sushi_lang.semantics.typesys import (
+    BuiltinType, DynamicArrayType, ForeignPtrType, FunctionType, Type)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.collect.externals import ExternalSig, ExternalVarSig
@@ -55,6 +56,14 @@ class ErrnoFunction:
 
 
 ERRNO = ErrnoFunction()
+
+
+@dataclass(frozen=True)
+class StringRepairedFunction:
+    """What a bare call of `__sushi_string_repaired` names in a bundled stdlib unit."""
+
+
+STRING_REPAIRED = StringRepairedFunction()
 
 
 def check_extern_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
@@ -109,6 +118,25 @@ def check_errno_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef) -
                                         validator.current_unit_name):
         er.emit(validator.reporter, er.ERR.CE5014, ref.loc)
     return BuiltinType.I32
+
+
+def check_string_repaired_call(validator: TypeValidator, node: e.Call,
+                               ref: e.GlobalRef) -> Type:
+    """`__sushi_string_repaired(nom b)`: the `Intrinsic` callee, one `nom u8[]` argument
+    through the one argument check, and a `string`. The backend repairs the bytes through
+    the one repair seam, `emit_utf8_repair`."""
+    validator.body_answers().record_callee(
+        node.shir_id, ResolvedCall(Intrinsic(STRING_REPAIRED_FUNCTION)))
+    bytes_type = DynamicArrayType(base_type=BuiltinType.U8)
+    visit.answer(validator, ref, FunctionType(param_types=(bytes_type,),
+                                              ok_type=BuiltinType.STRING, err_type=None,
+                                              param_modes=(ParamMode.NOM,)))
+    check_arguments(validator, STRING_REPAIRED_FUNCTION, [bytes_type], node.args, ref.loc,
+                    mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
+                    declared=Parameters(node.shir_id, (ParamMode.NOM,), ["bytes"]),
+                    stop_on_arity=True)
+    validator.body_answers().record_display(node.shir_id, 0, bytes_type)
+    return BuiltinType.STRING
 
 
 def check_foreign_ptr_call(validator: TypeValidator, node: e.Call, target: e.Dotted,

@@ -1,0 +1,45 @@
+# A peer that sends the first two bytes of a three-byte character and then closes: the
+# read finds the end of input inside the character, so `TcpStream.read` gives
+# `IoError.InvalidUtf8` with the offset where the character starts.
+# EXPECT_STDOUT_EXACT: "invalid at 0\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+use <net/tcp>
+
+fn main() i32:
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
+    if (listener.fd < 0 or not listener.set_timeout(5000).is_ok()):
+        println("listen failed")
+        return 1
+    let i32 port = listener.local_port().realise(-1)
+    let TcpStream client = connect("127.0.0.1", port).realise(TcpStream(-1))
+    if (client.fd < 0 or not client.set_timeouts(5000, 5000).is_ok()):
+        println("connect failed")
+        return 1
+    let (TcpStream served, _) = listener.accept().realise((TcpStream(-1), IpAddr.V4(0)))
+    if (served.fd < 0 or not served.set_timeouts(5000, 5000).is_ok()):
+        println("accept failed")
+        return 1
+    if (not client.send_all(from([0xe2, 0x82])).is_ok()):
+        println("send failed")
+        return 1
+    if (not client.close().is_ok()):
+        println("close failed")
+        return 1
+    while (true):
+        match served.read(10):
+            Result.Ok(s) ->
+                if (s.size() == 0):
+                    println("end")
+                    break
+                println("text {s}")
+            Result.Err(IoError.InvalidUtf8(at)) ->
+                println("invalid at {at}")
+                break
+            Result.Err(_) ->
+                println("read failed")
+                break
+    if (not served.close().is_ok() or not listener.close().is_ok()):
+        println("close failed")
+    return 0

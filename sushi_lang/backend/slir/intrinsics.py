@@ -21,7 +21,9 @@ from sushi_lang.backend.generics.hashmap import emit_hashmap_static
 from sushi_lang.backend.generics.list import emit_list_static
 from sushi_lang.backend.generics.own import emit_own_static
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.memory.heap import emit_free
 from sushi_lang.backend.slir.state import FunctionState
+from sushi_lang.backend.string_repair import emit_utf8_repair
 from sushi_lang.backend.slir.values import (
     by_address_or_value, constant_value, operand_value, type_of_place)
 from sushi_lang.backend.types.arrays.addressing import as_array_address
@@ -30,6 +32,7 @@ from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_checked_t
 from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
 from sushi_lang.backend.types.value_hash import emit_value_hash
+from sushi_lang.semantics.ffi_boundary import STRING_REPAIRED_FUNCTION
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.type_predicates import is_numeric_type
@@ -175,6 +178,22 @@ def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
     return emit_checked_text(state, result_type, data, size)
 
 
+def _string_repaired(state: FunctionState, statement: st.Call) -> ir.Value:
+    """`__sushi_string_repaired(nom b)` (a bundled stdlib unit only): an owned string of the
+    bytes of the array, repaired to valid UTF-8 through the one repair seam. The repair
+    copies, so the buffer of the array is freed."""
+    parts = operands(state, statement)
+    if len(parts) != 1:
+        state.fault(f"a {STRING_REPAIRED_FUNCTION} of {len(parts)} values")
+    (value, ty), = parts
+    codegen = state.codegen
+    address = as_array_address(codegen, value)
+    data = array_data(codegen, address, ty)
+    text = emit_utf8_repair(codegen, data, array_length(codegen, address, ty))
+    emit_free(state.builder, codegen, data)
+    return text
+
+
 #: The emitter of a container static: the codegen, the value of each operand, and the
 #: instance that the destination holds.
 _StaticEmitter = Callable[["LLVMCodegen", list[ir.Value], StructType], ir.Value]
@@ -217,6 +236,7 @@ INTRINSICS: dict[str, Callable[[FunctionState, st.Call], ir.Value]] = {
     "f64.from_bits": _from_bits(ir.DoubleType()),
     "f32.from_bits": _from_bits(ir.FloatType()),
     "string.from_bytes": _string_from_bytes,
+    STRING_REPAIRED_FUNCTION: _string_repaired,
     "List.new": _container_static(_list_static("new"), 0),
     "List.with_capacity": _container_static(_list_static("with_capacity"), 1),
     "HashMap.new": _container_static(_hashmap_static("new"), 0),

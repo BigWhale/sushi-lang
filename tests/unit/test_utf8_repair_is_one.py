@@ -13,8 +13,12 @@ is no unchecked conversion of bytes to a string (Task 1b.3 removed `u8[].to_stri
 The gate holds these facts:
 - `string_repair.py` is the one module that defines `emit_utf8_repair` and names the
   helper `sushi_utf8_repair`;
-- the argv conversion (`runtime/args.py`) and the C answer (`slir/foreign.py`,
-  `_pointer_value`) call `emit_utf8_repair`;
+- the argv conversion (`runtime/args.py`), the C answer (`slir/foreign.py`,
+  `_pointer_value`) and the stdlib-only intrinsic `__sushi_string_repaired`
+  (`slir/intrinsics.py`, `_string_repaired`) call `emit_utf8_repair`;
+- only `src_sushi/io/files.sushi` (directory names) calls `__sushi_string_repaired`, and no
+  stdlib Sushi source declares `strstr` (the old trick that reached the repair through a C
+  answer);
 - no module of the backend other than `string_repair.py` writes the bytes of U+FFFD;
 - the checked string (`emit_checked_text`) has two callers: `string.from_bytes`
   (`slir/intrinsics.py`, `_string_from_bytes`) and `ptr.to_string` (`slir/foreign.py`,
@@ -38,7 +42,11 @@ HELPER_SYMBOL = "sushi_utf8_repair"
 REPAIRED_ENTRY_POINTS = {
     BACKEND / "runtime" / "args.py": "populate_string_array_from_argv",
     BACKEND / "slir" / "foreign.py": "_pointer_value",
+    BACKEND / "slir" / "intrinsics.py": "_string_repaired",
 }
+STDLIB_SUSHI = BACKEND.parent / "sushi_stdlib" / "src_sushi"
+REPAIR_INTRINSIC = "__sushi_string_repaired"
+REPAIR_INTRINSIC_CALLERS = {STDLIB_SUSHI / "io" / "files.sushi"}
 FOREIGN = BACKEND / "slir" / "foreign.py"
 CHECKED_TEXT = "emit_checked_text"
 CHECKED_TEXT_CALLERS = {
@@ -139,3 +147,14 @@ def test_no_unchecked_conversion_is_left():
         text = path.read_text()
         for name in GONE:
             assert name not in text, f"{path.name} names {name}"
+
+
+def test_the_repair_intrinsic_has_one_stdlib_caller():
+    callers = {path for path in STDLIB_SUSHI.rglob("*.sushi")
+               if f"{REPAIR_INTRINSIC}(" in path.read_text()}
+    assert callers == REPAIR_INTRINSIC_CALLERS
+
+
+def test_no_stdlib_source_reaches_the_repair_through_strstr():
+    users = [path for path in STDLIB_SUSHI.rglob("*.sushi") if '"strstr"' in path.read_text()]
+    assert users == []

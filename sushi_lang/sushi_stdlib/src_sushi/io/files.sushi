@@ -31,7 +31,6 @@ unsafe external "C" as libc because "the path and descriptor calls of the C libr
     fn opendir(string path) Maybe@(ptr) = "opendir"
     fn readdir(ptr dir) Maybe@(ptr) = READDIR_SYMBOL
     fn closedir(ptr dir) i32 = "closedir"
-    fn repaired_text(ptr text, string empty) string = "strstr"
     fn errno_location() ptr = ERRNO_LOCATION_SYMBOL
 
 ##: The `access()` mode that asks only if the path exists. It is 0 on each platform. :##
@@ -969,15 +968,14 @@ fn is_dot_entry(ptr entry) bool:
 ##:
 Copies the name of a directory entry into a string, repaired to valid UTF-8.
 
-The C answer of the type `string` is the one place that repairs bytes from outside the
-program: each bad byte sequence becomes U+FFFD. `repaired_text` is `strstr()` with an empty
-needle, which answers its first argument, so the name goes through that repair.
+`__sushi_string_repaired` is the stdlib-only call of the one repair seam: each bad byte
+sequence becomes U+FFFD.
 
 - Parameter entry: The `struct dirent` of the entry.
 - Returns: The name, repaired.
 :##
 fn entry_name(ptr entry) string:
-    return libc.repaired_text(entry.offset(DIRENT_NAME_OFFSET), "")
+    return __sushi_string_repaired(nom entry.to_bytes(DIRENT_NAME_OFFSET))
 
 ##:
 Gives the next entry of an open directory, without `.` and `..`, and closes the directory at

@@ -15,6 +15,7 @@ from typing import Callable, Dict, Optional, Set, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.unit_reuse import BodyRecord
+    from sushi_lang.semantics.passes.collect.dont_panic import MarkerGate
     from sushi_lang.semantics.namespaces import NamespaceTable
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.conversions import Conversion
@@ -72,8 +73,12 @@ class TypeValidator:
                  checks_templates: bool = False,
                  shir: Optional['LoweredProgram'] = None,
                  next_stage: Optional[Callable[..., None]] = None,
-                 program_failed: Callable[[], bool] = lambda: False) -> None:
+                 program_failed: Callable[[], bool] = lambda: False,
+                 marker_gate: Optional['MarkerGate'] = None) -> None:
         self.reporter = reporter
+        # What the unit may do that only the stdlib or a flag allows: a bundled stdlib unit
+        # may call the stdlib-only intrinsics (`MarkerGate.stdlib`).
+        self.marker_gate = marker_gate
         # Whether the program has an error that this unit did not report (`has_an_error`).
         self.program_failed = program_failed
         # Whether `run` checks each function template of the unit (#1070): a unit of the
