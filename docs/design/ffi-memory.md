@@ -155,7 +155,8 @@ Every string method is a byte loop, an ASCII test or a search. Written over `to_
 and `to_string()`, each would copy twice. Two primitives remove both copies, and they stay
 in the compiler as the string's own:
 
-- **`s[i]`** reads `data[i]` after a bounds check against `size` ([`RE2020`](../error-catalog.md#re2020)). A write is
+- **`s[i]`** gives a one-character view, the view `s[i..i+1]`, after a check of `i` against the count
+  of characters ([`RE2020`](../error-catalog.md#re2020)). The byte path is `s.as_bytes()[i]`. A write is
   [`CE2113`](../error-catalog.md#ce2113): a literal is in `.rodata`, and a string is immutable everywhere.
 - **`string.from_bytes(nom b)`** checks that the bytes are UTF-8, then moves the array's
   `data` into a string with `size = len` and `owned = 1`. It answers `string | Utf8Error`:

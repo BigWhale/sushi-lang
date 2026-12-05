@@ -863,7 +863,8 @@ Without the flag, the marker is [`CE0152`](error-catalog.md#ce0152), and the hel
 the flag.
 
 **What changes.** In the marked body, `a[i]` and `s[i]` emit no bounds check, for a read
-and for a write (`a[i] := v`). Nothing else changes: `.get(i)` still answers a `Maybe`,
+and for a write (`a[i] := v`). For a string that is not ASCII, `s[i]` still counts the
+characters to find the byte offset. Nothing else changes: `.get(i)` still answers a `Maybe`,
 `.insert(i, v)` still checks its position, and `assert` still traps.
 
 **What you promise.** An index out of range in a marked body is undefined behaviour, not

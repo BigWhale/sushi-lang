@@ -1932,8 +1932,8 @@ The rows of `OwnershipResults`:
   gives `Copy`; `ADOPT` on a fresh value gives `Move` of its temporary. By the table of
   `classify()`, a place that gets `ADOPT` holds a PLAIN value, or a `string` that is bound
   directly from a literal: such a string owns no heap and copies freely. Its local keeps
-  its drop at each exit, and the emitter guards the drop of a string with the `owned`
-  byte of the string, so that drop frees nothing. So the verifier refuses a `Copy` of an
+  its drop at each exit, and the emitter guards the drop of a string with the owned bit
+  of the flags of the string, so that drop frees nothing. So the verifier refuses a `Copy` of an
   owning value into an `Owned` argument for every type except `string` (8.13). An
   initializer body is the one exception: there each value is new, so a `ConstRef` of an
   owning constant gets `ADOPT` too, and no rule above applies, because an initializer body

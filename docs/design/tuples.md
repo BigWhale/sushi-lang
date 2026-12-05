@@ -216,7 +216,7 @@ b := #rb1
   evaluated when its place is assigned: `(i, xs[i]) := (1, 9)` reads the new `i`.
 - Each target is an ordinary `Rebind`, so a name is a rebind, a field and an element are
   a field write, and each destroys the old value and is checked as `x := v` is (a
-  read-only target, a constant, an external variable, a string byte).
+  read-only target, a constant, an external variable, a character of a string).
 - The right side is taken by the rule of the `let` destructure: a temporary is owned, an
   owned local is spent whole, and a borrow gives borrowing binders. A rebind from a
   borrowing binder of an owning type is the consuming use of a borrow (**[CE2411](../error-catalog.md#ce2411)**), once

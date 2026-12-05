@@ -1819,8 +1819,9 @@ fn main() i32:
   `peek` argument are legal.
 - **A temporary array.** A slice of a temporary is legal inside one statement:
   `total(make()[0..2])`. A `let` of one is [CE2437](error-catalog.md#ce2437), because the
-  array is freed at the end of the statement. An index of a temporary (`make()[1]`) reads
-  one element out, and that stays legal.
+  array is freed at the end of the statement. An element index of a temporary array
+  (`make()[1]`) reads one element out, and that stays legal. An index of a temporary
+  string is a view, as a slice is: `let string c = make()[0]` is CE2437 too.
 - **A string.** A slice of a string is a borrowed `string`, with character bounds (see
   [String](#string)).
 - **Not a slice.** A reversed range (`data[(0..3).rev()]`) is
@@ -1862,8 +1863,9 @@ The design record is [Slices](design/slices.md).
 
 A function header may carry the marker `dont_panic because "<reason>"`. It follows the
 return type and the error channel, and it comes before the colon. In the body, `a[i]` on an
-array and `s[i]` on a string emit no bounds check, for a read and for a write. Nothing
-else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
+array and `s[i]` on a string emit no bounds check, for a read and for a write. For a
+string that is not ASCII, `s[i]` still counts the characters to find the byte offset.
+Nothing else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
 the range of a slice `a[i..j]` is still checked, `assert` still traps, and every diagnostic
 stays.
 

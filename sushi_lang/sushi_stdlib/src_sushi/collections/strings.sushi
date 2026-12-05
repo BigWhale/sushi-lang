@@ -207,14 +207,15 @@ Copies the bytes from `start` to `end` of a string into a new string.
 - Parameter s: The source text.
 - Parameter start: The offset of the first byte to copy.
 - Parameter end: The offset after the last byte to copy.
-- Returns: A new string that holds the bytes of that range.
+- Returns: A new string that holds the bytes of that range. The bytes are not checked, so
+  the cut of text that is not valid UTF-8 keeps its bytes.
 :##
 fn cut_bytes(string s, i64 start, i64 end) string:
     let u8[] out = from([0; end - start])
     let u8[] bytes = s.as_bytes()
     foreach(i in start..end):
         out[i - start] := bytes[i]
-    return string.from_bytes(nom out).realise("")
+    return out.to_string()
 
 ##:
 Tests if the bytes of `t` are in `s` at the offset `at`.

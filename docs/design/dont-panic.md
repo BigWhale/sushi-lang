@@ -8,7 +8,8 @@ build choices of section 11 are the state after the build.
 
 - A function header may carry the marker `dont_panic because "<reason>"`.
 - Inside that body, `a[i]` on an array and `s[i]` on a string emit no bounds check. A read
-  and a write alike. Nothing else changes.
+  and a write alike. For a string that is not ASCII, `s[i]` still counts the characters to
+  find the byte offset. Nothing else changes.
 - The marker is legal in a bundled stdlib unit, and in any unit of a build that passes
   `--dont-panic`. Everywhere else it is an error.
 - A library that uses the marker needs the consent of each consumer, the same flag.
@@ -108,7 +109,9 @@ The check is what traps. The marker says there is no need for one. Hence the nam
 
 One thing: the bounds check that `a[i]` and `s[i]` emit. A fixed array, a dynamic array
 and a string alike. A read and an indexed assignment alike, because a copy loop writes as
-often as it reads, and the two go through one emitter.
+often as it reads, and the two go through one emitter. For a string, only the RE2020 check
+goes: `s[i]` is a character view, and for a string that is not ASCII the count of the
+characters to find the byte offset still runs.
 
 Everything else stays. `get(i)` still answers `Maybe`. `insert(i, v)` still checks its
 position. The range check of a slice `a[i..j]` stays, because a bad slice is a descriptor
@@ -251,10 +254,11 @@ the `sushi-omakase-api` and `sushi-omakase-front` repositories.
   conversion. The walk over the declarations that have a body gives the perk
   implementation of each method (`ast_walk.bodied_with_owner`). The manifest reads the
   target type from it.
-- **The backend.** Two sites do not call `emit_bounds_check`
-  (`backend/types/arrays/bounds.py`) when the stamp is set. One site is the string byte
-  read. The other site is the array element pointer, which the indexed assignment also
-  uses. Both sites are in `backend/types/arrays/indexing.py`.
+- **The lowering.** The SHIR `Index` carries the stamp as `unchecked`. With the stamp
+  set, the lowering to SLIR (`semantics/slir/lower_arrays.py`) emits no RE2020 guard. One
+  site is `element`, the array element, which the indexed assignment also uses. The other
+  site is `char_view`, the character view `s[i]` of a string: it drops only the guard, and
+  for a string that is not ASCII the count of the characters still runs.
 - **The warnings.** The inert marker has one new code in `internals/errors/warnings.py`.
   The no-effect warning uses the path of the other flags.
 - **The cache.** The source of a unit is in its cache key. Thus a change to a marker

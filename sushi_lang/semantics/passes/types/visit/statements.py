@@ -118,9 +118,9 @@ def check_expand(validator: TypeValidator, node: s.Expand) -> None:
 
 def check_assign(validator: TypeValidator, node: s.Assign) -> None:
     """A `let`, a rebind of a local or of a `var`, a field write or an element write. A
-    write into a constant is CE2096, a write into a byte of a string CE2113, a write of a C
-    global CE5016, and a target that is not a place CE2130; the value is then checked at no
-    type."""
+    write into a constant is CE2096, a write into a character of a string CE2113, a write
+    of a C global CE5016, and a target that is not a place CE2130; the value is then
+    checked at no type."""
     target = node.target
     if node.is_init and isinstance(target, e.LocalRef):
         _check_let(validator, node, target)
@@ -166,7 +166,7 @@ def reject_non_place(validator: TypeValidator, target: e.ShirExpr) -> bool:
 
 
 def reject_unwritable_place(validator: TypeValidator, place: e.ShirExpr, loc: Span) -> bool:
-    """CE2113 for a byte of a string (at the place), and CE2096 for a field or an element
+    """CE2113 for a character of a string (at the place), and CE2096 for a field or an element
     of a constant (at `loc`). The caller checks the place first. Answers whether a
     diagnostic refused it."""
     if isinstance(place, e.Index):
