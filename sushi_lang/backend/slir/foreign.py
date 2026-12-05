@@ -3,8 +3,9 @@ methods of a `ptr` (docs/design/ir.md 8.4, 8.6).
 
 A null is a state of the C boundary and never a Sushi value. A nullable pointer is a
 `Maybe`: a null pointer is `None`. A plain `ptr` or `string` that is null ends the program
-with RE2025. A `char*` becomes an owned copy. A C global is declared under its link name
-in each module (`codegen.external_vars`), and a read loads it at the moment of the read.
+with RE2025. A `char*` becomes an owned copy, repaired to valid UTF-8 (`string_repair.py`).
+A C global is declared under its link name in each module (`codegen.external_vars`), and a
+read loads it at the moment of the read.
 
 A method of a `ptr` is a `gep` of the byte offset on the `i8*`, then the access, each one
 `align 1`: a byte offset says nothing about the alignment. `offset` answers the address,
@@ -19,6 +20,7 @@ from llvmlite import ir
 from sushi_lang.backend.generics.container_table import blank
 from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
 from sushi_lang.backend.slir.state import FunctionState
+from sushi_lang.backend.string_repair import emit_utf8_repair
 from sushi_lang.semantics.ffi_boundary import is_pointer_value, nullable_payload
 from sushi_lang.semantics.foreign_memory import FOREIGN_PTR_WIDTHS
 from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType, Type
@@ -86,9 +88,11 @@ def emit_foreign_ptr_method(state: FunctionState, name: str, receiver: ir.Value,
 
 
 def _pointer_value(state: FunctionState, raw: ir.Value, ty: Optional[Type]) -> ir.Value:
-    """A `char*` is an owned copy; a `ptr` is the pointer itself."""
+    """A `char*` is an owned copy, repaired to valid UTF-8; a `ptr` is the pointer itself."""
     if ty == BuiltinType.STRING:
-        return state.codegen.runtime.strings.emit_cstr_to_owned_fat_pointer(raw)
+        codegen = state.codegen
+        size = state.call(codegen.runtime.libc_strings.strlen, [raw])
+        return emit_utf8_repair(codegen, raw, size)
     return raw
 
 

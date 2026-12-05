@@ -1,4 +1,5 @@
-"""The one UTF-8 check of bytes: `string.from_bytes` and `u8[].to_string_checked()` call it.
+"""The one UTF-8 check of bytes: `string.from_bytes`, `u8[].to_string_checked()` and the
+repair of `backend/string_repair.py` call it.
 
 The helper answers `{i64 valid_up_to, i1 ascii}`. `valid_up_to` is the byte offset where the
 first bad sequence starts, or the length when every byte is valid. `ascii` is 1 when every
@@ -15,6 +16,45 @@ if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 _VALIDATE_FN_NAME = "sushi_utf8_validate"
+
+
+def is_bad_lead(b: ir.IRBuilder, b0: ir.Value) -> ir.Value:
+    """Whether the byte `b0` (0x80 or more) cannot start a sequence: below 0xC2 or above
+    0xF4."""
+    i8 = ir.IntType(INT8_BIT_WIDTH)
+    return b.or_(b.icmp_unsigned("<", b0, ir.Constant(i8, 0xC2)),
+                 b.icmp_unsigned(">", b0, ir.Constant(i8, 0xF4)))
+
+
+def lead_bounds(b: ir.IRBuilder, b0: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:
+    """For a lead byte `b0` in 0xC2..0xF4: the count of continuation bytes (an i64), and
+    the low and the high bound of the second byte (two i8)."""
+    i8 = ir.IntType(INT8_BIT_WIDTH)
+    i64 = ir.IntType(INT64_BIT_WIDTH)
+    need = b.select(
+        b.icmp_unsigned("<", b0, ir.Constant(i8, 0xE0)), ir.Constant(i64, 1),
+        b.select(b.icmp_unsigned("<", b0, ir.Constant(i8, 0xF0)),
+                 ir.Constant(i64, 2), ir.Constant(i64, 3)),
+    )
+    lo2 = b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xE0)), ir.Constant(i8, 0xA0),
+                   b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xF0)),
+                            ir.Constant(i8, 0x90), ir.Constant(i8, 0x80)))
+    hi2 = b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xED)), ir.Constant(i8, 0x9F),
+                   b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xF4)),
+                            ir.Constant(i8, 0x8F), ir.Constant(i8, 0xBF)))
+    return need, lo2, hi2
+
+
+def second_byte_fits(b: ir.IRBuilder, c1: ir.Value, lo2: ir.Value,
+                     hi2: ir.Value) -> ir.Value:
+    """Whether the second byte `c1` is in the bounds of its lead byte."""
+    return b.and_(b.icmp_unsigned(">=", c1, lo2), b.icmp_unsigned("<=", c1, hi2))
+
+
+def is_continuation(b: ir.IRBuilder, byte: ir.Value) -> ir.Value:
+    """Whether `byte` is a continuation byte (0x80..0xBF)."""
+    i8 = ir.IntType(INT8_BIT_WIDTH)
+    return b.icmp_unsigned("==", b.and_(byte, ir.Constant(i8, 0xC0)), ir.Constant(i8, 0x80))
 
 
 def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
@@ -65,25 +105,12 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
 
     b.position_at_end(multi_bb)
     b.store(ir.Constant(i1, 0), all_ascii)
-    bad_lead = b.or_(
-        b.icmp_unsigned("<", b0, ir.Constant(i8, 0xC2)),
-        b.icmp_unsigned(">", b0, ir.Constant(i8, 0xF4)),
-    )
+    bad_lead = is_bad_lead(b, b0)
     ok_lead_bb = fn.append_basic_block("ok_lead")
     b.cbranch(bad_lead, ret_false, ok_lead_bb)
 
     b.position_at_end(ok_lead_bb)
-    need = b.select(
-        b.icmp_unsigned("<", b0, ir.Constant(i8, 0xE0)), ir.Constant(i64, 1),
-        b.select(b.icmp_unsigned("<", b0, ir.Constant(i8, 0xF0)),
-                 ir.Constant(i64, 2), ir.Constant(i64, 3)),
-    )
-    lo2 = b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xE0)), ir.Constant(i8, 0xA0),
-                   b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xF0)),
-                            ir.Constant(i8, 0x90), ir.Constant(i8, 0x80)))
-    hi2 = b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xED)), ir.Constant(i8, 0x9F),
-                   b.select(b.icmp_unsigned("==", b0, ir.Constant(i8, 0xF4)),
-                            ir.Constant(i8, 0x8F), ir.Constant(i8, 0xBF)))
+    need, lo2, hi2 = lead_bounds(b, b0)
 
     room = b.icmp_unsigned("<", b.add(i_cur, need), length)
     room_ok_bb = fn.append_basic_block("room_ok")
@@ -91,7 +118,7 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
 
     b.position_at_end(room_ok_bb)
     c1 = b.load(b.gep(data, [b.add(i_cur, ir.Constant(i64, 1))]), name="c1")
-    c1_ok = b.and_(b.icmp_unsigned(">=", c1, lo2), b.icmp_unsigned("<=", c1, hi2))
+    c1_ok = second_byte_fits(b, c1, lo2, hi2)
     cont_bb = fn.append_basic_block("cont_loop")
     b.cbranch(c1_ok, cont_bb, ret_false)
 
@@ -110,8 +137,7 @@ def get_or_emit_utf8_validate(codegen: "LLVMCodegen") -> ir.Function:
 
     b.position_at_end(cl_body)
     ck = b.load(b.gep(data, [b.add(i_cur, j_cur)]), name="ck")
-    is_cont = b.icmp_unsigned("==", b.and_(ck, ir.Constant(i8, 0xC0)), ir.Constant(i8, 0x80))
-    b.cbranch(is_cont, cl_next, ret_false)
+    b.cbranch(is_continuation(b, ck), cl_next, ret_false)
 
     b.position_at_end(cl_next)
     b.store(b.add(j_cur, ir.Constant(i64, 1)), j)

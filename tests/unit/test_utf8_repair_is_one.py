@@ -1,0 +1,95 @@
+"""Bytes from outside the program become a string at ONE seam: `emit_utf8_repair` in
+`backend/string_repair.py` (Ruling R7 a2, docs/design/string-representation.md).
+
+Every `string` holds valid UTF-8. argv and the answer of a C function of the type `string`
+are bytes that the program did not make, so each goes through the repair: valid bytes stay,
+and each maximal bad subsequence becomes U+FFFD. A second repair would be a second rule
+for a bad byte, and a C string copied with no repair would break the promise.
+
+The gate holds four facts:
+- `string_repair.py` is the one module that defines `emit_utf8_repair` and names the
+  helper `sushi_utf8_repair`;
+- the argv conversion (`runtime/args.py`) and the C answer (`slir/foreign.py`,
+  `_pointer_value`) call `emit_utf8_repair`;
+- no module of the backend other than `string_repair.py` writes the bytes of U+FFFD;
+- the unchecked copy of a C string (`emit_cstr_to_owned_fat_pointer`) has one caller,
+  `ptr.to_string` in `slir/foreign.py`, and no other path copies a C string to a string.
+"""
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[2] / "sushi_lang" / "backend"
+SEAM = BACKEND / "string_repair.py"
+ENTRY = "emit_utf8_repair"
+HELPER_SYMBOL = "sushi_utf8_repair"
+REPAIRED_ENTRY_POINTS = {
+    BACKEND / "runtime" / "args.py": "populate_string_array_from_argv",
+    BACKEND / "slir" / "foreign.py": "_pointer_value",
+}
+UNCHECKED_COPY = "emit_cstr_to_owned_fat_pointer"
+UNCHECKED_COPY_CALLERS = {(BACKEND / "slir" / "foreign.py", "emit_foreign_ptr_method")}
+REPLACEMENT = (0xEF, 0xBF, 0xBD)
+
+
+def _backend_modules() -> list[Path]:
+    return sorted(p for p in BACKEND.rglob("*.py") if "__pycache__" not in p.parts)
+
+
+def _functions(tree: ast.AST) -> list[ast.FunctionDef]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+
+
+def _called_names(fn: ast.AST) -> set[str]:
+    names = set()
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                names.add(node.func.id)
+            elif isinstance(node.func, ast.Attribute):
+                names.add(node.func.attr)
+    return names
+
+
+def test_the_seam_is_defined_once():
+    owners = [path for path in _backend_modules()
+              if any(fn.name == ENTRY for fn in _functions(ast.parse(path.read_text())))]
+    assert owners == [SEAM]
+
+
+def test_the_helper_symbol_is_named_once():
+    owners = [path for path in _backend_modules() if f'"{HELPER_SYMBOL}"' in path.read_text()]
+    assert owners == [SEAM]
+
+
+def test_argv_and_the_c_answer_call_the_seam():
+    for path, name in REPAIRED_ENTRY_POINTS.items():
+        functions = {fn.name: fn for fn in _functions(ast.parse(path.read_text()))}
+        assert name in functions, f"{path.name}: no function '{name}'"
+        assert ENTRY in _called_names(functions[name]), (
+            f"{path.name}:{name} makes a string of outside bytes with no {ENTRY}")
+
+
+def _writes_the_replacement(tree: ast.AST) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Tuple):
+            values = tuple(e.value for e in node.elts if isinstance(e, ast.Constant))
+            if values == REPLACEMENT:
+                return True
+    return False
+
+
+def test_no_second_repair():
+    writers = [path for path in _backend_modules()
+               if _writes_the_replacement(ast.parse(path.read_text()))]
+    assert writers == [SEAM]
+
+
+def test_the_unchecked_c_string_copy_has_one_caller():
+    callers = set()
+    for path in _backend_modules():
+        for fn in _functions(ast.parse(path.read_text())):
+            if fn.name != UNCHECKED_COPY and UNCHECKED_COPY in _called_names(fn):
+                callers.add((path, fn.name))
+    assert callers == UNCHECKED_COPY_CALLERS

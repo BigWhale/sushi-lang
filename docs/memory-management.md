@@ -430,10 +430,11 @@ does not. A marker on one end only is [`CE2427`](error-catalog.md#ce2427).
 `.clone()` is how a caller hands over a value it wants to keep: `eat(nom data.clone())` gives the
 callee an independent copy.
 
-> **`main`'s `args`.** The `string[] args` parameter of `main` is a borrowed view of the process
-> argument vector (its strings alias C `argv` memory), not a heap-owned array. It passes to an
-> ordinary borrow parameter like anything else; handing it to a `nom` one is [`CE2410`](error-catalog.md#ce2410), because the
-> callee would try to free `argv` and crash.
+> **`main`'s `args`.** The `string[] args` parameter of `main` is a borrowed view: the runtime
+> owns the array and its strings (each one a copy of a C `argv` string, repaired to valid
+> UTF-8), and frees them after `main` returns. It passes to an ordinary borrow parameter like
+> anything else; handing it to a `nom` one is [`CE2410`](error-catalog.md#ce2410), because the
+> callee would free the array a second time.
 
 ### The Four Modes
 

@@ -833,6 +833,9 @@ fn main() i32:
 
 **Notes:**
 - The result holds entry NAMES, not paths. Join with the directory yourself.
+- A `string` holds valid UTF-8, so each bad byte sequence of a name becomes U+FFFD (see
+  [The valid-UTF-8 rule](../../design/string-representation.md#the-valid-utf-8-rule)).
+  A repaired name does not open the file again.
 - The order is the order the OS returns; it is unspecified. Do not depend on it.
 - Every kind of entry is listed: files, directories, symlinks.
 - The function closes the directory on each path.

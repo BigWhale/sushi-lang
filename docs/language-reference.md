@@ -46,6 +46,8 @@ fn main() i32:
 parameter at all. The type and the name are both part of the rule: `fn main(string[] argv)`,
 `fn main(i32 x)` and `fn main(string[] args, i32 x)` are [`CE0138`](error-catalog.md#ce0138). `args` holds the program
 name and then each command-line argument, and it is a borrowed view ([`CE2410`](error-catalog.md#ce2410) refuses a move).
+Each argument is valid UTF-8: each bad byte sequence becomes U+FFFD, and `args_bytes()` of
+`<sys/env>` gives the exact bytes ([the valid-UTF-8 rule](design/string-representation.md#the-valid-utf-8-rule)).
 
 ### Lines and Continuation
 

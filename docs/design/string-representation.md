@@ -127,6 +127,40 @@ The gate `tests/unit/test_string_size_is_one_seam.py` refuses a raw access to fi
 outside this module, and a second spelling of the type. The gate
 `tests/unit/test_string_flags_have_one_reader.py` refuses a raw access to field 2.
 
+### The valid-UTF-8 rule
+
+Every `string` holds valid UTF-8 (Ruling R7 a2). Code may trust it: a character index and a
+decoder never meet a bad byte. The bytes that the program did not make come in at a
+boundary, and each boundary repairs them in ONE place, `emit_utf8_repair`
+(`backend/string_repair.py`):
+
+| Boundary | The repaired `string` | The exact bytes |
+|---|---|---|
+| the arguments of the program | `main(string[] args)` | `args_bytes()` of `<sys/env>` |
+| the environment | `getenv` of `<sys/env>` | `getenv_bytes` of `<sys/env>` |
+| a directory entry | `read_dir` of `<io/files>` | (planned) |
+| a C function that answers `string` or `Maybe@(string)` | the answer | declare a `ptr` return |
+
+The repair copies valid bytes as they are. Each maximal bad subsequence becomes ONE U+FFFD
+(`EF BF BD`): a lead byte and the continuation bytes that can still follow it are one
+subsequence, and a byte that cannot start a sequence is a subsequence alone. This is
+Unicode 3.9, "U+FFFD Substitution of Maximal Subparts", the rule of WHATWG and of Rust
+`String::from_utf8_lossy`. Examples: `a FF b` gives `a U+FFFD b`; `F0 9F` at the end gives
+one U+FFFD; `F0 9F 41` gives U+FFFD then `A`; `ED A0 80` (a surrogate) gives three U+FFFD,
+because `ED A0` is not the start of a valid sequence.
+
+The repair scans one time with the one validator (`emit_utf8_check`). When all bytes are
+valid, the answer is an owned copy with the ASCII bit of the scan. Else the answer holds at
+least one U+FFFD, so its ASCII bit is clear. The repair reads no byte past the size.
+
+`string.from_bytes` does not repair: it answers `Utf8Error` (Q4e). The repair is only at the
+boundary of the program, where no error can go back (argv), or where an error would stop a
+program for bytes that it only prints.
+
+The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
+`semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
+`args_bytes()` works also when `main` takes no arguments.
+
 ## How the design differs from Rust, and why
 
 Rust is the nearest model: UTF-8 text, a `char` that is a Unicode scalar value, and views

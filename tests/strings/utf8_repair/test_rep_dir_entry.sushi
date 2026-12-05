@@ -1,0 +1,25 @@
+# A directory entry with a name that is not UTF-8 comes from `read_dir` repaired: each
+# maximal bad subsequence becomes one U+FFFD. The fixture makes the file through a C call
+# that takes the bytes of the name. macOS (APFS) refuses such a name, so the fixture runs
+# on Linux only.
+# ONLY_ON: linux
+# EXPECT_STDOUT_EXACT: "x�y 3 5 �y\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <io/files>
+
+unsafe external "C" as libc because "a file name that is not UTF-8":
+    fn creat(u8[] path, i32 mode) i32 = "creat"
+    fn close(i32 fd) i32 = "close"
+    fn unlink(u8[] path) i32 = "unlink"
+
+fn main() i32:
+    let u8[] name = from([a'x', 0xff, a'y', 0])
+    libc.close(libc.creat(name, 420))
+    match read_dir("."):
+        Result.Ok(names) ->
+            foreach(n in names.iter()):
+                println("{n} {n.len()} {n.size()} {n[1..n.len()]}")
+        Result.Err(_) -> println("not listed")
+    libc.unlink(name)
+    return 0

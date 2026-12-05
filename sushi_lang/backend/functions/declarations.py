@@ -55,23 +55,17 @@ class FunctionDeclarations:
         return llvm_fn
 
     def _declare_c_main(self, symbol: str) -> ir.Function:
-        """The C entry: `int main(int, char**)` when the program's main takes `string[]
-        args`, else `int main()`. External, because the linker needs it."""
-        if self.codegen.main_expects_args:
-            ll_param_tys = [
-                self.codegen.types.i32,                                    # argc: int
-                ir.PointerType(ir.PointerType(self.codegen.types.i8))     # argv: char**
-            ]
-        else:
-            ll_param_tys = []
-
-        fnty = ir.FunctionType(self.codegen.types.i32, ll_param_tys)
+        """The C entry `int main(int argc, char** argv)`. External, because the linker
+        needs it. It takes argv also when the program's main takes nothing, because the
+        wrapper saves argv for `args_bytes()` of `<sys/env>`."""
+        fnty = ir.FunctionType(self.codegen.types.i32, [
+            self.codegen.types.i32,
+            ir.PointerType(ir.PointerType(self.codegen.types.i8)),
+        ])
         c_main = ir.Function(self.codegen.module, fnty, name=symbol)
         c_main.linkage = 'external'
-
-        if self.codegen.main_expects_args:
-            c_main.args[0].name = "argc"
-            c_main.args[1].name = "argv"
+        c_main.args[0].name = "argc"
+        c_main.args[1].name = "argv"
         return c_main
 
     def emit_extension_method_decl(self, ext: 'MethodDecl') -> ir.Function:

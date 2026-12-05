@@ -1,7 +1,7 @@
 """Command-line argument handling for main() wrapper generation."""
 from typing import TYPE_CHECKING
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_value
+from sushi_lang.backend.string_repair import emit_utf8_repair
 from sushi_lang.semantics.typesys import DynamicArrayType, BuiltinType
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_malloc
@@ -36,16 +36,16 @@ def populate_string_array_from_argv(
     argv: ir.Value,
     target_array_data: ir.Value
 ) -> None:
-    """Convert C argv array to fat pointer strings in target array."""
+    """Convert the C argv array to owned strings in the target array, each repaired to
+    valid UTF-8."""
     builder = codegen.builder
     strlen_func = codegen.runtime.libc_strings.strlen
 
     def store_one(argv_i_ptr: ir.Value, index: ir.Value) -> None:
         argv_i = builder.load(argv_i_ptr, name="argv_i")
         strlen_result = builder.call(strlen_func, [argv_i], name="strlen_result")
-        string_slot = builder.gep(target_array_data, [index], name="string_slot")
-        # argv strings alias C process memory - a borrowed view, never heap-owned.
-        builder.store(string_value(builder, argv_i, strlen_result, owned=0), string_slot)
+        repaired = emit_utf8_repair(codegen, argv_i, strlen_result)
+        builder.store(repaired, builder.gep(target_array_data, [index], name="string_slot"))
 
     emit_container_walk(codegen, argv, argc, store_one, prefix="argv")
 

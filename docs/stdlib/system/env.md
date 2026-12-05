@@ -19,8 +19,9 @@ program does not know the name, and it can declare its own `EnvError`.
 
 The env module provides functions for reading and modifying environment variables. It uses POSIX `getenv()` and `setenv()` functions for Unix portability across macOS, Linux, and other Unix-like systems.
 
-The module is Sushi source (`sushi_stdlib/src_sushi/sys/env.sushi`). It calls the two C
-functions through an `unsafe external` block (see [FFI](../../ffi.md)).
+The module is Sushi source (`sushi_stdlib/src_sushi/sys/env.sushi`). It calls the C
+functions through an `unsafe external` block (see [FFI](../../ffi.md)). `args_bytes` reads
+argc and argv, which the C `main` of the program keeps.
 
 ## Functions
 
@@ -80,6 +81,65 @@ fn main() i32:
     if (home.is_some()):
         println("Home: {home.realise('')}")
 
+    return 0
+```
+
+A `string` holds valid UTF-8, so `getenv` replaces each bad byte sequence of the value
+with U+FFFD (see [The valid-UTF-8 rule](../../design/string-representation.md#the-valid-utf-8-rule)).
+Use `getenv_bytes` for the exact bytes.
+
+### getenv_bytes
+
+Get the exact bytes of an environment variable value.
+
+```text
+getenv_bytes(string key) Maybe@(u8[])
+```
+
+**Parameters:**
+- `key` - Environment variable name
+
+**Returns:**
+- `Maybe.Some(bytes)` with a copy of the bytes of the value, also when they are not UTF-8
+- `Maybe.None()` if variable does not exist
+
+**Example:**
+
+```sushi
+use <sys/env>
+
+fn main() i32:
+    match getenv_bytes("PATH"):
+        Maybe.Some(b) ->
+            println("PATH has {b.len()} bytes")
+        Maybe.None() ->
+            println("PATH not set")
+    return 0
+```
+
+### args_bytes
+
+Get the exact bytes of each argument of the program.
+
+```text
+args_bytes() List@(u8[])
+```
+
+The first item is the name of the program, as `args[0]` of `main`. The `string[] args` of
+`main` replace each bad byte sequence with U+FFFD; this function gives the bytes that the
+operating system gave. It works also when `main` takes no arguments.
+
+**Returns:**
+- One `u8[]` for each argument, in order
+
+**Example:**
+
+```sushi
+use <sys/env>
+
+fn main() i32:
+    let List@(u8[]) raw = args_bytes()
+    println("{raw.len()} arguments")
     return 0
 ```
 

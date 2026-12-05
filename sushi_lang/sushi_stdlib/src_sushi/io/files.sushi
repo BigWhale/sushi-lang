@@ -31,6 +31,7 @@ unsafe external "C" as libc because "the path and descriptor calls of the C libr
     fn opendir(string path) Maybe@(ptr) = "opendir"
     fn readdir(ptr dir) Maybe@(ptr) = READDIR_SYMBOL
     fn closedir(ptr dir) i32 = "closedir"
+    fn strstr(ptr text, string empty) string = "strstr"
     fn errno_location() ptr = ERRNO_LOCATION_SYMBOL
 
 ##: The `access()` mode that asks only if the path exists. It is 0 on each platform. :##
@@ -966,6 +967,19 @@ fn is_dot_entry(ptr entry) bool:
     return second == 46 as u8 and entry.load_u8(DIRENT_NAME_OFFSET + 2) == 0 as u8
 
 ##:
+Copies the name of a directory entry into a string.
+
+`strstr()` with an empty needle answers its first argument, and a C answer of the type
+`string` is a copy that the compiler repairs to valid UTF-8: each bad byte sequence becomes
+U+FFFD.
+
+- Parameter entry: The `struct dirent` of the entry.
+- Returns: The name, repaired.
+:##
+fn entry_name(ptr entry) string:
+    return libc.strstr(entry.offset(DIRENT_NAME_OFFSET), "")
+
+##:
 Reads all the entries of an open directory, and closes it.
 
 - Parameter dir: The directory, from `opendir()`. The function closes it on each path.
@@ -981,7 +995,7 @@ fn read_entries(ptr dir) string[] | FileError:
         match next:
             Maybe.Some(entry) ->
                 if (not is_dot_entry(entry)):
-                    names.push(entry.to_string(DIRENT_NAME_OFFSET))
+                    names.push(entry_name(entry))
             Maybe.None ->
                 libc.closedir(dir)
                 if (code != 0):
@@ -997,7 +1011,7 @@ path. A failed `readdir()` gives an error, not a short list.
 
 - Parameter path: The directory to list.
 - Returns: The entry names, not the full paths, in the order of the operating system. The
-  list does not include `.` and `..`.
+  list does not include `.` and `..`. Each bad byte sequence of a name becomes U+FFFD.
 - Errors: FileError, when the directory cannot be opened or read (for example
   `FileError.NotFound`, `FileError.PermissionDenied` or `FileError.InvalidPath`).
 - Example:

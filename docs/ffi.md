@@ -212,7 +212,12 @@ A Sushi `string` is a UTF-8 fat pointer with three fields,
   function returns, so the copy lives for the call alone. It is freed exactly once.
   **No leak.**
 - A `string` **return** is converted from the C `char*` back into a Sushi fat
-  pointer.
+  pointer: an owned copy of the bytes up to the 0 byte. A `string` holds valid UTF-8, so
+  the copy replaces each maximal bad byte sequence with one U+FFFD (the rule of Rust
+  `String::from_utf8_lossy`; see
+  [The valid-UTF-8 rule](design/string-representation.md#the-valid-utf-8-rule)). Valid
+  bytes do not change. For the exact bytes, declare the return as a `ptr` and copy the
+  bytes with `load_u8`. A `Maybe@(string)` return follows the same rule.
 - The `errno` of the C call is kept across the frees of the arguments and across the
   conversion of the answer: an `errno()` directly after the call reads the errno of the
   C call, not the errno of a `free` or of the `malloc` of the answer.
