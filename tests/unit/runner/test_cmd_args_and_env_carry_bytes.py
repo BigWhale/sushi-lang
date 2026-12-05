@@ -101,8 +101,6 @@ def test_the_leak_re_run_gets_the_same_bytes(tmp_path, starts):
     ("plain", b"plain"),
     ("C:\\dir", b"C:\\dir"),
     ("\\n", b"\\n"),
-    ("\\x4", b"\\x4"),
-    ("\\xg0", b"\\xg0"),
     ("\\\\x41", b"\\x41"),
     ("\\x41\\x42", b"AB"),
     ("\\xc3\\xa9", "\u00e9".encode()),
@@ -119,3 +117,17 @@ def test_another_backslash_stays_as_written(tmp_path, written, read):
 def test_a_plain_cmd_args_line_splits_on_white_space(tmp_path):
     meta = parse_test_metadata(_fixture(tmp_path, "# CMD_ARGS: Thanks for  all\tthe fish\n"))
     assert meta.cmd_args == ["Thanks", "for", "all", "the", "fish"]
+
+
+@pytest.mark.parametrize("written", ["\\x4", "\\xg0", "end\\x", "\\x00", "a\\x00b"])
+@pytest.mark.parametrize("directive", ["CMD_ARGS", "TEST_ENV"])
+def test_a_bad_byte_escape_fails_the_fixture(tmp_path, directive, written):
+    """`\\x` with no two hex digits is a typo, and a NUL byte cannot reach argv or env."""
+    line = written if directive == "CMD_ARGS" else f"{PROBE}={written}"
+    path = _fixture(tmp_path, f"# {directive}: {line}\n")
+    meta = parse_test_metadata(path)
+    assert any(directive in error and "\\x" in error for error in meta.directive_errors), (
+        meta.directive_errors)
+    result = run_single(path)
+    assert not result.total_success, detail(result)
+    assert directive in result.compilation_message, detail(result)

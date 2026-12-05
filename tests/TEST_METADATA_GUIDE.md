@@ -389,6 +389,9 @@ Provide command-line arguments to the compiled binary.
 - In an argument, `\xNN` (two hexadecimal digits) is the byte NN, and `\\` is one
   backslash. The runner gives the binary the exact bytes, also a byte that is not UTF-8.
   Every other backslash stays as written
+- A `\x` that two hexadecimal digits do not follow (`\x4`, `\xg0`) fails the fixture. Write
+  `\\x` for the text `\x`. `\x00` also fails the fixture, because argv and the environment
+  cannot hold a NUL byte
 - The runner splits the value before it reads an escape, so `\x20` is a space inside one
   argument
 
@@ -420,7 +423,8 @@ Set environment variables for the compiled binary.
 
 - One `KEY=VALUE` per directive; repeat the directive to set several variables
 - In the value, `\xNN` is the byte NN and `\\` is one backslash, as in `CMD_ARGS`
-  (`# TEST_ENV: NAME=x\xfey` gives the bytes `78 fe 79`)
+  (`# TEST_ENV: NAME=x\xfey` gives the bytes `78 fe 79`). A bad `\x` and `\x00` fail the
+  fixture, as in `CMD_ARGS`
 - Merged over the runner's own environment (the test's values win)
 - Also applied to the `EXPECT_NO_LEAKS` re-run, so both runs see the same environment
 - Use it instead of baking the developer's host environment into an expected-stdout

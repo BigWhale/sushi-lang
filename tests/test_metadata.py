@@ -278,7 +278,11 @@ def _split(value: str) -> List[str]:
     return [token for token in re.split(r'[,\s]+', value) if token]
 
 
-_BYTE_ESCAPE = re.compile(r'\\(?:\\|x([0-9A-Fa-f]{2}))')
+_BYTE_ESCAPE = re.compile(r'\\(?:\\|x([0-9A-Fa-f]{2})?)')
+
+
+class ByteEscapeError(ValueError):
+    """A `\\x` with no two hex digits after it, or the byte `\\x00`."""
 
 
 def _bytes_value(value: str) -> str:
@@ -286,16 +290,35 @@ def _bytes_value(value: str) -> str:
     backslash, and every other character stays as written.
 
     The result is the `str` that `os.fsencode` turns into those exact bytes, so
-    `subprocess` gives them to the binary unchanged.
+    `subprocess` gives them to the binary unchanged. A `\\x` with no two hex digits, and
+    `\\x00` (argv and the environment cannot hold a NUL byte), raise ByteEscapeError.
     """
     out = bytearray()
     at = 0
     for match in _BYTE_ESCAPE.finditer(value):
         out += os.fsencode(value[at:match.start()])
-        out += bytes([int(match.group(1), 16)]) if match.group(1) else b'\\'
+        if match.group() == '\\\\':
+            out += b'\\'
+        elif match.group(1) is None:
+            raise ByteEscapeError(
+                f"`\\x` in {value!r} takes two hex digits (`\\x41`); write `\\\\x` for the "
+                f"text")
+        elif (byte := int(match.group(1), 16)) == 0:
+            raise ByteEscapeError(f"`\\x00` in {value!r}: argv and the environment cannot "
+                                  f"hold a NUL byte")
+        else:
+            out.append(byte)
         at = match.end()
     out += os.fsencode(value[at:])
     return os.fsdecode(bytes(out))
+
+
+def _cmd_args(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    # Split on white space first, then each argument reads its escapes.
+    try:
+        metadata.cmd_args = [_bytes_value(arg) for arg in value.split()]
+    except ByteEscapeError as e:
+        metadata.directive_errors.append(f"CMD_ARGS: {e}")
 
 
 def _flag_value(rest: str) -> Optional[bool]:
@@ -415,7 +438,10 @@ def _test_env(metadata: TestMetadata, value: str, test_file: Path) -> None:
     # environment into an expected-stdout snapshot.
     if '=' in value:
         key, val = value.split('=', 1)
-        metadata.test_env[key.strip()] = _bytes_value(val.strip())
+        try:
+            metadata.test_env[key.strip()] = _bytes_value(val.strip())
+        except ByteEscapeError as e:
+            metadata.directive_errors.append(f"TEST_ENV: {e}")
     else:
         _warn(f"Invalid TEST_ENV value in {test_file}: {value}")
 
@@ -623,8 +649,7 @@ VALUED_DIRECTIVES = {
     'COMPILER_FLAGS': _compiler_flags,
     'TIMEOUT_SECONDS': _int_into('timeout_seconds', 'TIMEOUT_SECONDS'),
     'COMPILE_TIMEOUT_SECONDS': _int_into('compile_timeout_seconds', 'COMPILE_TIMEOUT_SECONDS'),
-    # Split on white space first, then each argument reads its escapes.
-    'CMD_ARGS': _set('cmd_args', lambda v: [_bytes_value(arg) for arg in v.split()]),
+    'CMD_ARGS': _cmd_args,
     'STDIN_INPUT': _set('stdin_input', _text),
     'TEST_ENV': _test_env,
     # Working directory to run the binary in, so getcwd()-style output is
