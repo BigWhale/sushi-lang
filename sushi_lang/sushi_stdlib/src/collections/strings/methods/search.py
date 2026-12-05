@@ -18,10 +18,10 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
                     needle_data: ir.Value, needle_size: ir.Value, from_: ir.Value) -> ir.Value:
     """The byte offset of the first match of the needle in the hay at or after `from_`, or -1.
 
-    `memchr` finds the next first byte of the needle, and `memcmp` compares the rest. An
-    empty needle matches at `from_`. Each size and `from_` is an i64, and `from_` is not
-    negative. The builder is at the end of its block, and stays at the end of the answer's
-    block.
+    `memchr` finds the next first byte of the needle, and `memcmp` compares the rest (a
+    one-byte needle needs no `memcmp`). An empty needle matches at `from_`. Each size and
+    `from_` is an i64, and `from_` is not negative. The builder is at the end of its block,
+    and stays at the end of the answer's block.
     """
     i64 = ir.IntType(64)
     module = builder.module
@@ -35,6 +35,7 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     nonempty = builder.append_basic_block("find_bytes_nonempty")
     first = builder.append_basic_block("find_bytes_first")
     rest = builder.append_basic_block("find_bytes_rest")
+    compare = builder.append_basic_block("find_bytes_compare")
     done = builder.append_basic_block("find_bytes_done")
     builder.branch(scan)
 
@@ -58,9 +59,12 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     builder.position_at_end(rest)
     at = builder.sub(builder.ptrtoint(hit, i64), builder.ptrtoint(hay_data, i64), name="at")
     after = builder.add(at, one, name="after")
+    builder.cbranch(builder.icmp_signed("==", needle_size, one, name="one_byte"), done, compare)
+
+    builder.position_at_end(compare)
     differs = builder.call(memcmp, [builder.gep(hay_data, [after]), builder.gep(needle_data, [one]),
                                     builder.sub(needle_size, one)], name="differs")
-    pos.add_incoming(after, rest)
+    pos.add_incoming(after, compare)
     same = builder.icmp_signed("==", differs, ir.Constant(differs.type, 0), name="same")
     builder.cbranch(same, done, scan)
 
@@ -70,6 +74,7 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     found.add_incoming(pos, nonempty)
     found.add_incoming(none, first)
     found.add_incoming(at, rest)
+    found.add_incoming(at, compare)
     return found
 
 
