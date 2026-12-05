@@ -1,0 +1,56 @@
+use <collections/strings>
+
+fn main() i32:
+    let string unit = "jméno=Příliš žluťoučký kůň,město=東京都 渋谷区,jídlo=🍣🍱🍙 sushi,nápoj=čaj 緑茶 🍵,"
+    let string text = unit.repeat(560).concat("konec=🏁 ďábelské ódy")
+    let string padded = "  \t".concat(text).concat(" \n")
+    let i64 n = text.len()
+    let i64 sum = 0
+
+    foreach(_ in 0..5000):
+        sum := sum + text.len()
+
+    foreach(_ in 0..2):
+        let string r = text.reverse()
+        sum := sum + r.size()
+
+    foreach(i in 0..3000):
+        let i64 a = n / 2 - 100 + ((i % 50) as i64)
+        let string mid = text[a..a + 200]
+        sum := sum + mid.size()
+
+    foreach(i in 0..n):
+        let string c = text[i]
+        sum := sum + c.size()
+
+    foreach(_ in 0..3000):
+        sum := sum + text.find("konec=").realise(-1)
+
+    foreach(_ in 0..1000):
+        let string[] parts = text.split(",")
+        sum := sum + parts.len()
+
+    foreach(_ in 0..10000):
+        let string t = padded.trim()
+        sum := sum + t.size()
+
+    foreach(_ in 0..2000):
+        let string up = text.upper()
+        sum := sum + up.size()
+
+    foreach(_ in 0..2):
+        let string rest = text[0..n]
+        while (rest.size() > 0):
+            let i64 eq = rest.find("=").realise(-1)
+            if (eq < 0):
+                break
+            sum := sum + rest[0..eq].len()
+            rest := rest[eq + 1..rest.len()]
+            let i64 comma = rest.find(",").realise(rest.len())
+            sum := sum + rest[0..comma].len()
+            if (comma == rest.len()):
+                break
+            rest := rest[comma + 1..rest.len()]
+
+    println("{n} {sum}")
+    return 0
