@@ -8,6 +8,21 @@ from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.backend.memory.allocas import entry_alloca
 
 
+def _branch_on_space(builder: ir.IRBuilder, isspace: ir.Function, data: ir.Value,
+                     in_bounds: ir.Value, index: ir.Value, more: ir.Block,
+                     done: ir.Block) -> None:
+    """Branch to `more` when `in_bounds` holds and the byte `data[index]` is a space, else to
+    `done`. The byte is loaded only in bounds."""
+    i8, _, i32, _, _ = get_string_types()
+    load_block = builder.function.append_basic_block(f"{builder.block.name}_byte")
+    builder.cbranch(in_bounds, load_block, done)
+    builder.position_at_end(load_block)
+    byte = builder.load(builder.gep(data, [index], name="char_ptr"), name="char_byte")
+    is_ws = builder.call(isspace, [builder.zext(byte, i32, name="char_extended")], name="is_ws")
+    builder.cbranch(builder.icmp_unsigned("!=", is_ws, ir.Constant(i8, 0), name="is_ws_bool"),
+                    more, done)
+
+
 def emit_string_tleft(module: ir.Module) -> ir.Function:
     """Emit `{i8*, i64, i8} string_tleft({i8*, i64, i8} str)`."""
     func_name = "string_tleft"
@@ -43,15 +58,8 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(loop_cond_block)
     start_val = builder.load(start_ptr, name="start")
     is_in_bounds = builder.icmp_signed("<", start_val, size, name="is_in_bounds")
-
-    char_ptr = builder.gep(data, [start_val], name="char_ptr")
-    char_byte = builder.load(char_ptr, name="char_byte")
-    char_extended = builder.zext(char_byte, i32, name="char_extended")
-    is_ws = builder.call(isspace, [char_extended], name="is_ws")
-    is_ws_bool = builder.icmp_unsigned("!=", is_ws, ir.Constant(i8, 0), name="is_ws_bool")
-
-    should_continue = builder.and_(is_in_bounds, is_ws_bool, name="should_continue")
-    builder.cbranch(should_continue, loop_body_block, after_loop_block)
+    _branch_on_space(builder, isspace, data, is_in_bounds, start_val,
+                     loop_body_block, after_loop_block)
 
     builder = ir.IRBuilder(loop_body_block)
     start_val_inc = builder.load(start_ptr, name="start_inc")
@@ -104,16 +112,9 @@ def emit_string_tright(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(loop_cond_block)
     end_val = builder.load(end_ptr, name="end")
     is_positive = builder.icmp_signed(">", end_val, ir.Constant(i64, 0), name="is_positive")
-
     char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
-    char_ptr = builder.gep(data, [char_idx], name="char_ptr")
-    char_byte = builder.load(char_ptr, name="char_byte")
-    char_extended = builder.zext(char_byte, i32, name="char_extended")
-    is_ws = builder.call(isspace, [char_extended], name="is_ws")
-    is_ws_bool = builder.icmp_unsigned("!=", is_ws, ir.Constant(i8, 0), name="is_ws_bool")
-
-    should_continue = builder.and_(is_positive, is_ws_bool, name="should_continue")
-    builder.cbranch(should_continue, loop_body_block, after_loop_block)
+    _branch_on_space(builder, isspace, data, is_positive, char_idx,
+                     loop_body_block, after_loop_block)
 
     builder = ir.IRBuilder(loop_body_block)
     end_val_dec = builder.load(end_ptr, name="end_dec")
@@ -171,15 +172,8 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
     start_val = builder.load(start_ptr, name="start")
     end_val_temp = builder.load(end_ptr, name="end_temp")
     is_in_bounds = builder.icmp_signed("<", start_val, end_val_temp, name="is_in_bounds")
-
-    char_ptr = builder.gep(data, [start_val], name="char_ptr")
-    char_byte = builder.load(char_ptr, name="char_byte")
-    char_extended = builder.zext(char_byte, i32, name="char_extended")
-    is_ws = builder.call(isspace, [char_extended], name="is_ws")
-    is_ws_bool = builder.icmp_unsigned("!=", is_ws, ir.Constant(i8, 0), name="is_ws_bool")
-
-    should_continue_left = builder.and_(is_in_bounds, is_ws_bool, name="should_continue_left")
-    builder.cbranch(should_continue_left, left_loop_body_block, right_loop_cond_block)
+    _branch_on_space(builder, isspace, data, is_in_bounds, start_val,
+                     left_loop_body_block, right_loop_cond_block)
 
     builder = ir.IRBuilder(left_loop_body_block)
     start_val_inc = builder.load(start_ptr, name="start_inc")
@@ -191,16 +185,9 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
     end_val = builder.load(end_ptr, name="end")
     start_val_check = builder.load(start_ptr, name="start_check")
     is_positive = builder.icmp_signed(">", end_val, start_val_check, name="is_positive")
-
     char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
-    char_ptr_right = builder.gep(data, [char_idx], name="char_ptr_right")
-    char_byte_right = builder.load(char_ptr_right, name="char_byte_right")
-    char_extended_right = builder.zext(char_byte_right, i32, name="char_extended_right")
-    is_ws_right = builder.call(isspace, [char_extended_right], name="is_ws_right")
-    is_ws_bool_right = builder.icmp_unsigned("!=", is_ws_right, ir.Constant(i8, 0), name="is_ws_bool_right")
-
-    should_continue_right = builder.and_(is_positive, is_ws_bool_right, name="should_continue_right")
-    builder.cbranch(should_continue_right, right_loop_body_block, after_loops_block)
+    _branch_on_space(builder, isspace, data, is_positive, char_idx,
+                     right_loop_body_block, after_loops_block)
 
     builder = ir.IRBuilder(right_loop_body_block)
     end_val_dec = builder.load(end_ptr, name="end_dec")

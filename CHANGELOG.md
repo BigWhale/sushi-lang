@@ -363,6 +363,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **`trim()`, `tleft()` and `tright()` read only inside the string (#1396).** The loop of each
+  method loaded the next byte before it tested the bounds. On an empty string or a string of
+  whitespace only, it read one byte after the end (or before the start) of the buffer, and a
+  program could crash when the buffer ended at the end of a page. Now the bounds test comes
+  first. The answers do not change.
+
 - **`accept` on a listener with a receive timeout gives `NetError.TimedOut` on macOS.**
   `sock_tcp_accept` of `<net/socket>` (and so `TcpListener.accept()` of `<net/tcp>`) reads
   the receive timeout of the listener with `getsockopt()`. When there is a timeout, it waits
