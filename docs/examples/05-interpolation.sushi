@@ -76,7 +76,7 @@ fn main() i32:
     # Both quote styles produce the same string type.
     # Choose based on context: double for interpolation, single for literals.
     let string s1 = "double quotes"
-    let string s2 = 'single quotes'
+    let string s2 = "single quotes"
     println("s1: {s1}, s2: {s2}")
 
     return 0

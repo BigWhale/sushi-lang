@@ -5,7 +5,7 @@ enum Drink:
 
 fn answer(string word) string:
     match word:
-        "yes" | "y" | 'sure' -> return "agree"
+        "yes" | "y" | "sure" -> return "agree"
         "no" | "n" -> return "refuse"
         _ -> return "unclear"
 

@@ -4,7 +4,7 @@
 
 fn name(string s) i32:
     match s:
-        "a" | 'a' -> return 1
+        "a" | "a" -> return 1
         _ -> return 0
 
 fn main() i32:

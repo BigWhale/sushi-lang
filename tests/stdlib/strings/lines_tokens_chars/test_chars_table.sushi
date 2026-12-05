@@ -29,7 +29,7 @@ fn show_bytes(nom u8[] b) string:
         Result.Err(Utf8Error.Invalid(at)) -> return "invalid at {at}"
 
 fn text_of(string s) string:
-    return '|'.join(s.chars())
+    return "|".join(s.chars())
 
 fn main() i32:
     println(show("abc"))

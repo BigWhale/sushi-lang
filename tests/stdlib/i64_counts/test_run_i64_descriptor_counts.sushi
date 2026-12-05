@@ -13,7 +13,7 @@ fn main() i32:
         return 1
 
     let i64 five = 5
-    let u8[] payload = 'Hello'.to_bytes()
+    let u8[] payload = "Hello".to_bytes()
     let i64 pw = fd_pwrite(fd, 0 as i64, payload).realise(-1)
     println("pwrite {pw}")
     let i64 sw = fd_write(fd, payload).realise(-1)

@@ -167,8 +167,8 @@ foreach(n in arr.iter()):
 let string text = "  Hello World  "
 let string clean = text.trim().lower()  # "hello world"
 
-let string[] parts = "a,b,c".split(',')
-let string joined = ','.join(parts)  # "a,b,c"
+let string[] parts = "a,b,c".split(",")
+let string joined = ",".join(parts)  # "a,b,c"
 
 let (key, value) = "port=8080".split_once("=").realise(("", ""))  # "port", "8080"
 

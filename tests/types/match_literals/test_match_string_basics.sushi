@@ -9,7 +9,7 @@ fn classify(string s) string:
     match s:
         "get" ->
             return "double"
-        'put' ->
+        "put" ->
             return "single"
         "" ->
             return "empty"
@@ -24,7 +24,7 @@ fn classify(string s) string:
 
 fn main() i32:
     println(classify("get"))
-    println(classify('put'))
+    println(classify("put"))
     println(classify(""))
     println(classify("\t"))
     println(classify("a\nb"))

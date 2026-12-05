@@ -13,7 +13,7 @@
 
 fn verb(string word) i32:
     match word:
-        "get" | 'fetch' -> return 1
+        "get" | "fetch" -> return 1
         "put" -> return 2
         _ -> return 9
 

@@ -15,7 +15,7 @@ fn byte_kind(u8 b) string:
 
 fn slash(u8 b) string:
     match b:
-        '/' -> return "slash"
+        "/" -> return "slash"
         _ -> return "other"
 
 fn main() i32:

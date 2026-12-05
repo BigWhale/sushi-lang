@@ -11,13 +11,13 @@ fn main() i32:
 
     # split breaks a string into a string[]; join glues one back together.
     let string csv = "Earth,Betelgeuse,Magrathea"
-    let string[] planets = csv.split(',')
+    let string[] planets = csv.split(",")
 
     println("planets:")
     foreach(planet in planets.iter()):
         println("  - {planet}")
 
-    let string rejoined = ' | '.join(planets)
+    let string rejoined = " | ".join(planets)
     println("rejoined: {rejoined}")
 
     return 0

@@ -11,7 +11,7 @@ use <collections/strings>
 
 fn test_chained_methods() ~ | StdError:
     let string s = "  hello  "
-    let string result = s.trim().pad_left(10, '*')
+    let string result = s.trim().pad_left(10, "*")
     let string interp = "{s.trim().pad_left(10, '*')}"
     if (interp == result):
         println("PASS: Chained method calls")

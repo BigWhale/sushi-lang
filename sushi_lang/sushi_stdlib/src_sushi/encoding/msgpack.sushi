@@ -483,8 +483,8 @@ public fn show(MsgValue v) string:
             let string arr_body = ",".join(arr_parts)
             return "[{arr_body}]"
         MsgValue.Map(pairs) ->
-            let string open_brace = '{'
-            let string close_brace = '}'
+            let string open_brace = "\{"
+            let string close_brace = "\}"
             let string[] map_parts = from([])
             foreach((k, v) in pairs.iter()):
                 let string ks = show(k)

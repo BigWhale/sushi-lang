@@ -2812,7 +2812,7 @@ fn run(string cmd, string key) i32:
             println("get {key}")
         "put" ->
             println("put {key}")
-        'del' ->
+        "del" ->
             println("del {key}")
         _ ->
             println("unknown command: {cmd}")
@@ -2950,7 +2950,7 @@ enum Shape:
 fn default_port(string scheme) i32:
     match scheme:
         "http" | "ws" -> return 80
-        "https" | 'wss' -> return 443
+        "https" | "wss" -> return 443
         _ -> return 0
 
 fn is_space(u8 c) bool:
@@ -3970,8 +3970,8 @@ Sushi supports two string literal syntaxes:
 
 ```sushi
 let string s1 = "double quotes"    # Supports interpolation
-let string s2 = 'single quotes'    # No interpolation
-let string s3 = 'can\'t'           # Escape sequences work
+let string s2 = "single quotes"    # No interpolation
+let string s3 = "can't"           # Escape sequences work
 ```
 
 **Both quote styles are equivalent** except for interpolation support. Use whichever is more convenient.

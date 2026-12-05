@@ -29,7 +29,7 @@ fn maybe(i32 n) ~:
 fn every(string word) ~:
     let string msg = "{2} towels"
     match word:
-        "get" | 'fetch' -> eat(nom msg)
+        "get" | "fetch" -> eat(nom msg)
         _ -> eat(nom msg)
     println("done")
 

@@ -19,7 +19,7 @@ fn main() i32:
     let Result@(File, IoError) read_result = open("test_readch_simple.txt", FileMode.Read())
     match nom read_result:
         Result.Ok(nom f) ->
-            let string ch = f.readch().realise('')
+            let string ch = f.readch().realise("")
             println(ch)
             f.close()
             println("Done")

@@ -25,7 +25,7 @@ Both support the same escape sequences (`\n`, `\t`, `\\`, `\'`, `\"`, `\xNN`, `\
 
 ```sushi
 let string s1 = "double quotes"       # With interpolation
-let string s2 = 'single quotes'       # No interpolation
+let string s2 = "single quotes"       # No interpolation
 println("{s1.pad_left(20, '*')}")    # Single quotes for args
 ```
 
@@ -109,7 +109,7 @@ Check if string contains substring.
 
 ```sushi
 let string text = "hello world"
-if (text.contains('world')):
+if (text.contains("world")):
     println("Found!")
 ```
 
@@ -138,7 +138,7 @@ if (filename.ends_with(".txt")):
 Find first occurrence position (UTF-8 character index).
 
 ```sushi
-match text.find('world'):
+match text.find("world"):
     Maybe.Some(pos) ->
         println("Found at {pos}")
     Maybe.None() ->
@@ -151,7 +151,7 @@ Find last occurrence position (UTF-8 character index).
 
 ```sushi
 let string text = "hello world hello"
-match text.find_last('hello'):
+match text.find_last("hello"):
     Maybe.Some(pos) ->
         println("Last at {pos}")  # 12
     Maybe.None() ->
@@ -348,9 +348,9 @@ Replace all occurrences.
 
 ```sushi
 let string text = "hello world"
-println(text.replace('world', 'there'))  # "hello there"
+println(text.replace("world", "there"))  # "hello there"
 
-let string censored = "damn damn".replace('damn', '****')
+let string censored = "damn damn".replace("damn", "****")
 println(censored)  # "**** ****"
 
 # Works beautifully in interpolation:
@@ -435,10 +435,10 @@ Pad to width by prepending character.
 
 ```sushi
 let string s = "42"
-println(s.pad_left(5, '0'))  # "00042"
+println(s.pad_left(5, "0"))  # "00042"
 
 let string name = "Alice"
-println(name.pad_left(10, ' '))  # "     Alice"
+println(name.pad_left(10, " "))  # "     Alice"
 
 # Great in interpolation:
 println("{s.pad_left(5, '0')}")
@@ -450,7 +450,7 @@ Pad to width by appending character.
 
 ```sushi
 let string s = "42"
-println(s.pad_right(5, '0'))  # "42000"
+println(s.pad_right(5, "0"))  # "42000"
 ```
 
 ## Stripping Methods
@@ -486,7 +486,7 @@ println(text.strip_suffix("bye"))  # "hello" (unchanged)
 Split into array.
 
 ```sushi
-let string[] parts = "a,b,c".split(',')
+let string[] parts = "a,b,c".split(",")
 # parts = ["a", "b", "c"]
 
 ```
@@ -525,9 +525,9 @@ the call.
 
 ```sushi
 let string[] words = from(["a", "b", "c"])
-println(','.join(words))  # "a,b,c"
+println(",".join(words))  # "a,b,c"
 
-println(''.join(words))  # "abc"
+println("".join(words))  # "abc"
 
 # Single quotes shine in interpolation:
 println("{','.join(words)}")
@@ -535,7 +535,7 @@ println("{','.join(words)}")
 let List@(string) crew = List.new()
 crew.push("Arthur")
 crew.push("Ford")
-println(' & '.join(crew))  # "Arthur & Ford"
+println(" & ".join(crew))  # "Arthur & Ford"
 println(crew.len())        # 2
 ```
 

@@ -1245,7 +1245,7 @@ fn command(string cmd) string:
     match cmd:
         "start" -> return "starting"
         "stop" -> return "stopping"
-        'status' -> return "all systems go"
+        "status" -> return "all systems go"
         _ -> return "unknown command: {cmd}"
 
 fn main() i32:
@@ -1267,7 +1267,7 @@ enum Shape:
 fn kind(string cmd) string:
     match cmd:
         "start" | "run" -> return "go"
-        "stop" | 'halt' -> return "stop"
+        "stop" | "halt" -> return "stop"
         _ -> return "unknown"
 
 fn radius(Shape s) i32:

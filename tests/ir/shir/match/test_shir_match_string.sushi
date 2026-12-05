@@ -9,7 +9,7 @@
 fn verb(string word) i32:
     let i32 code = 0
     match word:
-        "get" | 'fetch' -> code := 1
+        "get" | "fetch" -> code := 1
         "put" -> code := 2
         _ -> code := 9
     return code

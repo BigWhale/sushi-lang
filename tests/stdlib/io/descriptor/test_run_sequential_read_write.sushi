@@ -14,7 +14,7 @@ fn main() i32:
         println("open failed")
         return 1
 
-    let u8[] payload = 'Hello'.to_bytes()
+    let u8[] payload = "Hello".to_bytes()
     println("wrote {fd_write(fd, payload).realise(-1)}")
 
     # SEEK_CUR is whence 1, so this reads the position without moving it.

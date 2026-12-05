@@ -17,7 +17,7 @@ fn number(i32 n) string:
 fn letter(string s) i32:
     match s:
         "a" -> return 1
-        'a' -> return 2
+        "a" -> return 2
         _ -> return 0
 
 fn tag(u8 b) string:
