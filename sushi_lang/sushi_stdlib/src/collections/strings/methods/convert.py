@@ -2,7 +2,8 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import STRING_BYTES, ascii_of, string_size_i64
-from ..common import declare_malloc, declare_memcpy, build_string_struct
+from ..common import allocate_substring, build_string_struct, declare_malloc, declare_memcpy
+from .search import emit_find_bytes, emit_string_count
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -60,8 +61,7 @@ def emit_string_split(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-    i1 = ir.IntType(1)
+    _i8, _i8_ptr, _, i64, string_type = get_string_types()
     string_ptr = string_type.as_pointer()
     dyn_array_type = get_dynamic_array_type(string_type)
 
@@ -76,15 +76,8 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     entry_block = func.append_basic_block("entry")
     empty_delim_block = func.append_basic_block("empty_delim")
     normal_split_block = func.append_basic_block("normal_split")
-    count_loop_block = func.append_basic_block("count_loop")
-    count_check_block = func.append_basic_block("count_check")
-    count_match_block = func.append_basic_block("count_match")
-    count_continue_block = func.append_basic_block("count_continue")
-    count_done_block = func.append_basic_block("count_done")
     split_loop_block = func.append_basic_block("split_loop")
-    split_check_block = func.append_basic_block("split_check")
     split_match_block = func.append_basic_block("split_match")
-    split_continue_block = func.append_basic_block("split_continue")
     split_done_block = func.append_basic_block("split_done")
     return_block = func.append_basic_block("return")
 
@@ -111,173 +104,37 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     builder.branch(return_block)
 
     builder.position_at_end(normal_split_block)
-    count_ptr = entry_alloca(builder, i64, name="count_ptr")
-    builder.store(ir.Constant(i64, 0), count_ptr)
-    pos_ptr = entry_alloca(builder, i64, name="pos_ptr")
-    builder.store(ir.Constant(i64, 0), pos_ptr)
-    builder.branch(count_loop_block)
-
-    builder.position_at_end(count_loop_block)
-    pos = builder.load(pos_ptr, name="pos")
-    remaining = builder.sub(str_size, pos, name="remaining")
-    can_fit = builder.icmp_signed(">=", remaining, delim_size, name="can_fit")
-    builder.cbranch(can_fit, count_check_block, count_done_block)
-
-    builder.position_at_end(count_check_block)
-    match_ptr = entry_alloca(builder, i1, name="match_ptr")
-    builder.store(ir.Constant(i1, 1), match_ptr)
-
-    cmp_idx_ptr = entry_alloca(builder, i64, name="cmp_idx_ptr")
-    builder.store(ir.Constant(i64, 0), cmp_idx_ptr)
-
-    cmp_loop_block = func.append_basic_block("cmp_loop")
-    cmp_body_block = func.append_basic_block("cmp_body")
-    cmp_done_block = func.append_basic_block("cmp_done")
-
-    builder.branch(cmp_loop_block)
-
-    builder.position_at_end(cmp_loop_block)
-    cmp_idx = builder.load(cmp_idx_ptr, name="cmp_idx")
-    cmp_done = builder.icmp_signed("<", cmp_idx, delim_size, name="cmp_not_done")
-    builder.cbranch(cmp_done, cmp_body_block, cmp_done_block)
-
-    builder.position_at_end(cmp_body_block)
-    str_idx = builder.add(pos, cmp_idx, name="str_idx")
-    str_byte_ptr = builder.gep(str_data, [str_idx], name="str_byte_ptr")
-    str_byte = builder.load(str_byte_ptr, name="str_byte")
-    delim_byte_ptr = builder.gep(delim_data, [cmp_idx], name="delim_byte_ptr")
-    delim_byte = builder.load(delim_byte_ptr, name="delim_byte")
-    bytes_match = builder.icmp_signed("==", str_byte, delim_byte, name="bytes_match")
-
-    not_match = builder.select(bytes_match, ir.Constant(i1, 1), ir.Constant(i1, 0), name="not_match")
-    current_match = builder.load(match_ptr, name="current_match")
-    new_match = builder.and_(current_match, not_match, name="new_match")
-    builder.store(new_match, match_ptr)
-
-    next_cmp_idx = builder.add(cmp_idx, ir.Constant(i64, 1), name="next_cmp_idx")
-    builder.store(next_cmp_idx, cmp_idx_ptr)
-    builder.branch(cmp_loop_block)
-
-    builder.position_at_end(cmp_done_block)
-    final_match = builder.load(match_ptr, name="final_match")
-    builder.cbranch(final_match, count_match_block, count_continue_block)
-
-    builder.position_at_end(count_match_block)
-    count = builder.load(count_ptr, name="count")
-    new_count = builder.add(count, ir.Constant(i64, 1), name="new_count")
-    builder.store(new_count, count_ptr)
-    new_pos = builder.add(pos, delim_size, name="new_pos")
-    builder.store(new_pos, pos_ptr)
-    builder.branch(count_loop_block)
-
-    builder.position_at_end(count_continue_block)
-    next_pos = builder.add(pos, ir.Constant(i64, 1), name="next_pos")
-    builder.store(next_pos, pos_ptr)
-    builder.branch(count_loop_block)
-
-    builder.position_at_end(count_done_block)
-    final_count = builder.load(count_ptr, name="final_count")
-    num_strings = builder.add(final_count, ir.Constant(i64, 1), name="num_strings")
-
+    count = builder.call(emit_string_count(module), [func.args[0], func.args[1]], name="count")
+    num_strings = builder.add(count, ir.Constant(i64, 1), name="num_strings")
     array_bytes = builder.mul(num_strings, ir.Constant(i64, STRING_BYTES), name="array_bytes")
     array_data_raw = emit_checked_malloc(builder, malloc, array_bytes, name="array_data_raw")
     array_data = builder.bitcast(array_data_raw, string_ptr, name="array_data")
-
-    builder.store(ir.Constant(i64, 0), pos_ptr)
-    array_idx_ptr = entry_alloca(builder, i64, name="array_idx_ptr")
-    builder.store(ir.Constant(i64, 0), array_idx_ptr)
-    start_ptr = entry_alloca(builder, i64, name="start_ptr")
-    builder.store(ir.Constant(i64, 0), start_ptr)
+    ascii = ascii_of(builder, func.args[0])
+    normal_split_end = builder.block
     builder.branch(split_loop_block)
+
+    def store_piece(index: ir.Value, start: ir.Value, end: ir.Value) -> None:
+        piece = allocate_substring(builder, malloc, memcpy, str_data, start,
+                                   builder.sub(end, start, name="piece_size"), i64, ascii)
+        builder.store(piece, builder.gep(array_data, [index], name="piece_ptr"))
 
     builder.position_at_end(split_loop_block)
-    pos2 = builder.load(pos_ptr, name="pos2")
-    remaining2 = builder.sub(str_size, pos2, name="remaining2")
-    can_fit2 = builder.icmp_signed(">=", remaining2, delim_size, name="can_fit2")
-    builder.cbranch(can_fit2, split_check_block, split_done_block)
-
-    builder.position_at_end(split_check_block)
-    match_ptr2 = entry_alloca(builder, i1, name="match_ptr2")
-    builder.store(ir.Constant(i1, 1), match_ptr2)
-    cmp_idx_ptr2 = entry_alloca(builder, i64, name="cmp_idx_ptr2")
-    builder.store(ir.Constant(i64, 0), cmp_idx_ptr2)
-
-    cmp_loop2_block = func.append_basic_block("cmp_loop2")
-    cmp_body2_block = func.append_basic_block("cmp_body2")
-    cmp_done2_block = func.append_basic_block("cmp_done2")
-
-    builder.branch(cmp_loop2_block)
-
-    builder.position_at_end(cmp_loop2_block)
-    cmp_idx2 = builder.load(cmp_idx_ptr2, name="cmp_idx2")
-    cmp_done2 = builder.icmp_signed("<", cmp_idx2, delim_size, name="cmp_not_done2")
-    builder.cbranch(cmp_done2, cmp_body2_block, cmp_done2_block)
-
-    builder.position_at_end(cmp_body2_block)
-    str_idx2 = builder.add(pos2, cmp_idx2, name="str_idx2")
-    str_byte_ptr2 = builder.gep(str_data, [str_idx2], name="str_byte_ptr2")
-    str_byte2 = builder.load(str_byte_ptr2, name="str_byte2")
-    delim_byte_ptr2 = builder.gep(delim_data, [cmp_idx2], name="delim_byte_ptr2")
-    delim_byte2 = builder.load(delim_byte_ptr2, name="delim_byte2")
-    bytes_match2 = builder.icmp_signed("==", str_byte2, delim_byte2, name="bytes_match2")
-
-    not_match2 = builder.select(bytes_match2, ir.Constant(i1, 1), ir.Constant(i1, 0), name="not_match2")
-    current_match2 = builder.load(match_ptr2, name="current_match2")
-    new_match2 = builder.and_(current_match2, not_match2, name="new_match2")
-    builder.store(new_match2, match_ptr2)
-
-    next_cmp_idx2 = builder.add(cmp_idx2, ir.Constant(i64, 1), name="next_cmp_idx2")
-    builder.store(next_cmp_idx2, cmp_idx_ptr2)
-    builder.branch(cmp_loop2_block)
-
-    builder.position_at_end(cmp_done2_block)
-    final_match2 = builder.load(match_ptr2, name="final_match2")
-    builder.cbranch(final_match2, split_match_block, split_continue_block)
+    start = builder.phi(i64, name="start")
+    index = builder.phi(i64, name="index")
+    start.add_incoming(ir.Constant(i64, 0), normal_split_end)
+    index.add_incoming(ir.Constant(i64, 0), normal_split_end)
+    at = emit_find_bytes(builder, str_data, str_size, delim_data, delim_size, start)
+    hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
+    builder.cbranch(hit, split_match_block, split_done_block)
 
     builder.position_at_end(split_match_block)
-    start = builder.load(start_ptr, name="start")
-    substr_size = builder.sub(pos2, start, name="substr_size")
-
-    substr_data_raw = emit_checked_malloc(builder, malloc, substr_size, name="substr_data_raw")
-
-    start_ptr_gep = builder.gep(str_data, [start], name="start_ptr_gep")
-    is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [substr_data_raw, start_ptr_gep, substr_size, is_volatile])
-
-    substr_complete = build_string_struct(builder, substr_data_raw, substr_size, owned=1,
-                                          ascii=ascii_of(builder, func.args[0]))
-
-    array_idx = builder.load(array_idx_ptr, name="array_idx")
-    array_elem_ptr = builder.gep(array_data, [array_idx], name="array_elem_ptr")
-    builder.store(substr_complete, array_elem_ptr)
-
-    next_array_idx = builder.add(array_idx, ir.Constant(i64, 1), name="next_array_idx")
-    builder.store(next_array_idx, array_idx_ptr)
-    new_pos2 = builder.add(pos2, delim_size, name="new_pos2")
-    builder.store(new_pos2, pos_ptr)
-    builder.store(new_pos2, start_ptr)
-    builder.branch(split_loop_block)
-
-    builder.position_at_end(split_continue_block)
-    next_pos2 = builder.add(pos2, ir.Constant(i64, 1), name="next_pos2")
-    builder.store(next_pos2, pos_ptr)
+    store_piece(index, start, at)
+    start.add_incoming(builder.add(at, delim_size, name="after"), builder.block)
+    index.add_incoming(builder.add(index, ir.Constant(i64, 1), name="next_index"), builder.block)
     builder.branch(split_loop_block)
 
     builder.position_at_end(split_done_block)
-    final_start = builder.load(start_ptr, name="final_start")
-    final_substr_size = builder.sub(str_size, final_start, name="final_substr_size")
-
-    final_substr_data_raw = emit_checked_malloc(builder, malloc, final_substr_size, name="final_substr_data_raw")
-
-    final_start_ptr = builder.gep(str_data, [final_start], name="final_start_ptr")
-    builder.call(memcpy, [final_substr_data_raw, final_start_ptr, final_substr_size, is_volatile])
-
-    final_complete = build_string_struct(builder, final_substr_data_raw, final_substr_size, owned=1,
-                                         ascii=ascii_of(builder, func.args[0]))
-
-    final_array_idx = builder.load(array_idx_ptr, name="final_array_idx")
-    final_array_elem_ptr = builder.gep(array_data, [final_array_idx], name="final_array_elem_ptr")
-    builder.store(final_complete, final_array_elem_ptr)
+    store_piece(index, start, str_size)
 
     undef_result = ir.Constant(dyn_array_type, ir.Undefined)
     result_with_len = insert_len(None, undef_result, num_strings, builder=builder)

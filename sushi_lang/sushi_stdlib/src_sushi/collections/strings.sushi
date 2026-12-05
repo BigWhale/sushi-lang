@@ -426,24 +426,14 @@ only an empty `needle`, and a `start` more than the character count gives no mat
   ```
 :##
 public extend string find_from(string needle, i64 start) Maybe@(i64):
-    let i64 n = self.size()
-    let u8[] bytes = self.as_bytes()
-    let i64 at = 0
-    let i64 index = 0
-    while (index < start):
-        if (at >= n):
-            return Maybe.None()
-        at := at + 1
-        while (at < n and is_continuation_byte(bytes[at])):
-            at := at + 1
-        index := index + 1
-    while (at + needle.size() <= n):
-        if (bytes_match_at(self, needle, at)):
-            return Maybe.Some(index)
-        if (not is_continuation_byte(bytes[at])):
-            index := index + 1
-        at := at + 1
-    return Maybe.None()
+    let i64 first = start
+    if (first < 0):
+        first := 0
+    if (first > self.len()):
+        return Maybe.None()
+    match self[first..].find(needle):
+        Maybe.Some(i) -> return Maybe.Some(first + i)
+        Maybe.None -> return Maybe.None()
 
 ##:
 Compares two texts with the ASCII letters folded to lower case.

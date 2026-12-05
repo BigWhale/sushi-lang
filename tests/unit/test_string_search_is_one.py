@@ -4,6 +4,10 @@
 direction, so each is a caller of the one skeleton. A function in `search.py` that builds a
 scan loop of its own -- an `outer_loop_cond` or `inner_loop_cond` block -- is a copy of the
 search, and a fault in a copy must then be fixed more than once.
+
+The byte scan itself is one helper, `emit_find_bytes` (`memchr` for the first byte, then
+`memcmp` for the rest). The skeleton calls it, and so do `split` and `replace`. No other
+generator of the string methods names `memchr`.
 """
 from __future__ import annotations
 
@@ -16,6 +20,12 @@ from sushi_lang.sushi_stdlib.src.collections.strings.methods import search
 
 SEARCH = Path(search.__file__)
 SKELETON = "_emit_search"
+HELPER = "emit_find_bytes"
+METHODS = SEARCH.parent
+HELPER_CALLERS = {
+    METHODS / "convert.py": "emit_string_split",
+    METHODS / "modify" / "replace.py": "emit_string_replace",
+}
 LOOP_BLOCKS = {"outer_loop_cond", "inner_loop_cond"}
 PUBLIC = {
     "emit_string_contains",
@@ -25,8 +35,8 @@ PUBLIC = {
 }
 
 
-def _functions() -> dict[str, ast.FunctionDef]:
-    tree = ast.parse(SEARCH.read_text())
+def _functions(path: Path = SEARCH) -> dict[str, ast.FunctionDef]:
+    tree = ast.parse(path.read_text())
     return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
 
 
@@ -77,3 +87,22 @@ def test_every_search_method_emits_the_same_scan():
         func = getattr(search, name)(module)
         blocks = {b.name for b in func.blocks}
         assert LOOP_BLOCKS | {"empty_needle_check", "size_check", "inner_loop_mismatch"} <= blocks
+
+
+def test_the_skeleton_scans_with_the_helper():
+    assert HELPER in _callees(_functions()[SKELETON])
+
+
+def test_split_and_replace_scan_with_the_helper():
+    missing = {name for path, name in HELPER_CALLERS.items()
+               if HELPER not in _callees(_functions(path)[name])}
+    assert not missing
+
+
+def test_only_the_helper_names_memchr():
+    namers = set()
+    for path in METHODS.rglob("*.py"):
+        for name, fn in _functions(path).items():
+            if any(isinstance(n, ast.Constant) and n.value == "memchr" for n in ast.walk(fn)):
+                namers.add((path.name, name))
+    assert namers == {("search.py", HELPER)}

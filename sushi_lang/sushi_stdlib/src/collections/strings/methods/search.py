@@ -10,135 +10,110 @@ from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
-from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
+from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc, declare_malloc, declare_memcpy
 from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
+
+
+def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
+                    needle_data: ir.Value, needle_size: ir.Value, from_: ir.Value) -> ir.Value:
+    """The byte offset of the first match of the needle in the hay at or after `from_`, or -1.
+
+    `memchr` finds the next first byte of the needle, and `memcmp` compares the rest. An
+    empty needle matches at `from_`. Each size and `from_` is an i64, and `from_` is not
+    negative. The builder is at the end of its block, and stays at the end of the answer's
+    block.
+    """
+    i64 = ir.IntType(64)
+    module = builder.module
+    memchr = declare_libc(module, "memchr")
+    memcmp = declare_libc(module, "memcmp")
+    none = ir.Constant(i64, -1)
+    one = ir.Constant(i64, 1)
+    last = builder.sub(hay_size, needle_size, name="last_start")
+    entry = builder.block
+    scan = builder.append_basic_block("find_bytes_scan")
+    nonempty = builder.append_basic_block("find_bytes_nonempty")
+    first = builder.append_basic_block("find_bytes_first")
+    rest = builder.append_basic_block("find_bytes_rest")
+    done = builder.append_basic_block("find_bytes_done")
+    builder.branch(scan)
+
+    builder.position_at_end(scan)
+    pos = builder.phi(i64, name="from")
+    pos.add_incoming(from_, entry)
+    in_range = builder.icmp_signed("<=", pos, last, name="in_range")
+    builder.cbranch(in_range, nonempty, done)
+
+    builder.position_at_end(nonempty)
+    is_empty = builder.icmp_signed("==", needle_size, ir.Constant(i64, 0), name="is_empty")
+    builder.cbranch(is_empty, done, first)
+
+    builder.position_at_end(first)
+    lead = builder.zext(builder.load(needle_data, name="lead"), ir.IntType(32))
+    span = builder.add(builder.sub(last, pos), one, name="span")
+    hit = builder.call(memchr, [builder.gep(hay_data, [pos]), lead, span], name="hit")
+    no_hit = builder.icmp_unsigned("==", hit, ir.Constant(hit.type, None), name="no_hit")
+    builder.cbranch(no_hit, done, rest)
+
+    builder.position_at_end(rest)
+    at = builder.sub(builder.ptrtoint(hit, i64), builder.ptrtoint(hay_data, i64), name="at")
+    after = builder.add(at, one, name="after")
+    differs = builder.call(memcmp, [builder.gep(hay_data, [after]), builder.gep(needle_data, [one]),
+                                    builder.sub(needle_size, one)], name="differs")
+    pos.add_incoming(after, rest)
+    same = builder.icmp_signed("==", differs, ir.Constant(differs.type, 0), name="same")
+    builder.cbranch(same, done, scan)
+
+    builder.position_at_end(done)
+    found = builder.phi(i64, name="found")
+    found.add_incoming(none, scan)
+    found.add_incoming(pos, nonempty)
+    found.add_incoming(none, first)
+    found.add_incoming(at, rest)
+    return found
+
+
+def _emit_affix_check(module: ir.Module, func_name: str, at_end: bool) -> ir.Function:
+    """Emit `i8 func_name({i8*, i64, i8} str, {i8*, i64, i8} affix)`: one `memcmp` of the affix
+    with the start of `str`, or with its end when `at_end`."""
+    func = _defined(module, func_name)
+    if func is not None:
+        return func
+    i8, _i8_ptr, _, i64, string_type = get_string_types()
+    func = ir.Function(module, ir.FunctionType(i8, [string_type, string_type]), name=func_name)
+    func.args[0].name = "str"
+    func.args[1].name = "affix"
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
+    compare = func.append_basic_block("compare")
+    too_long = func.append_basic_block("too_long")
+    str_size = string_size_i64(builder, func.args[0], name="str_size")
+    affix_size = string_size_i64(builder, func.args[1], name="affix_size")
+    size_ok = builder.icmp_unsigned("<=", affix_size, str_size, name="size_ok")
+    builder.cbranch(size_ok, compare, too_long)
+
+    builder.position_at_end(compare)
+    offset = builder.sub(str_size, affix_size) if at_end else ir.Constant(i64, 0)
+    window = builder.gep(builder.extract_value(func.args[0], 0), [offset], name="window")
+    differs = builder.call(declare_libc(module, "memcmp"),
+                           [window, builder.extract_value(func.args[1], 0), affix_size])
+    builder.ret(builder.zext(builder.icmp_signed("==", differs, ir.Constant(differs.type, 0)), i8))
+
+    builder.position_at_end(too_long)
+    builder.ret(ir.Constant(i8, 0))
+    return func
 
 
 def emit_string_starts_with(module: ir.Module) -> ir.Function:
     """Emit `i8 string_starts_with({i8*, i64, i8} str, {i8*, i64, i8} prefix)`."""
-    func_name = "string_starts_with"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-
-    fn_ty = ir.FunctionType(i8, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "prefix"
-
-    entry_block = func.append_basic_block("entry")
-    size_check_block = func.append_basic_block("size_check")
-    loop_cond_block = func.append_basic_block("loop_cond")
-    loop_body_block = func.append_basic_block("loop_body")
-    mismatch_block = func.append_basic_block("mismatch")
-    match_block = func.append_basic_block("match")
-
-    builder = ir.IRBuilder(entry_block)
-    str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size_i64(builder, func.args[0], name="str_size")
-    prefix_data = builder.extract_value(func.args[1], 0, name="prefix_data")
-    prefix_size = string_size_i64(builder, func.args[1], name="prefix_size")
-    builder.branch(size_check_block)
-
-    builder = ir.IRBuilder(size_check_block)
-    size_ok = builder.icmp_unsigned("<=", prefix_size, str_size, name="size_ok")
-    builder.cbranch(size_ok, loop_cond_block, mismatch_block)
-
-    builder = ir.IRBuilder(loop_cond_block)
-    i_phi = builder.phi(i64, name="i")
-    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
-    cond = builder.icmp_unsigned("<", i_phi, prefix_size, name="cond")
-    builder.cbranch(cond, loop_body_block, match_block)
-
-    builder = ir.IRBuilder(loop_body_block)
-    str_ptr = builder.gep(str_data, [i_phi], name="str_ptr")
-    prefix_ptr = builder.gep(prefix_data, [i_phi], name="prefix_ptr")
-    str_ch = builder.load(str_ptr, name="str_ch")
-    prefix_ch = builder.load(prefix_ptr, name="prefix_ch")
-    chars_equal = builder.icmp_unsigned("==", str_ch, prefix_ch, name="chars_equal")
-
-    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
-    i_phi.add_incoming(i_next, loop_body_block)
-
-    builder.cbranch(chars_equal, loop_cond_block, mismatch_block)
-
-    builder = ir.IRBuilder(mismatch_block)
-    builder.ret(ir.Constant(i8, 0))
-
-    builder = ir.IRBuilder(match_block)
-    builder.ret(ir.Constant(i8, 1))
-
-    return func
+    return _emit_affix_check(module, "string_starts_with", at_end=False)
 
 
 def emit_string_ends_with(module: ir.Module) -> ir.Function:
     """Emit `i8 string_ends_with({i8*, i64, i8} str, {i8*, i64, i8} suffix)`."""
-    func_name = "string_ends_with"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-
-    fn_ty = ir.FunctionType(i8, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "suffix"
-
-    entry_block = func.append_basic_block("entry")
-    size_check_block = func.append_basic_block("size_check")
-    loop_cond_block = func.append_basic_block("loop_cond")
-    loop_body_block = func.append_basic_block("loop_body")
-    mismatch_block = func.append_basic_block("mismatch")
-    match_block = func.append_basic_block("match")
-
-    builder = ir.IRBuilder(entry_block)
-    str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size_i64(builder, func.args[0], name="str_size")
-    suffix_data = builder.extract_value(func.args[1], 0, name="suffix_data")
-    suffix_size = string_size_i64(builder, func.args[1], name="suffix_size")
-    builder.branch(size_check_block)
-
-    builder = ir.IRBuilder(size_check_block)
-    size_ok = builder.icmp_unsigned("<=", suffix_size, str_size, name="size_ok")
-    offset = builder.sub(str_size, suffix_size, name="offset")
-    builder.cbranch(size_ok, loop_cond_block, mismatch_block)
-
-    builder = ir.IRBuilder(loop_cond_block)
-    i_phi = builder.phi(i64, name="i")
-    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
-    cond = builder.icmp_unsigned("<", i_phi, suffix_size, name="cond")
-    builder.cbranch(cond, loop_body_block, match_block)
-
-    builder = ir.IRBuilder(loop_body_block)
-    str_index = builder.add(offset, i_phi, name="str_index")
-    str_ptr = builder.gep(str_data, [str_index], name="str_ptr")
-    suffix_ptr = builder.gep(suffix_data, [i_phi], name="suffix_ptr")
-    str_ch = builder.load(str_ptr, name="str_ch")
-    suffix_ch = builder.load(suffix_ptr, name="suffix_ch")
-    chars_equal = builder.icmp_unsigned("==", str_ch, suffix_ch, name="chars_equal")
-
-    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
-    i_phi.add_incoming(i_next, loop_body_block)
-
-    builder.cbranch(chars_equal, loop_cond_block, mismatch_block)
-
-    builder = ir.IRBuilder(mismatch_block)
-    builder.ret(ir.Constant(i8, 0))
-
-    builder = ir.IRBuilder(match_block)
-    builder.ret(ir.Constant(i8, 1))
-
-    return func
+    return _emit_affix_check(module, "string_ends_with", at_end=True)
 
 
-_Found = Callable[[ir.IRBuilder, "_Scan", Callable[[], ir.Value]], None]
+_Found = Callable[[ir.IRBuilder, "_Scan", ir.Value], None]
 _Match = Callable[[ir.IRBuilder, "_Scan"], tuple[ir.Value, ir.Value]]
 _Exhausted = Callable[[ir.IRBuilder, Optional[ir.Value]], None]
 
@@ -151,7 +126,7 @@ class _Scan:
     str_data: ir.Value
     str_size: ir.Value
     needle_size: ir.Value
-    pos: ir.PhiInstr
+    at: ir.Value
     carry: Optional[ir.PhiInstr]
 
 
@@ -173,21 +148,25 @@ def _emit_search(
     carry: Optional[tuple[str, ir.Constant]] = None,
     reverse: bool = False,
 ) -> ir.Function:
-    """Emit `return_type func_name({i8*, i64, i8} str, {i8*, i64, i8} needle)` as a naive byte search.
+    """Emit `return_type func_name({i8*, i64, i8} str, {i8*, i64, i8} needle)` over `emit_find_bytes`.
 
-    `on_found` ends the search at the first match, and an empty needle is a match at the
-    start of the scan. `on_match` continues the search at the position it gives, with
-    the next `carry` value, and an empty needle goes to `on_exhausted` with the initial
-    `carry`. Give exactly one of the two. `reverse` scans from the last start position
-    down to 0.
+    `on_found` gets the byte offset of the first match, or of the last match in
+    `reverse`; an empty needle is a match at the start of the scan (the end in `reverse`).
+    `on_match` continues the search at the position it gives, with the next `carry`
+    value, and an empty needle goes to `on_exhausted` with the initial `carry`. Give
+    exactly one of the two. The outer loop starts each search; the inner loop is the scan
+    of `emit_find_bytes`.
     """
     if (on_found is None) == (on_match is None):
         raise ValueError("_emit_search takes exactly one of on_found and on_match")
 
     _i8, _i8_ptr, _, i64, string_type = get_string_types()
+    if reverse:
+        carry = ("last", ir.Constant(i64, -1))
+        on_match = _keep_last
 
-    fn_ty = ir.FunctionType(return_type, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
+    func = ir.Function(module, ir.FunctionType(return_type, [string_type, string_type]),
+                       name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "needle"
 
@@ -197,16 +176,14 @@ def _emit_search(
     outer_loop_cond = func.append_basic_block("outer_loop_cond")
     outer_loop_body = func.append_basic_block("outer_loop_body")
     inner_loop_cond = func.append_basic_block("inner_loop_cond")
-    inner_loop_body = func.append_basic_block("inner_loop_body")
-    if on_match is not None:
-        match_block = func.append_basic_block("inner_loop_match")
+    match_block = func.append_basic_block("inner_loop_match")
     inner_loop_mismatch = func.append_basic_block("inner_loop_mismatch")
+    exhausted_block = func.append_basic_block("exhausted")
     if on_found is not None:
-        match_block = func.append_basic_block("found")
-        exhausted_block = func.append_basic_block("not_found")
-        empty_block = match_block
+        found_block = func.append_basic_block("found")
+        not_found_block = func.append_basic_block("not_found")
+        empty_block = found_block
     else:
-        exhausted_block = func.append_basic_block("return_count")
         empty_block = exhausted_block
 
     builder = ir.IRBuilder(entry_block)
@@ -222,76 +199,39 @@ def _emit_search(
 
     builder = ir.IRBuilder(size_check_block)
     size_ok = builder.icmp_unsigned("<=", needle_size, str_size, name="size_ok")
-    max_start = builder.sub(str_size, needle_size, name="max_start")
     builder.cbranch(size_ok, outer_loop_cond, exhausted_block)
 
     builder = ir.IRBuilder(outer_loop_cond)
     pos_phi = builder.phi(i64, name="pos")
-    pos_phi.add_incoming(max_start if reverse else ir.Constant(i64, 0), size_check_block)
+    pos_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
     carry_phi = None
     if carry is not None:
         carry_name, carry_initial = carry
         carry_phi = builder.phi(i64, name=carry_name)
         carry_phi.add_incoming(carry_initial, size_check_block)
-    if reverse:
-        pos_ok = builder.icmp_signed(">=", pos_phi, ir.Constant(i64, 0), name="pos_ok")
-    else:
-        pos_ok = builder.icmp_unsigned("<=", pos_phi, max_start, name="pos_ok")
-    builder.cbranch(pos_ok, outer_loop_body, exhausted_block)
-
-    scan = _Scan(func.args[0], str_data, str_size, needle_size, pos_phi, carry_phi)
+    builder.branch(outer_loop_body)
 
     builder = ir.IRBuilder(outer_loop_body)
+    at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, pos_phi)
     builder.branch(inner_loop_cond)
+    scan = _Scan(func.args[0], str_data, str_size, needle_size, at, carry_phi)
 
     builder = ir.IRBuilder(inner_loop_cond)
-    j_phi = builder.phi(i64, name="j")
-    j_phi.add_incoming(ir.Constant(i64, 0), outer_loop_body)
-    j_ok = builder.icmp_unsigned("<", j_phi, needle_size, name="j_ok")
-    builder.cbranch(j_ok, inner_loop_body, match_block)
+    hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
+    builder.cbranch(hit, match_block, inner_loop_mismatch)
 
-    builder = ir.IRBuilder(inner_loop_body)
-    str_index = builder.add(pos_phi, j_phi, name="str_index")
-    str_ptr = builder.gep(str_data, [str_index], name="str_ptr")
-    needle_ptr = builder.gep(needle_data, [j_phi], name="needle_ptr")
-    str_ch = builder.load(str_ptr, name="str_ch")
-    needle_ch = builder.load(needle_ptr, name="needle_ch")
-    chars_equal = builder.icmp_unsigned("==", str_ch, needle_ch, name="chars_equal")
-
-    j_next = builder.add(j_phi, ir.Constant(i64, 1), name="j_next")
-    j_phi.add_incoming(j_next, inner_loop_body)
-
-    builder.cbranch(chars_equal, inner_loop_cond, inner_loop_mismatch)
-
+    builder = ir.IRBuilder(match_block)
     if on_match is not None:
-        builder = ir.IRBuilder(match_block)
         next_pos, next_carry = on_match(builder, scan)
         pos_phi.add_incoming(next_pos, match_block)
         if carry_phi is not None:
             carry_phi.add_incoming(next_carry, match_block)
         builder.branch(outer_loop_cond)
+    else:
+        builder.branch(found_block)
 
     builder = ir.IRBuilder(inner_loop_mismatch)
-    if reverse:
-        pos_step = builder.sub(pos_phi, ir.Constant(i64, 1), name="pos_prev")
-    else:
-        pos_step = builder.add(pos_phi, ir.Constant(i64, 1), name="pos_next")
-    pos_phi.add_incoming(pos_step, inner_loop_mismatch)
-    if carry_phi is not None:
-        carry_phi.add_incoming(carry_phi, inner_loop_mismatch)
-    builder.branch(outer_loop_cond)
-
-    if on_found is not None:
-        builder = ir.IRBuilder(match_block)
-        empty_pos = str_size if reverse else ir.Constant(i64, 0)
-
-        def found_pos() -> ir.Value:
-            phi = builder.phi(i64, name="found_pos")
-            phi.add_incoming(empty_pos, empty_needle_check)
-            phi.add_incoming(pos_phi, inner_loop_cond)
-            return phi
-
-        on_found(builder, scan, found_pos)
+    builder.branch(exhausted_block)
 
     builder = ir.IRBuilder(exhausted_block)
     final_carry = None
@@ -300,10 +240,35 @@ def _emit_search(
         if empty_block is exhausted_block:
             final_carry.add_incoming(carry_initial, empty_needle_check)
         final_carry.add_incoming(carry_initial, size_check_block)
-        final_carry.add_incoming(carry_phi, outer_loop_cond)
-    on_exhausted(builder, final_carry)
+        final_carry.add_incoming(carry_phi, inner_loop_mismatch)
+    if on_found is None:
+        on_exhausted(builder, final_carry)
+        return func
+    if reverse:
+        assert final_carry is not None
+        last_hit = builder.icmp_signed(">=", final_carry, ir.Constant(i64, 0), name="last_hit")
+        builder.cbranch(last_hit, found_block, not_found_block)
+    else:
+        builder.branch(not_found_block)
 
+    builder = ir.IRBuilder(found_block)
+    found_at = builder.phi(i64, name="found_at")
+    found_at.add_incoming(str_size if reverse else ir.Constant(i64, 0), empty_needle_check)
+    if reverse:
+        assert final_carry is not None
+        found_at.add_incoming(final_carry, exhausted_block)
+    else:
+        found_at.add_incoming(at, match_block)
+    on_found(builder, scan, found_at)
+
+    builder = ir.IRBuilder(not_found_block)
+    on_exhausted(builder, None)
     return func
+
+
+def _keep_last(builder: ir.IRBuilder, scan: _Scan) -> tuple[ir.Value, ir.Value]:
+    """Search again one byte after the match, and carry the match as the last one."""
+    return builder.add(scan.at, ir.Constant(scan.at.type, 1), name="pos_next"), scan.at
 
 
 def _ret_maybe_some(builder: ir.IRBuilder, maybe_type: ir.LiteralStructType, value: ir.Value) -> None:
@@ -322,7 +287,7 @@ def emit_string_contains(module: ir.Module) -> ir.Function:
     i8 = ir.IntType(8)
     return _emit_search(
         module, "string_contains", i8,
-        on_found=lambda builder, _scan, _found_pos: builder.ret(ir.Constant(i8, 1)),
+        on_found=lambda builder, _scan, _at: builder.ret(ir.Constant(i8, 1)),
         on_exhausted=lambda builder, _carried: builder.ret(ir.Constant(i8, 0)),
     )
 
@@ -334,8 +299,8 @@ def _emit_string_find_at(module: ir.Module, func_name: str, reverse: bool) -> ir
         return func
     maybe_type = get_maybe_type(ir.IntType(64))
 
-    def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
-        prefix = with_string_size(builder, scan.string, found_pos(), name="prefix")
+    def on_found(builder: ir.IRBuilder, scan: _Scan, at: ir.Value) -> None:
+        prefix = with_string_size(builder, scan.string, at, name="prefix")
         _ret_maybe_some(builder, maybe_type, emit_char_count(builder, prefix))
 
     return _emit_search(
@@ -367,7 +332,7 @@ def emit_string_count(module: ir.Module) -> ir.Function:
         if scan.carry is None:
             raise ValueError("string_count carries a count")
         count_incremented = builder.add(scan.carry, ir.Constant(i64, 1), name="count_incremented")
-        pos_skip = builder.add(scan.pos, scan.needle_size, name="pos_skip")
+        pos_skip = builder.add(scan.at, scan.needle_size, name="pos_skip")
         return pos_skip, count_incremented
 
     return _emit_search(
@@ -399,8 +364,7 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
 
-    def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
-        at = found_pos()
+    def on_found(builder: ir.IRBuilder, scan: _Scan, at: ir.Value) -> None:
         after = builder.add(at, scan.needle_size, name="after")
         ascii = ascii_of(builder, scan.string)
         head = allocate_substring(builder, malloc, memcpy, scan.str_data,
