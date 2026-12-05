@@ -45,8 +45,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
-| `string.from_bytes(nom b)` (`backend/slir/intrinsics.py`) and `u8[].to_string_checked()` (`backend/types/arrays/methods/transforms.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
-| `u8[].to_string()` (`transforms.py`) | clear: it does not read the bytes |
+| `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element, `char_at` out of range) | set |
 | every other producer | clear |
 
@@ -139,7 +138,7 @@ boundary, and each boundary repairs them in ONE place, `emit_utf8_repair`
 | the arguments of the program | `main(string[] args)` | `args_bytes()` of `<sys/env>` |
 | the environment | `getenv` of `<sys/env>` | `getenv_bytes` of `<sys/env>` |
 | a directory entry | `read_dir` of `<io/files>` | `read_dir_bytes` of `<io/files>` |
-| a C function that answers `string` or `Maybe@(string)` | the answer | declare a `ptr` return |
+| a C function that answers `string` or `Maybe@(string)` | the answer | declare a `ptr` return, then `ptr.to_bytes(0)` |
 
 The repair copies valid bytes as they are. Each maximal bad subsequence becomes ONE U+FFFD
 (`EF BF BD`): a lead byte and the continuation bytes that can still follow it are one
@@ -156,6 +155,12 @@ least one U+FFFD, so its ASCII bit is clear. The repair reads no byte past the s
 `string.from_bytes` does not repair: it answers `Utf8Error` (Q4e). The repair is only at the
 boundary of the program, where no error can go back (argv), or where an error would stop a
 program for bytes that it only prints.
+
+The other conversions check and do not repair: `string.from_bytes(nom b)` and
+`ptr.to_string(off)` answer `string | Utf8Error` through one emitter, `emit_checked_text`
+(`backend/types/arrays/methods/utf8_validate.py`). The text reads of the io contracts
+(`read`, `read_all`, `read_line`, `readch`) answer `IoError.InvalidUtf8(offset)`. No form
+converts bytes to a string with no check.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
@@ -200,8 +205,10 @@ scan; and it links the scan code only into a program whose SLIR cuts or counts a
 `OsString`, and the user converts them when needed; `env::args()` stops the program on an
 argument that is not Unicode. Sushi converts at one repair seam: each run of bad bytes
 becomes U+FFFD, and a byte twin gives the exact bytes (`args_bytes()`, `getenv_bytes()`,
-`read_dir_bytes()`). The unchecked conversion of bytes to a string goes, and every other
-conversion checks (planned). Thus every `string` is valid UTF-8, and no decoder needs a
+`read_dir_bytes()`, `ptr.to_bytes()`). Every other conversion checks: `string.from_bytes`
+and `ptr.to_string` answer `string | Utf8Error`, and the text reads of the io contracts
+answer `IoError.InvalidUtf8`. A text read never cuts a character: it reads the missing
+bytes of the last character (at most 3) after the bound. Thus every `string` is valid UTF-8, and no decoder needs a
 defensive path. The cost: the repair changes bytes without a message, unless the user
 reads the twin.
 
@@ -222,7 +229,7 @@ and RE2020 when the range is not in the text. Each has a twin that cannot fail: 
 ## Why a runtime ownership bit at all
 
 String-value RAII has to free heap strings (interpolation, string methods,
-`to_string*`, int/float formatting) but must never free a global-backed literal. The
+`from_bytes`, int/float formatting) but must never free a global-backed literal. The
 two are the **same `string` type** and flow indistinguishably through generics,
 containers, `Result`/`Maybe` payloads, and `nom` parameters. Ownership therefore
 cannot be recovered from the static type.
@@ -360,8 +367,7 @@ answers `string | Utf8Error`; the same scan sets the ASCII bit, and bad bytes ar
 
 A string made this way has no NUL after its last byte, and that is correct for the
 representation: every string operation reads `size`, and a C boundary copies through
-`emit_to_cstr`, which writes its own NUL. `u8[].to_string()` still copies and still
-writes a NUL, which nothing needs. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
+`emit_to_cstr`, which writes its own NUL. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
 is in `.rodata`, and a string is immutable in every other position too.
 
 ## Update (2026-12-05): `s[i]` reads a character

@@ -18,7 +18,7 @@ struct Chunks:
 extend Chunks with Reader:
     fn read(poke self, i64 max) string | IoError:
         let u8[] got = self.read_bytes(max)??
-        return Result.Ok(got.to_string())
+        return Result.Ok(string.from_bytes(nom got).realise(""))
 
     fn read_bytes(poke self, i64 max) u8[] | IoError:
         let i64 step = 4

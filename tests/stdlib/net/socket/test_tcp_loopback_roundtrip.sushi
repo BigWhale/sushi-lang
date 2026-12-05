@@ -43,13 +43,17 @@ fn main() i32:
     let u8[] greeting = "Mostly Harmless".to_bytes()
     sock_send(cfd, greeting).realise(-1)
     match sock_recv(afd, 64):
-        Result.Ok(heard) -> println("server got {heard.to_string()}")
+        Result.Ok(heard) ->
+            let string heard_text = string.from_bytes(nom heard.clone()).realise("")
+            println("server got {heard_text}")
         Result.Err(_) -> println("server recv failed")
 
     let u8[] answer = "42".to_bytes()
     sock_send(afd, answer).realise(-1)
     match sock_recv(cfd, 64):
-        Result.Ok(back) -> println("client got {back.to_string()}")
+        Result.Ok(back) ->
+            let string back_text = string.from_bytes(nom back.clone()).realise("")
+            println("client got {back_text}")
         Result.Err(_) -> println("client recv failed")
 
     # A clean close reads as Ok with an empty array, never as an error: recv

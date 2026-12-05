@@ -466,25 +466,11 @@ def _a_maybe_index(array_type: ArrayReceiver, validator: 'TypeValidator') -> Opt
     return _maybe(validator, BuiltinType.I64)
 
 
-def _the_byte_string(array_type: ArrayReceiver,
-                     validator: 'TypeValidator') -> Optional[Type]:
-    """`u8[].to_string()`: the bytes as they stand."""
-    if isinstance(array_type, DynamicArrayType) and array_type.base_type == BuiltinType.U8:
-        return BuiltinType.STRING
-    return None
-
-
 def _std_error_result(validator: 'TypeValidator', ok: Type) -> Type:
     from sushi_lang.semantics.generics.results import ensure_result_type_in_table
     std_error = validator.enum_table.by_name.get("StdError")
     return ensure_result_type_in_table(validator.enum_table, ok, std_error,
                                        struct_table=validator.struct_table.by_name)
-
-
-def _the_checked_byte_string(array_type: ArrayReceiver,
-                             validator: 'TypeValidator') -> Optional[Type]:
-    """`u8[].to_string_checked()`: `Result@(string, StdError)`, through the intern seam."""
-    return _std_error_result(validator, BuiltinType.STRING)
 
 
 def _the_checked_insert(array_type: ArrayReceiver,
@@ -567,8 +553,6 @@ _ARRAY_METHODS: dict[str, ArraySpec] = {
     "destroy": ArraySpec(0, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.BLANK)),
     "free": ArraySpec(0, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.BLANK)),
     "iter": ArraySpec(0, Receiver.ANY, _an_element_iterator),
-    "to_string": ArraySpec(0, Receiver.BYTES, _the_byte_string),
-    "to_string_checked": ArraySpec(0, Receiver.BYTES, _the_checked_byte_string),
     # A fixed array is a value, but a fixed array OF owning elements (a `string[2]`) still
     # needs a way to take an independent copy, and `.clone()` is the only one the language
     # offers.

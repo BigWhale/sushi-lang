@@ -254,7 +254,6 @@ fn greet() ~ | IoError:
 - Numeric reductions: `min()`, `max()`, `add_up()`
 - Sorting (dynamic only): `sort()`, `sort_by()`, `binary_search()`
 - Copies: `clone()`, `s(start, end)`, `ss(start, count)`; the hash: `hash()`
-- Byte arrays (`u8[]`): `to_string()`, `to_string_checked()`
 - Memory (dynamic only): `free()`, `destroy()`
 - Safe access with `get()` returns `Maybe@(T)`
 - Unsafe direct indexing: `arr[i]`

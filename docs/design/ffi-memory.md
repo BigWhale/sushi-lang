@@ -152,7 +152,7 @@ reads it and when, and it can come later with `poke` semantics.
 ## The string's own bytes (#1091)
 
 Every string method is a byte loop, an ASCII test or a search. Written over `to_bytes()`
-and `to_string()`, each would copy twice. Two primitives remove both copies, and they stay
+and a conversion back to a string, each would copy twice. Two primitives remove both copies, and they stay
 in the compiler as the string's own:
 
 - **`s[i]`** gives a one-character view, the view `s[i..i+1]`, after a check of `i` against the count

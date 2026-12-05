@@ -75,7 +75,7 @@ fn test_return_array() ~:
     println("Test 1: Return byte array")
     let u8[] result = from([72, 101, 108, 108, 111])
     println("Returned length: {result.len()}")
-    let string result_str = result.to_string()
+    let string result_str = string.from_bytes(nom result.clone()).realise("")
     println("Returned string: {result_str}")
 
 fn test_with_parameters() ~ | StdError:

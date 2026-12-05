@@ -22,7 +22,8 @@ fn main() i32:
 
     let u8[] empty = from([])
     let u8[] back = fd_pread(fd, 0 as i64, 5).realise(empty)
-    println("read {back.to_string()}")
+    let string back_text = string.from_bytes(nom back).realise("")
+    println("read {back_text}")
 
     # split() is the other producer, and answers a string[] rather than a u8[].
     let i32 parts = 'a,b,c'.split(',').len() as i32

@@ -126,7 +126,9 @@ fn run() i32 | ZError:
     # a stored block: BFINAL set, BTYPE 00, LEN 3, NLEN its complement
     let u8[] blob = from([0x01, 0x03, 0x00, 0xfc, 0xff, 0x61, 0x62, 0x63])
     let u8[] out = inflate_raw(blob)??
-    println("{out.len()} bytes: {out.to_string()}")
+    let i64 count = out.len()
+    let string text = string.from_bytes(nom out).realise("")
+    println("{count} bytes: {text}")
     return Result.Ok(0)
 
 fn main() i32:

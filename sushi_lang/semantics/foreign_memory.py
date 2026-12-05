@@ -1,7 +1,8 @@
 """The closed set of methods on a foreign `ptr` (#1086, docs/design/ffi-memory.md).
 
 A load or a store of one width at a byte offset, a pointer read and a pointer store, an
-address at an offset, and a copy of a C string. Every other method on a `ptr` stays
+address at an offset, a checked copy of a C string (`string | Utf8Error`), and the exact
+bytes of a C string (`u8[]`). Every other method on a `ptr` stays
 CE5011. The `ptr` type itself is confined to a unit that declares an `unsafe external`
 block (CE5009), so these methods are too, with no gate of their own.
 """
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType, Type
+from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, ForeignPtrType, Type
 
 #: The widths a load and a store name, by the suffix of the method.
 FOREIGN_PTR_WIDTHS: Mapping[str, BuiltinType] = MappingProxyType({
@@ -24,6 +25,10 @@ FOREIGN_PTR_WIDTHS: Mapping[str, BuiltinType] = MappingProxyType({
 
 #: The answer of `load_ptr`: the interned `Maybe@(ptr)`, built where the enum table is.
 MAYBE_PTR = "Maybe@(ptr)"
+
+#: The answer of `to_string`: the interned `string | Utf8Error`, built where the enum table
+#: is.
+CHECKED_STRING = "string | Utf8Error"
 
 
 @dataclass(frozen=True)
@@ -44,7 +49,8 @@ def _table() -> Mapping[str, PtrMethod]:
     rows["load_ptr"] = PtrMethod((offset,), MAYBE_PTR)
     rows["store_ptr"] = PtrMethod((offset, ForeignPtrType()), BuiltinType.BLANK)
     rows["offset"] = PtrMethod((offset,), ForeignPtrType())
-    rows["to_string"] = PtrMethod((offset,), BuiltinType.STRING)
+    rows["to_string"] = PtrMethod((offset,), CHECKED_STRING)
+    rows["to_bytes"] = PtrMethod((offset,), DynamicArrayType(base_type=BuiltinType.U8))
     return MappingProxyType(rows)
 
 

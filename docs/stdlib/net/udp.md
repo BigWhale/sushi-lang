@@ -71,7 +71,8 @@ fn exchange() ~ | NetError:
     match b.recv_from(64):
         Result.Ok(dg) ->
             let IpAddr sender = dg.peer()??
-            println("{sender.text()} said {dg.data.to_string()}")
+            let string text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("{sender.text()} said {text}")
         Result.Err(_) -> println("nothing arrived")
 
     a.close()??

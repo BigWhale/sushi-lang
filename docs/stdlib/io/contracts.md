@@ -12,7 +12,8 @@ use <io/contracts>
 
 ## Overview
 
-The module declares three perks, one function over them, [`read_all`](#read_all), and
+The module declares three perks, two functions over them, [`read_text`](#read_text) and
+[`read_all`](#read_all), and
 one method, [`SeekFrom.whence()`](#seekfromwhence-i32) -- no struct and no constant. A
 consumer writes `@(R: Reader)` and takes a `File`, a `TcpStream`, or anything later that
 satisfies the contract.
@@ -94,11 +95,14 @@ so from the page cache an 8 KiB refill is about 10 percent slower than with no f
 it -- a `u8[]` crosses to the descriptor primitive BY VALUE, so the primitive cannot set
 the caller's length, and a fill-into body allocates the same array and copies it once more.
 
-The bound counts BYTES, and one read may therefore split a multi-byte sequence; on a
-socket the network can split one whatever the bound says. **The caller's answer is to
-accumulate bytes and convert once**, the way `read_all()` and `read_line()` do --
-converting each chunk on its own cuts the character in two. A character bound would need a
-character index the string layer does not have.
+The bound counts BYTES. **`read()` never cuts a character**: when the last 1 to 3 bytes
+of a read start a character, the stdlib readers read the missing bytes too, so the text
+can be up to 3 bytes longer than `max`. This holds also when a refill of a buffer or the
+network splits the character. Bytes that are not UTF-8, also a character that the end of
+input cuts, give `IoError.InvalidUtf8` with the byte offset of the first bad byte. Valid
+text never fails. `read_bytes()` is the twin that gives the exact bytes, and it can split a
+character. The `read()` of `File`, `TcpStream` and `BufReader` forwards to
+[`read_text`](#read_text); a user type that implements `Reader` can do the same.
 
 An EMPTY answer means end of input, which is what lets a caller loop until the answer is
 empty. A short answer is not an end: a pipe hands over whatever has arrived.
@@ -124,6 +128,31 @@ have to add it back.
 Getting bytes onto the DISK is `fsync`, a much stronger promise, and not what `flush`
 means.
 
+## read_text
+
+```sushi
+public fn read_text@(R: Reader)(poke R r, i64 max) string | IoError
+```
+
+Reads what one `read_bytes(max)` gives, as text, and never cuts a character: when the last
+bytes start a character, it calls `read_bytes` again for the missing bytes (at most 3).
+Bytes that are not UTF-8 give `IoError.InvalidUtf8(offset)`, also when the input ends
+inside a character.
+
+```sushi
+use <io/fs>
+
+fn first_text(string path) string | IoError:
+    let File f = open(path, FileMode.Read())??
+    return Result.Ok(read_text(poke f, 16 as i64)??)
+
+fn main() i32:
+    match first_text("/no/such/file"):
+        Result.Ok(s) -> println(s)
+        Result.Err(_) -> println("not read")
+    return 0
+```
+
 ## read_all
 
 ```sushi
@@ -133,7 +162,7 @@ public fn read_all@(R: Reader)(poke R r) string | IoError
 Reads everything left in a reader, from its position to the end of input, as text. The
 function takes `read_bytes()` until the answer is empty, keeps the bytes, and converts them
 once at the end, so a multi-byte character that one read splits is joined again. The whole
-answer is held in memory at once.
+answer is held in memory at once. Bytes that are not UTF-8 give `IoError.InvalidUtf8`.
 
 This is the one copy of the loop. `File.read_all()` and `BufReader.read_all()` forward to
 it, so `f.read_all()` and `read_all(poke f)` give the same answer, and a user type that
@@ -221,8 +250,8 @@ fn main() i32:
 ## Limitations
 
 - A perk has no default implementations, so a convenience above these methods is a free
-  generic function rather than a provided method -- `read_all` is the one this module
-  ships.
+  generic function rather than a provided method -- `read_text` and `read_all` are the two
+  this module ships.
 - A perk cannot carry a type parameter ([CE4010](../../error-catalog.md#ce4010)), so there is no `Reader@(T)`.
 - A perk method beside a concrete method of the same name on one type is [CE4007](../../error-catalog.md#ce4007). Each name
   has exactly one home.

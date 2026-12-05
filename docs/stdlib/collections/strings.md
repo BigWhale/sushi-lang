@@ -551,10 +551,8 @@ let u8[] bytes = text.to_bytes()
 # bytes = [72, 105]
 ```
 
-The inverse conversions are `u8[]` methods (core, no import):
-`bytes.to_string()` (a copy, no UTF-8 check) and
-`bytes.to_string_checked() -> Result@(string, StdError)` (validates UTF-8, `Result.Err` on
-malformed input).
+The inverse conversion is `string.from_bytes(nom bytes) -> string | Utf8Error` (core, no
+import). It checks the bytes as UTF-8, and bad bytes give `Utf8Error.Invalid(offset)`.
 
 ## Byte access in place (core, no import)
 
@@ -596,7 +594,7 @@ fn main() i32:
 [Numeric Literals](../../language-reference.md#numeric-literals)).
 
 `upper_ascii` allocates once and copies once, as the built-in `upper()` does; written
-over `to_bytes()` and `to_string()` it would copy twice.
+over `to_bytes()` and a conversion back to a string it would copy twice.
 
 ### `.to_i32() -> Maybe@(i32)`
 
@@ -823,10 +821,7 @@ the bytes of that character. A character starts at each byte that is not a UTF-8
 continuation byte (`b & 0xC0 != 0x80`). That is the rule of `len()`, so
 `s.chars().len()` equals `s.len()` for every string.
 
-The rule applies to text that is not valid UTF-8 too (for example from
-`u8[].to_string()`, which does not check the bytes). A continuation byte joins the character before it, and continuation
-bytes at the start join the first character. A text of continuation bytes alone has no
-character, so it gives `[]`, because its `len()` is 0.
+Every `string` holds valid UTF-8, so each character is whole.
 
 ```sushi
 fn main() i32:

@@ -19,11 +19,15 @@ fn round_trip(string label, string host) ~:
     let u8[] text = "Mostly Harmless".to_bytes()
     println("{label} sent {sock_udp_send_to(a, text, host, port_b).realise(-1)}")
     match sock_udp_recv_from(b, 64 as i64):
-        Result.Ok(dg) -> println("{label} got {dg.data.to_string()} from {dg.peer_ip} {dg.peer_port == port_a}")
+        Result.Ok(dg) ->
+            let string dg_data_text2 = string.from_bytes(nom dg.data.clone()).realise("")
+            println("{label} got {dg_data_text2} from {dg.peer_ip} {dg.peer_port == port_a}")
         Result.Err(e) -> println("{label} recv_from failed: {e}")
     sock_udp_send_to(a, text, host, port_b).realise(-1)
     match sock_udp_recv_from(b, 6 as i64):
-        Result.Ok(dg) -> println("{label} cut {dg.data.to_string()}")
+        Result.Ok(dg) ->
+            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("{label} cut {dg_data_text}")
         Result.Err(e) -> println("{label} recv_from failed: {e}")
     sock_close(a).realise(-1)
     sock_close(b).realise(-1)

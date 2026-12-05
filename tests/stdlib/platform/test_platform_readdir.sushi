@@ -16,7 +16,7 @@ fn finds(ptr dir, string wanted) bool:
     while (true):
         match libc.readdir(dir):
             Maybe.Some(entry) ->
-                if (entry.to_string(DIRENT_NAME_OFFSET) == wanted):
+                if (entry.to_string(DIRENT_NAME_OFFSET).realise("") == wanted):
                     return true
             Maybe.None -> return false
     return false

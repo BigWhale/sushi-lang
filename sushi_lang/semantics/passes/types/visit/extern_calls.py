@@ -26,8 +26,9 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ffi_boundary import (
     ERRNO_FUNCTION, is_c_abi_scalar, unit_declares_external_block)
-from sushi_lang.semantics.foreign_memory import FOREIGN_PTR_METHODS
+from sushi_lang.semantics.foreign_memory import CHECKED_STRING, FOREIGN_PTR_METHODS, MAYBE_PTR
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
+from sushi_lang.semantics.generics.results import ensure_result_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import FOREIGN_PTR_FAMILY
 from sushi_lang.semantics.param_modes import mode_of_type
@@ -128,9 +129,14 @@ def check_foreign_ptr_call(validator: TypeValidator, node: e.Call, target: e.Dot
                     node.args, node.loc, mismatch_code=er.ERR.CE2006,
                     arity_code=er.ERR.CE2009, declared=declared,
                     typed=_offset_typed(validator, node.args, row.params[0]))
-    if isinstance(row.returns, str):
+    if row.returns == MAYBE_PTR:
         return ensure_maybe_type_in_table(validator.enum_table, ForeignPtrType(),
                                           struct_table=validator.struct_table.by_name)
+    if row.returns == CHECKED_STRING:
+        return ensure_result_type_in_table(validator.enum_table, BuiltinType.STRING,
+                                           validator.enum_table.by_name.get("Utf8Error"),
+                                           struct_table=validator.struct_table.by_name)
+    assert not isinstance(row.returns, str)
     return row.returns
 
 

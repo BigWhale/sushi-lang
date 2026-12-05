@@ -19,7 +19,8 @@ fn run(string path) ~ | IoError:
     let string line = r.read_line()??.realise("")
     println("line [{line}]")
     let (File back, u8[] unread) = r.into_parts()
-    println("unread [{unread.to_string()}]")
+    let string unread_text = string.from_bytes(nom unread.clone()).realise("")
+    println("unread [{unread_text}]")
     println("handle [{back.read_all()??}]")
 
     let File g = open(path, FileMode.Read())??
@@ -34,7 +35,8 @@ fn run(string path) ~ | IoError:
     let string first = small.read_line()??.realise("")
     println("small line [{first}]")
     let (File rest, u8[] bytes) = small.into_parts()
-    println("small unread [{bytes.to_string()}]")
+    let string bytes_text = string.from_bytes(nom bytes).realise("")
+    println("small unread [{bytes_text}]")
     println("small handle [{rest.read_all()??}]")
     return Result.Ok(~)
 

@@ -184,17 +184,6 @@ class StringOperations:
 
         return string_value(self.codegen.builder, c_str, size, owned, ascii=ascii)
 
-    def emit_cstr_to_owned_fat_pointer(self, c_str: ir.Value) -> ir.Value:
-        """Copy a foreign C `char*` into a fresh Sushi-owned buffer (owned=1)."""
-        if self.codegen.builder is None:
-            raise_internal_error("CE0009")
-        b = self.codegen.builder
-
-        size = b.call(self.codegen.runtime.libc_strings.strlen, [c_str])
-        new_data = emit_malloc(self.codegen, b, size)
-        emit_memcpy_bytes(self.codegen, new_data, c_str, size)
-        return string_value(b, new_data, size, owned=1)
-
     def _declare_and_define_utf8_char_count(self) -> None:
         """Declare and define the utf8_char_count function for Unicode-aware string length."""
         existing = self.codegen.module.globals.get("utf8_char_count")

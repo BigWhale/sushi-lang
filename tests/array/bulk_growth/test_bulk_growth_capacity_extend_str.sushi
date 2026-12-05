@@ -29,5 +29,5 @@ fn main() i32:
     b.extend_str("abc")
     println("{b.len()} {b.capacity()}")
 
-    println(a.s(7, 33).to_string())
+    println(string.from_bytes(nom a.s(7, 33)).realise(""))
     return 0

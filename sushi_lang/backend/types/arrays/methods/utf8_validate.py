@@ -1,5 +1,5 @@
-"""The one UTF-8 check of bytes: `string.from_bytes`, `u8[].to_string_checked()` and the
-repair of `backend/string_repair.py` call it.
+"""The one UTF-8 check of bytes: `string.from_bytes` and `ptr.to_string` (through
+`emit_checked_text`) and the repair of `backend/string_repair.py` call it.
 
 The helper answers `{i64 valid_up_to, i1 ascii}`. `valid_up_to` is the byte offset where the
 first bad sequence starts, or the length when every byte is valid. `ascii` is 1 when every
@@ -10,9 +10,15 @@ from typing import TYPE_CHECKING
 
 import llvmlite.ir as ir
 from sushi_lang.backend.constants import INT8_BIT_WIDTH, INT64_BIT_WIDTH
+from sushi_lang.backend.generics.result_builder import build_ok_variant, build_payload_variant
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.memory.heap import emit_free
+from sushi_lang.backend.string_layout import string_value
+from sushi_lang.semantics.typesys import EnumType
 
 if TYPE_CHECKING:
+    from sushi_lang.backend.slir.state import FunctionState
+    from sushi_lang.semantics.typesys import Type
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 _VALIDATE_FN_NAME = "sushi_utf8_validate"
@@ -166,3 +172,24 @@ def emit_utf8_check(codegen: "LLVMCodegen", data: ir.Value,
     valid_up_to = builder.extract_value(answer, 0, name="utf8_valid_up_to")
     valid = builder.icmp_unsigned("==", valid_up_to, length, name="utf8_valid")
     return valid, valid_up_to, builder.extract_value(answer, 1, name="utf8_ascii")
+
+
+def emit_checked_text(state: "FunctionState", result_type: "Type", data: ir.Value,
+                      size: ir.Value) -> ir.Value:
+    """The `string | Utf8Error` of the `size` owned bytes at `data`, through the one UTF-8
+    check: valid bytes are the buffer of an owned string, with the ASCII bit of the check;
+    bad bytes give `Err(Utf8Error.Invalid(offset))`, and the buffer is freed.
+    `string.from_bytes` and `ptr.to_string` answer it."""
+    codegen = state.codegen
+    builder = state.builder
+    utf8_error = codegen.enum_table.by_name.get("Utf8Error")
+    if not isinstance(result_type, EnumType) or utf8_error is None:
+        state.fault(f"a checked string into the type {result_type}")
+    valid, valid_up_to, ascii = emit_utf8_check(codegen, data, size)
+    text = string_value(builder, data, size, owned=1, ascii=ascii, name="checked_text")
+    ok = build_ok_variant(codegen, result_type, text)
+    error = build_payload_variant(codegen, utf8_error, "Invalid", valid_up_to)
+    err = build_payload_variant(codegen, result_type, "Err", error)
+    with builder.if_then(builder.not_(valid)):
+        emit_free(builder, codegen, data)
+    return builder.select(valid, ok, err, name="checked_text_result")

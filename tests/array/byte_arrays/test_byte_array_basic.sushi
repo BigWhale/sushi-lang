@@ -36,7 +36,7 @@ fn run_test() i32 | StdError:
     println("From literal length: {data.len()}")  # Should be 5
 
     # Convert to string
-    let string text = data.to_string()
+    let string text = string.from_bytes(nom data).realise("")
     println("Converted text: {text}")  # Should be "Hello"
 
     return Result.Ok(0)

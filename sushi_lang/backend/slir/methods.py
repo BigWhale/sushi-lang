@@ -89,7 +89,8 @@ def _foreign_ptr(state: FunctionState, method: BuiltinMethod, statement: st.Call
     if not statement.args:
         state.fault(f"the call of '{method.name}' has no receiver")
     values = [operand_value(state, operand) for operand, _ in statement.args]
-    return emit_foreign_ptr_method(state, method.name, values[0], values[1:])
+    return emit_foreign_ptr_method(state, method.name, values[0], values[1:],
+                                   type_of_place(state, statement.dest))
 
 
 def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> ir.Value:

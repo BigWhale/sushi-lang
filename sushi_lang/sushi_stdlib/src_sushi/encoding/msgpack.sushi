@@ -167,7 +167,7 @@ Reads a string payload and validates it as UTF-8.
 :##
 fn take_str(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
     let u8[] raw = take_bytes(peek buf, poke cur, count)??
-    match raw.to_string_checked():
+    match string.from_bytes(nom raw.clone()):
         Result.Ok(nom s) ->
             return Result.Ok(MsgValue.Str(s))
         Result.Err(_) ->

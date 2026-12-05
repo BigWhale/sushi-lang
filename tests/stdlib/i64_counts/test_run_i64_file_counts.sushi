@@ -27,7 +27,8 @@ fn run() ~ | IoError:
 
     let File f = open(PATH, FileMode.Read())??
     let u8[] tail = f.read_at(7 as i64, eight)??
-    println("at 7: {tail.to_string()}")
+    let string tail_text = string.from_bytes(nom tail).realise("")
+    println("at 7: {tail_text}")
     let string head = f.read(six)??
     println("read {head}")
     let u8[] next = f.read_bytes(one)??

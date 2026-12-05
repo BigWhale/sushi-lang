@@ -14,6 +14,6 @@ fn report(string entry) ~:
 
 fn main() i32:
     match libc.environ.load_ptr(0):
-        Maybe.Some(entry) -> report(entry.to_string(0))
+        Maybe.Some(entry) -> report(entry.to_string(0).realise(""))
         Maybe.None -> println("empty environment")
     return 0

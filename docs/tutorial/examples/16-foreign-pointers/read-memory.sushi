@@ -12,7 +12,7 @@ fn main() i32:
     libc.free(cells)
 
     let ptr text = libc.strdup("Mostly Harmless")
-    println(text.to_string(0))
-    println(text.to_string(7))
+    println(text.to_string(0).realise(""))
+    println(text.to_string(7).realise(""))
     libc.free(text)
     return 0

@@ -31,7 +31,7 @@ fn numeric_host(ptr sockaddr, u32 length, i32 size) string:
         return "getnameinfo failed"
     let i32 end = host.index_of(0 as u8).realise(size as i64) as i32
     host.truncate(end)
-    return host.to_string()
+    return string.from_bytes(nom host.clone()).realise("")
 
 fn resolve(Maybe@(string) node, i32 family, i32 flags) Maybe@(ptr):
     let ptr hints = libc.calloc(1, ADDRINFO_SIZE as i64)

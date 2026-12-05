@@ -162,7 +162,7 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `seek` | `(poke self, i64 offset, SeekFrom origin) i64 \| IoError` -- answers the NEW position | `Seek` |
 | `read_all` | `(poke self) string \| IoError` -- the whole file, from the current position | `File` |
 | `readln` | `() Maybe@(string) \| IoError` -- one line, newline stripped; `None` at the end | `File` |
-| `readch` | `(poke self) string \| IoError` -- one byte, as text | `File` |
+| `readch` | `(poke self) string \| IoError` -- one character, as text | `File` |
 | `writeln` | `(poke self, string data) ~ \| IoError` | `File` |
 | `tell` | `(poke self) i64 \| IoError` | `File` |
 | `read_at` | `(i64 offset, i64 count) u8[] \| IoError` -- one read at an offset; the position does not move | `File` |
@@ -193,9 +193,10 @@ fn File.read(i64 max) string | IoError
 fn File.read_all() string | IoError
 ```
 
-`read()`'s bound counts BYTES, so a multi-byte character can be split across two calls --
-a caller that must not cut one reads bytes with `read_bytes()`, accumulates them, and
-converts once. An EMPTY answer is the end of input -- a SHORT answer is not, because a
+`read()`'s bound counts BYTES, and `read()` never cuts a character: when the last bytes
+start a character, it reads the missing bytes too, so the text can be up to 3 bytes longer
+than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8` with the offset of the first
+bad byte; `read_bytes()` gives the exact bytes. An EMPTY answer is the end of input -- a SHORT answer is not, because a
 pipe hands over whatever has arrived so far. `read_all()` holds the whole answer in memory
 at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). The method
 forwards to the generic [`read_all`](contracts.md#read_all) of `<io/contracts>`, which takes
@@ -416,7 +417,7 @@ use <io/fs>
 fn magic(string path) string | IoError:
     let File f = open(path, FileMode.Read())??
     let u8[] head = f.read_at(0 as i64, 4)??
-    return Result.Ok(head.to_string())
+    return Result.Ok(string.from_bytes(nom head)??)
 
 fn main() i32:
     match magic("archive.bin"):

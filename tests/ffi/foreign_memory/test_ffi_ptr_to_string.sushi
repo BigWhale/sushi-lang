@@ -1,5 +1,5 @@
 # `to_string` copies the NUL-terminated C string at a byte offset into an owned
-# Sushi string (#1086).
+# Sushi string (#1086). It checks the bytes and answers `string | Utf8Error`.
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\nHarmless\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
@@ -9,8 +9,8 @@ unsafe external "C" as libc because "a C copy of a string":
 
 fn main() i32:
     let ptr c = libc.strdup("Mostly Harmless")
-    let string whole = c.to_string(0)
-    let string tail = c.to_string(7)
+    let string whole = c.to_string(0).realise("")
+    let string tail = c.to_string(7).realise("")
     libc.free(c)
     println(whole)
     println(tail)

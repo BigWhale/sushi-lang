@@ -15,28 +15,25 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 
 from llvmlite import ir
-from sushi_lang.backend.string_layout import string_value
 
 from sushi_lang.backend.destructors import emit_value_destructor
 from sushi_lang.backend.generics.hashmap import emit_hashmap_static
-from sushi_lang.backend.generics.result_builder import build_ok_variant, build_payload_variant
 from sushi_lang.backend.generics.list import emit_list_static
 from sushi_lang.backend.generics.own import emit_own_static
 from sushi_lang.backend.memory.allocas import entry_alloca
-from sushi_lang.backend.memory.heap import emit_free
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     by_address_or_value, constant_value, operand_value, type_of_place)
 from sushi_lang.backend.types.arrays.addressing import as_array_address
 from sushi_lang.backend.types.arrays.indexing import array_data, array_length
-from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_utf8_check
+from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_checked_text
 from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
 from sushi_lang.backend.types.value_hash import emit_value_hash
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.type_predicates import is_numeric_type
-from sushi_lang.semantics.typesys import BuiltinType, EnumType, StructType, Type
+from sushi_lang.semantics.typesys import BuiltinType, StructType, Type
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_errno_location
 
 if TYPE_CHECKING:
@@ -171,22 +168,11 @@ def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
         state.fault(f"a from_bytes of {len(parts)} values")
     (value, ty), = parts
     result_type = type_of_place(state, statement.dest)
-    utf8_error = state.codegen.enum_table.by_name.get("Utf8Error")
-    if not isinstance(result_type, EnumType) or utf8_error is None:
-        state.fault(f"a from_bytes into the type {result_type}")
     codegen = state.codegen
-    builder = state.builder
     address = as_array_address(codegen, value)
     data = array_data(codegen, address, ty)
     size = array_length(codegen, address, ty)
-    valid, valid_up_to, ascii = emit_utf8_check(codegen, data, size)
-    text = string_value(builder, data, size, owned=1, ascii=ascii, name="from_bytes")
-    ok = build_ok_variant(codegen, result_type, text)
-    error = build_payload_variant(codegen, utf8_error, "Invalid", valid_up_to)
-    err = build_payload_variant(codegen, result_type, "Err", error)
-    with builder.if_then(builder.not_(valid)):
-        emit_free(builder, codegen, data)
-    return builder.select(valid, ok, err, name="from_bytes_result")
+    return emit_checked_text(state, result_type, data, size)
 
 
 #: The emitter of a container static: the codegen, the value of each operand, and the

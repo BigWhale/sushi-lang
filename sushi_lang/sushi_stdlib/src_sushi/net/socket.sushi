@@ -197,9 +197,13 @@ fn numeric_text(ptr sa, u32 salen) Maybe@(string):
     if (rc != 0):
         libc.free(text)
         return Maybe.None
-    let string rendered = text.to_string(0)
+    match text.to_string(0):
+        Result.Ok(nom s) ->
+            libc.free(text)
+            return Maybe.Some(s)
+        Result.Err(_) -> ~
     libc.free(text)
-    return Maybe.Some(rendered)
+    return Maybe.None
 
 ##:
 Reads the port of one end of a socket, through `getsockname()` or `getpeername()`.

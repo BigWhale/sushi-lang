@@ -6,14 +6,25 @@ are bytes that the program did not make, so each goes through the repair: valid 
 and each maximal bad subsequence becomes U+FFFD. A second repair would be a second rule
 for a bad byte, and a C string copied with no repair would break the promise.
 
-The gate holds four facts:
+Bytes from outside the program that are not repaired are checked: `string.from_bytes` and
+`ptr.to_string` answer `string | Utf8Error` through ONE emitter, `emit_checked_text`. There
+is no unchecked conversion of bytes to a string (Task 1b.3 removed `u8[].to_string()`).
+
+The gate holds these facts:
 - `string_repair.py` is the one module that defines `emit_utf8_repair` and names the
   helper `sushi_utf8_repair`;
 - the argv conversion (`runtime/args.py`) and the C answer (`slir/foreign.py`,
   `_pointer_value`) call `emit_utf8_repair`;
 - no module of the backend other than `string_repair.py` writes the bytes of U+FFFD;
-- the unchecked copy of a C string (`emit_cstr_to_owned_fat_pointer`) has one caller,
-  `ptr.to_string` in `slir/foreign.py`, and no other path copies a C string to a string.
+- the checked string (`emit_checked_text`) has two callers: `string.from_bytes`
+  (`slir/intrinsics.py`, `_string_from_bytes`) and `ptr.to_string` (`slir/foreign.py`,
+  `emit_foreign_ptr_method`);
+- the raw copy of a C string (`_c_string_copy`) has one caller, `emit_foreign_ptr_method`,
+  which gives the copy to `emit_checked_text`;
+- the string view of a C string (`emit_cstr_to_fat_pointer`) has two callers, the number
+  formatters, whose bytes the program makes;
+- the old unchecked emitters (`emit_cstr_to_owned_fat_pointer`,
+  `emit_byte_array_to_string`, `emit_byte_array_to_string_checked`) are gone.
 """
 from __future__ import annotations
 
@@ -28,8 +39,21 @@ REPAIRED_ENTRY_POINTS = {
     BACKEND / "runtime" / "args.py": "populate_string_array_from_argv",
     BACKEND / "slir" / "foreign.py": "_pointer_value",
 }
-UNCHECKED_COPY = "emit_cstr_to_owned_fat_pointer"
-UNCHECKED_COPY_CALLERS = {(BACKEND / "slir" / "foreign.py", "emit_foreign_ptr_method")}
+FOREIGN = BACKEND / "slir" / "foreign.py"
+CHECKED_TEXT = "emit_checked_text"
+CHECKED_TEXT_CALLERS = {
+    (BACKEND / "slir" / "intrinsics.py", "_string_from_bytes"),
+    (FOREIGN, "emit_foreign_ptr_method"),
+}
+RAW_COPY = "_c_string_copy"
+RAW_COPY_CALLERS = {(FOREIGN, "emit_foreign_ptr_method")}
+C_STRING_VIEW = "emit_cstr_to_fat_pointer"
+C_STRING_VIEW_CALLERS = {
+    (BACKEND / "runtime" / "formatting.py", "emit_integer_to_string"),
+    (BACKEND / "runtime" / "formatting.py", "emit_float_to_string"),
+}
+GONE = ("emit_cstr_to_owned_fat_pointer", "emit_byte_array_to_string",
+        "emit_byte_array_to_string_checked")
 REPLACEMENT = (0xEF, 0xBF, 0xBD)
 
 
@@ -86,10 +110,32 @@ def test_no_second_repair():
     assert writers == [SEAM]
 
 
-def test_the_unchecked_c_string_copy_has_one_caller():
+def _callers(name: str) -> set[tuple[Path, str]]:
     callers = set()
     for path in _backend_modules():
         for fn in _functions(ast.parse(path.read_text())):
-            if fn.name != UNCHECKED_COPY and UNCHECKED_COPY in _called_names(fn):
+            if fn.name != name and name in _called_names(fn):
                 callers.add((path, fn.name))
-    assert callers == UNCHECKED_COPY_CALLERS
+    return callers
+
+
+def test_the_checked_string_has_two_callers():
+    assert _callers(CHECKED_TEXT) == CHECKED_TEXT_CALLERS
+
+
+def test_the_raw_c_string_copy_goes_to_the_check():
+    assert _callers(RAW_COPY) == RAW_COPY_CALLERS
+    for path, name in RAW_COPY_CALLERS:
+        functions = {fn.name: fn for fn in _functions(ast.parse(path.read_text()))}
+        assert CHECKED_TEXT in _called_names(functions[name])
+
+
+def test_the_c_string_view_has_only_the_number_formatters():
+    assert _callers(C_STRING_VIEW) == C_STRING_VIEW_CALLERS
+
+
+def test_no_unchecked_conversion_is_left():
+    for path in _backend_modules():
+        text = path.read_text()
+        for name in GONE:
+            assert name not in text, f"{path.name} names {name}"

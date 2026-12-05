@@ -63,7 +63,7 @@ show where the string starts and stops. The bytes are written as they are, with 
 A string in a hole of its own prints bare, as before. An array and a `List@(T)` print as
 `[1, 2, 3]`, and an empty one as `[]`, as a field and at the top level alike (#1132). An
 `Own@(T)` prints its payload. A float prints as `%g`, as a float hole does. A `u8[]` prints
-as numbers, `[72, 105]`; `.to_string()` gives the text.
+as numbers, `[72, 105]`; `string.from_bytes(nom b)` gives the text.
 
 ### 4. One equality for operators, search and map keys
 

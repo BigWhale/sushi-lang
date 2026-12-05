@@ -38,7 +38,7 @@ fn test_multiline_from() ~:
         108 as u8,
         111 as u8
     ])
-    let string text = data.to_string()
+    let string text = string.from_bytes(nom data).realise("")
     println("Byte array as string: {text}")
 
 fn add_three(i32 a, i32 b, i32 c) i32:

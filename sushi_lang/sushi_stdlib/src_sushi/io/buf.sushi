@@ -122,18 +122,15 @@ extend BufReader@(R) with Reader:
         return Result.Ok(out)
 
     ##:
-    Reads what the window still has, as text.
-
-    The bound counts BYTES, so a multi-byte character can be split across two calls. A caller
-    that must not cut one reads bytes, accumulates them, and converts once.
+    Reads what the window still has, as text, through read_text(): a character is never
+    cut, also across a refill, so the text can be up to 3 bytes longer than `max`.
 
     - Parameter max: The most bytes to take.
     - Returns: The text taken, empty at end of input.
-    - Errors: IoError, when a refill failed.
+    - Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
     :##
     fn read(poke self, i64 max) string | IoError:
-        let u8[] chunk = self.read_bytes(max)??
-        return Result.Ok(chunk.to_string())
+        return Result.Ok(read_text(poke self, max)??)
 
 ##:
 Reads one line, without its newline.
@@ -144,7 +141,7 @@ the call after it. The line is copied out of the window in bulk, never a byte at
 and a line longer than the window spans as many refills as it needs.
 
 - Returns: The line, or None at end of input.
-- Errors: IoError, when a refill failed.
+- Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the line is not UTF-8.
 :##
 public extend BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
     let u8[] line = from([])
@@ -166,7 +163,8 @@ public extend BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
     if (not saw_any):
         let Maybe@(string) ended = Maybe.None()
         return Result.Ok(ended)
-    let Maybe@(string) got = Maybe.Some(line.to_string())
+    let string text = string.from_bytes(nom line)??
+    let Maybe@(string) got = Maybe.Some(text)
     return Result.Ok(got)
 
 ##:

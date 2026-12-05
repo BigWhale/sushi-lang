@@ -20,7 +20,9 @@ fn main() i32:
         Result.Ok(n) -> println("sent {n}")
         Result.Err(e) -> println("send_to failed: {e}")
     match sock_udp_recv_from(b, 16 as i64):
-        Result.Ok(dg) -> println("got {dg.data.to_string()} from {dg.peer_ip}")
+        Result.Ok(dg) ->
+            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("got {dg_data_text} from {dg.peer_ip}")
         Result.Err(e) -> println("recv_from failed: {e}")
     sock_close(a).realise(-1)
     sock_close(b).realise(-1)

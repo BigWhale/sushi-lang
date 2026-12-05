@@ -1144,8 +1144,8 @@ fn main() i32:
     return 0
 ```
 
-An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` and
-`u8[].to_string()` stay for the cases that want a copy.
+An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` stays for
+the case that wants a copy of the bytes.
 
 A range in the index of a string is a SLICE: `s[a..b]` is a borrowed `string` view of the
 characters a to b-1, `s[a..=b]` of the characters a to b, and `s[a..]` of the characters
@@ -4049,8 +4049,8 @@ fn main() i32:
   no escaping. A string in a hole of its own prints bare.
 - An array and a `List@(T)` print as `[1, 2, 3]` and `["a", "b"]`. An empty one prints `[]`.
   The form is the same at the top level and when a type holds the array. A nested array
-  prints `[[1], [2, 3]]`, and a `u8[]` prints as numbers (`[72, 105]`); `.to_string()`
-  gives the text.
+  prints `[[1], [2, 3]]`, and a `u8[]` prints as numbers (`[72, 105]`);
+  `string.from_bytes(nom b)` gives the text.
 - An `Own@(T)` prints its payload. A float prints as `%g`, as a float hole does. A `bool`
   prints `true` or `false`, and `~` prints `~`.
 

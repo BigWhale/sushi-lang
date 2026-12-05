@@ -41,7 +41,7 @@ fn run_test() i32 | StdError:
     println("Test 2: Struct with initialized byte array")
     let DataBuffer buf2 = DataBuffer(from([10 as u8, 20 as u8, 30 as u8, 40 as u8, 50 as u8]), "buffer2", 5)
     println("Buffer2 length: {buf2.data.len()}")
-    let string text = buf2.data.to_string()
+    let string text = string.from_bytes(nom buf2.data.clone()).realise("")
     println("Buffer2 as string length: {text.len()}")
 
     # Test 3: Struct as function parameter

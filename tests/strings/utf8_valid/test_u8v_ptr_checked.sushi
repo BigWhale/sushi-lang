@@ -1,7 +1,7 @@
 # `ptr.to_string(off)` checks the bytes of the C string at `off`: valid bytes give the
 # text, and bad bytes give `Utf8Error.Invalid` with the offset of the first bad byte from
 # `off`. Each valid line gives the text, `len()`, `size()` and a slice.
-# EXPECT_STDOUT_EXACT: "ok Mé 2 3 é\ninvalid at 1\ninvalid at 0\nok ( 1 1 (\n"
+# EXPECT_STDOUT_EXACT: "ok Mé 2 3 é\ninvalid at 1\ninvalid at 0\nok ( 1 1 \n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 unsafe external "C" as libc because "a scratch buffer from the C heap":

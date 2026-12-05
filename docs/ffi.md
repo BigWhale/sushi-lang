@@ -258,7 +258,7 @@ fn main() i32:
     let i64 got = libc.read(fd, poke buf, buf.len() as i64)
     let i32 rc = libc.close(fd)
     buf.truncate(got as i32)
-    println(buf.to_string())
+    println(string.from_bytes(nom buf).realise(""))
     return Result.Ok(rc)
 ```
 
@@ -542,7 +542,8 @@ before the access (a signed type is sign-extended, an unsigned type is zero-exte
 | `p.load_ptr(off)` | `Maybe@(ptr)` | a pointer read; a NULL is `Maybe.None` |
 | `p.store_ptr(off, q)` | `~` | a pointer store |
 | `p.offset(n)` | `ptr` | the address `p + n`, for a walk over an array of records |
-| `p.to_string(off)` | `string` | an owned copy of the NUL-terminated C string at `off` |
+| `p.to_string(off)` | `string \| Utf8Error` | an owned copy of the NUL-terminated C string at `off`; bytes that are not UTF-8 give `Utf8Error.Invalid` with the offset of the first bad byte from `off` |
+| `p.to_bytes(off)` | `u8[]` | the exact bytes of the NUL-terminated C string at `off`, without the NUL |
 
 ```sushi
 unsafe external "C" as libc because "reading the wall clock":
@@ -591,7 +592,8 @@ fn main() i32:
 
 - **The type** is a number, `bool`, `ptr` or `Maybe@(ptr)`, and anything else is
   [`CE5003`](error-catalog.md#ce5003). A `char*` global is a `ptr` (or a `Maybe@(ptr)`), not a `string`: copy it out
-  with `to_string(0)` when you want the text.
+  with `to_string(0)` when you want the text (it checks the bytes), or `to_bytes(0)` for
+  the exact bytes.
 - **A read is namespaced** like a call, `libc.environ`, and it loads the global at the
   moment of the read. A `Maybe@(ptr)` read tests the pointer, and NULL is
   `Maybe.None`; a plain `ptr` read asserts non-null ([`RE2025`](error-catalog.md#re2025)), as a return does.
