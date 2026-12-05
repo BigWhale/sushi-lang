@@ -1,0 +1,34 @@
+# `ptr.to_string(off)` checks the bytes of the C string at `off`: valid bytes give the
+# text, and bad bytes give `Utf8Error.Invalid` with the offset of the first bad byte from
+# `off`. Each valid line gives the text, `len()`, `size()` and a slice.
+# EXPECT_STDOUT_EXACT: "ok Mé 2 3 é\ninvalid at 1\ninvalid at 0\nok ( 1 1 (\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "a scratch buffer from the C heap":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+
+fn report(ptr p, i64 off) ~:
+    match p.to_string(off):
+        Result.Ok(s) ->
+            println("ok {s} {s.len()} {s.size()} {s[1..s.len()]}")
+        Result.Err(Utf8Error.Invalid(at)) ->
+            println("invalid at {at}")
+    return ~
+
+fn main() i32:
+    let ptr p = libc.malloc(16)
+    p.store_u8(0, 77)
+    p.store_u8(1, 0xc3)
+    p.store_u8(2, 0xa9)
+    p.store_u8(3, 0)
+    report(p, 0)
+    p.store_u8(4, a'a')
+    p.store_u8(5, 0xc3)
+    p.store_u8(6, 0x28)
+    p.store_u8(7, 0)
+    report(p, 4)
+    report(p, 5)
+    report(p, 6)
+    libc.free(p)
+    return 0
