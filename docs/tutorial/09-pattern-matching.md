@@ -163,8 +163,8 @@ value with `90..=100`. A range always goes up: `100..=90` is the error
 
 ## Matching strings
 
-A `match` also works on a `string`. Each arm is a string literal. A string has too many values to list, so a trailing `_` arm is
-required ([`CE2074`](../error-catalog.md#ce2074)).
+A `match` also works on a `string`. Each arm is a string literal. A string has too many
+values to list, so a trailing `_` arm is required ([`CE2074`](../error-catalog.md#ce2074)).
 
 ```sushi
 fn reply(string word) string:

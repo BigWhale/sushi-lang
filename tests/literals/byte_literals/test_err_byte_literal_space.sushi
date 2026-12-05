@@ -4,6 +4,6 @@
 
 fn main() i32:
     let i32 a = 1
-    let u8 b = a "/"
+    let u8 b = a '/'
     println(b)
     return 0

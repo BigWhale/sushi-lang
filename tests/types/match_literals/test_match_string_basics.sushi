@@ -1,7 +1,7 @@
-# String literal arms in a match: a double-quoted and a single-quoted literal, the empty
-# string, the escapes \t and \n, a multi-byte UTF-8 literal, and the required trailing
-# wildcard arm. A local scrutinee stays usable after the match, and a string literal
-# can itself be the scrutinee.
+# String literal arms in a match: plain literals, the empty string, the escapes \t and
+# \n, a multi-byte UTF-8 literal, and the required trailing wildcard arm. A local
+# scrutinee stays usable after the match, and a string literal can itself be the
+# scrutinee.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "double\nsingle\nempty\ntab\nnewline\nutf-8\nother\nother\nsingle\nlocal put\nput\nfixed\n"
 

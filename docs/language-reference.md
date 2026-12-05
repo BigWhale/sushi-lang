@@ -2799,10 +2799,11 @@ on a `string` scrutinee, the help is to write `"/"` for a string arm.
 
 #### String Arms
 
-A string literal arm takes a string literal (`"get"`). The scrutinee can be any `string`: a local, a parameter (`peek` too), a field,
-an element, a `var`, a literal or a temporary. The match borrows a place. It owns a
-temporary (`s.lower()`, `a.concat(b)`, an interpolation) and frees it on every path out of
-the match. `match nom s:` hands the local to the match, and the match frees it at its end.
+A string literal arm takes a string literal (`"get"`). The scrutinee can be any `string`:
+a local, a parameter (`peek` too), a field, an element, a `var`, a literal or a temporary.
+The match borrows a place. It owns a temporary (`s.lower()`, `a.concat(b)`, an
+interpolation) and frees it on every path out of the match. `match nom s:` hands the
+local to the match, and the match frees it at its end.
 
 ```sushi
 fn run(string cmd, string key) i32:
