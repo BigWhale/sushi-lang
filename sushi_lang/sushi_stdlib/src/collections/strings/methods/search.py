@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64, with_string_size
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64, with_string_size
 from ..common import allocate_substring
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
@@ -402,11 +402,12 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
     def on_found(builder: ir.IRBuilder, scan: _Scan, found_pos: Callable[[], ir.Value]) -> None:
         at = found_pos()
         after = builder.add(at, scan.needle_size, name="after")
+        ascii = ascii_of(builder, scan.string)
         head = allocate_substring(builder, malloc, memcpy, scan.str_data,
-                                  ir.Constant(i64, 0), at, i64)
+                                  ir.Constant(i64, 0), at, i64, ascii)
         tail = allocate_substring(builder, malloc, memcpy, scan.str_data,
                                   after, builder.sub(scan.str_size, after, name="tail_size"),
-                                  i64)
+                                  i64, ascii)
         pair = builder.insert_value(ir.Constant(pair_type, ir.Undefined), head, 0)
         pair = builder.insert_value(pair, tail, 1, name="parts")
         _ret_maybe_some(builder, maybe_type, pair)

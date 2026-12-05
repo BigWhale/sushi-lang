@@ -40,6 +40,12 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
+| a part or a copy of one string: `s`, `ss`, `sleft`, `sright`, `char_at`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `reverse`, `repeat`, each part of `split`, `split_once` and `rsplit_once` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
+| `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
+| `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
+| `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
+| `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
+| an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element, `char_at` out of range) | set |
 | every other producer | clear |
 
 ### The character count and the character offset

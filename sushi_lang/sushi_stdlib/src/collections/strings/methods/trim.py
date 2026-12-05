@@ -1,7 +1,7 @@
 """Trim String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from ..intrinsics import declare_isspace_intrinsic
 from ..common import declare_malloc, declare_memcpy, allocate_substring
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -71,7 +71,8 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
     final_start = builder.load(start_ptr, name="final_start")
     new_size = builder.sub(size, final_start, name="new_size")
 
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64,
+                                ascii_of(builder, func.args[0]))
     builder.ret(result)
 
     return func
@@ -126,7 +127,8 @@ def emit_string_tright(module: ir.Module) -> ir.Function:
     final_end = builder.load(end_ptr, name="final_end")
 
     zero_offset = ir.Constant(i64, 0)
-    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, final_end, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, final_end, i64,
+                                ascii_of(builder, func.args[0]))
     builder.ret(result)
 
     return func
@@ -200,7 +202,8 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
     final_end = builder.load(end_ptr, name="final_end")
     new_size = builder.sub(final_end, final_start, name="new_size")
 
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64)
+    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64,
+                                ascii_of(builder, func.args[0]))
     builder.ret(result)
 
     return func

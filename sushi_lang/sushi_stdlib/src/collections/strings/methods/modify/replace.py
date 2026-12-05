@@ -1,7 +1,7 @@
 """String Replace Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...common import build_string_struct, clone_string_to_owned
@@ -183,7 +183,9 @@ def emit_string_replace(module: ir.Module) -> ir.Function:
     builder.branch(copy_loop_cond)
 
     builder = ir.IRBuilder(copy_done)
-    result_complete = build_string_struct(builder, result_data, result_size, owned=1)
+    ascii = builder.and_(ascii_of(builder, func.args[0]), ascii_of(builder, func.args[2]),
+                         name="ascii")
+    result_complete = build_string_struct(builder, result_data, result_size, owned=1, ascii=ascii)
     builder.ret(result_complete)
 
     # Return original: no matches / empty old string. Clone so the result is independently

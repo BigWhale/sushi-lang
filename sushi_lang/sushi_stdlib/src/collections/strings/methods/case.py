@@ -1,6 +1,7 @@
 """Case Conversion String Operations"""
 
 import llvmlite.ir as ir
+from sushi_lang.backend.string_layout import ascii_of
 from ..intrinsics.char_ops import emit_toupper_intrinsic, emit_tolower_intrinsic
 from ..common import build_string_struct, declare_malloc
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
@@ -44,7 +45,7 @@ def _emit_char_transform_loop(
 
     builder = ir.IRBuilder(exit_block)
     result = build_string_struct(builder, new_data, size, owned=1,
-                                 name="struct_complete")
+                                 ascii=ascii_of(builder, func.args[0]), name="struct_complete")
     builder.ret(result)
 
 
@@ -141,7 +142,7 @@ def emit_string_cap(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(empty_return)
     result = build_string_struct(builder, new_data, size, owned=1,
-                                 name="struct_complete")
+                                 ascii=ascii_of(builder, func.args[0]), name="struct_complete")
     builder.ret(result)
 
     builder = ir.IRBuilder(first_char_block)
@@ -175,7 +176,7 @@ def emit_string_cap(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(loop_end_block)
     result = build_string_struct(builder, new_data, size, owned=1,
-                                 name="struct_complete")
+                                 ascii=ascii_of(builder, func.args[0]), name="struct_complete")
     builder.ret(result)
 
     return func

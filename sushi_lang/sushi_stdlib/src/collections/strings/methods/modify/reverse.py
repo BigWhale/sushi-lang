@@ -1,7 +1,7 @@
 """String Reverse Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
@@ -93,7 +93,8 @@ def emit_string_reverse(module: ir.Module) -> ir.Function:
     builder.branch(loop_cond)
 
     builder = ir.IRBuilder(loop_done)
-    result_string = build_string_struct(builder, result_data, str_size, owned=1)
+    result_string = build_string_struct(builder, result_data, str_size, owned=1,
+                                        ascii=ascii_of(builder, func.args[0]))
     builder.ret(result_string)
 
     # Return original: reversal is identity here, but clone so the result is independently

@@ -1,7 +1,7 @@
 """String Strip/Trim Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from ...common import build_string_struct, clone_string_to_owned
@@ -75,7 +75,8 @@ def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [result_data, new_data_ptr, new_size, is_volatile])
 
-    result = build_string_struct(builder, result_data, new_size, owned=1)
+    result = build_string_struct(builder, result_data, new_size, owned=1,
+                                 ascii=ascii_of(builder, func.args[0]))
     builder.ret(result)
 
     builder = ir.IRBuilder(return_original)
@@ -154,7 +155,8 @@ def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [result_data, str_data, new_size, is_volatile])
 
-    result = build_string_struct(builder, result_data, new_size, owned=1)
+    result = build_string_struct(builder, result_data, new_size, owned=1,
+                                 ascii=ascii_of(builder, func.args[0]))
     builder.ret(result)
 
     builder = ir.IRBuilder(return_original)

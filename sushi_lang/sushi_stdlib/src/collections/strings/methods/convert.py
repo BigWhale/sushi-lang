@@ -1,7 +1,7 @@
 """Conversion Operations for Strings"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import STRING_BYTES, string_size_i64
+from sushi_lang.backend.string_layout import STRING_BYTES, ascii_of, string_size_i64
 from ..common import declare_malloc, declare_memcpy, build_string_struct
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
@@ -244,7 +244,8 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [substr_data_raw, start_ptr_gep, substr_size, is_volatile])
 
-    substr_complete = build_string_struct(builder, substr_data_raw, substr_size, owned=1)
+    substr_complete = build_string_struct(builder, substr_data_raw, substr_size, owned=1,
+                                          ascii=ascii_of(builder, func.args[0]))
 
     array_idx = builder.load(array_idx_ptr, name="array_idx")
     array_elem_ptr = builder.gep(array_data, [array_idx], name="array_elem_ptr")
@@ -271,7 +272,8 @@ def emit_string_split(module: ir.Module) -> ir.Function:
     final_start_ptr = builder.gep(str_data, [final_start], name="final_start_ptr")
     builder.call(memcpy, [final_substr_data_raw, final_start_ptr, final_substr_size, is_volatile])
 
-    final_complete = build_string_struct(builder, final_substr_data_raw, final_substr_size, owned=1)
+    final_complete = build_string_struct(builder, final_substr_data_raw, final_substr_size, owned=1,
+                                         ascii=ascii_of(builder, func.args[0]))
 
     final_array_idx = builder.load(array_idx_ptr, name="final_array_idx")
     final_array_elem_ptr = builder.gep(array_data, [final_array_idx], name="final_array_elem_ptr")
@@ -337,7 +339,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.cbranch(is_empty, empty_array_block, calc_size_block)
 
     builder.position_at_end(empty_array_block)
-    empty_string = build_string_struct(builder, ir.Constant(i8_ptr, None), ir.Constant(i64, 0), owned=0)
+    empty_string = build_string_struct(builder, ir.Constant(i8_ptr, None), ir.Constant(i64, 0), owned=0,
+                                       ascii=1)
     builder.branch(return_block)
 
     builder.position_at_end(calc_size_block)
@@ -352,7 +355,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     single_copy = emit_checked_malloc(builder, malloc, single_size, name="single_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [single_copy, single_data, single_size, is_volatile])
-    single_result = build_string_struct(builder, single_copy, single_size, owned=1)
+    single_result = build_string_struct(builder, single_copy, single_size, owned=1,
+                                        ascii=ascii_of(builder, single_elem))
     single_elem_end = builder.block
     builder.branch(return_block)
 
@@ -361,6 +365,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.store(ir.Constant(i64, 0), idx_ptr)
     total_size_ptr = entry_alloca(builder, i64, name="total_size_ptr")
     builder.store(ir.Constant(i64, 0), total_size_ptr)
+    ascii_ptr = entry_alloca(builder, ir.IntType(1), name="ascii_ptr")
+    builder.store(ascii_of(builder, func.args[0]), ascii_ptr)
 
     size_loop_cond = func.append_basic_block("size_loop_cond")
     size_loop_body = func.append_basic_block("size_loop_body")
@@ -379,6 +385,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     total_size = builder.load(total_size_ptr, name="total_size")
     new_total = emit_byte_size_sum(builder, total_size, elem_size, name="new_total")
     builder.store(new_total, total_size_ptr)
+    builder.store(builder.and_(builder.load(ascii_ptr), ascii_of(builder, elem)), ascii_ptr)
     next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(size_loop_cond)
@@ -434,7 +441,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.branch(copy_loop_block)
 
     builder.position_at_end(copy_done_block)
-    join_result = build_string_struct(builder, result_data, final_size, owned=1)
+    join_result = build_string_struct(builder, result_data, final_size, owned=1,
+                                      ascii=builder.load(ascii_ptr, name="ascii"))
     builder.branch(return_block)
 
     builder.position_at_end(return_block)
