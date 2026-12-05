@@ -25,7 +25,7 @@ from tqdm import tqdm
 from test_metadata import (parse_test_metadata, get_test_category, should_run_runtime_test,
                           TestMetadata, fixture_binary_name, fixture_id,
                           select_fixtures, is_rebuild_fixture, LIB_FLAG, REBUILD_DIR,
-                          FixtureListError, read_fixture_list)
+                          FixtureListError, read_fixture_list, this_platform)
 from run_tests import (build_stdlib, build_test_helpers, build_leakcheck,
                        helpers_for_selection, failed_helpers_of,
                        leakcheck_lib_path, leakcheck_platform, COMPILATION_QUARANTINE,
@@ -418,13 +418,28 @@ class TestResult:
     runtime_message: Optional[str] = None
     skipped_runtime: bool = False
     total_success: bool = False
+    # `ONLY_ON` names another platform: the fixture did not run, so it neither passed
+    # nor failed.
+    not_applicable: bool = False
 
     def __post_init__(self):
         """Calculate overall success after initialization."""
-        if self.skipped_runtime:
+        if self.not_applicable:
+            self.total_success = False
+        elif self.skipped_runtime:
             self.total_success = self.compilation_success
         else:
             self.total_success = self.compilation_success and (self.runtime_success is not False)
+
+
+def result_failed(result: TestResult) -> bool:
+    """The fixture ran and did not pass. A fixture that is not applicable did not run."""
+    return not result.total_success and not result.not_applicable
+
+
+def binary_command(binary_path: Path, metadata: TestMetadata) -> List[str]:
+    """The argv of a fixture binary: the path, then each `CMD_ARGS` argument."""
+    return [str(binary_path), *(metadata.cmd_args or [])]
 
 
 class TestRunner:
@@ -479,6 +494,9 @@ class TestRunner:
         # result dict reads as "nothing failed" to any caller that counts failures,
         # which is how a chunk that ran nothing reported exit 0 for as long as it did.
         self.selected_nothing = False
+        # A run whose selected fixtures were ALL not applicable (`ONLY_ON`) ran nothing,
+        # so it fails as an empty selection does.
+        self.all_not_applicable = False
         # Every leak assertion that produced a verdict, and every one that could not
         # (as (test name, reason)). Both are lists because they are appended from the
         # worker threads, and list.append is atomic. "Passed" is not evidence a check
@@ -611,6 +629,8 @@ class TestRunner:
                 "leak_checks_skipped_detail": [],
                 "leak_skips_allowed": self.allow_leak_skips,
                 "selected_nothing": True,
+                "not_applicable": 0, "not_applicable_tests": [],
+                "all_not_applicable": False,
                 "selection": selection,
                 "stdlib_doc_gate": self._doc_gate_json(),
                 "stdlib_python_gate": self._python_gate_json(),
@@ -659,7 +679,7 @@ class TestRunner:
                     try:
                         result = future.result()
                         results[key] = result
-                        if not self.json_output and (self.verbose or not result.total_success):
+                        if not self.json_output and (self.verbose or result_failed(result)):
                             self._print_test_result(result)
                     except Exception as e:
                         if not self.json_output:
@@ -682,6 +702,8 @@ class TestRunner:
 
         end_time = time.time()
 
+        self.all_not_applicable = bool(results) and all(
+            r.not_applicable for r in results.values())
         self._print_summary(results, end_time - start_time)
         return results
 
@@ -717,6 +739,13 @@ class TestRunner:
                 skipped_runtime=True,
                 total_success=True,
             )
+
+        if metadata.not_applicable and not metadata.directive_errors:
+            return TestResult(
+                name=test_name, category=category, compilation_success=False,
+                compilation_message=(f"not applicable: ONLY_ON {metadata.only_on}, and this "
+                                     f"platform is {this_platform()}"),
+                skipped_runtime=True, not_applicable=True)
 
         workspace, refusal = self._prepare_workspace(test_file, metadata)
         if refusal is not None:
@@ -1335,12 +1364,6 @@ class TestRunner:
             # Make binary executable
             binary_path.chmod(0o755)
 
-            # Prepare command with arguments if specified
-            cmd = [str(binary_path)]
-            if metadata.cmd_args:
-                # Split command-line arguments by whitespace (simple splitting)
-                cmd.extend(metadata.cmd_args.split())
-
             # Prepare stdin input if specified
             stdin_input = metadata.stdin_input if metadata.stdin_input else None
 
@@ -1350,7 +1373,7 @@ class TestRunner:
 
             # Execute the binary
             result = subprocess.run(
-                cmd,
+                binary_command(binary_path, metadata),
                 input=stdin_input,
                 capture_output=True,
                 text=True,
@@ -1404,10 +1427,7 @@ class TestRunner:
         else:
             preload = {"LD_PRELOAD": str(shim)}
 
-        cmd = [str(binary_path)]
-        if metadata.cmd_args:
-            cmd.extend(metadata.cmd_args.split())
-
+        cmd = binary_command(binary_path, metadata)
         run_env = {**os.environ, **(metadata.test_env or {}), **preload}
 
         # start_new_session makes proc the leader of a fresh process group so a
@@ -1583,7 +1603,9 @@ class TestRunner:
 
     def _print_test_result(self, result: TestResult) -> None:
         """Print result for a single test."""
-        status = tint("PASS", GREEN) if result.total_success else tint("FAIL", RED, BOLD)
+        status = (tint("N/A", YELLOW) if result.not_applicable
+                  else tint("PASS", GREEN) if result.total_success
+                  else tint("FAIL", RED, BOLD))
         lines = [f"[{status}] {result.name}"]
 
         if not result.compilation_success or self.verbose:
@@ -1600,17 +1622,19 @@ class TestRunner:
     def _print_summary(self, results: Dict[str, TestResult], duration: float) -> None:
         """Print test summary."""
         total_tests = len(results)
-        passed_tests = sum(1 for r in results.values() if r.total_success)
-        failed_tests = total_tests - passed_tests
+        not_applicable = sorted(name for name, r in results.items() if r.not_applicable)
+        applicable = [r for r in results.values() if not r.not_applicable]
+        passed_tests = sum(1 for r in applicable if r.total_success)
+        failed_tests = len(applicable) - passed_tests
 
-        compilation_tests = sum(1 for r in results.values() if not r.skipped_runtime or not r.compilation_success)
-        runtime_tests = sum(1 for r in results.values() if not r.skipped_runtime)
+        compilation_tests = sum(1 for r in applicable if not r.skipped_runtime or not r.compilation_success)
+        runtime_tests = sum(1 for r in applicable if not r.skipped_runtime)
         unexcused = self.unexcused_leak_skips()
 
         # Build list of failed tests with details
         failed_test_list = []
         for name, result in results.items():
-            if not result.total_success:
+            if result_failed(result):
                 failed_info = {
                     "name": name,
                     "category": result.category
@@ -1631,6 +1655,12 @@ class TestRunner:
             "failed": failed_tests,
             "duration_seconds": round(duration, 2),
             "failed_tests": failed_test_list,
+            "not_applicable": len(not_applicable),
+            "not_applicable_tests": [
+                {"name": name, "reason": results[name].compilation_message}
+                for name in not_applicable
+            ],
+            "all_not_applicable": self.all_not_applicable,
             "leak_checks_run": len(self.leaks_checked),
             "leak_checks_skipped": len(self.leaks_skipped),
             "leak_checks_skipped_detail": [
@@ -1653,6 +1683,14 @@ class TestRunner:
             print(f"  Runtime tests: {runtime_tests}")
             print(f"  Passed: {tint(passed_tests, GREEN) if passed_tests else passed_tests}")
             print(f"  Failed: {tint(failed_tests, RED, BOLD) if failed_tests else tint(0, GREEN)}")
+            if not_applicable:
+                # Yellow: a fixture that did not run asserted nothing on this platform.
+                print(f"  Not applicable: {tint(len(not_applicable), YELLOW, BOLD)} "
+                      f"(ONLY_ON another platform than {this_platform()})")
+                shown = ", ".join(not_applicable[:5])
+                if len(not_applicable) > 5:
+                    shown += f", ... (+{len(not_applicable) - 5} more)"
+                print(f"    {tint(shown, YELLOW)}")
             if self.leaks_checked:
                 print(f"  Leak checks: {tint(len(self.leaks_checked), GREEN)}")
             if self.leaks_skipped:
@@ -1684,7 +1722,11 @@ class TestRunner:
                 print("\n" + tint("The stdlib doc-block gate failed!", RED, BOLD))
             if self.python_gate_failed():
                 print("\n" + tint("The stdlib Python-line gate failed!", RED, BOLD))
-            if failed_tests == 0 and not unexcused:
+            if self.all_not_applicable:
+                print("\n" + tint(
+                    f"Every selected fixture is not applicable on {this_platform()}. "
+                    "A run that covered nothing is a failure, not a pass. ✗", RED, BOLD))
+            elif failed_tests == 0 and not unexcused:
                 if not self.doc_gate_failed() and not self.python_gate_failed():
                     print("\n" + tint("All tests passed! ✓", GREEN, BOLD))
             elif failed_tests == 0:
@@ -1697,7 +1739,7 @@ class TestRunner:
                 # Show failed test details
                 print("\n" + tint("Failed tests:", BOLD))
                 for name, result in results.items():
-                    if not result.total_success:
+                    if result_failed(result):
                         reason = ("Compilation failed" if not result.compilation_success
                                   else "Runtime failed")
                         print(f"  {name}: {tint(reason, RED)}")
@@ -1719,7 +1761,9 @@ def golden_seed_gate(tests_dir: Path, fixtures: List[Path], jobs: int,
     fixture whose compile did not reach the comparison fails the step with the message of
     its compile.
     """
-    golden = [f for f in fixtures if parse_test_metadata(f).golden_dumps]
+    # A fixture that is not applicable here did not run in the main run either.
+    golden = [f for f in fixtures
+              if (meta := parse_test_metadata(f)).golden_dumps and not meta.not_applicable]
     if not golden:
         return DocGateResult(title="Golden seed gate",
                              skip_reason="the selection holds no golden fixture")
@@ -1918,14 +1962,15 @@ def main():
         print(tint(line, YELLOW if not seed_gate.ran else GREEN if seed_gate.passed else RED),
               file=sys.stderr if args.json else sys.stdout)
 
-    # Exit with appropriate code. Two things besides a failed test count here, and both
+    # Exit with appropriate code. Three things besides a failed test count here, and all
     # say the same thing: a run that asserted nothing must not report a pass. A leak
     # assertion that was not evaluated is one (#605); a selection that matched no fixture
-    # at all is the other (#765), and an empty result dict would otherwise read as
-    # "nothing failed".
-    failed_count = sum(1 for r in results.values() if not r.total_success)
-    if (runner.selected_nothing or runner.doc_gate_failed() or runner.python_gate_failed()
-            or not seed_gate.passed):
+    # at all is the second (#765), and an empty result dict would otherwise read as
+    # "nothing failed"; a selection whose every fixture is not applicable (`ONLY_ON`) is
+    # the third.
+    failed_count = sum(1 for r in results.values() if result_failed(r))
+    if (runner.selected_nothing or runner.all_not_applicable or runner.doc_gate_failed()
+            or runner.python_gate_failed() or not seed_gate.passed):
         return 1
     return 0 if failed_count == 0 and not runner.unexcused_leak_skips() else 1
 

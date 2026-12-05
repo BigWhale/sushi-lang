@@ -26,6 +26,11 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
 - A leak assertion that was SKIPPED fails the run (#605): a run that asserted nothing is
   not a pass. `--allow-leak-skips` is the one escape, for a platform with no interposer.
 - A run that selects NO fixture fails (#765), in every spelling.
+- `ONLY_ON: linux` (or `macos`) runs a fixture on that platform only. On another platform
+  the fixture is NOT APPLICABLE: the runner does not compile it, and the summary gives the
+  count apart from the passes and the failures. A run whose selected fixtures are ALL not
+  applicable fails, as a run that selects no fixture fails. On its own platform the
+  directive changes no check.
 - `--enhanced` is accepted and does nothing. Every run is that run. It stays for the CI
   lines and for a typed habit.
 - `--filter <pattern>` selects by a substring of the path under `tests/`.
@@ -116,7 +121,9 @@ Each step has a runner test under `tests/unit/runner/`.
   because the runners report and quarantine by name (gate:
   `tests/unit/runner/test_fixture_identity_is_its_path.py`).
 - The runner reads a fixture as BYTES. A directive block it cannot decode FAILS the
-  fixture. Every corpus gate reads through one reader (`corpus_files` / `corpus_text`,
+  fixture. To give the binary a byte that is not UTF-8, write `\xNN` in a `CMD_ARGS`
+  argument or a `TEST_ENV` value (`\\` is one backslash); the directive block stays
+  UTF-8. Every corpus gate reads through one reader (`corpus_files` / `corpus_text`,
   `tests/test_metadata.py`). A file that is not UTF-8 is allowed only beside a `test_err_`
   fixture that declares the source-read error.
 
