@@ -1,0 +1,16 @@
+# `\x00` to `\x7f` and a `\u` escape that is not a surrogate stay legal in a string, and a
+# byte literal keeps `\x80` to `\xff`, also in a hole.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "A 1 1\n1 1\nč 2 1\n� 3 1\n255 255\n"
+fn main() i32:
+    let string a = "\x41"
+    println("{a} {a.size()} {a.len()}")
+    let string del = "\x7f"
+    println("{del.size()} {del.len()}")
+    let string c = "č"
+    println("{c} {c.size()} {c.len()}")
+    let string r = "�"
+    println("{r} {r.size()} {r.len()}")
+    let u8 ff = a'\xff'
+    println("{ff} {a'\xff'}")
+    return 0

@@ -1,0 +1,8 @@
+# A `\x` escape above `\x7f` is refused in each text part of a string with a hole, and
+# the caret is on the escape after the hole.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: test_err_u8v_high_escape_hole.sushi:7:26
+# EXPECT_STDERR_CONTAINS: U+00FF, or use a u8[] for the byte 255
+fn main() i32:
+    println("{a'\xff'} x \xff")
+    return 0

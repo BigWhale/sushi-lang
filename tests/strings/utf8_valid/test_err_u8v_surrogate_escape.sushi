@@ -1,0 +1,8 @@
+# A surrogate (U+D800 to U+DFFF) has no UTF-8 form, so a `\u` escape of one is refused.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: test_err_u8v_surrogate_escape.sushi:6:22
+# EXPECT_STDERR_CONTAINS: surrogate
+fn main() i32:
+    let string s = "a\ud800b"
+    println(s)
+    return 0
