@@ -479,6 +479,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
+  `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
+  CE2123 now gives this form.
+
 - **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
   an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
   a start outside `0 <= a <= len()` stops the program with RE2028. On a string the start

@@ -1749,8 +1749,8 @@ fn main() i32:
 ```
 
 An interpolation hole cannot hold a string literal, and a `{` in a double-quoted string always
-opens a hole. Put the value in a `let` first, as above. For a literal brace, use a
-single-quoted string, which does not interpolate.
+opens a hole. Put the value in a `let` first, as above. For a literal brace, write the
+escape `\{` (and `\}` for the closing brace): `"\{x\}"` is the text `{x}`.
 
 One place refuses it: a fixed array's size. `i32[geo.SIZE]` is an error, because the
 size is read while your file is being parsed and an alias is bound long after that.

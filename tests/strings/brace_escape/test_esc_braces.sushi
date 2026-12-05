@@ -1,0 +1,18 @@
+# The escapes `\{` and `\}` give a literal brace, and a `\{` never opens a hole.
+# EXPECT_STDOUT_EXACT: "{x}\n{4}\nbraces\n1\n1\n\4\na}b\n"
+
+fn kind(string s) string:
+    match s:
+        "\{x\}" -> return "braces"
+        _ -> return "other"
+
+fn main() i32:
+    let i32 v = 4
+    println("\{x\}")
+    println("\{{v}\}")
+    println(kind("\{x\}"))
+    println("\{".len())
+    println("\}".len())
+    println("\\{v}")
+    println("a}b")
+    return 0

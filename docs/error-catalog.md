@@ -1923,9 +1923,9 @@ A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` 
 
 **Message:** `a string pattern cannot hold an interpolation hole`
 
-**Help:** `write '{text}' with single quotes to match the braces as text`
+**Help:** `write "{text}" to match the braces as text`
 
-A match arm compares the value with a FIXED value, and the compiler must know that value. A hole (`"{x}" ->`) is a run-time value, so a double-quoted pattern with a hole is refused. The compiler does not read the hole as a value to compare with, and it does not fold it. A single-quoted literal does not interpolate: write `'{x}' ->` to match the braces as text. To compare with a run-time value, use a `_` arm and test the value in the arm body (`_ -> if (s == x): ...`), or bind it in a nested position.
+A match arm compares the value with a FIXED value, and the compiler must know that value. A hole (`"{x}" ->`) is a run-time value, so a double-quoted pattern with a hole is refused. The compiler does not read the hole as a value to compare with, and it does not fold it. The escapes `\{` and `\}` are literal braces: write `"\{x\}" ->` to match the braces as text. To compare with a run-time value, use a `_` arm and test the value in the arm body (`_ -> if (s == x): ...`), or bind it in a nested position.
 
 ### CE2124 {#ce2124}
 

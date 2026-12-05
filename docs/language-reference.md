@@ -2836,8 +2836,8 @@ value, and `"\t"` and a literal tab are one value. Two arms with one value are *
 matches runs. There is no jump table for a string match.
 
 **A pattern holds no interpolation hole.** A pattern is a fixed value, and `"{x}" ->` is
-**[CE2123](error-catalog.md#ce2123)**. To match the braces as text, write `'{x}' ->` with single quotes, which do not
-interpolate. To compare with a run-time value, bind the value and test it in the arm body
+**[CE2123](error-catalog.md#ce2123)**. To match the braces as text, write `"\{x\}" ->`: the
+escapes `\{` and `\}` are literal braces. To compare with a run-time value, bind the value and test it in the arm body
 (`s -> if (s == x): ...`).
 
 <!-- docs-sweep: error CE2123 -->
@@ -3987,6 +3987,8 @@ Both quote styles support the same escape sequences:
 - `\t` - Tab
 - `\r` - Carriage return
 - `\0` - Null character
+- `\{` - Left brace: a literal `{`, which does not open a hole
+- `\}` - Right brace: a literal `}`
 - `\xNN` - Hexadecimal escape, `\x00` to `\x7f` (e.g., `\x41` = 'A')
 - `\uNNNN` - Unicode escape, exactly four hex digits (e.g., `\u010d` = 'č')
 
@@ -4008,6 +4010,10 @@ println("Answer: {x}")
 println("Next: {x + 1}")
 println("Squared: {x * x}")
 ```
+
+A `{` in a double-quoted string opens a hole. For a literal brace, write the escape `\{`,
+and `\}` for the closing brace: `"\{x\}"` is the text `{x}`, and `"\{{x}\}"` is `{42}`. A
+`}` with no hole before it is also a literal brace, but `\}` keeps the pair clear.
 
 **Supported types:** the integers, the floats, `bool`, `string`, every struct and enum, and
 an array, a `List@(T)` or an `Own@(T)` whose element has a string form.
@@ -4099,7 +4105,9 @@ help line.
 A brace in a quoted literal inside a hole is a limit. The scanner that finds a hole counts
 the braces and does not read the quotes. Thus `"{a'{'}"` and `"{a'}'}"` are
 [CE6010](error-catalog.md#ce6010), and a single-quoted string with a brace (`"{'}'.len()}"`)
-is CE6010 too. Write the byte as an escape: `a'\x7b'` for `{` and `a'\x7d'` for `}`.
+is CE6010 too. The scanner does not count an escaped brace, so write the string as
+`'\}'` (`"{'\}'.len()}"` is 1), and the byte as an escape: `a'\x7b'` for `{` and
+`a'\x7d'` for `}`.
 
 ```sushi
 fn main() i32:

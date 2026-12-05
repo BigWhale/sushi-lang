@@ -37,6 +37,8 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
         '"': '"',
         "'": "'",
         '0': '\0',
+        '{': '{',
+        '}': '}',
     }
 
     result = []
@@ -118,7 +120,11 @@ def parse_interpolated_string(
     while i < len(raw_string):
         char = raw_string[i]
 
-        if char == '{':
+        if char == '\\':
+            current_part.append(raw_string[i:i + 2])
+            i += 2
+
+        elif char == '{':
             parts.append(''.join(current_part))
             current_part = []
 
@@ -127,7 +133,9 @@ def parse_interpolated_string(
             expr_start = i
 
             while i < len(raw_string) and brace_count > 0:
-                if raw_string[i] == '{':
+                if raw_string[i] == '\\':
+                    i += 1
+                elif raw_string[i] == '{':
                     brace_count += 1
                 elif raw_string[i] == '}':
                     brace_count -= 1
@@ -269,30 +277,28 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
             ast_builder.recover(diag, None)
         return refuse
 
-    is_interpolation_capable = (tok.type == 'STRING')
+    if tok.type != 'STRING':
+        return StringLit(value=process_string_escapes(unquoted_value, refuse_from(0)), loc=span)
+    parts, expr_spans, text_starts = parse_interpolated_string(unquoted_value, span)
+    if len(parts) == 1:
+        return StringLit(value=process_string_escapes(parts[0], refuse_from(0)), loc=span)
 
-    if is_interpolation_capable and '{' in unquoted_value:
-        parts, expr_spans, text_starts = parse_interpolated_string(unquoted_value, span)
+    ast_parts: List[Union[str, Expr]] = []
+    expr_index = 0
 
-        ast_parts: List[Union[str, Expr]] = []
-        expr_index = 0
+    for i, part in enumerate(parts):
+        if i % 2 == 0:
+            processed_string = process_string_escapes(part, refuse_from(text_starts[i // 2]))
+            ast_parts.append(processed_string)
+        else:
+            expr_text = part
+            expr_span = expr_spans[expr_index]
+            expr_index += 1
 
-        for i, part in enumerate(parts):
-            if i % 2 == 0:
-                processed_string = process_string_escapes(part, refuse_from(text_starts[i // 2]))
-                ast_parts.append(processed_string)
+            if ast_builder is not None:
+                expr_ast = parse_interpolation_expr(expr_text.strip(), ast_builder, expr_span)
+                ast_parts.append(expr_ast)
             else:
-                expr_text = part
-                expr_span = expr_spans[expr_index]
-                expr_index += 1
+                ast_parts.append(Name(id=expr_text.strip(), loc=expr_span))
 
-                if ast_builder is not None:
-                    expr_ast = parse_interpolation_expr(expr_text.strip(), ast_builder, expr_span)
-                    ast_parts.append(expr_ast)
-                else:
-                    ast_parts.append(Name(id=expr_text.strip(), loc=expr_span))
-
-        return InterpolatedString(parts=ast_parts, loc=span)
-    else:
-        string_value = process_string_escapes(unquoted_value, refuse_from(0))
-        return StringLit(value=string_value, loc=span)
+    return InterpolatedString(parts=ast_parts, loc=span)

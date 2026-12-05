@@ -1,5 +1,6 @@
 """Match statement and pattern parsing."""
 from __future__ import annotations
+import re
 from typing import TYPE_CHECKING, List, Union
 from lark import Tree, Token
 from sushi_lang.semantics.ast import (
@@ -132,12 +133,13 @@ def parse_literal_pattern(t: Tree, ast_builder: 'ASTBuilder') -> LiteralPattern:
         if isinstance(lit, StringLit):
             return LiteralPattern(value=lit.value, display=str(tok.value), loc=span_of(t))
         # A hole is a run-time value. The substitute is the value the help asks for:
-        # the same text in single quotes, with no hole.
+        # the same text with each brace escaped, with no hole.
         text = str(tok.value)[1:-1]
+        escaped = re.sub(r"\\.|[{}]", lambda m: m[0] if len(m[0]) == 2 else "\\" + m[0], text)
         return ast_builder.recover(
             SyntaxDiagnostic("CE2123", span=span_of(tok))
-            .help(f"write '{text}' with single quotes to match the braces as text"),
-            LiteralPattern(value=process_string_escapes(text), display=str(tok.value),
+            .help(f'write "{escaped}" to match the braces as text'),
+            LiteralPattern(value=process_string_escapes(escaped), display=str(tok.value),
                            loc=span_of(t)))
     if not isinstance(lit, IntLit):
         ice(t, f"literal pattern is not an integer: {tok.value}")
