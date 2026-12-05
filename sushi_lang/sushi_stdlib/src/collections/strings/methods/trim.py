@@ -31,7 +31,7 @@ def emit_string_tleft(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(string_type, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -85,7 +85,7 @@ def emit_string_tright(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(string_type, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)
@@ -140,7 +140,7 @@ def emit_string_trim(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
 
     fn_ty = ir.FunctionType(string_type, [string_type])
     func = ir.Function(module, fn_ty, name=func_name)

@@ -338,6 +338,10 @@ All notable changes to Sushi Lang will be documented in this file.
   bits, so a negative index and an index of 2^32 both stop the program with `RE2020`, which
   prints the 64-bit index. A range bound is still `i32`, and `len()` still answers `i32`
   (docs/adr/0001-index-width-i64.md, #1298).
+- **`trim()`, `tleft()` and `tright()` also remove `\v` (11) and `\f` (12).** White space
+  is now the bytes 9 to 13 and 32, the same set as `split_whitespace()` (the C `isspace`
+  set). A byte of 0x80 or more is never white space, so the non-breaking space U+00A0
+  stays. Before, these methods removed only 9, 10, 13 and 32.
 
 ### Removed
 

@@ -5,7 +5,7 @@ from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from sushi_lang.backend.string_chars import emit_char_count
-from ...common import build_string_struct
+from ...common import build_string_struct, empty_string
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
@@ -20,7 +20,7 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, _i32, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
@@ -85,9 +85,7 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
     builder.ret(result_string)
 
     builder = ir.IRBuilder(return_empty)
-    null_ptr = ir.Constant(i8_ptr, None)
-    empty_string = build_string_struct(builder, null_ptr, ir.Constant(i64, 0), owned=0, ascii=1)
-    builder.ret(empty_string)
+    builder.ret(empty_string(module))
 
     return func
 

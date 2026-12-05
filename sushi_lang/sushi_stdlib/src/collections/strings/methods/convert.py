@@ -2,7 +2,9 @@
 
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import STRING_BYTES, ascii_of, string_size_i64
-from ..common import allocate_substring, build_string_struct, declare_malloc, declare_memcpy
+from ..common import (
+    allocate_substring, build_string_struct, declare_malloc, declare_memcpy, empty_string,
+)
 from .search import emit_find_bytes, emit_string_count
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
@@ -161,7 +163,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, _, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
     dyn_array_type = get_dynamic_array_type(string_type)
 
     malloc = declare_malloc(module)
@@ -196,8 +198,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.cbranch(is_empty, empty_array_block, calc_size_block)
 
     builder.position_at_end(empty_array_block)
-    empty_string = build_string_struct(builder, ir.Constant(i8_ptr, None), ir.Constant(i64, 0), owned=0,
-                                       ascii=1)
+    no_parts = empty_string(module)
     builder.branch(return_block)
 
     builder.position_at_end(calc_size_block)
@@ -304,7 +305,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(return_block)
     result_phi = builder.phi(string_type, name="result")
-    result_phi.add_incoming(empty_string, empty_array_block)
+    result_phi.add_incoming(no_parts, empty_array_block)
     result_phi.add_incoming(single_result, single_elem_end)
     result_phi.add_incoming(join_result, copy_done_block)
     builder.ret(result_phi)
