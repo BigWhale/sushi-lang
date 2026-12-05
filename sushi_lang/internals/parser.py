@@ -208,31 +208,37 @@ def parse_hole(text: str):
 
 
 def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
-    """Whether a STRING that opens an interpolation hole stands before this column.
+    """Whether a STRING with a hole that does not close stands before this column.
 
-    That is the #502 shape: a double-quoted literal inside a hole closed the
-    OUTER literal, so the lexer handed the parser garbage and the error names a
-    token nobody wrote. The lexer's own STRING pattern finds the tokens; a hole
-    is open when the token's content holds more unescaped `{` than `}`.
+    A string in a hole that has no closing quote leaves the hole open, so the lexer
+    ends the outer literal at the quote that opens the inner one, and the parse fails
+    on the text after it. The lexer's own STRING pattern finds the tokens, and the hole
+    scanner finds a hole that does not close.
     """
     import re
 
-    for match in re.finditer(r'"(?:[^"\\]|\\.)*"', line_text[:max(col - 1, 0)]):
+    from sushi_lang.semantics.ast_builder.utils.string_processing import hole_end
+
+    pattern = re.compile(build_parser().get_terminal("STRING").pattern.to_regexp())
+    text = line_text[:max(col - 1, 0)]
+    at = 0
+    while (start := text.find('"', at)) != -1:
+        match = pattern.match(text, start)
+        if match is None:
+            return False
         content = match.group(0)[1:-1]
-        opens = closes = 0
         i = 0
         while i < len(content):
-            ch = content[i]
-            if ch == "\\":
+            if content[i] == "\\":
                 i += 2
                 continue
-            if ch == "{":
-                opens += 1
-            elif ch == "}":
-                closes += 1
+            if content[i] == "{":
+                close = hole_end(content, i + 1)
+                if close is None:
+                    return True
+                i = close
             i += 1
-        if opens > closes:
-            return True
+        at = match.end()
     return False
 
 
@@ -323,8 +329,8 @@ def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
     if src and line is not None and col is not None:
         lines = src.splitlines()
         if 1 <= line <= len(lines) and _string_opens_a_hole_before(lines[line - 1], col):
-            return ("a string literal cannot stand inside an interpolation "
-                    "hole; bind the expression to a local first")
+            return ("an interpolation hole in a string on this line has no closing "
+                    "'}'; make sure that each string in the hole has its closing quote")
 
     return None
 

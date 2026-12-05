@@ -369,7 +369,17 @@ _NEWLINE: /(\r?\n[ \t]*(?:#(?!#:)[^\n]*\r?\n[ \t]*)*)+/
 
 TRUE: "true"
 FALSE: "false"
-STRING: /\"([^\"\\]|\\.)*\"/
+# A string literal. The lexer finds where it ends, so it reads each interpolation hole: a
+# hole holds a nested string, and a quote or a brace in that string does not end the outer
+# one. Strings nest three deep, and a string in a hole does not go across lines. A `{` that
+# opens no closed hole is text here; the hole scanner reports it (CE2026).
+_STR_ESC: /\\./
+_HOLE_CHAR_LIT: /'([^'\\\n]|\\.)*'/
+_FLAT_STRING: "\"" (/[^"\\\n]/ | _STR_ESC)* "\""
+_INNER_HOLE: "{" (/[^"'{}\\\n]/ | _STR_ESC | _HOLE_CHAR_LIT | _FLAT_STRING)* "}"
+_INNER_STRING: "\"" (/[^"\\{\n]/ | _STR_ESC | _INNER_HOLE | "{")* "\""
+_HOLE: "{" (/[^"'{}\\]/ | _STR_ESC | _HOLE_CHAR_LIT | _INNER_STRING)* "}"
+STRING: "\"" (/[^"\\{]/ | _STR_ESC | _HOLE | "{")* "\""
 CHAR_STRING: /'([^'\\]|\\.)*'/
 # The byte literal `a'x'`. The basic lexer tries terminals in priority order, so the
 # priority puts it ahead of NAME, which would take the `a`. Like the numeric terminals

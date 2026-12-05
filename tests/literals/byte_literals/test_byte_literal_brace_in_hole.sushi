@@ -1,0 +1,7 @@
+# The hole scanner skips a quoted literal in a hole whole, so a brace in a byte literal in
+# a hole does not end the hole.
+# EXPECT_STDOUT_EXACT: "125 123\n"
+
+fn main() i32:
+    println("{a'}'} {a'{'}")
+    return 0

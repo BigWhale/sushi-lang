@@ -1,0 +1,10 @@
+# A refused escape in a nested string in a hole is reported at its own column in the file.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: test_err_nested_string_escape_span.sushi:9:21
+
+fn wrap(string a) string:
+    return "[{a}]"
+
+fn main() i32:
+    println("{wrap("\xff")}")
+    return 0

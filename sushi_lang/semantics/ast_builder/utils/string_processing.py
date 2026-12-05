@@ -5,6 +5,7 @@ from lark import Token
 
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
+    from sushi_lang.internals.diagnostics import SushiError
     from sushi_lang.semantics.ast import Expr, InterpolatedString, StringLit
     from sushi_lang.semantics.ast_builder.builder import ASTBuilder
 
@@ -101,6 +102,62 @@ def _file_position(raw_string: str, index: int, span: 'Span') -> Tuple[int, int]
     return span.line + newlines, index - before.rfind('\n')
 
 
+def _quoted_end(raw: str, i: int) -> Optional[int]:
+    """The index after the `'...'` literal that opens at `raw[i]`, or None."""
+    i += 1
+    while i < len(raw) and raw[i] != "'":
+        i += 2 if raw[i] == '\\' else 1
+    return i + 1 if i < len(raw) else None
+
+
+def string_end(raw: str, i: int) -> Optional[int]:
+    """The index after the string literal that opens at `raw[i]`, or None.
+
+    A `{` that opens a closed hole is skipped with its hole; any other `{` is text.
+    """
+    i += 1
+    while i < len(raw):
+        char = raw[i]
+        if char == '"':
+            return i + 1
+        if char == '\\':
+            i += 2
+        elif char == '{':
+            close = hole_end(raw, i + 1)
+            i = i + 1 if close is None else close + 1
+        else:
+            i += 1
+    return None
+
+
+def hole_end(raw: str, i: int) -> Optional[int]:
+    """The index of the `}` that closes the hole whose text starts at `raw[i]`, or None.
+
+    A string or a quoted literal in the hole is skipped whole, so a brace or a quote in
+    it does not end the hole.
+    """
+    depth = 1
+    while i < len(raw):
+        char = raw[i]
+        if char == '\\':
+            i += 2
+            continue
+        if char in ('"', "'"):
+            end = string_end(raw, i) if char == '"' else _quoted_end(raw, i)
+            if end is None:
+                return None
+            i = end
+            continue
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
 def parse_interpolated_string(
         raw_string: str, span: 'Span') -> Tuple[List[str], List['Span'], List[int]]:
     """Parse a string with {expression} interpolations.
@@ -128,23 +185,13 @@ def parse_interpolated_string(
             parts.append(''.join(current_part))
             current_part = []
 
-            i += 1
-            brace_count = 1
-            expr_start = i
-
-            while i < len(raw_string) and brace_count > 0:
-                if raw_string[i] == '\\':
-                    i += 1
-                elif raw_string[i] == '{':
-                    brace_count += 1
-                elif raw_string[i] == '}':
-                    brace_count -= 1
-                i += 1
-
-            if brace_count > 0:
+            expr_start = i + 1
+            close = hole_end(raw_string, expr_start)
+            if close is None:
                 raise SyntaxDiagnostic("CE2026", span=span)
+            i = close + 1
 
-            expr_content = raw_string[expr_start:i-1]
+            expr_content = raw_string[expr_start:close]
             if not expr_content.strip():
                 raise SyntaxDiagnostic("CE2038", span=span)
 
@@ -167,6 +214,28 @@ def parse_interpolated_string(
     return parts, expr_spans, text_starts
 
 
+def _moved_span(span: 'Span', base_span: 'Span') -> 'Span':
+    """`span`, which counts from the start of a hole, moved to where the hole starts."""
+    from sushi_lang.internals.report import Span
+
+    line_offset = base_span.line - 1
+    col_offset = base_span.col - 1
+    return Span(
+        line=span.line + line_offset,
+        col=span.col + col_offset,
+        end_line=span.end_line + line_offset,
+        end_col=span.end_col + col_offset
+    )
+
+
+def _move_diagnostic(diag: 'SushiError', base_span: 'Span') -> None:
+    """Move every span of a diagnostic found in a hole to where the hole starts."""
+    if diag.span is not None:
+        diag.span = _moved_span(diag.span, base_span)
+    diag.notes = [(message, None if at is None else _moved_span(at, base_span), filename)
+                  for message, at, filename in diag.notes]
+
+
 def apply_location_offset(node: object, base_span: 'Span') -> None:
     """Move every span under `node` by where the interpolation hole starts.
 
@@ -183,23 +252,13 @@ def apply_location_offset(node: object, base_span: 'Span') -> None:
     from sushi_lang.semantics.ast_walk import node_fields, walk_nodes
     from sushi_lang.semantics.typesys import Type
 
-    line_offset = base_span.line - 1
-    col_offset = base_span.col - 1
     # One node or record reached twice would be moved twice. The walk carries no guard
     # of its own, because it is a tree for every other reader; this one keeps its own.
     moved: set[int] = set()
 
-    def moved_span(span: Span) -> Span:
-        return Span(
-            line=span.line + line_offset,
-            col=span.col + col_offset,
-            end_line=span.end_line + line_offset,
-            end_col=span.end_col + col_offset
-        )
-
     def moved_value(value: object) -> object:
         if isinstance(value, Span):
-            return moved_span(value)
+            return _moved_span(value, base_span)
         if isinstance(value, (list, tuple)):
             items = [moved_value(item) for item in value]
             if all(new is old for new, old in zip(items, value, strict=True)):
@@ -236,12 +295,18 @@ def parse_interpolation_expr(expr_text: str, ast_builder: 'ASTBuilder', fallback
 
     from sushi_lang.internals.parser import parse_hole
 
+    # The parse of the hole's text alone gives spans that count from the hole, so each
+    # diagnostic found in it moves, as each node does.
+    found = len(ast_builder.deferred)
     try:
         tree = parse_hole(expr_text)
         expr_ast = ast_builder._expr(tree)
+        for diag in ast_builder.deferred[found:]:
+            _move_diagnostic(diag, fallback_span)
         apply_location_offset(expr_ast, fallback_span)
         return expr_ast
-    except SushiError:
+    except SushiError as e:
+        _move_diagnostic(e, fallback_span)
         raise
     except LarkError as e:
         # The interpolation parser's spans are relative to the expression text, not

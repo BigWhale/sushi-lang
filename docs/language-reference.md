@@ -4072,34 +4072,27 @@ fn main() i32:
 
 ### String Arguments in Interpolation
 
-A string literal cannot stand inside an interpolation hole: the lexer knows nothing about
-holes, so the inner quote closes the outer literal and the parse fails. Bind the expression
-to a local first:
+A hole can hold a string literal. The lexer reads each hole, so the quote that opens a
+string in a hole does not end the outer literal:
 
 ```sushi
 let string text = "hello"
 let string[] parts = from(["a", "b"])
-let string padded = text.pad_left(10, "*")
-let i64 at = text.find("world").realise(-1)
-let string replaced = text.replace("old", "new")
-let string joined = ",".join(parts)
-println("{padded} {at} {replaced} {joined}")
+println("{text.pad_left(10, "*")} {text.find("world").realise(-1)}")
+println("{text.replace("l", "L")} {", ".join(parts)}")
 ```
 
-The error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help says to bind the expression to a local first. When the literal starts with the hole
-(`"{t.pad_left(3, "*")}"`), the error is [CE2026](error-catalog.md#ce2026) (unterminated interpolation), with no
-help line.
+A string in a hole is a string literal with its own rules. A `{` in it opens a hole of its
+own, its escapes are its own, and a `}` in it is text: `"{wrap("}")}"` and
+`"{wrap("\{")}"` give a brace to `wrap`. The lexer reads strings three deep (a string in a
+hole of a string in a hole), and a string in a hole does not go across lines. A byte literal
+in a hole can hold a brace: `"{a'{'} {a'}'}"` prints `123 125`.
 
-A brace in a quoted literal inside a hole is a limit. The scanner that finds a hole counts
-the braces and does not read the quotes. Thus `"{a'{'}"` and `"{a'}'}"` are
-[CE6010](error-catalog.md#ce6010). The scanner does not count an escaped brace, so write the
-byte as an escape: `a'\x7b'` for `{` and `a'\x7d'` for `}`.
-
-```sushi
-fn main() i32:
-    println("{a'\x7b'} {a'\x7d'}")      # 123 125
-    return 0
-```
+A string in a hole that has no closing quote leaves the hole open. The outer literal then
+ends at the quote that opens the inner one, and the parser stops on the text after it. The
+error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help
+says that a hole on the line has no closing `}`. A `{` that opens no closed hole is
+[CE2026](error-catalog.md#ce2026) (unterminated interpolation).
 
 ## Constants
 
