@@ -1,0 +1,26 @@
+# `reverse()` gives the characters in the opposite order. A character of 2, 3 or 4 bytes
+# stays whole. The answer keeps the character count and the byte size of the receiver.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "\n0\n0\na\n1\n1\nba\n2\n2\njač\n3\n4\n🍙 ihsus 🍣🐟\n10\n19\n1000\n2200\nx𝄞€éa\nx𝄞€éa\n"
+# EXPECT_NO_LEAKS
+use <collections/strings>
+
+fn show(string s) ~:
+    let string r = s.reverse()
+    println(r)
+    println(r.len())
+    println(r.size())
+
+fn main() i32:
+    show("")
+    show("a")
+    show("ab")
+    show("čaj")
+    show("🐟🍣 sushi 🍙")
+    let string mixed = "aé€𝄞x".repeat(200)
+    let string r = mixed.reverse()
+    println(r.len())
+    println(r.size())
+    println(r.sleft(5))
+    println(r.sright(5))
+    return 0

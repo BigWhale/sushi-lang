@@ -75,6 +75,13 @@ Bit 0 of each byte of `lead` is set when bit 7 of that byte is 0 (ASCII) or bit 
 lead byte). A byte loop counts the tail of fewer than eight bytes. A character can cross
 the edge of a word: the count reads each byte alone, so the edge has no effect.
 
+`llvm_utf8_byte_offset` uses the same `lead`. While eight bytes remain and
+`count + ctpop(lead) <= target`, the start of the target character is not in the word, so it
+adds the word and steps eight bytes. Then a byte loop finds the lead byte of the target in
+at most eight bytes. `reverse` reads the receiver once
+from the end: an ASCII text reverses its bytes; another text steps back over the
+continuation bytes of each character and copies the character forward.
+
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
 Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop

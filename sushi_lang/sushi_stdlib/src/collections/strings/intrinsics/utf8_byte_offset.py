@@ -1,94 +1,87 @@
-"""UTF-8 Byte Offset Intrinsic"""
+"""UTF-8 Byte Offset Intrinsic: eight bytes at a time while the target character is not in
+the word, then byte by byte (docs/design/string-representation.md, "The character count")."""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.memory.allocas import entry_alloca
+
 from sushi_lang.backend.string_chars import UTF8_BYTE_OFFSET
+from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern
+from .utf8_count import emit_lead_bits, load_word
 
 
 def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
     """Emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
-    func_name = UTF8_BYTE_OFFSET
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
+    func = module.globals.get(UTF8_BYTE_OFFSET)
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
 
     i8 = ir.IntType(8)
-    i8_ptr = i8.as_pointer()
     i64 = ir.IntType(64)
-    i1 = ir.IntType(1)
+    ctpop = declare_extern(module, "llvm.ctpop.i64", i64, [i64])
 
-    fn_ty = ir.FunctionType(i64, [i8_ptr, i64, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "data"
-    func.args[1].name = "size"
-    func.args[2].name = "char_index"
+    func = ir.Function(module, ir.FunctionType(i64, [i8.as_pointer(), i64, i64]),
+                       name=UTF8_BYTE_OFFSET)
+    data, size, target = func.args
+    data.name = "data"
+    size.name = "size"
+    target.name = "char_index"
 
-    entry_block = func.append_basic_block("entry")
-    loop_header = func.append_basic_block("loop_header")
-    loop_body = func.append_basic_block("loop_body")
-    found_char = func.append_basic_block("found_char")
-    loop_continue = func.append_basic_block("loop_continue")
-    loop_exit = func.append_basic_block("loop_exit")
+    entry = func.append_basic_block("entry")
+    word_header = func.append_basic_block("word_header")
+    word_load = func.append_basic_block("word_load")
+    word_step = func.append_basic_block("word_step")
+    byte_header = func.append_basic_block("byte_header")
+    byte_body = func.append_basic_block("byte_body")
+    found = func.append_basic_block("found")
+    byte_step = func.append_basic_block("byte_step")
+    done = func.append_basic_block("done")
 
-    builder = ir.IRBuilder(entry_block)
+    builder = ir.IRBuilder(entry)
+    zero = ir.Constant(i64, 0)
+    builder.branch(word_header)
 
-    char_count = entry_alloca(builder, i64, name="char_count")
-    builder.store(ir.Constant(i64, 0), char_count)
-    byte_idx = entry_alloca(builder, i64, name="byte_idx")
-    builder.store(ir.Constant(i64, 0), byte_idx)
-    builder.branch(loop_header)
+    builder.position_at_end(word_header)
+    word_index = builder.phi(i64, name="word_index")
+    word_count = builder.phi(i64, name="word_count")
+    word_index.add_incoming(zero, entry)
+    word_count.add_incoming(zero, entry)
+    word_end = builder.add(word_index, ir.Constant(i64, 8), name="word_end")
+    builder.cbranch(builder.icmp_signed("<=", word_end, size), word_load, byte_header)
 
-    builder.position_at_end(loop_header)
-    byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    cond = builder.icmp_signed("<", byte_idx_val, func.args[1], name="loop_cond")
-    builder.cbranch(cond, loop_body, loop_exit)
+    builder.position_at_end(word_load)
+    lead = emit_lead_bits(builder, load_word(builder, data, word_index))
+    word_count_next = builder.add(word_count, builder.call(ctpop, [lead]), name="word_count_next")
+    builder.cbranch(builder.icmp_signed("<=", word_count_next, target), word_step, byte_header)
 
-    builder.position_at_end(loop_body)
-    byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
+    builder.position_at_end(word_step)
+    word_index.add_incoming(word_end, word_step)
+    word_count.add_incoming(word_count_next, word_step)
+    builder.branch(word_header)
 
-    byte_ptr = builder.gep(func.args[0], [byte_idx_val], name="byte_ptr")
-    byte_val = builder.load(byte_ptr, name="byte_val")
+    builder.position_at_end(byte_header)
+    byte_index = builder.phi(i64, name="byte_index")
+    byte_count = builder.phi(i64, name="byte_count")
+    for block in (word_header, word_load):
+        byte_index.add_incoming(word_index, block)
+        byte_count.add_incoming(word_count, block)
+    builder.cbranch(builder.icmp_signed("<", byte_index, size), byte_body, done)
 
-    # Check if (byte & 0xC0) != 0x80
-    # Continuation bytes: 10xxxxxx (0x80-0xBF)
-    # Start/ASCII bytes: 0xxxxxxx, 110xxxxx, 1110xxxx, 11110xxx
-    masked = builder.and_(byte_val, ir.Constant(i8, 0xC0), name="masked")
-    is_continuation = builder.icmp_unsigned("==", masked, ir.Constant(i8, 0x80), name="is_continuation")
-    is_start = builder.xor(is_continuation, ir.Constant(i1, 1), name="is_start")
+    builder.position_at_end(byte_body)
+    byte = builder.load(builder.gep(data, [byte_index]), name="byte")
+    masked = builder.and_(byte, ir.Constant(i8, 0xC0))
+    is_lead = builder.icmp_unsigned("!=", masked, ir.Constant(i8, 0x80), name="is_lead")
+    at_target = builder.icmp_signed("==", byte_count, target, name="at_target")
+    builder.cbranch(builder.and_(is_lead, at_target), found, byte_step)
 
-    char_count_val = builder.load(char_count, name="char_count_val")
-    target_reached = builder.icmp_signed("==", char_count_val, func.args[2], name="target_reached")
-    found = builder.and_(is_start, target_reached, name="found")
+    builder.position_at_end(found)
+    builder.ret(byte_index)
 
-    inc_char_block = func.append_basic_block("inc_char")
+    builder.position_at_end(byte_step)
+    byte_index.add_incoming(builder.add(byte_index, ir.Constant(i64, 1)), byte_step)
+    byte_count.add_incoming(builder.add(byte_count, builder.zext(is_lead, i64)), byte_step)
+    builder.branch(byte_header)
 
-    builder.cbranch(found, found_char, inc_char_block)
-
-    builder.position_at_end(inc_char_block)
-    char_count_val = builder.load(char_count, name="char_count_val")
-    incremented = builder.add(char_count_val, ir.Constant(i64, 1), name="incremented")
-    new_count = builder.select(is_start, incremented, char_count_val, name="new_count")
-    builder.store(new_count, char_count)
-    builder.branch(loop_continue)
-
-    builder.position_at_end(found_char)
-    byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    builder.ret(byte_idx_val)
-
-    builder.position_at_end(loop_continue)
-    byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    next_idx = builder.add(byte_idx_val, ir.Constant(i64, 1), name="next_idx")
-    builder.store(next_idx, byte_idx)
-    builder.branch(loop_header)
-
-    builder.position_at_end(loop_exit)
-    char_count_val = builder.load(char_count, name="char_count_val")
-    target_reached = builder.icmp_signed("==", char_count_val, func.args[2], name="target_reached_exit")
-
-    byte_idx_val = builder.load(byte_idx, name="byte_idx_val")
-    result = builder.select(target_reached, byte_idx_val, ir.Constant(i64, -1), name="result")
-    builder.ret(result)
+    builder.position_at_end(done)
+    reached = builder.icmp_signed("==", byte_count, target, name="reached")
+    builder.ret(builder.select(reached, size, ir.Constant(i64, -1)))
 
     return func
