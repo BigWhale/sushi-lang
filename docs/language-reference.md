@@ -2792,15 +2792,14 @@ fn main() i32:
     return 0
 ```
 
-The quotes tell the arm kind. `'/' ->` is a string arm, and `a'/' ->` is a byte arm. The
+The literal tells the arm kind. `"/" ->` is a string arm, and `a'/' ->` is a byte arm. The
 wrong form is **[CE2076](error-catalog.md#ce2076)**, and the help gives the correct form:
-for `'/' ->` on a `u8` scrutinee, the help is to write `a'/'` for the byte; for `a'/' ->`
-on a `string` scrutinee, the help is to write `'/'` for a string arm.
+for `"/" ->` on a `u8` scrutinee, the help is to write `a'/'` for the byte; for `a'/' ->`
+on a `string` scrutinee, the help is to write `"/"` for a string arm.
 
 #### String Arms
 
-A string literal arm takes a double-quoted literal (`"get"`) or a single-quoted literal
-(`'get'`). The scrutinee can be any `string`: a local, a parameter (`peek` too), a field,
+A string literal arm takes a string literal (`"get"`). The scrutinee can be any `string`: a local, a parameter (`peek` too), a field,
 an element, a `var`, a literal or a temporary. The match borrows a place. It owns a
 temporary (`s.lower()`, `a.concat(b)`, an interpolation) and frees it on every path out of
 the match. `match nom s:` hands the local to the match, and the match frees it at its end.
@@ -3956,29 +3955,19 @@ is an ordinary name.
 
 ## String Literals
 
-Sushi supports two string literal syntaxes:
-
-**Double-quote strings** (`"..."`):
-- Support interpolation with `{expr}` syntax
-- All escape sequences supported
-- Use for: string constants, interpolated strings
-
-**Single-quote strings** (`'...'`):
-- Plain string literals, no interpolation
-- Same escape sequences as double-quote strings
-- Use for: string arguments in interpolation, literal strings
+A string literal is in double quotes (`"..."`). It is the one string syntax. It supports
+interpolation with `{expr}` syntax, and a literal with no hole is a plain constant, with no
+run-time cost. The escapes `\{` and `\}` give a literal brace.
 
 ```sushi
-let string s1 = "double quotes"    # Supports interpolation
-let string s2 = "single quotes"    # No interpolation
-let string s3 = "can't"           # Escape sequences work
+let string s1 = "double quotes"    # A plain constant
+let string s2 = "\{no hole\}"      # The text {no hole}
+let string s3 = "can't"            # A single quote needs no escape
 ```
-
-**Both quote styles are equivalent** except for interpolation support. Use whichever is more convenient.
 
 ### Escape Sequences
 
-Both quote styles support the same escape sequences:
+A string literal takes these escape sequences:
 
 - `\\` - Backslash
 - `\"` - Double quote
@@ -4082,32 +4071,28 @@ fn main() i32:
 
 ### String Arguments in Interpolation
 
-Use single-quote strings for string arguments inside interpolation expressions:
+A string literal cannot stand inside an interpolation hole: the lexer knows nothing about
+holes, so the inner quote closes the outer literal and the parse fails. Bind the expression
+to a local first:
 
 ```sushi
 let string text = "hello"
 let string[] parts = from(["a", "b"])
-println("{text.pad_left(10, '*')}")       # Padding character
-println("{text.find('world').realise(-1)}")   # Search string; find answers Maybe@(i64)
-println("{text.replace('old', 'new')}")   # Multiple string args
-println("{','.join(parts)}")              # Separator string
+let string padded = text.pad_left(10, "*")
+let i64 at = text.find("world").realise(-1)
+let string replaced = text.replace("old", "new")
+let string joined = ",".join(parts)
+println("{padded} {at} {replaced} {joined}")
 ```
 
-Single-quote strings work naturally in nested contexts where double quotes would require escaping.
-
-A double-quoted string cannot stand inside an interpolation hole at all: the lexer knows
-nothing about holes, so the inner quote closes the outer literal and the parse fails. The
-error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help names the two escapes -- single quotes inside the
-hole, or bind the expression to a local first. When the literal starts with the hole
+The error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help says to bind the expression to a local first. When the literal starts with the hole
 (`"{t.pad_left(3, "*")}"`), the error is [CE2026](error-catalog.md#ce2026) (unterminated interpolation), with no
 help line.
 
 A brace in a quoted literal inside a hole is a limit. The scanner that finds a hole counts
 the braces and does not read the quotes. Thus `"{a'{'}"` and `"{a'}'}"` are
-[CE6010](error-catalog.md#ce6010), and a single-quoted string with a brace (`"{'}'.len()}"`)
-is CE6010 too. The scanner does not count an escaped brace, so write the string as
-`'\}'` (`"{'\}'.len()}"` is 1), and the byte as an escape: `a'\x7b'` for `{` and
-`a'\x7d'` for `}`.
+[CE6010](error-catalog.md#ce6010). The scanner does not count an escaped brace, so write the
+byte as an escape: `a'\x7b'` for `{` and `a'\x7d'` for `}`.
 
 ```sushi
 fn main() i32:

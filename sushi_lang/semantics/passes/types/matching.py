@@ -251,11 +251,12 @@ def _reject_arm_kind(validator: 'TypeValidator', pattern: p.Literal | p.IntRange
 
 def _other_quote_form(pattern: p.Literal) -> Optional[str]:
     """The help for an arm written in the wrong quote form, the byte `a'/'` against the
-    string `'/'`, when the other form holds the same one character from 0 to 127. The help
+    string `"/"`, when the other form holds the same one character from 0 to 127. The help
     gives the source text of the arm in the other quotes."""
     const = pattern.value
     if isinstance(const, IntConst) and const.byte_spelling is not None and const.value <= 127:
-        return f"write `{pattern.written[1:]}` for a string arm"
+        inner = {'"': '\\"', "\\'": "'"}.get(pattern.written[2:-1], pattern.written[2:-1])
+        return f'write `"{inner}"` for a string arm'
     if isinstance(const, StrConst) and len(const.value) == 1 and ord(const.value) <= 127:
         return f"write `a'{pattern.written[1:-1]}'` for the byte"
     return None

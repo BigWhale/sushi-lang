@@ -1238,7 +1238,7 @@ fn main() i32:
     return 0
 ```
 
-**String patterns**: a `match` on a `string` takes string literal arms, in double quotes or in single quotes. A trailing `_` arm is required ([`CE2074`](error-catalog.md#ce2074)). The match compares bytes: the case counts, and a prefix does not match. The arms are tested in source order, and the first arm that matches runs:
+**String patterns**: a `match` on a `string` takes string literal arms. A trailing `_` arm is required ([`CE2074`](error-catalog.md#ce2074)). The match compares bytes: the case counts, and a prefix does not match. The arms are tested in source order, and the first arm that matches runs:
 
 ```sushi
 fn command(string cmd) string:
@@ -1410,7 +1410,9 @@ fn largest@(T: Ord)(nom T a, nom T b) T:
     return b
 
 fn main() i32:
-    println("{largest(nom 3, nom 9)} {largest(nom 'Arthur', nom 'Ford')}")
+    let string arthur = "Arthur"
+    let string ford = "Ford"
+    println("{largest(nom 3, nom 9)} {largest(nom arthur, nom ford)}")
     return 0
 ```
 

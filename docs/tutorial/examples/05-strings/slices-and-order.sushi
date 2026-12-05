@@ -4,9 +4,14 @@ fn main() i32:
     println("ss(9, 4):  {ship.ss(9, 4)}")
     println("s(9, 99):  {ship.s(9, 99)}")
 
-    println("equal:     {'Ford' == 'Ford'}")
-    println("Arthur < Ford: {'Arthur' < 'Ford'}")
-    println("Zaphod < arthur: {'Zaphod' < 'arthur'}")
-    println("Ford < Fordo: {'Ford' < 'Fordo'}")
+    let string ford = "Ford"
+    let string arthur = "Arthur"
+    let string zaphod = "Zaphod"
+    let string lower_arthur = "arthur"
+    let string fordo = "Fordo"
+    println("equal:     {ford == ford}")
+    println("Arthur < Ford: {arthur < ford}")
+    println("Zaphod < arthur: {zaphod < lower_arthur}")
+    println("Ford < Fordo: {ford < fordo}")
 
     return 0

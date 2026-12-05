@@ -3249,7 +3249,7 @@ The parser gives these errors.
 - `use 'elif (condition):' instead of 'elif condition:'`
 - `use 'while (condition):' instead of 'while condition:'`
 - `a perk method declares no type parameters; a generic method is a plain extension method ('extend T name@(U)(...)')`
-- `a double-quoted string cannot stand inside an interpolation hole; use single quotes inside the hole, or bind the expression to a local first`
+- `a string literal cannot stand inside an interpolation hole; bind the expression to a local first`
 
 The parser reached a token that cannot appear here.
 
@@ -3259,7 +3259,7 @@ The parser reached a token that cannot appear here.
 
 **Message:** `unexpected character '{char}'`
 
-**Help:** `a double-quoted string cannot stand inside an interpolation hole; use single quotes inside the hole, or bind the expression to a local first`
+**Help:** `a string literal cannot stand inside an interpolation hole; bind the expression to a local first`
 
 The character is not part of any Sushi token.
 

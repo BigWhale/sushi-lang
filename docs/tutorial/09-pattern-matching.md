@@ -163,8 +163,7 @@ value with `90..=100`. A range always goes up: `100..=90` is the error
 
 ## Matching strings
 
-A `match` also works on a `string`. Each arm is a string literal, in double quotes or in
-single quotes. A string has too many values to list, so a trailing `_` arm is
+A `match` also works on a `string`. Each arm is a string literal. A string has too many values to list, so a trailing `_` arm is
 required ([`CE2074`](../error-catalog.md#ce2074)).
 
 ```sushi
@@ -190,7 +189,7 @@ Don't Panic
 The match compares bytes, so `"Hello"` does not match `"hello"`. The arms are tested in
 order, from the top. A string literal is also legal inside a pattern, for example
 `Maybe.Some("--help")` or `("go", direction)`. Two arms with the same value are the error
-[`CE2075`](../error-catalog.md#ce2075), also when one uses double quotes and the other single quotes.
+[`CE2075`](../error-catalog.md#ce2075).
 
 ## Alternatives
 

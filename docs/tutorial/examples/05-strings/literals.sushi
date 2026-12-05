@@ -1,15 +1,15 @@
 fn main() i32:
-    # Double quotes support interpolation; single quotes are plain literals.
+    # A string literal is in double quotes. The escapes \{ and \} give a literal brace.
     let string greeting = "Mostly Harmless"
     let string literal = "no \{interpolation\} happens here"
 
     println(greeting)
     println(literal)
 
-    # Escape sequences work in both quote styles.
+    # Escape sequences.
     println("tab\there\nand a new line")
     println("a backslash: \\")
-    println("a quote inside singles: can't")
+    println("a single quote needs no escape: can't")
     println("a quote inside doubles: \"quoted\"")
 
     return 0

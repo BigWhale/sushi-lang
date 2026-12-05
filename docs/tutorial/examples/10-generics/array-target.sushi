@@ -12,6 +12,7 @@ fn main() i32:
     let string[] names = from(["Arthur", "Ford"])
 
     println("second number: {numbers.second().realise(0)}")
-    println("second name: {names.second().realise('nobody')}")
+    let string second_name = names.second().realise("nobody")
+    println("second name: {second_name}")
     println("sum: {numbers.sum()}")
     return 0

@@ -323,9 +323,8 @@ def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
     if src and line is not None and col is not None:
         lines = src.splitlines()
         if 1 <= line <= len(lines) and _string_opens_a_hole_before(lines[line - 1], col):
-            return ("a double-quoted string cannot stand inside an interpolation "
-                    "hole; use single quotes inside the hole, or bind the "
-                    "expression to a local first")
+            return ("a string literal cannot stand inside an interpolation "
+                    "hole; bind the expression to a local first")
 
     return None
 

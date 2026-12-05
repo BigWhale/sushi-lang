@@ -79,7 +79,8 @@ fn main() i32:
     let Maybe@(string) display = getenv("DISPLAY")
 
     if (home.is_some()):
-        println("Home: {home.realise('')}")
+        let string home_dir = home.realise("")
+        println("Home: {home_dir}")
 
     return 0
 ```

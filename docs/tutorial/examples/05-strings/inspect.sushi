@@ -6,12 +6,16 @@ fn main() i32:
     println("size: {entry.size()}")
 
     # Membership and edge checks return plain bools.
-    println("contains Panic: {entry.contains('Panic')}")
-    println("starts with Don: {entry.starts_with('Don')}")
-    println("ends with ic:   {entry.ends_with('ic')}")
+    let bool has_panic = entry.contains("Panic")
+    let bool starts_don = entry.starts_with("Don")
+    let bool ends_ic = entry.ends_with("ic")
+    println("contains Panic: {has_panic}")
+    println("starts with Don: {starts_don}")
+    println("ends with ic:   {ends_ic}")
 
     # count returns how many non-overlapping times a needle appears.
-    println("count of n: {entry.count('n')}")
+    let i64 n_count = entry.count("n")
+    println("count of n: {n_count}")
 
     # find returns Maybe@(i32): Some(index) or None.
     match entry.find("Panic"):

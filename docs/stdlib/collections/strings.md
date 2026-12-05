@@ -16,17 +16,17 @@ byte size that no `u64` holds is RE2021.
 
 ## String Literals
 
-Sushi supports two string literal syntaxes:
+Sushi has one string literal syntax:
 
-- **Double quotes (`"..."`)**: Support interpolation with `{expr}` syntax
-- **Single quotes (`'...'`)**: Plain string literals, no interpolation
+- **Double quotes (`"..."`)**: the one string literal. It supports interpolation with `{expr}` syntax.
 
-Both support the same escape sequences (`\n`, `\t`, `\\`, `\'`, `\"`, `\xNN`, `\uNNNN`). Single-quote strings are particularly useful as arguments inside interpolation expressions.
+The escape sequences are `\n`, `\t`, `\\`, `\"`, `\{`, `\}`, `\xNN` and `\uNNNN`. `\{` and `\}` give a literal brace. A string literal cannot stand inside a hole: bind it to a local first.
 
 ```sushi
 let string s1 = "double quotes"       # With interpolation
-let string s2 = "single quotes"       # No interpolation
-println("{s1.pad_left(20, '*')}")    # Single quotes for args
+let string s2 = "\{no hole\}"         # The text {no hole}
+let string padded = s1.pad_left(20, "*")
+println("{padded}")
 ```
 
 ## Import
@@ -353,8 +353,9 @@ println(text.replace("world", "there"))  # "hello there"
 let string censored = "damn damn".replace("damn", "****")
 println(censored)  # "**** ****"
 
-# Works beautifully in interpolation:
-println("{text.replace('world', 'there')}")
+# In interpolation, bind the literal arguments to a local first:
+let string replaced = text.replace("world", "there")
+println("{replaced}")
 ```
 
 ### `.concat(string other) -> string`
@@ -440,8 +441,9 @@ println(s.pad_left(5, "0"))  # "00042"
 let string name = "Alice"
 println(name.pad_left(10, " "))  # "     Alice"
 
-# Great in interpolation:
-println("{s.pad_left(5, '0')}")
+# In interpolation, bind the result to a local first:
+let string zeros = s.pad_left(5, "0")
+println("{zeros}")
 ```
 
 ### `.pad_right(i64 width, string char) -> string`
@@ -529,8 +531,8 @@ println(",".join(words))  # "a,b,c"
 
 println("".join(words))  # "abc"
 
-# Single quotes shine in interpolation:
-println("{','.join(words)}")
+let string joined = ",".join(words)
+println("{joined}")
 
 let List@(string) crew = List.new()
 crew.push("Arthur")
@@ -903,7 +905,8 @@ fn main() i32:
     println(pi.to_fixed(0))
     println(half.to_fixed(0))
     println(tenth.to_fixed(10))
-    println("[{pi.to_fixed(3).pad_left(8, ' ')}]")
+    let string fixed = pi.to_fixed(3).pad_left(8, " ")
+    println("[{fixed}]")
     return 0
 ```
 
