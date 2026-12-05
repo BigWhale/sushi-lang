@@ -64,7 +64,7 @@ def build_string_struct(
     data_ptr: ir.Value,
     size: ir.Value,
     owned: int,
-    ascii: Flag = False,
+    ascii: Flag,
     name: str = "result",
 ) -> ir.Value:
     """Build a string value over `data_ptr` with `size` bytes."""

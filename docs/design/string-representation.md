@@ -45,6 +45,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
+| `string.from_bytes(nom b)` (`backend/slir/intrinsics.py`) and `u8[].to_string_checked()` (`backend/types/arrays/methods/transforms.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
+| `u8[].to_string()` (`transforms.py`) | clear: it does not read the bytes |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element, `char_at` out of range) | set |
 | every other producer | clear |
 
