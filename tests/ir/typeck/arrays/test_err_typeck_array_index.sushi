@@ -11,7 +11,7 @@ fn main() i32:
     let i32[2][2] grid = [[1, 2], [3, 4]]
     let i32[] xs = from([5, 6, 7])
     let string s = "Mostly Harmless"
-    let u8 first = s[a'\x00']
+    let u8 first = s.as_bytes()[a'\x00']
     grid[1][0] := xs[2]
     xs[0] := grid[0][1]
     let i32[] view = xs[0..2]
