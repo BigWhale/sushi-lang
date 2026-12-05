@@ -1622,7 +1622,9 @@ class TestRunner:
     def _print_summary(self, results: Dict[str, TestResult], duration: float) -> None:
         """Print test summary."""
         total_tests = len(results)
-        not_applicable = sorted(name for name, r in results.items() if r.not_applicable)
+        away = sorted((name, r.compilation_message)
+                      for name, r in results.items() if r.not_applicable)
+        not_applicable = [name for name, _ in away]
         applicable = [r for r in results.values() if not r.not_applicable]
         passed_tests = sum(1 for r in applicable if r.total_success)
         failed_tests = len(applicable) - passed_tests
@@ -1657,8 +1659,7 @@ class TestRunner:
             "failed_tests": failed_test_list,
             "not_applicable": len(not_applicable),
             "not_applicable_tests": [
-                {"name": name, "reason": results[name].compilation_message}
-                for name in not_applicable
+                {"name": name, "reason": reason} for name, reason in away
             ],
             "all_not_applicable": self.all_not_applicable,
             "leak_checks_run": len(self.leaks_checked),

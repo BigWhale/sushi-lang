@@ -62,18 +62,15 @@ def starts(monkeypatch):
         if PROBE in env:
             seen.append(([os.fsencode(a) for a in args[0][1:]], os.fsencode(env[PROBE])))
 
-    real_run, real_popen = subprocess.run, subprocess.Popen
+    real_popen = subprocess.Popen
 
-    def _run(*args, **kwargs):
-        _record(args, kwargs)
-        return real_run(*args, **kwargs)
-
+    # `subprocess.run` starts its process through `subprocess.Popen`, so this one class
+    # sees the run of the binary and the leak re-run.
     class _Popen(real_popen):
         def __init__(self, *args, **kwargs):
             _record(args, kwargs)
             super().__init__(*args, **kwargs)
 
-    monkeypatch.setattr(enhanced_test_runner.subprocess, "run", _run)
     monkeypatch.setattr(enhanced_test_runner.subprocess, "Popen", _Popen)
     return seen
 
