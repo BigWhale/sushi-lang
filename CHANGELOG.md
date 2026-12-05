@@ -6,6 +6,43 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **Every `string` holds valid UTF-8.** A program cannot make a string that is not UTF-8,
+  and the rule is the same for each source of text. BREAKING.
+  - **Bytes from outside the program are repaired.** The arguments of `main`, `getenv` of
+    `<sys/env>`, the names that `read_dir` of `<io/files>` gives, and each answer of an
+    extern that answers `string` (or `Maybe@(string)`) now replace each maximal bad byte
+    sequence with one U+FFFD, as Rust `from_utf8_lossy` does. Valid text does not change.
+    Each has a twin that gives the exact bytes: `args_bytes() List@(u8[])` and
+    `getenv_bytes(string key) Maybe@(u8[])` of `<sys/env>`, and
+    `read_dir_bytes(string path) List@(u8[]) | FileError` of `<io/files>`.
+  - **`u8[].to_string()` and `u8[].to_string_checked()` are removed** (CE2008). Use
+    `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`.
+    Take its value with `??`, `.realise(default)` or a `match`.
+  - **`ptr.to_string(offset)` checks the bytes and answers `string | Utf8Error`.** The new
+    `ptr.to_bytes(offset)` gives the exact bytes of the C string as a `u8[]`.
+  - **`read()` of a `Reader` never cuts a character.** When a read ends inside a character,
+    `read()` of `File`, `TcpStream` and `BufReader` reads the missing bytes too, so the text
+    can be up to 3 bytes longer than the bound. Bytes that are not UTF-8 give the new
+    `IoError.InvalidUtf8(i64)`, with the byte offset of the first bad byte. The variant is
+    the last of `IoError`, and a `match` that names each variant must add the arm.
+    `read_all()` gives the same error. `<io/contracts>` has the new public function
+    `read_text(poke R r, i64 max) string | IoError`, which each stdlib `read()` calls, and
+    `<io/error>` has the new conversion `Utf8Error as IoError`. `FileError.InvalidUtf8`
+    becomes `IoError.InvalidUtf8` with the same offset (before, `IoError.Other`).
+    `read_bytes()` gives the exact bytes, and it can cut a character.
+  - **CE6016 refuses a `\x` escape above `\x7f` and a surrogate `\u` escape in a string
+    literal.** Before, `"\xe9"` was the character U+00E9 (two bytes), but `a'\xe9'` is the
+    one byte 233: one spelling had two meanings. Write `"é"` for the character, or use
+    a `u8[]` for the byte. A `\u` escape from `\ud800` to `\udfff` has no UTF-8 form; before,
+    it stopped the compiler with an internal error. A byte literal keeps `\x80` to `\xff`.
+  - **The C `main` always keeps `argc` and `argv`** in two globals, for `args_bytes()`.
+    CE5013 refuses the names `sushi_saved_argc` and `sushi_saved_argv` in an extern of a
+    program; only a bundled stdlib unit may name them.
+- **The test runner can give a fixture bytes that are not UTF-8, and can run a fixture on
+  one platform only.** In a `CMD_ARGS` argument and a `TEST_ENV` value, `\xNN` is the byte
+  NN and `\\` is one backslash; a bad `\x` and `\x00` fail the fixture. The new directive
+  `ONLY_ON: linux|macos` reports the fixture as not applicable on the other platform. A run
+  that selects only such fixtures fails, as a run that selects no fixture does.
 - **A string slice is a borrowed `string`, and a view local can take a smaller view.**
   `s[a..b]` on a `string` gives a borrowed `string` view with no copy, under the rules of an
   array slice: it is read-only, it does not escape, and a `let` of a slice of a temporary
