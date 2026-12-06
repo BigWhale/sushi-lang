@@ -1,0 +1,21 @@
+# A part of the answer of `split_once` freezes the receiver only to its last use. A loop
+# rebinds the receiver on each round, after the last use of the part.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nc\nend\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "a:b:c".concat("")
+    let i32 rounds = 0
+    while (rounds < 5):
+        rounds := rounds + 1
+        match s.split_once(":"):
+            Maybe.Some((head, tail)) ->
+                println(head)
+                s := tail.clone()
+            Maybe.None() ->
+                println(s)
+                s := "end".concat("")
+                rounds := 5
+    println(s)
+    return 0
