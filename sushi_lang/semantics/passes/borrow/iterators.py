@@ -279,11 +279,19 @@ LENT_PARAM_HELP = ("'{name}' can hold an iterator that borrows the caller's stor
                    "return it through a `peek` return")
 
 
+LENT_RECEIVER_HELP = ("'self' can hold an iterator that borrows the caller's storage, so it "
+                      "cannot leave the method or be kept: walk it or adapt it here")
+
+
 def lent_iterator_help(checker: 'BorrowChecker', owners: tuple['Owner', ...]) -> str:
     """The help of CE2411 for a lent iterator: its escape is an owned source, or, when its
-    only owner is a `nom` parameter, a `peek` return."""
+    only owner is a `nom` parameter, a `peek` return. A `nom self` receiver has no `peek`
+    return (CE2440), so its help names no return."""
     if len(owners) == 1 and _is_lent_iterator_param(checker, owners[0]):
-        return LENT_PARAM_HELP.format(name=checker.name_of(owners[0]))
+        name = checker.name_of(owners[0])
+        if name == "self":
+            return LENT_RECEIVER_HELP
+        return LENT_PARAM_HELP.format(name=name)
     named = ", ".join(f"'{checker.name_of(owner)}'" for owner in owners) or "a container"
     return LENT_HELP.format(owners=named)
 
