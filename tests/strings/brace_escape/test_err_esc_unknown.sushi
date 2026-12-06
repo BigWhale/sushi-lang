@@ -1,0 +1,9 @@
+# An unknown escape in a string is a compile error. The caret is at the escape, and the
+# help lists the legal escapes.
+# EXPECT_ERROR_CODES_EXACT: CE6017
+# EXPECT_STDERR_CONTAINS: test_err_esc_unknown.sushi:8:15
+# EXPECT_STDERR_CONTAINS: \{ \} \xNN \uNNNN; write \\ for a backslash
+
+fn main() i32:
+    println("a\qb")
+    return 0

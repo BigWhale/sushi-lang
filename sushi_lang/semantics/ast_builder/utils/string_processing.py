@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 from lark import Token
 
+from sushi_lang.internals.errors import ERR
+
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
     from sushi_lang.internals.diagnostics import SushiError
@@ -18,17 +20,31 @@ def strip_string_token(tok: Token) -> str:
     return raw
 
 
-# A refused escape: its index in the raw text, its spelling, the reason and the help.
-RefuseEscape = Callable[[int, str, str, str], None]
+# A refused escape: its index in the raw text, its spelling, the code, the reason and the help.
+RefuseEscape = Callable[[int, str, str, str, str], None]
 
 _SURROGATES = range(0xD800, 0xE000)
+
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+
+_LEGAL_ESCAPES_HELP = ("the escapes are \\n \\t \\r \\0 \\\\ \\\" \\' \\{ \\} \\xNN \\uNNNN; "
+                       "write \\\\ for a backslash")
+
+
+def _hex_value(text: str, digits: int) -> Optional[int]:
+    """The value of `text` when it is exactly `digits` hex digits, else None."""
+    if digits == 0 or len(text) != digits or not set(text) <= _HEX_DIGITS:
+        return None
+    return int(text, 16)
 
 
 def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = None) -> str:
     r"""Process escape sequences in a string literal.
 
     A `\x` escape above `\x7f` and a `\u` escape of a surrogate go to `refuse` (CE6016).
-    The text keeps the character the help asks for, and U+FFFD for a surrogate.
+    The text keeps the character the help asks for, and U+FFFD for a surrogate. An escape
+    that is not in the table, and a `\x` or `\u` without its hex digits, go to `refuse`
+    (CE6017); the text keeps the backslash.
     """
     simple_escapes = {
         'n': '\n',
@@ -48,38 +64,35 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
         if raw_string[i] == '\\' and i + 1 < len(raw_string):
             next_char = raw_string[i + 1]
 
+            hex_digits = {'x': 2, 'u': 4}.get(next_char, 0)
+            value = _hex_value(raw_string[i + 2:i + 2 + hex_digits], hex_digits)
+
             if next_char in simple_escapes:
                 result.append(simple_escapes[next_char])
                 i += 2
-            elif next_char == 'x' and i + 3 < len(raw_string):
-                try:
-                    hex_value = int(raw_string[i + 2:i + 4], 16)
-                    if hex_value > 0x7f and refuse is not None:
-                        refuse(i, raw_string[i:i + 4],
-                               "a '\\x' escape in a string goes up to '\\x7f'",
-                               f"write '\\u{hex_value:04x}' for the character "
-                               f"U+{hex_value:04X}, or use a u8[] for the byte {hex_value}")
-                    result.append(chr(hex_value))
-                    i += 4
-                except (ValueError, OverflowError):
-                    result.append(raw_string[i])
-                    i += 1
-            elif next_char == 'u' and i + 5 < len(raw_string):
-                try:
-                    unicode_value = int(raw_string[i + 2:i + 6], 16)
-                    if unicode_value in _SURROGATES:
-                        if refuse is not None:
-                            refuse(i, raw_string[i:i + 6],
-                                   f"U+{unicode_value:04X} is a surrogate, and UTF-8 "
-                                   "cannot encode it",
-                                   "write the character itself, or use a u8[] for bytes")
-                        unicode_value = 0xFFFD
-                    result.append(chr(unicode_value))
-                    i += 6
-                except (ValueError, OverflowError):
-                    result.append(raw_string[i])
-                    i += 1
+            elif value is not None and next_char == 'x':
+                if value > 0x7f and refuse is not None:
+                    refuse(i, raw_string[i:i + 4], ERR.CE6016.code,
+                           "a '\\x' escape in a string goes up to '\\x7f'",
+                           f"write '\\u{value:04x}' for the character "
+                           f"U+{value:04X}, or use a u8[] for the byte {value}")
+                result.append(chr(value))
+                i += 4
+            elif value is not None:
+                if value in _SURROGATES:
+                    if refuse is not None:
+                        refuse(i, raw_string[i:i + 6], ERR.CE6016.code,
+                               f"U+{value:04X} is a surrogate, and UTF-8 cannot encode it",
+                               "write the character itself, or use a u8[] for bytes")
+                    value = 0xFFFD
+                result.append(chr(value))
+                i += 6
             else:
+                if refuse is not None:
+                    escape = raw_string[i:i + 2 + hex_digits]
+                    reason = (f"'\\{next_char}' needs {hex_digits} hex digits" if hex_digits
+                              else "it is not in the escape table")
+                    refuse(i, escape, ERR.CE6017.code, reason, _LEGAL_ESCAPES_HELP)
                 result.append(raw_string[i])
                 i += 1
         else:
@@ -331,10 +344,10 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
     assert span is not None, "a string token from the lexer carries its position"
 
     def refuse_from(start: int) -> RefuseEscape:
-        def refuse(index: int, escape: str, reason: str, help_text: str) -> None:
+        def refuse(index: int, escape: str, code: str, reason: str, help_text: str) -> None:
             line, col = _file_position(unquoted_value, start + index, span)
             end_line, end_col = _file_position(unquoted_value, start + index + len(escape), span)
-            diag = SyntaxDiagnostic("CE6016", span=Span(line, col, end_line, end_col),
+            diag = SyntaxDiagnostic(code, span=Span(line, col, end_line, end_col),
                                     escape=escape, reason=reason)
             diag.help(help_text)
             if ast_builder is None:

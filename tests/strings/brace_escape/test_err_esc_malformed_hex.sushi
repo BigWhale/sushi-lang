@@ -1,0 +1,9 @@
+# A '\x' escape without two hex digits and a '\u' escape without four are compile errors.
+# EXPECT_ERROR_CODES_EXACT: CE6017, CE6017
+# EXPECT_STDERR_CONTAINS: test_err_esc_malformed_hex.sushi:7:15
+# EXPECT_STDERR_CONTAINS: test_err_esc_malformed_hex.sushi:8:15
+
+fn main() i32:
+    println("a\xzzb")
+    println("a\u12b")
+    return 0

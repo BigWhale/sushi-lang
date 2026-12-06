@@ -85,6 +85,16 @@ _add(ErrorMessage("CE6016", Severity.ERROR,
                      "`u8[]`. A `\\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 "
                      "form and is refused too. Rust refuses the same escapes in a `str`."))
 
+_add(ErrorMessage("CE6017", Severity.ERROR,
+    "unknown escape '{escape}' in a string literal: {reason}",
+    Category.SYNTAX, "A string literal takes only the escapes in the table: `\\n`, `\\t`, "
+                     "`\\r`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\{`, `\\}`, `\\xNN` with two hex "
+                     "digits and `\\uNNNN` with four. Any other backslash is refused: the "
+                     "compiler kept `\"\\q\"` as the two characters `\\q` before, so a typo in "
+                     "an escape gave wrong text with no signal. Write `\\\\` for a backslash. "
+                     "A byte literal refuses an unknown escape too (CE6014). Rust refuses the "
+                     "same escapes in a `str`."))
+
 _add(ErrorMessage("CE6101", Severity.ERROR,
     "nested function definitions are not supported",
     Category.SYNTAX, "A function may only be defined at the top level. Use a lambda for a "

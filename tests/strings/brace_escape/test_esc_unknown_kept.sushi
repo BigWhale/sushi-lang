@@ -1,6 +1,0 @@
-# An unknown escape keeps its current meaning: the backslash and the character stay.
-# EXPECT_STDOUT_EXACT: "a\qb\n"
-
-fn main() i32:
-    println("a\qb")
-    return 0

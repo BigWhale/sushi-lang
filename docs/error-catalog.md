@@ -3361,6 +3361,16 @@ A Sushi string is UTF-8, so a character above 127 is two to four bytes, and one 
 
 Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a byte literal, `a'\xe9'` is the one byte 233. In a string, the same spelling would be the character U+00E9, which is two bytes. The help gives the `\u` escape of the character and the byte for a `u8[]`. A `\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 form and is refused too. Rust refuses the same escapes in a `str`.
 
+### CE6017 {#ce6017}
+
+**Error** · syntax
+
+**Message:** `unknown escape '{escape}' in a string literal: {reason}`
+
+**Help:** `the escapes are \n \t \r \0 \\ \" \' \{ \} \xNN \uNNNN; write \\ for a backslash`
+
+A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` with two hex digits and `\uNNNN` with four. Any other backslash is refused: the compiler kept `"\q"` as the two characters `\q` before, so a typo in an escape gave wrong text with no signal. Write `\\` for a backslash. A byte literal refuses an unknown escape too (CE6014). Rust refuses the same escapes in a `str`.
+
 ### CE6101 {#ce6101}
 
 **Error** · syntax

@@ -209,8 +209,8 @@ A byte literal is not an array size, and `-a'x'` is not a match arm. In an expre
 A byte literal is not a string. In a string, `\xNN` goes up to `\x7f` and gives that
 ASCII character. `"\xe9"` is **[CE6016](error-catalog.md#ce6016)**: write `"\u00e9"` for the
 character U+00E9, which is two bytes in UTF-8. `a'\xe9'` is the one byte 233. A string
-also keeps an unknown escape as text (`"\q"` is the two characters `\q`), but a byte
-literal refuses it (CE6014).
+refuses an unknown escape (`"\q"` is **[CE6017](error-catalog.md#ce6017)**), and a byte
+literal refuses it too (CE6014).
 
 **Decimal literals** (base 10, no prefix):
 ```sushi
@@ -3986,6 +3986,10 @@ A string holds valid UTF-8 text, so two escapes are
 **[CE6016](error-catalog.md#ce6016)**: a `\x` escape above `\x7f` (write `\uNNNN` for the
 character, or use a `u8[]` for the bytes) and a `\u` escape of a surrogate, `\ud800` to
 `\udfff`.
+
+Any other escape is **[CE6017](error-catalog.md#ce6017)**: a backslash before a character
+that is not in the table (`"\q"`), a `\x` without two hex digits and a `\u` without four.
+For a backslash, write `\\`.
 
 ## String Interpolation
 

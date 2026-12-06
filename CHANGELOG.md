@@ -38,6 +38,10 @@ All notable changes to Sushi Lang will be documented in this file.
   - **The C `main` always keeps `argc` and `argv`** in two globals, for `args_bytes()`.
     CE5013 refuses the names `sushi_saved_argc` and `sushi_saved_argv` in an extern of a
     program; only a bundled stdlib unit may name them.
+- **CE6017 refuses an unknown escape in a string literal.** Before, `"\q"` was the two
+  characters `\q`, so a typo in an escape gave wrong text with no signal. A `\x` without
+  two hex digits and a `\u` without four are CE6017 too. The help lists the escapes; write
+  `\\` for a backslash. A byte literal already refused them (CE6014). BREAKING.
 - **The test runner can give a fixture bytes that are not UTF-8, and can run a fixture on
   one platform only.** In a `CMD_ARGS` argument and a `TEST_ENV` value, `\xNN` is the byte
   NN and `\\` is one backslash; a bad `\x` and `\x00` fail the fixture. The new directive
