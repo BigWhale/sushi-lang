@@ -1746,11 +1746,11 @@ One namespace sits behind a type's dot: a name there is a variant or a static me
 
 **Error** · type
 
-**Message:** `a static method cannot be declared on an array target`
+**Message:** `a static method cannot be declared on an array or an iterator target`
 
-**Help:** `write a free function, or a static on a struct that holds the array`
+**Help:** `write a free function, or a static on a struct that holds the array` (for an iterator target: `... that holds the iterator`)
 
-A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array.
+A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. An iterator has a spelling, but `Iterator.name()` reaches only the built-in statics of the iterator (`Iterator.new`), so no form reaches `extend Iterator@(T) static two()` or `extend Iterator@(i64) static two()` ([iteration.md](design/iteration.md), ruling 13). The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array or the iterator.
 
 ### CE2105 {#ce2105}
 

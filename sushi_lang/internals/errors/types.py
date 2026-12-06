@@ -413,8 +413,8 @@ _add(ErrorMessage("CE2103", Severity.ERROR,
     Category.TYPE, "One namespace sits behind a type's dot (#542, ruling Q1): a name there is a variant or a static method, never both. A variant always wins at the call site, so a static of that name is compiled and then never called -- the hazard CE2097 refuses for a built-in. Relational: the primary sits at the static declaration and a note at the variant. Rename the static."))
 
 _add(ErrorMessage("CE2104", Severity.ERROR,
-    "a static method cannot be declared on an array target",
-    Category.TYPE, "A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. The declaration would compile and never be callable, which is the hazard CE2097 refuses for a colliding built-in -- if the situation cannot possibly do what the user wrote, it is an error and not a warning. Write a free function, or a static on a struct that holds the array."))
+    "a static method cannot be declared on an array or an iterator target",
+    Category.TYPE, "A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. An iterator has a spelling, but `Iterator.name()` reaches only the built-in statics of the iterator (`Iterator.new`), so no form reaches `extend Iterator@(T) static two()` or `extend Iterator@(i64) static two()` (docs/design/iteration.md, ruling 13). The declaration would compile and never be callable, which is the hazard CE2097 refuses for a colliding built-in -- if the situation cannot possibly do what the user wrote, it is an error and not a warning. Write a free function, or a static on a struct that holds the array or the iterator."))
 
 _add(ErrorMessage("CE2105", Severity.ERROR,
     "'{name}' is a type, not a value",

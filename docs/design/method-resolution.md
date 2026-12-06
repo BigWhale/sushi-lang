@@ -411,7 +411,9 @@ stamped, so the stamp alone could not solve `match`, `.realise` or `??` over it.
 An ARRAY target is **[CE2104](../error-catalog.md#ce2104)**. An array type has no spelling in an expression position
 -- `i32[].two()` is a parse error, and no form reaches it -- so the declaration would
 compile and never be callable. That is [CE2097](../error-catalog.md#ce2097)'s hazard, and the answer is the same one:
-if the situation cannot possibly do what the user wrote, it is an error.
+if the situation cannot possibly do what the user wrote, it is an error. An ITERATOR target
+(`extend Iterator@(T) static make()`) is CE2104 too: `Iterator.name()` reaches only the
+built-in statics of the iterator (`Iterator.new`), so no form reaches the declaration.
 
 A type parameter that NEITHER step reaches is **[CE2060](../error-catalog.md#ce2060)**, and the text names both
 sources: no argument names it, and this position declares no type. `Cage.empty()` in a

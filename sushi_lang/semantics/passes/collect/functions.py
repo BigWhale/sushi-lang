@@ -1087,14 +1087,16 @@ class FunctionCollector:
         if self._reject_variant_collision(h.target_type, h.name, h.name_span):
             return True
 
-        # An array type has no spelling in an expression position, so a static on one
-        # could never be called (CE2104). An unreachable declaration is a diagnostic,
-        # exactly as CE2097 rules for a colliding built-in.
-        if isinstance(h.target_type, (ArrayType, DynamicArrayType)):
+        # An array type has no spelling in an expression position, and `Iterator.name()`
+        # reaches only the built-in statics of the iterator, so a static on either could
+        # never be called (CE2104). An unreachable declaration is a diagnostic, exactly
+        # as CE2097 rules for a colliding built-in.
+        if isinstance(h.target_type, (ArrayType, DynamicArrayType, IteratorType)):
+            held = "iterator" if isinstance(h.target_type, IteratorType) else "array"
             er.emit_with(self.r, ERR.CE2104,
                          h.target_type_span or h.name_span) \
-                .help("write a free function, or a static on a struct that holds "
-                      "the array").emit()
+                .help(f"write a free function, or a static on a struct that holds "
+                      f"the {held}").emit()
             return True
 
         return False

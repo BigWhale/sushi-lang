@@ -761,6 +761,11 @@ into a container and a capture. A `poke self` receiver is a `poke` place, so the
 call `self.next()` (ruling 12) and the caller walks on from where the method stopped. A
 plain or a `peek` receiver borrows the iterator, and it cannot move the cursor.
 
+**No static.** `Iterator.name()` reaches only the built-in statics of the iterator
+(`Iterator.new`), so a static on an iterator target could never be called:
+`extend Iterator@(T) static make()` and `extend Iterator@(i64) static make()` are
+**[CE2104](../error-catalog.md#ce2104)**, as a static on an array target is.
+
 **Built-ins first.** A built-in method answers each call first (method-resolution.md), so
 an extension named `next`, `clone` or an adapter name is
 [CE2097](../error-catalog.md#ce2097). A template is judged where it is written, with no call.
