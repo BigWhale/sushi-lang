@@ -3219,22 +3219,23 @@ reads them (8.13).
 **How lowering places them.** The open regions are a part of the state of a path in the
 drop placement (`drops.py`): a branch restores them with the state of the locals, and the
 paths that meet at a join have the same open regions (else an internal error). After the
-statement of a last use, lowering ends the region (`lower_views.py`). At the top of an arm of
-an `if` or a `match`, after the binders of the arm, lowering ends each region whose last use
-is in the branch (in its condition, its scrutinee or another arm) and not in the arm; the
-zero edge of an `if` with no `else` goes to a block of its own for that end. The exit of a
-scope ends the region of each view local of the scope before its drops, so a `return`, a
-`break`, a `continue` and the error path of a `??` end each region that they cross. A
-view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the payload of a
-`??` over a borrowed wrapper in an argument) is a view local of the statement. Its region
-is over the root local of the place that it reads (the receiver, or the wrapper), and it
-ends with the storage of the temporary: at the end of the statement, at the end of the
-scope of a condition, before the switch, or at the top of each arm of a `match` whose
-scrutinee it is. It ends earlier, before a statement that changes one of its owners and
-does not read it: the view ends at the end of the call or the join that consumes it (7.9),
-and `borrow` refuses a change of an owner before that end, so the change comes after it
-(`DropPlacement.end_before_change`). The verifier still checks each read of the view, so a
-read after that end is an internal error, never a read of changed storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
+statement of a last use, lowering ends the region (`lower_views.py`). At the top of an arm
+of an `if` or a `match`, after the binders of the arm, lowering ends each region whose
+last use is in the branch (in its condition, its scrutinee or another arm) and not in the
+arm; the zero edge of an `if` with no `else` goes to a block of its own for that end. The
+exit of a scope ends the region of each view local of the scope before its drops, so a
+`return`, a `break`, a `continue` and the error path of a `??` end each region that they
+cross. A view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the
+payload of a `??` over a borrowed wrapper in an argument) is a view local of the
+statement. Its region is over the root local of the place that it reads (the receiver, or
+the wrapper), and it ends with the storage of the temporary: at the end of the statement,
+at the end of the scope of a condition, before the switch, or at the top of each arm of a
+`match` whose scrutinee it is. It ends earlier, before a statement that changes one of its
+owners and does not read it: the view ends at the end of the call or the join that
+consumes it (7.9), and `borrow` refuses a change of an owner before that end, so the
+change comes after it (`DropPlacement.end_before_change`). The verifier still checks each
+read of the view, so a read after that end is an internal error, never a read of changed
+storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
 temporary as its owner, and its region ends before the temporary drops. A view of a
 constant has no owner and no region: a constant never changes.
 

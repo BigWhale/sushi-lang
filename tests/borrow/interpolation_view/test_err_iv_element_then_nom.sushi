@@ -1,0 +1,12 @@
+# The element 'ys[0]' in the first hole is a view of the storage of 'ys'. The second hole
+# moves 'ys' to `eat` before the interpolation joins the holes and reads the view.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: 'ys[0]' is read here, when the interpolation joins its holes, after the change
+
+fn eat(nom string[] ys) i32:
+    return ys.len() as i32
+
+fn main() i32:
+    let string[] ys = from(["a", "b"])
+    println("{ys[0]} {eat(nom ys)}")
+    return 0

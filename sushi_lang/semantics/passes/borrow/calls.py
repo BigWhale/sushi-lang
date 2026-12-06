@@ -9,7 +9,7 @@ function field: the groups that check those calls port them to SHIR (Phase 3 to 
 """
 
 from __future__ import annotations
-from typing import Optional, Sequence, TYPE_CHECKING
+from typing import NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.generics.type_display import display_type
@@ -34,12 +34,19 @@ from .consume import (
 from .diagnostics import CopyUse, emit_use_of_invalidated_borrow, spelled
 from .reads import OWNER_STEPS, borrow_owner, owner_state, read_through_call, read_type
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import BorrowState
+from .state import BorrowState, OwnerChange
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ids import LocalId
+    from sushi_lang.semantics.shir.ids import LocalId, ShirId
 
     from . import BorrowChecker
+
+
+class ReadOperand(NamedTuple):
+    """An operand that a call or a join reads, and the count of the logged changes of an
+    owner after its read: a later change is at that index or after it."""
+    value: e.ShirExpr
+    mark: int
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -75,7 +82,8 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
             detail=f"the typecheck pass gave the borrow pass a call with the callee "
                    f"{type(callee).__name__}, and it stops at that call first")
     outer = checker.owner_changes
-    changes = checker.owner_changes = [] if outer is None else outer
+    changes: list[OwnerChange] = [] if outer is None else outer
+    checker.owner_changes = changes
     try:
         _check_call(checker, node, callee, changes)
     finally:
@@ -83,7 +91,7 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
 
 
 def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
-                changes: list) -> None:
+                changes: list[OwnerChange]) -> None:
     """The body of `check_call`. `changes` logs each change of an owner while the call
     reads its operands: a view among them that a later operand changes is
     `_reject_change_before_the_end`."""
@@ -98,21 +106,21 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     unchanged = unchanged_borrowed_roots(checker, borrowed)
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
-    read: list[tuple[e.ShirExpr, int]] = []
+    read: list[ReadOperand] = []
     receiver = _read_receiver(callee)
     if receiver is not None:
-        read.append((receiver, len(changes)))
+        read.append(ReadOperand(receiver, len(changes)))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if mode is None:
             arms.check(checker, arg.value)
             if convention is not None and convention.read_only:
-                read.append((arg.value, len(changes)))
+                read.append(ReadOperand(arg.value, len(changes)))
         else:
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc)
     end = len(changes)
-    conflicts: set = set()
+    conflicts: set[ShirId] = set()
     changes_receiver = (isinstance(callee, Method)
                         and check_method_receiver(checker, node, callee, conflicts))
     if isinstance(callee, Builtin):
@@ -138,16 +146,16 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if writes_receiver:
         _write_builtin_receiver(checker, node, callee)
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
-    for value, mark in read:
-        if value.shir_id not in conflicts:
-            _reject_change_before_the_end(checker, value, changes[mark:end])
+    for operand in read:
+        if operand.value.shir_id not in conflicts:
+            _reject_change_before_the_end(checker, operand.value, changes[operand.mark:end])
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
 
 
 def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method,
-                          conflicts: set) -> bool:
+                          conflicts: set[ShirId]) -> bool:
     """The borrow of the receiver of an extension method, by the convention of its `self`
     (ir.md 8.3), after the borrows of the arguments. `check_call` read the receiver before
     the arguments: a use after a move is CE2405 there. A plain `self` is the shared
@@ -408,17 +416,19 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     holes = [part for part in node.parts if not isinstance(part, str)]
     unchanged = unchanged_borrowed_roots(checker, holes)
     outer = checker.owner_changes
-    changes = checker.owner_changes = [] if outer is None else outer
-    marks = []
+    changes: list[OwnerChange] = [] if outer is None else outer
+    checker.owner_changes = changes
+    read: list[ReadOperand] = []
     try:
         for hole in holes:
             arms.check(checker, hole)
-            marks.append(len(changes))
+            read.append(ReadOperand(hole, len(changes)))
     finally:
         checker.owner_changes = outer
     reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
-    for hole, mark in zip(holes, marks, strict=True):
-        _reject_change_before_the_end(checker, hole, changes[mark:], at_the_join=True)
+    for operand in read:
+        _reject_change_before_the_end(checker, operand.value, changes[operand.mark:],
+                                      at_the_join=True)
 
 
 def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
@@ -434,7 +444,8 @@ def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
 
 
 def _reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
-                                  later: Sequence[tuple], *, at_the_join: bool = False) -> None:
+                                  later: Sequence[OwnerChange], *,
+                                  at_the_join: bool = False) -> None:
     """CE2412 for the first change in `later` of an owner of `value`, when `value` is a view
     that no `let` names (a read through an owner whose value owns): the view ends at the
     end of the call or the join that consumes it, and `later` are the changes before that
@@ -448,11 +459,12 @@ def _reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     if root is not None and (root.is_let_borrow or root.is_borrowed_binding):
         return
     owners = value_owners(checker, value)
-    for owner, span, what in later:
-        if owner in owners:
+    for change in later:
+        if change.owner in owners:
             name = spelled(checker, value)
             view = BorrowState(name=name, var_type=read_type(checker, value),
-                               invalidated_at=span, invalidated_by=(owner, what))
+                               invalidated_at=change.span,
+                               invalidated_by=(change.owner, change.what))
             emit_use_of_invalidated_borrow(checker, name, value.loc, view,
                                            at_the_join=at_the_join)
             return

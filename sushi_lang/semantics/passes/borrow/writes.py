@@ -13,7 +13,7 @@ from sushi_lang.semantics.typesys import ReferenceType
 
 from .diagnostics import parameter_escape, spelled, write_escape
 from .reads import chain_call_boundary, readonly_view_on_path, string_byte_view_receiver
-from .state import BorrowState
+from .state import BorrowState, OwnerChange
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -217,7 +217,7 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
     if owner is None:
         return
     if checker.owner_changes is not None:
-        checker.owner_changes.append((owner, span, what))
+        checker.owner_changes.append(OwnerChange(owner, span, what))
     state = checker.borrow_state.get(owner)
     if state is None or not state.binding_borrows:
         return

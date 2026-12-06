@@ -31,7 +31,7 @@ a string subtype. Re-derived on every rebind, never inherited.
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
 from dataclasses import dataclass, field
 
 from sushi_lang.semantics.typesys import Type
@@ -46,6 +46,14 @@ if TYPE_CHECKING:
 
     #: The key of a state: a local, or the symbol of the global of a `var`.
     Owner: TypeAlias = LocalId | str
+
+
+class OwnerChange(NamedTuple):
+    """One change of an owner while a call or a join reads its operands: the owner, the
+    span of the change and what the change was (`calls.check_interp`)."""
+    owner: Owner
+    span: Optional[Span]
+    what: str
 
 
 @dataclass
