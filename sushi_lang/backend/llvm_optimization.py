@@ -28,56 +28,45 @@ def codegen_level(mode: str | None) -> int:
     return level
 
 
-class _Pipeline(NamedTuple):
+class _PassList(NamedTuple):
+    """A pass list of our own: the function passes on each defined function, then the
+    module passes."""
     speed_level: int
     function_passes: tuple[_FunctionPass, ...]
     module_passes: tuple[_ModulePass, ...]
 
+    def run(self, llmod: llvm.ModuleRef, pb: llvm.PassBuilder) -> None:
+        fpm = llvm.create_new_function_pass_manager()
+        for add_function_pass in self.function_passes:
+            add_function_pass(fpm)
+        mpm = llvm.create_new_module_pass_manager()
+        for add_module_pass in self.module_passes:
+            add_module_pass(mpm)
 
-_O2_CANONICALIZE: tuple[_FunctionPass, ...] = (
-    _F.add_sroa_pass, _F.add_simplify_cfg_pass,
-    _F.add_sccp_pass, _F.add_instruction_combine_pass, _F.add_reassociate_pass,
-    _F.add_jump_threading_pass, _F.add_simplify_cfg_pass,
-    _F.add_loop_simplify_pass, _F.add_lcssa_pass, _F.add_loop_rotate_pass,
-)
-_O2_REDUNDANCY: tuple[_FunctionPass, ...] = (_F.add_instruction_combine_pass, _F.add_new_gvn_pass)
-_O2_MEMORY: tuple[_FunctionPass, ...] = (_F.add_mem_copy_opt_pass, _F.add_dead_store_elimination_pass)
-_O2_CLEANUP: tuple[_FunctionPass, ...] = (
-    _F.add_aggressive_dce_pass, _F.add_simplify_cfg_pass, _F.add_tail_call_elimination_pass,
-)
-_O2_INTERPROCEDURAL: tuple[_ModulePass, ...] = (
-    _M.add_global_opt_pass, _M.add_ipsccp_pass, _M.add_dead_arg_elimination_pass,
-)
-_O2_MODULE_CLEANUP: tuple[_ModulePass, ...] = (
-    _M.add_global_dead_code_eliminate_pass, _M.add_constant_merge_pass,
-    _M.add_strip_dead_prototype_pass,
-)
+        for fn in llmod.functions:
+            if not fn.is_declaration:
+                fpm.run(fn, pb)
 
-# O3 is the O2 segments in the O2 order, with its own passes put between them.
-_PIPELINES: dict[str, _Pipeline] = {
-    "o1": _Pipeline(
+        mpm.run(llmod, pb)
+
+
+class _DefaultPipeline(NamedTuple):
+    """The LLVM default module pipeline of the speed level (`default<O2>`, `default<O3>`)."""
+    speed_level: int
+
+    def run(self, llmod: llvm.ModuleRef, pb: llvm.PassBuilder) -> None:
+        pb.getModulePassManager().run(llmod, pb)
+
+
+_PIPELINES: dict[str, _PassList | _DefaultPipeline] = {
+    "o1": _PassList(
         1,
         (_F.add_sroa_pass, _F.add_simplify_cfg_pass, _F.add_instruction_combine_pass,
          _F.add_dead_code_elimination_pass),
         (_M.add_global_dead_code_eliminate_pass, _M.add_strip_dead_prototype_pass),
     ),
-    "o2": _Pipeline(
-        2,
-        _O2_CANONICALIZE + (_F.add_loop_deletion_pass,) + _O2_REDUNDANCY + _O2_MEMORY
-        + _O2_CLEANUP,
-        _O2_INTERPROCEDURAL + _O2_MODULE_CLEANUP,
-    ),
-    "o3": _Pipeline(
-        3,
-        _O2_CANONICALIZE
-        + (_F.add_loop_unroll_pass, _F.add_loop_deletion_pass, _F.add_loop_strength_reduce_pass)
-        + _O2_REDUNDANCY + (_F.add_aggressive_instcombine_pass,)
-        + _O2_MEMORY
-        + (_F.add_sinking_pass, _F.add_instruction_combine_pass, _F.add_simplify_cfg_pass)
-        + _O2_CLEANUP,
-        _O2_INTERPROCEDURAL + (_M.add_argument_promotion_pass, _M.add_merge_functions_pass)
-        + _O2_MODULE_CLEANUP,
-    ),
+    "o2": _DefaultPipeline(2),
+    "o3": _DefaultPipeline(3),
 }
 
 
@@ -151,20 +140,7 @@ class LLVMOptimizer:
             return
 
         pto = llvm.PipelineTuningOptions(speed_level=pipeline.speed_level, size_level=0)
-        pb = llvm.PassBuilder(tm, pto)
-
-        fpm = llvm.create_new_function_pass_manager()
-        for add_function_pass in pipeline.function_passes:
-            add_function_pass(fpm)
-        mpm = llvm.create_new_module_pass_manager()
-        for add_module_pass in pipeline.module_passes:
-            add_module_pass(mpm)
-
-        for fn in llmod.functions:
-            if not fn.is_declaration:
-                fpm.run(fn, pb)
-
-        mpm.run(llmod, pb)
+        pipeline.run(llmod, llvm.PassBuilder(tm, pto))
 
     @staticmethod
     def verify(llmod: llvm.ModuleRef, when: str = "unspecified") -> None:

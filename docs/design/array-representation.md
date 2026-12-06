@@ -36,7 +36,8 @@ The run time follows these rules:
   maximum.
 - The byte size (`emit_byte_size`) is an `i64` product. A product that no `u64` holds
   becomes the `u64` maximum, so `malloc` or `realloc` answers NULL. RE2021 means only that
-  the allocator answered NULL; a length limit never reports RE2021.
+  the allocator answered NULL; a length limit never reports RE2021. At `O2` and `O3`,
+  LLVM can remove an allocation that the program never uses, and its RE2021 with it.
 - The counted walk (`emit_container_walk`) counts at the type of its count, so a walk over
   a length is `i64`.
 - The SLIR `Len` is an `i64` (`array_length`, #1372). It gives the count of a direct

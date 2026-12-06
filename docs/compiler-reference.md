@@ -462,14 +462,24 @@ If no `--opt` flag is specified, `mem2reg` is used (basic SROA for SSA form).
 ### O2 - Moderate Optimizations (Recommended)
 
 **What it does:**
-- All of O1, plus:
-- SCCP (Sparse Conditional Constant Propagation)
-- Loop optimizations (rotation, simplification, deletion)
-- GVN (Global Value Numbering) - eliminates redundant computations
+- It runs the LLVM default pipeline `default<O2>`, the pipeline that `clang -O2` uses.
+- Inlining: the optimizer puts the body of a small function into its caller, and then
+  simplifies the result. A call through a function pointer is inlined when the
+  optimizer can find the function. Thus a value walk of an `Iterator@(T)` and a walk
+  through `map` and `filter` become one loop with no call.
+- Loop optimizations (rotation, invariant code motion, unrolling, vectorization)
+- Scalar optimizations (SCCP, GVN, instruction combining, jump threading)
 - Memory optimizations (memcpy optimization, dead store elimination)
-- Jump threading - optimizes conditional branches
-- Tail call elimination
-- Interprocedural optimizations (IPSCCP, dead argument elimination)
+- Interprocedural optimizations (IPSCCP, dead argument elimination, global optimization)
+
+**An unused allocation.** At `O2` and `O3`, the optimizer can remove an allocation that
+the program never reads or writes, and it removes the failure path of that allocation
+too. Thus a request that is too large does not stop the program with
+[RE2021](error-catalog.md#re2021) when nothing uses the memory. C and Rust have the same
+rule. When the program uses the memory, the allocation stays, and a failure stops the
+program with RE2021. The optimizer keeps every check that the result of the program
+depends on: a bounds check, an overflow check and a failure of an allocation that the
+program uses.
 
 **Use when:**
 - Production builds
@@ -485,13 +495,9 @@ If no `--opt` flag is specified, `mem2reg` is used (basic SROA for SSA form).
 ### O3 - Aggressive Optimizations
 
 **What it does:**
-- All of O2, plus:
-- Aggressive loop unrolling - unrolls loops for better performance
-- Loop strength reduction - optimizes loop induction variables
-- Aggressive instruction combining
-- Instruction sinking - moves instructions for better register allocation
-- Argument promotion - converts by-reference to by-value where beneficial
-- Function merging - combines identical functions
+- It runs the LLVM default pipeline `default<O3>`, the pipeline that `clang -O3` uses.
+- All of O2, plus a higher inlining threshold, aggressive instruction combining and
+  argument promotion.
 
 **Use when:**
 - Maximum performance required
@@ -1083,7 +1089,8 @@ Runtime Error RE2021: memory allocation failed
 ```
 
 `malloc` or `realloc` answered NULL: the system cannot give the memory. A length limit is
-never this error.
+never this error. At `O2` and `O3`, an allocation that the program never uses can be
+removed, and then this error does not occur for it (see O2 above).
 
 ## Testing
 

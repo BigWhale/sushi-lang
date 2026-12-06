@@ -361,17 +361,35 @@ Thus `--clean-cache` is never necessary for a correct build.
 
 `--opt` takes one of five levels (`compiler/cli.py`). `LLVMOptimizer.optimize`
 (`backend/llvm_optimization.py`) applies them with the new pass manager. The `_PIPELINES`
-table holds the function passes and the module passes of each level.
+table holds the one pipeline of each level from `O1` to `O3`.
 
 | Level | Passes |
 |---|---|
 | `none` | no pass |
 | `mem2reg` (default) | SROA only |
-| `O1` | SROA, CFG simplification, instruction combining, dead-code elimination; global DCE |
-| `O2` | adds SCCP, reassociation, jump threading, loop simplification and rotation, loop deletion, GVN, memcpy optimization, dead-store elimination, aggressive DCE, tail-call elimination; interprocedural global optimization, IPSCCP, dead-argument elimination |
-| `O3` | adds loop unrolling, loop strength reduction, aggressive instruction combining, sinking; argument promotion and function merging |
+| `O1` | our own list: SROA, CFG simplification, instruction combining, dead-code elimination; global DCE |
+| `O2` | the LLVM default pipeline `default<O2>` (`PassBuilder.getModulePassManager()`) |
+| `O3` | the LLVM default pipeline `default<O3>` |
 
-No level adds an inliner pass.
+The LLVM default pipeline runs the inliner together with the function simplification
+passes, so these passes clean up each inlined body. The inliner also inlines a call
+through a function pointer after the simplification makes the call direct. This is how
+an iterator step and a lambda go into the loop of a value walk (the `next()` protocol,
+[Iteration](../design/iteration.md)). The default pipeline also has loop vectorization
+and loop-invariant code motion (LICM).
+
+At `O2` and `O3`, LLVM can remove an allocation (`malloc`, `realloc`) that nothing reads or
+writes, together with its null check, so its [RE2021](../error-catalog.md#re2021) does not
+occur. This is the accepted rule, as in C and Rust. The backend does not mark the
+allocation calls `nobuiltin`. An allocation that the program uses stays, with its check.
+
+In an incremental build, each unit is its own module, so the optimizer cannot inline a
+function of one unit into another unit.
+
+The IR directives of a fixture (`EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`)
+describe the IR at the level of that fixture, which is `mem2reg` unless the fixture sets
+`COMPILER_FLAGS: --opt ...`. At `O2` the inliner can remove the function that a directive
+names.
 
 ## Testing
 

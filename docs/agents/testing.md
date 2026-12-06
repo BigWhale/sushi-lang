@@ -93,7 +93,9 @@ Each step has a runner test under `tests/unit/runner/`.
   once), `EXPECT_IR_HOLDS` / `EXPECT_IR_LACKS` (a text in the IR of one function),
   `EXPECT_IR_FUNCTION` / `EXPECT_IR_NO_FUNCTION` (a glob over the symbols the IR defines;
   with no `$` it reads the stem after the unit: `Box__string_tag`), `COMPILER_FLAGS` (extra
-  `sushic` flags; a flag the runner owns is refused).
+  `sushic` flags; a flag the runner owns is refused). The IR directives describe the IR at
+  the level of the fixture (`mem2reg` unless `COMPILER_FLAGS` sets `--opt`). At `O2` and
+  `O3` the inliner can remove the function that a directive names.
 - Directives for the driver and the cache. The runner owns `-o`, `--cache-dir`,
   `--clean-cache` and `--lib-info`, so these directives state what a fixture cannot pass:
   the REBUILD form (a `v2/` directory beside the fixture is copied over it for a second

@@ -44,9 +44,8 @@ still a consuming use, because the position requires ownership and the copy is h
 what SILGen does when an `@owned` operand is fed from a `@guaranteed` value.
 
 **Sushi does not use the word "sink".** It is a genuine term of art — a Hylo keyword and a C++
-idiom — but `backend/llvm_optimization.py` uses `add_sinking_pass()` in LLVM's unrelated sense
-(moving instructions down the CFG), in the same package, so the word does not carry its own
-meaning here.
+idiom — but LLVM uses the word in an unrelated sense (its sinking pass moves instructions down
+the CFG), and the backend runs that pass, so the word does not carry its own meaning here.
 
 ## 3. The two enumerations
 
