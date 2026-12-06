@@ -364,6 +364,11 @@ pto = llvm.PipelineTuningOptions(speed_level=pipeline.speed_level, size_level=0)
 pipeline.run(llmod, llvm.PassBuilder(tm, pto))
 ```
 
+The target machine `tm` of the optimizer is always code generation level 2: `optimize()`
+calls `create_target_machine()`, whose default level is 2, for every `--opt` level. The
+driver emits the object with a different target machine, of level `codegen_level(opt)`
+(`ensure_target`).
+
 The passes of each level are listed in [Architecture](architecture.md#optimization-levels).
 
 To see the effect of a level, compare two dumps:
