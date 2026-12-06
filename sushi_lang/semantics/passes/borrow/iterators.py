@@ -206,23 +206,39 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
 
 def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr, *,
                        lent_position: bool = False) -> bool:
-    """A built-in adapter (#1228) and a `nom Iterator@(T)` parameter of any callee
-    (`lent_position`) take a lent iterator with `nom`. True when it did: the callee holds it
-    as lent, so the borrow does not leave with it. A `let` that holds the iterator is spent,
-    and a lent temporary goes to the callee whole. Any other position that takes a lent
-    iterator refuses it (CE2411)."""
+    """A built-in adapter (#1228) and a `nom Iterator@(T)` parameter or receiver of any
+    callee (`lent_position`) take a lent iterator with `nom`. True when it did: the callee
+    holds it as lent, so the borrow does not leave with it. A `let` that holds the iterator
+    is spent, and a lent temporary goes to the callee whole. The callee walks the storage
+    of the owners during the call, so a lent position holds them for the statement. Any
+    other position that takes a lent iterator refuses it (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
     adapter = isinstance(callee, Builtin) and callee.method.family == ITERATOR_FAMILY
-    if not (adapter or lent_position) or lent_owners(checker, source) is None:
+    owners = lent_owners(checker, source)
+    if not (adapter or lent_position) or owners is None:
         return False
     if not adapter:
         lend_to_the_caller(checker, source)
+        _hold_owners_for_the_call(checker, source, owners)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
     else:
         decide(checker, source, Provenance.FRESH, TypeClass.MOVE)
     return True
+
+
+def _hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
+                              owners: tuple['Owner', ...]) -> None:
+    """The shared borrow of each owner of a lent iterator that a callee takes, for the
+    statement: an argument of the same call cannot change the owner (CE2407). A lent
+    parameter that the call forwards borrows itself, and the call takes it whole."""
+    from .borrows import acquire_borrow
+    for owner in owners:
+        state = checker.borrow_state.get(owner)
+        if (state is not None and not state.is_moved
+                and not _is_lent_iterator_param(checker, owner)):
+            acquire_borrow(checker, state, source.loc, is_poke=False)
 
 
 def reached_through_poke(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

@@ -27,9 +27,9 @@ The index and the length have the width of the stored length of a `T[]` (`docs/a
 `.iter()` answers one on an array or a `List@(T)`, `.keys()` / `.values()` / `.entries()`
 answer one on a `HashMap`, and a range is one. A direct walk calls no `next`: the loop reads
 the length and indexes. Its type is `Iterator@(T)`, and a program can write that name after
-`use <collections/iter>` (ruling 9). Its methods are `clone()`, `next()` (ruling 12) and the
-adapters (ruling 11): `a.iter().len()` is **[CE2008](../error-catalog.md#ce2008)** at the
-call. A range is not a value, so `(0..3).len()` is **[CE2122](../error-catalog.md#ce2122)**. `.rev()` is the one method a range takes:
+`use <collections/iter>` (ruling 9). Its methods are `clone()`, `next()` (ruling 12), the
+adapters (ruling 11) and the extension methods of a program (ruling 13):
+`a.iter().len()` is **[CE2008](../error-catalog.md#ce2008)** at the call. A range is not a value, so `(0..3).len()` is **[CE2122](../error-catalog.md#ce2122)**. `.rev()` is the one method a range takes:
 the AST builder folds it into the range, which then yields the same values, last first.
 
 A **protocol iterator** is any type carrying a nullary `next()` that answers `Maybe@(T)`.
@@ -465,7 +465,10 @@ fn main() i32:
 - **The caller** gives a lent iterator with `nom`; a `let` that held it is spent, as for a
   built-in adapter. An owned iterator (`nom 0..3`) is legal too. Each link of a lent chain
   given to the parameter moves its state to the heap (`lend_to_the_caller`), because the
-  callee drops it.
+  callee drops it. The callee walks the storage of the owners during the call, so the call
+  holds a shared borrow of each owner for the statement: an argument of the same call that
+  changes an owner (`count(nom xs.iter(), poke xs)`) is
+  **[CE2407](../error-catalog.md#ce2407)**.
 - **The callee** can walk the parameter, adapt it, give it on to another lent position, and
   drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
   names the parameter: a store in a field, a return as an owned value, a returned clone, a
@@ -700,6 +703,70 @@ the item after the call, or after a rebind of the iterator, is
 with the receiver `Inout`. The backend loads the value and calls its `next_fn` with its
 state (`emit_next`, `backend/runtime/iterators.py`).
 
+### 13. `extend Iterator@(T)` is a legal target
+
+A program can extend an iterator: a user consumer gets the method form (`it.sum()`).
+`use <collections/iter>` is necessary, because the target writes the name
+(**[CE2001](../error-catalog.md#ce2001)** without it).
+
+```sushi
+use <collections/iter>
+
+extend Iterator@(i64) sum(nom self) i64:
+    let i64 total = 0
+    foreach(x in self):
+        total := total + x
+    return total
+
+extend Iterator@(T) count_all(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+extend Iterator@(T) advance(poke self) bool:
+    return self.next().is_some()
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    println(xs.iter().sum())            # 6: a lent receiver
+    let Iterator@(i64) r = 0..5
+    println(r.sum())                    # 10: an owned receiver
+    let string[] names = from(["a", "b"])
+    println(names.iter().count_all())   # 2
+    let Iterator@(peek string) it = names.iter()
+    println(it.advance())               # true
+    return 0
+```
+
+**The two targets.** A bare name or a bounded name as the item (`Iterator@(T)`,
+`Iterator@(T: Display)`) is a TEMPLATE. It applies to every iterator, in each item mode, and
+`T` is the VALUE type of the item, as in the signature of a built-in adapter (ruling 11). The
+copy of the template for a receiver has the receiver's own type as its `self`, the item
+mode included, so over `Iterator@(peek string)` a walk of `self` borrows each item. A call
+cuts the copy, as a call cuts the copy of an `extend T[]` template: the templates are filed
+under the base key `$iterator`. Any other item names one iterator type, its mode included:
+`extend Iterator@(i64)` applies to `Iterator@(i64)`, and `extend Iterator@(peek string)` to
+`Iterator@(peek string)` and not to `Iterator@(string)`. A template and a concrete target of
+one name in one unit are [CE0101](../error-catalog.md#ce0101), as for an array target.
+
+**The receiver.** A `nom self` receiver follows the rule of a lent iterator parameter
+(ruling 10): it can hold a lent iterator. The caller gives `xs.iter()`, a `let` that holds a
+lent iterator (the `let` is spent), a lent adapter chain or an owned iterator; each link of a
+lent chain moves its state to the heap, and the owners are held for the call
+(**[CE2407](../error-catalog.md#ce2407)** for an argument that changes one). The body can walk
+`self`, adapt it and give it on to a lent position. Every other escape of `self` is
+[CE2411](../error-catalog.md#ce2411): a store in a field, a return as an owned value, a push
+into a container and a capture. A `poke self` receiver is a `poke` place, so the body can
+call `self.next()` (ruling 12) and the caller walks on from where the method stopped. A
+plain or a `peek` receiver borrows the iterator, and it cannot move the cursor.
+
+**Built-ins first.** A built-in method answers each call first (method-resolution.md), so
+an extension named `next`, `clone` or an adapter name is
+[CE2097](../error-catalog.md#ce2097). A template is judged where it is written, with no call.
+An iterator is no target of a perk implementation, so the help of that CE2097 does not name
+one: `extend Iterator@(i64) with P` is still CE2001.
+
 ## A `File` has no line loop
 
 **A `File` has no line loop**, and that is a decision rather than an omission: an
@@ -732,6 +799,9 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | `it.next()`: its row, the item mode of its answer, its receiver | the `next` row of `ITERATOR_METHOD_SIGNATURES` and `next_lends`, `semantics/generics/iterators.py`; `next_answer`, `semantics/passes/types/iterator_adapters.py`; `WRITING_RECEIVER_METHODS`, `semantics/method_effects.py` |
 | what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py` |
 | the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
+| an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
+| the copy of an `Iterator@(T)` template at the call | `instantiate_array_extension`, `semantics/passes/types/calls/methods.py` (the one rung of `T[]` and `Iterator@(T)`) |
+| the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |
 | an adapter that takes a lent iterator | `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the state and the three functions of each adapter, and the consumers | `backend/runtime/iterator_adapters.py` |

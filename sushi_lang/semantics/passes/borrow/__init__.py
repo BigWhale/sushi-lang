@@ -281,7 +281,10 @@ class BorrowChecker:
         caller = (param.convention is Convention.GUARANTEED
                   and self.types.type_class(ty) is TypeClass.MOVE)
         state.holds_caller_value = state.holds_caller_value_on_every_path = caller
-        if holds_lent_iterator(self.locals[param.local].declared, consumes=not is_borrow):
+        # The receiver of an iterator extension has the written target as its type: no
+        # other target gives `self` an iterator type.
+        written = ty if receiver else self.locals[param.local].declared
+        if holds_lent_iterator(written, consumes=not is_borrow):
             declare_lent_iterator_param(state)
         self.declare(state)
 

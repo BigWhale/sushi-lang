@@ -1427,22 +1427,24 @@ class SemanticAnalyzer:
         The question is asked per instance, because the answer can differ: a type with no
         derived `hash()` may take an extension `hash()`. The report is per WRITTEN
         declaration: the copies of one template share its identity and its spans, so
-        they are one fault. An `extend T[]` template is judged where it is written, on
-        the receiver `T[]`. It is not in the extension table, and no copy of it is ever
-        cut for a built-in name, because the built-in answers every call first. For the
-        same reason a generic-target template is judged at each instance of its target
-        that exists, with or without a copy (#1196).
+        they are one fault. An `extend T[]` or an `extend Iterator@(T)` template is judged
+        where it is written, on the receiver `T[]` or `Iterator@(T)`. It is not in the
+        extension table, and no copy of it is ever cut for a built-in name, because the
+        built-in answers every call first. For the same reason a generic-target template
+        is judged at each instance of its target that exists, with or without a copy
+        (#1196).
         """
         from sushi_lang.semantics.generics.builtin_methods import builtin_method_exists
         from sushi_lang.semantics.generics.extension_targets import (
-            ARRAY_BASE_KEY, extension_template_id, written_target)
+            ARRAY_BASE_KEY, ITERATOR_BASE_KEY, element_receiver, extension_template_id,
+            written_target)
         from sushi_lang.semantics.generics.extensions import (
             copy_identity, templates_by_instance)
         from sushi_lang.semantics.generics.monomorphize.order import in_site_order
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.type_display import display_type
         from sushi_lang.semantics.generics.types import TypeParameter
-        from sushi_lang.semantics.typesys import DynamicArrayType, Type
+        from sushi_lang.semantics.typesys import Type
 
         collisions: dict = {}
 
@@ -1466,16 +1468,17 @@ class SemanticAnalyzer:
                 self.tables.generic_extensions, instances, self.tables)):
             collide(instance, template.name, template, *copy_identity(template))
 
-        templates = self.tables.generic_extensions.by_type.get(ARRAY_BASE_KEY, {})
-        for (method_name, _key, _unit), template in templates.items():
-            receiver = DynamicArrayType(
-                base_type=TypeParameter(name=template.type_params[0]))
-            decl = template.decl
-            written = (written_target(decl.target_type, decl.target_params)
-                       if decl is not None and decl.target_type is not None
-                       else display_type(receiver))
-            collide(receiver, method_name, template,
-                    extension_template_id(template), written)
+        for base in (ARRAY_BASE_KEY, ITERATOR_BASE_KEY):
+            templates = self.tables.generic_extensions.by_type.get(base, {})
+            for (method_name, _key, _unit), template in templates.items():
+                receiver = element_receiver(
+                    base, TypeParameter(name=template.type_params[0]))
+                decl = template.decl
+                written = (written_target(decl.target_type, decl.target_params)
+                           if decl is not None and decl.target_type is not None
+                           else display_type(receiver))
+                collide(receiver, method_name, template,
+                        extension_template_id(template), written)
 
         for found in collisions.values():
             first = in_site_order(
@@ -1553,6 +1556,7 @@ class SemanticAnalyzer:
         note then points at that declaration.
         """
         from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.typesys import IteratorType
 
         diagnostic = er.emit_with(
             self.reporter, er.ERR.CE2097,
@@ -1568,6 +1572,12 @@ class SemanticAnalyzer:
         else:
             diagnostic.note(
                 f"'{display_type(target_type)}.{method_name}()' is defined by the compiler")
+        if isinstance(target_type, IteratorType):
+            # An iterator is no target of a perk implementation.
+            diagnostic.help(
+                "a built-in method is always chosen before an extension method, so "
+                "this one could never be called -- rename it").emit()
+            return
         diagnostic.help(
             "a built-in method is always chosen before an extension method, so "
             f"this one could never be called -- rename it, or provide "

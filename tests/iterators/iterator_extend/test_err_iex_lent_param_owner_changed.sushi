@@ -1,0 +1,17 @@
+# A `nom Iterator@(T)` parameter takes a lent iterator, and the call holds its owners: an
+# argument of the same call cannot change the array that a `let` iterator borrows.
+# EXPECT_ERROR_CODES_EXACT: CE2407
+use <collections/iter>
+
+fn sum_into(nom Iterator@(i64) w, poke i64[] out) i64:
+    let i64 total = 0
+    foreach(x in w):
+        total := total + x
+    out.push(total)
+    return total
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    let Iterator@(i64) it = xs.iter()
+    println(sum_into(nom it, poke xs))
+    return 0

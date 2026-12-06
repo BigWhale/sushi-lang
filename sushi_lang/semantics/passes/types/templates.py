@@ -25,7 +25,6 @@ from sushi_lang.semantics.ast import Block, BoundedTypeParam, ExtendDef, ExtendW
 from sushi_lang.semantics.generics.types import TemplateId, TypeParameter
 from sushi_lang.semantics.passes.collect.perks import reject_second_homes
 from sushi_lang.semantics.shir.ids import ShirId
-from sushi_lang.semantics.typesys import DynamicArrayType
 
 from . import TypeValidator
 
@@ -161,7 +160,8 @@ def check_extension_template(validator: TypeValidator, ext: ExtendDef) -> bool:
     scope = check.scope
     method_args = tuple(opaque[name] for name in record.method_type_param_names)
     # A concrete receiver (`extend i32 pick@(U)`) is the written target itself.
-    target: Any = (_receiver_instance(scope, record.base_type_name, receiver_args)
+    target: Any = (_receiver_instance(scope, record.base_type_name, receiver_args,
+                                      ext.target_type)
                    if record.type_params else ext.target_type)
 
     marks = _table_marks(scope)
@@ -248,13 +248,19 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     return check, opaque, tuple(opaque[bound.name] for bound in receiver)
 
 
-def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple):
-    """The receiver over opaque parameters: `T[]`, or `base@(args)` interned in the overlay."""
+def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
+                       written: Any = None):
+    """The receiver over opaque parameters: `T[]`, `Iterator@(T)`, or `base@(args)`
+    interned in the overlay. An iterator keeps the WRITTEN target's spelling and item
+    mode, so the check of the target as a written type asks for the import."""
     from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
     from sushi_lang.semantics.generics.types import GenericTypeRef
     from sushi_lang.semantics.type_resolution import resolve_type_recursively
+    from sushi_lang.semantics.typesys import DynamicArrayType, IteratorType
     if base == ARRAY_BASE_KEY:
         return DynamicArrayType(base_type=args[0])
+    if isinstance(written, IteratorType):
+        return dataclasses.replace(written, element_type=args[0])
     ref = GenericTypeRef(base_name=base, type_args=args)
     scope.intern(ref)
     return resolve_type_recursively(ref, scope.tables.structs.by_name,

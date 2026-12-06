@@ -208,6 +208,12 @@ It keys on whether a built-in genuinely exists for that pair, never on the bare 
 so a type that carries no such built-in (a struct the compiler could not derive `hash` for, say)
 can still be extended with a `hash()` of its own.
 
+An `extend T[]` template and an `extend Iterator@(T)` template are judged where they are
+written, on the receiver `T[]` or `Iterator@(T)`, with no call: every iterator has `next()`,
+`clone()` and the adapters, so `extend Iterator@(T) map(...)` is CE2097 at the template. An
+iterator is no target of a perk implementation, so the help of that CE2097 names only the
+rename (`docs/design/iteration.md`, ruling 13).
+
 ## Which types an extension applies TO
 
 A separate question from precedence, and settled by the same principle. Status: **decided**.
@@ -224,11 +230,14 @@ A separate question from precedence, and settled by the same principle. Status: 
 | `extend Pair@(i32, U) f()` -- partially concrete | **rejected** -- [`CE2098`](../error-catalog.md#ce2098) |
 | `extend T[] f()` -- an array template | every dynamic array |
 | `extend T[] f()` **and** `extend i32[] f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
+| `extend Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
+| `extend Iterator@(i64) f()` -- a concrete iterator | `Iterator@(i64)` only; `Iterator@(peek string)` and `Iterator@(string)` are two targets |
+| `extend Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
 | `extend Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 | `extend T[] with P` **and** `extend i32[] with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 
-The overlap rule has three positions: a generic extension, an array extension and a perk
-implementation (a generic target or an array target). In each position the SECOND
+The overlap rule has three positions: a generic extension, an array or an iterator extension,
+and a perk implementation (a generic target or an array target). In each position the SECOND
 declaration is refused, and a note points at the first. Two templates of one perk on one
 base are the same fault. A library's implementation is the one exception: a consumer may
 replace it (decision 11 of `docs/design/visibility.md`), so the consumer's concrete

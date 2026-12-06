@@ -27,6 +27,7 @@ from sushi_lang.semantics.typesys import (
     ArrayType,
     DynamicArrayType,
     FunctionType,
+    IteratorType,
     ReferenceType,
 )
 from sushi_lang.semantics.generics.types import (
@@ -54,8 +55,8 @@ from .utils import (extract_type_param_names, param_from_node, reject_reference_
                     reject_misplaced_expands, reject_self_in_body, reject_try_in_body,
                     reject_type_pack_param, reject_variadic_param)
 from sushi_lang.semantics.generics.extension_targets import (
-    CONCRETE_EXTENSION_TARGETS, RefusalRecord, classify_extension_target,
-    reject_bound_on_type, reject_mixed_target, reject_unwritable_target)
+    CONCRETE_EXTENSION_TARGETS, ITERATOR_BASE_KEY, RefusalRecord, classify_extension_target,
+    element_base_key, reject_bound_on_type, reject_mixed_target, reject_unwritable_target)
 from sushi_lang.semantics.type_resolution import resolve_unknown_type
 from sushi_lang.semantics.conversions import ConversionTable
 from .conversions import Filed, collect_conversion
@@ -353,6 +354,11 @@ class GenericFunctionTable(UnitOwnedSymbols[GenericFuncDef]):
     The same two views `FunctionTable` carries, for the same reason: two units may
     each declare `twin@(T)` (#495).
     """
+
+
+def _element_target_kind(base: str) -> str:
+    """How a duplicate names the target of a template with one element."""
+    return "an iterator target" if base == ITERATOR_BASE_KEY else "an array target"
 
 
 def _target_base_name(target_type: Optional[Type]) -> Optional[str]:
@@ -711,12 +717,12 @@ class FunctionCollector:
             # The AST builder cannot tell `extend T[]` from `extend Crate[]` -- the
             # element is a bare name either way -- so both land in `extensions` and the
             # template (or a CE2101-rejected target) moves over here, out of the walks
-            # that assume a concrete `self`.
+            # that assume a concrete `self`. An `Iterator@(T)` target is the same case.
             moved = [e for e in extensions
                      if isinstance(e, ExtendDef)
                      and (e.type_params
                           or isinstance(e.target_type, FunctionType)
-                          or (isinstance(e.target_type, DynamicArrayType)
+                          or (isinstance(e.target_type, (DynamicArrayType, IteratorType))
                               and (e.target_shape is None or e.target_shape.param_names)))]
             if moved:
                 moved_ids = {id(e) for e in moved}
@@ -1095,11 +1101,11 @@ class FunctionCollector:
 
     def _collect_for_target(self, h: '_ExtensionHeader') -> None:
         """File the declaration with the collector its target KIND names."""
-        if isinstance(h.target_type, DynamicArrayType):
-            concrete_array = self._collect_array_extension(h, h.target_type)
-            if concrete_array is None:
+        if isinstance(h.target_type, (DynamicArrayType, IteratorType)):
+            concrete = self._collect_element_extension(h, h.target_type)
+            if concrete is None:
                 return              # filed as a template, or refused
-            h.target_type = concrete_array
+            h.target_type = concrete
 
         # A tuple type is not an extension target (ruling 5 of tuples): the rule of a
         # function type, refused at the target, and its calls add nothing.
@@ -1163,33 +1169,47 @@ class FunctionCollector:
             return True
         return False
 
-    def _collect_array_extension(self, h: '_ExtensionHeader',
-                                 target_type: DynamicArrayType) -> Optional[Type]:
-        """Classify a dynamic-array target (ruling 3): template, concrete, or CE2101.
+    def _collect_element_extension(self, h: '_ExtensionHeader',
+                                   target_type: Type) -> Optional[Type]:
+        """Classify a target with one element: `T[]` (ruling 3) or `Iterator@(T)`.
 
-        Answers the element-resolved concrete target type, or None when the declaration
-        is fully handled here -- filed as a template, or refused.
+        A template, a concrete target, or for an array CE2101. Answers the
+        element-resolved concrete target type, or None when the declaration is fully
+        handled here -- filed as a template, or refused.
         """
         from sushi_lang.semantics.generics.extension_targets import (
-            ARRAY_BASE_KEY, classify_array_extension_target, reject_array_target)
+            ARRAY_BASE_KEY, classify_array_extension_target,
+            classify_iterator_extension_target, element_base_key, reject_array_target,
+            target_element)
 
-        element = target_type.base_type
+        base = element_base_key(target_type)
+        if base is None:
+            er.raise_internal_error("CE0000", detail=(
+                f"'{display_type(target_type)}' is no target with one element"))
+        element = target_element(target_type)
         if reject_bound_on_type(self.r, target_type, h.ext.target_params,
                                 self.is_declared_type, h.target_type_span or h.name_span):
-            self.generic_extensions.refuse(ARRAY_BASE_KEY, h.name)
+            self.generic_extensions.refuse(base, h.name)
             return None
-        shape = classify_array_extension_target(element, self.is_declared_type,
-                                                h.ext.target_params)
+        if base == ARRAY_BASE_KEY:
+            shape = classify_array_extension_target(element, self.is_declared_type,
+                                                    h.ext.target_params)
+            if reject_array_target(self.r, shape, element,
+                                   h.target_type_span or h.name_span) or shape is None:
+                h.ext.target_shape = shape
+                return None
+        else:
+            shape = classify_iterator_extension_target(element, self.is_declared_type,
+                                                       h.ext.target_params)
         h.ext.target_shape = shape
-        if reject_array_target(self.r, shape, element,
-                               h.target_type_span or h.name_span) or shape is None:
-            return None
 
         if not shape.param_names:
             resolved = resolve_unknown_type(
                 element, self.structs.by_name, self.enums.by_name)
             if resolved is not element:
-                target_type = DynamicArrayType(base_type=resolved)
+                target_type = (replace(target_type, element_type=resolved)
+                               if isinstance(target_type, IteratorType)
+                               else DynamicArrayType(base_type=resolved))
                 h.ext.target_type = target_type
             return target_type
 
@@ -1199,16 +1219,16 @@ class FunctionCollector:
             er.emit(self.r, ERR.CE2064, h.name_span, name=param_name)
             return None
 
-        for existing in self.generic_extensions.declarations(ARRAY_BASE_KEY, h.name):
+        for existing in self.generic_extensions.declarations(base, h.name):
             if not self._collides(target_type, existing, h):
                 continue
             self._emit_duplicate_extension(
-                f"extension method '{h.name}' for an array target",
+                f"extension method '{h.name}' for {_element_target_kind(base)}",
                 h.name_span, existing.unit_name, existing.name_span,
                 existing.filename)
             return None
 
-        concrete = self._concrete_array_extension(h)
+        concrete = self._concrete_element_extension(h, type(target_type))
         if concrete is not None:
             self._emit_overlapping_extension(
                 f"extension method '{h.name}' for '{display_type(target_type)}'",
@@ -1216,7 +1236,7 @@ class FunctionCollector:
             return None
 
         self.generic_extensions.add_method(self._generic_method(
-            h, base_type_name=ARRAY_BASE_KEY, type_params=(param_name,),
+            h, base_type_name=base, type_params=(param_name,),
             target_key="", type_param_names=(param_name, *h.method_type_param_names),
             target_bounds=shape.bounds))
         return None
@@ -1234,9 +1254,9 @@ class FunctionCollector:
             self.generic_extensions.refuse(display_type(resolved_type), h.name)
             return
 
-        if isinstance(resolved_type, DynamicArrayType):
-            from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-            for template in self.generic_extensions.declarations(ARRAY_BASE_KEY, h.name):
+        base = element_base_key(resolved_type)
+        if base is not None:
+            for template in self.generic_extensions.declarations(base, h.name):
                 if not self._collides(resolved_type, template, h):
                     continue
                 self._emit_overlapping_extension(
@@ -1422,15 +1442,16 @@ class FunctionCollector:
                   "implementation outranks an extension method by design.")
         diag.emit()
 
-    def _concrete_array_extension(self, h: '_ExtensionHeader') -> Optional[Any]:
-        """An extension method of this name on one concrete dynamic-array type, if any,
-        that the array template `h` collides with (`_collides`).
+    def _concrete_element_extension(self, h: '_ExtensionHeader',
+                                    kind: type) -> Optional[Any]:
+        """An extension method of this name on one concrete type of `kind` (a dynamic
+        array or an iterator), if any, that the template `h` collides with (`_collides`).
 
         A method-generic one (`extend i32[] pick@(U)`) is filed under the receiver's
         display name in the generic table, with the receiver kept on its declaration.
         """
         for target in self.extensions.by_type:
-            if not isinstance(target, DynamicArrayType):
+            if not isinstance(target, kind):
                 continue
             for found in self.extensions.declarations(target, h.name):
                 if self._collides(target, found, h):
@@ -1439,7 +1460,7 @@ class FunctionCollector:
             for (method_name, _key, _unit), method in methods.items():
                 if (method_name == h.name and method.decl is not None
                         and not method.type_params
-                        and isinstance(method.decl.target_type, DynamicArrayType)
+                        and isinstance(method.decl.target_type, kind)
                         and self._collides(method.decl.target_type, method, h)):
                     return method
         return None

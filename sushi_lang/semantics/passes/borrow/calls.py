@@ -12,6 +12,7 @@ from typing import Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
 from sushi_lang.semantics.method_effects import effect_of, receiver_convention
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import Step, walk_place
@@ -101,7 +102,9 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
         elif mode is None:
             apply_convention(checker, arg.value, convention)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
-        take_receiver(checker, node, callee.recv, _method_name(checker, callee))
+        if not take_lent_iterator(checker, callee, callee.recv,
+                                  lent_position=_lent_receiver(checker, callee)):
+            take_receiver(checker, node, callee.recv, _method_name(checker, callee))
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
         _take_builtin_receiver(checker, node, callee)
     if changes_receiver:
@@ -213,6 +216,14 @@ def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Built
                           maybe=display_type(deref_type(read_type(checker, receiver)))) \
         .help(f"put the call under '??': `{spelled_receiver}.{name}(...)??`, or take an "
               f"owned copy first: `{spelled_receiver}.clone().{name}(...)`").emit()
+
+
+def _lent_receiver(checker: 'BorrowChecker', callee: Method) -> bool:
+    """Does the `nom self` receiver of an iterator extension take a lent iterator? Only an
+    `Iterator@(...)` target gives a receiver an iterator type, so the type is the written
+    target (`holds_lent_iterator`)."""
+    receiver_type = deref_type(checker.answers().type_of(callee.recv.shir_id))
+    return holds_lent_iterator(receiver_type, consumes=True)
 
 
 def _method_name(checker: 'BorrowChecker', callee: Method) -> str:
