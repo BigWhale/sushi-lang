@@ -64,6 +64,14 @@ def allocate_substring(
     return string_or_empty(builder, byte_length, copy)
 
 
+def string_view(builder: ir.IRBuilder, string: ir.Value, offset: ir.Value, size: ir.Value,
+                name: str = "view") -> ir.Value:
+    """A view of the `size` bytes at `offset` of `string`, both i64: no copy, the owned bit
+    clear, and the ASCII bit of `string`."""
+    data = builder.gep(builder.extract_value(string, 0), [offset], name=f"{name}_data")
+    return string_value(builder, data, size, owned=0, ascii=ascii_of(builder, string), name=name)
+
+
 _EMPTY_DATA = "__sushi_empty_string"
 
 

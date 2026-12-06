@@ -41,8 +41,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| each part of `split_once` and `rsplit_once`, a view (`_emit_string_split_at`, `methods/search.py` of the string generators) | kept from the source; the owned bit is clear |
-| a part or a copy of one string: `s`, `ss`, `sleft`, `sright`, `char_at`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
+| a view from a string method: each part of `split_once` and `rsplit_once`, and the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
+| a part or a copy of one string: `s`, `ss`, `char_at`, `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
@@ -454,6 +454,24 @@ S8):
   `let u8[] b = "Mostly Harmless".as_bytes()` is legal.
 - Passing `s.as_bytes()` beside `poke s` in one call is refused ([`CE2407`](../error-catalog.md#ce2407)).
 - Slicing the view (`s.as_bytes()[a..b]`) views the same string buffer with no copy.
+
+## Update (2026-12-06): the trim, strip and side-slice methods answer views
+
+`trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and `sright` answer a
+view of the receiver: `{data + off, size, flags}` with the owned bit clear and the ASCII
+bit of the receiver (`string_view`, `common.py` of the string generators). They make no
+copy and call no `malloc`. A miss of `strip_prefix` / `strip_suffix` answers a view of all
+of the receiver (ruling R4). `sleft(n)` / `sright(n)` clamp `n` to `0..len()` (ruling R3).
+The seven methods are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules
+of the views of `split_once` below apply to them.
+
+The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
+`trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
+that answer `peek string`: each returns the slice `self[a..b]` (a borrowed return,
+[borrow-model.md](borrow-model.md) section 10h). The source set of each holds `self` and
+the text argument, so a call freezes both while the answer lives. `trim_*_chars` reads
+the receiver one `char` at a time (`self[i]`, the one decode) and compares it with each
+`char` of `set`.
 
 ## Update (2026-12-06): `split_once` and `rsplit_once` answer views
 

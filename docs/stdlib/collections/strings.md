@@ -220,11 +220,13 @@ println(text.count("oo"))  # 0
 
 ## Slicing Methods
 
-The methods of this section are COPIES: each one answers a new string that owns its bytes,
-and an index out of range is clamped. The slice `s[a..b]` is not a method. It is a borrowed
-`string` view with no copy, its bounds are character indexes, and a range out of
-`0 <= a <= b <= s.len()` stops the program with RE2028 (see the String section of the
-language reference). `s[a..b].clone()` is a copy that owns.
+`s`, `ss` and `char_at` are COPIES: each one answers a new string that owns its bytes.
+`sleft` and `sright` answer a VIEW of the receiver, with no copy: the view does not
+escape, and the receiver cannot change while the view lives. `.clone()` of a view is a
+copy that owns. Each method clamps an index out of range. The slice `s[a..b]` is not a
+method. It is a borrowed `string` view with no copy, its bounds are character indexes,
+and a range out of `0 <= a <= b <= s.len()` stops the program with RE2028 (see the String
+section of the language reference). `s[a..b].clone()` is a copy that owns.
 
 ```sushi
 let string text = "café au lait"
@@ -234,7 +236,8 @@ println(text.s(0, 4))   # "café": a copy
 
 ### `.sleft(i64 n) -> string`
 
-Get first n UTF-8 characters.
+Get first n UTF-8 characters, as a view of the receiver. A negative `n` gives `""`, and
+an `n` more than the length gives all of the receiver.
 
 ```sushi
 let string text = "hello"
@@ -246,7 +249,8 @@ println(utf8.sleft(3))  # "caf"
 
 ### `.sright(i64 n) -> string`
 
-Get last n UTF-8 characters.
+Get last n UTF-8 characters, as a view of the receiver. The clamp is the clamp of
+`sleft`.
 
 ```sushi
 let string text = "hello"
@@ -416,9 +420,14 @@ fn main() i32:
 White space is the bytes 9, 10, 11, 12, 13 and 32 (the C `isspace` set). A byte of 0x80
 or more is never white space, so the non-breaking space U+00A0 stays.
 
+Each method of this section answers a view of the receiver, with no copy. The view does
+not escape (a return as an owned `string`, a store and a `nom` argument are CE2411), and
+the receiver cannot change while the view lives (CE2412). `.clone()` of the view is a
+string that owns a copy of the bytes.
+
 ### `.trim() -> string`
 
-Remove leading/trailing whitespace.
+Remove leading/trailing whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "  hello  ".trim()  # "hello"
@@ -426,7 +435,7 @@ let string clean = "  hello  ".trim()  # "hello"
 
 ### `.tleft() -> string`
 
-Remove leading whitespace.
+Remove leading whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "  hello".tleft()  # "hello"
@@ -434,7 +443,7 @@ let string clean = "  hello".tleft()  # "hello"
 
 ### `.tright() -> string`
 
-Remove trailing whitespace.
+Remove trailing whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "hello  ".tright()  # "hello"
@@ -468,9 +477,13 @@ println(s.pad_right(5, "0"))  # "42000"
 
 ## Stripping Methods
 
+Each method of this section answers a view of the receiver, with no copy, with the rules
+of the views of `trim()`. When the receiver does not start (or end) with the text, the
+answer is a view of all of the receiver.
+
 ### `.strip_prefix(string prefix) -> string`
 
-Remove prefix if present.
+Remove prefix if present. A view of the receiver.
 
 ```sushi
 let string path = "/home/user/file.txt"
@@ -482,7 +495,7 @@ println(text.strip_prefix("bye"))  # "hello" (unchanged)
 
 ### `.strip_suffix(string suffix) -> string`
 
-Remove suffix if present.
+Remove suffix if present. A view of the receiver.
 
 ```sushi
 let string filename = "document.txt"
@@ -704,9 +717,28 @@ false
 `to_i32()` is the lenient decimal parse: it takes a leading space and a `+`. To get the
 lenient form of a strict parse, trim the text first: `s.trim().parse_u32(10)`.
 
+The six trims that follow (`trim_start_matches`, `trim_end_matches`, `trim_matches`,
+`trim_start_chars`, `trim_end_chars`, `trim_chars`) answer `peek string`. The answer
+borrows the receiver AND the `t` / `set` argument. So a change of the argument while the
+answer lives is an error (CE2412), as a change of the receiver is. When the argument is a
+temporary (a call result), bind it with `let` first, and then bind the answer. A string
+literal argument is no temporary.
+
+```sushi
+use <collections/strings>
+
+fn main() i32:
+    let string s = "/a/b/".concat("")
+    let string set = "/".concat("")
+    let string v = s.trim_chars(set)     # v borrows s and set
+    println(v)                           # a/b
+    return 0
+```
+
 ### `.trim_start_matches(string t) -> string`
 
-Removes every repeat of `t` at the start of the text, and gives a new string. The repeats
+Removes every repeat of `t` at the start of the text, and gives a view of the receiver
+(a `peek string`, with the rules of the views of `trim()`). The repeats
 must touch: `"ab ab".trim_start_matches("ab")` gives `" ab"`. An empty `t` gives the text
 unchanged. A `t` that is longer than the text removes nothing, and a text of repeats alone
 gives `""`. The compare is by bytes, so a multi-byte `t` works.
@@ -722,9 +754,9 @@ fn main() i32:
 
 ### `.trim_end_matches(string t) -> string`
 
-Removes every repeat of `t` at the end of the text, and gives a new string. The rules are
-the rules of `trim_start_matches`. The repeats are counted from the end, so a part of a
-repeat stays: `"aaa".trim_end_matches("aa")` gives `"a"`.
+Removes every repeat of `t` at the end of the text, and gives a view of the receiver.
+The rules are the rules of `trim_start_matches`. The repeats are counted from the end, so
+a part of a repeat stays: `"aaa".trim_end_matches("aa")` gives `"a"`.
 
 ```sushi
 fn main() i32:
@@ -736,9 +768,9 @@ fn main() i32:
 
 ### `.trim_matches(string t) -> string`
 
-Removes every repeat of `t` at both ends of the text, and gives a new string. It is
-`trim_start_matches(t)` and then `trim_end_matches(t)`, with their rules. An empty `t`
-gives the text unchanged.
+Removes every repeat of `t` at both ends of the text, and gives a view of the receiver.
+It is `trim_start_matches(t)` and then `trim_end_matches(t)`, with their rules. An empty
+`t` gives the text unchanged.
 
 ```sushi
 fn main() i32:
@@ -750,10 +782,11 @@ fn main() i32:
 
 ### `.trim_start_chars(string set) -> string`
 
-Removes the characters of `set` at the start of the text, and gives a new string. The
-text is read one whole code point at a time. A code point is removed when
-`set.contains(c)` is true for it, and the removal stops at the first code point that is
-not in `set`. The order of `set` has no effect. An empty `set` gives the text unchanged.
+Removes the characters of `set` at the start of the text, and gives a view of the
+receiver (a `peek string`, with the rules of the views of `trim()`). The text is read one
+`char` at a time. A `char` is removed when it is equal to a `char` of `set`, and the
+removal stops at the first `char` that is not in `set`. The order of `set` has no effect.
+An empty `set` gives the text unchanged.
 
 ```sushi
 fn main() i32:
@@ -764,8 +797,8 @@ fn main() i32:
 
 ### `.trim_end_chars(string set) -> string`
 
-Removes the characters of `set` at the end of the text, and gives a new string. The rules
-are the rules of `trim_start_chars`, read from the end.
+Removes the characters of `set` at the end of the text, and gives a view of the
+receiver. The rules are the rules of `trim_start_chars`, read from the end.
 
 ```sushi
 fn main() i32:
@@ -776,10 +809,10 @@ fn main() i32:
 
 ### `.trim_chars(string set) -> string`
 
-Removes the characters of `set` at both ends of the text, and gives a new string. It is
-`trim_start_chars(set)` and then `trim_end_chars(set)`. A set of whole code points does
-not cut a character: `"èaé".trim_chars("é")` gives `"èa"`, because `è` is not in the set,
-although `è` and `é` start with the same byte.
+Removes the characters of `set` at both ends of the text, and gives a view of the
+receiver. It is `trim_start_chars(set)` and then `trim_end_chars(set)`. A set of whole
+code points does not cut a character: `"èaé".trim_chars("é")` gives `"èa"`, because `è`
+is not in the set, although `è` and `é` start with the same byte.
 
 ```sushi
 fn main() i32:

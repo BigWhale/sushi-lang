@@ -1,6 +1,6 @@
 # `trim_start_matches` and `trim_end_matches` at each call site: a local, a parameter,
 # a temporary, an interpolation hole, a chained call, the answer passed `nom`, and an
-# answer used after its source string is gone. Each answer is a new string.
+# answer used after its source string is gone. Each answer is a view of its source; `.clone()` gives an owned string.
 # EXPECT_STDOUT_EXACT: "[path/to]\n[42]\n[a=b]\n[7]\n[b c]\n2\n[tail]\n[keep]\n[keep]\n"
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
@@ -10,14 +10,14 @@ fn br(string s) string:
     return "[{s}]"
 
 fn strip_zeros(string digits) string:
-    return digits.trim_start_matches("0")
+    return digits.trim_start_matches("0").clone()
 
 fn take(nom string s) i32:
     return s.len() as i32
 
 fn tail_of(string text) string:
     let string owned = text.clone()
-    return owned.trim_start_matches("-")
+    return owned.trim_start_matches("-").clone()
 
 fn main() i32:
     let string path = "path/to///".clone()
@@ -29,7 +29,7 @@ fn main() i32:
     let string seven = "0007"
     println("[{seven.trim_start_matches("0")}]")
     println(br("::b c::".trim_start_matches(":").trim_end_matches(":")))
-    println(take(nom "xxhixx".trim_start_matches("x").trim_end_matches("x")))
+    println(take(nom "xxhixx".trim_start_matches("x").trim_end_matches("x").clone()))
     println(br(tail_of("---tail")))
     let string kept = "keep"
     let string same = kept.trim_end_matches("")

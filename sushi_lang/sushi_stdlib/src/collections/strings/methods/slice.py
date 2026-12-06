@@ -3,7 +3,7 @@
 import llvmlite.ir as ir
 from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
-from ..common import declare_malloc, declare_memcpy, allocate_substring, empty_string
+from ..common import declare_malloc, declare_memcpy, allocate_substring, empty_string, string_view
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 
 
@@ -82,9 +82,6 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
 
     i8, i8_ptr, i32, i64, string_type = get_string_types()
 
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
     fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
@@ -93,7 +90,6 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
     entry_block = func.append_basic_block("entry")
     builder = ir.IRBuilder(entry_block)
 
-    data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
     n = func.args[1]
 
@@ -109,9 +105,7 @@ def emit_string_sleft(module: ir.Module) -> ir.Function:
     byte_length = builder.select(builder.icmp_signed("<", byte_offset, zero), size, byte_offset,
                                  name="byte_length")
 
-    result = allocate_substring(builder, malloc, memcpy, data, zero, byte_length, i64,
-                                ascii_of(builder, func.args[0]))
-    builder.ret(result)
+    builder.ret(string_view(builder, func.args[0], zero, byte_length))
     return func
 
 
@@ -126,9 +120,6 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
 
     i8, i8_ptr, i32, i64, string_type = get_string_types()
 
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
     fn_ty = ir.FunctionType(string_type, [string_type, i64])
     func = ir.Function(module, fn_ty, name=func_name)
     func.args[0].name = "str"
@@ -137,7 +128,6 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
     entry_block = func.append_basic_block("entry")
     builder = ir.IRBuilder(entry_block)
 
-    data = builder.extract_value(func.args[0], 0, name="data")
     size = string_size_i64(builder, func.args[0], name="size")
     n = func.args[1]
 
@@ -156,10 +146,7 @@ def emit_string_sright(module: ir.Module) -> ir.Function:
                                       name="start_byte_final")
 
     byte_length = builder.sub(size, start_byte_final, name="byte_length")
-
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i64,
-                                ascii_of(builder, func.args[0]))
-    builder.ret(result)
+    builder.ret(string_view(builder, func.args[0], start_byte_final, byte_length))
     return func
 
 

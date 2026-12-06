@@ -45,7 +45,7 @@ fn main() i32:
     println("[{owned_blank.trim()}] {owned_blank.trim().size()} {owned_blank.tleft().size()} {owned_blank.tright().size()}")
     let string empty = ""
     println("[{empty.upper()}] {empty.lower().size()} {empty.cap().size()} {empty.trim().size()}")
-    let string grown = owned_blank.trim()
+    let string grown = owned_blank.trim().clone()
     grown := grown.concat("a")
     grown := grown.concat("b")
     println("[{grown}]")

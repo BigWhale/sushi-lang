@@ -1,0 +1,13 @@
+# The answer of `trim_chars` of `<collections/strings>` borrows the receiver and the `set`
+# argument too. A change of the argument while the answer lives is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+use <collections/strings>
+
+fn main() i32:
+    let string s = "/Mostly Harmless/".concat("")
+    let string t = "/".concat("")
+    let string v = s.trim_chars(t)
+    t := "x"
+    println(v)
+    return 0

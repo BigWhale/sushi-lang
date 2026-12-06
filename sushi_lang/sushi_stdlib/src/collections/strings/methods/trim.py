@@ -1,8 +1,8 @@
 """Trim String Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, string_size_i64
-from ..common import declare_malloc, declare_memcpy, allocate_substring
+from sushi_lang.backend.string_layout import string_size_i64
+from ..common import string_view
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.backend.memory.allocas import entry_alloca
 
@@ -22,184 +22,61 @@ def _branch_on_space(builder: ir.IRBuilder, data: ir.Value, in_bounds: ir.Value,
     builder.cbranch(builder.or_(is_space, is_control, name="is_ws"), more, done)
 
 
-def emit_string_tleft(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_tleft({i8*, i64, i8} str)`."""
-    func_name = "string_tleft"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
+def _emit_trim(module: ir.Module, func_name: str, left: bool, right: bool) -> ir.Function:
+    """Emit `{i8*, i64, i8} func_name({i8*, i64, i8} str)`: a view of `str` without the white
+    space at its start (`left`) and at its end (`right`)."""
+    func = module.globals.get(func_name)
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
 
     _, _, _, i64, string_type = get_string_types()
-
-    fn_ty = ir.FunctionType(string_type, [string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
+    func = ir.Function(module, ir.FunctionType(string_type, [string_type]), name=func_name)
     func.args[0].name = "str"
 
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    entry_block = func.append_basic_block("entry")
-    loop_cond_block = func.append_basic_block("loop_cond")
-    loop_body_block = func.append_basic_block("loop_body")
-    after_loop_block = func.append_basic_block("after_loop")
-
-    builder = ir.IRBuilder(entry_block)
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
     data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-
     start_ptr = entry_alloca(builder, i64, name="start_ptr")
+    end_ptr = entry_alloca(builder, i64, name="end_ptr")
     builder.store(ir.Constant(i64, 0), start_ptr)
-    builder.branch(loop_cond_block)
+    builder.store(string_size_i64(builder, func.args[0], name="size"), end_ptr)
 
-    builder = ir.IRBuilder(loop_cond_block)
-    start_val = builder.load(start_ptr, name="start")
-    is_in_bounds = builder.icmp_signed("<", start_val, size, name="is_in_bounds")
-    _branch_on_space(builder, data, is_in_bounds, start_val,
-                     loop_body_block, after_loop_block)
+    def walk(side: str, step: int) -> None:
+        cond = func.append_basic_block(f"{side}_loop_cond")
+        body = func.append_basic_block(f"{side}_loop_body")
+        done = func.append_basic_block(f"{side}_done")
+        builder.branch(cond)
+        builder.position_at_end(cond)
+        start = builder.load(start_ptr, name="start")
+        end = builder.load(end_ptr, name="end")
+        index = start if step > 0 else builder.sub(end, ir.Constant(i64, 1), name="char_idx")
+        in_bounds = builder.icmp_signed("<", start, end, name="in_bounds")
+        _branch_on_space(builder, data, in_bounds, index, body, done)
+        builder.position_at_end(body)
+        moved = start_ptr if step > 0 else end_ptr
+        builder.store(builder.add(builder.load(moved), ir.Constant(i64, step)), moved)
+        builder.branch(cond)
+        builder.position_at_end(done)
 
-    builder = ir.IRBuilder(loop_body_block)
-    start_val_inc = builder.load(start_ptr, name="start_inc")
-    next_start = builder.add(start_val_inc, ir.Constant(i64, 1), name="next_start")
-    builder.store(next_start, start_ptr)
-    builder.branch(loop_cond_block)
-
-    builder = ir.IRBuilder(after_loop_block)
-    final_start = builder.load(start_ptr, name="final_start")
-    new_size = builder.sub(size, final_start, name="new_size")
-
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64,
-                                ascii_of(builder, func.args[0]))
-    builder.ret(result)
-
+    if left:
+        walk("left", 1)
+    if right:
+        walk("right", -1)
+    start = builder.load(start_ptr, name="final_start")
+    size = builder.sub(builder.load(end_ptr, name="final_end"), start, name="new_size")
+    builder.ret(string_view(builder, func.args[0], start, size))
     return func
+
+
+def emit_string_tleft(module: ir.Module) -> ir.Function:
+    """Emit `{i8*, i64, i8} string_tleft({i8*, i64, i8} str)`."""
+    return _emit_trim(module, "string_tleft", left=True, right=False)
 
 
 def emit_string_tright(module: ir.Module) -> ir.Function:
     """Emit `{i8*, i64, i8} string_tright({i8*, i64, i8} str)`."""
-    func_name = "string_tright"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    _, _, _, i64, string_type = get_string_types()
-
-    fn_ty = ir.FunctionType(string_type, [string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    entry_block = func.append_basic_block("entry")
-    loop_cond_block = func.append_basic_block("loop_cond")
-    loop_body_block = func.append_basic_block("loop_body")
-    after_loop_block = func.append_basic_block("after_loop")
-
-    builder = ir.IRBuilder(entry_block)
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-
-    end_ptr = entry_alloca(builder, i64, name="end_ptr")
-    builder.store(size, end_ptr)
-    builder.branch(loop_cond_block)
-
-    builder = ir.IRBuilder(loop_cond_block)
-    end_val = builder.load(end_ptr, name="end")
-    is_positive = builder.icmp_signed(">", end_val, ir.Constant(i64, 0), name="is_positive")
-    char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
-    _branch_on_space(builder, data, is_positive, char_idx,
-                     loop_body_block, after_loop_block)
-
-    builder = ir.IRBuilder(loop_body_block)
-    end_val_dec = builder.load(end_ptr, name="end_dec")
-    next_end = builder.sub(end_val_dec, ir.Constant(i64, 1), name="next_end")
-    builder.store(next_end, end_ptr)
-    builder.branch(loop_cond_block)
-
-    builder = ir.IRBuilder(after_loop_block)
-    final_end = builder.load(end_ptr, name="final_end")
-
-    zero_offset = ir.Constant(i64, 0)
-    result = allocate_substring(builder, malloc, memcpy, data, zero_offset, final_end, i64,
-                                ascii_of(builder, func.args[0]))
-    builder.ret(result)
-
-    return func
+    return _emit_trim(module, "string_tright", left=False, right=True)
 
 
 def emit_string_trim(module: ir.Module) -> ir.Function:
     """Emit `{i8*, i64, i8} string_trim({i8*, i64, i8} str)`."""
-    func_name = "string_trim"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    _, _, _, i64, string_type = get_string_types()
-
-    fn_ty = ir.FunctionType(string_type, [string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    entry_block = func.append_basic_block("entry")
-    left_loop_cond_block = func.append_basic_block("left_loop_cond")
-    left_loop_body_block = func.append_basic_block("left_loop_body")
-    right_loop_cond_block = func.append_basic_block("right_loop_cond")
-    right_loop_body_block = func.append_basic_block("right_loop_body")
-    after_loops_block = func.append_basic_block("after_loops")
-
-    builder = ir.IRBuilder(entry_block)
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-
-    start_ptr = entry_alloca(builder, i64, name="start_ptr")
-    end_ptr = entry_alloca(builder, i64, name="end_ptr")
-    builder.store(ir.Constant(i64, 0), start_ptr)
-    builder.store(size, end_ptr)
-    builder.branch(left_loop_cond_block)
-
-    builder = ir.IRBuilder(left_loop_cond_block)
-    start_val = builder.load(start_ptr, name="start")
-    end_val_temp = builder.load(end_ptr, name="end_temp")
-    is_in_bounds = builder.icmp_signed("<", start_val, end_val_temp, name="is_in_bounds")
-    _branch_on_space(builder, data, is_in_bounds, start_val,
-                     left_loop_body_block, right_loop_cond_block)
-
-    builder = ir.IRBuilder(left_loop_body_block)
-    start_val_inc = builder.load(start_ptr, name="start_inc")
-    next_start = builder.add(start_val_inc, ir.Constant(i64, 1), name="next_start")
-    builder.store(next_start, start_ptr)
-    builder.branch(left_loop_cond_block)
-
-    builder = ir.IRBuilder(right_loop_cond_block)
-    end_val = builder.load(end_ptr, name="end")
-    start_val_check = builder.load(start_ptr, name="start_check")
-    is_positive = builder.icmp_signed(">", end_val, start_val_check, name="is_positive")
-    char_idx = builder.sub(end_val, ir.Constant(i64, 1), name="char_idx")
-    _branch_on_space(builder, data, is_positive, char_idx,
-                     right_loop_body_block, after_loops_block)
-
-    builder = ir.IRBuilder(right_loop_body_block)
-    end_val_dec = builder.load(end_ptr, name="end_dec")
-    next_end = builder.sub(end_val_dec, ir.Constant(i64, 1), name="next_end")
-    builder.store(next_end, end_ptr)
-    builder.branch(right_loop_cond_block)
-
-    builder = ir.IRBuilder(after_loops_block)
-    final_start = builder.load(start_ptr, name="final_start")
-    final_end = builder.load(end_ptr, name="final_end")
-    new_size = builder.sub(final_end, final_start, name="new_size")
-
-    result = allocate_substring(builder, malloc, memcpy, data, final_start, new_size, i64,
-                                ascii_of(builder, func.args[0]))
-    builder.ret(result)
-
-    return func
+    return _emit_trim(module, "string_trim", left=True, right=True)

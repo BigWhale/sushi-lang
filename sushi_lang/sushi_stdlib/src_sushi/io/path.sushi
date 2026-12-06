@@ -58,7 +58,7 @@ public fn dirname(string path) string:
             let string trimmed = head.trim_end_matches("/")
             if (trimmed.is_empty()):
                 return head
-            return trimmed
+            return trimmed.clone()
         Maybe.None() -> return ""
 
 ##:

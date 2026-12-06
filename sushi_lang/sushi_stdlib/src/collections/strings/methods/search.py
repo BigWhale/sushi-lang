@@ -4,13 +4,14 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, string_size_i64, string_value, with_string_size
+from sushi_lang.backend.string_layout import string_size_i64, with_string_size
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc
 from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
+from ..common import string_view
 
 
 def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
@@ -358,11 +359,9 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
 
     def on_found(builder: ir.IRBuilder, scan: _Scan, at: ir.Value) -> None:
         after = builder.add(at, scan.needle_size, name="after")
-        ascii = ascii_of(builder, scan.string)
-        head = string_value(builder, scan.str_data, at, owned=0, ascii=ascii, name="head")
-        tail = string_value(builder, builder.gep(scan.str_data, [after], name="tail_data"),
-                            builder.sub(scan.str_size, after, name="tail_size"),
-                            owned=0, ascii=ascii, name="tail")
+        head = string_view(builder, scan.string, ir.Constant(at.type, 0), at, name="head")
+        tail = string_view(builder, scan.string, after,
+                           builder.sub(scan.str_size, after, name="tail_size"), name="tail")
         pair = builder.insert_value(ir.Constant(pair_type, ir.Undefined), head, 0)
         pair = builder.insert_value(pair, tail, 1, name="parts")
         _ret_maybe_some(builder, maybe_type, pair)
