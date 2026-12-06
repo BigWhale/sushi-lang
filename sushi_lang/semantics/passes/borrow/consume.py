@@ -32,8 +32,8 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, read_through_call, read_type, string_byte_view_receiver, unknown,
-    view_receiver)
+    borrow_owner, read_through_call, read_type, string_byte_view_receiver,
+    string_view_receiver, unknown, view_receiver)
 from .state import BorrowState, record_owners
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
@@ -403,7 +403,8 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
             return
         decide(checker, value, source_provenance(checker, value), source_class(checker, value))
         value = value.place
-    if reject_slice_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
+    if (reject_slice_of_temporary(checker, value) or reject_part_of_temporary(checker, value)
+            or reject_view_of_temporary(checker, value)):
         return
     lent = lent_owners(checker, value)
     if lent is not None and isinstance(value, e.LocalRef):
@@ -519,3 +520,27 @@ def reject_slice_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bo
     checker.err.emit_with(er.ERR.CE2437, value.loc).help(help_text).emit()
     return True
 
+
+def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """CE2437 for a `let` of a part of a temporary string (S8): the answer of a string method
+    that answers views (`make().split_once(":")`), through a field, an element, a
+    read-through `or_err` and a `??` (`make().split_once(":").or_err(nom e)??`).
+
+    The temporary string is freed at the end of the statement, and the binding lives on. A
+    string that a local, a constant or a `var` keeps is no temporary, and a string literal is
+    static storage too. A plain value read out of a part (a byte, a length) is no view.
+    """
+    if checker.types.type_class(read_type(checker, value)) is not TypeClass.MOVE:
+        return False
+    walked = walk_place(
+        value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+        crosses_call=lambda call: (string_view_receiver(checker, call) is not None
+                                   or read_through_receiver(checker, call) is not None))
+    if not any(isinstance(step, e.Call) and string_view_receiver(checker, step) is not None
+               for step in walked.path):
+        return False
+    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
+        return False
+    checker.err.emit_with(er.ERR.CE2437, value.loc) \
+        .help("bind the string first, or copy the part with `.clone()`").emit()
+    return True

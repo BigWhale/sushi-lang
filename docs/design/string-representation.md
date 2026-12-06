@@ -41,7 +41,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a part or a copy of one string: `s`, `ss`, `sleft`, `sright`, `char_at`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `reverse`, `repeat`, each part of `split`, `split_once` and `rsplit_once` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
+| each part of `split_once` and `rsplit_once`, a view (`_emit_string_split_at`, `methods/search.py` of the string generators) | kept from the source; the owned bit is clear |
+| a part or a copy of one string: `s`, `ss`, `sleft`, `sright`, `char_at`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
@@ -453,6 +454,26 @@ S8):
   `let u8[] b = "Mostly Harmless".as_bytes()` is legal.
 - Passing `s.as_bytes()` beside `poke s` in one call is refused ([`CE2407`](../error-catalog.md#ce2407)).
 - Slicing the view (`s.as_bytes()[a..b]`) views the same string buffer with no copy.
+
+## Update (2026-12-06): `split_once` and `rsplit_once` answer views
+
+`s.split_once(sep)` and `s.rsplit_once(sep)` answer `Maybe@((string, string))`, and each
+part is a view of `s`: `{data, at, flags}` and `{data + at + size(sep), size(s) - at -
+size(sep), flags}`, with the owned bit clear and the ASCII bit of `s`. They make no copy and
+call no `malloc`. The two methods are rows of `VIEW_ANSWERS`
+(`semantics/method_effects.py`), so the borrow pass reads the receiver as the owner of the
+answer. The rules are the rules of a container get-out
+([borrow-model.md](borrow-model.md) section 10i):
+
+- A part bound by `match`, by a destructure of `??` or by a `let` does not escape
+  ([`CE2411`](../error-catalog.md#ce2411)), and it freezes the receiver while it lives
+  ([`CE2412`](../error-catalog.md#ce2412)).
+- A `let` of a part of a temporary string (`make().split_once(":")`, also under
+  `.or_err(nom e)??`) is [`CE2437`](../error-catalog.md#ce2437). A `match` of it is legal:
+  the temporary lives for the whole statement.
+- `.realise(default)` answers an owned copy, so
+  `let (k, v) = s.split_once("=").realise(("", ""))` gives two owned strings.
+- `.clone()` of a part is a string that owns a copy of the bytes.
 
 ## Update (2026-12-05): `s[a..b]` gives a borrowed `string` view
 

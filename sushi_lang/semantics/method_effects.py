@@ -121,13 +121,16 @@ CONTRACT_FAMILIES = frozenset({ARRAY_HASH_FAMILY, DERIVED_HASH_FAMILY, CONTRACT_
 
 
 # The methods whose answer is a view of what the receiver holds, by family: a container
-# get-out (docs/design/ir.md 7.9). The borrow pass reads the receiver as the owner of the
-# view, and SLIR lowering reads it for the destination of the answer.
+# get-out, and a string method whose parts are views of its receiver (docs/design/ir.md
+# 7.9). The answer can be a `Maybe` of a view or of a tuple of views. The borrow pass reads
+# the receiver as the owner of the view, and SLIR lowering reads it for the destination of
+# the answer.
 VIEW_ANSWERS: dict[str, frozenset[str]] = {
     ARRAY_FAMILY: frozenset({"get", "first", "last"}),
     LIST_FAMILY: frozenset({"get", "first", "last"}),
     HASHMAP_FAMILY: frozenset({"get"}),
     OWN_FAMILY: frozenset({"get"}),
+    STRING_FAMILY: frozenset({"split_once", "rsplit_once"}),
 }
 
 # The arguments of a storing method that only give a position, by family and method: the

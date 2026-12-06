@@ -11,7 +11,7 @@ from typing import Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.places import Step, walk_place
-from sushi_lang.semantics.method_effects import answers_view, is_string_byte_view
+from sushi_lang.semantics.method_effects import STRING_FAMILY, answers_view, is_string_byte_view
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.shir import exprs as e
@@ -76,6 +76,19 @@ def string_byte_view_receiver(checker: 'BorrowChecker', node: object) -> Optiona
     resolved = checker.answers().callee_of(node.shir_id)
     callee = resolved.callee if resolved is not None else None
     if isinstance(callee, Builtin) and is_string_byte_view(callee.method):
+        return callee.recv
+    return None
+
+
+def string_view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
+    """The receiver of a call of a string method whose answer is a view of the receiver
+    (`answers_view`: `split_once`, `rsplit_once`, `as_bytes`), or None."""
+    if not isinstance(node, e.Call):
+        return None
+    resolved = checker.answers().callee_of(node.shir_id)
+    callee = resolved.callee if resolved is not None else None
+    if (isinstance(callee, Builtin) and callee.method.family == STRING_FAMILY
+            and answers_view(callee.method)):
         return callee.recv
     return None
 

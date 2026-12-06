@@ -1,0 +1,13 @@
+# A part of the answer of `split_once` is a view of the receiver. It cannot leave the
+# function as an owned string: the caller keeps the bytes that the part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn key_of(string s) string | StdError:
+    let (string k, string v) = s.split_once(":").or_err(nom StdError.Error)??
+    println(v)
+    return Result.Ok(k)
+
+fn main() i32:
+    let string s = "key".concat(":value")
+    println(key_of(s).realise("-"))
+    return 0

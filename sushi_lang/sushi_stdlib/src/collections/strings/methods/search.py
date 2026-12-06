@@ -4,13 +4,12 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, string_size_i64, with_string_size
-from ..common import allocate_substring
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64, string_value, with_string_size
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
-from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc, declare_malloc, declare_memcpy
+from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc
 from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
 
 
@@ -344,28 +343,26 @@ def _ret_carried(builder: ir.IRBuilder, carried: Optional[ir.Value]) -> None:
 
 
 def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> ir.Function:
-    """Emit a search that answers the two owned parts around its match as `Maybe@((string, string))`.
+    """Emit a search that answers the two parts around its match as `Maybe@((string, string))`.
 
-    The separator is in neither part. An empty separator matches at the start of the
-    scan: at byte 0 forward, and at the end of the string in `reverse`.
+    Each part is a view of the receiver: no copy, the owned bit clear, and the ASCII bit of
+    the receiver. The separator is in neither part. An empty separator matches at the start
+    of the scan: at byte 0 forward, and at the end of the string in `reverse`.
     """
     func = _defined(module, func_name)
     if func is not None:
         return func
-    _i8, _i8_ptr, _, i64, string_type = get_string_types()
+    _i8, _i8_ptr, _, _i64, string_type = get_string_types()
     pair_type = get_tuple_type([string_type, string_type])
     maybe_type = get_maybe_type(pair_type)
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
 
     def on_found(builder: ir.IRBuilder, scan: _Scan, at: ir.Value) -> None:
         after = builder.add(at, scan.needle_size, name="after")
         ascii = ascii_of(builder, scan.string)
-        head = allocate_substring(builder, malloc, memcpy, scan.str_data,
-                                  ir.Constant(i64, 0), at, i64, ascii)
-        tail = allocate_substring(builder, malloc, memcpy, scan.str_data,
-                                  after, builder.sub(scan.str_size, after, name="tail_size"),
-                                  i64, ascii)
+        head = string_value(builder, scan.str_data, at, owned=0, ascii=ascii, name="head")
+        tail = string_value(builder, builder.gep(scan.str_data, [after], name="tail_data"),
+                            builder.sub(scan.str_size, after, name="tail_size"),
+                            owned=0, ascii=ascii, name="tail")
         pair = builder.insert_value(ir.Constant(pair_type, ir.Undefined), head, 0)
         pair = builder.insert_value(pair, tail, 1, name="parts")
         _ret_maybe_some(builder, maybe_type, pair)

@@ -163,6 +163,7 @@ total and deep, and it is refused when an element declares a resource (the escap
 | `let (a, b) = t` (an owned local) | spends `t` whole (a later use is **[CE2405](../error-catalog.md#ce2405)**), then splits it | `let x = t` |
 | `let (a, b) = p` (a parameter, a field, a binding) | each binder is a borrow; consuming one is **[CE2411](../error-catalog.md#ce2411)**, and a change of the owner while a binder lives is **[CE2412](../error-catalog.md#ce2412)** | `let x = s.f` |
 | `let (_, b) = <temporary>` | the `_` element is destroyed at the destructure | a discarded `_` in a whole-variant take |
+| `let (a, b) = m.or_err(nom e)??`, where `m` is a `Maybe` of a tuple of views (`s.split_once(":")`) | each binder is a view of the owners of the receiver; a `let` of a part of a temporary string is **[CE2437](../error-catalog.md#ce2437)** | borrow-model.md S10i |
 | scope exit | the elements are destroyed in field order, first to last | the fields of a struct |
 
 **How the destructure is built.** A `let` destructure is a `Let` with a `targets` list

@@ -512,8 +512,10 @@ To write the parts as one string, join them: `println("Parts: {",".join(parts)}"
 ### `.rsplit_once(string sep) -> Maybe@((string, string))`
 
 Split at the FIRST (`split_once`) or the LAST (`rsplit_once`) occurrence of `sep`, into the
-part before it and the part after it. The separator is in neither part, and both parts are
-new owned strings. No occurrence gives `Maybe.None`. An empty separator matches at the
+part before it and the part after it. The separator is in neither part. Each part is a
+view of the receiver, with no copy: it does not escape, and the receiver cannot change
+while a part lives. `.realise(default)` gives two owned copies, and `.clone()` gives an
+owned copy of one part. No occurrence gives `Maybe.None`. An empty separator matches at the
 start for `split_once`, `Some(("", s))`, and at the end for `rsplit_once`, `Some((s, ""))`.
 The search is by bytes, so a multi-byte UTF-8 separator works.
 

@@ -611,6 +611,46 @@ from the source text, which it compiles.
 **Not in this design.** A source set by flow: the set is computed from the parameters,
 so a member that no return reaches still freezes its owner at the call.
 
+## 10i. A view from a built-in method: a `Maybe` of a view or of a tuple of views
+
+A built-in method in `VIEW_ANSWERS` (`semantics/method_effects.py`) answers a view of what its
+receiver holds. A container get-out (`xs.get(0)`, `own.get()`) is one, and so are the string
+methods `split_once` and `rsplit_once`. The answer can be `Maybe@(T)`, where `T` is a view or
+a tuple of views: `s.split_once(":")` answers `Maybe@((string, string))`, and each part is a
+view of `s`.
+
+The payload, and each tuple part of it, is a view of the OWNERS OF THE RECEIVER. This holds
+for each way that binds it:
+
+| binding | example |
+|---|---|
+| a `match` payload, and each element of a tuple pattern in it | `Maybe.Some((k, v)) ->` |
+| a destructure of the payload of `??` | `let (k, v) = s.split_once(":").or_err(nom e)??` |
+| a `let` of the whole answer | `let Maybe@((string, string)) m = s.split_once(":")` |
+
+The rules of every borrowed binding apply (section 10f):
+
+- a part does not escape: a return as an owned value, a store, a `nom` argument is
+  [CE2411](../error-catalog.md#ce2411);
+- a change of an owner while a part lives is [CE2412](../error-catalog.md#ce2412);
+- a `nom` binding is [CE2432](../error-catalog.md#ce2432): the match only borrows the payload,
+  also when the `Maybe` is a temporary;
+- a `let` of a part of a string method on a TEMPORARY string is
+  [CE2437](../error-catalog.md#ce2437), as a slice of one is (`reject_part_of_temporary`,
+  `passes/borrow/consume.py`). A `match` of the temporary is legal: the temporary lives for
+  the whole statement.
+
+`.realise(default)` over a borrowed `Maybe` answers an owned copy, so a `let` of it owns its
+parts. A temporary view that no `let` names ends at the call or the interpolation join that
+consumes it (#1404).
+
+In SLIR a borrowed destructure of a call or a `??` puts the view in a view temporary of the
+statement, and each binder of an owning part is a view local in a region over the owners of
+its region row (`_views`, `semantics/slir/lower_takes.py`).
+
+A Sushi function cannot answer `peek Maybe@(...)`: that is
+[CE2443](../error-catalog.md#ce2443), and this section does not change it.
+
 ## 11. Not designed
 
 - **A `nom` binding inside `Own(...)`** ([CE2434](../error-catalog.md#ce2434)). Taking the pointee out would leave the

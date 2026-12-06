@@ -139,6 +139,23 @@ def held_root(low: Lowering, value: e.ShirExpr) -> ShirId:
     """The node whose value a view of a `let` reads when no local owns it: the root of its
     place, through each `??`, the receiver of each get-out and the receiver of each
     read-through `or_err` (a `reject` row at its receiver)."""
+    node = _root_of_view(low, value)
+    if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
+        er.raise_internal_error("CE0000", span=value.loc,
+                                detail="a borrowed let of a temporary with no root")
+    return node.shir_id
+
+
+def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
+    """The root of the view `value` when it is a temporary (`held_root`), or None when a
+    local or a `var` keeps it."""
+    node = _root_of_view(low, value)
+    if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
+        return None
+    return node.shir_id
+
+
+def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)
         return resolved is not None and isinstance(resolved.callee, Builtin) and (
@@ -146,12 +163,8 @@ def held_root(low: Lowering, value: e.ShirExpr) -> ShirId:
             or low.answers.ownership.ownership_of(resolved.callee.recv.shir_id)
             is Ownership.REJECT)
 
-    node = walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+    return walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
                       crosses_call=crosses).node
-    if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
-        er.raise_internal_error("CE0000", span=value.loc,
-                                detail="a borrowed let of a temporary with no root")
-    return node.shir_id
 
 
 def _owner(low: Lowering, owner: ShirLocalId | str, span: Span) -> p.Place:
@@ -196,17 +209,17 @@ def _region_root(low: Lowering, place: p.Place) -> p.Place:
     return low.walk_owners.get(root.id, root) if isinstance(root, p.Local) else root
 
 
-def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy, root: p.Place,
-                   span: Span) -> None:
+def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
+                   roots: tuple[p.Place, ...], span: Span) -> None:
     """A binder of an owning part of a borrowed value (ir.md 8.9): a view local of the
     block, written with the `Copy` of its part place, in a region over the owners of its
-    region row, or over the `root` of the place when no local owns the value."""
+    region row, or over the `roots` that the value reads when no local owns the value."""
     region = low.answers.ownership.region_of(local)
     if region is None:
         er.raise_internal_error("CE0000", span=span,
                                 detail="a view binder of a destructure with no borrow region "
                                        "reached SLIR")
-    owners = [_owner(low, owner, span) for owner in region.owners] or [root]
+    owners = [_owner(low, owner, span) for owner in region.owners] or list(roots)
     ident, _ = low.bind(local, span, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, span)])

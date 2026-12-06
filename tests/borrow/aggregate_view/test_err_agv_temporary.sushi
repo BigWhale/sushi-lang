@@ -1,0 +1,14 @@
+# A `let` of a part of the answer of `split_once` on a temporary string is refused: the
+# string is freed at the end of the statement, and the part would read freed bytes.
+# EXPECT_ERROR_CODES_EXACT: CE2437
+
+fn make() string:
+    return "key".concat(":value")
+
+fn sizes() i64 | StdError:
+    let (string k, string v) = make().split_once(":").or_err(nom StdError.Error)??
+    return Result.Ok(k.len() + v.len())
+
+fn main() i32:
+    println(sizes().realise(-1))
+    return 0
