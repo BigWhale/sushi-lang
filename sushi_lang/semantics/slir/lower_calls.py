@@ -18,7 +18,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.iterators import (
-    ITERATOR_BASE, answers_an_iterator, is_lazy_adapter, produces_from_a_container)
+    ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_from_a_container)
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
@@ -78,12 +78,17 @@ def call(low: Lowering, node: e.Call) -> Value:
         return views.view_of(value, value.args[0][0])
     sources = low.typeck.sources_of(node.shir_id)
     if (sources is not None and low.owns(low.type_of(node))
-            and isinstance(resolved.callee, Builtin)):
+            and isinstance(resolved.callee, Builtin) and reads_an_item(resolved.callee)):
         return views.view_of_item(low, value, resolved.callee.recv, node.loc)
     if (sources is not None and low.owns(low.type_of(node))
             and not answers_an_iterator(low.type_of(node))):
         return views.view_of_sources(value, sources, isinstance(resolved.callee, Method))
     return value
+
+
+def reads_an_item(callee: Builtin) -> bool:
+    """Whether `callee` is `it.next()` of the iterator family."""
+    return callee.method.family == ITERATOR_FAMILY and callee.method.name == NEXT
 
 
 def is_iterator_static(callee: BuiltinStatic) -> bool:
