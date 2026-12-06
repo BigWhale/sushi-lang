@@ -1,0 +1,50 @@
+# A `chain` of a `chain`: borrowed and owned parts, `peek string` items and owned `string`
+# items. A `break` in the middle of each chain frees the whole chain, and a clone of a chain
+# of chains walks alone.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[a b c y z]\na\nb\na!\nb!\n[a! b! y? z? q#]\n[a b c y z]\n[a b c y z]\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(nom Iterator@(peek string) it) ~:
+    let bool first = true
+    print("[")
+    foreach(w in it):
+        if (not first):
+            print(" ")
+        print("{w}")
+        first := false
+    println("]")
+
+fn owned(nom Iterator@(string) it) ~:
+    let bool first = true
+    print("[")
+    foreach(w in it):
+        if (not first):
+            print(" ")
+        print("{w}")
+        first := false
+    println("]")
+
+fn main() i32:
+    let string[] xs = from(["a", "b"])
+    let string[] ys = from(["y", "z"])
+    words(nom xs.iter().chain(nom from(["c"]).iter()).chain(nom ys.iter()))
+
+    foreach(w in xs.iter().chain(nom from(["c"]).iter()).chain(nom ys.iter())):
+        if (w == "c"):
+            break
+        println(w)
+
+    foreach(w in xs.iter().map(nom |string s| "{s}!").chain(nom ys.iter().map(nom |string s| "{s}?")).chain(nom from(["q"]).iter().map(nom |string s| "{s}#"))):
+        if (w == "y?"):
+            break
+        println(w)
+
+    owned(nom xs.iter().map(nom |string s| "{s}!").chain(nom ys.iter().map(nom |string s| "{s}?")).chain(nom from(["q"]).iter().map(nom |string s| "{s}#")))
+
+    let Iterator@(peek string) all = xs.iter().chain(nom from(["c"]).iter()).chain(nom ys.iter())
+    let Iterator@(peek string) copy = all.clone()
+    words(nom copy)
+    words(nom all)
+    return 0

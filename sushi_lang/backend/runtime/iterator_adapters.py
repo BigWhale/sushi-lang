@@ -544,7 +544,6 @@ def emit_clone_each(codegen: 'LLVMCodegen', inner: ir.Value, source: IteratorTyp
                       heap)
 
 
-
 def emit_take(codegen: 'LLVMCodegen', inner: ir.Value, count: ir.Value,
               source: IteratorType, result: IteratorType, heap: bool) -> ir.Value:
     return _emit_lazy(codegen, _TAKE, (inner, count), (source,), (source, result), heap)
@@ -574,8 +573,9 @@ def emit_chain(codegen: 'LLVMCodegen', inner: ir.Value, other: ir.Value,
 def emit_take_while(codegen: 'LLVMCodegen', inner: ir.Value, predicate: ir.Value,
                     fn_type: FunctionType, source: IteratorType, result: IteratorType,
                     heap: bool) -> ir.Value:
-    return _emit_lazy(codegen, _TAKE_WHILE, (inner, predicate, ir.Constant(codegen.types.i1, 0)),
-                      (source,), (fn_type, source, result), heap)
+    stopped = ir.Constant(codegen.types.i1, 0)
+    return _emit_lazy(codegen, _TAKE_WHILE, (inner, predicate, stopped), (source,),
+                      (fn_type, source, result), heap)
 
 
 # ---------------------------------------------------------------------------------------

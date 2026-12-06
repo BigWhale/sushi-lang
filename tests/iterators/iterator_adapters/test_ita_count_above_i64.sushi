@@ -1,0 +1,23 @@
+# A `u64` count above the `i64` maximum widens to the `i64` maximum (docs/adr/0001): `take`
+# gives every item, `skip` skips every item, and `step_by` gives only the first item.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[1 2 3]\n[]\n[1]\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn ints(nom Iterator@(i32) it) ~:
+    let bool first = true
+    print("[")
+    foreach(x in it):
+        if (not first):
+            print(" ")
+        print("{x}")
+        first := false
+    println("]")
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    ints(nom xs.iter().take(18446744073709551615 as u64))
+    ints(nom xs.iter().skip(18446744073709551615 as u64))
+    ints(nom xs.iter().step_by(18446744073709551615 as u64))
+    return 0
