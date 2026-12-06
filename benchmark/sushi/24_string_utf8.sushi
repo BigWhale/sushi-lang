@@ -20,8 +20,8 @@ fn main() i32:
         sum := sum + mid.size()
 
     foreach(i in 0..n):
-        let string c = text[i]
-        sum := sum + c.size()
+        let char c = text[i]
+        sum := sum + c.utf8_len()
 
     foreach(_ in 0..3000):
         sum := sum + text.find("konec=").realise(-1)
