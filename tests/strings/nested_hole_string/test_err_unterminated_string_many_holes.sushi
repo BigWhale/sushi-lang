@@ -1,0 +1,13 @@
+# A string with many holes and no closing quote fails fast: the lexer reads each hole once.
+# EXPECT_ERROR_CODE: CE6002
+# EXPECT_STDERR_CONTAINS: test_err_unterminated_string_many_holes.sushi:11:20
+# COMPILE_TIMEOUT_SECONDS: 10
+
+fn f(string a) string:
+    return "[{a}]"
+
+fn main() i32:
+    let i32 a = 1
+    let string s = "{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{f("{a}{a}")}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}{a}
+    println(s)
+    return 0

@@ -4085,7 +4085,10 @@ println("{text.replace("l", "L")} {", ".join(parts)}")
 A string in a hole is a string literal with its own rules. A `{` in it opens a hole of its
 own, its escapes are its own, and a `}` in it is text: `"{wrap("}")}"` and
 `"{wrap("\{")}"` give a brace to `wrap`. The lexer reads strings three deep (a string in a
-hole of a string in a hole), and a string in a hole does not go across lines. A byte literal
+hole of a string in a hole), and a string in a hole does not go across lines. A fourth
+string ends the outer literal early: the error is [CE6001](error-catalog.md#ce6001) or
+[CE6002](error-catalog.md#ce6002), and its help says that strings in holes go only three
+deep. Bind the innermost string to a local first. A byte literal
 in a hole can hold a brace: `"{a'{'} {a'}'}"` prints `123 125`.
 
 A string in a hole that has no closing quote leaves the hole open. The outer literal then

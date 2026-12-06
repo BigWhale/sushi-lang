@@ -242,6 +242,30 @@ def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
     return False
 
 
+def _string_nests_too_deep_before(line_text: str, col: int) -> bool:
+    """Whether a STRING before this column nests deeper than the lexer reads.
+
+    The lexer reads strings three deep; the hole scanner has no limit. A string whose
+    quotes are all closed, but which the scanner reads to a later end than the lexer,
+    nests too deep.
+    """
+    import re
+
+    from sushi_lang.semantics.ast_builder.utils.string_processing import string_end
+
+    pattern = re.compile(build_parser().get_terminal("STRING").pattern.to_regexp())
+    at = 0
+    while (start := line_text.find('"', at)) != -1 and start < col - 1:
+        match = pattern.match(line_text, start)
+        if match is None:
+            return False
+        end = string_end(line_text, start)
+        if end is not None and end > match.end():
+            return True
+        at = match.end()
+    return False
+
+
 _CONDITION_HINTS = {
     "IF": "use 'if (condition):' instead of 'if condition:'",
     "ELIF": "use 'elif (condition):' instead of 'elif condition:'",
@@ -328,6 +352,9 @@ def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
     col = getattr(e, "column", None)
     if src and line is not None and col is not None:
         lines = src.splitlines()
+        if 1 <= line <= len(lines) and _string_nests_too_deep_before(lines[line - 1], col):
+            return ("strings in interpolation holes go only three deep; bind the "
+                    "innermost string to a local first")
         if 1 <= line <= len(lines) and _string_opens_a_hole_before(lines[line - 1], col):
             return ("an interpolation hole in a string on this line has no closing "
                     "'}'; make sure that each string in the hole has its closing quote")

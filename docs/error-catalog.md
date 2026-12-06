@@ -3250,6 +3250,7 @@ The parser gives these errors.
 - `use 'while (condition):' instead of 'while condition:'`
 - `a perk method declares no type parameters; a generic method is a plain extension method ('extend T name@(U)(...)')`
 - `an interpolation hole in a string on this line has no closing '}'; make sure that each string in the hole has its closing quote`
+- `strings in interpolation holes go only three deep; bind the innermost string to a local first`
 
 The parser reached a token that cannot appear here.
 
@@ -3259,7 +3260,10 @@ The parser reached a token that cannot appear here.
 
 **Message:** `unexpected character '{char}'`
 
-**Help:** `an interpolation hole in a string on this line has no closing '}'; make sure that each string in the hole has its closing quote`
+**Help:**
+
+- `an interpolation hole in a string on this line has no closing '}'; make sure that each string in the hole has its closing quote`
+- `strings in interpolation holes go only three deep; bind the innermost string to a local first`
 
 The character is not part of any Sushi token.
 

@@ -1,0 +1,12 @@
+# Strings in holes go only three deep. A fourth string ends the outer literal early, and
+# the help says so.
+# EXPECT_ERROR_CODE: CE6002
+# EXPECT_STDERR_CONTAINS: test_err_nested_string_too_deep.sushi:11:18
+# EXPECT_STDERR_CONTAINS: strings in interpolation holes go only three deep
+
+fn w(string a) string:
+    return "<{a}>"
+
+fn main() i32:
+    println("{w("{w("{w("{w("x")}")}")}")}")
+    return 0
