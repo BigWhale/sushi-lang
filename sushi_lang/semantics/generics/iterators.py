@@ -42,9 +42,19 @@ def is_lazy_adapter(family: Optional[str], method: str) -> bool:
 # The adapters of an iterator (#1228, docs/design/iteration.md): compiler code, no import.
 # A LAZY adapter answers a new iterator over its receiver; a CONSUMER walks its receiver
 # to the end at the call. Each takes its receiver with `nom self`.
-LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each"})
+LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each", "take", "skip",
+                           "step_by", "chain", "take_while"})
 CONSUMERS = frozenset({"fold", "partition", "collect"})
 ADAPTERS = LAZY_ADAPTERS | CONSUMERS
+
+# The lazy adapters that take a count: an index position of any integer type (docs/adr/0001).
+COUNTED_ADAPTERS = frozenset({"take", "skip", "step_by"})
+
+# The lazy adapters that take a second iterator: its owners join the owners of the result.
+TWO_SOURCE_ADAPTERS = frozenset({"zip", "chain"})
+
+# The lazy adapters that pass each item through in the mode of the receiver.
+PASSING_ADAPTERS = frozenset({"filter", "take", "skip", "step_by", "chain", "take_while"})
 
 # `it.next()` reads one item: it moves the cursor of its receiver (`poke self`).
 NEXT = "next"
@@ -54,7 +64,8 @@ NEXT = "next"
 # argument with `nom`.
 ITERATOR_METHOD_ARITY: Mapping[str, int] = MappingProxyType({
     "clone": 0, NEXT: 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
-    "clone_each": 0, "fold": 2, "partition": 1, "collect": 0})
+    "clone_each": 0, "fold": 2, "partition": 1, "collect": 0, "take": 1, "skip": 1,
+    "step_by": 1, "chain": 1, "take_while": 1})
 
 
 def _signatures() -> Mapping[str, Any]:
@@ -85,6 +96,7 @@ def _signatures() -> Mapping[str, Any]:
                                 params=params, ret_type=BuiltinType.BLANK, self_mode=self_mode)
 
     predicate = BuiltinParam("pred", fn((item,), BuiltinType.BOOL), is_nom=True)
+    count = BuiltinParam("n", BuiltinType.I64)
     return MappingProxyType({
         NEXT: row(self_mode="poke"),
         "map": row((BuiltinParam("f", fn((item,), out), is_nom=True),), ("U",)),
@@ -97,6 +109,11 @@ def _signatures() -> Mapping[str, Any]:
                      BuiltinParam("f", fn((acc, item), acc), is_nom=True)), ("A",)),
         "partition": row((predicate,)),
         "collect": row(),
+        "take": row((count,)),
+        "skip": row((count,)),
+        "step_by": row((count,)),
+        "chain": row((BuiltinParam("other", IteratorType(element_type=item), is_nom=True),)),
+        "take_while": row((predicate,)),
     })
 
 

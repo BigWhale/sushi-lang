@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.generics.iterators import (
-    is_lazy_adapter, produces_from_a_container)
+    TWO_SOURCE_ADAPTERS, is_lazy_adapter, produces_from_a_container)
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -74,8 +74,9 @@ def lent_source(checker: 'BorrowChecker', value: e.ShirExpr) -> e.ShirExpr:
 
 
 def adapter_inputs(node: e.Call, callee: Builtin) -> tuple[e.ShirExpr, ...]:
-    """The iterators that an adapter takes: its receiver, and the argument of `zip`."""
-    if callee.method.name == "zip" and node.args:
+    """The iterators that an adapter takes: its receiver, and the argument of `zip` and of
+    `chain`."""
+    if callee.method.name in TWO_SOURCE_ADAPTERS and node.args:
         return (callee.recv, node.args[0].value)
     return (callee.recv,)
 

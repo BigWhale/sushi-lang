@@ -530,10 +530,10 @@ CE2411, as every other lent iterator is.
 
 ### 11. The adapters are compiler code
 
-An iterator has eight built-in adapters (#1228). The LAZY ones answer a new iterator:
-`map`, `filter`, `enumerate`, `zip` and `clone_each`. The CONSUMERS walk their receiver to
-the end at the call: `fold`, `partition` and `collect` (into a `List@(T)`). `take`, `skip`,
-`chain` and the others are not built.
+An iterator has thirteen built-in adapters (#1228). The LAZY ones answer a new iterator:
+`map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain` and
+`take_while`. The CONSUMERS walk their receiver to the end at the call: `fold`,
+`partition` and `collect` (into a `List@(T)`). `flat_map` is not built.
 
 ```sushi
 fn main() i32:
@@ -557,7 +557,9 @@ a called method is no use of a function of the same name that the import brings.
 (`ITERATOR_METHOD_SIGNATURES`, `semantics/generics/iterators.py`), as a generic extension
 of `Iterator@(T)` would be: `map@(U)(nom fn(T) -> U f)`, `filter(nom fn(T) -> bool pred)`,
 `zip@(U)(nom Iterator@(U) other)`, `fold@(A)(nom A init, nom fn(A, T) -> A f)`,
-`partition(nom fn(T) -> bool pred)`, and no argument for the other three. Every receiver is
+`partition(nom fn(T) -> bool pred)`, `take(i64 n)`, `skip(i64 n)`, `step_by(i64 n)`,
+`chain(nom Iterator@(T) other)`, `take_while(nom fn(T) -> bool pred)`, and no argument for
+the other three. Every receiver is
 `nom self`. `T` is the VALUE type of the item, with no `peek`: a function reads the item as
 a borrow, whatever its mode. The one solver of a built-in signature solves the method-level
 type parameter from the arguments.
@@ -572,11 +574,27 @@ type parameter from the arguments.
 | `enumerate` | `(i64, item)`, the item in its mode: `Iterator@((i64, peek string))` |
 | `zip` | `(left item, right item)`, each in its mode: `Iterator@((peek string, i32))` |
 | `clone_each` | the item, owned: one `.clone()` for each lent part (the rule of `.clone()`) |
+| `take`, `skip`, `step_by`, `chain`, `take_while` | the item of the receiver, in its mode |
 
 `peek` stands only at the top of an item or of one tuple element. So `enumerate` or `zip`
 over a tuple item whose parts have two modes is refused with
 [CE2419](../error-catalog.md#ce2419): the `peek` would stand deeper. A tuple item whose
 parts are all lent is lent whole in its element.
+
+**The count.** The count of `take`, `skip` and `step_by` is an index position
+(docs/adr/0001): it takes any integer type, and SLIR widens it to `i64`. No adapter stops
+the program. `take(n)` with `n` of 0 or less gives no item, and `skip(n)` with `n` of 0 or
+less skips none. `step_by(n)` gives the first item, then each n-th item. A step that the
+compiler can read (a literal, a named constant, an expression of them) and that is 0 or
+less is [CE2131](../error-catalog.md#ce2131); any other step below one takes a step of 1.
+
+**`chain`.** `chain` gives the items of its receiver, then the items of `other`. The two
+sides give items in one mode, so the parameter has the type of the receiver, its item mode
+included: `Iterator@(peek string)` chained with `Iterator@(string)` is
+[CE2006](../error-catalog.md#ce2006). For a plain item the two modes are one type (ruling
+9), so `xs.iter().chain(nom 0..3)` is legal over `i32`. `chain` and `take_while` stop for
+good: `chain` does not ask its receiver again after its end, and `take_while` does not ask
+its source again after the first item that its predicate refuses.
 
 **`collect` and `partition` over a borrowed item.** There is no `List@(peek T)`, and the
 compiler inserts no deep copy. So `collect` and `partition` over an item with a `peek` part
@@ -585,10 +603,11 @@ of an owning type are [CE2129](../error-catalog.md#ce2129), with the help
 may own, so the check holds where the template is written.
 
 **The borrow.** Each adapter takes its receiver with `nom self`. A built-in adapter accepts
-a LENT iterator as its receiver, and `zip` accepts one as its argument
+a LENT iterator as its receiver, and `zip` and `chain` accept one as their argument
 (`take_lent_iterator`, `semantics/passes/borrow/iterators.py`): a `let` that held it is
 spent, as `f(nom it)` spends a local. The result borrows the owners of each lent input, so
-`zip` of two lent iterators borrows both. A user function takes a lent iterator at a
+`zip` or `chain` of two lent iterators borrows both: a change of the owner of the second
+side while the result lives is [CE2412](../error-catalog.md#ce2412). A user function takes a lent iterator at a
 `nom Iterator@(...)` parameter (ruling 10, "A lent iterator parameter"), and it can adapt
 it there with these adapters. A
 `foreach` over a lent value that a `let` does not hold (an adapter chain, `it.clone()`)
@@ -597,7 +616,10 @@ freezes its owners for the whole loop, as a direct walk freezes its container.
 **The state.** A lazy adapter over a lent input is LENT: its state is a stack slot of the
 function, as the state of its input is. Over owned inputs it is OWNED: its state is on the
 heap. The borrow pass writes the answer in `OwnershipResults`. The state holds the inner iterator
-and the function (`map`, `filter`), the count (`enumerate`) or the second iterator (`zip`).
+and the function (`map`, `filter`, `take_while`), a count (`enumerate`, `take`, `skip`,
+`step_by`) or the second iterator (`zip`, `chain`), and a third plain field where the
+adapter needs one: the items that `step_by` skips next, or the stop flag of `chain` and
+`take_while`.
 Its `next_fn` asks the inner iterator for an item and changes it. Its `drop_fn` destroys the
 inner iterator and the function, and frees the state only when it is on the heap. Its
 `clone_fn` makes a heap state with a clone of each held value. So a `break` out of a
@@ -605,8 +627,9 @@ inner iterator and the function, and frees the state only when it is on the heap
 `drop_fn` destroys the value it holds.
 
 **Items that are not passed on.** `map` destroys each item after its function reads it,
-`filter` destroys an item that its predicate refuses, `zip` destroys a left item when the
-right side ends, and `fold` destroys each item after its step. Each destroys only the parts
+`filter` destroys an item that its predicate refuses, `skip` and `step_by` destroy each item
+that they skip, `take_while` destroys the item that ends it, `zip` destroys a left item when
+the right side ends, and `fold` destroys each item after its step. Each destroys only the parts
 that the item OWNS (`destroy_owned_parts`, `backend/runtime/iterator_adapters.py`); a lent
 part is left to its owner. A `foreach` over a tuple item whose parts have two modes binds
 the item as a borrow, and gives each owned part a hidden local that the body frees.
@@ -808,6 +831,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the copy of an `Iterator@(T)` template at the call | `instantiate_array_extension`, `semantics/passes/types/calls/methods.py` (the one rung of `T[]` and `Iterator@(T)`) |
 | the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |
+| the count of `take`, `skip` and `step_by`, CE2131, and the parameter of `chain` | `COUNTED_ADAPTERS`, `semantics/generics/iterators.py`; `index_arguments`, `semantics/passes/types/arrays.py`; `reject_constant_step` and `chain_instance`, `semantics/passes/types/iterator_adapters.py` |
 | an adapter that takes a lent iterator | `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the state and the three functions of each adapter, and the consumers | `backend/runtime/iterator_adapters.py` |
 

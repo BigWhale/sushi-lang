@@ -226,6 +226,10 @@ def _iterator_type(low: Lowering, value: e.ShirExpr) -> IteratorType:
     return ty
 
 
+_COUNTED: dict[str, type[r.IterTake | r.IterSkip | r.IterStepBy]] = {
+    "take": r.IterTake, "skip": r.IterSkip, "step_by": r.IterStepBy}
+
+
 def _adapter_row(name: str, source: IteratorType, argument: Type | None,
                  span: Span) -> r.IterAdapter:
     """The row of the source table of a lazy adapter (ir.md 8.7)."""
@@ -237,6 +241,12 @@ def _adapter_row(name: str, source: IteratorType, argument: Type | None,
         return r.IterEnumerate(source)
     if name == "clone_each" and argument is None:
         return r.IterCloneEach(source)
+    if name in _COUNTED and argument is not None:
+        return _COUNTED[name](source)
+    if name == "chain" and isinstance(argument, IteratorType):
+        return r.IterChain(source)
+    if name == "take_while" and isinstance(argument, FunctionType):
+        return r.IterTakeWhile(source, argument)
     er.raise_internal_error("CE0000", span=span,
                             detail=f"the adapter '{name}' with no row reached SLIR")
 

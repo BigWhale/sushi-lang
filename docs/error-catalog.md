@@ -1983,6 +1983,14 @@ The array reductions `.min()`, `.max()` and `.add_up()` read each element as a n
 
 The target of a rebind (`x := v`), and each target of a tuple rebind (`(a, b) := v`) that is not a new binder, is a place: a local, a unit-level `var`, a C global, or a field or an element of a place (`p.x`, `a[0]`, `t.0`, `a[i].x`). A rebind writes a value into the storage of its target. Any other expression has no storage to write: a literal, the result of a function call or of a method call (`a.len()`, `m.realise(0)`, `o.get()`), the value of an operator (`y + 1`) and a slice. A slice (`a[0..1]`) is a borrowed view of its array, not a place of its own: write each element (`a[0] := v`), or rebind the whole array (`a := b`). A field of a temporary (`h().x := 3`) is a place, and the borrow pass refuses its write with [CE2429](#ce2429). The caret is at the target.
 
+### CE2131 {#ce2131}
+
+**Error** · type
+
+**Message:** `the step of 'step_by' is {step}, and a step must be 1 or more`
+
+`it.step_by(n)` gives the first item of `it`, and then each n-th item. A step below one gives no next item, so a step that the compiler can read and that is 0 or less is this error. The compiler reads the step through the constant evaluator: a literal, a named constant and an expression of them. A step that the compiler cannot read (a local, a parameter, the answer of a call) is not an error: below one it takes a step of 1, and the program does not stop. The step is an index position, so it takes any integer type. `take(n)` and `skip(n)` have no such error: a count below one takes no item, and skips none.
+
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
 The borrow checker gives these errors. They are about ownership, moves and borrows.

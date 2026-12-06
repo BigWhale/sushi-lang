@@ -1,0 +1,12 @@
+# The step of `step_by` is 1 or more. A step that the compiler can read and that is below
+# one is an error: a literal, and an expression of a named constant.
+# EXPECT_ERROR_CODES_EXACT: CE2131, CE2131
+const i64 STEP = 1
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    foreach(x in xs.iter().step_by(0)):
+        println(x)
+    foreach(x in xs.iter().step_by(STEP - 3)):
+        println(x)
+    return 0

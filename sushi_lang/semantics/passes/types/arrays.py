@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Callable, Mapping, Optional, Union
+from typing import TYPE_CHECKING, AbstractSet, Callable, Mapping, Optional, Sequence, Union
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import Span
@@ -146,6 +146,22 @@ def reject_non_index(validator: 'TypeValidator', node: 'ShirExpr', got: Optional
     _refuse(validator, node.loc if span is None else span, got, _AN_INTEGER, BuiltinType.I64,
             position=position, argument=argument)
     return True
+
+
+def index_arguments(validator: 'TypeValidator', node: e.Call, indexes: AbstractSet[int],
+                    params: Sequence[Type]) -> Mapping[int, Optional[Type]]:
+    """Each argument of a built-in method in an index position, through the index seam.
+    One that it takes answers the type of its row, so the argument check compares it as a
+    fit; one that it refuses answers None, and the argument check reports nothing more."""
+    from .arguments import argument_span, marked_type
+    typed: dict[int, Optional[Type]] = {}
+    for at in sorted(indexes):
+        arg = node.args[at]
+        got = marked_type(arg, check_index_operand(validator, arg.value))
+        refused = got is None or reject_non_index(validator, arg.value, got, argument=at + 1,
+                                                  span=argument_span(arg))
+        typed[at] = None if refused else params[at]
+    return typed
 
 
 def reject_other_bound(validator: 'TypeValidator', node: 'ShirExpr', got: Optional[Type],

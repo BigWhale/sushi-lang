@@ -129,6 +129,36 @@ def _clone_each(state: FunctionState, rvalue: r.Aggregate, source: r.IterCloneEa
                                     _result(state, rvalue), _heap(rvalue))
 
 
+def _take(state: FunctionState, rvalue: r.Aggregate, source: r.IterTake) -> ir.Value:
+    inner, count = _parts(state, rvalue, 2)
+    return adapters.emit_take(state.codegen, inner, count, source.source,
+                              _result(state, rvalue), _heap(rvalue))
+
+
+def _skip(state: FunctionState, rvalue: r.Aggregate, source: r.IterSkip) -> ir.Value:
+    inner, count = _parts(state, rvalue, 2)
+    return adapters.emit_skip(state.codegen, inner, count, source.source,
+                              _result(state, rvalue), _heap(rvalue))
+
+
+def _step_by(state: FunctionState, rvalue: r.Aggregate, source: r.IterStepBy) -> ir.Value:
+    inner, step = _parts(state, rvalue, 2)
+    return adapters.emit_step_by(state.codegen, inner, step, source.source,
+                                 _result(state, rvalue), _heap(rvalue))
+
+
+def _chain(state: FunctionState, rvalue: r.Aggregate, source: r.IterChain) -> ir.Value:
+    inner, other = _parts(state, rvalue, 2)
+    return adapters.emit_chain(state.codegen, inner, other, source.source,
+                               _result(state, rvalue), _heap(rvalue))
+
+
+def _take_while(state: FunctionState, rvalue: r.Aggregate, source: r.IterTakeWhile) -> ir.Value:
+    inner, predicate = _parts(state, rvalue, 2)
+    return adapters.emit_take_while(state.codegen, inner, predicate, source.function,
+                                    source.source, _result(state, rvalue), _heap(rvalue))
+
+
 def _item_of(state: FunctionState, rvalue: r.Aggregate) -> Type:
     return _result(state, rvalue).element_type
 
@@ -144,6 +174,11 @@ _SOURCES: dict[type, Callable[[FunctionState, r.Aggregate, Any], ir.Value]] = {
     r.IterEnumerate: _enumerate,
     r.IterZip: _zip,
     r.IterCloneEach: _clone_each,
+    r.IterTake: _take,
+    r.IterSkip: _skip,
+    r.IterStepBy: _step_by,
+    r.IterChain: _chain,
+    r.IterTakeWhile: _take_while,
 }
 
 

@@ -83,15 +83,16 @@ def closure_value(check: Check, kind: r.AggClosure, parts: Sequence[p.Operand],
 #: How many parts each row of the source table of an iterator value has (ir.md 8.7).
 _ITERATOR_PARTS: dict[type, int] = {
     r.IterElements: 1, r.IterMapView: 1, r.IterRange: 2, r.IterNew: 1, r.IterMap: 2,
-    r.IterFilter: 2, r.IterEnumerate: 1, r.IterZip: 2, r.IterCloneEach: 1,
+    r.IterFilter: 2, r.IterEnumerate: 1, r.IterZip: 2, r.IterCloneEach: 1, r.IterTake: 2,
+    r.IterSkip: 2, r.IterStepBy: 2, r.IterChain: 2, r.IterTakeWhile: 2,
 }
 
 
 def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand],
                    span: Span) -> None:
     """The part count of the row; a lent cursor reads its container. An owned cursor, an
-    adapter and `Iterator.new` move their first part, and `zip` moves its right iterator
-    too."""
+    adapter and `Iterator.new` move their first part, and `zip` and `chain` move their second
+    iterator too."""
     source = kind.source
     wanted = _ITERATOR_PARTS[type(source)]
     if len(parts) != wanted:
@@ -104,7 +105,7 @@ def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand]
                                        f"place", span)
         return
     taken = [] if isinstance(source, r.IterRange) else [first]
-    if isinstance(source, r.IterZip):
+    if isinstance(source, (r.IterZip, r.IterChain)):
         taken.append(parts[1])
     for part in taken:
         if not isinstance(part, p.Move):

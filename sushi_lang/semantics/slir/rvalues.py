@@ -138,7 +138,40 @@ class IterCloneEach:
     source: IteratorType
 
 
-IterAdapter: TypeAlias = IterMap | IterFilter | IterEnumerate | IterZip | IterCloneEach
+@dataclass(frozen=True, slots=True)
+class IterTake:
+    """Two parts: the move of the inner iterator, then the count as an `i64`."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterSkip:
+    """The parts of `IterTake`; the count is the number of items to skip."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterStepBy:
+    """The parts of `IterTake`; the count is the step."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterChain:
+    """Two parts: the move of the inner iterator, then the move of the second iterator, of
+    the type `source` too."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterTakeWhile:
+    """The parts of `IterMap`; the function is the predicate."""
+    source: IteratorType
+    function: FunctionType
+
+
+IterAdapter: TypeAlias = (IterMap | IterFilter | IterEnumerate | IterZip | IterCloneEach
+                          | IterTake | IterSkip | IterStepBy | IterChain | IterTakeWhile)
 
 IterSource: TypeAlias = IterElements | IterMapView | IterRange | IterNew | IterAdapter
 

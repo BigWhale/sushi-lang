@@ -3577,12 +3577,15 @@ row of a CLOSED table of the producers and the adapters: `IterElements(container
 contiguous cursor, `IterMapView(container, view, lent)` for each view of a `HashMap`,
 `IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
 `IterMap(source, function)`, `IterFilter(source, function)`, `IterEnumerate(source)`,
-`IterZip(source, other)` and `IterCloneEach(source)`. In an adapter row, `source` is the
-`Iterator@(T)` type of the inner iterator, `function` is the function type of the argument,
-and `other` is the iterator type of the right side of `zip`. Its parts are the operands
-that the row reads: the container (a read of its place when `lent`, else its move), the first
-value and the count of a range, the value of `Iterator.new`, and for an adapter the move of
-the inner iterator, then the move of the function value or of the right iterator. `heap` is the
+`IterZip(source, other)`, `IterCloneEach(source)`, `IterTake(source)`, `IterSkip(source)`,
+`IterStepBy(source)`, `IterChain(source)` and `IterTakeWhile(source, function)`. In an
+adapter row, `source` is the `Iterator@(T)` type of the inner iterator, `function` is the
+function type of the argument, and `other` is the iterator type of the right side of `zip`;
+the second iterator of `chain` has the type `source`. Its parts are the operands that the
+row reads: the container (a read of its place when `lent`, else its move), the first value
+and the count of a range, the value of `Iterator.new`, and for an adapter the move of the
+inner iterator, then the move of the function value or of the second iterator, or the count
+as an `i64` (`take`, `skip`, `step_by`). `heap` is the
 answer of `OwnershipResults` (7.9), and the kind carries it, so the
 emitter decides nothing: a LENT iterator that no `peek` return takes out of the function has
 its state on the stack (`heap: false`), and an OWNED iterator, or a LENT iterator that
@@ -4268,10 +4271,11 @@ CE0158. It checks:
   `env`, and each of them is a `Copy` or a `Move` (`verify_values.closure_value`)
 - an iterator value: an `Aggregate(AggIterator)` has the parts of its row (8.7): one for
   `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, two for
-  `IterRange`, `IterMap`, `IterFilter` and `IterZip`. The part of a lent cursor is a `Copy`
+  `IterRange`, `IterMap`, `IterFilter`, `IterZip`, `IterTake`, `IterSkip`, `IterStepBy`,
+  `IterChain` and `IterTakeWhile`. The part of a lent cursor is a `Copy`
   of the place of its container, and the part of an owned cursor is a `Move` of it. The
   first part of `IterNew` and of each adapter row is a `Move`, and so is the second part of
-  `IterZip`, the right iterator (`verify_values.iterator_value`)
+  `IterZip` and of `IterChain`, the second iterator (`verify_values.iterator_value`)
 - a stack-state iterator never leaves: a local that an `Aggregate(AggIterator)` with
   `heap: false` writes, and each local that it moves into, never reaches `_0` and is never
   the operand of an `Owned` argument (8.7), except the iterator of a consumer

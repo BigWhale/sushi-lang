@@ -190,8 +190,13 @@ parts.
 | `IterEnumerate` | `source` | The move of the inner iterator. |
 | `IterZip` | `source`, `other` | The move of the inner iterator, then the move of the right iterator. |
 | `IterCloneEach` | `source` | The move of the inner iterator. |
+| `IterTake` | `source` | The move of the inner iterator, then the count as an `i64`. |
+| `IterSkip` | `source` | The same parts as `IterTake`. |
+| `IterStepBy` | `source` | The same parts as `IterTake`; the count is the step. |
+| `IterChain` | `source` | The move of the inner iterator, then the move of the second iterator, of the type `source`. |
+| `IterTakeWhile` | `source`, `function` | The same parts as `IterMap`; the function is the predicate. |
 
-`IterAdapter` is the union of the last five classes.
+`IterAdapter` is the union of the last ten classes.
 
 ### Statements
 

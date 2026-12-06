@@ -1,0 +1,13 @@
+# `take` is a built-in adapter of every iterator, and a built-in answers each call first,
+# so an extension of that name could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+use <collections/iter>
+
+extend Iterator@(T) take(nom self, i64 n) i64:
+    let i64 seen = 0
+    foreach(_ in self):
+        seen := seen + 1
+    return seen - n
+
+fn main() i32:
+    return 0

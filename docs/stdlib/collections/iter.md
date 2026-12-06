@@ -61,7 +61,7 @@ generic parameter ([CE2063](../../error-catalog.md#ce2063)) — annotate the par
 
 ## Lazy adapters on `Iterator@(T)`
 
-An iterator value (`xs.iter()`, `m.keys()`, a range in a `let`) has eight built-in
+An iterator value (`xs.iter()`, `m.keys()`, a range in a `let`) has thirteen built-in
 adapters. They are compiler code, so they need no import: `use <collections/iter>` is
 necessary only to WRITE the name `Iterator`. An import that a unit uses only for an
 adapter gets [CW3006](../../error-catalog.md#cw3006) under `--warn-unused`.
@@ -73,17 +73,27 @@ adapter gets [CW3006](../../error-catalog.md#cw3006) under `--warn-unused`.
 | `it.enumerate()` | `Iterator@((i64, T))`: each item with its count, from 0 |
 | `it.zip(nom other)` | `Iterator@((T, U))`: the items of the two iterators side by side, to the end of the shorter one |
 | `it.clone_each()` | `Iterator@(T)`: one `.clone()` for each borrowed item |
+| `it.take(n)` | The same iterator type: the first `n` items |
+| `it.skip(n)` | The same iterator type: the items after the first `n` |
+| `it.step_by(n)` | The same iterator type: the first item, then each n-th item |
+| `it.chain(nom other)` | The same iterator type: the items of `it`, then the items of `other` |
+| `it.take_while(nom pred)` | The same iterator type: the items up to the first one for which `pred` answers `false` |
 | `it.fold(nom init, nom f)` | The last accumulator. `f` reads each item as a borrow |
 | `it.partition(nom pred)` | `(List@(T), List@(T))`: the items that `pred` keeps, then the others |
 | `it.collect()` | `List@(T)`: each item, in order |
 
-The first five are **lazy**: they answer a new iterator and do no work until a `foreach`
-or a consumer asks for an item. A chain walks its source one time, and only the consumer
+All but the last three are **lazy**: they answer a new iterator and do no work until a
+`foreach` or a consumer asks for an item. A chain walks its source one time, and only the consumer
 at its end allocates a result. Each adapter takes its receiver and its function with
 `nom`.
 
+**Counts.** The count of `take`, `skip` and `step_by` takes any integer type. No adapter
+stops the program: `take(n)` with `n` of 0 or less gives no item, and `skip(n)` with `n`
+of 0 or less skips none. A step of `step_by` below one takes a step of 1, but a step that
+the compiler can read and that is 0 or less is [CE2131](../../error-catalog.md#ce2131).
+
 **Item modes.** `xs.iter()` gives `Iterator@(peek T)`: each item is a borrow, and nothing
-is copied. `filter` keeps the mode. `map` answers the owned result of its function.
+is copied. `filter`, `take`, `skip`, `step_by`, `chain` and `take_while` keep the mode. `map` answers the owned result of its function.
 `enumerate` and `zip` keep the mode of each side in its tuple element, so
 `names.iter().enumerate()` is `Iterator@((i64, peek string))`. `clone_each` makes each
 item owned. For a plain item (an `i32`) the two modes are one type.
@@ -95,8 +105,10 @@ over a `peek` item of an owning type (a `string`) they are
 
 **Borrow.** An adapter over a borrowed iterator borrows the same owners: the container is
 frozen until the last use of the chain, and the chain leaves its function only through a
-`peek` return ([CE2411](../../error-catalog.md#ce2411)). `zip` of two borrowed iterators
-borrows both owners. A user function takes a borrowed iterator at a `nom Iterator@(...)`
+`peek` return ([CE2411](../../error-catalog.md#ce2411)). `zip` or `chain` of two borrowed
+iterators borrows both owners. The two sides of `chain` give items in one mode:
+`Iterator@(peek string)` chained with `Iterator@(string)` is
+[CE2006](../../error-catalog.md#ce2006). A user function takes a borrowed iterator at a `nom Iterator@(...)`
 parameter, and it can adapt it there; a generic `nom T` parameter does not take one.
 
 ```sushi
@@ -111,6 +123,8 @@ fn main() i32:
     let List@(string) long = names.iter().filter(nom |string s| s.len() > 1).clone_each().collect()
     println(long.len())                     # 2
     println(xs.iter().fold(nom 0, nom |i32 acc, i32 x| acc + x))    # 10
+    let List@(i32) picked = xs.iter().skip(1).step_by(2).chain(nom 7..9).collect()
+    println(picked.len())                   # 4: 2, 4, 7, 8
     return 0
 ```
 

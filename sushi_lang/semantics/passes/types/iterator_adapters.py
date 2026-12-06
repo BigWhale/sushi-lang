@@ -2,9 +2,10 @@
 
 The arguments solve the method-level type parameter of an adapter through the one
 solver of a built-in signature (`generics/builtin_signatures.py`). The RESULT is decided
-here, because the item mode of the result follows the item mode of the receiver: `filter`
-passes the mode through, `map` answers the function's owned result, `clone_each` owns
-each item, and `enumerate` and `zip` keep the mode of each side in its tuple element.
+here, because the item mode of the result follows the item mode of the receiver: `filter`,
+`take`, `skip`, `step_by`, `chain` and `take_while` pass the mode through, `map` answers
+the function's owned result, `clone_each` owns each item, and `enumerate` and `zip` keep
+the mode of each side in its tuple element.
 `next` answers the item in a `Maybe@(T)`, a borrowed return over a lent item.
 
 One reader for both halves of the pass: inference calls `adapter_result` with
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.generics.iterators import (
-    enumerated, item_parts, lends_a_part, zipped)
+    PASSING_ADAPTERS, enumerated, item_parts, lends_a_part, zipped)
 from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import GenericTypeRef
@@ -45,6 +46,28 @@ def zip_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
     return instance
 
 
+def chain_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
+                   receiver: Type) -> 'BuiltinInstance':
+    """The instance of `chain` with its parameter of the receiver's own type, the item mode
+    included: the two sides give items in one mode."""
+    from .utils import settle_item_modes
+    expected = settle_item_modes(validator, receiver)
+    if not isinstance(expected, IteratorType):
+        return instance
+    return replace(instance, params=(replace(instance.params[0], ty=expected),))
+
+
+def reject_constant_step(validator: 'TypeValidator', count: Any) -> None:
+    """CE2131 for a step of `step_by` that the compiler can read and that is below one. A
+    step that it cannot read takes a step of 1 below one (the backend)."""
+    from sushi_lang.semantics.const_eval import is_integer_constant
+    from sushi_lang.semantics.typesys import BuiltinType
+    read = validator.body_folder().scalar(
+        count, validator.body_answers().type_of(count.shir_id) or BuiltinType.I64)
+    if read is not None and is_integer_constant(read) and int(read.value) < 1:
+        er.emit(validator.reporter, er.ERR.CE2131, count.loc, step=int(read.value))
+
+
 def adapter_result(validator: 'TypeValidator', call: Any, method: str, receiver: Type,
                    instance: 'BuiltinInstance', *, report: bool) -> Optional[Type]:
     """What a call of the adapter `method` yields, or None after a refusal (reported when
@@ -53,7 +76,7 @@ def adapter_result(validator: 'TypeValidator', call: Any, method: str, receiver:
         return None
     if method == "map":
         return _iterator(validator, IteratorType(element_type=instance.substitution["U"]))
-    if method == "filter":
+    if method in PASSING_ADAPTERS:
         return receiver
     if method == "clone_each":
         if report and _refuses_a_clone(validator, call, receiver):
