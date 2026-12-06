@@ -4,8 +4,9 @@ The arguments solve the method-level type parameter of an adapter through the on
 solver of a built-in signature (`generics/builtin_signatures.py`). The RESULT is decided
 here, because the item mode of the result follows the item mode of the receiver: `filter`,
 `take`, `skip`, `step_by`, `chain` and `take_while` pass the mode through, `map` answers
-the function's owned result, `clone_each` owns each item, and `enumerate` and `zip` keep
-the mode of each side in its tuple element.
+the function's owned result, `flat_map` answers the owned items of the function's inner
+iterator, `clone_each` owns each item, and `enumerate` and `zip` keep the mode of each side
+in its tuple element.
 `next` answers the item in a `Maybe@(T)`, a borrowed return over a lent item.
 
 One reader for both halves of the pass: inference calls `adapter_result` with
@@ -32,6 +33,12 @@ if TYPE_CHECKING:
 COLLECT_HELP = ("there is no `List@(peek T)`, and the compiler makes no copy: clone each "
                 "item first, `.clone_each().{call}`")
 
+# The help of CE2129 for `flat_map`: the inner iterator goes when it ends, so its items must
+# be owned.
+FLAT_MAP_HELP = ("'flat_map' drops each inner iterator when it ends, and an item can live "
+                 "after that: give owned items, with `.clone_each()` at the end of the "
+                 "function")
+
 
 def zip_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
                  written: Optional[Type]) -> 'BuiltinInstance':
@@ -44,6 +51,24 @@ def zip_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
             and argument.element_type == expected.element_type):
         return replace(instance, params=(replace(instance.params[0], ty=argument),))
     return instance
+
+
+def flat_map_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
+                      written: Optional[Type]) -> 'BuiltinInstance':
+    """The instance of `flat_map` with the answer of its function in the item mode of the
+    function `written`, so that the argument fits and `adapter_result` judges the mode."""
+    from sushi_lang.semantics.typesys import FunctionType, deref_type
+    from .utils import settle_item_modes
+    function, expected = deref_type(written), instance.params[0].ty
+    if not (isinstance(function, FunctionType) and isinstance(expected, FunctionType)):
+        return instance
+    inner = settle_item_modes(validator, function.ok_type)
+    wanted = expected.ok_type
+    if not (isinstance(inner, IteratorType) and isinstance(wanted, IteratorType)
+            and inner.element_type == wanted.element_type):
+        return instance
+    return replace(instance, params=(replace(instance.params[0],
+                                             ty=replace(expected, ok_type=inner)),))
 
 
 def chain_instance(validator: 'TypeValidator', instance: 'BuiltinInstance',
@@ -76,6 +101,8 @@ def adapter_result(validator: 'TypeValidator', call: Any, method: str, receiver:
         return None
     if method == "map":
         return _iterator(validator, IteratorType(element_type=instance.substitution["U"]))
+    if method == "flat_map":
+        return _flat_items(validator, call, instance, report)
     if method in PASSING_ADAPTERS:
         return receiver
     if method == "clone_each":
@@ -123,6 +150,23 @@ def next_answer(validator: 'TypeValidator', call: Any, receiver: IteratorType) -
     if lends:
         validator.body_answers().record_sources(call.shir_id, (RECEIVER_POSITION,))
     return _intern(validator, GenericTypeRef("Maybe", (receiver.element_type,)))
+
+
+def _flat_items(validator: 'TypeValidator', call: Any, instance: 'BuiltinInstance',
+                report: bool) -> Optional[Type]:
+    """The result of `flat_map`: the items of the inner iterator, OWNED. An inner iterator
+    that lends a part of an owning type is CE2129: its storage goes when it ends."""
+    from sushi_lang.semantics.typesys import FunctionType
+    function = instance.params[0].ty
+    inner = function.ok_type if isinstance(function, FunctionType) else None
+    if not isinstance(inner, IteratorType):
+        return None
+    if lends_a_part(inner):
+        if report:
+            er.emit_with(validator.reporter, er.ERR.CE2129, call.loc, method="flat_map",
+                         type=display_type(inner)).help(FLAT_MAP_HELP).emit()
+        return None
+    return _iterator(validator, replace(inner, peeks=()))
 
 
 def _tuple_item(validator: 'TypeValidator', call: Any,

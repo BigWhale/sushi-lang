@@ -159,6 +159,12 @@ def _take_while(state: FunctionState, rvalue: r.Aggregate, source: r.IterTakeWhi
                                     source.source, _result(state, rvalue), _heap(rvalue))
 
 
+def _flat_map(state: FunctionState, rvalue: r.Aggregate, source: r.IterFlatMap) -> ir.Value:
+    inner, function = _parts(state, rvalue, 2)
+    return adapters.emit_flat_map(state.codegen, inner, function, source.function,
+                                  source.source, _result(state, rvalue), _heap(rvalue))
+
+
 def _item_of(state: FunctionState, rvalue: r.Aggregate) -> Type:
     return _result(state, rvalue).element_type
 
@@ -179,6 +185,7 @@ _SOURCES: dict[type, Callable[[FunctionState, r.Aggregate, Any], ir.Value]] = {
     r.IterStepBy: _step_by,
     r.IterChain: _chain,
     r.IterTakeWhile: _take_while,
+    r.IterFlatMap: _flat_map,
 }
 
 

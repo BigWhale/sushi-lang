@@ -1522,20 +1522,23 @@ needs `use <collections/iter>`. There is no implicit conversion from a type with
 A `foreach` over `xs.iter()`, `m.keys()` or a range written as the iterable walks the
 source directly, with no call per item and no allocation.
 
-**Adapters.** An iterator has thirteen built-in adapters, and they need no import. `map`,
-`filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain` and
-`take_while` answer a new iterator and are lazy; `fold`, `partition` and `collect` walk the
-iterator to its end. Each takes its receiver, its function and its second iterator with
+**Adapters.** An iterator has fourteen built-in adapters, and they need no import. `map`,
+`filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`,
+`take_while` and `flat_map` answer a new iterator and are lazy; `fold`, `partition` and
+`collect` walk the iterator to its end. Each takes its receiver, its function and its
+second iterator with
 `nom`: `xs.iter().filter(nom |i32 x| x > 0).map(nom |i32 x| x * 2).collect()`. The count
 of `take`, `skip` and `step_by` takes any integer type, and no adapter stops the program; a
 step of `step_by` that the compiler can read and that is below one is
 [CE2131](error-catalog.md#ce2131). `filter`, `take`, `skip`, `step_by`, `chain` and
 `take_while` keep the item mode, `map` answers the owned result of its function,
+`flat_map` answers the items of each inner iterator that its function answers, owned,
 `enumerate` and `zip` keep the mode of each side, and `clone_each` clones each borrowed
-item. An
-adapter over a borrowed iterator borrows the same owners. `collect` and `partition` over a
-`peek` item of an owning type are [CE2129](error-catalog.md#ce2129): write
-`.clone_each().collect()`. The table is in [Iter combinators](stdlib/collections/iter.md),
+item. An adapter over a borrowed iterator borrows the same owners. `collect` and
+`partition` over a `peek` item of an owning type are [CE2129](error-catalog.md#ce2129):
+write `.clone_each().collect()`. The function of `flat_map` answers an owned iterator, and
+an inner iterator with `peek` items of an owning type is CE2129 too: write `.clone_each()`
+at the end of the function. The table is in [Iter combinators](stdlib/collections/iter.md),
 and the design is ruling 11 of `docs/design/iteration.md`.
 
 **`next()`.** `it.next()` reads one item and answers `Maybe@(T)`: the item, or `None` at

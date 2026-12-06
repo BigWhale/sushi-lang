@@ -3578,7 +3578,8 @@ contiguous cursor, `IterMapView(container, view, lent)` for each view of a `Hash
 `IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
 `IterMap(source, function)`, `IterFilter(source, function)`, `IterEnumerate(source)`,
 `IterZip(source, other)`, `IterCloneEach(source)`, `IterTake(source)`, `IterSkip(source)`,
-`IterStepBy(source)`, `IterChain(source)` and `IterTakeWhile(source, function)`. In an
+`IterStepBy(source)`, `IterChain(source)`, `IterTakeWhile(source, function)` and
+`IterFlatMap(source, function)`. In an
 adapter row, `source` is the `Iterator@(T)` type of the inner iterator, `function` is the
 function type of the argument, and `other` is the iterator type of the right side of `zip`;
 the second iterator of `chain` has the type `source`. Its parts are the operands that the
@@ -4272,7 +4273,7 @@ CE0158. It checks:
 - an iterator value: an `Aggregate(AggIterator)` has the parts of its row (8.7): one for
   `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, two for
   `IterRange`, `IterMap`, `IterFilter`, `IterZip`, `IterTake`, `IterSkip`, `IterStepBy`,
-  `IterChain` and `IterTakeWhile`. The part of a lent cursor is a `Copy`
+  `IterChain`, `IterTakeWhile` and `IterFlatMap`. The part of a lent cursor is a `Copy`
   of the place of its container, and the part of an owned cursor is a `Move` of it. The
   first part of `IterNew` and of each adapter row is a `Move`, and so is the second part of
   `IterZip` and of `IterChain`, the second iterator (`verify_values.iterator_value`)

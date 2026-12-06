@@ -195,8 +195,9 @@ parts.
 | `IterStepBy` | `source` | The same parts as `IterTake`; the count is the step. |
 | `IterChain` | `source` | The move of the inner iterator, then the move of the second iterator, of the type `source`. |
 | `IterTakeWhile` | `source`, `function` | The same parts as `IterMap`; the function is the predicate. |
+| `IterFlatMap` | `source`, `function` | The same parts as `IterMap`; the function answers each inner iterator. |
 
-`IterAdapter` is the union of the last ten classes.
+`IterAdapter` is the union of the last eleven classes.
 
 ### Statements
 

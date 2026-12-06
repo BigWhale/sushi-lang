@@ -220,8 +220,8 @@ is (planned). Thus no user code can make a string that is not valid UTF-8.
 
 The same as Rust: `char` is a Unicode scalar value of 32 bits (planned); `trim` and the
 methods like it answer views (planned, as Rust answers `&str`); an iterator is lazy. The
-iterator adapters (`take`, `skip`, `chain`, `step_by`, `take_while`) are compiler
-built-ins, not generic library code (planned; docs/design/iteration.md).
+iterator adapters (`take`, `skip`, `chain`, `step_by`, `take_while`, `flat_map`) are
+compiler built-ins, not generic library code (docs/design/iteration.md).
 
 A trap stays where the user asks for it: `s[a..b]` and `s[i]` stop the program with RE2028
 and RE2020 when the range is not in the text. Each has a twin that cannot fail: `sleft` and

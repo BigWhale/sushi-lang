@@ -1,9 +1,10 @@
 """The adapters of `Iterator@(T)` (#1228, docs/design/iteration.md).
 
 A LAZY adapter (`map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`,
-`step_by`, `chain`, `take_while`) answers a new iterator value: its state holds what the
-adapter keeps (the iterator it reads, the function it calls, a count, a second iterator, a
-flag), and its `next_fn` asks the inner iterator for an item and changes it. A
+`step_by`, `chain`, `take_while`, `flat_map`) answers a new iterator value: its state holds
+what the adapter keeps (the iterator it reads, the function it calls, a count, a second
+iterator, a flag, the current inner iterator), and its `next_fn` asks the inner iterator
+for an item and changes it. A
 CONSUMER (`fold`, `partition`, `collect`) walks its receiver to the end at the call, in
 the caller's function.
 
@@ -40,8 +41,9 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.typesys import Type
 
 # The field of the inner iterator in each state; the second field is the function, a
-# count, or the second iterator of `zip` and `chain`; the third field is a plain value: the
-# pending skip of `step_by`, or the flag of `chain` and `take_while`.
+# count, or the second iterator of `zip` and `chain`; the third field is the pending skip of
+# `step_by`, the flag of `chain` and `take_while`, or the current inner iterator of
+# `flat_map`.
 _INNER, _SECOND, _THIRD = 0, 1, 2
 
 _SYMBOL_CHARS = {"<": "_L", ">": "_G", ",": "_C", "[": "_A", "]": "_E", " ": "_S",
@@ -123,11 +125,14 @@ def _tuple(codegen: 'LLVMCodegen', tuple_type: 'Type', parts: Sequence[ir.Value]
 
 
 class Held(Enum):
-    """What the second field of a state is: a plain value, or a value with its own `drop`
-    field that the state destroys and clones."""
+    """What the state holds after the inner iterator: a plain second field, or a second
+    field with its own `drop` field that the state destroys and clones. With
+    `FUNCTION_THEN_ITERATOR` the third field is an iterator too, or nothing (a null
+    `next_fn`)."""
     PLAIN = "plain"
     FUNCTION = "function"
     ITERATOR = "iterator"
+    FUNCTION_THEN_ITERATOR = "function_then_iterator"
 
 
 @dataclass(frozen=True)
@@ -135,8 +140,8 @@ class LazyKind:
     """One lazy adapter: the layout of its state and the body of its `next_fn`.
 
     `second` is the LLVM type of the second field, or None for a state that holds the
-    inner iterator alone. `held` says what that field is. `third` is the LLVM type of a
-    plain third field, or None.
+    inner iterator alone. `held` says what that field is, and what the third field is.
+    `third` is the LLVM type of the third field, or None.
     """
     name: str
     second: Optional[Callable[['LLVMCodegen'], ir.Type]]
@@ -195,6 +200,8 @@ def _lazy_drop(codegen: 'LLVMCodegen', kind: LazyKind, frees: bool) -> ir.Functi
         _destroy_held(codegen, b.load(_field(codegen, state, _INNER)))
         if kind.held is not Held.PLAIN:
             _destroy_held(codegen, b.load(_field(codegen, state, _SECOND)))
+        if kind.held is Held.FUNCTION_THEN_ITERATOR:
+            _destroy_held(codegen, b.load(_field(codegen, state, _THIRD)))
         if frees:
             emit_free(b, codegen, fn.args[0])
         b.ret_void()
@@ -218,7 +225,7 @@ def _lazy_clone(codegen: 'LLVMCodegen', kind: LazyKind, types: Sequence['Type'],
         b.store(inner, _field(codegen, state, _INNER))
         if kind.second is not None:
             dest, source = _field(codegen, state, _SECOND), _field(codegen, old, _SECOND)
-            if kind.held is Held.FUNCTION:
+            if kind.held in (Held.FUNCTION, Held.FUNCTION_THEN_ITERATOR):
                 copy_out_into(codegen, dest, source, context[0])
             else:
                 second = b.load(source)
@@ -226,12 +233,35 @@ def _lazy_clone(codegen: 'LLVMCodegen', kind: LazyKind, types: Sequence['Type'],
                     second = emit_iterator_clone(codegen, second)
                 b.store(second, dest)
         if kind.third is not None:
-            b.store(b.load(_field(codegen, old, _THIRD)), _field(codegen, state, _THIRD))
+            third = b.load(_field(codegen, old, _THIRD))
+            if kind.held is Held.FUNCTION_THEN_ITERATOR:
+                third = _clone_present(codegen, third)
+            b.store(third, _field(codegen, state, _THIRD))
         b.ret(iterator_value(codegen, _lazy_next(codegen, kind, types, context), raw,
                              _lazy_drop(codegen, kind, True), fn))
 
     return _function(codegen, f"__sushi_iter_{kind.name}_clone_{_key(*types)}",
                      _clone_type(codegen), body)
+
+
+def _present(codegen: 'LLVMCodegen', iterator: ir.Value) -> ir.Value:
+    """Does the field hold an iterator? An empty field has a null `next_fn`."""
+    next_fn = codegen.builder.extract_value(iterator, 0, name="held_next")
+    return codegen.builder.icmp_unsigned("!=", next_fn, ir.Constant(next_fn.type, None),
+                                         name="held")
+
+
+def _clone_present(codegen: 'LLVMCodegen', iterator: ir.Value) -> ir.Value:
+    """The clone of an iterator field, or the empty value for an empty field."""
+    b = codegen.builder
+    origin = b.block
+    with b.if_then(_present(codegen, iterator)):
+        cloned = emit_iterator_clone(codegen, iterator)
+        cloned_in = b.block
+    answer = b.phi(iterator.type, name="held_clone")
+    answer.add_incoming(cloned, cloned_in)
+    answer.add_incoming(ir.Constant(iterator.type, None), origin)
+    return answer
 
 
 def _field(codegen: 'LLVMCodegen', state: ir.Value, index: int) -> ir.Value:
@@ -483,6 +513,44 @@ def _take_while_next(codegen: 'LLVMCodegen', fn: ir.Function, state: ir.Value,
     emit_return(codegen, fn, emit_maybe_none(codegen, result.element_type))
 
 
+def _flat_map_next(codegen: 'LLVMCodegen', fn: ir.Function, state: ir.Value,
+                   fn_type: FunctionType, source: IteratorType,
+                   result: IteratorType) -> None:
+    """The next item of the current inner iterator. At its end the inner iterator is
+    destroyed, and the function makes the next one from the next item of the source; that
+    item is then destroyed in the parts it owns. The items are owned (`adapter_result`), so
+    no item lives in the storage of an inner iterator that is gone."""
+    from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
+    b = codegen.builder
+    head, ask, found, ended, outer, made, done = _blocks(
+        fn, "flat_map.head", "flat_map.ask", "flat_map.found", "flat_map.ended",
+        "flat_map.outer", "flat_map.made", "flat_map.done")
+    current_ptr = _field(codegen, state, _THIRD)
+    b.branch(head)
+    b.position_at_end(head)
+    current = b.load(current_ptr, name="current")
+    b.cbranch(_present(codegen, current), ask, outer)
+    b.position_at_end(ask)
+    item = _next_item(codegen, current, result.element_type, found, ended)
+    b.position_at_end(found)
+    emit_return(codegen, fn, emit_maybe_some(codegen, result.element_type, item()))
+    b.position_at_end(ended)
+    _destroy_held(codegen, current)
+    b.store(ir.Constant(current.type, None), current_ptr)
+    b.branch(outer)
+    b.position_at_end(outer)
+    next_source = _next_item(codegen, b.load(_field(codegen, state, _INNER)),
+                             source.element_type, made, done)
+    b.position_at_end(made)
+    value = next_source()
+    b.store(_call(codegen, b.load(_field(codegen, state, _SECOND)), fn_type, [value]),
+            current_ptr)
+    destroy_owned_parts(codegen, value, source)
+    b.branch(head)
+    b.position_at_end(done)
+    emit_return(codegen, fn, emit_maybe_none(codegen, result.element_type))
+
+
 def _i64(codegen: 'LLVMCodegen', value: int) -> ir.Constant:
     return ir.Constant(codegen.types.i64, value)
 
@@ -510,6 +578,8 @@ _STEP_BY = LazyKind("step_by", _count_field, Held.PLAIN, _step_by_next, _count_f
 _CHAIN = LazyKind("chain", _closure_field, Held.ITERATOR, _chain_next, _flag_field)
 _TAKE_WHILE = LazyKind("take_while", _closure_field, Held.FUNCTION, _take_while_next,
                        _flag_field)
+_FLAT_MAP = LazyKind("flat_map", _closure_field, Held.FUNCTION_THEN_ITERATOR, _flat_map_next,
+                     _closure_field)
 
 
 def emit_map(codegen: 'LLVMCodegen', inner: ir.Value, function: ir.Value,
@@ -575,6 +645,15 @@ def emit_take_while(codegen: 'LLVMCodegen', inner: ir.Value, predicate: ir.Value
                     heap: bool) -> ir.Value:
     stopped = ir.Constant(codegen.types.i1, 0)
     return _emit_lazy(codegen, _TAKE_WHILE, (inner, predicate, stopped), (source,),
+                      (fn_type, source, result), heap)
+
+
+def emit_flat_map(codegen: 'LLVMCodegen', inner: ir.Value, function: ir.Value,
+                  fn_type: FunctionType, source: IteratorType, result: IteratorType,
+                  heap: bool) -> ir.Value:
+    """The state starts with no inner iterator: the first `next` makes it."""
+    empty = ir.Constant(codegen.types.closure_struct, None)
+    return _emit_lazy(codegen, _FLAT_MAP, (inner, function, empty), (source, result),
                       (fn_type, source, result), heap)
 
 

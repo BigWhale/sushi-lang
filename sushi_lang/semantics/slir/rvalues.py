@@ -170,8 +170,16 @@ class IterTakeWhile:
     function: FunctionType
 
 
+@dataclass(frozen=True, slots=True)
+class IterFlatMap:
+    """The parts of `IterMap`; the function answers each inner iterator."""
+    source: IteratorType
+    function: FunctionType
+
+
 IterAdapter: TypeAlias = (IterMap | IterFilter | IterEnumerate | IterZip | IterCloneEach
-                          | IterTake | IterSkip | IterStepBy | IterChain | IterTakeWhile)
+                          | IterTake | IterSkip | IterStepBy | IterChain | IterTakeWhile
+                          | IterFlatMap)
 
 IterSource: TypeAlias = IterElements | IterMapView | IterRange | IterNew | IterAdapter
 

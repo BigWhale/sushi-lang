@@ -61,7 +61,7 @@ generic parameter ([CE2063](../../error-catalog.md#ce2063)) — annotate the par
 
 ## Lazy adapters on `Iterator@(T)`
 
-An iterator value (`xs.iter()`, `m.keys()`, a range in a `let`) has thirteen built-in
+An iterator value (`xs.iter()`, `m.keys()`, a range in a `let`) has fourteen built-in
 adapters. They are compiler code, so they need no import: `use <collections/iter>` is
 necessary only to WRITE the name `Iterator`. An import that a unit uses only for an
 adapter gets [CW3006](../../error-catalog.md#cw3006) under `--warn-unused`.
@@ -78,6 +78,7 @@ adapter gets [CW3006](../../error-catalog.md#cw3006) under `--warn-unused`.
 | `it.step_by(n)` | The same iterator type: the first item, then each n-th item |
 | `it.chain(nom other)` | The same iterator type: the items of `it`, then the items of `other` |
 | `it.take_while(nom pred)` | The same iterator type: the items up to the first one for which `pred` answers `false` |
+| `it.flat_map(nom f)` | `Iterator@(U)`: the items of each iterator that `f` answers, one iterator after the other. `f` reads the item as a borrow and answers an owned `Iterator@(U)` |
 | `it.fold(nom init, nom f)` | The last accumulator. `f` reads each item as a borrow |
 | `it.partition(nom pred)` | `(List@(T), List@(T))`: the items that `pred` keeps, then the others |
 | `it.collect()` | `List@(T)`: each item, in order |
@@ -93,8 +94,9 @@ of 0 or less skips none. A step of `step_by` below one takes a step of 1, but a 
 the compiler can read and that is 0 or less is [CE2131](../../error-catalog.md#ce2131).
 
 **Item modes.** `xs.iter()` gives `Iterator@(peek T)`: each item is a borrow, and nothing
-is copied. `filter`, `take`, `skip`, `step_by`, `chain` and `take_while` keep the mode. `map` answers the owned result of its function.
-`enumerate` and `zip` keep the mode of each side in its tuple element, so
+is copied. `filter`, `take`, `skip`, `step_by`, `chain` and `take_while` keep the mode.
+`map` answers the owned result of its function, and `flat_map` the owned items of each
+inner iterator. `enumerate` and `zip` keep the mode of each side in its tuple element, so
 `names.iter().enumerate()` is `Iterator@((i64, peek string))`. `clone_each` makes each
 item owned. For a plain item (an `i32`) the two modes are one type.
 
@@ -102,6 +104,13 @@ item owned. For a plain item (an `i32`) the two modes are one type.
 over a `peek` item of an owning type (a `string`) they are
 [CE2129](../../error-catalog.md#ce2129). Clone the items first:
 `.clone_each().collect()`.
+
+`flat_map` drops each inner iterator when it ends, and an item that `next()` gave can live
+after that. So its items are owned: a function that answers an iterator with `peek` items
+of an owning type (`words(n).iter()` over a `string[]`) is
+[CE2129](../../error-catalog.md#ce2129). Write `.clone_each()` at the end of the function.
+A function that answers a borrowed iterator (`xs.iter()` of a captured list) is
+[CE2411](../../error-catalog.md#ce2411): the inner iterator must own what it walks.
 
 **Borrow.** An adapter over a borrowed iterator borrows the same owners: the container is
 frozen until the last use of the chain, and the chain leaves its function only through a
@@ -125,6 +134,8 @@ fn main() i32:
     println(xs.iter().fold(nom 0, nom |i32 acc, i32 x| acc + x))    # 10
     let List@(i32) picked = xs.iter().skip(1).step_by(2).chain(nom 7..9).collect()
     println(picked.len())                   # 4: 2, 4, 7, 8
+    let List@(i32) pairs = xs.iter().take(2).flat_map(nom |i32 x| from([x, x * 10]).iter()).collect()
+    println(pairs.len())                    # 4: 1, 10, 2, 20
     return 0
 ```
 

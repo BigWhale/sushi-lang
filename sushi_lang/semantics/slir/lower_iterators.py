@@ -247,6 +247,8 @@ def _adapter_row(name: str, source: IteratorType, argument: Type | None,
         return r.IterChain(source)
     if name == "take_while" and isinstance(argument, FunctionType):
         return r.IterTakeWhile(source, argument)
+    if name == "flat_map" and isinstance(argument, FunctionType):
+        return r.IterFlatMap(source, argument)
     er.raise_internal_error("CE0000", span=span,
                             detail=f"the adapter '{name}' with no row reached SLIR")
 

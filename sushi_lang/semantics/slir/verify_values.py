@@ -84,7 +84,7 @@ def closure_value(check: Check, kind: r.AggClosure, parts: Sequence[p.Operand],
 _ITERATOR_PARTS: dict[type, int] = {
     r.IterElements: 1, r.IterMapView: 1, r.IterRange: 2, r.IterNew: 1, r.IterMap: 2,
     r.IterFilter: 2, r.IterEnumerate: 1, r.IterZip: 2, r.IterCloneEach: 1, r.IterTake: 2,
-    r.IterSkip: 2, r.IterStepBy: 2, r.IterChain: 2, r.IterTakeWhile: 2,
+    r.IterSkip: 2, r.IterStepBy: 2, r.IterChain: 2, r.IterTakeWhile: 2, r.IterFlatMap: 2,
 }
 
 

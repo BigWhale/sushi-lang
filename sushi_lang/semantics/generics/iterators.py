@@ -43,7 +43,7 @@ def is_lazy_adapter(family: Optional[str], method: str) -> bool:
 # A LAZY adapter answers a new iterator over its receiver; a CONSUMER walks its receiver
 # to the end at the call. Each takes its receiver with `nom self`.
 LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each", "take", "skip",
-                           "step_by", "chain", "take_while"})
+                           "step_by", "chain", "take_while", "flat_map"})
 CONSUMERS = frozenset({"fold", "partition", "collect"})
 ADAPTERS = LAZY_ADAPTERS | CONSUMERS
 
@@ -65,7 +65,7 @@ NEXT = "next"
 ITERATOR_METHOD_ARITY: Mapping[str, int] = MappingProxyType({
     "clone": 0, NEXT: 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
     "clone_each": 0, "fold": 2, "partition": 1, "collect": 0, "take": 1, "skip": 1,
-    "step_by": 1, "chain": 1, "take_while": 1})
+    "step_by": 1, "chain": 1, "take_while": 1, "flat_map": 1})
 
 
 def _signatures() -> Mapping[str, Any]:
@@ -114,6 +114,8 @@ def _signatures() -> Mapping[str, Any]:
         "step_by": row((count,)),
         "chain": row((BuiltinParam("other", IteratorType(element_type=item), is_nom=True),)),
         "take_while": row((predicate,)),
+        "flat_map": row((BuiltinParam("f", fn((item,), IteratorType(element_type=out)),
+                                      is_nom=True),), ("U",)),
     })
 
 

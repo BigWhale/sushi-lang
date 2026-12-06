@@ -29,7 +29,8 @@ from sushi_lang.semantics.passes.types.calls.builtin_signature import settle_bui
 from sushi_lang.semantics.passes.types.calls.methods import resolve_extension_method
 from sushi_lang.semantics.passes.types.arrays import index_arguments
 from sushi_lang.semantics.passes.types.iterator_adapters import (
-    adapter_result, chain_instance, next_answer, reject_constant_step, zip_instance)
+    adapter_result, chain_instance, flat_map_instance, next_answer, reject_constant_step,
+    zip_instance)
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily)
 from sushi_lang.semantics.passes.types.statements import protocol_item_type
@@ -79,6 +80,8 @@ def check_iterator_method(validator: TypeValidator, node: e.Call, receiver: Type
         instance = zip_instance(validator, instance, written[0])
     elif name == "chain":
         instance = chain_instance(validator, instance, receiver)
+    elif name == "flat_map":
+        instance = flat_map_instance(validator, instance, written[0])
     check_arguments(validator, callee_name, [param.ty for param in instance.params], node.args,
                     node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
                     declared=Parameters(node.shir_id,

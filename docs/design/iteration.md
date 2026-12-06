@@ -530,10 +530,10 @@ CE2411, as every other lent iterator is.
 
 ### 11. The adapters are compiler code
 
-An iterator has thirteen built-in adapters (#1228). The LAZY ones answer a new iterator:
-`map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain` and
-`take_while`. The CONSUMERS walk their receiver to the end at the call: `fold`,
-`partition` and `collect` (into a `List@(T)`). `flat_map` is not built.
+An iterator has fourteen built-in adapters (#1228). The LAZY ones answer a new iterator:
+`map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`,
+`take_while` and `flat_map`. The CONSUMERS walk their receiver to the end at the call:
+`fold`, `partition` and `collect` (into a `List@(T)`).
 
 ```sushi
 fn main() i32:
@@ -558,10 +558,10 @@ a called method is no use of a function of the same name that the import brings.
 of `Iterator@(T)` would be: `map@(U)(nom fn(T) -> U f)`, `filter(nom fn(T) -> bool pred)`,
 `zip@(U)(nom Iterator@(U) other)`, `fold@(A)(nom A init, nom fn(A, T) -> A f)`,
 `partition(nom fn(T) -> bool pred)`, `take(i64 n)`, `skip(i64 n)`, `step_by(i64 n)`,
-`chain(nom Iterator@(T) other)`, `take_while(nom fn(T) -> bool pred)`, and no argument for
-the other three. Every receiver is
-`nom self`. `T` is the VALUE type of the item, with no `peek`: a function reads the item as
-a borrow, whatever its mode. The one solver of a built-in signature solves the method-level
+`chain(nom Iterator@(T) other)`, `take_while(nom fn(T) -> bool pred)`,
+`flat_map@(U)(nom fn(T) -> Iterator@(U) f)`, and no argument for the other three. Every
+receiver is `nom self`. `T` is the VALUE type of the item, with no `peek`: a function reads
+the item as a borrow, whatever its mode. The one solver of a built-in signature solves the method-level
 type parameter from the arguments.
 
 **The item mode of the result** follows the receiver (`adapter_result`,
@@ -575,6 +575,7 @@ type parameter from the arguments.
 | `zip` | `(left item, right item)`, each in its mode: `Iterator@((peek string, i32))` |
 | `clone_each` | the item, owned: one `.clone()` for each lent part (the rule of `.clone()`) |
 | `take`, `skip`, `step_by`, `chain`, `take_while` | the item of the receiver, in its mode |
+| `flat_map` | the item `U` of each inner iterator, owned |
 
 `peek` stands only at the top of an item or of one tuple element. So `enumerate` or `zip`
 over a tuple item whose parts have two modes is refused with
@@ -596,6 +597,24 @@ included: `Iterator@(peek string)` chained with `Iterator@(string)` is
 good: `chain` does not ask its receiver again after its end, and `take_while` does not ask
 its source again after the first item that its predicate refuses.
 
+**`flat_map`.** `flat_map` gives the items of the first inner iterator that its function
+answers, then the items of the next one, and so on. The function makes each inner iterator
+from one item of the receiver, and the state keeps it after the call. So the inner iterator
+must be OWNED (ITER Q2): a function that answers a lent iterator (`xs.iter()` of a captured
+list) is [CE2411](../error-catalog.md#ce2411) in the function, because that iterator
+borrows storage of the function. Its items are OWNED too. An owned inner iterator can lend
+its items from storage that it owns (`words(n).iter()` over the `string[]` that `words`
+answers is `Iterator@(peek string)`). That storage is in the state of the `flat_map`, not
+in the owners of the receiver, and `flat_map` drops the inner iterator when it ends. The
+item of a lent iterator borrows only its owners (ruling 12), so an item of that inner
+iterator could live after its storage. Thus a function that answers an inner iterator with
+a `peek` part of an owning type is [CE2129](../error-catalog.md#ce2129), and the help is
+`.clone_each()` at the end of the function. For a plain item the two modes are one type
+(ruling 9), so `|i32 x| from([x, x * 10]).iter()` is legal. The item mode of the result is
+then OWNED in all cases, and a `next()` answer of a `flat_map` borrows nothing: it stays
+good after a later `next()` moves on to the next inner iterator. A function that answers no
+iterator holds no `U`: [CE2063](../error-catalog.md#ce2063), as for `zip`.
+
 **`collect` and `partition` over a borrowed item.** There is no `List@(peek T)`, and the
 compiler inserts no deep copy. So `collect` and `partition` over an item with a `peek` part
 of an owning type are [CE2129](../error-catalog.md#ce2129), with the help
@@ -616,20 +635,23 @@ whole loop, as a direct walk freezes its container.
 **The state.** A lazy adapter over a lent input is LENT: its state is a stack slot of the
 function, as the state of its input is. Over owned inputs it is OWNED: its state is on the
 heap. The borrow pass writes the answer in `OwnershipResults`. The state holds the inner iterator
-and the function (`map`, `filter`, `take_while`), a count (`enumerate`, `take`, `skip`,
-`step_by`) or the second iterator (`zip`, `chain`), and a third plain field where the
-adapter needs one: the items that `step_by` skips next, or the stop flag of `chain` and
-`take_while`.
+and the function (`map`, `filter`, `take_while`, `flat_map`), a count (`enumerate`, `take`,
+`skip`, `step_by`) or the second iterator (`zip`, `chain`), and a third field where the
+adapter needs one: the items that `step_by` skips next, the stop flag of `chain` and
+`take_while`, or the current inner iterator of `flat_map` (empty before the first item and
+after the end of each inner iterator).
 Its `next_fn` asks the inner iterator for an item and changes it. Its `drop_fn` destroys the
-inner iterator and the function, and frees the state only when it is on the heap. Its
-`clone_fn` makes a heap state with a clone of each held value. So a `break` out of a
-`foreach` over a chain frees the whole chain: the loop destroys the outer value, and each
-`drop_fn` destroys the value it holds.
+inner iterator, the function and the current inner iterator of `flat_map`, and frees the
+state only when it is on the heap. Its `clone_fn` makes a heap state with a clone of each
+held value, so the clone of a `flat_map` in the middle of an inner iterator walks alone. So
+a `break` out of a `foreach` over a chain frees the whole chain: the loop destroys the
+outer value, and each `drop_fn` destroys the value it holds.
 
 **Items that are not passed on.** `map` destroys each item after its function reads it,
 `filter` destroys an item that its predicate refuses, `skip` and `step_by` destroy each item
 that they skip, `take_while` destroys the item that ends it, `zip` destroys a left item when
-the right side ends, and `fold` destroys each item after its step. Each destroys only the parts
+the right side ends, `flat_map` destroys each item of its receiver after its function reads
+it and each inner iterator at its end, and `fold` destroys each item after its step. Each destroys only the parts
 that the item OWNS (`destroy_owned_parts`, `backend/runtime/iterator_adapters.py`); a lent
 part is left to its owner. A `foreach` over a tuple item whose parts have two modes binds
 the item as a borrow, and gives each owned part a hidden local that the body frees.
@@ -708,6 +730,10 @@ answer is a view, and the answer cannot leave the function as an owned value
   **[CE2412](../error-catalog.md#ce2412)**. In one statement the call keeps the exclusive
   borrow of the iterator to the end of the statement, as a `poke self` call does, so a
   second `next()` in that statement is **[CE2403](../error-catalog.md#ce2403)**.
+
+The rule for a LENT iterator holds because each lent item is in the storage of the owners.
+No adapter lends an item from storage of its own: `flat_map` keeps each inner iterator in
+its state and drops it at its end, so its items are owned (ruling 11).
 
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.
@@ -832,6 +858,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |
 | the count of `take`, `skip` and `step_by`, CE2131, and the parameter of `chain` | `COUNTED_ADAPTERS`, `semantics/generics/iterators.py`; `index_arguments`, `semantics/passes/types/arrays.py`; `reject_constant_step` and `chain_instance`, `semantics/passes/types/iterator_adapters.py` |
+| the answer of the function of `flat_map`, and its owned items (CE2129) | `flat_map_instance` and `_flat_items`, `semantics/passes/types/iterator_adapters.py` |
 | an adapter that takes a lent iterator | `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the state and the three functions of each adapter, and the consumers | `backend/runtime/iterator_adapters.py` |
 
