@@ -1,11 +1,12 @@
 # The `char` type: one Unicode scalar value, written in single quotes. A literal of one,
 # two, three and four UTF-8 bytes, an escape, the comparisons (by code point), `as u32`,
-# `char.from_u32` (a surrogate and a value above U+10FFFF are None), a hole, and
+# `char.from_u32` (a surrogate and a value above U+10FFFF are None; the edges of the
+# surrogates and U+10FFFF are pinned), a hole, and
 # `debug()` of a List@(char).
 # `to_str()` sets the ASCII bit only for a char below 0x80: the count and the slice of a
 # concat with ASCII text read characters, not bytes.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "A\nAé漢🎉\n65\n233\n28450\n127881\n10\n'\ntrue\ntrue\ntrue\ntrue\nfalse\nsome A\nfalse\nfalse\ntrue\n1 4\n3 bc\n4 5 xy\nList@(char) {\n  len: 2, capacity: 2\n  [0] 'A'\n  [1] 'é'\n}\n"
+# EXPECT_STDOUT_EXACT: "A\nAé漢🎉\n65\n233\n28450\n127881\n10\n'\ntrue\ntrue\ntrue\ntrue\nfalse\nsome A\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\n1 4\n3 bc\n4 5 xy\nList@(char) {\n  len: 2, capacity: 2\n  [0] 'A'\n  [1] 'é'\n}\n"
 # EXPECT_NO_LEAKS
 
 fn main() i32:
@@ -35,6 +36,9 @@ fn main() i32:
     println(char.from_u32(0xD800).is_some())
     println(char.from_u32(0x110000).is_some())
     println(char.from_u32(0x10FFFF).is_some())
+    println(char.from_u32(0xD7FF).is_some())
+    println(char.from_u32(0xDFFF).is_some())
+    println(char.from_u32(0xE000).is_some())
     let string s = p.to_str()
     println("{s.len()} {s.size()}")
     let string ascii = a.to_str().concat("bc")

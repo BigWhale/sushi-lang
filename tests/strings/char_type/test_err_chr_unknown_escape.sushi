@@ -1,0 +1,9 @@
+# An escape that is not in the table is CE6017 in a char literal too, and it is the one
+# fault: the literal gives no CE6018 beside it.
+# EXPECT_ERROR_CODES_EXACT: CE6017
+# EXPECT_STDERR_CONTAINS: "unknown escape '\q'"
+
+fn main() i32:
+    let char c = '\q'
+    println(c)
+    return 0

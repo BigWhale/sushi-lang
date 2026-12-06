@@ -1,0 +1,10 @@
+# A `char` external variable does not cross the C boundary: CE5003, with the help that
+# gives the code point.
+# EXPECT_ERROR_CODES_EXACT: CE5003
+# EXPECT_STDERR_CONTAINS: "give C the code point: write `c as u32` for a `u32` parameter, and read a `u32` back with `char.from_u32(v)`"
+
+unsafe external "C" as libc because "a char variable":
+    var char c = "optopt"
+
+fn main() i32:
+    return 0

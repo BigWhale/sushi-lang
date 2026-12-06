@@ -1,0 +1,17 @@
+# A match on a `char` needs no `_` arm when its arms cover every Unicode scalar value. The
+# surrogates are no char, so the arms do not cover them: the two ranges meet at the gap.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "low\nlow\nhigh\nhigh\n"
+# EXPECT_NO_LEAKS
+
+fn half(char c) string:
+    match c:
+        '\0'..='\ud7ff' -> return "low"
+        '\ue000'..='􏿿' -> return "high"
+
+fn main() i32:
+    println(half('a'))
+    println(half('\ud7ff'))
+    println(half('\ue000'))
+    println(half(char.from_u32(0x10FFFF).realise('a')))
+    return 0
