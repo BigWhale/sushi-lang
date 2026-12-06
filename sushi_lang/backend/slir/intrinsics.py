@@ -31,6 +31,7 @@ from sushi_lang.backend.types.arrays.indexing import array_data, array_length
 from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_checked_text
 from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
+from sushi_lang.backend.types.primitives.chars import emit_char_from_u32
 from sushi_lang.backend.types.value_hash import emit_value_hash
 from sushi_lang.semantics.ffi_boundary import STRING_REPAIRED_FUNCTION
 from sushi_lang.semantics.slir import constants as k
@@ -45,7 +46,8 @@ if TYPE_CHECKING:
 
 #: The types that the print emitter writes with no `Display` form, beside a number. A `~`
 #: answer prints as an integer zero.
-_PRINTS_AS_IT_IS = frozenset({BuiltinType.STRING, BuiltinType.BOOL, BuiltinType.BLANK})
+_PRINTS_AS_IT_IS = frozenset({BuiltinType.STRING, BuiltinType.BOOL, BuiltinType.CHAR,
+                              BuiltinType.BLANK})
 
 
 def operands(state: FunctionState, statement: st.Call,
@@ -160,6 +162,15 @@ def _from_bits(float_type: ir.Type) -> Callable[[FunctionState, st.Call], ir.Val
     return row
 
 
+def _char_from_u32(state: FunctionState, statement: st.Call) -> ir.Value:
+    """`char.from_u32(v)`: a `Maybe@(char)`, None for a value that is no Unicode scalar
+    value."""
+    parts = operands(state, statement)
+    if len(parts) != 1:
+        state.fault(f"a from_u32 of {len(parts)} values")
+    return emit_char_from_u32(state.codegen, parts[0][0])
+
+
 def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
     """`string.from_bytes(nom b)` (#1091): the one UTF-8 check of the bytes. Valid bytes
     give `Ok`: the buffer of the array becomes the buffer of the string, with no copy, and
@@ -236,6 +247,7 @@ INTRINSICS: dict[str, Callable[[FunctionState, st.Call], ir.Value]] = {
     "f64.from_bits": _from_bits(ir.DoubleType()),
     "f32.from_bits": _from_bits(ir.FloatType()),
     "string.from_bytes": _string_from_bytes,
+    "char.from_u32": _char_from_u32,
     STRING_REPAIRED_FUNCTION: _string_repaired,
     "List.new": _container_static(_list_static("new"), 0),
     "List.with_capacity": _container_static(_list_static("with_capacity"), 1),

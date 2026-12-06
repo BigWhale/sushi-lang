@@ -61,6 +61,8 @@ def check_lit(validator: TypeValidator, node: e.Lit, expected: Optional[Type]) -
             return type_float_literal(validator, value, expected, node.loc)
         case e.BoolConst():
             return BuiltinType.BOOL
+        case e.CharConst():
+            return BuiltinType.CHAR
         case e.StrConst():
             return BuiltinType.STRING
         case e.BlankConst():

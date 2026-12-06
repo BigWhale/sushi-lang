@@ -60,10 +60,13 @@ class IntegerColumn:
     """The signature of an integer type: every value from `low` to `high`.
 
     It has no fixed list of constructors. The rows of a matrix split it into intervals at
-    the bounds of their keys, and each interval is one constructor of no arguments.
+    the bounds of their keys, and each interval is one constructor of no arguments. A
+    `gap` is an inclusive interval of values that the type cannot hold (the surrogates of
+    a `char`): no row has to match it.
     """
     low: int
     high: int
+    gaps: Tuple[Tuple[int, int], ...] = ()
 
 
 def string_key(value: str) -> Tuple[str, str]:
@@ -160,6 +163,15 @@ class PatternMatrix:
         ends = [start - 1 for start in starts[1:]] + [span.high]
         return [IntRange(low, high) for low, high in zip(starts, ends, strict=True)]
 
+    @classmethod
+    def _pieces(cls, rows: List[List[Pat]], column: IntegerColumn) -> List[IntRange]:
+        """The pieces of an integer column (`_split`), also cut at each gap, with no piece
+        in a gap."""
+        gap_rows: List[List[Pat]] = [[Ctor(IntRange(low, high))] for low, high in column.gaps]
+        return [piece for piece in cls._split(rows + gap_rows, IntRange(column.low, column.high))
+                if not any(low <= piece.low and piece.high <= high
+                           for low, high in column.gaps)]
+
     @staticmethod
     def _expand(rows: List[List[Pat]]) -> List[List[Pat]]:
         """Each row with an `Or` at its head becomes one row for each alternative."""
@@ -196,7 +208,7 @@ class PatternMatrix:
             return None, set()
         heads = {row[0].key for row in rows if isinstance(row[0], Ctor)}
         if isinstance(signature, IntegerColumn):
-            pieces = self._split(rows, IntRange(signature.low, signature.high))
+            pieces = self._pieces(rows, signature)
             if all(_covered(piece, heads) for piece in pieces):
                 return [(piece, ()) for piece in pieces], heads
             return None, heads
@@ -255,7 +267,7 @@ class PatternMatrix:
         if listed is None or not heads:
             fills: List[Pat] = [WILD]
         elif isinstance(listed, IntegerColumn):
-            pieces = self._split(rows, IntRange(listed.low, listed.high))
+            pieces = self._pieces(rows, listed)
             fills = [Ctor(piece) for piece in pieces if not _covered(piece, heads)]
         else:
             fills = [Ctor(key, (WILD,) * len(arg_types))

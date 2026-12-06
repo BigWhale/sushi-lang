@@ -1,0 +1,10 @@
+# Char helpers for test_chr_library.sushi: a char parameter, a char answer and a char
+# constant in a source library.
+
+public const char SEPARATOR = ','
+
+# The letter after `c`, or `c` itself after `y`.
+public fn next_letter(char c) char:
+    match c:
+        'a'..'z' -> return char.from_u32((c as u32) + 1).realise(c)
+        _ -> return c

@@ -1,0 +1,25 @@
+# The two forms of a `char` in text. A hole, `print`, `println` and `to_str` write the bare
+# character. A char that a struct, a tuple, an array or a List holds prints in single
+# quotes, as a held string prints in double quotes.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "é-é-é\nqx\nPair(c: 'é', s: "y")\n('q', 1)\n['a', 'é']\n['z']\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    char c
+    string s
+
+fn main() i32:
+    let char e = 'é'
+    let string text = e.to_str()
+    println("{e}-{text}-{e}")
+    print('q')
+    println('x')
+    println(Pair(e, "y"))
+    println(('q', 1))
+    let char[] cs = from(['a', 'é'])
+    println(cs)
+    let List@(char) zs = List.new()
+    zs.push('z')
+    println(zs)
+    return 0

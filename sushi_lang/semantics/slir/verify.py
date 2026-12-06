@@ -51,6 +51,8 @@ from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.chars import is_char_cast
+from sushi_lang.semantics.integer_patterns import pattern_domain
 from sushi_lang.semantics.integer_width import fits_integer_type, integer_range
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
@@ -282,10 +284,10 @@ class Check:
                                 f"{term.code} takes {display_type(wanted)}", term.span)
 
     def switch(self, term: tm.SwitchInt) -> None:
-        """The operand is an integer or a `bool`, and its type holds each case value, which
-        comes one time. A match on an i8 gives `0xff` as the case -1."""
+        """The operand is an integer, a `char` or a `bool`, and its type holds each case
+        value, which comes one time. A match on an i8 gives `0xff` as the case -1."""
         ty = self.operand_type(term.operand, term.span)
-        bounds = (0, 1) if ty == BuiltinType.BOOL else integer_range(ty)
+        bounds = (0, 1) if ty == BuiltinType.BOOL else pattern_domain(ty)
         if ty is None or bounds is None:
             shown = "no type" if ty is None else f"the type {display_type(ty)}"
             self.fail(INTEGER_SWITCH, f"{show(term.operand)} has {shown}, and a switch reads "
@@ -418,10 +420,10 @@ class Check:
             length_or_slice(self, value, span)
 
     def cast(self, value: r.Cast, span: Span) -> None:
-        """A cast joins two numeric types, or keeps one type. Its operand has a known type
-        in SLIR except behind a `Downcast`."""
+        """A cast joins two numeric types, or keeps one type, or is the cast of a `char` to
+        its code point. Its operand has a known type in SLIR except behind a `Downcast`."""
         source = self.operand_type(value.operand, span)
-        if source is None or source == value.target:
+        if source is None or source == value.target or is_char_cast(source, value.target):
             return
         if source not in BUILTIN_NUMERIC_TYPES or value.target not in BUILTIN_NUMERIC_TYPES:
             self.fail(NUMERIC_CAST, f"{show(value)} casts {display_type(source)} to "

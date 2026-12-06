@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
+from sushi_lang.semantics.chars import spell_char
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -278,6 +279,7 @@ PRINTERS: dict[type, Render] = {
     e.IntConst: _int,
     e.FloatConst: lambda _pr, c: repr(c.value),
     e.BoolConst: lambda _pr, c: "true" if c.value else "false",
+    e.CharConst: lambda _pr, c: spell_char(c.value),
     e.BlankConst: lambda _pr, _c: "Blank",
     e.StrConst: lambda _pr, c: quoted(c.value),
     # expressions

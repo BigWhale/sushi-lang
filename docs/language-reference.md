@@ -98,6 +98,7 @@ fails with [CE6001](error-catalog.md#ce6001).
 
 **Other:**
 - `bool` - Boolean (`true` or `false`)
+- `char` - one Unicode scalar value, in single quotes (`'a'`). See [Chars](#chars)
 - `string` - a sized UTF-8 string: a data pointer, a byte count and an ownership flag. It
   has no terminator, so an embedded `\0` is one more byte of the length (`"a\0b".len()` is
   3). The layout is in [String Representation](design/string-representation.md)
@@ -261,6 +262,73 @@ println(40000000000)              # CE2070: context-free, defaults to i32 and ov
 let i64 x = 40000000000 as i64    # exempt: materializes at i64 width
 ```
 
+### Chars
+
+A `char` is one Unicode scalar value: a code point from U+0000 to U+10FFFF that is not a
+surrogate (U+D800 to U+DFFF). A char literal is in single quotes, and it holds one
+character or one escape: `'a'`, `'é'`, `'漢'`, `'🎉'`, `'\n'`, `'\''`, `'é'`. The
+escapes are the escapes of a string (see [Escape Sequences](#escape-sequences)). A `\u`
+escape has four hex digits, so you write a character above U+FFFF as itself.
+
+A `char` is a plain value. It owns no heap, and a copy is the value. In memory it is the
+code point in 32 bits.
+
+```sushi
+const char SEPARATOR = ','
+
+fn main() i32:
+    let char letter = 'é'
+    let char party = '🎉'
+    println("{letter} {letter as u32} {letter.utf8_len()}")   # é 233 2
+    println(party > letter)                                    # true
+    println(SEPARATOR == ',')                                  # true
+    return 0
+```
+
+**The literal.** An empty literal (`''`) and a literal of two or more characters (`'ab'`)
+are **[CE6018](error-catalog.md#ce6018)**. The help of `'ab'` gives the string `"ab"`. A
+letter with a combining mark is two scalar values, so it is a string too. A char refuses
+the escapes that a string refuses, with the same code: `'\xe9'` and `'\ud800'` are
+[CE6016](error-catalog.md#ce6016), and `'\q'` is [CE6017](error-catalog.md#ce6017).
+
+**The operators.** `== != < > <= >=` compare two chars by code point. A char is not a
+number: `c + 1` is [CE2518](error-catalog.md#ce2518), and `c == 97` is
+[CE2513](error-catalog.md#ce2513). A bare number literal does not take the type `char`.
+
+**The conversions.** `c as u32` gives the code point, with no loss. It is the one cast of a
+`char`; every other cast to or from `char` is [CE2014](error-catalog.md#ce2014). The way
+back can fail, so it is a static method that answers a `Maybe`:
+
+| Static | Answers |
+|---|---|
+| `char.from_u32(u32 v) Maybe@(char)` | `Maybe.Some` of the char when `v` is a scalar value; `Maybe.None` for a surrogate and for a value above `0x10FFFF` |
+
+**The methods.**
+
+| Method | Answers |
+|---|---|
+| `is_ascii() bool` | true below U+0080 |
+| `is_whitespace() bool` | true for a character of the Unicode `White_Space` property: tab to carriage return, space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000 |
+| `is_digit(i32 base) bool` | true when the char is a digit of `base`: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35. The base is 2 to 36; any other base answers false |
+| `is_alphabetic() bool` | true for an ASCII letter, `a`-`z` and `A`-`Z`. Today it reads ASCII only: `'é'.is_alphabetic()` is false |
+| `to_ascii_lower() char` | the lower-case letter for `A`-`Z`; every other char as it is |
+| `to_ascii_upper() char` | the upper-case letter for `a`-`z`; every other char as it is |
+| `utf8_len() i64` | the count of bytes of the char in UTF-8, 1 to 4 |
+| `to_str() string` | a new string of the one character |
+| `hash() u64` | the hash of its UTF-8 bytes, so `c.hash()` is `c.to_str().hash()` |
+| `clone() char` | the value |
+
+**Printing.** `print`, `println` and a hole write the character itself. A char in a struct,
+a tuple, an array or a `List` prints in single quotes, as a string there prints in double
+quotes: `Pair(c: 'x', s: "y")`. `debug()` of a `List@(char)` also writes `'x'`.
+
+**A match.** A char arm is a char literal or an inclusive or exclusive range of two char
+literals (see [Char Arms](#char-arms)).
+
+**C.** A `char` does not cross the C boundary: a `char` parameter or return in an
+`unsafe external` block is [CE5003](error-catalog.md#ce5003). Give C the code point,
+`c as u32`, through a `u32` parameter.
+
 ### Type Conversion
 
 All type conversions must be explicit using the `as` keyword:
@@ -275,6 +343,8 @@ let u32 unsigned = x as u32 # signed to unsigned
 **Rules:**
 - A cast is between two numeric types, or between two error types that have a declared
   conversion (`e as AppError`, see [Error Types and Conversions](#error-types-and-conversions))
+- A `char` casts to its code point, `c as u32`, and to nothing else. The way back is
+  `char.from_u32(v)`, which answers a `Maybe@(char)` (see [Chars](#chars))
 - Float-to-integer truncates toward zero
 - No implicit conversions
 - No casting to/from strings or arrays
@@ -2797,6 +2867,30 @@ wrong form is **[CE2076](error-catalog.md#ce2076)**, and the help gives the corr
 for `"/" ->` on a `u8` scrutinee, the help is to write `a'/'` for the byte; for `a'/' ->`
 on a `string` scrutinee, the help is to write `"/"` for a string arm.
 
+#### Char Arms
+
+A match on a `char` takes char literal arms (`'a'`) and range arms of two char literals
+(`'a'..='z'`, `'0'..'9'`). A range reads code points. A match on a char has more values
+than the arms can list, so it needs a `_` arm, as a match on an integer does
+([CE2074](error-catalog.md#ce2074) names the first char that no arm matches). A string
+arm or a byte arm on a char scrutinee is [CE2076](error-catalog.md#ce2076), and the help
+gives the char form.
+
+```sushi
+fn kind(char c) string:
+    match c:
+        'a'..='z' | 'A'..='Z' -> return "letter"
+        '0'..='9' -> return "digit"
+        ' ' | '\t' -> return "blank"
+        _ -> return "other"
+
+fn main() i32:
+    println(kind('q'))                  # letter
+    println(kind('7'))                  # digit
+    println(kind('é'))                  # other
+    return 0
+```
+
 #### String Arms
 
 A string literal arm takes a string literal (`"get"`). The scrutinee can be any `string`:
@@ -3949,16 +4043,17 @@ its name ([`CE6001`](error-catalog.md#ce6001)):
 - Parameter and binding modes: `nom`, `peek`, `poke`
 - Foreign functions: `unsafe`, `external`, `because`
 - Built-in forms: `new`, `from`, `print`, `println`
-- Built-in type names: `bool`, `string`
+- Built-in type names: `bool`, `char`, `string`
 
 `self` is not reserved. It names the receiver inside an extension method, and elsewhere it
 is an ordinary name.
 
 ## String Literals
 
-A string literal is in double quotes (`"..."`). It is the one string syntax. It supports
-interpolation with `{expr}` syntax, and a literal with no hole is a plain constant, with no
-run-time cost. The escapes `\{` and `\}` give a literal brace.
+A string literal is in double quotes (`"..."`). It is the one string syntax: single quotes
+write a `char` (see [Chars](#chars)). A string literal supports interpolation with
+`{expr}` syntax, and a literal with no hole is a plain constant, with no run-time cost.
+The escapes `\{` and `\}` give a literal brace.
 
 ```sushi
 let string s1 = "double quotes"    # A plain constant
@@ -3968,7 +4063,7 @@ let string s3 = "can't"            # A single quote needs no escape
 
 ### Escape Sequences
 
-A string literal takes these escape sequences:
+A string literal and a char literal take these escape sequences:
 
 - `\\` - Backslash
 - `\"` - Double quote

@@ -1,6 +1,6 @@
 """The character count, the character-to-byte offset and the byte range of the characters
 `start..end` of a string value: the ONE entry for each (docs/design/string-representation.md,
-"The ASCII bit").
+"The ASCII bit"). The UTF-8 bytes of one `char` are `emit_char_utf8`.
 
 With the ASCII bit set, the count is the size and a character index is a byte offset.
 Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count`,
@@ -10,12 +10,16 @@ method links `<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.p
 """
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from llvmlite import ir
 
+from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern
+
+if TYPE_CHECKING:
+    from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 _I8_PTR = ir.IntType(8).as_pointer()
 _I64 = ir.IntType(64)
@@ -115,3 +119,50 @@ def emit_char_range(builder: ir.IRBuilder, fat: ir.Value, start: ir.Value,
 
     first, last, ok = _ascii_or_scan(builder, fat, (start, end, fast_ok), scan, "char_range")
     return first, last, ok
+
+
+def _utf8_widths(builder: ir.IRBuilder, code_point: ir.Value) -> tuple[ir.Value, ...]:
+    """Whether the `char` `code_point` takes two, three and four UTF-8 bytes, as i1s."""
+    return tuple(builder.icmp_unsigned(">=", code_point, ir.Constant(code_point.type, bound),
+                                       name="utf8_wider") for bound in (0x80, 0x800, 0x10000))
+
+
+def emit_char_utf8_count(builder: ir.IRBuilder, code_point: ir.Value) -> ir.Value:
+    """The count of UTF-8 bytes of the `char` `code_point` (an i32): 1 to 4, an i64."""
+    count = ir.Constant(_I64, 1)
+    for wider in _utf8_widths(builder, code_point):
+        count = builder.add(count, builder.zext(wider, _I64), name="utf8_count")
+    return count
+
+
+def emit_char_utf8(codegen: "LLVMCodegen", code_point: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """The UTF-8 bytes of the `char` `code_point` (an i32), in a stack slot of four bytes:
+    the address of the first byte, and the count of bytes (1 to 4), an i64. The selects
+    give each byte with no branch, and each byte goes into its slot as `byte as u8`."""
+    from sushi_lang.backend.expressions.casts import cast_int_to_int
+    builder = codegen.builder
+    i32, i8 = ir.IntType(32), ir.IntType(8)
+
+    def const(value: int) -> ir.Constant:
+        return ir.Constant(i32, value)
+
+    def lead(mark: int, shift: int) -> ir.Value:
+        return builder.or_(const(mark), builder.lshr(code_point, const(shift)))
+
+    def continuation(shift: int) -> ir.Value:
+        bits = builder.and_(builder.lshr(code_point, const(shift)), const(0x3F))
+        return builder.or_(const(0x80), bits)
+
+    two, three, four = _utf8_widths(builder, code_point)
+    count = emit_char_utf8_count(builder, code_point)
+    first = builder.select(four, lead(0xF0, 18), builder.select(
+        three, lead(0xE0, 12), builder.select(two, lead(0xC0, 6), code_point)))
+    second = builder.select(four, continuation(12), builder.select(
+        three, continuation(6), continuation(0)))
+    third = builder.select(four, continuation(6), continuation(0))
+    slot = entry_alloca(builder, ir.ArrayType(i8, 4), name="utf8_bytes")
+    zero = ir.Constant(i32, 0)
+    for index, byte in enumerate((first, second, third, continuation(0))):
+        place = builder.gep(slot, [zero, const(index)], name="utf8_byte")
+        builder.store(cast_int_to_int(codegen, byte, i8), place)
+    return builder.gep(slot, [zero, zero], name="utf8_data"), count

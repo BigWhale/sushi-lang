@@ -483,6 +483,16 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
+  `'a'`, `'é'`, `'🎉'`, `'\n'`, `'\u00e9'`. Single quotes no longer write a string, so a
+  single-quoted string is now a char literal or CE6018 (`''`, `'ab'`; the help gives
+  `"ab"`). BREAKING. A char compares by code point (`== != < > <= >=`), is a `match`
+  scrutinee with char arms and ranges (`'a'..='z'`), is a HashMap key, and prints as the
+  character. It is no number: `c + 1` is CE2518. `c as u32` gives the code point, and
+  `char.from_u32(v)` answers a `Maybe@(char)`. The methods are `is_ascii`,
+  `is_whitespace`, `is_digit(base)`, `is_alphabetic`, `to_ascii_lower`, `to_ascii_upper`,
+  `utf8_len` and `to_str`. A char does not cross the C boundary (CE5003).
+
 - **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
   `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
   CE2123 now gives this form.

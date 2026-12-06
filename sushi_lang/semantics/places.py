@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from sushi_lang.semantics.ast import (
-    ArrayLiteral, BinaryOp, BlankLit, BoolLit, Borrow, Call, CastExpr, DotCall,
+    ArrayLiteral, BinaryOp, BlankLit, BoolLit, Borrow, CharLit, Call, CastExpr, DotCall,
     DynamicArrayFrom, DynamicArrayNew, EnumConstructor, Expr, FloatLit, IndexAccess,
     InterpolatedString, IntLit, Lambda, MemberAccess, MethodCall, Name, RangeExpr, Spread,
     StringLit, TryExpr, TupleLiteral, UnaryOp,
@@ -45,7 +45,7 @@ class Step(enum.Flag):
 
 # Every other expression kind ENDS a walk: it has no receiver a chain continues through.
 NOT_A_STEP: tuple[type, ...] = (
-    Name, IntLit, FloatLit, BoolLit, BlankLit, StringLit, InterpolatedString,
+    Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, InterpolatedString,
     ArrayLiteral, UnaryOp, BinaryOp, Call, EnumConstructor, DynamicArrayNew,
     DynamicArrayFrom, CastExpr, Borrow, RangeExpr, Spread, Lambda, TupleLiteral,
 )

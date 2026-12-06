@@ -41,6 +41,12 @@ class BoolConst:
 
 
 @dataclass(frozen=True, slots=True)
+class CharConst:
+    """A char literal: its code point."""
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
 class BlankConst:
     """`~`."""
 
@@ -50,7 +56,7 @@ class StrConst:
     value: str
 
 
-Constant: TypeAlias = IntConst | FloatConst | BoolConst | BlankConst | StrConst
+Constant: TypeAlias = IntConst | FloatConst | BoolConst | CharConst | BlankConst | StrConst
 
 
 # -- the base of every expression --------------------------------------------------

@@ -95,6 +95,16 @@ _add(ErrorMessage("CE6017", Severity.ERROR,
                      "A byte literal refuses an unknown escape too (CE6014). Rust refuses the "
                      "same escapes in a `str`."))
 
+_add(ErrorMessage("CE6018", Severity.ERROR,
+    "malformed char literal '{literal}': {reason}",
+    Category.SYNTAX, "A char literal `'x'` holds exactly one Unicode scalar value: one "
+                     "character, or one escape of the string table. An empty literal is "
+                     "refused, and so is a literal of two or more characters: single "
+                     "quotes write a `char`, and double quotes write a string, so the help "
+                     "gives the string. A character that the eye reads as one can be two "
+                     "scalar values (a letter and a combining mark); it is a string too. A "
+                     "refused escape is CE6016 or CE6017, as in a string."))
+
 _add(ErrorMessage("CE6101", Severity.ERROR,
     "nested function definitions are not supported",
     Category.SYNTAX, "A function may only be defined at the top level. Use a lambda for a "

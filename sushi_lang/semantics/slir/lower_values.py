@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Callable, TypeAlias, TypeVar
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.chars import is_scalar
 from sushi_lang.semantics.integer_width import fits_integer_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
@@ -20,7 +21,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.ids import LocalId
-from sushi_lang.semantics.typesys import ArrayType
+from sushi_lang.semantics.typesys import ArrayType, BuiltinType
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Lowering
@@ -80,7 +81,10 @@ def until_stable(lower_once: Callable[[Learned], tuple[Lowering, R]]) -> tuple[L
 
 def holds(constant: k.Constant) -> bool:
     """Whether the type of `constant` holds it, at every depth: each integer is in the
-    range of its type, and each array has the length of its type."""
+    range of its type, each char is a Unicode scalar value, and each array has the length
+    of its type."""
+    if isinstance(constant, k.Int) and constant.ty == BuiltinType.CHAR:
+        return is_scalar(constant.value)
     if isinstance(constant, k.Int):
         return fits_integer_type(constant.value, constant.ty)
     if not isinstance(constant, k.Aggregate):

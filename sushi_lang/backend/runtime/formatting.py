@@ -4,7 +4,9 @@ from __future__ import annotations
 import typing
 
 from llvmlite import ir
+from sushi_lang.backend.string_chars import emit_char_utf8
 from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.semantics.typesys import BuiltinType
 
 from sushi_lang.backend.constants.llvm_values import make_i64_const
 from sushi_lang.backend.memory.heap import emit_malloc
@@ -140,6 +142,13 @@ class FormattingOperations:
                 self._emit_newline()
             return
 
+        if semantic_type == BuiltinType.CHAR:
+            data_ptr, size = emit_char_utf8(self.codegen, v)
+            self.emit_console_write(data_ptr, size)
+            if is_line:
+                self._emit_newline()
+            return
+
         if isinstance(v.type, ir.FloatType):
             fmt_ptr = self.codegen.utils.cstr_ptr(self._format_global("f32"))
             f64_val = self.codegen.builder.fpext(v, self.codegen.types.f64)
@@ -161,7 +170,6 @@ class FormattingOperations:
     def _emit_print_integer(self, v: ir.Value, semantic_type=None,
                             is_line: bool = False) -> None:
         """Print an integer at its own width with signedness-aware formatting."""
-        from sushi_lang.semantics.typesys import BuiltinType
         from sushi_lang.semantics.type_predicates import is_unsigned_int
 
         builder = self.codegen.builder

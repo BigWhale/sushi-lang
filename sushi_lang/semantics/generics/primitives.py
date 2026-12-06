@@ -7,7 +7,7 @@ from sushi_lang.semantics.typesys import BuiltinType, Type
 _ALL_PRIMITIVES = frozenset({
     BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
     BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64,
-    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.STRING,
+    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING,
 })
 
 # The primitives whose clone() this module owns. `string` is absent, and the split from
@@ -36,6 +36,20 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "reverse_bits": {t: t for t in _UNSIGNED},
     "leading_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     "trailing_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
+    # The methods of `char` (docs/language-reference.md, the char section).
+    "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
+    "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
+    "is_digit": {BuiltinType.CHAR: BuiltinType.BOOL},
+    "is_alphabetic": {BuiltinType.CHAR: BuiltinType.BOOL},
+    "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR},
+    "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR},
+    "utf8_len": {BuiltinType.CHAR: BuiltinType.I64},
+}
+
+#: The parameter types of a primitive method that takes an argument; every other method
+#: takes none.
+PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType, ...]] = {
+    "is_digit": (BuiltinType.I32,),
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.
@@ -44,8 +58,9 @@ PRIMITIVE_METHOD_TYPES: dict[str, frozenset] = {
 }
 
 
-#: The argument count of each primitive method: none of them takes an argument.
-PRIMITIVE_METHOD_ARITY: dict[str, int] = dict.fromkeys(PRIMITIVE_METHOD_RETURNS, 0)
+#: The argument count of each primitive method.
+PRIMITIVE_METHOD_ARITY: dict[str, int] = {
+    name: len(PRIMITIVE_METHOD_PARAMS.get(name, ())) for name in PRIMITIVE_METHOD_RETURNS}
 
 
 def has_primitive_method(target_type: Type, method_name: str) -> bool:

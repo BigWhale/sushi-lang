@@ -114,14 +114,14 @@ def parse_matcharm(t: Tree, ast_builder: 'ASTBuilder') -> MatchArm:
 
 
 def parse_literal_pattern(t: Tree, ast_builder: 'ASTBuilder') -> LiteralPattern:
-    """Parse literal_pattern / neg_literal_pattern: an integer (#415), a byte (`a'x'`) or a
-    string arm.
+    """Parse literal_pattern / neg_literal_pattern: an integer (#415), a byte (`a'x'`), a
+    char (`'x'`) or a string arm.
 
     Delegates the token to `expr_from_token` so radix handling, underscore
     stripping, the leading-zero rejection (CE2071) and the string escapes stay in
     one place.
     """
-    from sushi_lang.semantics.ast import IntLit, StringLit
+    from sushi_lang.semantics.ast import CharLit, IntLit, StringLit
     from sushi_lang.semantics.ast_builder.expressions.literals import expr_from_token
     from sushi_lang.semantics.ast_builder.utils.string_processing import process_string_escapes
 
@@ -129,9 +129,12 @@ def parse_literal_pattern(t: Tree, ast_builder: 'ASTBuilder') -> LiteralPattern:
     if tok is None:
         ice(t, "literal pattern without a literal token")
     lit = expr_from_token(tok, ast_builder)
-    if tok.type in ("STRING", "CHAR_STRING"):
-        if isinstance(lit, StringLit):
-            return LiteralPattern(value=lit.value, display=str(tok.value), loc=span_of(t))
+    if isinstance(lit, CharLit):
+        return LiteralPattern(value=lit.value, display=str(tok.value), is_char=True,
+                              loc=span_of(t))
+    if isinstance(lit, StringLit):
+        return LiteralPattern(value=lit.value, display=str(tok.value), loc=span_of(t))
+    if tok.type == "STRING":
         # A hole is a run-time value. The substitute is the value the help asks for:
         # the same text with each brace escaped, with no hole.
         text = str(tok.value)[1:-1]

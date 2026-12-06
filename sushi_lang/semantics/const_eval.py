@@ -19,7 +19,7 @@ from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ast import (
     BlankLit, Borrow, Call, DotCall, DynamicArrayFrom, DynamicArrayNew, EnumConstructor,
-    Expr, IntLit, FloatLit, BoolLit, StringLit, ArrayLiteral, BinaryOp, UnaryOp, Name,
+    Expr, IntLit, FloatLit, BoolLit, CharLit, StringLit, ArrayLiteral, BinaryOp, UnaryOp, Name,
     CastExpr, IndexAccess, InterpolatedString, Lambda, MemberAccess, MethodCall, RangeExpr,
     Spread, TryExpr, TupleLiteral
 )
@@ -103,7 +103,8 @@ def emit_string_plus(reporter: Reporter, span: Optional[Span]) -> None:
 
 @dataclass
 class ScalarConstant:
-    """One compile-time value with its type: a number, a bool or a string."""
+    """One compile-time value with its type: a number, a bool, a char (its code point) or
+    a string."""
     value: Union[int, float, bool, str]
     semantic_type: Type  # Sushi type (i32, f64, bool, string)
 
@@ -160,6 +161,8 @@ def hole_text(value: ConstantValue) -> Optional[str]:
         return str(value.value)
     if t == BuiltinType.BOOL:
         return "true" if value.value else "false"
+    if t == BuiltinType.CHAR:
+        return chr(int(value.value))
     if t == BuiltinType.F32:
         import struct
         return "%g" % struct.unpack("f", struct.pack("f", value.value))[0]
@@ -190,6 +193,8 @@ def cast_constant(value: ConstantValue, to_type: Type) -> Optional[ScalarConstan
     if is_bool_constant(value) and is_integer_type(to_type):
         return ScalarConstant(1 if value.value else 0, to_type)
     if is_float_type(from_type) and is_float_type(to_type):
+        return ScalarConstant(value.value, to_type)
+    if from_type == BuiltinType.CHAR and to_type == BuiltinType.U32:
         return ScalarConstant(value.value, to_type)
     return None
 
@@ -227,8 +232,8 @@ def compare_constants(op: str, left: ConstantValue,
                       right: ConstantValue) -> Optional[ScalarConstant]:
     """`left op right` for a comparison operator, or None for a pair that does not compare.
 
-    A bool is equatable but not orderable, and a string is both, which is exactly what a
-    body gets (#449). A string orders by its UTF-8 bytes, as emit_string_order does at
+    A bool is equatable but not orderable, and a string and a char are both, which is
+    exactly what a body gets (#449). A char orders by its code point. A string orders by its UTF-8 bytes, as emit_string_order does at
     run time: Python's str orders by code point and UTF-8 keeps code points in numerical
     order, so the two agree, and encoding first makes them agree by construction.
     """
@@ -236,6 +241,8 @@ def compare_constants(op: str, left: ConstantValue,
         return None
     if (op not in integer_ops.ORDERINGS and left.semantic_type == right.semantic_type
             and left.semantic_type in (BuiltinType.BOOL, BuiltinType.STRING)):
+        return ScalarConstant(integer_ops.compare(op, left.value, right.value), BuiltinType.BOOL)
+    if left.semantic_type == right.semantic_type == BuiltinType.CHAR:
         return ScalarConstant(integer_ops.compare(op, left.value, right.value), BuiltinType.BOOL)
     if op in integer_ops.ORDERINGS and is_string_constant(left) and is_string_constant(right):
         lhs = str(left.value).encode('utf-8')
@@ -578,6 +585,10 @@ class ConstantEvaluator:
     def _evaluate_bool_lit(self, expr: BoolLit, expected_type: Type,
                            span: Optional[Span]) -> ScalarConstant:
         return ScalarConstant(expr.value, BuiltinType.BOOL)
+
+    def _evaluate_char_lit(self, expr: CharLit, _expected_type: Type,
+                           _span: Optional[Span]) -> ScalarConstant:
+        return ScalarConstant(expr.value, BuiltinType.CHAR)
 
     def _evaluate_string_lit(self, expr: StringLit, expected_type: Type,
                              span: Optional[Span]) -> ScalarConstant:
@@ -931,6 +942,7 @@ class ConstantEvaluator:
         IntLit: _evaluate_int_lit,
         FloatLit: _evaluate_float_lit,
         BoolLit: _evaluate_bool_lit,
+        CharLit: _evaluate_char_lit,
         StringLit: _evaluate_string_lit,
         BinaryOp: _evaluate_binary_op,
         UnaryOp: _evaluate_unary_op,

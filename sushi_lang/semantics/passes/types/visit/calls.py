@@ -62,7 +62,8 @@ from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION, STRING_REPAIRED_FU
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
-from sushi_lang.semantics.generics.primitives import primitive_method_return_type
+from sushi_lang.semantics.generics.primitives import (
+    PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.maybe import (
@@ -358,10 +359,11 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
 
 def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.Static,
                             static: PrimitiveStatic) -> Type:
-    """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`: the one
-    argument through the one argument check, with the mode of the row. A wrong count is
-    CE2009 and skips the argument. The call yields the type of the row after either fault:
-    with an error enum, the `Result` of the two, through the intern seam."""
+    """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`,
+    `char.from_u32(v)`: the one argument through the one argument check, with the mode of
+    the row. A wrong count is CE2009 and skips the argument. The call yields the type of the
+    row after either fault: with an error enum, the `Result` of the two, and with `maybe`,
+    the `Maybe` of it, through the intern seam."""
     family = STRING_FAMILY if target.ty == BuiltinType.STRING else PRIMITIVE_FAMILY
     callee = BuiltinStatic(target.ty, METHOD_TYPE_REGISTRY.family(family).callee(target.name))
     validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
@@ -370,6 +372,10 @@ def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.St
                     node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
                     declared=Parameters(node.shir_id, (mode,), [static.param_name]),
                     stop_on_arity=True)
+    if static.maybe:
+        from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
+        return ensure_maybe_type_in_table(validator.enum_table, static.returns,
+                                          struct_table=validator.struct_table.by_name)
     if static.error is None:
         return static.returns
     from sushi_lang.semantics.generics.results import ensure_result_type_in_table
@@ -508,10 +514,15 @@ def check_method_arguments(validator: TypeValidator, node: e.Call, owner: Type, 
 
 def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Type,
                             name: str, family: MethodFamily) -> Optional[Type]:
-    """A primitive method takes no argument and yields the type of its row. A wrong count
-    is CE2009, and the call still yields that type."""
-    reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
-                            f"{display_type(receiver)}.{name}", family.arity)
+    """A primitive method takes the arguments of its row (most take none) and yields the
+    type of its row. A wrong count is CE2009 and skips the argument types; a wrong argument
+    type is CE2006 at the argument. The call still yields that type."""
+    if not reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
+                                   f"{display_type(receiver)}.{name}", family.arity):
+        params = PRIMITIVE_METHOD_PARAMS.get(name, ())
+        if params:
+            _check_builtin_arguments(validator, node, name, family, params, er.ERR.CE2006,
+                                     callee_name=f"{display_type(receiver)}.{name}")
     return primitive_method_return_type(receiver, name)
 
 

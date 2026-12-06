@@ -16,7 +16,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.own import own_payload_type
 from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
-from sushi_lang.semantics.integer_patterns import literal_value, pattern_interval
+from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -37,7 +37,6 @@ from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import (
     Binds, arm, meet, taken_roots, variant_of)
-from sushi_lang.semantics.type_predicates import is_integer_type
 from sushi_lang.semantics.typesys import BuiltinType, EnumType, Type
 
 if TYPE_CHECKING:
@@ -204,11 +203,11 @@ def _place(operand: p.Operand) -> p.Place:
 
 def _case(test: _Test) -> Optional[int]:
     """The case of one switch that a test at the scrutinee gives: the tag of a variant, or
-    the value of an integer literal at the type of the scrutinee. None for a test that one
+    the value of an integer or a char literal at the type of the scrutinee. None for a test that one
     switch cannot hold (a range, a string)."""
     if isinstance(test.pattern, pt.Variant):
         return variant_of(test.ty, test.pattern.variant, test.pattern.loc)[0]
-    if isinstance(test.pattern, pt.Literal) and is_integer_type(test.ty):
+    if isinstance(test.pattern, pt.Literal) and pattern_domain(test.ty) is not None:
         return literal_value(test.pattern.value, test.ty)
     return None
 
@@ -331,7 +330,7 @@ def _test(low: Lowering, steps: list[Block], test: _Test, matched: BlockId,
                  matched, missed, span)
         return
     (step,) = steps
-    if is_integer_type(ty):
+    if pattern_domain(ty) is not None:
         step.terminator = tm.SwitchInt(
             test.operand, ((literal_value(pattern.value, ty), matched),), missed, span)
         return

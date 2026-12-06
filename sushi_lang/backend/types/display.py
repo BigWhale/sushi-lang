@@ -7,8 +7,9 @@ derived function, then the primitive rule.
 
 The form is the one a named construction writes: `Point(x: 1, y: 2)`, `Shape.Circle(5)`,
 `Colour.Red`, `[1, 2, 3]`. A string HELD in a type prints in quotes, so that its bounds
-are visible; a hole of its own prints it bare and never reaches here. An `Own@(T)`
-prints its payload.
+are visible; a hole of its own prints it bare and never reaches here. A held `char`
+prints in single quotes, and a hole of its own prints it bare. An `Own@(T)` prints its
+payload.
 
 A composite type gets one out-of-line `linkonce_odr` function that appends its form to
 a buffer (`runtime/string_builder.py`), so a nested value is never copied twice and a
@@ -29,6 +30,7 @@ from sushi_lang.backend.generics.list.types import get_list_data_ptr
 from sushi_lang.backend.lifecycle import lifecycle_symbol
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.runtime import string_builder as sb
+from sushi_lang.backend.string_chars import emit_char_utf8
 from sushi_lang.backend.types.contracts import (
     as_operand, contract_override, held_operand, takes_address)
 from sushi_lang.internals.errors import raise_internal_error
@@ -74,6 +76,8 @@ def emit_interpolation(codegen: 'LLVMCodegen',
     for value, ty in parts:
         if ty == BuiltinType.STRING:
             sb.emit_push_string(codegen, buffer, value)
+        elif ty == BuiltinType.CHAR:
+            sb.emit_push(codegen, buffer, *emit_char_utf8(codegen, value))
         else:
             emit_value_fmt(codegen, value, ty, buffer)
     return sb.emit_finish(codegen, buffer)
@@ -105,6 +109,11 @@ def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
         sb.emit_push_text(codegen, buffer, '"')
         sb.emit_push_string(codegen, buffer, value)
         sb.emit_push_text(codegen, buffer, '"')
+        return
+    if ty == BuiltinType.CHAR:
+        sb.emit_push_text(codegen, buffer, "'")
+        sb.emit_push(codegen, buffer, *emit_char_utf8(codegen, value))
+        sb.emit_push_text(codegen, buffer, "'")
         return
     if ty == BuiltinType.BLANK:
         sb.emit_push_text(codegen, buffer, "~")

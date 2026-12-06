@@ -52,8 +52,11 @@ def emit_debug_int(codegen: Any, builder: Any, value: ir.Value) -> None:
 _PRINTABLE = frozenset({
     BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
     BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64,
-    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.STRING,
+    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING,
 })
+
+# The quote around a value of each quoted type, as the literal of the type writes it.
+_QUOTES = {BuiltinType.STRING: '"', BuiltinType.CHAR: "'"}
 
 
 def emit_debug_value(codegen: Any, builder: Any, value: ir.Value, value_type: Type) -> None:
@@ -72,9 +75,9 @@ def emit_debug_value(codegen: Any, builder: Any, value: ir.Value, value_type: Ty
         emit_debug_string(codegen, builder, "<value>")
         return
 
-    quoted = value_type == BuiltinType.STRING
-    if quoted:
-        emit_debug_string(codegen, builder, '"')
+    quote = _QUOTES.get(value_type)
+    if quote is not None:
+        emit_debug_string(codegen, builder, quote)
     codegen.runtime.formatting.emit_print_value(value, semantic_type=value_type)
-    if quoted:
-        emit_debug_string(codegen, builder, '"')
+    if quote is not None:
+        emit_debug_string(codegen, builder, quote)

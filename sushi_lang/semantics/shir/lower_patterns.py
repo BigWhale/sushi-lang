@@ -112,9 +112,12 @@ def _bound(lw: BodyLowerer, node: a.LiteralPattern) -> p.RangeBound:
 
 
 def _constant(node: a.LiteralPattern) -> e.Constant:
-    """The written value: a string after its escapes, or an integer with its spelling."""
+    """The written value: a string after its escapes, a char, or an integer with its
+    spelling."""
     if isinstance(node.value, str):
         return e.StrConst(node.value)
+    if node.is_char:
+        return e.CharConst(node.value)
     return e.IntConst(node.value, node.radix, node.display if node.is_byte else None)
 
 

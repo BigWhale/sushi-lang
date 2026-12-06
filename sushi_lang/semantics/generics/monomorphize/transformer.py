@@ -6,7 +6,7 @@ import copy
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ast import (
-    BlankLit, BoolLit, DynamicArrayNew, FloatLit, IntLit, Name, StringLit
+    BlankLit, BoolLit, CharLit, DynamicArrayNew, FloatLit, IntLit, Name, StringLit
 )
 from sushi_lang.semantics.generics.tuples import TUPLE_BASE, intern_tuple
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter, TypePack
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 # Nodes that hold no sub-expression and no type the SOURCE writes. Listed EXPLICITLY so
 # `substitute_expr`'s `case _` can be a hard error (CE0135) instead of a silent copy.
-INERT_EXPRS = (Name, IntLit, FloatLit, BoolLit, BlankLit, StringLit, DynamicArrayNew)
+INERT_EXPRS = (Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, DynamicArrayNew)
 
 
 def substituted_param(param, ty: "Type | None") -> 'Param':

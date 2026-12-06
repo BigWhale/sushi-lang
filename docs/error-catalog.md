@@ -1533,7 +1533,7 @@ A match must have an arm for every value of its scrutinee. The arms of an intege
 
 **Message:** `duplicate literal match arm: value {value} is already matched by arm '{first}'`
 
-Two literal arms match the same VALUE. For an integer, the radix does not change the value: 0x2a and 42 are the same arm. For a string, the quotes do not change the value, and the value is read after escape processing: "a" and 'a' are the same arm, and "\t" and a literal tab are the same arm. The `{value}` slot prints a string value with its quotes. The second arm is unreachable. An alternative is an arm for this rule: `"a" | 'a'` in one arm, and `2 | 0x1` after an arm `1`, are this error at the second alternative, in a nested list of alternatives too (`Maybe.Some(1 | 1)`). A non-decimal literal is a bit pattern of the scrutinee type, so on an i8 `0xff` and `-1` are one value and one arm. A RANGE arm (`0x80..=0x8f`) matches each value from its start to its end, and a range or a literal that shares a value with an arm above is this error: the `{value}` slot names the FIRST value in both, in decimal and in the written base (`143 (0x8f)`), and `{first}` names the arm above. One fault gives one diagnostic, so the code depends on what the pattern adds. A literal whose value an arm above matches is this error, because it is a repeated value. A range that shares some values with the arms above and has values of its own is this error. A range whose every value the arms above match adds nothing: it is a dead arm, [CE2118](#ce2118), and not this error.
+Two literal arms match the same VALUE. For an integer, the radix does not change the value: 0x2a and 42 are the same arm. For a string, the value is read after escape processing: "\t" and a literal tab are the same arm. For a char, the value is its code point: 'é' and '\u00e9' are the same arm. The `{value}` slot prints a string value with its quotes. The second arm is unreachable. An alternative is an arm for this rule: `"a" | "a"` in one arm, and `2 | 0x1` after an arm `1`, are this error at the second alternative, in a nested list of alternatives too (`Maybe.Some(1 | 1)`). A non-decimal literal is a bit pattern of the scrutinee type, so on an i8 `0xff` and `-1` are one value and one arm. A RANGE arm (`0x80..=0x8f`) matches each value from its start to its end, and a range or a literal that shares a value with an arm above is this error: the `{value}` slot names the FIRST value in both, in decimal and in the written base (`143 (0x8f)`), and `{first}` names the arm above. One fault gives one diagnostic, so the code depends on what the pattern adds. A literal whose value an arm above matches is this error, because it is a repeated value. A range that shares some values with the arms above and has values of its own is this error. A range whose every value the arms above match adds nothing: it is a dead arm, [CE2118](#ce2118), and not this error.
 
 ### CE2076 {#ce2076}
 
@@ -3370,6 +3370,16 @@ Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a b
 **Help:** `the escapes are \n \t \r \0 \\ \" \' \{ \} \xNN \uNNNN; write \\ for a backslash`
 
 A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` with two hex digits and `\uNNNN` with four. Any other backslash is refused: the compiler kept `"\q"` as the two characters `\q` before, so a typo in an escape gave wrong text with no signal. Write `\\` for a backslash. A byte literal refuses an unknown escape too (CE6014). Rust refuses the same escapes in a `str`.
+
+### CE6018 {#ce6018}
+
+**Error** · syntax
+
+**Message:** `malformed char literal '{literal}': {reason}`
+
+**Help:** `write "ab" for a string`
+
+A char literal `'x'` holds exactly one Unicode scalar value: one character, or one escape of the string table. An empty literal is refused, and so is a literal of two or more characters: single quotes write a `char`, and double quotes write a string, so the help gives the string. A character that the eye reads as one can be two scalar values (a letter and a combining mark); it is a string too. A refused escape is CE6016 or CE6017, as in a string.
 
 ### CE6101 {#ce6101}
 

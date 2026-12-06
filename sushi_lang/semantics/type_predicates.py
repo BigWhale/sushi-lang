@@ -20,7 +20,7 @@ BUILTIN_FLOAT_TYPES: Set[BuiltinType] = {
 BUILTIN_NUMERIC_TYPES: Set[BuiltinType] = BUILTIN_INTEGER_TYPES | BUILTIN_FLOAT_TYPES
 
 BUILTIN_STRING_CONVERTIBLE_TYPES: Set[BuiltinType] = BUILTIN_NUMERIC_TYPES | {
-    BuiltinType.BOOL, BuiltinType.STRING
+    BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING
 }
 
 

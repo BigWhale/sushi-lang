@@ -145,9 +145,9 @@ match_arm: (_arm_alternative | arm_alternatives) "->" (match_arm_inline | block)
 _arm_alternative: pattern | literal_pattern | range_pattern | wildcard_pattern | tuple_pattern
 arm_alternatives: _arm_alternative (BIT_OR _arm_alternative)+
 literal_pattern: "-" (INT | HEX_INT | BIN_INT | OCT_INT) -> neg_literal_pattern
-               | (INT | HEX_INT | BIN_INT | OCT_INT | BYTE_CHAR | STRING | CHAR_STRING)
-# An integer range in a pattern (`0x80..=0x8f`, `a'0'..=a'9'`, `0..10`): two literal
-# bounds. A range with an open end (`..=5`, `5..`) is not a pattern. A string bound
+               | (INT | HEX_INT | BIN_INT | OCT_INT | BYTE_CHAR | STRING | CHAR_LIT)
+# An integer or a char range in a pattern (`0x80..=0x8f`, `a'0'..=a'9'`, `'a'..='z'`):
+# two literal bounds. A range with an open end (`..=5`, `5..`) is not a pattern. A string bound
 # parses here, and the typecheck pass refuses it.
 range_pattern: literal_pattern (RANGE | RANGE_INCLUSIVE) literal_pattern
 # A one-statement arm on the arrow. Every alternative here is a STATEMENT the
@@ -203,6 +203,7 @@ continue_stmt: CONTINUE _NEWLINE
           | "f32" -> f32_t
           | "f64" -> f64_t
           | "bool" -> bool_t
+          | "char" -> char_t
           | "string" -> string_t
           | "~" -> blank_t
           | BANG -> never_t
@@ -273,12 +274,13 @@ method_name: NAME | NEW | EXTEND
      | TRUE
      | FALSE
      | STRING
-     | CHAR_STRING
+     | CHAR_LIT
      | NAME
      | "~" -> blank_literal
      | "f64" -> f64_name
      | "f32" -> f32_name
      | "string" -> string_name
+     | "char" -> char_name
      | array_literal
      | dynamic_array_new
      | dynamic_array_from
@@ -376,14 +378,17 @@ FALSE: "false"
 # The pattern is one regexp, because each repeat is possessive (`*+`): a hole that matched
 # is never read again as text, so the lexer stays linear on a string with no closing quote.
 # Its parts, from the inside out:
-#   QUOTED = '(?:[^'\\\n]|\\.)*+'           a quoted literal in a hole
+#   QUOTED = '(?:[^'\\\n]|\\.)*+'           a char literal in a hole
 #   FLAT   = "(?:[^"\\\n]|\\.)*+"           the innermost string
 #   IHOLE  = \{(?:[^"'{}\\\n]|\\.|QUOTED|FLAT)*+\}
 #   INNER  = "(?:[^"\\{\n]|\\.|IHOLE|\{)*+"    a string in a hole
 #   HOLE   = \{(?:[^"'{}\\]|\\.|QUOTED|INNER)*+\}
 #   STRING = "(?:[^"\\{]|\\.|HOLE|\{)*+"
 STRING: /"(?:[^"\\{]|\\.|\{(?:[^"'{}\\]|\\.|'(?:[^'\\\n]|\\.)*+'|"(?:[^"\\{\n]|\\.|\{(?:[^"'{}\\\n]|\\.|'(?:[^'\\\n]|\\.)*+'|"(?:[^"\\\n]|\\.)*+")*+\}|\{)*+")*+\}|\{)*+"/
-CHAR_STRING: /'([^'\\]|\\.)*'/
+# The char literal `'x'`: one character or one escape. It does not go across lines, and
+# the repeat is possessive, so the lexer stays linear on a literal with no closing quote.
+# Like the byte literal it matches a superset; `parse_char_literal` says what is wrong.
+CHAR_LIT: /'(?:[^'\\\n]|\\.)*+'/
 # The byte literal `a'x'`. The basic lexer tries terminals in priority order, so the
 # priority puts it ahead of NAME, which would take the `a`. Like the numeric terminals
 # it matches a permissive superset; `parse_byte_literal` says what is wrong.

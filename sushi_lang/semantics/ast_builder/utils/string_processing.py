@@ -4,6 +4,7 @@ from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 from lark import Token
 
 from sushi_lang.internals.errors import ERR
+from sushi_lang.semantics.chars import SURROGATES
 
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
@@ -15,15 +16,13 @@ if TYPE_CHECKING:
 def strip_string_token(tok: Token) -> str:
     """Strip surrounding quotes from a STRING token (no interpolation)."""
     raw = str(tok.value)
-    if len(raw) >= 2 and raw[0] in ("\"", "'") and raw[-1] == raw[0]:
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
         raw = raw[1:-1]
     return raw
 
 
 # A refused escape: its index in the raw text, its spelling, the code, the reason and the help.
 RefuseEscape = Callable[[int, str, str, str, str], None]
-
-_SURROGATES = range(0xD800, 0xE000)
 
 _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 
@@ -79,7 +78,7 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
                 result.append(chr(value))
                 i += 4
             elif value is not None:
-                if value in _SURROGATES:
+                if value in SURROGATES:
                     if refuse is not None:
                         refuse(i, raw_string[i:i + 6], ERR.CE6016.code,
                                f"U+{value:04X} is a surrogate, and UTF-8 cannot encode it",
@@ -116,7 +115,7 @@ def _file_position(raw_string: str, index: int, span: 'Span') -> Tuple[int, int]
 
 
 def _quoted_end(raw: str, i: int) -> Optional[int]:
-    """The index after the `'...'` literal that opens at `raw[i]`, or None."""
+    """The index after the char literal `'...'` that opens at `raw[i]`, or None."""
     i += 1
     while i < len(raw) and raw[i] != "'":
         i += 2 if raw[i] == '\\' else 1
@@ -146,8 +145,8 @@ def string_end(raw: str, i: int) -> Optional[int]:
 def hole_end(raw: str, i: int) -> Optional[int]:
     """The index of the `}` that closes the hole whose text starts at `raw[i]`, or None.
 
-    A string or a quoted literal in the hole is skipped whole, so a brace or a quote in
-    it does not end the hole.
+    A string or a char literal in the hole is skipped whole, so a brace or a quote in it
+    does not end the hole.
     """
     depth = 1
     while i < len(raw):
@@ -332,16 +331,16 @@ def parse_interpolation_expr(expr_text: str, ast_builder: 'ASTBuilder', fallback
         raise diag from e
 
 
-def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLit', 'InterpolatedString']:
-    """Parse a STRING or CHAR_STRING token into either StringLit or InterpolatedString."""
-    from sushi_lang.semantics.ast import StringLit, InterpolatedString, Name
-    from sushi_lang.internals.diagnostics import SyntaxDiagnostic
-    from sushi_lang.internals.report import Span, span_of
+def escape_refuser(unquoted_value: str, span: 'Span',
+                   ast_builder: Optional['ASTBuilder']) -> Callable[[int], RefuseEscape]:
+    """The `refuse` callback of `process_string_escapes` for the text of one quoted literal.
 
-    raw_value = str(tok.value)
-    unquoted_value = raw_value[1:-1]  # Strip opening and closing quotes
-    span = span_of(tok)
-    assert span is not None, "a string token from the lexer carries its position"
+    `unquoted_value` is the text between the quotes and `span` is the whole literal. The
+    callback for a part of the text that starts at `start` reports each refused escape at
+    its own place in the file.
+    """
+    from sushi_lang.internals.diagnostics import SyntaxDiagnostic
+    from sushi_lang.internals.report import Span
 
     def refuse_from(start: int) -> RefuseEscape:
         def refuse(index: int, escape: str, code: str, reason: str, help_text: str) -> None:
@@ -354,9 +353,20 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
                 raise diag
             ast_builder.recover(diag, None)
         return refuse
+    return refuse_from
 
-    if tok.type != 'STRING':
-        return StringLit(value=process_string_escapes(unquoted_value, refuse_from(0)), loc=span)
+
+def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLit', 'InterpolatedString']:
+    """Parse a STRING token into either StringLit or InterpolatedString."""
+    from sushi_lang.semantics.ast import StringLit, InterpolatedString, Name
+    from sushi_lang.internals.report import span_of
+
+    raw_value = str(tok.value)
+    unquoted_value = raw_value[1:-1]  # Strip opening and closing quotes
+    span = span_of(tok)
+    assert span is not None, "a string token from the lexer carries its position"
+    refuse_from = escape_refuser(unquoted_value, span, ast_builder)
+
     parts, expr_spans, text_starts = parse_interpolated_string(unquoted_value, span)
     if len(parts) == 1:
         return StringLit(value=process_string_escapes(parts[0], refuse_from(0)), loc=span)

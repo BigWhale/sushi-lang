@@ -84,8 +84,8 @@ class TryFacts:
 
 @dataclass(frozen=True, slots=True)
 class MatchFacts:
-    """The type of the scrutinee, and the integer type that a literal arm and a range arm
-    are read at (None when the scrutinee is not an integer)."""
+    """The type of the scrutinee, and the integer type or `char` that a literal arm and a
+    range arm are read at (None when the scrutinee is neither)."""
     scrutinee: Type
     integer: Optional[Type]
 

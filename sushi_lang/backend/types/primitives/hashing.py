@@ -3,7 +3,8 @@
 from typing import Any, Sequence
 from sushi_lang.semantics.typesys import BuiltinType
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_chars import emit_char_utf8
+from sushi_lang.backend.string_layout import string_size_i64, string_value
 from sushi_lang.backend.constants import INT32_BIT_WIDTH, INT64_BIT_WIDTH
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.utils import require_builder
@@ -76,6 +77,11 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
         elif prim_type == BuiltinType.STRING:
             return _emit_string_hash_fnv1a(codegen, receiver_value)
 
+        elif prim_type == BuiltinType.CHAR:
+            # The hash of the UTF-8 bytes, so a char hashes as its one-character string.
+            data, count = emit_char_utf8(codegen, receiver_value)
+            return _emit_string_hash_fnv1a(codegen, string_value(builder, data, count, owned=0))
+
         else:
             raise_internal_error("CE0076", type=prim_type)
 
@@ -134,7 +140,7 @@ def _emit_string_hash_fnv1a(codegen: Any, string_value: ir.Value) -> ir.Value:
 primitive_types = [
     BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
     BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64,
-    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.STRING
+    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING
 ]
 
 hash_emitters = {prim_type: _emit_generic_hash(prim_type) for prim_type in primitive_types}

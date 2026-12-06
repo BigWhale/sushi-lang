@@ -643,17 +643,19 @@ class WildcardPattern(Node):
 
 @dataclass(slots=True)
 class LiteralPattern(Node):
-    """A literal pattern: an integer (#415), a byte (`a'x'`) or a string.
+    """A literal pattern: an integer (#415), a byte (`a'x'`), a char (`'x'`) or a string.
 
     `display` keeps the source spelling for diagnostics, quotes included. `value` is
-    the Python integer (sign already applied) or the string after escape processing,
-    so `"a"` and `'a'` are one value. `radix` feeds the same fit rule as a
-    context-typed literal: a non-decimal literal is a bit pattern. A string keeps 10."""
+    the Python integer (sign already applied), the code point of a char, or the string
+    after escape processing. `radix` feeds the same fit rule as a context-typed literal:
+    a non-decimal literal is a bit pattern. A string and a char keep 10."""
     value: int | str
     display: str
     radix: int = 10
     # A byte arm (`a'/' ->`): an integer arm that CE2076 offers the string form for.
     is_byte: bool = False
+    # A char arm (`'/' ->`): `value` is its code point.
+    is_char: bool = False
 
 
 @dataclass(slots=True)
@@ -800,6 +802,11 @@ class BoolLit(Node):
 class BlankLit(Node):
     """Blank literal (~) - represents the single value of blank type"""
     pass
+
+@dataclass(slots=True)
+class CharLit(Node):
+    """A char literal `'x'`: one Unicode scalar value, its code point."""
+    value: int
 
 @dataclass(slots=True)
 class StringLit(Node):
@@ -964,7 +971,7 @@ class RangeExpr(Node):
     inclusive: bool         # True for ..=, False for ..
     reverse: bool = False   # True after an odd number of `.rev()` calls
 
-Expr = Union[Name, IntLit, FloatLit, BoolLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall, MemberAccess, EnumConstructor, DynamicArrayNew, DynamicArrayFrom, CastExpr, Borrow, TryExpr, RangeExpr, Spread, Lambda, TupleLiteral]
+Expr = Union[Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall, MemberAccess, EnumConstructor, DynamicArrayNew, DynamicArrayFrom, CastExpr, Borrow, TryExpr, RangeExpr, Spread, Lambda, TupleLiteral]
 # The two call shapes with a receiver and a method name.
 
 def normalize_bin_op(op_tok_or_str: Token | str) -> BinOp:
@@ -1006,7 +1013,7 @@ def normalize_bin_op(op_tok_or_str: Token | str) -> BinOp:
 __all__ = [
     "Node", "Program", "UseStatement", "DocBlock", "DocTag", "DocExample", "DontPanicMarker", "FuncDef", "ConstDef", "VarDef", "StructDef", "StructField", "EnumDef", "EnumVariant", "ExtendDef", "ExternalBlock", "ExternalDecl", "ExternalVar", "Block", "Param",
     "Let", "ExprStmt", "Return", "Print", "PrintLn", "Assert", "If", "While", "Foreach", "Expand", "Match", "MatchArm", "Pattern", "LiteralPattern", "RangePattern", "WildcardPattern", "TuplePattern", "OrPattern", "Break", "Continue",
-    "Name", "IntLit", "FloatLit", "BoolLit", "BlankLit", "StringLit", "InterpolatedString", "ArrayElement", "ArrayLiteral", "DynamicArrayNew", "DynamicArrayFrom", "IndexAccess", "UnaryOp", "UnOp", "BinaryOp", "BinOp", "Call", "MethodCall", "DotCall", "MemberAccess", "EnumConstructor", "CastExpr", "Borrow", "TryExpr", "RangeExpr", "Spread", "Lambda", "TupleLiteral", "DestructureTarget", "destructure_binders",
+    "Name", "IntLit", "FloatLit", "BoolLit", "CharLit", "BlankLit", "StringLit", "InterpolatedString", "ArrayElement", "ArrayLiteral", "DynamicArrayNew", "DynamicArrayFrom", "IndexAccess", "UnaryOp", "UnOp", "BinaryOp", "BinOp", "Call", "MethodCall", "DotCall", "MemberAccess", "EnumConstructor", "CastExpr", "Borrow", "TryExpr", "RangeExpr", "Spread", "Lambda", "TupleLiteral", "DestructureTarget", "destructure_binders",
     "PerkDef", "PerkMethodSignature", "ExtendWithDef", "BoundedTypeParam", "OwnPattern", "RefBinding", "NomBinding",
     "Stmt", "Expr", "Rebind", "normalize_bin_op",
 ]

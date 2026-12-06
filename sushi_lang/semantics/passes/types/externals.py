@@ -293,15 +293,22 @@ def _validate_block_signatures(reporter: Reporter, block: 'ExternalBlock') -> No
                         getattr(param, "nom_span", None) or param.name_span or decl.loc,
                         name=param.name)
             if param.ty is not None and not is_c_abi_param(param.ty):
-                er.emit(reporter, er.ERR.CE5003, param.type_span or decl.loc,
-                        type=display_type(param.ty))
+                _reject_non_abi_type(reporter, param.ty, param.type_span or decl.loc)
         if decl.ret is not None and not _is_c_abi_type(returned_value(decl.ret)):
-            er.emit(reporter, er.ERR.CE5003, decl.ret_span or decl.loc,
-                    type=display_type(decl.ret))
+            _reject_non_abi_type(reporter, decl.ret, decl.ret_span or decl.loc)
     for var in block.variables:
         if var.ty is not None and not is_c_abi_variable(var.ty):
-            er.emit(reporter, er.ERR.CE5003, var.type_span or var.loc,
-                    type=display_type(var.ty))
+            _reject_non_abi_type(reporter, var.ty, var.type_span or var.loc)
+
+
+def _reject_non_abi_type(reporter: Reporter, ty, span) -> None:
+    """CE5003 for a type that does not cross the C boundary. A `char` gets the way across:
+    its code point."""
+    report = er.emit_with(reporter, er.ERR.CE5003, span, type=display_type(ty))
+    if ty == BuiltinType.CHAR:
+        report = report.help("give C the code point: write `c as u32` for a `u32` "
+                             "parameter, and read a `u32` back with `char.from_u32(v)`")
+    report.emit()
 
 
 def _signature_notes(decl: 'ExternalDecl') -> List[str]:

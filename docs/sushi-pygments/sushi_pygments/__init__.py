@@ -41,7 +41,7 @@ _KEYWORD_CONSTANTS = ("true", "false", "self")
 # Built-in primitive and scalar types.
 _TYPES = (
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64",
-    "f32", "f64", "bool", "string", "file", "ptr",
+    "f32", "f64", "bool", "char", "string", "file", "ptr",
 )
 
 # Built-in generic types, collections, and error enums.
@@ -83,7 +83,7 @@ class SushiLexer(RegexLexer):
             # The `a` touches the quote; `a '/'` is a name and a string.
             (r"\ba'(?:[^'\\\n]|\\.)*'", String.Char),
 
-            # Strings.
+            # Strings, and the char literal `'x'` in single quotes.
             (r'"', String.Double, "dqs"),
             (r"'", String.Single, "sqs"),
 

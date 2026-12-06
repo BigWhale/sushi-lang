@@ -174,7 +174,8 @@ fn main() i32:
 ```
 
 `as` also converts between two error types when the program declares the conversion
-(see [Error Types and Conversion](#error-types-and-conversion)). Every other cast is
+(see [Error Types and Conversion](#error-types-and-conversion)), and a `char` casts to its
+code point (`c as u32`, see [Chars](#chars)). Every other cast is
 [`CE2014`](error-catalog.md#ce2014).
 
 ### Strings
@@ -207,6 +208,34 @@ A string method needs no import: every stdlib method on a built-in type is avail
 every unit. `use <collections/strings>` brings the `StringBuilder` type, not the methods.
 
 See [Standard Library: String Methods](standard-library.md) for detailed documentation.
+
+### Chars
+
+A `char` is one Unicode character (a Unicode scalar value), in single quotes. Double
+quotes write a string, so `'a'` is a `char` and `"a"` is a `string`:
+
+```sushi
+fn main() i32:
+    let char initial = 'A'
+    let char dolphin = '🐬'
+
+    println("{initial} {dolphin}")             # A 🐬
+    println(initial as u32)                    # 65: the code point
+    println(dolphin.utf8_len())                # 4 bytes in UTF-8
+    println(initial.to_ascii_lower())          # a
+    println('7'.is_digit(10))                  # true
+
+    match char.from_u32(0x1F30D):
+        Maybe.Some(c) -> println("found {c}")  # found 🌍
+        Maybe.None -> println("no char")
+    return 0
+```
+
+A `char` compares with `==` and `<` (by code point), and it is a `match` scrutinee with
+char arms and ranges (`'a'..='z'`). It is not a number: `c + 1` is an error. The code point
+is `c as u32`, and `char.from_u32(v)` goes back; it answers a `Maybe`, because a surrogate
+and a value above `0x10FFFF` are no char. The full rules are in the
+[Language Reference](language-reference.md#chars).
 
 ### String Interpolation
 

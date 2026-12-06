@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals.report import Span
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.chars import is_char_cast
 from sushi_lang.semantics.typesys import Type, UnknownType, ArrayType, DynamicArrayType, ReferenceType, BorrowMode, IteratorType
 from sushi_lang.semantics.type_resolution import resolve_unknown_type
 from sushi_lang.semantics.type_predicates import BUILTIN_NUMERIC_TYPES
@@ -195,4 +196,4 @@ def is_valid_cast(source_type: Type, target_type: Type) -> bool:
             and target_type in BUILTIN_NUMERIC_TYPES):
         return True
 
-    return False
+    return is_char_cast(source_type, target_type)

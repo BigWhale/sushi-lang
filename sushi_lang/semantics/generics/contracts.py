@@ -90,9 +90,10 @@ _HASHMAP_REFUSAL = "a HashMap (its slot order is not its entry order)"
 # The primitive sets at the top level, which are the operators' closed sets. A bool
 # has no order at the top level (`a < b` on two bools is a typo for `!=`); a bool held
 # in a type orders false before true.
-_TOP_EQ_NON_NUMERIC = frozenset({BuiltinType.BOOL, BuiltinType.STRING})
-_TOP_ORD_NON_NUMERIC = frozenset({BuiltinType.STRING})
-_TOP_DISPLAY_NON_NUMERIC = frozenset({BuiltinType.BOOL, BuiltinType.STRING})
+# A char takes all three: it orders by its code point.
+_TOP_EQ_NON_NUMERIC = frozenset({BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING})
+_TOP_ORD_NON_NUMERIC = frozenset({BuiltinType.CHAR, BuiltinType.STRING})
+_TOP_DISPLAY_NON_NUMERIC = frozenset({BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING})
 
 
 def contract_of(ty: Type, contract: str, walk: Optional[Walk] = None, *,

@@ -633,7 +633,7 @@ class FunctionMonomorphizer:
             IndexAccess, ArrayLiteral, EnumConstructor, CastExpr,
             InterpolatedString, Borrow, RangeExpr, Spread, MemberAccess,
             MethodCall, DynamicArrayFrom, DynamicArrayNew, BlankLit, Lambda,
-            IntLit, FloatLit, StringLit, BoolLit, Block, TupleLiteral,
+            IntLit, FloatLit, StringLit, BoolLit, CharLit, Block, TupleLiteral,
         )
 
         if isinstance(expr, Call):
@@ -704,7 +704,7 @@ class FunctionMonomorphizer:
                 self._collect_block_instantiations(expr.body)
             else:
                 self._collect_from_expr(expr.body)
-        elif isinstance(expr, (IntLit, FloatLit, StringLit, BoolLit, Name,
+        elif isinstance(expr, (IntLit, FloatLit, StringLit, BoolLit, CharLit, Name,
                                BlankLit, DynamicArrayNew)):
             pass
 

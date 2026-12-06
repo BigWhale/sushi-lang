@@ -1,0 +1,20 @@
+# A `char` is a HashMap key. Its hash is the hash of its UTF-8 bytes, so it agrees with
+# the hash of the one-character string.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n2\n1\n0\n4\ntrue\n"
+# EXPECT_NO_LEAKS
+
+use <collections/hashmap>
+
+fn main() i32:
+    let char[] text = from(['a', 'b', 'a', 'é', 'a', 'é', '🎉'])
+    let HashMap@(char, i32) counts = HashMap.new()
+    foreach(c in text.iter()):
+        counts.insert(c, counts.get(c).realise(0) + 1)
+    println(counts.get('a').realise(0))
+    println(counts.get('é').realise(0))
+    println(counts.get('🎉').realise(0))
+    println(counts.get('z').realise(0))
+    println(counts.len())
+    println('é'.hash() == "é".hash())
+    return 0

@@ -433,7 +433,7 @@ def check_match(validator: TypeValidator, node: s.Match) -> None:
         return
     kind = literal_kind(ty)
     validator.body_answers().record_match(
-        node.shir_id, MatchFacts(ty, ty if kind == "integer" else None))
+        node.shir_id, MatchFacts(ty, ty if kind in ("integer", "char") else None))
     if kind is None:
         reject_poke_binding_into_a_constant(validator, node)
     rows = ArmRows()

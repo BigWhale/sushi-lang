@@ -39,6 +39,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
 | `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
+| `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
 | a part or a copy of one string: `s`, `ss`, `sleft`, `sright`, `char_at`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `reverse`, `repeat`, each part of `split`, `split_once` and `rsplit_once` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
@@ -369,6 +370,41 @@ A string made this way has no NUL after its last byte, and that is correct for t
 representation: every string operation reads `size`, and a C boundary copies through
 `emit_to_cstr`, which writes its own NUL. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
 is in `.rodata`, and a string is immutable in every other position too.
+
+## The `char` type
+
+A `char` is one Unicode scalar value: a code point from U+0000 to U+10FFFF that is not a
+surrogate. It is the code point in an `i32` (4 bytes, aligned to 4), and a plain value. The
+literal is `'x'`. Its escapes go through the one decoder of a string literal
+(`process_string_escapes`), so a char refuses the escapes that a string refuses, with the
+same codes. The facts that every layer reads are in one module, `semantics/chars.py`: the
+largest scalar value, the surrogates, the one cast (`c as u32`) and the spelling of a char
+in a diagnostic.
+
+These rules bind:
+
+- **A char is no number.** It has no arithmetic, and a number literal does not take the
+  type `char`. The code point is `c as u32`. The way back can fail, so it is
+  `char.from_u32(v)`, which answers `Maybe@(char)` (safe by default: no form of the
+  conversion stops the program).
+- **The order is the order of the code points**, unsigned. UTF-8 keeps that order, so two
+  chars order as their one-character strings order.
+- **The UTF-8 bytes of a char** come from one emitter, `emit_char_utf8`, in
+  `backend/string_chars.py`. `to_str`, `print`, a hole, the held string form and the hash
+  read it. The hash of a char is the hash of its bytes, so `c.hash()` is
+  `c.to_str().hash()`.
+- **`to_str` sets the ASCII bit only below 0x80** (the table in "The ASCII bit"). A char
+  above 0x7F is two to four bytes, and a set bit would give a wrong count and a wrong
+  slice after a concat with ASCII text.
+- **A held char prints in single quotes**, as a held string prints in double quotes. A
+  hole, `print` and `to_str` write the character alone.
+- **A match on a char** reads the integer pattern machinery: an arm is an interval of code
+  points (`semantics/integer_patterns.py`). The column of the one checker has a gap at the
+  surrogates, so a match needs no arm for them.
+- **A char does not cross the C boundary** (CE5003). C gets the code point as a `u32`.
+
+`is_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
+work.
 
 ## Update (2026-12-05): `s[i]` reads a character
 

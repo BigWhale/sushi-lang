@@ -48,7 +48,8 @@ class TypeSizing:
                     return 1
                 case BuiltinType.I16 | BuiltinType.U16:
                     return 2
-                case BuiltinType.I32 | BuiltinType.U32 | BuiltinType.F32 | BuiltinType.BLANK:
+                case BuiltinType.I32 | BuiltinType.U32 | BuiltinType.F32 | BuiltinType.CHAR \
+                        | BuiltinType.BLANK:
                     return 4
                 case BuiltinType.I64 | BuiltinType.U64 | BuiltinType.F64:
                     return 8
@@ -176,7 +177,8 @@ class TypeSizing:
                     return 1
                 case BuiltinType.I16 | BuiltinType.U16:
                     return 2
-                case BuiltinType.I32 | BuiltinType.U32 | BuiltinType.F32 | BuiltinType.BLANK:
+                case BuiltinType.I32 | BuiltinType.U32 | BuiltinType.F32 | BuiltinType.CHAR \
+                        | BuiltinType.BLANK:
                     return 4
                 case BuiltinType.I64 | BuiltinType.U64 | BuiltinType.F64:
                     return 8

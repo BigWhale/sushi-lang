@@ -82,6 +82,8 @@ def of_literal(lit: e.Lit, typeck: TypeckResults, node: e.ShirExpr | None = None
         return Blank()
     if isinstance(value, e.StrConst):
         return text(value.value)
+    if isinstance(value, e.CharConst):
+        return Int(value.value, BuiltinType.CHAR)
     if isinstance(value, e.IntConst):
         held = typeck.value_of((lit if node is None else node).shir_id)
         if not isinstance(held, ScalarConstant):
