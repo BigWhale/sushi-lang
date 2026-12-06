@@ -277,8 +277,9 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   `'x'`; a hole and `print` write the character alone.
 - **An index position takes any integer type** (docs/adr/0001-index-width-i64.md, the Go
   rule): `arr[i]`, `s[i]` (the `char` at a CHARACTER index, a plain value; `s.get(i)` is
-  its `Maybe@(char)` twin that never traps; the byte is `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
-  argument of a built-in method of `T[]`, `List@(T)` and `string`. A bare literal there takes
+  its `Maybe@(char)` twin that never traps; the byte is `s.as_bytes()[i]`), a slice bound,
+  a repeat count, and the position or count argument of a built-in method of `T[]`,
+  `List@(T)` and `string`. A bare literal there takes
   `i64`. A float is CE2121 (CE2006 as a method argument). The bounds check compares the
   index and the length at 64 bits, so a negative index and an index of 2^32 both trap
   (RE2020). A range bound (`a..b`) is no index position (the range has the type of its

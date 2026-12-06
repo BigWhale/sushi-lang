@@ -161,8 +161,8 @@ INLINE_SPECS = {row[0]: _spec(*row) for row in (
 )}
 
 #: The argument count of each string method, from its row.
-STRING_METHOD_ARITY = {name: spec.arg_count for name, spec in {**METHOD_SPECS, **INLINE_SPECS}.items()}
-
+STRING_METHOD_ARITY = {name: spec.arg_count
+                       for name, spec in {**METHOD_SPECS, **INLINE_SPECS}.items()}
 
 
 def string_method_spec(method_name: str) -> MethodSpec | None:

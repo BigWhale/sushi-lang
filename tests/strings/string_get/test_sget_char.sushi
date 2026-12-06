@@ -2,15 +2,20 @@
 # index counts characters, not bytes: "čaj" has 3 characters and 4 bytes. An index at the
 # count, above it or below zero answers None and never stops the program. An ASCII text, a
 # text with a 4-byte character and a built text (no ASCII bit) read the same way. The
-# index is an index position: an `i32` is legal.
+# index is an index position: an `i32` is legal. A built text that ends in a character of 2
+# bytes and one that ends in a character of 3 bytes give the last character to `s[i]` and to
+# `s.get(i)`. A `get` on a temporary text drops the text.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "č\nj\nnone\nnone\na\nM\ns\nnone\nnone\n🎉\nb\nnone\nnone\n🎉\n!\nnone\n"
+# EXPECT_STDOUT_EXACT: "č\nj\nnone\nnone\na\nM\ns\nnone\nnone\n🎉\nb\nnone\nnone\n🎉\n!\nnone\né\né\n漢\n漢\nM\nnone\n"
 # EXPECT_NO_LEAKS
 
 fn show(Maybe@(char) m) ~:
     match m:
         Maybe.Some(c) -> println(c)
         Maybe.None -> println("none")
+
+fn make() string:
+    return "Mostly ".concat("Harmless")
 
 fn main() i32:
     show("čaj".get(0))
@@ -33,4 +38,12 @@ fn main() i32:
     show(built.get(1))
     show(built.get(3))
     show(built.get(4))
+    let string two = "{wide}é"
+    println(two[two.len() - 1])
+    show(two.get(two.len() - 1))
+    let string three = "{wide}漢"
+    println(three[three.len() - 1])
+    show(three.get(three.len() - 1))
+    show(make().get(0))
+    show(make().get(99))
     return 0
