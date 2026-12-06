@@ -375,8 +375,9 @@ def _doc_findings(output: str, cwd: Path, modules: Dict[str, Path],
                   codes: re.Pattern = _DOC_CODE) -> Dict[str, List[str]]:
     """Every diagnostic of `codes` whose location is one of the checked module files.
 
-    The compiler prints a location relative to its working directory, so `cwd` must hold
-    every module file; outside it the compiler prints the bare file name.
+    The compiler prints the location of a bundled stdlib module as `<name>`
+    (`display_filename`), and any other file relative to its working directory, so `cwd`
+    must hold every such file; outside it the compiler prints the bare file name.
     """
     owner = {path.resolve(): name for name, path in modules.items()}
     found: Dict[str, List[str]] = {}
@@ -384,7 +385,11 @@ def _doc_findings(output: str, cwd: Path, modules: Dict[str, Path],
         head = _DIAGNOSTIC_HEAD.match(line.strip())
         if head is None or not codes.match(head["code"]):
             continue
-        name = owner.get((cwd / head["path"]).resolve())
+        where = head["path"]
+        if where.startswith("<") and where.endswith(">"):
+            name = where[1:-1] if where[1:-1] in modules else None
+        else:
+            name = owner.get((cwd / where).resolve())
         if name is not None:
             found.setdefault(name, []).append(line.strip())
     return found
@@ -418,7 +423,6 @@ def stdlib_doc_gate(project_root: Path, filter_pattern: Optional[str] = None,
         cwd = project_root
         if is_override:
             command, extra = stdlib_override_command(project_root, chosen, flags)
-            cwd = Path(os.path.commonpath([p.parent for p in chosen.values()]))
             env.update(extra)
         else:
             command = [str(project_root / "sushic"), *flags]
@@ -566,7 +570,6 @@ def stdlib_dead_code_gate(project_root: Path, filter_pattern: Optional[str] = No
             cwd = project_root
             if is_override:
                 command, extra = stdlib_override_command(project_root, chosen, flags)
-                cwd = Path(os.path.commonpath([p.parent for p in chosen.values()]))
                 env.update(extra)
             else:
                 command = [str(project_root / "sushic"), *flags]
