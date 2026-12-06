@@ -415,7 +415,7 @@ def _answers_function(receiver_type, method_name, derived_methods):
 
 def _answers_iterator(receiver_type, method_name, derived_methods):
     # `clone()` copies the cursor (#1259), `next()` reads one item, and the adapters
-    # (#1228). No perk can name an `Iterator@(T)`: it is no extension target.
+    # (#1228). No perk can name an `Iterator@(T)`: it is no target of a perk implementation.
     from sushi_lang.semantics.generics.iterators import ADAPTERS, NEXT
     return isinstance(receiver_type, IteratorType) and (
         method_name in ("clone", NEXT) or method_name in ADAPTERS)

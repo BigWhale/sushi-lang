@@ -6,6 +6,24 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`--opt O2` and `--opt O3` run the LLVM default pipeline.** `O2` runs `default<O2>` and
+  `O3` runs `default<O3>`, the pipelines of `clang -O2` and `clang -O3`. Before, each ran a
+  pass list of its own, with no inliner. The default pipeline adds the inliner, loop
+  vectorization and loop invariant code motion (LICM). The inliner also inlines a call
+  through a function pointer when the optimizer can find the function, so a walk of an
+  iterator through `map` and `filter` becomes one loop with no call. On the new benchmark
+  `25_iterator_walks` at `--opt O2`, the walk through `map` and `filter` took 8.3 times the
+  time of the direct walk; now it takes 1.27 times. `O1` and the default `mem2reg` do not
+  change.
+  - At `O2` and `O3`, the optimizer can remove an allocation that the program never reads
+    or writes, and it removes the failure path of that allocation too. Then a request that
+    is too large does not stop the program with RE2021. C and Rust have the same rule. An
+    allocation that the program uses keeps its RE2021, and the optimizer keeps each bounds
+    check and each overflow check.
+- **CE2104 now says `a static method cannot be declared on an array or an iterator
+  target`.** A static on an `Iterator@(...)` target is CE2104 too (see `extend
+  Iterator@(T)` under Added). For an iterator target, the help names a struct that holds
+  the iterator.
 - **Every `string` holds valid UTF-8.** A program cannot make a string that is not UTF-8,
   and the rule is the same for each source of text. BREAKING.
   - **Bytes from outside the program are repaired.** The arguments of `main`, `getenv` of
@@ -436,6 +454,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A call holds the owners of a lent iterator that it gives to a `nom Iterator@(T)`
+  parameter.** The callee walks the storage of the owners during the call, so an argument
+  of the same call that changes an owner is now CE2407:
+  `sum_into(nom xs.iter(), poke xs)`. Before, this program compiled, and the callee walked
+  storage that the other argument could change. When a `let` held the iterator
+  (`sum_into(nom it, poke xs)`), the compiler stopped with the internal error CE0158. The
+  `nom self` receiver of an iterator extension (under Added) follows the same rule.
+  BREAKING.
 - **A program that cuts no string does not link the UTF-8 scans (#1395).** The scans of
   `s[a..b]` and `s[i]` are in the stdlib unit `collections/strings`. Before, the compiler
   linked that unit for each index and each slice, also of an array, because it made the
@@ -496,6 +522,70 @@ All notable changes to Sushi Lang will be documented in this file.
   `if (n < 3 and take(nom s)):` stopped with an internal error `CE0000`.
 
 ### Added
+
+- **`it.next()` reads one item of an `Iterator@(T)`.** It answers `Maybe@(T)`: the next
+  item, or `None` at the end and at each call after the end. It moves the cursor, so the
+  receiver is a `let` or a `poke` parameter. A plain parameter is CE2422 and a `peek`
+  parameter is CE2408, because each is read-only. A call on a temporary
+  (`a.iter().next()`) is CE2429; before, it was CE2008. Over a `peek` item the answer is a
+  borrow, as the item of a walk is.
+  - Over an iterator that borrows a container (`xs.iter()`), the answer borrows the
+    container. A change of the container while the answer lives is CE2412. Two calls in
+    one statement are legal.
+  - Over an iterator that owns what it walks (for example, the iterator that a function
+    answers), the answer borrows the iterator. A second `next()` while the first answer
+    lives is CE2412, and two calls in one statement are CE2403.
+  - When a `foreach` walks a `let` or a `poke` parameter that holds an iterator, the body
+    can call `next()` on that iterator, and the walk and the body take turns. The call
+    ends the item of the round: a use of the item after the call is CE2412.
+  - An item that lends one part and owns a resource in another part (a `zip` of
+    `xs.iter()` and a `map`) is CE2419. Call `.clone_each()` first, and call `next()` on
+    that iterator.
+- **`extend Iterator@(T)` is a legal extension target.** After `use <collections/iter>`, a
+  program can write an extension method on an iterator: `extend Iterator@(i64) sum(nom
+  self) i64:`. Before, the target was CE2001. A bare or a bounded name as the item
+  (`Iterator@(T)`, `Iterator@(T: Display)`) is a template: it applies to every iterator,
+  in each item mode, and `T` is the value type of the item. A call makes the copy of the
+  template. Any other item names one iterator type, its item mode included:
+  `extend Iterator@(peek string)` does not apply to `Iterator@(string)`. A template and a
+  concrete target of one name in one unit are CE0101.
+  - A `nom self` receiver takes a lent iterator, as a `nom Iterator@(T)` parameter does.
+    The call holds the owners of the iterator, so an argument of the same call that
+    changes an owner is CE2407. The body can walk `self`, adapt it and give it on. Every
+    other escape of `self` (a store, an owned return, a push, a capture) is CE2411.
+  - A `poke self` receiver can call `self.next()`, and the caller walks on from where the
+    method stopped.
+  - A static method on an iterator target is CE2104: `Iterator.name()` reaches only the
+    built-in statics, so no call can reach it.
+  - A built-in method is always chosen first, so an extension of an iterator named
+    `next`, `clone` or the name of an adapter is CE2097. BREAKING: `next` and the six new
+    adapters (below) are new built-in names, so an extension of `Iterator@(T)` named
+    `next`, `take`, `skip`, `step_by`, `chain`, `take_while` or `flat_map` is CE2097.
+    Extensions of an iterator are new in this release, so only code that an earlier
+    build of this release compiled can have such an extension. Rename the method.
+- **Six lazy adapters: `take`, `skip`, `step_by`, `chain`, `take_while` and `flat_map`.**
+  An iterator now has fourteen built-in adapters, and they need no import. Each new
+  adapter answers a new iterator and does no work until a walk asks for an item.
+  - `it.take(n)` gives the first `n` items, and `it.skip(n)` gives the items after the
+    first `n`. `it.step_by(n)` gives the first item, then each n-th item. The count takes
+    each integer type. No adapter stops the program: `take(n)` with `n` of 0 or less
+    gives no item, and `skip(n)` with `n` of 0 or less skips none. A step of `step_by`
+    that the compiler can read (a literal, a constant, or an expression of them) and that
+    is 0 or less is the new CE2131. A step below one that the compiler cannot read takes
+    a step of 1.
+  - `it.chain(nom other)` gives the items of `it`, then the items of `other`. The two
+    iterators give items in one mode: `Iterator@(peek string)` chained with
+    `Iterator@(string)` is CE2006. A `chain` of two borrowed iterators borrows the owners
+    of both.
+  - `it.take_while(nom pred)` gives the items up to the first item for which `pred`
+    answers `false`.
+  - `it.flat_map(nom f)` gives the items of each iterator that `f` answers, one iterator
+    after the other. The items are owned, because `flat_map` drops each inner iterator
+    when it ends. `f` must answer an owned iterator: an iterator that borrows (`xs.iter()`
+    of a captured list) is CE2411. An inner iterator with `peek` items of an owning type
+    is CE2129: write `.clone_each()` at the end of the function.
+  - `take`, `skip`, `step_by`, `chain` and `take_while` keep the item mode of the
+    receiver. An adapter over a borrowed iterator borrows the same owners.
 
 - **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
   `'a'`, `'é'`, `'\n'`, `'\u00e9'`. A char literal takes the escapes of a string. An empty
