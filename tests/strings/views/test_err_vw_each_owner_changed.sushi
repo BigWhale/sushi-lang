@@ -1,0 +1,60 @@
+# Each of the 13 view methods: the receiver is frozen while the view lives, so each rebind
+# below is one CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+
+use <collections/strings>
+
+fn main() i32:
+    let string trim_s = "/ Mostly Harmless /".concat("")
+    let string trim_v = trim_s.trim()
+    trim_s := "x"
+    println(trim_v)
+    let string tleft_s = "/ Mostly Harmless /".concat("")
+    let string tleft_v = tleft_s.tleft()
+    tleft_s := "x"
+    println(tleft_v)
+    let string tright_s = "/ Mostly Harmless /".concat("")
+    let string tright_v = tright_s.tright()
+    tright_s := "x"
+    println(tright_v)
+    let string strip_prefix_s = "/ Mostly Harmless /".concat("")
+    let string strip_prefix_v = strip_prefix_s.strip_prefix("/")
+    strip_prefix_s := "x"
+    println(strip_prefix_v)
+    let string strip_suffix_s = "/ Mostly Harmless /".concat("")
+    let string strip_suffix_v = strip_suffix_s.strip_suffix("/")
+    strip_suffix_s := "x"
+    println(strip_suffix_v)
+    let string sleft_s = "/ Mostly Harmless /".concat("")
+    let string sleft_v = sleft_s.sleft(2)
+    sleft_s := "x"
+    println(sleft_v)
+    let string sright_s = "/ Mostly Harmless /".concat("")
+    let string sright_v = sright_s.sright(2)
+    sright_s := "x"
+    println(sright_v)
+    let string trim_matches_s = "/ Mostly Harmless /".concat("")
+    let string trim_matches_v = trim_matches_s.trim_matches("/")
+    trim_matches_s := "x"
+    println(trim_matches_v)
+    let string trim_start_matches_s = "/ Mostly Harmless /".concat("")
+    let string trim_start_matches_v = trim_start_matches_s.trim_start_matches("/")
+    trim_start_matches_s := "x"
+    println(trim_start_matches_v)
+    let string trim_end_matches_s = "/ Mostly Harmless /".concat("")
+    let string trim_end_matches_v = trim_end_matches_s.trim_end_matches("/")
+    trim_end_matches_s := "x"
+    println(trim_end_matches_v)
+    let string trim_chars_s = "/ Mostly Harmless /".concat("")
+    let string trim_chars_v = trim_chars_s.trim_chars("/")
+    trim_chars_s := "x"
+    println(trim_chars_v)
+    let string trim_start_chars_s = "/ Mostly Harmless /".concat("")
+    let string trim_start_chars_v = trim_start_chars_s.trim_start_chars("/")
+    trim_start_chars_s := "x"
+    println(trim_start_chars_v)
+    let string trim_end_chars_s = "/ Mostly Harmless /".concat("")
+    let string trim_end_chars_v = trim_end_chars_s.trim_end_chars("/")
+    trim_end_chars_s := "x"
+    println(trim_end_chars_v)
+    return 0

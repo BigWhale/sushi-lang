@@ -1,0 +1,61 @@
+# Each of the 13 view methods: its answer cannot be returned as an owned string, so each
+# function below is one CE2411. The escape is `.clone()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411
+
+use <collections/strings>
+
+fn trim_of(string s) string:
+    return s.trim()
+
+fn tleft_of(string s) string:
+    return s.tleft()
+
+fn tright_of(string s) string:
+    return s.tright()
+
+fn strip_prefix_of(string s) string:
+    return s.strip_prefix("/")
+
+fn strip_suffix_of(string s) string:
+    return s.strip_suffix("/")
+
+fn sleft_of(string s) string:
+    return s.sleft(2)
+
+fn sright_of(string s) string:
+    return s.sright(2)
+
+fn trim_matches_of(string s) string:
+    return s.trim_matches("/")
+
+fn trim_start_matches_of(string s) string:
+    return s.trim_start_matches("/")
+
+fn trim_end_matches_of(string s) string:
+    return s.trim_end_matches("/")
+
+fn trim_chars_of(string s) string:
+    return s.trim_chars("/")
+
+fn trim_start_chars_of(string s) string:
+    return s.trim_start_chars("/")
+
+fn trim_end_chars_of(string s) string:
+    return s.trim_end_chars("/")
+
+fn main() i32:
+    let string s = "/ Mostly Harmless /".concat("")
+    println(trim_of(s))
+    println(tleft_of(s))
+    println(tright_of(s))
+    println(strip_prefix_of(s))
+    println(strip_suffix_of(s))
+    println(sleft_of(s))
+    println(sright_of(s))
+    println(trim_matches_of(s))
+    println(trim_start_matches_of(s))
+    println(trim_end_matches_of(s))
+    println(trim_chars_of(s))
+    println(trim_start_chars_of(s))
+    println(trim_end_chars_of(s))
+    return 0
