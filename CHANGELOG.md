@@ -38,6 +38,13 @@ All notable changes to Sushi Lang will be documented in this file.
   - **The C `main` always keeps `argc` and `argv`** in two globals, for `args_bytes()`.
     CE5013 refuses the names `sushi_saved_argc` and `sushi_saved_argv` in an extern of a
     program; only a bundled stdlib unit may name them.
+- **Every string literal is written with double quotes.** Single quotes no longer write a
+  string: `'x'` is now the char literal (the `char` type, under Added). An empty
+  single-quoted literal and a single-quoted literal of two or more characters are CE6018,
+  and the help gives the string: `'ab'` gives `write "ab" for a string`. A char arm on a
+  `string` scrutinee is CE2076, and the help gives the arm in double quotes. A string in
+  an interpolation hole is written with double quotes too (under Added). To migrate, write
+  `"a"` for a string and `'a'` for a char. BREAKING.
 - **CE6017 refuses an unknown escape in a string literal.** Before, `"\q"` was the two
   characters `\q`, so a typo in an escape gave wrong text with no signal. A `\x` without
   two hex digits and a `\u` without four are CE6017 too. The help lists the escapes; write
@@ -61,15 +68,17 @@ All notable changes to Sushi Lang will be documented in this file.
   value that is no view stays CE2426. RE2028 now says
   `slice %lld..%lld is out of bounds for a length of %lld`, also for a string, where the
   bounds and the length are character counts.
-- **`s[i]` on a string gives a one-character `string` view, and the byte is
-  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. The view
-  copies no byte and follows the rules of a string slice: it is `s[i..i+1]`. An index at or
-  past `len()` stops the program with RE2020, and the numbers in the message are
-  characters. Before, `s[i]` gave the `u8` at byte offset `i`. A program that reads a byte
-  must now write `s.as_bytes()[i]`, and a compare of `s[i]` with a byte literal is CE2513.
-  The stdlib byte reads in `<collections/strings>`, `<encoding/hex>`, `<encoding/base64>`
-  and `<net/url>` use `as_bytes()`. A unit with an index links the UTF-8 scans of
-  `<collections/strings>` with no `use`. BREAKING.
+- **`s[i]` on a string gives the `char` at character index `i`, and the byte is
+  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. An index
+  at or past `len()` stops the program with RE2020, and the numbers in the message are
+  characters. A `char` is a plain value, so a function can return `s[i]`, and
+  `let char c = make()[0]` is legal. Before, `s[i]` gave the `u8` at byte offset `i`. To
+  migrate, write `let char c = s[i]` and compare with a char literal: `s[i] == 'a'`. Write
+  `s[i].to_str()` where a string is necessary, and `s.as_bytes()[i]` for the byte. A
+  compare of `s[i]` with a string literal or a byte literal is CE2513, and
+  `let string t = s[i]` is CE2002. The stdlib byte reads in `<collections/strings>`,
+  `<encoding/hex>`, `<encoding/base64>` and `<net/url>` use `as_bytes()`. A unit with an
+  index links the UTF-8 scans of `<collections/strings>` with no `use`. BREAKING.
 - **`string.from_bytes(nom b)` checks that the bytes are UTF-8, and answers
   `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
   `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
@@ -439,6 +448,11 @@ All notable changes to Sushi Lang will be documented in this file.
   whitespace only, it read one byte after the end (or before the start) of the buffer, and a
   program could crash when the buffer ended at the end of a page. Now the bounds test comes
   first. The answers do not change.
+- **The stdlib doc-block gate and the dead-code gate see a diagnostic in a stdlib module
+  (#1400).** The compiler prints the location of a bundled stdlib module as `<name>`, so
+  the two gates of the test runner found no diagnostic there and passed with a fault. The
+  gates now read the `<name>` location. The two external variables of `<sys/env>` that the
+  gates did not see get a doc block.
 
 - **`accept` on a listener with a receive timeout gives `NetError.TimedOut` on macOS.**
   `sock_tcp_accept` of `<net/socket>` (and so `TcpListener.accept()` of `<net/tcp>`) reads
@@ -484,18 +498,35 @@ All notable changes to Sushi Lang will be documented in this file.
 ### Added
 
 - **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
-  `'a'`, `'é'`, `'🎉'`, `'\n'`, `'\u00e9'`. Single quotes no longer write a string, so a
-  single-quoted string is now a char literal or CE6018 (`''`, `'ab'`; the help gives
-  `"ab"`). BREAKING. A char compares by code point (`== != < > <= >=`), is a `match`
-  scrutinee with char arms and ranges (`'a'..='z'`), is a HashMap key, and prints as the
-  character. It is no number: `c + 1` is CE2518. `c as u32` gives the code point, and
-  `char.from_u32(v)` answers a `Maybe@(char)`. The methods are `is_ascii`,
-  `is_whitespace`, `is_digit(base)`, `is_alphabetic`, `to_ascii_lower`, `to_ascii_upper`,
-  `utf8_len` and `to_str`. A char does not cross the C boundary (CE5003).
+  `'a'`, `'é'`, `'\n'`, `'\u00e9'`. A char literal takes the escapes of a string. An empty
+  literal and a literal of two or more characters are CE6018. A char compares by code
+  point (`== != < > <= >=`), is a `match` scrutinee with char arms and ranges
+  (`'a'..='z'`), is a HashMap key, and prints as the character. A char in a struct or a
+  container prints in single quotes. It is no number: `c + 1` is CE2518. `c as u32` gives
+  the code point, and `char.from_u32(v)` answers a `Maybe@(char)`: `None` for a surrogate
+  and for a value above `0x10FFFF`. The methods are `is_ascii`, `is_whitespace`,
+  `is_digit(base)`, `is_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
+  `to_str`. A char does not cross the C boundary (CE5003), and the help gives `c as u32`
+  and `char.from_u32(v)`. `char` is now a type name, so a function or a local with the name
+  `char` is CE6001. BREAKING.
 
 - **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
   `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
   CE2123 now gives this form.
+
+- **A string literal can stand in an interpolation hole.** `"{parts.join(", ")}"` is
+  legal. The lexer reads each hole, so the quote that opens a string in a hole does not end
+  the outer literal, and a brace or a quote in that string does not close the hole.
+  Strings in holes go three deep. A fourth string is a parse error, and the help says
+  that strings in holes go only three deep. When a string in a hole has no closing quote,
+  the help says that the hole has no closing `}`. A diagnostic in a hole points at its own
+  line and column in the file. Before, a double-quoted string in a hole ended the outer
+  literal, and the help said to use single quotes in the hole.
+
+- **`s.get(i)` reads the char at character index `i` and never stops the program.** It
+  answers a `Maybe@(char)`: `Some` of the char, or `None` when `i` is outside
+  `0 <= i < len()`. It is the twin of `s[i]`, and its index takes each integer type, as
+  the index of `s[i]` does.
 
 - **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
   an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:

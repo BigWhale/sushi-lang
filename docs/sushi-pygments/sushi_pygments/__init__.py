@@ -79,8 +79,8 @@ class SushiLexer(RegexLexer):
             (r"##:", String.Doc, "docblock"),
             (r"#.*$", Comment.Single),
 
-            # A byte literal `a'x'`, before the single-quote string and the name rule.
-            # The `a` touches the quote; `a '/'` is a name and a string.
+            # A byte literal `a'x'`, before the char literal and the name rule.
+            # The `a` touches the quote; `a '/'` is a name and a char.
             (r"\ba'(?:[^'\\\n]|\\.)*'", String.Char),
 
             # Strings, and the char literal `'x'` in single quotes.

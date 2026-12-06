@@ -332,7 +332,7 @@ def parse_interpolation_expr(expr_text: str, ast_builder: 'ASTBuilder', fallback
 
 
 def escape_refuser(unquoted_value: str, span: 'Span',
-                   ast_builder: Optional['ASTBuilder']) -> Callable[[int], RefuseEscape]:
+                   ast_builder: 'ASTBuilder') -> Callable[[int], RefuseEscape]:
     """The `refuse` callback of `process_string_escapes` for the text of one quoted literal.
 
     `unquoted_value` is the text between the quotes and `span` is the whole literal. The
@@ -349,8 +349,6 @@ def escape_refuser(unquoted_value: str, span: 'Span',
             diag = SyntaxDiagnostic(code, span=Span(line, col, end_line, end_col),
                                     escape=escape, reason=reason)
             diag.help(help_text)
-            if ast_builder is None:
-                raise diag
             ast_builder.recover(diag, None)
         return refuse
     return refuse_from
@@ -358,7 +356,7 @@ def escape_refuser(unquoted_value: str, span: 'Span',
 
 def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLit', 'InterpolatedString']:
     """Parse a STRING token into either StringLit or InterpolatedString."""
-    from sushi_lang.semantics.ast import StringLit, InterpolatedString, Name
+    from sushi_lang.semantics.ast import StringLit, InterpolatedString
     from sushi_lang.internals.report import span_of
 
     raw_value = str(tok.value)
@@ -379,14 +377,8 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
             processed_string = process_string_escapes(part, refuse_from(text_starts[i // 2]))
             ast_parts.append(processed_string)
         else:
-            expr_text = part
             expr_span = expr_spans[expr_index]
             expr_index += 1
-
-            if ast_builder is not None:
-                expr_ast = parse_interpolation_expr(expr_text.strip(), ast_builder, expr_span)
-                ast_parts.append(expr_ast)
-            else:
-                ast_parts.append(Name(id=expr_text.strip(), loc=expr_span))
+            ast_parts.append(parse_interpolation_expr(part.strip(), ast_builder, expr_span))
 
     return InterpolatedString(parts=ast_parts, loc=span)
