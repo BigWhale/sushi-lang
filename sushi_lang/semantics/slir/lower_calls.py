@@ -78,9 +78,11 @@ def call(low: Lowering, node: e.Call) -> Value:
         return views.view_of(value, value.args[0][0])
     sources = low.typeck.sources_of(node.shir_id)
     if (sources is not None and low.owns(low.type_of(node))
+            and isinstance(resolved.callee, Builtin)):
+        return views.view_of_item(low, value, resolved.callee.recv, node.loc)
+    if (sources is not None and low.owns(low.type_of(node))
             and not answers_an_iterator(low.type_of(node))):
-        return views.view_of_sources(value, sources,
-                                     isinstance(resolved.callee, (Method, Builtin)))
+        return views.view_of_sources(value, sources, isinstance(resolved.callee, Method))
     return value
 
 

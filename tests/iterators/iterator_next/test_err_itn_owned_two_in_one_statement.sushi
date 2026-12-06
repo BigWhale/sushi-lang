@@ -1,0 +1,13 @@
+# The iterator owns the array that it walks, so the item of `next()` borrows the iterator.
+# A second `next()` in the same statement runs while the first item is still used, so it
+# is refused, as a second `poke self` call in one statement is.
+# EXPECT_ERROR_CODES_EXACT: CE2403
+use <collections/iter>
+
+fn letters() Iterator@(peek string):
+    return from(["x", "y"]).iter()
+
+fn main() i32:
+    let Iterator@(peek string) it = letters()
+    println("{it.next().realise("-")} {it.next().realise("-")}")
+    return 0

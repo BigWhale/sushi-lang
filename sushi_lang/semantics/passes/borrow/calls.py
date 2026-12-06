@@ -254,8 +254,21 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
     if not reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         check_owner_not_borrowed(checker, owner, node.loc, what, place=receiver,
                                  moves_storage=effect_of(name).moves_storage)
+        _hold_viewed_receiver(checker, node, receiver)
     reject_self_aliasing_copy(checker, node, callee)
     reject_refill_from_own_slot(checker, node, callee)
+
+
+def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
+                          receiver: e.ShirExpr) -> None:
+    """The answer of `it.next()` over a lent item views the iterator when the iterator is
+    not lent (iteration.md ruling 12): the call keeps the exclusive borrow of the iterator
+    for the statement, as a `poke self` call does, so a second `next()` in the statement
+    is CE2403. Over a lent iterator the answer views the owners, and the call keeps none."""
+    from .iterators import lent_owners
+    if (checker.answers().sources_of(node.shir_id) is not None
+            and lent_owners(checker, receiver) is None):
+        _borrow_owner_of(checker, receiver, is_poke=True)
 
 
 def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> None:

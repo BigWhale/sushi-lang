@@ -672,11 +672,16 @@ answer is a view, and the answer cannot leave the function as an owned value
 - Over a LENT iterator, the item borrows the owners of the iterator, not the iterator. A
   change of an owner while the item lives is **[CE2412](../error-catalog.md#ce2412)**. A
   later `next()` and a walk of the iterator keep the item, because they change the cursor
-  and not the storage of the owners.
+  and not the storage of the owners. So two calls in one statement are legal
+  (`"{it.next().realise("-")} {it.next().realise("-")}"`). In SLIR the view of the answer
+  is in a region over the owners of the region of the `let` (`view_of_item`,
+  `semantics/slir/lower_views.py`), not over the iterator.
 - Over any other iterator (an owned one, a `poke` parameter), the item borrows the
   iterator, because the iterator owns that storage or can be rebound. A later `next()`, a
   rebind, a move and a walk of the iterator while the item lives are
-  **[CE2412](../error-catalog.md#ce2412)**.
+  **[CE2412](../error-catalog.md#ce2412)**. In one statement the call keeps the exclusive
+  borrow of the iterator to the end of the statement, as a `poke self` call does, so a
+  second `next()` in that statement is **[CE2403](../error-catalog.md#ce2403)**.
 
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.

@@ -282,10 +282,23 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     return place
 
 
+def view_of_item(low: Lowering, value: CallValue, receiver: e.ShirExpr,
+                 span: Span) -> ViewValue:
+    """The answer of `it.next()` over a lent item (docs/design/iteration.md, ruling 12): a
+    view over the owners of the region of a `let` that holds a lent iterator, because the
+    item is in the storage that the iterator walks. Over any other iterator, a view over
+    the root of the receiver."""
+    if isinstance(receiver, e.LocalRef):
+        region = low.answers.ownership.region_of(receiver.local)
+        if region is not None:
+            return ViewValue(value, tuple(_owner(low, owner, span) for owner in region.owners))
+    return view_of_sources(value, (RECEIVER_POSITION,), True)
+
+
 def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) -> ViewValue:
     """The answer of a call with a `peek` return (ir.md 8.9): a view over the root of the
     operand of each argument at a position of the source row, the receiver of a method
-    (a built-in `it.next()` included) first. A constant has no owner."""
+    first. A constant has no owner."""
     offset = 1 if method else 0
     operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
                 for position in sources]
