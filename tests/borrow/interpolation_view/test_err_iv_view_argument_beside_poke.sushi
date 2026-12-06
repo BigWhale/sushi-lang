@@ -1,0 +1,13 @@
+# The view 'xs.get(0)' is an argument of the call that takes 'xs' with `poke`. The call
+# reads the view while it can change 'xs', so the two borrows conflict.
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+fn put(poke List@(string) xs, Maybe@(string) m) ~:
+    xs.push(m.realise("-"))
+
+fn main() i32:
+    let List@(string) xs = List.new()
+    xs.push("a")
+    put(poke xs, xs.get(0))
+    println(xs.len())
+    return 0

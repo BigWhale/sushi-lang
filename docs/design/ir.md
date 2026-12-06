@@ -1985,7 +1985,16 @@ The rows of `OwnershipResults`:
   is no such use: the one `interp` call reads each hole when it joins the holes, after
   every hole ran (8.9). So a view in a hole and a change of its owner in a later hole of
   the same interpolation is a use after the change, CE2412 (`check_interp`,
-  `passes/borrow/calls.py`, #1404). A
+  `passes/borrow/calls.py`, #1404). A view that no `let` names (an element, a field, the
+  answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
+  the end of the expression that consumes it, the join of the interpolation that holds it
+  as a hole, or the call that takes it as an argument or as its receiver. A change of one
+  of its owners before that end is CE2412 (`_reject_change_before_the_end`; the change
+  hook `check_owner_not_borrowed` logs each change while a call or a join reads its
+  operands). So `"{ys[0]} {wipe(poke ys)}"` is CE2412, and `names.push("{names[0]}!")`
+  and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
+  an owned copy) end before `push` runs. An argument whose shared borrow already
+  conflicts with a `poke` keeps its CE2407. A
   change of an owner after the last use and before the end of the scope is legal. A region
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` and the `EndBorrow` statements of the region from the row (8.6). The
@@ -3221,7 +3230,11 @@ view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the p
 is over the root local of the place that it reads (the receiver, or the wrapper), and it
 ends with the storage of the temporary: at the end of the statement, at the end of the
 scope of a condition, before the switch, or at the top of each arm of a `match` whose
-scrutinee it is. The view of a get-out of a temporary receiver (`make().get(0)`) has that
+scrutinee it is. It ends earlier, before a statement that changes one of its owners and
+does not read it: the view ends at the end of the call or the join that consumes it (7.9),
+and `borrow` refuses a change of an owner before that end, so the change comes after it
+(`DropPlacement.end_before_change`). The verifier still checks each read of the view, so a
+read after that end is an internal error, never a read of changed storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
 temporary as its owner, and its region ends before the temporary drops. A view of a
 constant has no owner and no region: a constant never changes.
 

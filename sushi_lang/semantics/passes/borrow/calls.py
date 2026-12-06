@@ -21,14 +21,16 @@ from sushi_lang.semantics.typesys import BorrowMode, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
-    Builtin, BuiltinStatic, Extern, Free, Indirect, Intrinsic, Method, Static)
+    Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
 from . import arms
 from .borrows import (
     BY_ADDRESS, acquire_borrow, borrow_of_constant, check_borrow,
     register_implicit_borrow)
 from .iterators import settle_borrowed_iterator, settle_iterator_call, take_lent_iterator
-from .consume import StatementTakes, consume, consume_once, decide, read_through_receiver
+from .consume import (
+    StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
+    source_provenance, value_owners)
 from .diagnostics import CopyUse, emit_use_of_invalidated_borrow, spelled
 from .reads import OWNER_STEPS, borrow_owner, owner_state, read_through_call, read_type
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -66,31 +68,53 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     """
     resolved = checker.answers().callee_of(node.shir_id)
     callee = resolved.callee if resolved is not None else None
+    if not isinstance(callee, (Builtin, Indirect, Free, Intrinsic, Method, Static, Extern,
+                               BuiltinStatic)):
+        er.raise_internal_error(
+            "CE0000", span=node.loc,
+            detail=f"the typecheck pass gave the borrow pass a call with the callee "
+                   f"{type(callee).__name__}, and it stops at that call first")
+    outer = checker.owner_changes
+    changes = checker.owner_changes = [] if outer is None else outer
+    try:
+        _check_call(checker, node, callee, changes)
+    finally:
+        checker.owner_changes = outer
+
+
+def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
+                changes: list) -> None:
+    """The body of `check_call`. `changes` logs each change of an owner while the call
+    reads its operands: a view among them that a later operand changes is
+    `_reject_change_before_the_end`."""
     writes_receiver = False
     if isinstance(callee, Builtin):
         writes_receiver = _check_builtin_receiver(checker, callee)
     elif isinstance(callee, Indirect):
         arms.check(checker, callee.value)
-    elif not isinstance(callee, (Free, Intrinsic, Method, Static, Extern, BuiltinStatic)):
-        er.raise_internal_error(
-            "CE0000", span=node.loc,
-            detail=f"the typecheck pass gave the borrow pass a call with the callee "
-                   f"{type(callee).__name__}, and it stops at that call first")
     conventions = [_convention_of(checker, node, position)
                    for position in range(len(node.args))]
     borrowed = _borrowed_args(node, conventions)
     unchanged = unchanged_borrowed_roots(checker, borrowed)
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
+    read: list[tuple[e.ShirExpr, int]] = []
+    receiver = _read_receiver(callee)
+    if receiver is not None:
+        read.append((receiver, len(changes)))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
-    for arg, mode in zip(node.args, modes, strict=True):
+    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if mode is None:
             arms.check(checker, arg.value)
+            if convention is not None and convention.read_only:
+                read.append((arg.value, len(changes)))
         else:
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc)
+    end = len(changes)
+    conflicts: set = set()
     changes_receiver = (isinstance(callee, Method)
-                        and check_method_receiver(checker, node, callee))
+                        and check_method_receiver(checker, node, callee, conflicts))
     if isinstance(callee, Builtin):
         settle_iterator_call(checker, node, callee)
     taken: StatementTakes = {}
@@ -101,8 +125,8 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
             if not take_lent_iterator(checker, callee, arg.value,
                                       lent_position=position in lent_positions):
                 consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
-        elif mode is None:
-            apply_convention(checker, arg.value, convention)
+        elif mode is None and apply_convention(checker, arg.value, convention):
+            conflicts.add(arg.value.shir_id)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
                                   lent_position=_lent_receiver(checker, callee)):
@@ -114,25 +138,32 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     if writes_receiver:
         _write_builtin_receiver(checker, node, callee)
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
+    for value, mark in read:
+        if value.shir_id not in conflicts:
+            _reject_change_before_the_end(checker, value, changes[mark:end])
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
 
 
-def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> bool:
+def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method,
+                          conflicts: set) -> bool:
     """The borrow of the receiver of an extension method, by the convention of its `self`
     (ir.md 8.3), after the borrows of the arguments. `check_call` read the receiver before
     the arguments: a use after a move is CE2405 there. A plain `self` is the shared
     borrow of an unmarked argument, and a `peek self` a `peek` of its owner, for the
     statement. A `poke self` writes its receiver (`_write_receiver`). A `nom self`
     receiver is taken after the arguments (`take_receiver`). True when the call changes
-    the owner of its receiver: a `poke self` that the pass did not refuse.
+    the owner of its receiver: a `poke self` that the pass did not refuse. A shared borrow
+    that conflicts (CE2407) puts the receiver in `conflicts`.
     """
     receiver = callee.recv
     if callee.receiver is Convention.GUARANTEED:
-        register_implicit_borrow(checker, receiver)
+        if register_implicit_borrow(checker, receiver):
+            conflicts.add(receiver.shir_id)
     elif callee.receiver is Convention.IN_GUARANTEED:
-        _borrow_owner_of(checker, receiver, is_poke=False)
+        if _borrow_owner_of(checker, receiver, is_poke=False):
+            conflicts.add(receiver.shir_id)
     elif callee.receiver is Convention.INOUT:
         return _write_receiver(checker, node, callee)
     return False
@@ -167,13 +198,14 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
 
 
 def _borrow_owner_of(checker: 'BorrowChecker', receiver: e.ShirExpr, *,
-                     is_poke: bool) -> None:
+                     is_poke: bool) -> bool:
     """The borrow of the owner of a receiver for the statement, when the owner is a local
     that still holds its value, or a `var`. A receiver and an argument that reach one owner
-    conflict as two arguments do (CE2403, CE2407)."""
+    conflict as two arguments do (CE2403, CE2407). True when the conflict is reported."""
     state = owner_state(checker, receiver)
     if state is not None and not state.is_moved:
-        acquire_borrow(checker, state, receiver.loc, is_poke=is_poke)
+        return not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke)
+    return False
 
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
@@ -351,29 +383,79 @@ def _convention_of(checker: 'BorrowChecker', node: e.Call,
 
 
 def apply_convention(checker: 'BorrowChecker', value: e.ShirExpr,
-                     convention: Optional[Convention]) -> None:
+                     convention: Optional[Convention]) -> bool:
     """Apply the convention of ONE argument to its value.
 
     An `Owned` argument is a consuming use. A `Guaranteed` argument is the implicit
     shared borrow of an unmarked argument. An `InGuaranteed` and an `Inout` argument took
-    their borrow when they were read.
+    their borrow when they were read. True when the shared borrow conflicts (CE2407).
     """
     if convention is Convention.OWNED:
         consume(checker, value)
     elif convention is Convention.GUARANTEED:
-        register_implicit_borrow(checker, value)
+        return register_implicit_borrow(checker, value)
+    return False
 
 
 def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     """An interpolation is one call of the intrinsic `interp` with a `Guaranteed` operand
     for each hole (docs/design/ir.md 8.9): it reads each hole when it joins the holes,
     after every hole ran. So each hole is read in the written order, and then a view in a
-    hole whose owner a later hole changed is read after the change: CE2412 (#1404)."""
+    hole whose owner a later hole changed is read after the change: CE2412 (#1404). A
+    binding has its own check (`reject_borrow_read_by_the_change`). A view that no `let`
+    names (an element, a field, a get-out) ends at the join, so the change of an owner that
+    a later hole logs is the fault (`_reject_change_before_the_end`)."""
     holes = [part for part in node.parts if not isinstance(part, str)]
     unchanged = unchanged_borrowed_roots(checker, holes)
-    for hole in holes:
-        arms.check(checker, hole)
+    outer = checker.owner_changes
+    changes = checker.owner_changes = [] if outer is None else outer
+    marks = []
+    try:
+        for hole in holes:
+            arms.check(checker, hole)
+            marks.append(len(changes))
+    finally:
+        checker.owner_changes = outer
     reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
+    for hole, mark in zip(holes, marks, strict=True):
+        _reject_change_before_the_end(checker, hole, changes[mark:], at_the_join=True)
+
+
+def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
+    """The receiver that a call reads and does not write or take: a `Guaranteed` or an
+    `InGuaranteed` receiver of a built-in or an extension method."""
+    if isinstance(callee, Builtin):
+        convention: Optional[Convention] = receiver_convention(callee.method)
+    elif isinstance(callee, Method):
+        convention = callee.receiver
+    else:
+        return None
+    return callee.recv if convention is not None and convention.read_only else None
+
+
+def _reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
+                                  later: Sequence[tuple], *, at_the_join: bool = False) -> None:
+    """CE2412 for the first change in `later` of an owner of `value`, when `value` is a view
+    that no `let` names (a read through an owner whose value owns): the view ends at the
+    end of the call or the join that consumes it, and `later` are the changes before that
+    end (docs/design/ir.md 7.9). A binding has its own check
+    (`reject_borrow_read_by_the_change`)."""
+    if (not later or isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
+            or source_provenance(checker, value) is not Provenance.BORROWED
+            or source_class(checker, value) is not TypeClass.MOVE):
+        return
+    _, root = _arg_root(checker, value)
+    if root is not None and (root.is_let_borrow or root.is_borrowed_binding):
+        return
+    owners = value_owners(checker, value)
+    for owner, span, what in later:
+        if owner in owners:
+            name = spelled(checker, value)
+            view = BorrowState(name=name, var_type=read_type(checker, value),
+                               invalidated_at=span, invalidated_by=(owner, what))
+            emit_use_of_invalidated_borrow(checker, name, value.loc, view,
+                                           at_the_join=at_the_join)
+            return
 
 
 def unchanged_borrowed_roots(checker: 'BorrowChecker',

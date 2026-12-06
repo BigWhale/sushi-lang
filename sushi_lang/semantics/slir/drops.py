@@ -28,8 +28,9 @@ The path state holds the open borrow regions too (ir.md 8.6): each view local wh
 is open, with the `BorrowId` of each owner and the statements of its last uses. An exit
 ends the region of each view local of the scopes that it leaves, before the drops: so a
 `return`, a `break`, a `continue` and the error path of a `??` end each region that they
-cross, and the end of the storage of a temporary view ends its region. The paths that meet
-at a join have the same open regions.
+cross, and the end of the storage of a temporary view ends its region. A change of an owner
+of a temporary view that does not read it ends the region before the change
+(`end_before_change`). The paths that meet at a join have the same open regions.
 """
 from __future__ import annotations
 
@@ -379,14 +380,20 @@ class DropPlacement:
 
     def end_before_change(self, stmt: st.SlirStatement) -> list[st.SlirStatement]:
         """The end of each region whose last use is the SHIR statement that lowering is in,
-        before `stmt` when `stmt` changes an owner of it and does not read its view: the last
-        use is evaluated, and a later part of the statement makes the change (ir.md 8.6)."""
-        at = next((scope.at for scope in reversed(self._scopes) if scope.at is not None), None)
-        if at is None or not self._open:
+        and of each region of a temporary view, before `stmt` when `stmt` changes an owner of
+        it and does not read its view: the last use is evaluated, and a later part of the
+        statement makes the change (ir.md 8.6). A temporary view ends at the end of the call
+        or the join that consumes it, and `borrow` refuses a change of an owner before that
+        end (CE2412, CE2407), so a change in the statement comes after it."""
+        if not self._open:
             return []
+        at = next((scope.at for scope in reversed(self._scopes) if scope.at is not None), None)
         changed = {p.root_of(place) for place, _ in changes(stmt)}
+        if not changed:
+            return []
         read = _read_locals(stmt)
-        return self.end_regions(lambda region: at in region.until and region.view not in read
+        return self.end_regions(lambda region: (not region.until or at in region.until)
+                                and region.view not in read
                                 and any(owner in changed for owner in region.owners),
                                 stmt.span)
 

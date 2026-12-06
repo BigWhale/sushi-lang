@@ -1,0 +1,13 @@
+# `realise` consumes the view 'xs.get(0)' and answers an owned copy. So the view ends
+# before the second hole changes 'xs'.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b\n1\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let List@(string) xs = List.new()
+    xs.push("a")
+    xs.push("b")
+    println("{xs.get(0).realise("-")} {xs.pop().realise("-")}")
+    println(xs.len())
+    return 0

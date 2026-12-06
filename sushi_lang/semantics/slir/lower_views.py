@@ -12,7 +12,8 @@ its own ends, from the `leaving` field of the row (ir.md 7.9). An arm of a `matc
 temporary view of its scrutinee at its top, after its binders. An exit ends each region that it crosses
 (`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
 `??` over a borrowed wrapper) has a region over the root of the place that it reads, which
-ends with the storage of the temporary. Each arm is a free function that takes the
+ends with the storage of the temporary, or before a change of an owner that does not read
+it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
 `Lowering` of `lower.py` first. This module reads `lower.py` for its types only.
 """
 from __future__ import annotations

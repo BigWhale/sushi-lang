@@ -1,0 +1,11 @@
+# The join of the interpolation consumes the view 'names[0]', and the join ends before
+# `push` changes 'names'.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a a!\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string[] names = from(["a"])
+    names.push("{names[0]}!")
+    println("{names[0]} {names[1]}")
+    return 0
