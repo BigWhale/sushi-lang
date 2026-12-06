@@ -8,7 +8,7 @@ ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
 An index or a count argument is an index position: it takes a value of any integer type, and a
 bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
-`sleft`, `sright`, `char_at`, `repeat`, `s`, `ss`, `pad_left` and `pad_right`. The argument is an
+`sleft`, `sright`, `char_at`, `get`, `repeat`, `s`, `ss`, `pad_left` and `pad_right`. The argument is an
 `i64`, with no narrowing, so an index or a bound above the `i32` range clamps as any value above
 the size does. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
 of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
@@ -56,7 +56,7 @@ extension of that name in your program becomes this error.
 String methods do not change their receiver; each one returns a new value. These methods
 are built in:
 - **Inspection**: len, size, is_empty, contains, starts_with, ends_with, find, find_last, count, eq
-- **Slicing**: s, ss, sleft, sright, char_at
+- **Slicing**: s, ss, sleft, sright, char_at, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
 - **Stripping**: strip_prefix, strip_suffix
@@ -261,6 +261,20 @@ Get UTF-8 character at index.
 let string text = "hello"
 println(text.char_at(0))  # "h"
 println(text.char_at(4))  # "o"
+```
+
+### `.get(i64 index) -> Maybe@(char)`
+
+Get the `char` at a character index. An index below zero or at or past `len()` gives
+`Maybe.None`, so the call never stops the program. `s[i]` is the same read with a bounds
+check (RE2020).
+
+```sushi
+fn main() i32:
+    let string text = "čaj"
+    println(text.get(0).realise('?'))  # č
+    println(text.get(3).realise('?'))  # ?
+    return 0
 ```
 
 ### `.s(i64 start, i64 end) -> string`
@@ -557,10 +571,12 @@ import). It checks the bytes as UTF-8, and bad bytes give `Utf8Error.Invalid(off
 Three primitives of the string itself need no import and copy nothing (#1091, #1359). With
 them a string method or I/O call can read or build string bytes without copying.
 
-- **`s[i] -> string`**: a borrowed one-character view of the character at index `i`, which
-  counts characters as `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). It is
-  `s[i..i+1]`. A read only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is
-  `s.as_bytes()[i]`.
+- **`s[i] -> char`**: the `char` at character index `i`, which counts characters as
+  `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). A read only: `s[i] := v`
+  is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is `s.as_bytes()[i]`.
+- **`s.get(i) -> Maybe@(char)`**: the `char` at character index `i`, or `None` when `i` is
+  negative or at or past `len()`. It never stops the program. The index is of any integer
+  type.
 - **`s.as_bytes() -> u8[]`**: a borrowed, read-only `u8[]` view over the string's own bytes
   with no copy (#1359). It follows the borrow rules of a slice: it cannot be written
   ([`CE2426`](../../error-catalog.md#ce2426)), cannot escape ([`CE2411`](../../error-catalog.md#ce2411)), freezes the source string while bound

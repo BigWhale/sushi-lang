@@ -254,6 +254,7 @@ SHAPES: list[tuple[object, str]] = [
     (r.Len(_local(1)), "len(_1)"),
     (r.Slice(_local(1), _const(k.Int(0, I32)), _copy(2)), "slice(_1, const 0_i32, copy _2)"),
     (r.CharRange(_local(1), _copy(2), _copy(3)), "char_range(_1, copy _2, copy _3)"),
+    (r.CharDecode(_local(1), _copy(2), _copy(3)), "char_decode(_1, copy _2, copy _3)"),
     (r.Ref(_local(1), BorrowMode.PEEK), "ref peek _1"),
     # statements and callees (ir.md 8.6, L6, L7)
     (st.Assign(_local(1), r.Ref(_local(2), BorrowMode.POKE), SPAN), "_1 = ref poke _2"),

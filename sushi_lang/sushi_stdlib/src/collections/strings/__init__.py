@@ -108,7 +108,6 @@ def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
 
 
 # The ONE spelling of every string method's signature.
-# Note: is_empty, clone and as_bytes are NOT here: they are inline intrinsics, not stdlib methods.
 METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
@@ -153,24 +152,27 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("to_f64", (), _maybe(BuiltinType.F64)),
 )}
 
-# The inline intrinsics answer here, beside the rows.
-_INLINE_RETURNS: dict[str, Type] = {
-    "is_empty": _BOOL,
-    "clone": _S,
-    "as_bytes": DynamicArrayType(BuiltinType.U8),
-}
+# The inline rows: no generated function. SLIR lowers `get`; the back end emits the rest.
+INLINE_SPECS = {row[0]: _spec(*row) for row in (
+    ("is_empty", (), _BOOL),
+    ("clone", (), _S),
+    ("as_bytes", (), DynamicArrayType(BuiltinType.U8)),
+    ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
+)}
 
-#: The argument count of each string method, from its row. An inline intrinsic takes none.
-STRING_METHOD_ARITY: dict[str, int] = {
-    **{name: spec.arg_count for name, spec in METHOD_SPECS.items()},
-    **dict.fromkeys(_INLINE_RETURNS, 0),
-}
+#: The argument count of each string method, from its row.
+STRING_METHOD_ARITY = {name: spec.arg_count for name, spec in {**METHOD_SPECS, **INLINE_SPECS}.items()}
 
+
+
+def string_method_spec(method_name: str) -> MethodSpec | None:
+    """The row of a built-in string method, generated or inline; None for another name."""
+    return METHOD_SPECS.get(method_name) or INLINE_SPECS.get(method_name)
 
 
 def is_builtin_string_method(method_name: str) -> bool:
     """Check if a method name is a built-in string method."""
-    return method_name in METHOD_SPECS or method_name in _INLINE_RETURNS
+    return string_method_spec(method_name) is not None
 
 
 def get_builtin_string_method_return_type(method_name: str, string_type: BuiltinType) -> Type | None:
@@ -179,10 +181,8 @@ def get_builtin_string_method_return_type(method_name: str, string_type: Builtin
     Total over every string method: a Maybe-returning one answers a GenericTypeRef
     spelling, which a caller with an enum table interns (the table has none) (#269).
     """
-    spec = METHOD_SPECS.get(method_name)
-    if spec is not None:
-        return spec.returns
-    return _INLINE_RETURNS.get(method_name)
+    spec = string_method_spec(method_name)
+    return None if spec is None else spec.returns
 
 
 def generate_module_ir() -> ir.Module:

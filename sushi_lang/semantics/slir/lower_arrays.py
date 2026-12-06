@@ -6,8 +6,10 @@ A range is a sequence: two constant bounds give its first value and its count as
 (`plan_range`), and a computed bound gives them as locals of the statement. An element is
 the place `Index(place, i)`, and a slice is a `Slice` in a VIEW local, which owns nothing.
 A slice and an index of a string are ONE `CharRange`, which gives the byte offsets and the
-check, and a `Slice` of the byte offsets; an index is the slice of one character, and its
-check goes to RE2020. Only the failing block counts the characters, for the message.
+check. A slice is a `Slice` of the byte offsets; an index is the `CharDecode` of the one
+character, and its check goes to RE2020. `s.get(i)` is the same `CharRange` and
+`CharDecode`, and its check picks `Some` or `None`. Only the failing block counts the
+characters, for the message.
 A value of an owning element: a `Single` value moves into its slot, and a repeated value is
 a borrow that the emitter copies into each slot. A write of an owning element drops the old
 element after the new value and the check of the index (`lower_aggregate.part_write`).
@@ -84,12 +86,13 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
-    index of a string is the view of the characters `i..i+1`, and its check goes to RE2020
-    as an array index does."""
+    index of a string is the `char` of the characters `i..i+1`, and its check goes to
+    RE2020 as an array index does."""
     index = index_operand(low, node.index)
     if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
-        return _char_view(low, base, index, _add(low, index, True, node.loc),
-                          None if node.unchecked else ("RE2020", (index,)), node.loc)
+        found = _char_range(low, base, index, _add(low, index, True, node.loc),
+                            None if node.unchecked else ("RE2020", (index,)), node.loc)
+        return p.Local(low.temporary(_decode(base, found), BuiltinType.CHAR, node.loc))
     if not node.unchecked:
         length = length_of(low, base, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
@@ -126,24 +129,61 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     return _view_local(low, base, start, stop, low.type_of(node), span)
 
 
-def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
-               trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
-    """The string view of the characters `start..end`: ONE `CharRange` into a local of the
-    statement gives the two byte offsets and the check, and the `Slice` reads the offsets.
-    `trap` is the code and the first values of the trap; the failing block counts the
-    characters for the length of the message, and gives the end too when `end` is None
-    (the open slice ends at the count). With no `trap` there is no check."""
+def _char_range(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
+                trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
+    """ONE `CharRange` of the characters `start..end` into a local of the statement: the
+    two byte offsets and the check. `trap` is the code and the first values of the trap;
+    the failing block counts the characters for the length of the message, and gives the
+    end too when `end` is None (the open slice ends at the count). With no `trap` there is
+    no check."""
     found = p.Local(low.temporary(r.CharRange(base, start, end), r.CHAR_RANGE, span))
     if trap is not None:
         code, values = trap
-        fail = _guard(low, p.Copy(p.Index(found, i64(r.CHAR_RANGE_OK))), None, span)
+        fail = _guard(low, _range_part(found, r.CHAR_RANGE_OK), None, span)
         low.block, after = fail, low.block
         length = _check_local(low, r.Len(base, chars=True), I64, span)
         ends = (length,) if end is None else ()
         fail.terminator = tm.Trap(code, (*values, *ends, length), span)
         low.block = after
-    return _view_local(low, base, p.Copy(p.Index(found, i64(r.CHAR_RANGE_START))),
-                       p.Copy(p.Index(found, i64(r.CHAR_RANGE_END))), BuiltinType.STRING, span)
+    return found
+
+
+def _range_part(found: p.Place, part: int) -> p.Operand:
+    return p.Copy(p.Index(found, i64(part)))
+
+
+def _decode(base: p.Place, found: p.Place) -> r.CharDecode:
+    """The `char` at the byte offsets of the `CharRange` in `found`."""
+    return r.CharDecode(base, _range_part(found, r.CHAR_RANGE_START),
+                        _range_part(found, r.CHAR_RANGE_END))
+
+
+def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
+               trap: tuple[str, tuple[p.Operand, ...]], span: Span) -> p.Place:
+    """The string view of the characters `start..end`: the `Slice` reads the byte offsets
+    of the `CharRange`."""
+    found = _char_range(low, base, start, end, trap, span)
+    return _view_local(low, base, _range_part(found, r.CHAR_RANGE_START),
+                       _range_part(found, r.CHAR_RANGE_END), BuiltinType.STRING, span)
+
+
+def string_get(low: Lowering, node: e.Call, base: p.Place) -> Value:
+    """`s.get(i)` of the string in `base`, the twin of `s[i]` that never traps: the check of
+    the `CharRange` picks the path. The path in range writes `Some` of the decode, and the
+    other path keeps `None`."""
+    span, answer = node.loc, low.type_of(node)
+    index = index_operand(low, node.args[0].value)
+    found = _char_range(low, base, index, _add(low, index, True, span), None, span)
+    result = p.Local(low.temporary(r.Aggregate(r.AggVariant(answer, "None"), ()), answer,
+                                   span))
+    outside = _guard(low, _range_part(found, r.CHAR_RANGE_OK), None, span)
+    char = _check_local(low, _decode(base, found), BuiltinType.CHAR, span)
+    low.write(result, r.Aggregate(r.AggVariant(answer, "Some"), (char,)), span)
+    join = low.new_block()
+    low.jump(tm.Goto(join.id, span))
+    outside.terminator = tm.Goto(join.id, span)
+    low.block = join
+    return r.Use(p.Copy(result))
 
 
 def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:

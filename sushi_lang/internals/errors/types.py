@@ -448,11 +448,11 @@ _add(ErrorMessage("CE2111", Severity.ERROR,
 
 _add(ErrorMessage("CE2113", Severity.ERROR,
     "a string is immutable: `s[i]` reads a character and cannot be written",
-    Category.TYPE, "A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i` (#1091). A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`)."))
+    Category.TYPE, "A string gives its characters in place for a read: `s[i]` answers the `char` at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i` (#1091). A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`)."))
 
 _add(ErrorMessage("CE2114", Severity.ERROR,
     "a value of type {type} is not indexable: only an array or a string takes `[i]`",
-    Category.TYPE, "An index reads an element of an array (`T[N]`, `T[]`) or a one-character view of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`. Before #1091 this was CE2002 with the text of an assignment, `cannot assign string to array type`, which described a mismatch that the program did not write."))
+    Category.TYPE, "An index reads an element of an array (`T[N]`, `T[]`) or a `char` of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`. Before #1091 this was CE2002 with the text of an assignment, `cannot assign string to array type`, which described a mismatch that the program did not write."))
 
 _add(ErrorMessage("CE2112", Severity.ERROR,
     "cannot infer the type of '{constructor}': nothing gives {params}",

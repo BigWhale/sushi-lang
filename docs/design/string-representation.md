@@ -225,7 +225,7 @@ built-ins, not generic library code (planned; docs/design/iteration.md).
 
 A trap stays where the user asks for it: `s[a..b]` and `s[i]` stop the program with RE2028
 and RE2020 when the range is not in the text. Each has a twin that cannot fail: `sleft` and
-`sright` clamp, and `get` answers a `Maybe` (planned).
+`sright` clamp, and `s.get(i)` answers a `Maybe@(char)`.
 
 ## Why a runtime ownership bit at all
 
@@ -405,6 +405,27 @@ These rules bind:
 
 `is_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
 work.
+
+## Update (2026-12-06): `s[i]` is a `char`, and `s.get(i)`
+
+`s[i]` answers the `char` at character index `i`, not a view (BREAKING). The SLIR is one
+`CharRange` of `i..i+1` (the two byte offsets and the check, RE2020 as before), then one
+`CharDecode` of the two offsets, which answers the code point as an `i32`. The one decode
+is `emit_char_decode` in `backend/string_chars.py`. With the ASCII bit it is the one byte,
+zero-extended. Else the count of bytes is the difference of the two offsets, and the decode
+reads no byte at or past the end offset. The cost does not change: O(1) with the ASCII bit,
+one scan without it.
+
+A `char` is a plain value, so `s[i]` is no borrow: a function can return it, the owner can
+change while a `let` holds it, and a `let` of an index of a temporary string is legal. An
+index in a `dont_panic` body drops only the check; it still decodes.
+
+`s.get(i)` is the twin of `s[i]` that never traps: `Some` of the `char`, or `None` when `i`
+is negative or at or past the count. It is an inline row of the string method table
+(`INLINE_SPECS`), and the index is an index position. SLIR lowers it to the same
+`CharRange` and `CharDecode`: the check picks the path, and no path traps.
+
+The update of 2026-12-05 below is the view form that this update replaces.
 
 ## Update (2026-12-05): `s[i]` reads a character
 

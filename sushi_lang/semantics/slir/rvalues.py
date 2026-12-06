@@ -229,6 +229,16 @@ class CharRange:
     end: Optional[Operand]
 
 
+@dataclass(frozen=True, slots=True)
+class CharDecode:
+    """The `char` whose UTF-8 bytes start at the byte offset `start` of the string in
+    `place`. `end` is the byte offset of the next character: the decode reads no byte at
+    or past it. A `CharRange` gives the two offsets."""
+    place: Place
+    start: Operand
+    end: Operand
+
+
 #: The type of the value of a `CharRange`, and the index of each of its three `i64` values.
 CHAR_RANGE = ArrayType(BuiltinType.I64, 3)
 CHAR_RANGE_START, CHAR_RANGE_END, CHAR_RANGE_OK = 0, 1, 2
@@ -242,7 +252,7 @@ class Ref:
 
 Rvalue: TypeAlias = (
     Use | Binary | Unary | Cast | Aggregate | Discriminant | Clone | Len | Slice | CharRange
-    | Ref
+    | CharDecode | Ref
 )
 
 
@@ -257,7 +267,7 @@ def operands_of(value: Rvalue) -> tuple[Operand | Place, ...]:
         return value.parts
     if isinstance(value, (Discriminant, Len, Ref)):
         return (value.place,)
-    if isinstance(value, Slice):
+    if isinstance(value, (Slice, CharDecode)):
         return (value.place, value.start, value.end)
     if isinstance(value, CharRange):
         return (value.place, value.start) + (() if value.end is None else (value.end,))

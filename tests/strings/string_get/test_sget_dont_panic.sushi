@@ -1,0 +1,18 @@
+# A marked body emits no bounds check for `s[i]`, and the index still decodes the
+# character: characters of 1, 2, 3 and 4 bytes, in a literal and in a built text that
+# has no ASCII bit.
+# COMPILER_FLAGS: --dont-panic
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a 97\né 233\n漢 28450\n🎉 127881\na 97\né 233\n漢 28450\n🎉 127881\n! 33\n"
+# EXPECT_NO_LEAKS
+
+fn codes(string s) ~ dont_panic because "i < s.len() holds i in range":
+    foreach(i in 0..s.len()):
+        let char c = s[i]
+        println("{c} {c as u32}")
+
+fn main() i32:
+    let string mixed = "aé漢🎉"
+    codes(mixed)
+    codes("{mixed}!")
+    return 0

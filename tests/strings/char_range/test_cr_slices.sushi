@@ -18,7 +18,7 @@ fn cuts(string s) ~:
             print("{v}|")
         println("")
     foreach(i in 0..n):
-        let string c = s[i]
+        let char c = s[i]
         print("{c}|")
     println("")
 

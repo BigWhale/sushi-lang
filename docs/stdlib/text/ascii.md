@@ -25,7 +25,7 @@ Every method is **bare**: it has no error channel, and a call gives the value it
 write `??` on a call. Each method is total over the 256 byte values, and allocates nothing.
 
 A byte literal (`a'x'`) is a `u8` by default, so `a'7'.is_ascii_digit()` needs no cast, and a
-string byte `s.as_bytes()[i]` is a `u8` too. `s[i]` is a one-character `string`, not a byte.
+string byte `s.as_bytes()[i]` is a `u8` too. `s[i]` is a `char`, not a byte.
 
 A program that declares its own `extend u8 is_ascii_digit()` (or any other name of this
 module) gets [CE2097](../../error-catalog.md#ce2097), with a note at the method of this

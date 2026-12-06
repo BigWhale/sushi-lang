@@ -140,6 +140,11 @@ def answers_view(method: BuiltinMethod) -> bool:
             or is_string_byte_view(method))
 
 
+def is_string_get(method: BuiltinMethod) -> bool:
+    """Whether `method` is `string.get(i)`, which SLIR lowers inline as the checked `s[i]`."""
+    return method.family == STRING_FAMILY and method.name == "get"
+
+
 def is_string_byte_view(method: BuiltinMethod) -> bool:
     """Whether `method` is `string.as_bytes()`, the read-only byte view of a string."""
     return method.family == STRING_FAMILY and method.name == "as_bytes"

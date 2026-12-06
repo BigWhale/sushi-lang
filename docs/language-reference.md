@@ -1187,14 +1187,16 @@ let string combined = "{a}{b}"   # "foobar"
 An index of a string reads a CHARACTER, and two primitives give a string's bytes in place,
 with no copy (#1091):
 
-- **`s[i]`** answers a borrowed one-character `string` view of the character at index `i`.
-  The index counts characters, not bytes, as `len()` does. It is of any integer type, and
-  it is bounds-checked like `arr[i]`: an index at or past `len()` is
-  [`RE2020`](error-catalog.md#re2020), with the count of characters in the message. The
-  view copies no byte, and it follows the rules of a string slice below: `s[i]` is
-  `s[i..i+1]`. It is a read and never a write: `s[i] := v` is
-  [`CE2113`](error-catalog.md#ce2113), because a string is immutable. `.clone()` gives a
-  string that owns a copy.
+- **`s[i]`** answers the `char` at character index `i`. The index counts characters, not
+  bytes, as `len()` does. It is of any integer type, and it is bounds-checked like
+  `arr[i]`: an index at or past `len()` is [`RE2020`](error-catalog.md#re2020), with the
+  count of characters in the message. A `char` is a plain value, so `s[i]` reads it out:
+  a function can return it, and a `let` can hold it after the string is gone. It is a read
+  and never a write: `s[i] := v` is [`CE2113`](error-catalog.md#ce2113), because a string
+  is immutable. `c.to_str()` gives a one-character `string`, and `s[i..i+1]` a view.
+- **`s.get(i)`** answers a `Maybe@(char)`: `Some` of the `char` at character index `i`,
+  or `None` when `i` is negative or at or past `len()`. It never stops the program. The
+  index is of any integer type.
 - **`s.as_bytes()[i]`** answers the `u8` at byte offset `i`, bounds-checked against
   `size()`. `s.as_bytes()` is a borrowed read-only `u8[]` view of the bytes.
 - **`string.from_bytes(nom b)`** is a static that TAKES a `u8[]`: the array's buffer
@@ -1207,7 +1209,7 @@ with no copy (#1091):
 ```sushi
 fn main() i32:
     let string s = "čaj"
-    let string c = s[0]                       # č
+    let char c = s[0]                         # č
     let u8 first = s.as_bytes()[0]            # 196
     let u8[] b = from([77, 111, 115, 116, 108, 121])
     let string word = string.from_bytes(nom b).realise("")
@@ -1586,7 +1588,7 @@ See [Standard Library](standard-library.md) for complete array API.
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
 `remove`, `truncate`, `swap`, `resize`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
 `remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
-`sright`, `char_at`, `repeat`, `s`, `ss`, `pad_left`, `pad_right` on a string. A value of any
+`sright`, `char_at`, `get`, `repeat`, `s`, `ss`, `pad_left`, `pad_right` on a string. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
 of another type is [`CE2121`](error-catalog.md#ce2121), which names the position (`an array index is an integer, got f64`;
 [`CE2006`](error-catalog.md#ce2006) as a method argument).
@@ -1954,7 +1956,8 @@ The design record is [Slices](design/slices.md).
 A function header may carry the marker `dont_panic because "<reason>"`. It follows the
 return type and the error channel, and it comes before the colon. In the body, `a[i]` on an
 array and `s[i]` on a string emit no bounds check, for a read and for a write. For a
-string that is not ASCII, `s[i]` still counts the characters to find the byte offset.
+string that is not ASCII, `s[i]` still counts the characters to find the byte offset, and
+it still decodes the `char`.
 Nothing else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
 the range of a slice `a[i..j]` is still checked, `assert` still traps, and every diagnostic
 stays.

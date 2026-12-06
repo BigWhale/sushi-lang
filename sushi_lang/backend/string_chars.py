@@ -1,6 +1,7 @@
-"""The character count, the character-to-byte offset and the byte range of the characters
-`start..end` of a string value: the ONE entry for each (docs/design/string-representation.md,
-"The ASCII bit"). The UTF-8 bytes of one `char` are `emit_char_utf8`.
+"""The character count, the character-to-byte offset, the byte range of the characters
+`start..end` of a string value and the `char` at a byte range: the ONE entry for each
+(docs/design/string-representation.md, "The ASCII bit"). The UTF-8 bytes of one `char` are
+`emit_char_utf8`.
 
 With the ASCII bit set, the count is the size and a character index is a byte offset.
 Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count`,
@@ -119,6 +120,43 @@ def emit_char_range(builder: ir.IRBuilder, fat: ir.Value, start: ir.Value,
 
     first, last, ok = _ascii_or_scan(builder, fat, (start, end, fast_ok), scan, "char_range")
     return first, last, ok
+
+
+def emit_char_decode(builder: ir.IRBuilder, fat: ir.Value, start_byte: ir.Value,
+                     end_byte: ir.Value) -> ir.Value:
+    """The `char` (an i32) whose UTF-8 bytes are `start_byte..end_byte` of the string value
+    `fat`; a `CharRange` gives the two offsets. With the ASCII bit it is the one byte,
+    zero-extended. Else the count of bytes is `end_byte - start_byte`, and each byte after
+    the lead adds six bits. The decode reads no byte at or past `end_byte`."""
+    i32 = ir.IntType(32)
+    data = builder.extract_value(fat, 0, name="decode_data")
+
+    def byte(offset: ir.Value) -> ir.Value:
+        place = builder.gep(data, [offset], name="decode_at")
+        return builder.zext(builder.load(place, name="decode_byte"), i32)
+
+    def const(value: int) -> ir.Constant:
+        return ir.Constant(i32, value)
+
+    lead = byte(start_byte)
+
+    def decode() -> tuple[ir.Value, ...]:
+        count = builder.sub(end_byte, start_byte, name="decode_count")
+        last = builder.sub(end_byte, ir.Constant(_I64, 1), name="decode_last")
+        mask = const(0x07)
+        for width, bits in ((3, 0x0F), (2, 0x1F), (1, 0x7F)):
+            alone = builder.icmp_unsigned("==", count, ir.Constant(_I64, width))
+            mask = builder.select(alone, const(bits), mask, name="lead_mask")
+        code_point = builder.and_(lead, mask)
+        for step in (1, 2, 3):
+            at = builder.add(start_byte, ir.Constant(_I64, step), name="decode_next")
+            inside = builder.icmp_signed("<", at, end_byte)
+            bits = builder.and_(byte(builder.select(inside, at, last)), const(0x3F))
+            wider = builder.or_(builder.shl(code_point, const(6)), bits)
+            code_point = builder.select(inside, wider, code_point, name="code_point")
+        return (code_point,)
+
+    return _ascii_or_scan(builder, fat, (lead,), decode, "char_decode")[0]
 
 
 def _utf8_widths(builder: ir.IRBuilder, code_point: ir.Value) -> tuple[ir.Value, ...]:

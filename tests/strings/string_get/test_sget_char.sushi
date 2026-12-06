@@ -1,0 +1,36 @@
+# `s.get(i)` answers the character at the character index `i` as a `Maybe@(char)`. The
+# index counts characters, not bytes: "čaj" has 3 characters and 4 bytes. An index at the
+# count, above it or below zero answers None and never stops the program. An ASCII text, a
+# text with a 4-byte character and a built text (no ASCII bit) read the same way. The
+# index is an index position: an `i32` is legal.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "č\nj\nnone\nnone\na\nM\ns\nnone\nnone\n🎉\nb\nnone\nnone\n🎉\n!\nnone\n"
+# EXPECT_NO_LEAKS
+
+fn show(Maybe@(char) m) ~:
+    match m:
+        Maybe.Some(c) -> println(c)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    show("čaj".get(0))
+    show("čaj".get(2))
+    show("čaj".get(3))
+    show("čaj".get(-1))
+    let i32 one = 1
+    show("čaj".get(one))
+    let string ascii = "Mostly Harmless"
+    show(ascii.get(0))
+    show(ascii.get(ascii.len() - 1))
+    show(ascii.get(ascii.len()))
+    show(ascii.get(4294967296))
+    let string wide = "a🎉b"
+    show(wide.get(1))
+    show(wide.get(2))
+    show(wide.get(3))
+    show(wide.get(-1))
+    let string built = "{wide}!"
+    show(built.get(1))
+    show(built.get(3))
+    show(built.get(4))
+    return 0

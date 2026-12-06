@@ -1,4 +1,5 @@
-"""The element address, the length and the slice view of an array or a string (docs/design/ir.md 8.4, 8.7).
+"""The element address, the length and the slice view of an array or a string, and the char
+at a byte range of a string (docs/design/ir.md 8.4, 8.7).
 
 Each function takes the ADDRESS of the storage of a `T[N]`, a `T[]` or a `string` and its
 semantic type, never a layout match. SLIR lowering placed the bounds check before each
@@ -10,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
-from sushi_lang.backend.string_chars import emit_char_count, emit_char_range
+from sushi_lang.backend.string_chars import emit_char_count, emit_char_decode, emit_char_range
 from sushi_lang.backend.string_layout import ascii_of, string_size_at, string_value
 
 from sushi_lang.backend import gep_utils
@@ -63,6 +64,14 @@ def char_range(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
     for index, part in enumerate((first, last, builder.zext(ok, codegen.types.i64))):
         value = builder.insert_value(value, part, index)
     return value
+
+
+def char_decode(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
+                end: ir.Value) -> ir.Value:
+    """The `char` at the byte offsets `start..end` of the string at `base` (`CharDecode`,
+    `emit_char_decode`), an i32. It adds blocks."""
+    builder = codegen.builder
+    return emit_char_decode(builder, builder.load(base, name="string"), start, end)
 
 
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,

@@ -1,9 +1,0 @@
-# `s[i]` is a borrowed view: a function that answers an owned `string` cannot return it.
-# EXPECT_ERROR_CODES_EXACT: CE2411
-
-fn first(string s) string:
-    return s[0]
-
-fn main() i32:
-    println(first("Mostly Harmless"))
-    return 0

@@ -2,7 +2,8 @@
 
 A call is ONE `Call` of its callee: the receiver of a method first, then each argument with
 the convention of its typecheck row. `clone`, and `expect`, `realise` and `err` of a
-`Result` or a `Maybe`, are no call (`lower_copies.py`). A get-out whose answer owns (`answers_view`) answers a
+`Result` or a `Maybe`, are no call (`lower_copies.py`), and `string.get` is no call either
+(`lower_arrays.string_get`). A get-out whose answer owns (`answers_view`) answers a
 view of its receiver, and a call with a `peek` return whose answer owns answers a view of its
 source arguments (`lower_views.py`). Each arm is a free function that takes the `Lowering`
 of `lower.py` first; the tables of `lower.py` name them. This module reads `lower.py` for
@@ -19,7 +20,7 @@ from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.iterators import (
     ITERATOR_BASE, answers_an_iterator, is_lazy_adapter, produces_from_a_container)
 from sushi_lang.semantics.method_effects import (
-    CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, receiver_convention)
+    CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
@@ -56,6 +57,8 @@ def call(low: Lowering, node: e.Call) -> Value:
                                 detail="a call with no callee reached SLIR")
     if isinstance(resolved.callee, Builtin) and copies.lowers_inline(resolved.callee.method):
         return copies.lower(low, node, resolved.callee)
+    if isinstance(resolved.callee, Builtin) and is_string_get(resolved.callee.method):
+        return arrays.string_get(low, node, views.borrowed_wrapper(low, resolved.callee.recv)[0])
     if isinstance(resolved.callee, Builtin):
         method = resolved.callee.method
         if produces_from_a_container(method.family, method.name, len(node.args)):

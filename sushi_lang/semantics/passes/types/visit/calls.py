@@ -533,8 +533,8 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
     A wrong count is CE2009 and skips the argument types; a wrong argument type is
     CE2006 at the argument. The call yields its type after either fault.
     """
-    from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS
-    spec = METHOD_SPECS.get(name)
+    from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
+    spec = string_method_spec(name)
     miscount = reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                        f"{display_type(receiver)}.{name}", family.arity)
     if not miscount and spec is not None:

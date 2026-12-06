@@ -17,7 +17,8 @@ struct or a tuple (an rvalue or a constant) with each field of its type, each pa
 type of its payload value or of its field, an array (an rvalue or a constant) whose parts
 fit its runs and its element type, a `Len` of an array or a string (a `Len` that counts
 characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a
-`CharRange` of a string with one or two `i64` bounds into a `CHAR_RANGE` local, a view (a local
+`CharRange` of a string with one or two `i64` bounds into a `CHAR_RANGE` local, a
+`CharDecode` of a string with two `i64` bounds into a `char` local, a view (a local
 that a `Slice` writes) that nothing else writes,
 moves or drops, a typed place for each `BeginBorrow`, no `Move` of an element, a `Drop` of an
 element only of an owning type, no `Move` of the value of a repeat run, the
@@ -416,7 +417,7 @@ class Check:
             closure_value(self, value.kind, value.parts, span)
         if isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator):
             iterator_value(self, value.kind, value.parts, span)
-        if isinstance(value, (r.Len, r.Slice, r.CharRange)):
+        if isinstance(value, (r.Len, r.Slice, r.CharRange, r.CharDecode)):
             length_or_slice(self, value, span)
 
     def cast(self, value: r.Cast, span: Span) -> None:
@@ -447,7 +448,7 @@ class Check:
             self.not_a_view(stmt.place, stmt.span)
             self.no_view_copy(stmt)
             self.no_copy_into_return_slot(stmt)
-        if isinstance(stmt.rvalue, r.CharRange):
+        if isinstance(stmt.rvalue, (r.CharRange, r.CharDecode)):
             char_range_target(self, stmt)
 
     def no_view_copy(self, stmt: st.Assign) -> None:

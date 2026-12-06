@@ -1,0 +1,44 @@
+# `s[i]` answers a `char`: the character at the character index `i`. It compares with a char
+# literal, a `let char` holds it, `as u32` gives the code point and a hole writes it. A char
+# is a plain value: a function returns it, and the owner of the text can change while the
+# char lives. A `let` of an index of a temporary text reads the char out. The decode reads
+# characters of 1, 2, 3 and 4 bytes, in a literal and in a built text (no ASCII bit).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "č\n269\n3\na 97\né 233\n漢 28450\n🎉 127881\n🎉\n!\ntrue\n['M', 'é']\nM\nacd\nM\n"
+# EXPECT_NO_LEAKS
+
+fn first(string s) char:
+    return s[0]
+
+fn make() string:
+    return "Mostly ".concat("Harmless")
+
+fn main() i32:
+    let string s = "čaj na vasi"
+    let char c = s[0]
+    println(c)
+    println(c as u32)
+    let i32 count = 0
+    foreach(i in 0..s.len()):
+        if (s[i] == 'a'):
+            count := count + 1
+    println(count)
+    let string mixed = "aé漢🎉"
+    foreach(i in 0..mixed.len()):
+        let char m = mixed[i]
+        println("{m} {m as u32}")
+    let string built = "{mixed}!"
+    println(built[3])
+    println(built[4])
+    let string ascii = "Mostly Harmless"
+    println(ascii[7] == 'H')
+    let char[] held = from([ascii[0], mixed[1]])
+    println(held)
+    println(first(ascii))
+    let string t = "ab"
+    let char h = t[0]
+    t := "cd"
+    println("{h}{t}")
+    let char k = make()[0]
+    println(k)
+    return 0

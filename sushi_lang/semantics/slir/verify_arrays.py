@@ -7,8 +7,9 @@ run is a borrow, never a `Move`. The counts of a `T[N]` are constants that add u
 `Drop` of a field, an element or a payload is of an owning type, off a local that is no
 view. `Len` reads an array, a `List@(T)` or a string, and a `Len` that counts characters
 reads a string. `Slice` reads an array, a `List@(T)` or a string with two `i64` bounds, and
-`CharRange` reads a string with one or two `i64` bounds into a `CHAR_RANGE` local. Each
-check is a free function that takes the `Check` of `verify.py` first.
+`CharRange` reads a string with one or two `i64` bounds into a `CHAR_RANGE` local, and
+`CharDecode` reads a string with two `i64` bounds into a `char` local. Each check is a free
+function that takes the `Check` of `verify.py` first.
 """
 from __future__ import annotations
 
@@ -77,20 +78,23 @@ def _fixed_size(check: Check, ty: ArrayType, runs: Sequence[r.ArrayRun],
         check.fail(ARRAY_VALUE, f"the runs of {display_type(ty)} fill {total} slots", span)
 
 
-def length_or_slice(check: Check, value: r.Len | r.Slice | r.CharRange, span: Span) -> None:
+def length_or_slice(check: Check, value: r.Len | r.Slice | r.CharRange | r.CharDecode,
+                    span: Span) -> None:
     """`Len` reads an array, a `List@(T)` or a string, and a `Len` that counts characters
     reads a string; `Slice` reads an array, a `List@(T)` or a string with two `i64`
-    bounds, and `CharRange` reads a string with one or two `i64` bounds."""
+    bounds, `CharRange` reads a string with one or two `i64` bounds, and `CharDecode` a
+    string with two."""
     ty = check.place(value.place, span).ty
     kinds: tuple[type, ...] = (ArrayType, DynamicArrayType)
-    if isinstance(value, r.CharRange) or (isinstance(value, r.Len) and value.chars):
+    if isinstance(value, (r.CharRange, r.CharDecode)) or (isinstance(value, r.Len)
+                                                           and value.chars):
         if ty not in (BuiltinType.STRING, None):
             check.fail(LENGTH_SLICE, f"{show(value)} counts the characters of a value that "
                                      f"is no string", span)
     elif ty not in (BuiltinType.STRING, None) and not isinstance(ty, kinds) \
             and not is_instance_of(ty, "List"):
         check.fail(LENGTH_SLICE, f"{show(value)} reads a value that is no array", span)
-    if isinstance(value, (r.Slice, r.CharRange)):
+    if isinstance(value, (r.Slice, r.CharRange, r.CharDecode)):
         for bound in (value.start, value.end):
             if bound is not None \
                     and check.operand_type(bound, span) not in (BuiltinType.I64, None):
@@ -99,10 +103,12 @@ def length_or_slice(check: Check, value: r.Len | r.Slice | r.CharRange, span: Sp
 
 
 def char_range_target(check: Check, stmt: st.Assign) -> None:
-    """A `CharRange` goes into a local of the type `CHAR_RANGE`."""
-    if check.place(stmt.place, stmt.span).ty not in (r.CHAR_RANGE, None):
+    """A `CharRange` goes into a local of the type `CHAR_RANGE`, and a `CharDecode` into a
+    `char` local."""
+    ty = r.CHAR_RANGE if isinstance(stmt.rvalue, r.CharRange) else BuiltinType.CHAR
+    if check.place(stmt.place, stmt.span).ty not in (ty, None):
         check.fail(LENGTH_SLICE, f"{show(stmt.place)} holds {show(stmt.rvalue)}, which is "
-                                 f"{display_type(r.CHAR_RANGE)}", stmt.span)
+                                 f"{display_type(ty)}", stmt.span)
 
 
 def part_drop(check: Check, stmt: st.Drop) -> None:

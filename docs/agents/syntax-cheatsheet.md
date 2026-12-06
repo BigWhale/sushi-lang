@@ -12,6 +12,7 @@ semantics are in `docs/language-reference.md` and `docs/language-guide.md`. Use
 ```sushi
 # Strings: one syntax, double quotes; a hole interpolates ("Hello, {name}!") and may hold a string ("{xs.join(", ")}"); "\{" and "\}" give a brace
 # Chars: single quotes, one Unicode scalar value ('a', '\n', '🎉'); `c as u32` is the code point, `char.from_u32(v)` a Maybe@(char)
+# A string index reads a char: `s[i]` (RE2020 out of range), `s.get(i)` a Maybe@(char) that never traps
 
 # Doc blocks are part of the declaration: above it, first in a body, or first in a file
 # (the unit block). A blank line or a `#` comment breaks the attachment.

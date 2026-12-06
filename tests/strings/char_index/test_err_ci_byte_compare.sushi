@@ -1,4 +1,4 @@
-# `s[0]` is a one-character string, not a byte: a compare with a `u8` is a type mismatch.
+# `s[0]` is a `char`, not a byte: a compare with a `u8` is a type mismatch.
 # The byte is `s.as_bytes()[0]`.
 # EXPECT_ERROR_CODE: CE2513
 

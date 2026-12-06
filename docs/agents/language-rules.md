@@ -276,8 +276,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   a `_` arm (CE2074). A char does not cross the C boundary (CE5003). A held char prints as
   `'x'`; a hole and `print` write the character alone.
 - **An index position takes any integer type** (docs/adr/0001-index-width-i64.md, the Go
-  rule): `arr[i]`, `s[i]` (a one-character `string` view at a CHARACTER index; the byte is
-  `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
+  rule): `arr[i]`, `s[i]` (the `char` at a CHARACTER index, a plain value; `s.get(i)` is
+  its `Maybe@(char)` twin that never traps; the byte is `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
   argument of a built-in method of `T[]`, `List@(T)` and `string`. A bare literal there takes
   `i64`. A float is CE2121 (CE2006 as a method argument). The bounds check compares the
   index and the length at 64 bits, so a negative index and an index of 2^32 both trap

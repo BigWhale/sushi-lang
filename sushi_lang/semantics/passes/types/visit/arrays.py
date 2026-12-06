@@ -12,7 +12,7 @@ CE2019). A dynamic literal answers `T[]` when its elements agree. An empty `from
 `new()` and a bare `[]` answer the `T[]` of their position (#544, #1345); a bare `[]` in a
 `T[N]` position is CE2011, and any other position is CE2111, which names the written form.
 
-An `Index` reads an element of a `T[N]` or a `T[]`, or a `u8` of a `string`. The index is
+An `Index` reads an element of a `T[N]` or a `T[]`, or a `char` of a `string`. The index is
 an index position, of any integer type (CE2121). A base of another type is CE2114. An index of a fixed array that
 the compiler can read is in range (CE2056, CE2012). An index answers its element type also
 after an error of the index. A `Slice` is a `T[]` view of either array kind and of a
@@ -214,8 +214,8 @@ def _reject_mixed_elements(validator: TypeValidator, node: e.ArrayInit,
 
 def check_index(validator: TypeValidator, node: e.Index,
                 _expected: Optional[Type]) -> Optional[Type]:
-    """The element that `a[i]` reads: the element of an array, or the one-character `string`
-    view of a string (the index counts characters, docs/design/slices.md)."""
+    """The element that `a[i]` reads: the element of an array, or the `char` of a string
+    (the index counts characters, docs/design/slices.md)."""
     base = deref_type(visit.check_expr(validator, node.base))
     position = STRING_INDEX if base == BuiltinType.STRING else ARRAY_INDEX
     reject_non_index(validator, node.index, check_index_operand(validator, node.index),
@@ -223,7 +223,7 @@ def check_index(validator: TypeValidator, node: e.Index,
     if base is None:
         return None
     if base == BuiltinType.STRING:
-        return BuiltinType.STRING
+        return BuiltinType.CHAR
     if not isinstance(base, (ArrayType, DynamicArrayType)):
         _reject_not_indexable(validator, node, node.base, base)
         return None
