@@ -76,7 +76,7 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     ident, _ = low.bind(target.local, stmt.loc, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, stmt.loc)])
-    if _changes_a_source(written):
+    if changes_a_source(written):
         low.write(p.Local(ident), written, stmt.loc)
         low.emit(low.placement.begin_region(ident, owners, frozenset(region.until), stmt.loc))
         return
@@ -106,9 +106,10 @@ def _view_of(low: Lowering, value: e.ShirExpr) -> tuple[r.Use | CallValue, tuple
     dispatch.unhandled(STAGE, value, state="borrowed")
 
 
-def _changes_a_source(written: object) -> bool:
+def changes_a_source(written: object) -> bool:
     """Whether the value is a call that changes a source, as a `poke self` call with a `peek`
-    return does: the region of its view then starts after the write of its answer."""
+    return and `it.next()` do: the region of its view then starts after the write of its
+    answer."""
     return isinstance(written, CallValue) and any(
         convention is Convention.INOUT for _, convention in written.args)
 
@@ -284,7 +285,7 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
 def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) -> ViewValue:
     """The answer of a call with a `peek` return (ir.md 8.9): a view over the root of the
     operand of each argument at a position of the source row, the receiver of a method
-    first. A constant has no owner."""
+    (a built-in `it.next()` included) first. A constant has no owner."""
     offset = 1 if method else 0
     operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
                 for position in sources]

@@ -13,11 +13,12 @@ from sushi_lang.backend.generics.list.types import list_slots
 from sushi_lang.backend.runtime import iterator_adapters as adapters
 from sushi_lang.backend.runtime.iterators import (
     CursorSource, OwnedContainer, array_source, emit_lent_cursor, emit_new_iterator,
-    emit_owned_cursor, emit_range_iterator)
+    emit_next, emit_owned_cursor, emit_range_iterator)
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     operand_address, operand_value, type_of_operand, type_of_place)
 from sushi_lang.backend.types.arrays.methods.iterators import descriptor_slots, fixed_array_slots
+from sushi_lang.semantics.generics.iterators import NEXT
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
@@ -157,8 +158,10 @@ def _function_of(state: FunctionState, operand: p.Operand) -> FunctionType:
     return ty
 
 
-def emit_consumer(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> ir.Value:
-    """A consumer (`fold`, `partition`, `collect`): the iterator `Owned` first, then each
+def emit_iterator_method(state: FunctionState, method: BuiltinMethod,
+                         statement: st.Call) -> ir.Value:
+    """`it.next()`: the iterator `Inout`, one call of its `next_fn` with its state. A
+    consumer (`fold`, `partition`, `collect`): the iterator `Owned` first, then each
     argument `Owned`. The consumer walks the iterator to its end here and destroys it
     (docs/design/ir.md 8.7)."""
     if not statement.args:
@@ -170,6 +173,8 @@ def emit_consumer(state: FunctionState, method: BuiltinMethod, statement: st.Cal
     values = [operand_value(state, operand) for operand in operands]
     answer = type_of_place(state, statement.dest)
     codegen = state.codegen
+    if method.name == NEXT and len(values) == 1:
+        return emit_next(codegen, values[0], receiver.element_type)
     if method.name == "collect" and len(values) == 1:
         return adapters.emit_collect(codegen, values[0], receiver, answer)
     if method.name == "partition" and len(values) == 2:

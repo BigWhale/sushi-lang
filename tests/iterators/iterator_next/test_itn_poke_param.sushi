@@ -1,0 +1,50 @@
+# `next()` through a `poke` parameter moves the caller's cursor: the caller walks on where
+# the callee stopped. A template reads the items of a `peek` iterator and of an owned one,
+# and a lent item of a `let` iterator lives while later `next()` calls and a walk run.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nrest c\nx! y!\n4\n3\n3\nfirst a b\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn take_two(poke Iterator@(peek string) it) ~:
+    let string a = it.next().realise("-")
+    println(a)
+    println(it.next().realise("-"))
+
+fn count_lent@(T)(poke Iterator@(peek T) it) i32:
+    let i32 n = 0
+    while (it.next().is_some()):
+        n := n + 1
+    return n
+
+fn count_owned@(T)(poke Iterator@(T) it) i32:
+    let i32 n = 0
+    let Maybe@(T) m = it.next()
+    while (m.is_some()):
+        n := n + 1
+        m := it.next()
+    return n
+
+fn main() i32:
+    let string[] xs = from(["a", "b", "c"])
+    let Iterator@(peek string) it = xs.iter()
+    take_two(poke it)
+    foreach(s in it):
+        println("rest {s}")
+    let Iterator@(string) loud = from(["x", "y"]).iter().map(nom |string s| "{s}!")
+    let Maybe@(string) l1 = loud.next()
+    let Maybe@(string) l2 = loud.next()
+    println("{l1.realise("-")} {l2.realise("-")}")
+    let Iterator@(i32) r = 0..4
+    println(count_owned(poke r))
+    let Iterator@(peek string) w = xs.iter()
+    println(count_lent(poke w))
+    let Iterator@(string) w2 = xs.iter().map(nom |string s| "{s}?")
+    println(count_owned(poke w2))
+    let Iterator@(peek string) again = xs.iter()
+    let Maybe@(string) first = again.next()
+    let Maybe@(string) second = again.next()
+    foreach(_ in again):
+        print("")
+    println("first {first.realise("-")} {second.realise("-")}")
+    return 0

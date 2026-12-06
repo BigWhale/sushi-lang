@@ -1,0 +1,22 @@
+# The body of a walk in place can call `next()` on the walked iterator. Each call moves
+# the cursor, so the walk and the body take turns. The item of the round is used before
+# the call, where it is still valid.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b\nc d\ne -\nx y\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn pairs(poke Iterator@(peek string) it) ~:
+    foreach(s in it):
+        print("{s} ")
+        println(it.next().realise("-"))
+
+fn main() i32:
+    let string[] xs = from(["a", "b", "c", "d", "e"])
+    let Iterator@(peek string) lent = xs.iter()
+    foreach(s in lent):
+        print("{s} ")
+        println(lent.next().realise("-"))
+    let Iterator@(peek string) owned = from(["x", "y"]).iter()
+    pairs(poke owned)
+    return 0

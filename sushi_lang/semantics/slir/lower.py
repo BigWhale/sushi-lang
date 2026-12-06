@@ -459,12 +459,17 @@ class Lowering:
     def temporary(self, value: Value, ty: Type, span: Span, held: bool = False) -> LocalId:
         """A new temporary of the statement that holds `value`, or with `held` a hidden
         owner local of the block. A view goes into a view local, in a region over its owners
-        that ends with the storage of the temporary."""
+        that ends with the storage of the temporary; the region of the view of a call that
+        changes a source starts after the call."""
         view = isinstance(value, ViewValue)
         ident = self.new_local(ty, None, None, view)
         (self.placement.declare if held else self.placement.temporary)(
             ident, self.owns(ty) and not view)
         self.emit([st.StorageLive(ident, span)])
+        if isinstance(value, ViewValue) and views.changes_a_source(value.value):
+            self.write(p.Local(ident), value, span)
+            self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
+            return ident
         if isinstance(value, ViewValue):
             self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
         self.write(p.Local(ident), value, span)

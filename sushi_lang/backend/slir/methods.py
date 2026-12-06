@@ -23,7 +23,7 @@ from sushi_lang.backend.generics.own import emit_own_method
 from sushi_lang.backend.generics.results import (
     emit_builtin_result_method, emit_result_signature_method)
 from sushi_lang.backend.slir.foreign import emit_foreign_ptr_method
-from sushi_lang.backend.slir.iterators import emit_consumer
+from sushi_lang.backend.slir.iterators import emit_iterator_method
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     operand_address, operand_value, place_address, type_of_operand, type_of_place)
@@ -222,7 +222,7 @@ METHOD_FAMILIES: dict[str, _MethodRow] = {
     STRING_FAMILY: _string,
     RESULT_FAMILY: _wrapper(emit_builtin_result_method, emit_result_signature_method),
     MAYBE_FAMILY: _wrapper(emit_builtin_maybe_method, emit_maybe_signature_method),
-    ITERATOR_FAMILY: emit_consumer,
+    ITERATOR_FAMILY: emit_iterator_method,
     FOREIGN_PTR_FAMILY: _foreign_ptr,
 }
 

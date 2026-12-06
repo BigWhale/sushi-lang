@@ -1533,6 +1533,12 @@ adapter over a borrowed iterator borrows the same owners. `collect` and `partiti
 `.clone_each().collect()`. The table is in [Iter combinators](stdlib/collections/iter.md),
 and the design is ruling 11 of `docs/design/iteration.md`.
 
+**`next()`.** `it.next()` reads one item and answers `Maybe@(T)`: the item, or `None` at
+the end. It moves the cursor, so the receiver is a `let` or a `poke` parameter; a temporary
+is [CE2429](error-catalog.md#ce2429). Over a `peek` item the answer is a borrow, as a walk
+item is: a change of the container while it lives is [CE2412](error-catalog.md#ce2412).
+The design is ruling 12 of `docs/design/iteration.md`.
+
 ### Assertions
 
 `assert(cond)` and `assert(cond, message)` state an invariant: a state that a correct

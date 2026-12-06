@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sushi_lang.internals.errors import raise_internal_error
+from sushi_lang.semantics.generics.iterators import NEXT
 from sushi_lang.semantics.param_modes import Convention
 
 if TYPE_CHECKING:
@@ -102,6 +103,9 @@ CONCAT_IN_PLACE = "concat_in_place"
 CURSOR_NEXT = "cursor_next."
 # Consumes: the family has a `nom self` method, so the answer is per method.
 CONSUMING_RECEIVER_FAMILIES = frozenset({RESULT_FAMILY, MAYBE_FAMILY, ITERATOR_FAMILY})
+# The methods of a family of `CONSUMING_RECEIVER_FAMILIES` that write their receiver
+# (`poke self`): `next()` moves the cursor of an iterator.
+WRITING_RECEIVER_METHODS = frozenset({(ITERATOR_FAMILY, NEXT)})
 # The effect families whose group wrote the receiver rule: a method whose row `mutates`
 # takes its receiver `Inout`, every other method reads it. The set can only grow.
 RULED_EFFECT_FAMILIES = frozenset({ARRAY_FAMILY, LIST_FAMILY, HASHMAP_FAMILY, OWN_FAMILY})
@@ -162,7 +166,8 @@ def receiver_convention(method: BuiltinMethod) -> Convention:
     `concat_in_place` of the string family writes it (`Inout`). A `cursor_next` row of the
     map family reads the map where it is (`InGuaranteed`). A method of a
     family of `CONSUMING_RECEIVER_FAMILIES` takes its receiver (`Owned`) when it declares
-    `nom self`, and reads it otherwise. A method of a family of `RULED_EFFECT_FAMILIES`
+    `nom self`, writes it (`Inout`) when it is a row of `WRITING_RECEIVER_METHODS`, and
+    reads it otherwise. A method of a family of `RULED_EFFECT_FAMILIES`
     writes its receiver (`Inout`) when its row `mutates`, and reads it otherwise. The clone
     family and a family of `CONTRACT_FAMILIES` read their receiver. Any other family in no
     set is an internal error.
@@ -175,7 +180,11 @@ def receiver_convention(method: BuiltinMethod) -> Convention:
             or method.family in CONTRACT_FAMILIES):
         return Convention.GUARANTEED
     if method.family in CONSUMING_RECEIVER_FAMILIES:
-        return Convention.OWNED if method.nom_self else Convention.GUARANTEED
+        if method.nom_self:
+            return Convention.OWNED
+        if (method.family, method.name) in WRITING_RECEIVER_METHODS:
+            return Convention.INOUT
+        return Convention.GUARANTEED
     if method.family in RULED_EFFECT_FAMILIES:
         return Convention.INOUT if effect_of(method.name).mutates else Convention.GUARANTEED
     raise_internal_error("CE0000", detail=f"the method family '{method.family}' is in no "

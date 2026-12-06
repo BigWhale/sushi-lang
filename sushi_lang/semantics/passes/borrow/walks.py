@@ -103,7 +103,9 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
     walk = _freeze_owners(checker, node, iterable, owners or (), frame)
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
     if item:
-        _declare_value_item(checker, node, source, owners, frame)
+        walked = borrow_owner(checker, iterable) if in_place else None
+        _declare_value_item(checker, node, source,
+                            owners if walked is None else (*(owners or ()), walked), frame)
         if walk is not None:
             checker.borrow_state[source.binder].covered_by = walk.local
 
@@ -148,7 +150,8 @@ def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                         owners: Optional[tuple['Owner', ...]],
                         frame: list[tuple['Owner', 'Owner']]) -> None:
     """The binder of a value walk: a read-only view of a lent item, else an owned local of
-    the body. The answer of a `next()` is owned."""
+    the body. The answer of a `next()` is owned. The item of a walk in place borrows the
+    walked iterator too: a write of it in the body (`it.next()`, a rebind) changes it."""
     binder = checker.locals.get(source.binder)
     at = node.loc if binder is None or binder.loc is None else binder.loc
     if (isinstance(checker.answers().loop_kind_of(node.shir_id), Protocol)

@@ -25,11 +25,11 @@ Two things are walkable, and they are walked by different machinery.
 An **iterator** is `{i64 index, i64 length, T* data}` — a cursor over contiguous storage.
 The index and the length have the width of the stored length of a `T[]` (`docs/adr/0001-index-width-i64.md`).
 `.iter()` answers one on an array or a `List@(T)`, `.keys()` / `.values()` / `.entries()`
-answer one on a `HashMap`, and a range is one. It has no `next` to call: the loop reads the
-length and indexes. Its type is `Iterator@(T)`, and a program can write that name after
-`use <collections/iter>` (ruling 9). It has no method
-either: `a.iter().len()` and `a.iter().next()` are each **[CE2008](../error-catalog.md#ce2008)** at the call. A range is
-not a value, so `(0..3).len()` is **[CE2122](../error-catalog.md#ce2122)**. `.rev()` is the one method a range takes:
+answer one on a `HashMap`, and a range is one. A direct walk calls no `next`: the loop reads
+the length and indexes. Its type is `Iterator@(T)`, and a program can write that name after
+`use <collections/iter>` (ruling 9). Its methods are `clone()`, `next()` (ruling 12) and the
+adapters (ruling 11): `a.iter().len()` is **[CE2008](../error-catalog.md#ce2008)** at the
+call. A range is not a value, so `(0..3).len()` is **[CE2122](../error-catalog.md#ce2122)**. `.rev()` is the one method a range takes:
 the AST builder folds it into the range, which then yields the same values, last first.
 
 A **protocol iterator** is any type carrying a nullary `next()` that answers `Maybe@(T)`.
@@ -619,6 +619,82 @@ step replaces.
 signatures. Each is a one-line forwarder over the adapters
 (`docs/design/ufcs-combinators.md`).
 
+### 12. `it.next()` reads one item
+
+`it.next()` reads one item of an iterator by hand. It answers `Maybe@(T)`: the next item, or
+`None` at the end. It never stops the program. It calls the `next_fn` of the value one time
+with its state, as one round of a value walk does, so it works on each iterator: a lent
+`xs.iter()`, an owned iterator, a range, `Iterator.new` and each adapter. A parser reads one
+token ahead with it, and a `foreach` can walk the rest of the same iterator.
+
+```sushi
+use <collections/iter>
+
+fn main() i32:
+    let string[] tokens = from(["let", "x", "1", "end"])
+    let Iterator@(peek string) it = tokens.iter()
+    let bool going = true
+    while (going):
+        match it.next():
+            Maybe.Some(t) ->
+                if (t == "let"):
+                    let string name = it.next().realise("?")
+                    println("bind {name} = {it.next().realise("?")}")
+                else:
+                    println("word {t}")
+            Maybe.None -> going := false
+    return 0
+```
+
+**The receiver is a `poke` place.** `next()` moves the cursor, so its row in
+`ITERATOR_METHOD_SIGNATURES` takes `poke self`, and its receiver is `Inout`
+(`WRITING_RECEIVER_METHODS`, `semantics/method_effects.py`). The receiver is a `let`, a
+`poke` parameter, or a place under one. The iterator of `make().iter().next()` is a
+temporary that the statement drops after the call: that is
+**[CE2429](../error-catalog.md#ce2429)**. A plain parameter is
+**[CE2422](../error-catalog.md#ce2422)**, and a `peek` parameter is
+**[CE2408](../error-catalog.md#ce2408)**. A `let` that holds a lent iterator can call it,
+because the write moves its own cursor (ruling 10).
+
+**The item mode.** Over an owned item the answer is a new `Maybe@(T)`, and the caller owns
+it. Over a lent item (`Iterator@(peek T)`) the answer is `Maybe@(peek T)` in effect: the
+payload is a borrow of what the iterator walks, as a walk item is. There is no written
+`Maybe@(peek T)`, so the typecheck pass gives the call the source row of a `peek` return,
+with the receiver as its source (`next_answer`,
+`semantics/passes/types/iterator_adapters.py`). The borrow pass and SLIR lowering read that
+row as they read it for a method with a `peek` return (`borrow-model.md` §10h): a `let` of the
+answer is a view, and the answer cannot leave the function as an owned value
+(**[CE2411](../error-catalog.md#ce2411)**).
+
+**What the item borrows.** The item is in the storage that the iterator walks
+(`call_owners`, `semantics/passes/borrow/borrowed_returns.py`):
+
+- Over a LENT iterator, the item borrows the owners of the iterator, not the iterator. A
+  change of an owner while the item lives is **[CE2412](../error-catalog.md#ce2412)**. A
+  later `next()` and a walk of the iterator keep the item, because they change the cursor
+  and not the storage of the owners.
+- Over any other iterator (an owned one, a `poke` parameter), the item borrows the
+  iterator, because the iterator owns that storage or can be rebound. A later `next()`, a
+  rebind, a move and a walk of the iterator while the item lives are
+  **[CE2412](../error-catalog.md#ce2412)**.
+
+**A tuple item with two modes.** An item that lends one part and owns a resource in another
+part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.
+One `Maybe@(T)` cannot both own and lend, so that call is
+**[CE2419](../error-catalog.md#ce2419)**: clone each item first with `.clone_each()`. A part
+that owns nothing does not count, so `Iterator@((peek string, i32))` answers a borrowed
+`Maybe`.
+
+**In a walk of the same iterator.** The body of a walk in place (ruling 6) can call `next()`
+on the walked iterator: each call moves the cursor, so the walk and the body take turns. The
+item of the round borrows the walked iterator too, so the item ends at that call: a use of
+the item after the call, or after a rebind of the iterator, is
+**[CE2412](../error-catalog.md#ce2412)**.
+
+**The backend.** SLIR lowering makes one call of the `next` row of the iterator family,
+with the receiver `Inout`. The backend loads the value and calls its `next_fn` with its
+state (`emit_next`, `backend/runtime/iterators.py`).
+
 ## A `File` has no line loop
 
 **A `File` has no line loop**, and that is a decision rather than an omission: an
@@ -648,6 +724,9 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the HashMap cursor | `bucket_source`, `backend/generics/hashmap/methods/iterators.py` |
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |
 | the adapter signatures and the item mode of `enumerate` and `zip` | `ITERATOR_METHOD_SIGNATURES`, `enumerated`, `zipped`, `semantics/generics/iterators.py` |
+| `it.next()`: its row, the item mode of its answer, its receiver | the `next` row of `ITERATOR_METHOD_SIGNATURES` and `next_lends`, `semantics/generics/iterators.py`; `next_answer`, `semantics/passes/types/iterator_adapters.py`; `WRITING_RECEIVER_METHODS`, `semantics/method_effects.py` |
+| what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py` |
+| the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |
 | an adapter that takes a lent iterator | `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the state and the three functions of each adapter, and the consumers | `backend/runtime/iterator_adapters.py` |

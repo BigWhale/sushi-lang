@@ -46,21 +46,26 @@ LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each"})
 CONSUMERS = frozenset({"fold", "partition", "collect"})
 ADAPTERS = LAZY_ADAPTERS | CONSUMERS
 
-# The built-in methods of the `Iterator` family: `it.clone()` on a value, the adapters,
-# and the static `Iterator.new(nom x)` on the type name. `new` takes its argument with
-# `nom`.
+# `it.next()` reads one item: it moves the cursor of its receiver (`poke self`).
+NEXT = "next"
+
+# The built-in methods of the `Iterator` family: `it.clone()` and `it.next()` on a value,
+# the adapters, and the static `Iterator.new(nom x)` on the type name. `new` takes its
+# argument with `nom`.
 ITERATOR_METHOD_ARITY: Mapping[str, int] = MappingProxyType({
-    "clone": 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
+    "clone": 0, NEXT: 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
     "clone_each": 0, "fold": 2, "partition": 1, "collect": 0})
 
 
 def _signatures() -> Mapping[str, Any]:
-    """The adapters, each written as a generic extension of `Iterator@(T)` would be.
+    """`next` and the adapters, each written as a generic extension of `Iterator@(T)` would
+    be.
 
     `T` is the VALUE type of the item, with no `peek`: a function reads the item as a
     borrow, whatever its mode. Every function and every iterator argument is taken with
-    `nom`. The return type is not read from the row: the item mode of the result follows
-    the item mode of the receiver (`adapter_result`).
+    `nom`. Each adapter takes its receiver with `nom self`, and `next` with `poke self`.
+    The return type is not read from the row: the item mode of the answer follows the item
+    mode of the receiver (`adapter_result`, `next_lends`).
     """
     from sushi_lang.semantics.generics.builtin_signatures import BuiltinParam, BuiltinSignature
     from sushi_lang.semantics.generics.types import TypeParameter
@@ -74,12 +79,14 @@ def _signatures() -> Mapping[str, Any]:
         return FunctionType(param_types=params, ok_type=ret, err_type=None,
                             param_modes=(ParamMode.BORROW,) * len(params))
 
-    def row(params: Tuple[Any, ...] = (), type_params: Tuple[str, ...] = ()) -> Any:
+    def row(params: Tuple[Any, ...] = (), type_params: Tuple[str, ...] = (),
+            self_mode: str = "nom") -> Any:
         return BuiltinSignature(receiver_params=("T",), type_params=type_params,
-                                params=params, ret_type=BuiltinType.BLANK, self_mode="nom")
+                                params=params, ret_type=BuiltinType.BLANK, self_mode=self_mode)
 
     predicate = BuiltinParam("pred", fn((item,), BuiltinType.BOOL), is_nom=True)
     return MappingProxyType({
+        NEXT: row(self_mode="poke"),
         "map": row((BuiltinParam("f", fn((item,), out), is_nom=True),), ("U",)),
         "filter": row((predicate,)),
         "enumerate": row(),
@@ -122,6 +129,17 @@ def lent_whole(iterator: IteratorType) -> Optional[bool]:
     if all(iterator.peeks):
         return True
     return None
+
+
+def next_lends(iterator: IteratorType, owns: Callable[[Type], bool]) -> Optional[bool]:
+    """Does `next()` answer a view? True when the item lends a part and no owned part owns
+    a resource: the answer borrows what the iterator walks. False for an owned item. None
+    when an owned part owns beside a lent part: one `Maybe@(T)` cannot both own and lend."""
+    if not lends_a_part(iterator):
+        return False
+    owned = (part for part, lent in zip(item_parts(iterator), iterator.peeks, strict=True)
+             if not lent)
+    return None if any(owns(part) for part in owned) else True
 
 
 def lends_a_part(iterator: IteratorType) -> bool:

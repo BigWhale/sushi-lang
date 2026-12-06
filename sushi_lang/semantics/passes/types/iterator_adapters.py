@@ -5,6 +5,7 @@ solver of a built-in signature (`generics/builtin_signatures.py`). The RESULT is
 here, because the item mode of the result follows the item mode of the receiver: `filter`
 passes the mode through, `map` answers the function's owned result, `clone_each` owns
 each item, and `enumerate` and `zip` keep the mode of each side in its tuple element.
+`next` answers the item in a `Maybe@(T)`, a borrowed return over a lent item.
 
 One reader for both halves of the pass: inference calls `adapter_result` with
 `report=False`, and validation calls it with `report=True` and stamps the answer.
@@ -78,6 +79,27 @@ def adapter_result(validator: 'TypeValidator', call: Any, method: str, receiver:
     if method == "collect" or items is None:
         return items
     return _intern(validator, tuple_ref((items, items)))
+
+
+def next_answer(validator: 'TypeValidator', call: Any, receiver: IteratorType) -> Optional[Type]:
+    """What `it.next()` answers: `Maybe@(T)` of the item. Over a lent item the answer is a
+    borrowed return of the receiver (`Maybe@(peek T)`), so the call gets a source row. An
+    item that lends one part and owns a resource in another is CE2419: one `Maybe@(T)`
+    cannot both own and lend."""
+    from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION
+    from sushi_lang.semantics.generics.iterators import item_owner, next_lends, written_item
+    lends = next_lends(receiver, item_owner(lambda: validator.drop_type_names,
+                                            validator.struct_table.by_name,
+                                            validator.enum_table.by_name))
+    if lends is None:
+        er.emit_with(validator.reporter, er.ERR.CE2419, call.loc,
+                     ty=display_type(GenericTypeRef("Maybe", (written_item(receiver),)))) \
+            .help("the item lends one part and owns another; clone each item first with "
+                  "`.clone_each()`, and call `next()` on that iterator").emit()
+        return None
+    if lends:
+        validator.body_answers().record_sources(call.shir_id, (RECEIVER_POSITION,))
+    return _intern(validator, GenericTypeRef("Maybe", (receiver.element_type,)))
 
 
 def _tuple_item(validator: 'TypeValidator', call: Any,

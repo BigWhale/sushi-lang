@@ -1,0 +1,11 @@
+# A plain parameter is a read-only borrow, and `next()` writes its receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2422
+use <collections/iter>
+
+fn first(Iterator@(i32) it) i32:
+    return it.next().realise(0)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    println(first(r))
+    return 0

@@ -22,7 +22,7 @@ from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
-from sushi_lang.semantics.shir.callee import Method
+from sushi_lang.semantics.shir.callee import Builtin, Method
 
 from . import arms
 from .diagnostics import read_spelled, spelled
@@ -81,13 +81,14 @@ def borrowed_call(checker: 'BorrowChecker', node: object) -> Optional[e.Call]:
 def call_sources(checker: 'BorrowChecker',
                  call: e.Call) -> tuple[tuple[int, e.ShirExpr], ...]:
     """The arguments of a borrowed call at the positions of its source row, each with its
-    position: the receiver of a method, and each source argument."""
+    position: the receiver of a method (`it.next()` of a built-in included), and each
+    source argument."""
     answers = checker.answers()
     resolved = answers.callee_of(call.shir_id)
     out: list[tuple[int, e.ShirExpr]] = []
     for position in answers.sources_of(call.shir_id) or ():
         if position == RECEIVER_POSITION:
-            if resolved is not None and isinstance(resolved.callee, Method):
+            if resolved is not None and isinstance(resolved.callee, (Method, Builtin)):
                 out.append((position, resolved.callee.recv))
         elif position < len(call.args):
             out.append((position, call.args[position].value))
@@ -99,7 +100,10 @@ def call_owners(checker: 'BorrowChecker',
     """The owners that the answer of a borrowed call views, and its first temporary source.
 
     A source at a lent-iterator position views the owners of the lent iterator; an owned
-    iterator there goes to the callee, so it gives no owner and no temporary. A source that
+    iterator there goes to the callee, so it gives no owner and no temporary. The item of
+    `it.next()` is in the storage that the iterator walks: over a lent iterator it views
+    the owners of the iterator, not the iterator, and over any other iterator it views the
+    iterator, which owns that storage. A source that
     is the answer of a borrowed call views the owners of that call. A literal is storage
     that the program keeps: it has no owner. A place views its root and the owners of the
     root (`view_owners`). Any other source is a temporary.
@@ -112,8 +116,12 @@ def call_owners(checker: 'BorrowChecker',
     for position, source in call_sources(checker, call):
         inner = borrowed_call(checker, source)
         found: tuple[Owner, ...] = ()
+        walked = (lent_owners(checker, source) if position == RECEIVER_POSITION
+                  and _is_builtin(checker, call) else None)
         if position in lent_positions:
             found = lent_owners(checker, source) or ()
+        elif walked is not None:
+            found = walked
         elif inner is not None:
             found, temp = call_owners(checker, inner)
             temporary = temporary or temp
@@ -126,11 +134,17 @@ def call_owners(checker: 'BorrowChecker',
     return owners, temporary
 
 
+def _is_builtin(checker: 'BorrowChecker', call: e.Call) -> bool:
+    """Is `call` a call of a built-in method (`it.next()`)?"""
+    resolved = checker.answers().callee_of(call.shir_id)
+    return resolved is not None and isinstance(resolved.callee, Builtin)
+
+
 def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """CE2444 for a `let` of the answer of a borrowed call over a temporary. True when
-    refused."""
+    refused. The temporary receiver of `it.next()` is the write gate's (CE2429)."""
     call = borrowed_call(checker, value)
-    if call is None:
+    if call is None or _is_builtin(checker, call):
         return False
     _owners, temporary = call_owners(checker, call)
     if temporary is None:

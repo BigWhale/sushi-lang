@@ -1,0 +1,13 @@
+# The item of this `zip` lends its first part and owns a string in its second part. One
+# `Maybe@(T)` cannot both own and lend, so `next()` is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2419
+# EXPECT_STDERR_CONTAINS: "clone each item first with `.clone_each()`"
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a", "b"])
+    let Iterator@((peek string, string)) z = xs.iter().zip(nom xs.iter().map(nom |string s| "{s}!"))
+    match z.next():
+        Maybe.Some(p) -> println(p.0)
+        Maybe.None -> println("none")
+    return 0
