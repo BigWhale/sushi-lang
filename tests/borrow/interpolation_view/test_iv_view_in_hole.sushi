@@ -1,0 +1,17 @@
+# A view in a hole of an interpolation, and no hole changes its owner. The owner changes
+# after the statement of the last use of the view.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b 2\na b 3\n"
+# EXPECT_NO_LEAKS
+
+fn count(peek string[] ys) i64:
+    return ys.len()
+
+fn main() i32:
+    let string[] ys = from(["a", "b"])
+    let string v = ys[0]
+    let string w = ys[1]
+    println("{v} {w} {count(peek ys)}")
+    ys.push("c")
+    println("{ys[0]} {ys[1]} {ys.len()}")
+    return 0

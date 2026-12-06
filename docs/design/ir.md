@@ -1981,7 +1981,11 @@ The rows of `OwnershipResults`:
   later part of the statement of the last use changes an owner (the `Drop` of the old part
   of a write, which comes after its new value by rule 6 of 8.10; a `poke` argument after
   the argument that reads the view), the region ends right AFTER the evaluation of the last
-  use, before that change, and not at the end of the statement. A
+  use, before that change, and not at the end of the statement. A hole of an interpolation
+  is no such use: the one `interp` call reads each hole when it joins the holes, after
+  every hole ran (8.9). So a view in a hole and a change of its owner in a later hole of
+  the same interpolation is a use after the change, CE2412 (`check_interp`,
+  `passes/borrow/calls.py`, #1404). A
   change of an owner after the last use and before the end of the scope is legal. A region
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` and the `EndBorrow` statements of the region from the row (8.6). The

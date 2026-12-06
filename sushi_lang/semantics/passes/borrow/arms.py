@@ -92,5 +92,5 @@ ARMS: dict[type, Callable[..., Any]] = {
     e.TupleInit: ex.check_tuple_init,
     e.ArrayInit: ex.check_array_init,
     e.Range: ex.read_value,
-    e.Interp: ex.check_interp,
+    e.Interp: ca.check_interp,
 }

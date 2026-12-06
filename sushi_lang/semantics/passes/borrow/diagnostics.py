@@ -108,11 +108,14 @@ def emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[
 
 def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
                                    use_span: Optional[Span],
-                                   state: BorrowState, *, by_the_change: bool = False) -> None:
+                                   state: BorrowState, *, by_the_change: bool = False,
+                                   at_the_join: bool = False) -> None:
     """Report CE2412 at the change, and name the use that makes it wrong.
 
     `by_the_change` is the use that IS an argument of the change: the call reads it while
     it changes the owner (#888), so the use is not later and the escape is a clone.
+    `at_the_join` is a hole of an interpolation: the interpolation reads it when it joins
+    its holes, after a later hole made the change (#1404).
     """
     owner_local, what = state.invalidated_by
     owner = checker.name_of(owner_local)
@@ -121,9 +124,13 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     if state.bound_at_span is not None:
         diag.note_at(f"'{name}' borrows from '{owner}' here", state.bound_at_span)
     if use_span is not None:
-        diag.note_at(f"'{name}' is read here, by the call that changes '{owner}'"
-                     if by_the_change else f"'{name}' is used here, after the change",
-                     use_span)
+        if by_the_change:
+            use = f"'{name}' is read here, by the call that changes '{owner}'"
+        elif at_the_join:
+            use = f"'{name}' is read here, when the interpolation joins its holes, after the change"
+        else:
+            use = f"'{name}' is used here, after the change"
+        diag.note_at(use, use_span)
     no_clone = refuses_clone(checker, state.var_type)
     if by_the_change and no_clone:
         diag.help(f"{no_clone_reason(checker, name, state.var_type)}, so no call can "

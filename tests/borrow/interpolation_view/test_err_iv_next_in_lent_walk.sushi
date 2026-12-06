@@ -1,0 +1,11 @@
+# The same walk over a lent iterator: the item of the round borrows the walked iterator,
+# and the interpolation reads it after the `next()` of the second hole (#1404).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a", "b", "c", "d"])
+    let Iterator@(peek string) lent = xs.iter()
+    foreach(s in lent):
+        println("{s} {lent.next().realise("-")}")
+    return 0

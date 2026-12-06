@@ -1,0 +1,19 @@
+# The interpolation joins its holes before the next argument of the call runs, so a
+# change of the owner in that argument comes after the last read of the view.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a 0\na b z\n"
+# EXPECT_NO_LEAKS
+
+fn bump(poke string[] ys) i32:
+    ys.push("z")
+    return 0
+
+fn show(string text, i32 n) ~:
+    println("{text} {n}")
+
+fn main() i32:
+    let string[] ys = from(["a", "b"])
+    let string v = ys[0]
+    show("{v}", bump(poke ys))
+    println("{ys[0]} {ys[1]} {ys[2]}")
+    return 0

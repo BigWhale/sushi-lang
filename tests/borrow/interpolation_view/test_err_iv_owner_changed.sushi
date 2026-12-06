@@ -1,0 +1,16 @@
+# An interpolation reads each hole when it joins the holes, after every hole ran. The
+# second hole changes 'ys', so the view 'v' of the first hole is read after the change
+# (#1404).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_iv_owner_changed.sushi:15:24: error [CE2412]
+# EXPECT_STDERR_CONTAINS: 'v' is read here, when the interpolation joins its holes, after the change
+
+fn bump(poke string[] ys) i32:
+    ys.push("z")
+    return 0
+
+fn main() i32:
+    let string[] ys = from(["a", "b"])
+    let string v = ys[0]
+    println("{v} {bump(poke ys)}")
+    return 0

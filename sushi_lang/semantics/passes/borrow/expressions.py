@@ -3,14 +3,14 @@
 A read of a local reports a use after a move (CE2405, CE2435), after a destroy (CE2406)
 and after a change of the owner of a `let`-borrow (CE2412). A literal, a constant and a
 `var` read nothing that the body owns. An operator reads its operands (the right operand of
-`and` and `or` on some paths only), an interpolated
-string reads its holes, a field reads its base, and an element and a slice read their array and their
-index or bounds. Each field of a struct construction, each part of a tuple, each payload
-of an enum construction and each element of an array construction is a consuming use, and
-so is the operand of a `??`: the pass decides its `Ownership` and writes the row
-(`consume.py`). An element and a slice are reads through their array, plain or owning: a
-position that takes an owning one refuses it (CE2411), and a `let` of one is a `let`-borrow
-of the root. A `Borrow` borrows its place for the statement.
+`and` and `or` on some paths only), a field reads its base, and an element and a slice read
+their array and their index or bounds. An interpolation is a call (`calls.py`). Each field
+of a struct construction, each part of a tuple, each payload of an enum construction and
+each element of an array construction is a consuming use, and so is the operand of a
+`??`: the pass decides its `Ownership` and writes the row (`consume.py`). An element and a
+slice are reads through their array, plain or owning: a position that takes an owning one
+refuses it (CE2411), and a `let` of one is a `let`-borrow of the root. A `Borrow` borrows
+its place for the statement.
 """
 
 from __future__ import annotations
@@ -101,13 +101,6 @@ def check_cast(checker: 'BorrowChecker', node: e.Cast) -> None:
     clause = ("convert the copy" if isinstance(answers.conversion_of(node.shir_id), Conversion)
               else "cast the copy")
     consume(checker, node.operand, CopyUse(clause, f" as {target}"))
-
-
-def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
-    """Each hole of an interpolated string is read."""
-    for part in node.parts:
-        if not isinstance(part, str):
-            arms.check(checker, part)
 
 
 def check_field(checker: 'BorrowChecker', node: e.Field) -> None:

@@ -3,7 +3,8 @@
 `check_call` is the arm of a SHIR call of a free function, of `print`/`println`, of a
 built-in method whose receiver the receiver partition reads or writes, and of an extension
 method or a static, with the conventions that the typecheck pass gave (docs/design/ir.md
-8.3). The other helpers read the AST of a built-in method call and of a call through a
+8.3). `check_interp` is the arm of an interpolation, one call of the intrinsic `interp`.
+The other helpers read the AST of a built-in method call and of a call through a
 function field: the groups that check those calls port them to SHIR (Phase 3 to 5).
 """
 
@@ -77,7 +78,8 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
                    f"{type(callee).__name__}, and it stops at that call first")
     conventions = [_convention_of(checker, node, position)
                    for position in range(len(node.args))]
-    unchanged = unchanged_borrowed_roots(checker, node, conventions)
+    borrowed = _borrowed_args(node, conventions)
+    unchanged = unchanged_borrowed_roots(checker, borrowed)
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
     modes = [_written_borrow(arg, convention)
@@ -111,7 +113,7 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
         _change_receiver_owner(checker, node, callee)
     if writes_receiver:
         _write_builtin_receiver(checker, node, callee)
-    reject_borrow_read_by_the_change(checker, node, conventions, unchanged)
+    reject_borrow_read_by_the_change(checker, borrowed, unchanged)
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
@@ -362,39 +364,54 @@ def apply_convention(checker: 'BorrowChecker', value: e.ShirExpr,
         register_implicit_borrow(checker, value)
 
 
-def unchanged_borrowed_roots(checker: 'BorrowChecker', node: e.Call,
-                             conventions: Sequence[Optional[Convention]]) -> frozenset:
-    """The roots of a call's borrowed arguments that no change has invalidated yet.
+def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
+    """An interpolation is one call of the intrinsic `interp` with a `Guaranteed` operand
+    for each hole (docs/design/ir.md 8.9): it reads each hole when it joins the holes,
+    after every hole ran. So each hole is read in the written order, and then a view in a
+    hole whose owner a later hole changed is read after the change: CE2412 (#1404)."""
+    holes = [part for part in node.parts if not isinstance(part, str)]
+    unchanged = unchanged_borrowed_roots(checker, holes)
+    for hole in holes:
+        arms.check(checker, hole)
+    reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
 
-    Taken at the call's ENTRY, before its arguments are read, so that
-    `reject_borrow_read_by_the_change` can tell an invalidation this call made from an
+
+def unchanged_borrowed_roots(checker: 'BorrowChecker',
+                             values: Sequence[e.ShirExpr]) -> frozenset:
+    """The roots of the borrowed `values` (of a call, or the holes of an interpolation) that
+    no change has invalidated yet.
+
+    Taken at the ENTRY of the call or of the interpolation, before its values are read, so
+    that `reject_borrow_read_by_the_change` can tell an invalidation that they made from an
     older one.
     """
-    roots = (_arg_root(checker, value) for value in _borrowed_args(node, conventions))
+    roots = (_arg_root(checker, value) for value in values)
     return frozenset(local for local, state in roots
                      if local is not None and state is not None
                      and state.invalidated_at is None)
 
 
-def reject_borrow_read_by_the_change(checker: 'BorrowChecker', node: e.Call,
-                                     conventions: Sequence[Optional[Convention]],
-                                     unchanged: frozenset) -> None:
-    """CE2412: a borrowed argument is read DURING the call that changes its owner.
+def reject_borrow_read_by_the_change(checker: 'BorrowChecker', values: Sequence[e.ShirExpr],
+                                     unchanged: frozenset, *, at_the_join: bool = False) -> None:
+    """CE2412: a borrowed value is read DURING the call that changes its owner, or when the
+    interpolation joins its holes (`at_the_join`), after a later hole changed its owner.
 
     Every argument of a call is live while the callee runs (#888, #920). The call changes
     an owner through a `poke` argument or a `nom` argument, and each of them invalidates
     every binding that reads out of that owner. A binding that is also a borrowed argument
     of that call is used while the change runs, whatever the order of the arguments. A
-    consumed argument has its own refusal (CE2411).
+    consumed argument has its own refusal (CE2411). A hole of an interpolation is read at
+    the join, so the order of its holes does not matter either (#1404).
     """
-    for value in _borrowed_args(node, conventions):
+    for value in values:
         local, state = _arg_root(checker, value)
         # Only the invalidation THIS call made: an older one is the ordinary later use,
         # and a read after the change in the walk was already reported and cleared.
         if state is None or local not in unchanged or state.invalidated_at is None:
             continue
         emit_use_of_invalidated_borrow(checker, state.name, value.loc, state,
-                                       by_the_change=True)
+                                       by_the_change=not at_the_join,
+                                       at_the_join=at_the_join)
 
 
 def _arg_root(checker: 'BorrowChecker',
