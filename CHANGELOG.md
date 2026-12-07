@@ -429,15 +429,54 @@ All notable changes to Sushi Lang will be documented in this file.
     the bit of that string, `upper()`, `lower()` and `cap()` keep it, and `replace`,
     `pad_left`, `pad_right` and `join` set it only when all their inputs have it. So a
     later `len()`, slice or index of the answer needs no scan.
+- **A string method that answers a part of its receiver answers a view.** `split_once`,
+  `rsplit_once`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and
+  `sright` answer a borrowed `string` view of the receiver, with no copy and no allocation.
+  Each part of the answer of `split_once` and `rsplit_once` is a view. A view follows the
+  rules of a string slice: it does not escape (a return as an owned `string`, a store and a
+  `nom` argument are CE2411), the receiver cannot change while the view lives (CE2412), and
+  a `let` of a view of a temporary string is CE2437. `.clone()` of a view gives a string
+  that owns a copy, and `.realise(default)` of the answer of `split_once` gives two owned
+  parts. A view keeps the ASCII bit of the receiver. A miss of `strip_prefix` or
+  `strip_suffix` answers a view of all of the receiver, and `sleft(n)` and `sright(n)`
+  clamp `n` to `0..len()`. The six trims of `<collections/strings>` (`trim_matches`,
+  `trim_start_matches`, `trim_end_matches`, `trim_chars`, `trim_start_chars` and
+  `trim_end_chars`) answer `peek string`, a view of the receiver. Their answer also
+  borrows the `t` or the `set` argument, so neither can change while the answer lives. To
+  migrate, write `.clone()` where the program returns, stores or gives the answer with
+  `nom`. BREAKING.
+- **`chars()`, `split(d)`, `lines()` and `split_whitespace()` answer lazy iterators.**
+  Before, each answered a `string[]` of new strings. Now `split`, `lines` and
+  `split_whitespace` answer an `Iterator@(peek string)`, and each item is a view of the
+  text. `chars()` answers an `Iterator@(char)`. The methods copy nothing and need no
+  import. Walk the iterator with `foreach`, read one item with `next()`, or use an
+  adapter. `.clone_each().collect()` gives a `List@(string)` of owned copies.
+  - Over a place (a `let`, a parameter, a field), the iterator borrows the text, and
+    `split` also borrows a delimiter that is a place. A change of the text or of the
+    delimiter while the iterator lives is CE2412, and an item cannot leave the function as
+    an owned string (CE2411): return `part.clone()`.
+  - Over a temporary string, the iterator takes the text and frees it when the iterator
+    ends, so the iterator can leave its function. A lazy iterator over a view of a
+    temporary string (`make().trim_chars("x").lines()`) is CE2411, and the help gives the
+    `.clone()`.
+  - `lines()` cuts the text at each `\n` and removes one `\r` immediately before the
+    `\n`. A `\r` at a different position stays, and a final `\n` does not start an empty
+    last line. This rule does not change.
+  - To migrate, write `s.split(",").clone_each().collect()` where the program needs a list,
+    and count the parts with a `foreach`. BREAKING.
+- **`<net/url>`, `<net/ip>` and `<io/path>` parse with views.** The answers do not change,
+  and a public answer is still an owned string. The parsers cut the text with the views of
+  the string methods and walk the lazy `split`, so they make fewer copies. The count of
+  allocations for one parse: `parse_url` goes from 14 to 6, `parse_ip` of an IPv4 address
+  from 7 to 0, and of an IPv6 address from 28 to 8.
 
 ### Removed
 
-- **`s()`, `ss()` and `char_at()` of a string are removed** (CE2008). The new
-  `s.get(a, b)` answers the characters `a..b` as a `Maybe@(string)`: a view of the string,
-  or `None` when `0 <= a <= b <= len()` is false. It never stops the program, and
-  `.realise("")` gives an owned copy. `sleft(n)` and `sright(n)` clamp, and the slice
-  `s[a..b]` stops the program for a range out of range (RE2028). `s(a, b)` with a start of
-  0 or less is `s.sleft(b)`, `s(a, s.len())` is `s.sright(s.len() - a)`, and `char_at(i)` is
+- **`s()`, `ss()` and `char_at()` of a string are removed** (CE2008). Use `s.get(a, b)`
+  (under Added) when the range can go out of range, `sleft(n)` or `sright(n)` when one end
+  can go out of range (they clamp), and the slice `s[a..b]` when the range is always
+  valid (a range out of range stops the program with RE2028). `s(a, b)` with a start of 0
+  or less is `s.sleft(b)`, `s(a, s.len())` is `s.sright(s.len() - a)`, and `char_at(i)` is
   `s.get(i, i + 1).realise("")`. An array keeps its `s()` and `ss()`. BREAKING.
 
 - **The binary `.slib` kind and `--lib-kind`.** A `.slib` is now always a source library:
@@ -462,6 +501,19 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view that a statement reads after a change of its owner is CE2412 (#1404).** An
+  interpolation reads each hole when it joins the holes, after every hole ran. A view that
+  no `let` names (an element `ys[0]`, a field, the answer of a get-out) lives until the end
+  of the call or the join that consumes it. A change of an owner of the view before that
+  end is now CE2412, with a note at the read. Before, `"{v} {bump(poke ys)}"` with
+  `let string v = ys[0]` stopped the compiler with the internal error CE0158, and
+  `"{ys[0]} {wipe(poke ys)}"` compiled and read freed memory. A statement that consumes
+  the view before the change compiles and runs: `xs.push(xs.get(0).realise("-"))` and
+  `names.push("{names[0]}!")`.
+- **A borrowed destructure of a call or of a `??` compiles.**
+  `let (string k, string v) = xs.get(0).or_err(nom StdError.Error)??` over a
+  `List@((string, string))` stopped the compiler with the internal error CE0000. Now each
+  binder is a view of the list, under the rules of CE2411 and CE2412.
 - **A call holds the owners of a lent iterator that it gives to a `nom Iterator@(T)`
   parameter.** The callee walks the storage of the owners during the call, so an argument
   of the same call that changes an owner is now CE2407:
@@ -625,6 +677,14 @@ All notable changes to Sushi Lang will be documented in this file.
   answers a `Maybe@(char)`: `Some` of the char, or `None` when `i` is outside
   `0 <= i < len()`. It is the twin of `s[i]`, and its index takes each integer type, as
   the index of `s[i]` does.
+
+- **`s.get(a, b)` reads the characters `a..b` of a string and never stops the program.**
+  It answers a `Maybe@(string)`: `Some` of a view of the string, or `None` when
+  `0 <= a <= b <= len()` is false. `a == b` gives an empty view. The bounds are character
+  indexes, and each takes each integer type. The payload follows the rules of the other
+  string views (under Changed), and `.realise("")` gives an owned copy. It is the twin of
+  the slice `s[a..b]`. The count of the arguments selects `get(i)` or `get(a, b)`, and
+  CE2009 gives both counts.
 
 - **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
   an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
