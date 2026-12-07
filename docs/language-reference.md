@@ -266,7 +266,7 @@ let i64 x = 40000000000 as i64    # exempt: materializes at i64 width
 
 A `char` is one Unicode scalar value: a code point from U+0000 to U+10FFFF that is not a
 surrogate (U+D800 to U+DFFF). A char literal is in single quotes, and it holds one
-character or one escape: `'a'`, `'é'`, `'漢'`, `'🎉'`, `'\n'`, `'\''`, `'é'`. The
+character or one escape: `'a'`, `'é'`, `'漢'`, `'𝄞'`, `'\n'`, `'\''`, `'\u00e9'`. The
 escapes are the escapes of a string (see [Escape Sequences](#escape-sequences)). A `\u`
 escape has four hex digits, so you write a character above U+FFFF as itself.
 
@@ -278,9 +278,9 @@ const char SEPARATOR = ','
 
 fn main() i32:
     let char letter = 'é'
-    let char party = '🎉'
+    let char clef = '𝄞'
     println("{letter} {letter as u32} {letter.utf8_len()}")   # é 233 2
-    println(party > letter)                                    # true
+    println(clef > letter)                                     # true
     println(SEPARATOR == ',')                                  # true
     return 0
 ```
