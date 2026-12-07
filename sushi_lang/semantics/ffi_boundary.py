@@ -97,7 +97,7 @@ ERRNO_FUNCTION = "errno"
 
 #: The stdlib-only built-in that repairs bytes from outside the program into a `string`
 #: through the one repair seam (Ruling R7). Only a bundled stdlib unit may call it
-#: (`MarkerGate.stdlib`); in any other unit the name is not defined (CE2008).
+#: (`MarkerGate.stdlib`); in any other unit the call is CE0165.
 STRING_REPAIRED_FUNCTION = "__sushi_string_repaired"
 
 #: The stdlib-only built-in that gives the buffer of a `u8[]` of valid UTF-8 to a `string`

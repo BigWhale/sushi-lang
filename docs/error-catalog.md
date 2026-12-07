@@ -979,7 +979,7 @@ A call of a function marked `!` never gives a value, so the call is legal only a
 
 **Message:** `'{name}' is an intrinsic for the standard library only`
 
-The intrinsic `__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii)` gives the buffer of the array to a `string` with no UTF-8 check. `StringBuilder` uses it, because each of its methods keeps its bytes valid UTF-8. A call in any other code could make a string that is not valid UTF-8, so only a bundled stdlib unit may call it. No flag lifts this. Use `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`, or build the text with `StringBuilder`. See [String representation](design/string-representation.md).
+Two intrinsics are for the bundled stdlib only: `__sushi_string_repaired(nom u8[] b)`, the stdlib call of the one repair seam, and `__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii)`. The second one gives the buffer of the array to a `string` with no UTF-8 check. `StringBuilder` uses it, because each of its methods keeps its bytes valid UTF-8. A call in any other code could make a string that is not valid UTF-8, so only a bundled stdlib unit may call it. No flag lifts this. Use `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`, or build the text with `StringBuilder`. See [String representation](design/string-representation.md).
 
 ## CE1xxx: Scope and variable errors {#ce1xxx}
 

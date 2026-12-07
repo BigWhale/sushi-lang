@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION, STRING_REPAIRED_FUNCTION
+from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
@@ -643,8 +643,7 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
     The own concrete function of the unit wins over a generic function of the scope. A call
     of `errno` with no function of that name answers the name of the intrinsic. A call of a
     stdlib-only intrinsic answers its row in a unit that may use the stdlib internals; in
-    another unit it is CE0165, except `__sushi_string_repaired`, which is not defined there
-    (CE2008). A bare call that constructs a struct is a
+    another unit it is CE0165. A bare call that constructs a struct is a
     `StructInit` (lowering, #1076), never a call.
     """
     own = own_concrete_function(validator.func_table, name, validator.current_unit_name)
@@ -661,9 +660,8 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
             gate = validator.marker_gate
             if gate is not None and gate.stdlib:
                 return StdlibIntrinsic(name)
-            if name != STRING_REPAIRED_FUNCTION:
-                er.emit(validator.reporter, er.ERR.CE0165, ref.loc, name=name)
-                return None
+            er.emit(validator.reporter, er.ERR.CE0165, ref.loc, name=name)
+            return None
         reject_undefined_function(validator, name, ref.loc)
         return None
     if reject_ambiguous_name(validator, "function", name, ref.loc):
