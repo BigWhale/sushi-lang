@@ -1,0 +1,27 @@
+# A part of `split_once` is a view of its receiver, and it can be the argument of
+# `s := s.concat(x)` on that receiver: bound by a `match`, bound by a destructure of `??`,
+# and read through `??` with no binding. Each rebind gives the right text.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ab:cdab\nxy:zxy\nk=vv\n"
+# EXPECT_NO_LEAKS
+
+fn bound(string start) string | StdError:
+    let string t = start.concat("")
+    let (string k, _) = t.split_once(":").or_err(nom StdError.Error)??
+    t := t.concat(k)
+    return Result.Ok(t)
+
+fn direct(string start) string | StdError:
+    let string t = start.concat("")
+    t := t.concat(t.split_once("=").or_err(nom StdError.Error)??.1)
+    return Result.Ok(t)
+
+fn main() i32:
+    let string t = "ab:cd".concat("")
+    match t.split_once(":"):
+        Maybe.Some((k, _)) -> t := t.concat(k)
+        Maybe.None -> println("none")
+    println(t)
+    println(bound("xy:z").realise("?"))
+    println(direct("k=v").realise("?"))
+    return 0

@@ -135,6 +135,15 @@ def _is_view_call(low: Lowering, call: e.ShirExpr) -> bool:
             and answers_view(resolved.callee.method))
 
 
+def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
+    """Whether `value` is a call of a built-in method that answers a view (`answers_view`)
+    whose root, through each view call and each place step, is the local `local`."""
+    if not _is_view_call(low, value):
+        return False
+    root = _root_of_view(low, value)
+    return isinstance(root, e.LocalRef) and root.local == local
+
+
 def held_root(low: Lowering, value: e.ShirExpr) -> ShirId:
     """The node whose value a view of a `let` reads when no local owns it: the root of its
     place, through each `??`, the receiver of each get-out and the receiver of each
