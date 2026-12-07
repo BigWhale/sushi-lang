@@ -32,7 +32,8 @@ from .consume import (
     StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
     source_provenance, value_owners)
 from .diagnostics import CopyUse, emit_use_of_invalidated_borrow, spelled
-from .reads import OWNER_STEPS, borrow_owner, owner_state, read_through_call, read_type
+from .reads import (borrow_owner, owner_state, owner_walk, read_type, string_view_receiver,
+                    view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
 from .state import BorrowState, OwnerChange
 
@@ -546,29 +547,26 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
 
 
 _ANY_SLOT = "[]"
-_SLOT_GET_OUTS = frozenset({"get", "first", "last"})
 
 
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
-    """The storage that a value names, root first, with every slot read as ANY slot.
+    """The storage that a value names, root first, with every slot read as ANY slot, on the
+    one owner walk (`owner_walk`).
 
-    Two index steps may name one slot, so an index and an element get-out both read as
-    `_ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A
-    read-through `or_err` names the storage of its receiver (`read_through_call`).
+    Two index steps may name one slot, so an index and a container get-out both read as
+    `_ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
+    string view method and a read-through `or_err` name the storage of their receiver.
     """
-    def get_out(call: e.ShirExpr) -> bool:
-        resolved = checker.answers().callee_of(call.shir_id)
-        return (resolved is not None and isinstance(resolved.callee, Builtin)
-                and resolved.callee.method.name in _SLOT_GET_OUTS)
+    def get_out(step: e.ShirExpr) -> bool:
+        receiver = view_receiver(checker, step)
+        return receiver is not None and string_view_receiver(checker, step) is None
 
-    walked = walk_place(value, OWNER_STEPS, crosses_call=lambda call: (
-        get_out(call) or read_through_call(checker, call) is not None))
+    walked = owner_walk(checker, value)
     if walked.local is None:
         return None
     return (walked.local, *(step.name if isinstance(step, e.Field) else _ANY_SLOT
                             for step in reversed(walked.path)
-                            if isinstance(step, (e.Field, e.Index))
-                            or (isinstance(step, e.Call) and get_out(step))))
+                            if isinstance(step, (e.Field, e.Index)) or get_out(step)))
 
 
 def _arguments_text(checker: 'BorrowChecker', args) -> str:

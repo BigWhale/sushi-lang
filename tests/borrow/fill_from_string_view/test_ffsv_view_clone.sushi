@@ -1,0 +1,19 @@
+# The escape: `.clone()` of the view gives an independent source, so the refill is legal
+# (#1418).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nMostly Harmless\nMo\nMo\nostly\nostly\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string[] xs = from([" Mostly Harmless ".clone(), "b".clone()])
+    xs.fill(xs[0].trim().clone())
+    println(xs[0])
+    println(xs[1])
+    let string[2] ys = ["Mostly".clone(), "b".clone()]
+    ys.fill(ys[0].sleft(2).clone())
+    println(ys[0])
+    println(ys[1])
+    let string[] zs = from(["Mostly".clone(), "b".clone()])
+    zs.fill(zs[0][1..].clone())
+    println(zs[0])
+    println(zs[1])
+    return 0
