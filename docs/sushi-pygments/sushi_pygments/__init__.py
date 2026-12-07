@@ -85,7 +85,7 @@ class SushiLexer(RegexLexer):
 
             # Strings, and the char literal `'x'` in single quotes.
             (r'"', String.Double, "dqs"),
-            (r"'", String.Single, "char"),
+            (r"'", String.Char, "char"),
 
             # `fn name` -> highlight the function name.
             (r"(fn)(\s+)([a-zA-Z_]\w*)",
@@ -165,8 +165,8 @@ class SushiLexer(RegexLexer):
         # A char literal `'x'`: one character or one escape, with no interpolation.
         "char": [
             (r"\\.", String.Escape),
-            (r"'", String.Single, "#pop"),
-            (r"[^'\\]+", String.Single),
-            (r".", String.Single),
+            (r"'", String.Char, "#pop"),
+            (r"[^'\\]+", String.Char),
+            (r".", String.Char),
         ],
     }
