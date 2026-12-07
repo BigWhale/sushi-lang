@@ -105,3 +105,12 @@ _add(ErrorMessage("CE3022", Severity.ERROR,
 _add(ErrorMessage("CE3023", Severity.ERROR,
     "method '{name}' comes from more than one imported unit",
     Category.UNIT, "This unit imports two or more units that each declare a public extension of this name on this type, and this unit declares none itself (C4). A note points at each declaration. Sushi has no qualified method call, so the call cannot say which unit it means, and the compiler does not choose. The error stands at the call: an import that brings two such methods and no call of them is no fault. Move the code that needs each method into a unit of its own, so that each unit imports one of them, or rename one of the methods. An extension that this unit declares itself always wins, and that is the warning CW3007 instead."))
+
+# The stdlib-only `opaque` struct (`docs/design/visibility.md` section 8).
+_add(ErrorMessage("CE3024", Severity.ERROR,
+    "only a bundled stdlib module may mark a struct 'opaque'",
+    Category.UNIT, "The `opaque` marker seals the fields of a struct: outside the unit that declares it, the struct cannot be constructed with its fields, and no field can be read or written. The stdlib uses it for a type whose fields hold a rule that its methods keep, for example the UTF-8 bytes of `StringBuilder`. The marker is not yet a feature of the language for a program or a library: a public form is a later decision. No flag lifts this. Remove the marker. To keep a value correct, give the users of the struct functions that keep the rule."))
+
+_add(ErrorMessage("CE3025", Severity.ERROR,
+    "cannot {verb} the opaque struct '{name}' outside its unit '{owner}'",
+    Category.UNIT, "The struct is marked `opaque` in its unit, so its fields are sealed: another unit cannot construct it with its fields (positional or named), and cannot read, write or destructure a field. Only the methods of the struct can touch its fields, and so its methods keep the rule of its value. Use the static and the methods of the struct instead: `StringBuilder.new()`, `push` and `size()`, not `StringBuilder(bytes)` or `sb.bytes`. The derived contracts (`==`, `hash`, `Display`, `clone` and the drop) still work, because the compiler writes them and not the program."))

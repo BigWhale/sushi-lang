@@ -2804,6 +2804,22 @@ A public extension on a type that its unit does not declare (a built-in type, an
 
 This unit imports two or more units that each declare a public extension of this name on this type, and this unit declares none itself. A note points at each declaration. Sushi has no qualified method call, so the call cannot say which unit it means. The error stands at the call: an import that brings two such methods and no call of them is no fault. Move the code that needs each method into a unit of its own, or rename one of the methods. An extension that this unit declares itself always wins, and that is the warning [CW3007](#cw3007) instead.
 
+### CE3024 {#ce3024}
+
+**Error** · unit
+
+**Message:** `only a bundled stdlib module may mark a struct 'opaque'`
+
+The `opaque` marker seals the fields of a struct: outside the unit that declares it, the struct cannot be constructed with its fields, and no field can be read or written. The stdlib uses it for a type whose fields hold a rule that its methods keep, for example the UTF-8 bytes of `StringBuilder`. The marker is not yet a feature of the language for a program or a library: a public form is a later decision ([Visibility](design/visibility.md), section 8). No flag lifts this. Remove the marker.
+
+### CE3025 {#ce3025}
+
+**Error** · unit
+
+**Message:** `cannot {verb} the opaque struct '{name}' outside its unit '{owner}'`
+
+The struct is marked `opaque` in its unit, so its fields are sealed: another unit cannot construct it with its fields (positional or named), and cannot read, write or destructure a field. Only the methods of the struct can touch its fields, and so its methods keep the rule of its value. Use the static and the methods of the struct instead: `StringBuilder.new()`, `push` and `size()`, not `StringBuilder(bytes)` or `sb.bytes`. The derived contracts (`==`, `hash`, `Display`, `clone` and the drop) still work, because the compiler writes them and not the program.
+
 ## CE35xx: Library errors {#ce35xx}
 
 These errors are about libraries and the `.slib` format.

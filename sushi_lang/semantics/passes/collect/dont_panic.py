@@ -40,8 +40,9 @@ class MarkerGate:
     `library`: the source library of the unit, which the error names (D9).
     `warns_inert`: the unit is its author's, so an inert marker is a warning (D12).
     `counts`: a marker here is a use of the flag (D13). A bundled stdlib marker is not.
-    `stdlib`: the unit is a bundled stdlib unit, so it may also call the stdlib-only
-    intrinsics (`__sushi_string_repaired`). No flag gives this.
+    `stdlib`: the unit may use the stdlib internals (`Unit.may_use_stdlib_internals`):
+    it may call the stdlib-only intrinsics (`__sushi_string_repaired`) and declare an
+    `opaque` struct. No flag gives this.
     """
     allowed: bool
     library: Optional[str] = None
@@ -51,7 +52,7 @@ class MarkerGate:
 
     @classmethod
     def for_unit(cls, unit: 'Unit', flag: bool) -> 'MarkerGate':
-        stdlib = unit.is_bundled_stdlib
+        stdlib = unit.may_use_stdlib_internals
         return cls(allowed=stdlib or flag, library=unit.library_name,
                    warns_inert=unit.is_authors_unit, counts=not stdlib, stdlib=stdlib)
 

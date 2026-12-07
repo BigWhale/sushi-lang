@@ -327,6 +327,12 @@ class StructDef(Node):
     doc: Optional[DocBlock] = None
     is_public: bool = True
     public_span: Optional[Span] = None
+    # The span of the stdlib-only `opaque` marker, or None (docs/design/visibility.md 8).
+    opaque_span: Optional[Span] = None
+
+    @property
+    def is_opaque(self) -> bool:
+        return self.opaque_span is not None
 
 @dataclass(slots=True)
 class EnumVariant:

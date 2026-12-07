@@ -121,6 +121,8 @@ class DeclOrigin:
     name_span: Optional[Span] = None
     is_public: bool = True
     is_error: bool = False
+    # A struct marked `opaque` (a bundled stdlib unit only): its fields are sealed.
+    is_opaque: bool = False
 
     @property
     def verb(self) -> str:
@@ -296,6 +298,18 @@ def _permitted(origin: DeclOrigin, current_unit: Optional[str]) -> bool:
     if origin.unit_name is None or current_unit is None:
         return True
     return origin.unit_name == current_unit
+
+
+def fields_sealed(origin: Optional[DeclOrigin], current_unit: Optional[str]) -> bool:
+    """Are the fields of this struct sealed from `current_unit`? Only for an `opaque`
+    struct, and only outside its own unit (docs/design/visibility.md section 8). A unit
+    may not construct such a struct with its fields, or read, write or destructure one of
+    its fields. The escapes are those of `_permitted`."""
+    if origin is None or not origin.is_opaque:
+        return False
+    if origin.unit_name is None or current_unit is None:
+        return False
+    return origin.unit_name != current_unit
 
 
 def reject_private_cross_unit_use(
@@ -608,6 +622,7 @@ def record_declaration(
         name_span=getattr(node, "name_span", None) or getattr(node, "loc", None),
         is_public=getattr(node, "is_public", True),
         is_error=getattr(node, "is_error", False),
+        is_opaque=getattr(node, "is_opaque", False),
     ))
 
 

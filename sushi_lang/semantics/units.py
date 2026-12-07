@@ -130,6 +130,13 @@ class Unit:
                 and self.name in SOURCE_STDLIB_MODULES)
 
     @property
+    def may_use_stdlib_internals(self) -> bool:
+        """May this unit use what only the stdlib may use: the `dont_panic` marker with
+        no flag, the stdlib-only intrinsics and the `opaque` struct marker? A bundled
+        stdlib unit may, and no flag gives this to another unit."""
+        return self.is_bundled_stdlib
+
+    @property
     def is_authors_unit(self) -> bool:
         """The unit of the program's own author: a unit with no provenance, or a bundled
         stdlib module. A consumed library unit is another author's."""

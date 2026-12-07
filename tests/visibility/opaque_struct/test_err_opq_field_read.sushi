@@ -1,0 +1,10 @@
+# A unit other than <collections/strings> cannot read a field of the opaque
+# `StringBuilder`. `size()` is the way to count its bytes.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    sb.push("Mostly Harmless")
+    println(sb.bytes.len())
+    return 0

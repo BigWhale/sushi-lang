@@ -17,7 +17,7 @@ user_import: STRING
 # `error` is a reserved word, and an import path spells it (`use <io/error>`).
 use_path: use_segment ("/" use_segment)*
 ?use_segment: NAME | ERROR
-struct_def: PUBLIC? STRUCT NAME [type_params] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | struct_field)+ _DEDENT
+struct_def: PUBLIC? OPAQUE? STRUCT NAME [type_params] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | struct_field)+ _DEDENT
 struct_field: type NAME _NEWLINE
 
 # An error type is an enum with a flag (docs/design/error-conversion.md section 2), so the
@@ -350,6 +350,7 @@ STATIC.2: /static\b/
 WITH.2: /with\b/
 USE: "use"
 PUBLIC.2: /public\b/
+OPAQUE.2: /opaque\b/
 MATCH: "match"
 NEW: "new"
 

@@ -215,6 +215,7 @@ class CollectorPass:
             self.r.origin = previous_origin
             self.function_collector.marker_gate = None
             self.perk_collector.marker_gate = None
+            self.struct_collector.marker_gate = None
 
     @property
     def refused_library_types(self) -> list[str]:
@@ -256,6 +257,8 @@ class CollectorPass:
         # perk implementation methods.
         self.function_collector.marker_gate = marker_gate
         self.perk_collector.marker_gate = marker_gate
+        # The struct collector judges the stdlib-only `opaque` marker.
+        self.struct_collector.marker_gate = marker_gate
 
         self.constant_collector.collect(root)
         self.struct_collector.collect(root)

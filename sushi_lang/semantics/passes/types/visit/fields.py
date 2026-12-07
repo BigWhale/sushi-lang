@@ -4,7 +4,8 @@
 A field read checks its base at no type of its position. The type of the base with no
 `peek` or `poke` decides the field: a field of a struct, or an element of a tuple, answers
 the type that the struct declares for it, with its index as the field index row. A name
-that the type does not declare is CE2106 at the member. A base of a type whose name the
+that the type does not declare is CE2106 at the member. A field of an `opaque` struct
+outside its unit is CE3025 at the member: a read, a write and a destructure all come here. A base of a type whose name the
 unit lost (D2), and a base of a type that has no rule here yet, stop the walk.
 
 A tuple checks each part at the element type of its position, and answers the tuple of
@@ -23,7 +24,8 @@ from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.calls.structs import resolve_field_type
 from sushi_lang.semantics.passes.types.compatibility import reject_mismatch
 from sushi_lang.semantics.passes.types.expressions import take_the_value
-from sushi_lang.semantics.passes.types.visibility import type_is_contested
+from sushi_lang.semantics.passes.types.visibility import (
+    reject_sealed_fields, type_is_contested)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, EnumType, ForeignPtrType, FunctionType,
@@ -44,6 +46,9 @@ def check_field(validator: TypeValidator, node: e.Field,
     if type_is_contested(validator, ty):
         visit.unhandled(validator, node)
     if isinstance(ty, StructType):
+        if reject_sealed_fields(validator, ty.generic_base or ty.name,
+                                f"use the field '{node.name}' of", node.member_loc):
+            return None
         for index, (name, field_type) in enumerate(ty.fields):
             if name == node.name:
                 validator.body_answers().record_field_index(node.shir_id, index)

@@ -1,10 +1,10 @@
 """Struct definition and field parsing."""
 from __future__ import annotations
 from typing import TYPE_CHECKING, List
-from lark import Tree
+from lark import Token, Tree
 from sushi_lang.semantics.ast import StructDef, StructField
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
-    expect, first_name, first_tree, ice, is_type_node, read_public)
+    expect, first, first_name, first_tree, ice, is_type_node, read_public)
 from sushi_lang.semantics.ast_builder.declarations.docs import attach_docs
 from sushi_lang.semantics.ast_builder.types.generics import parse_bounded_type_params
 from sushi_lang.internals.report import span_of
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def parse_structdef(t: Tree, ast_builder: 'ASTBuilder') -> StructDef:
-    """Parse struct_def: STRUCT NAME [type_params] ":" _NEWLINE _INDENT struct_field+ _DEDENT"""
+    """Parse struct_def: PUBLIC? OPAQUE? STRUCT NAME [type_params] ":" _NEWLINE _INDENT struct_field+ _DEDENT"""
     t = expect(t, "struct_def")
 
     name_tok = first_name(t.children)
@@ -36,6 +36,7 @@ def parse_structdef(t: Tree, ast_builder: 'ASTBuilder') -> StructDef:
     attach_docs(t.children, fields, ast_builder)
 
     marked, public_span = read_public(t.children)
+    opaque = first(t.children, lambda c: isinstance(c, Token) and c.type == "OPAQUE")
 
     return StructDef(
         name=str(name_tok),
@@ -45,6 +46,7 @@ def parse_structdef(t: Tree, ast_builder: 'ASTBuilder') -> StructDef:
         name_span=span_of(name_tok),
         is_public=declared_public("struct", marked),
         public_span=public_span,
+        opaque_span=None if opaque is None else span_of(opaque),
     )
 
 

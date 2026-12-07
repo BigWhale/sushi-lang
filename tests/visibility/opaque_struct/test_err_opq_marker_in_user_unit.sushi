@@ -1,0 +1,8 @@
+# `opaque` is a marker of the bundled stdlib only. A user unit cannot use it.
+# EXPECT_ERROR_CODES_EXACT: CE3024
+public opaque struct Token:
+    i32 value
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,0 +1,12 @@
+# A destructure cannot reach a field of the opaque `StringBuilder`: not as a target of a
+# destructuring rebind, and not as a part of the value of a `let` destructure.
+# EXPECT_ERROR_CODES_EXACT: CE3025, CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    let i32 n = 0
+    (sb.bytes, n) := (from([a'\xff']), 1)
+    let (u8[] b, i32 m) = (sb.bytes.clone(), 2)
+    println("{b.len()} {m} {n}")
+    return 0

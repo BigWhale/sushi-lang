@@ -1013,12 +1013,14 @@ A `StringBuilder` collects many pieces of text and makes one string at the end. 
 buffer itself, so the end copies no byte. No byte is checked for UTF-8.
 
 ```sushi
-public struct StringBuilder:
+public opaque struct StringBuilder:
     u8[] bytes
 ```
 
-The field `bytes` is readable, because a struct is public or private whole. It is not a
-contract: use the methods.
+The struct is `opaque`: outside this module a program cannot construct it with its field,
+and cannot read, write or destructure the field
+([CE3025](../../error-catalog.md#ce3025)). Use `StringBuilder.new()` and the methods.
+`==`, `hash`, `clone` and the drop still work.
 
 | Method | Signature | What it does |
 |---|---|---|

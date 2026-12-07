@@ -22,6 +22,7 @@ from sushi_lang.semantics.visibility import (
     DeclOrigin,
     MethodReach,
     extension_reach,
+    fields_sealed,
     origin_of,
     reject_private_cross_unit_use,
 )
@@ -37,7 +38,7 @@ __all__ = ["built_in_generic_unreachable", "calling_unit", "extension_reaches",
            "reject_unreachable_extension",
            "reject_out_of_scope_perk", "reject_out_of_scope_type",
            "reject_private_call", "reject_private_name",
-           "reject_private_type", "type_is_contested", "type_name_is_contested",
+           "reject_private_type", "reject_sealed_fields", "type_is_contested", "type_name_is_contested",
            "name_was_refused", "reject_undefined_function"]
 
 
@@ -293,6 +294,26 @@ def reject_private_type(validator: 'TypeValidator', name: str, loc: Any) -> bool
         if origin is not None:
             return _reject(validator, origin, loc)
     return False
+
+
+def reject_sealed_fields(validator: 'TypeValidator', name: str, verb: str,
+                         loc: Any) -> bool:
+    """CE3025: a construction with fields, or a field access, of an `opaque` struct
+    outside its unit (docs/design/visibility.md section 8). True when refused.
+
+    `name` is the struct, or the base of a generic instance. A SYNTHESIZED body is
+    compiler code, and the template it copies was checked where it is written, so it
+    reads the fields with no refusal (as in `reject_private_type`).
+    """
+    if getattr(validator, "in_synthesized_body", False):
+        return False
+    table = getattr(validator, "visibility", None)
+    origin = None if table is None else table.origin("struct", name)
+    if origin is None or not fields_sealed(origin, calling_unit(validator)):
+        return False
+    er.emit(validator.reporter, er.ERR.CE3025, loc, verb=verb, name=name,
+            owner=origin.unit_name)
+    return True
 
 
 # --- Extension methods (`docs/design/extension-visibility.md`) -------------------------

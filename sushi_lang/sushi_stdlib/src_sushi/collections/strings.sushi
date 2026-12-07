@@ -947,10 +947,10 @@ public extend f32 to_fixed(i32 p) string:
 Collects text, and makes one string at the end.
 
 Each `push` copies its piece one time, into one buffer; `finish` takes the buffer with no
-copy. The field is readable, because a struct is public or private whole, but it is not
-a contract.
+copy. The struct is opaque: outside this module it cannot be constructed with its field,
+and its field cannot be read or written. Use `new` and the methods.
 :##
-public struct StringBuilder:
+public opaque struct StringBuilder:
     ##: The bytes collected so far. :##
     u8[] bytes
 

@@ -1,0 +1,8 @@
+# A named construction of the opaque `StringBuilder` is refused too.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder(bytes: from([a'\xff']))
+    println(sb.size())
+    return 0

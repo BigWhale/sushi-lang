@@ -1,0 +1,22 @@
+# The fields of `StringBuilder` are sealed, and its methods still work: `new`, `push`,
+# `push_byte`, `size`, `is_empty` and `finish`. The derived contracts still work too:
+# `clone`, `==`, `hash` and the drop of a builder with no `finish`.
+# EXPECT_STDOUT_EXACT: "true\n16 false\ntrue\ntrue\nMostly Harmless!\nMostly Harmless\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    println(sb.is_empty())
+    sb.push("Mostly Harmless")
+    sb.push_byte(a'!')
+    println("{sb.size()} {sb.is_empty()}")
+    let StringBuilder copy = sb.clone()
+    println(copy == sb)
+    println(copy.hash() == sb.hash())
+    println(sb.finish().realise(""))
+    let StringBuilder dropped = StringBuilder.new()
+    dropped.push("Mostly Harmless")
+    println(copy.finish().realise("")[0..15])
+    return 0
