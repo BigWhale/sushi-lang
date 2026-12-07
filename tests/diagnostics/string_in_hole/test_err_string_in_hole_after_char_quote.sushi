@@ -1,0 +1,11 @@
+# A char literal '"' before the string on the line does not hide the help for a hole
+# that does not close.
+# EXPECT_ERROR_CODE: CE6001
+# EXPECT_STDERR_CONTAINS: test_err_string_in_hole_after_char_quote.sushi:10:42
+# EXPECT_STDERR_CONTAINS: "has no closing '}'"
+fn pick(char c, string k) i32:
+    return k.len() as i32
+
+fn main() i32:
+    let i32 n = pick('"', "n={pick('x', "ab)}")
+    return n

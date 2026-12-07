@@ -5,13 +5,14 @@ import contextvars
 import hashlib
 import os
 import pickle
+import re
 import stat
 import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 import lark
 from lark import Lark, Token, UnexpectedInput
@@ -207,6 +208,36 @@ def parse_hole(text: str):
         _IN_HOLE.reset(reset)
 
 
+@lru_cache(maxsize=None)
+def _terminal_regex(name: str) -> re.Pattern[str]:
+    """The compiled pattern of the lexer terminal `name`."""
+    return re.compile(build_parser().get_terminal(name).pattern.to_regexp())
+
+
+def _strings_in(text: str, before: int) -> Iterator[re.Match[str]]:
+    """The STRING tokens in `text` that start before the index `before`.
+
+    A char literal is skipped, so the quote in `'"'` does not open a string. The walk
+    stops at a quote that opens no STRING token.
+    """
+    string, char = _terminal_regex("STRING"), _terminal_regex("CHAR_LIT")
+    at = 0
+    while True:
+        starts = [i for i in (text.find('"', at), text.find("'", at)) if i != -1]
+        if not starts or min(starts) >= before:
+            return
+        start = min(starts)
+        if text[start] == "'":
+            literal = char.match(text, start)
+            at = literal.end() if literal is not None else start + 1
+            continue
+        match = string.match(text, start)
+        if match is None:
+            return
+        yield match
+        at = match.end()
+
+
 def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
     """Whether a STRING with a hole that does not close stands before this column.
 
@@ -215,17 +246,10 @@ def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
     on the text after it. The lexer's own STRING pattern finds the tokens, and the hole
     scanner finds a hole that does not close.
     """
-    import re
-
     from sushi_lang.semantics.ast_builder.utils.string_processing import hole_end
 
-    pattern = re.compile(build_parser().get_terminal("STRING").pattern.to_regexp())
     text = line_text[:max(col - 1, 0)]
-    at = 0
-    while (start := text.find('"', at)) != -1:
-        match = pattern.match(text, start)
-        if match is None:
-            return False
+    for match in _strings_in(text, len(text)):
         content = match.group(0)[1:-1]
         i = 0
         while i < len(content):
@@ -238,7 +262,6 @@ def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
                     return True
                 i = close
             i += 1
-        at = match.end()
     return False
 
 
@@ -248,23 +271,15 @@ def _string_nests_too_deep_before(line_text: str, col: int) -> bool:
     The lexer reads strings three deep. A string that the hole scanner, one level
     deeper, reads to a later end than the lexer nests too deep.
     """
-    import re
-
     from sushi_lang.semantics.ast_builder.utils.string_processing import (
         STRING_DEPTH,
         string_end,
     )
 
-    pattern = re.compile(build_parser().get_terminal("STRING").pattern.to_regexp())
-    at = 0
-    while (start := line_text.find('"', at)) != -1 and start < col - 1:
-        match = pattern.match(line_text, start)
-        if match is None:
-            return False
-        end = string_end(line_text, start, STRING_DEPTH + 1)
+    for match in _strings_in(line_text, col - 1):
+        end = string_end(line_text, match.start(), STRING_DEPTH + 1)
         if end is not None and end > match.end():
             return True
-        at = match.end()
     return False
 
 
