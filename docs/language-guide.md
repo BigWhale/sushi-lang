@@ -217,16 +217,16 @@ quotes write a string, so `'a'` is a `char` and `"a"` is a `string`:
 ```sushi
 fn main() i32:
     let char initial = 'A'
-    let char dolphin = '🐬'
+    let char clef = '𝄞'
 
-    println("{initial} {dolphin}")             # A 🐬
+    println("{initial} {clef}")                # A 𝄞
     println(initial as u32)                    # 65: the code point
-    println(dolphin.utf8_len())                # 4 bytes in UTF-8
+    println(clef.utf8_len())                   # 4 bytes in UTF-8
     println(initial.to_ascii_lower())          # a
     println('7'.is_digit(10))                  # true
 
-    match char.from_u32(0x1F30D):
-        Maybe.Some(c) -> println("found {c}")  # found 🌍
+    match char.from_u32(0x10D):
+        Maybe.Some(c) -> println("found {c}")  # found č
         Maybe.None -> println("no char")
     return 0
 ```
