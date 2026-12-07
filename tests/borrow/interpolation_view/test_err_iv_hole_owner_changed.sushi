@@ -2,7 +2,7 @@
 # second hole changes 'ys', so the view 'v' of the first hole is read after the change
 # (#1404).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_iv_owner_changed.sushi:15:24: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_iv_hole_owner_changed.sushi:15:24: error [CE2412]
 # EXPECT_STDERR_CONTAINS: 'v' is read here, when the interpolation joins its holes, after the change
 
 fn bump(poke string[] ys) i32:
