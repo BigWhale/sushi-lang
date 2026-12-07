@@ -28,8 +28,8 @@ fn check() i32 | Base64Error:
         all[i] := i as u8
     let string text = encode(all)
     println(text.size())
-    println(text.s(0, 8))
-    println(text.s(336, 344))
+    println(text.sleft(8))
+    println(text.get(336, 344).realise(""))
     let u8[] back = decode(text)??
     println("{back.len()} {same(all, back)}")
     return Result.Ok(0)

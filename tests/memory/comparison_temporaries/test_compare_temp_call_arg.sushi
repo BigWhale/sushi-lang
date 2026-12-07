@@ -5,7 +5,7 @@
 use <collections/strings>
 
 fn word(string s) string:
-    return s.s(0, 8)
+    return s.sleft(8).clone()
 
 fn look(bool b) i32:
     if (b):
@@ -14,5 +14,5 @@ fn look(bool b) i32:
 
 fn main() i32:
     let string a = "manifest x"
-    println(look(a.s(0, 8) == "manifest"))
+    println(look(a.sleft(8).clone() == "manifest"))
     return 0

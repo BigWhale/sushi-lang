@@ -8,5 +8,5 @@ fn main() i32:
     let string text = "čaj-x".repeat(200)
     println(text.len())
     println(text.size())
-    println(text.ss(497, 6))
+    println(text[497..503])
     return 0

@@ -11,6 +11,6 @@ fn main() i32:
     s := s.concat(s)
     s := s.concat(s)
     println(s)
-    s := s.concat(s.s(0, 4))
+    s := s.concat(s[0..4])
     println(s)
     return 0

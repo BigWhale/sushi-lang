@@ -7,9 +7,9 @@ fn main() i32:
   let string text = "Hello"
 
   # Test methods with wrong argument counts
-  let string result1 = text.s(1)       # s() expects 2 args, got 1
+  let string result1 = text.get(1, 2, 3)  # get() expects 1 or 2 args, got 3
   let string result2 = text.sleft()    # sleft() expects 1 arg, got 0
   let string result3 = text.sright(1, 2)  # sright() expects 1 arg, got 2
-  let string result4 = text.char_at(0, 1)  # char_at() expects 1 arg, got 2
+  let string result4 = text.get()  # get() expects 1 or 2 args, got 0
 
   return 0

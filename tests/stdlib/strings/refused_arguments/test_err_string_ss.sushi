@@ -1,8 +1,9 @@
-# EXPECT_ERROR_CODE: CE2009
+# EXPECT_ERROR_CODE: CE2008
+# EXPECT_STDERR_CONTAINS: "undefined function 'string.ss'"
 use <collections/strings>
 
 fn main() i32:
     let string s = "test"
-    # Error: ss() requires exactly 2 arguments (start, length)
-    let string sub = s.ss(0)
+    # Error: ss() is removed; use sleft, sright or get
+    let string sub = s.ss(0, 2)
     return 0

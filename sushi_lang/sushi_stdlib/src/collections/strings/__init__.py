@@ -44,11 +44,9 @@ from .methods.trim import (
     emit_string_tright,
 )
 from .methods.slice import (
-    emit_string_ss,
+    emit_string_get,
     emit_string_sleft,
     emit_string_sright,
-    emit_string_char_at,
-    emit_string_s,
 )
 from .methods.modify import (
     emit_string_replace,
@@ -132,11 +130,9 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
     ("sleft", (_IDX,), _S),
     ("sright", (_IDX,), _S),
-    ("char_at", (_IDX,), _S),
     ("repeat", (_COUNT,), _S),
 
-    ("s", (_IDX, _IDX), _S),
-    ("ss", (_IDX, _IDX), _S),
+    ("get", (_IDX, _IDX), _maybe(_S)),
 
     ("split", (_S,), DynamicArrayType(_S)),
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
@@ -153,6 +149,8 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 )}
 
 # The inline rows: no generated function. SLIR lowers `get`; the back end emits the rest.
+# `get` has a row in both tables: `get(i)` here, `get(a, b)` in `METHOD_SPECS`. A lookup
+# takes the name and the argument count.
 INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("is_empty", (), _BOOL),
     ("clone", (), _S),
@@ -160,29 +158,36 @@ INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
 )}
 
-#: The argument count of each string method, from its row.
-STRING_METHOD_ARITY = {name: spec.arg_count
-                       for name, spec in {**METHOD_SPECS, **INLINE_SPECS}.items()}
+
+def _rows_of(method_name: str) -> tuple[MethodSpec, ...]:
+    return tuple(spec for spec in (INLINE_SPECS.get(method_name), METHOD_SPECS.get(method_name))
+                 if spec is not None)
 
 
-def string_method_spec(method_name: str) -> MethodSpec | None:
-    """The row of a built-in string method, generated or inline; None for another name."""
-    return METHOD_SPECS.get(method_name) or INLINE_SPECS.get(method_name)
+def _arity_of(method_name: str) -> int | tuple[int, ...]:
+    counts = tuple(spec.arg_count for spec in _rows_of(method_name))
+    return counts[0] if len(counts) == 1 else counts
+
+
+#: The argument count of each string method, from its rows. A name with two rows (`get`)
+#: holds the two counts.
+STRING_METHOD_ARITY = {name: _arity_of(name) for name in {**METHOD_SPECS, **INLINE_SPECS}}
+
+
+def string_method_spec(method_name: str, arg_count: int) -> MethodSpec | None:
+    """The row of a built-in string method called with `arg_count` arguments; None for
+    another name. A name with one row answers it for any count (a miscount is CE2009, and
+    the call keeps the type of the row). A name with two rows answers the row of the count,
+    or None."""
+    rows = _rows_of(method_name)
+    if len(rows) == 1:
+        return rows[0]
+    return next((spec for spec in rows if spec.arg_count == arg_count), None)
 
 
 def is_builtin_string_method(method_name: str) -> bool:
     """Check if a method name is a built-in string method."""
-    return string_method_spec(method_name) is not None
-
-
-def get_builtin_string_method_return_type(method_name: str, string_type: BuiltinType) -> Type | None:
-    """Get the return type of a built-in string method, from its row.
-
-    Total over every string method: a Maybe-returning one answers a GenericTypeRef
-    spelling, which a caller with an enum table interns (the table has none) (#269).
-    """
-    spec = string_method_spec(method_name)
-    return None if spec is None else spec.returns
+    return bool(_rows_of(method_name))
 
 
 def generate_module_ir() -> ir.Module:
@@ -220,11 +225,9 @@ def generate_module_ir() -> ir.Module:
     emit_string_tleft(module)
     emit_string_tright(module)
 
-    emit_string_ss(module)
+    emit_string_get(module)
     emit_string_sleft(module)
     emit_string_sright(module)
-    emit_string_char_at(module)
-    emit_string_s(module)
 
     emit_string_replace(module)
     emit_string_reverse(module)

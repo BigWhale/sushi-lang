@@ -35,11 +35,11 @@ fn pieces(string param, i32 n) string:
     sb.push(" ")
     sb.push("{param.len()}")
     sb.push(" ")
-    sb.push(param.ss(0, 0))
+    sb.push(param.sleft(0).clone())
     sb.push("Zaphod")
     sb.push(" ")
     sb.push("{40 + 2} ")
-    sb.push(param.ss(0, 1))
+    sb.push(param.sleft(1).clone())
     return sb.finish().realise("")
 
 fn unfinished() ~:

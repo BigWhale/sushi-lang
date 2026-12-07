@@ -308,7 +308,7 @@ fn fail(string msg) !:
 fn first_char(string s) string:
     if (s.is_empty()):
         fail("empty string")
-    return s.ss(0, 1)
+    return s.sleft(1).clone()
 
 fn checked_len(string s) i64:
     if (not s.is_empty()):

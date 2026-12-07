@@ -25,7 +25,7 @@ fn main() i32:
     println(h.name)
     let Holder[] hs = from([Holder("{base}y", from([3]))])
     let string e = hs[0].name.clone()
-    println("x{e.s(1, 2)}")
+    println("x{e[1..2]}")
     println(make().name.clone())
     let List@(Holder) l = List.new()
     l.push(h.clone().clone())

@@ -124,14 +124,16 @@ CONTRACT_FAMILIES = frozenset({ARRAY_HASH_FAMILY, DERIVED_HASH_FAMILY, CONTRACT_
 # get-out, and a string method whose answer or parts are views of its receiver
 # (docs/design/ir.md 7.9). The answer can be a view, or a `Maybe` of a view or of a tuple of
 # views. The borrow pass reads the receiver as the owner of the view, and SLIR lowering
-# reads it for the destination of the answer.
-VIEW_ANSWERS: dict[str, frozenset[str]] = {
+# reads it for the destination of the answer. A row is a name, or a name and an argument
+# count for a name with two rows: `get(a, b)` of a string answers a view, `get(i)` a `char`.
+VIEW_ANSWERS: dict[str, frozenset[str | tuple[str, int]]] = {
     ARRAY_FAMILY: frozenset({"get", "first", "last"}),
     LIST_FAMILY: frozenset({"get", "first", "last"}),
     HASHMAP_FAMILY: frozenset({"get"}),
     OWN_FAMILY: frozenset({"get"}),
     STRING_FAMILY: frozenset({"split_once", "rsplit_once", "trim", "tleft", "tright",
-                              "strip_prefix", "strip_suffix", "sleft", "sright"}),
+                              "strip_prefix", "strip_suffix", "sleft", "sright",
+                              ("get", 2)}),
 }
 
 # The arguments of a storing method that only give a position, by family and method: the
@@ -144,13 +146,15 @@ POSITION_ARGUMENTS: dict[tuple[str, str], frozenset[int]] = {
 
 def answers_view(method: BuiltinMethod) -> bool:
     """Whether a call of `method` answers a view of what its receiver holds."""
-    return (method.name in VIEW_ANSWERS.get(method.family, frozenset())
+    row = VIEW_ANSWERS.get(method.family, frozenset())
+    return (method.name in row or (method.name, method.arity) in row
             or is_string_byte_view(method))
 
 
 def is_string_get(method: BuiltinMethod) -> bool:
-    """Whether `method` is `string.get(i)`, which SLIR lowers inline as the checked `s[i]`."""
-    return method.family == STRING_FAMILY and method.name == "get"
+    """Whether `method` is `string.get(i)`, which SLIR lowers inline as the checked `s[i]`.
+    `get(a, b)` is a call of its generated function."""
+    return method.family == STRING_FAMILY and method.name == "get" and method.arity == 1
 
 
 def is_string_byte_view(method: BuiltinMethod) -> bool:

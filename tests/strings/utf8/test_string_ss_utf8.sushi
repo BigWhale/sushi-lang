@@ -3,7 +3,7 @@ use <collections/strings>
 
 fn test_ascii() ~:
     let string s = "Hello World"
-    let string sub = s.ss(0, 5)
+    let string sub = s.sleft(5)
     if (sub == "Hello"):
         println("PASS: ASCII ss(0, 5)")
     else:
@@ -11,19 +11,19 @@ fn test_ascii() ~:
 
 fn test_utf8_emoji() ~:
     let string s = "Hello 🌍 World"
-    let string sub1 = s.ss(0, 6)
+    let string sub1 = s.sleft(6)
     if (sub1 == "Hello "):
         println("PASS: UTF-8 ss(0, 6) before emoji")
     else:
         println("FAIL: UTF-8 ss(0, 6) - expected 'Hello ', got '{sub1}'")
 
-    let string sub2 = s.ss(6, 1)
+    let string sub2 = s[6..7]
     if (sub2 == "🌍"):
         println("PASS: UTF-8 ss(6, 1) emoji extraction")
     else:
         println("FAIL: UTF-8 ss(6, 1) - expected '🌍', got '{sub2}'")
 
-    let string sub3 = s.ss(7, 6)
+    let string sub3 = s[7..13]
     if (sub3 == " World"):
         println("PASS: UTF-8 ss(7, 6) after emoji")
     else:
@@ -32,13 +32,13 @@ fn test_utf8_emoji() ~:
 
 fn test_utf8_multibyte() ~:
     let string s = "Café"
-    let string sub1 = s.ss(0, 3)
+    let string sub1 = s.sleft(3)
     if (sub1 == "Caf"):
         println("PASS: UTF-8 ss(0, 3) with é")
     else:
         println("FAIL: UTF-8 ss(0, 3) - expected 'Caf', got '{sub1}'")
 
-    let string sub2 = s.ss(3, 1)
+    let string sub2 = s[3..4]
     if (sub2 == "é"):
         println("PASS: UTF-8 ss(3, 1) extract é")
     else:
@@ -47,7 +47,7 @@ fn test_utf8_multibyte() ~:
 
 fn test_utf8_cyrillic() ~:
     let string s = "Привет"
-    let string sub = s.ss(0, 3)
+    let string sub = s.sleft(3)
     if (sub == "При"):
         println("PASS: UTF-8 ss(0, 3) Cyrillic")
     else:
@@ -57,19 +57,19 @@ fn test_utf8_cyrillic() ~:
 fn test_edge_cases() ~:
     let string s = "Test"
 
-    let string empty = s.ss(2, 0)
+    let string empty = s[2..2]
     if (empty == ""):
         println("PASS: ss with length 0")
     else:
         println("FAIL: ss with length 0 - expected empty, got '{empty}'")
 
-    let string full = s.ss(0, 4)
+    let string full = s.sleft(4)
     if (full == "Test"):
         println("PASS: ss full string")
     else:
         println("FAIL: ss full string - expected 'Test', got '{full}'")
 
-    let string beyond = s.ss(2, 100)
+    let string beyond = s.sright(s.len() - 2)
     if (beyond == "st"):
         println("PASS: ss length beyond string")
     else:

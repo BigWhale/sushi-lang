@@ -12,8 +12,8 @@ fn check() i32 | HexError:
         data[i] := i as u8
     let string h = encode(data)
     println(h.size())
-    println(h.s(0, 8))
-    println(h.s(504, 512))
+    println(h.sleft(8))
+    println(h.get(504, 512).realise(""))
     let u8[] back = decode(h)??
     println(back.len())
     let i32 bad = 0

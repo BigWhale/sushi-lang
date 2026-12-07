@@ -8,9 +8,9 @@ ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
 An index or a count argument is an index position: it takes a value of any integer type, and a
 bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
-`sleft`, `sright`, `char_at`, `get`, `repeat`, `s`, `ss`, `pad_left` and `pad_right`. The argument is an
-`i64`, with no narrowing, so an index or a bound above the `i32` range clamps as any value above
-the size does. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
+`sleft`, `sright`, `get`, `repeat`, `pad_left` and `pad_right`. The argument is an `i64`, with no
+narrowing, so an index or a bound above the `i32` range acts as any value above the size does:
+`sleft` and `sright` clamp it, and `get` answers `Maybe.None`. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
 of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
 byte size that no `u64` holds is RE2021.
 
@@ -56,7 +56,7 @@ extension of that name in your program becomes this error.
 String methods do not change their receiver; each one returns a new value. These methods
 are built in:
 - **Inspection**: len, size, is_empty, contains, starts_with, ends_with, find, find_last, count, eq
-- **Slicing**: s, ss, sleft, sright, char_at, get
+- **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
 - **Stripping**: strip_prefix, strip_suffix
@@ -220,18 +220,26 @@ println(text.count("oo"))  # 0
 
 ## Slicing Methods
 
-`s`, `ss` and `char_at` are COPIES: each one answers a new string that owns its bytes.
-`sleft` and `sright` answer a VIEW of the receiver, with no copy: the view does not
-escape, and the receiver cannot change while the view lives. `.clone()` of a view is a
-copy that owns. Each method clamps an index out of range. The slice `s[a..b]` is not a
-method. It is a borrowed `string` view with no copy, its bounds are character indexes,
-and a range out of `0 <= a <= b <= s.len()` stops the program with RE2028 (see the String
-section of the language reference). `s[a..b].clone()` is a copy that owns.
+`sleft`, `sright` and `get(a, b)` answer a VIEW of the receiver, with no copy: the view
+does not escape, and the receiver cannot change while the view lives. `.clone()` of a view
+is a copy that owns. No slicing method stops the program: `sleft` and `sright` clamp a
+count out of range, and `get` answers `Maybe.None` for a range out of range. The slice
+`s[a..b]` is not a method. It is a borrowed `string` view with no copy, its bounds are
+character indexes, and a range out of `0 <= a <= b <= s.len()` stops the program with
+RE2028 (see the String section of the language reference).
+
+Use `s[a..b]` when the range is always valid (for example `0..s.len()`), `sleft` or
+`sright` when one end can go out of range, and `get(a, b)` when the range can go out of
+range. `s()`, `ss()` and `char_at()` are removed: `s.sleft(n)`, `s.sright(s.len() - a)`
+and `s.get(i, i + 1)` replace their clamp forms.
 
 ```sushi
-let string text = "café au lait"
-println(text[0..4])     # "café": a view, no copy
-println(text.s(0, 4))   # "café": a copy
+fn main() i32:
+    let string text = "café au lait"
+    println(text[0..4])                   # "café": a view, no copy
+    println(text.get(5, 7).realise(""))   # "au": an owned copy
+    println(text.get(9, 99).realise(""))  # "": the range is out of range
+    return 0
 ```
 
 ### `.sleft(i64 n) -> string`
@@ -257,16 +265,6 @@ let string text = "hello"
 println(text.sright(3))  # "llo"
 ```
 
-### `.char_at(i64 index) -> string`
-
-Get UTF-8 character at index.
-
-```sushi
-let string text = "hello"
-println(text.char_at(0))  # "h"
-println(text.char_at(4))  # "o"
-```
-
 ### `.get(i64 index) -> Maybe@(char)`
 
 Get the `char` at a character index. An index below zero or at or past `len()` gives
@@ -281,25 +279,28 @@ fn main() i32:
     return 0
 ```
 
-### `.s(i64 start, i64 end) -> string`
+### `.get(i64 start, i64 end) -> Maybe@(string)`
 
-Slice by UTF-8 character indices.
+Get the characters `start..end` as a view of the receiver, in a `Maybe`. A range outside
+`0 <= start <= end <= len()` gives `Maybe.None`, so the call never stops the program.
+`start == end` gives an empty view. The bounds are character indexes, as the bounds of
+`s[a..b]` are. `s[a..b]` is the same read with a bounds check (RE2028).
 
-```sushi
-let string text = "hello world"
-println(text.s(0, 5))  # "hello"
-println(text.s(6, 11))  # "world"
-```
-
-### `.ss(i64 start, i64 length) -> string`
-
-Substring by character offset and character count (UTF-8 aware, like `.s()`).
-`"héllo".ss(1, 3)` is `"éll"`.
+The payload is a view of the receiver: a `match` binding reads it, and `.realise("")`
+gives an owned copy. The `Maybe` does not escape as an owned value
+([CE2411](../../error-catalog.md#ce2411)), and the receiver cannot change while the view
+lives ([CE2412](../../error-catalog.md#ce2412)).
 
 ```sushi
-let string text = "hello"
-println(text.ss(0, 3))  # "hel"
-println(text.ss(2, 3))  # "llo"
+fn main() i32:
+    let string text = "čaj na vasi"
+    match text.get(4, 6):
+        Maybe.Some(word) -> println(word)     # na
+        Maybe.None -> println("none")
+    println(text.get(8, 12).is_none())        # true
+    let string copy = text.get(0, 3).realise("")
+    println(copy)                             # čaj
+    return 0
 ```
 
 ## Case Conversion
@@ -1029,7 +1030,7 @@ field, when you append single bytes, or when the form is not exactly `s := s.con
 
 - The methods do not change their receiver (they return new strings)
 - Use `.len()` for character count, `.size()` for byte count
-- UTF-8 aware methods: len, sleft, sright, char_at, s, ss, find, find_last
+- UTF-8 aware methods: len, sleft, sright, get, find, find_last
 - Byte-based methods: size, contains, starts_with, ends_with
 - Case conversion is ASCII-only (upper, lower, cap)
 - Use `.realise()` or pattern matching to handle Maybe results from find/parse

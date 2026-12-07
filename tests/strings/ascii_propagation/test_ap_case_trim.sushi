@@ -50,7 +50,7 @@ fn main() i32:
     grown := grown.concat("b")
     println("[{grown}]")
     let string e = empty.clone()
-    println("[{e.upper()}] [{e.lower()}] [{e.cap()}] [{e.trim()}] [{e.tleft()}] [{e.tright()}] [{e.char_at(3)}]")
+    println("[{e.upper()}] [{e.lower()}] [{e.cap()}] [{e.trim()}] [{e.tleft()}] [{e.tright()}] [{e.get(3, 4).realise("")}]")
     let string g = e.upper()
     g := g.concat("cd")
     println("[{g}]")

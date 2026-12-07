@@ -200,7 +200,7 @@ fn parse_octet(string piece) u32 | NetError:
     let i32 width = piece.len() as i32
     if (width == 0 or width > 3):
         return Result.Err(NetError.InvalidAddress)
-    if (width > 1 and piece.char_at(0) == "0"):
+    if (width > 1 and piece[0] == '0'):
         return Result.Err(NetError.InvalidAddress)
     let u32 value = piece.parse_u32(10).or_err(nom NetError.InvalidAddress)??
     if (value > 255):

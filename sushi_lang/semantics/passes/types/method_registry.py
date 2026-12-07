@@ -77,8 +77,8 @@ class MethodFamily:
     """One built-in method family: who it answers for, and how each method is called.
 
     `arity` is the argument count of each method the family answers, and a miscount is
-    CE2009 like every other callee (#799). A family whose module keeps its own count leaves
-    the table empty.
+    CE2009 like every other callee (#799). A name with two rows holds the two counts. A
+    family whose module keeps its own count leaves the table empty.
 
     `modes` is the parameter mode of each argument (#1173). The typecheck pass stamps it
     on the call, and the `borrow` pass checks each marker by the rule of a user method.
@@ -86,15 +86,19 @@ class MethodFamily:
     name: str
     beats_perk: bool
     answers: AnswerHook
-    arity: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    arity: Mapping[str, int | tuple[int, ...]] = field(
+        default_factory=lambda: MappingProxyType({}))
     modes: BuiltinModes = field(default_factory=BuiltinModes)
 
-    def callee(self, method_name: str) -> BuiltinMethod:
+    def callee(self, method_name: str, arity: Optional[int] = None) -> BuiltinMethod:
         """The method of this family as a callee of SHIR (docs/design/ir.md 7.6). The one
         maker of a `BuiltinMethod`, so its family is always a row of the table, and the
-        receiver mode of the method is the one of the table of the family."""
+        receiver mode of the method is the one of the table of the family. `arity` is the
+        argument count of the call: the callee keeps it only for a name with two rows."""
+        two_rows = isinstance(self.arity.get(method_name), tuple)
         return BuiltinMethod(self.name, method_name,
-                             nom_self=method_name in self.modes.nom_self)
+                             nom_self=method_name in self.modes.nom_self,
+                             arity=arity if two_rows else None)
 
     def claims(self, receiver_type: 'Type', method_name: str,
                validator: 'TypeValidator') -> bool:
@@ -149,15 +153,16 @@ class MethodTypeRegistry:
 METHOD_TYPE_REGISTRY = MethodTypeRegistry()
 
 
-class LazyStringArity(Mapping[str, int]):
+class LazyStringArity(Mapping[str, int | tuple[int, ...]]):
     """The arity row of the string family, read from the generator package on first use,
-    so that importing the registry does not import the generators."""
+    so that importing the registry does not import the generators. A name with two rows
+    (`get`) holds the two counts."""
 
-    def _row(self) -> Mapping[str, int]:
+    def _row(self) -> Mapping[str, int | tuple[int, ...]]:
         from sushi_lang.sushi_stdlib.src.collections.strings import STRING_METHOD_ARITY
         return STRING_METHOD_ARITY
 
-    def __getitem__(self, name: str) -> int:
+    def __getitem__(self, name: str) -> int | tuple[int, ...]:
         return self._row()[name]
 
     def __iter__(self):
@@ -173,18 +178,20 @@ def producer_iterator(validator: 'TypeValidator', item: Optional['Type']) -> Opt
     return answer(validator, item)
 
 
-def string_method_return_type(validator: 'TypeValidator', method_name: str) -> Optional['Type']:
-    """The type that a built-in string method yields, from its row.
+def string_method_return_type(validator: 'TypeValidator', method_name: str,
+                              arg_count: int) -> Optional['Type']:
+    """The type that a built-in string method called with `arg_count` arguments yields,
+    from its row (`string_method_spec`); None when no row answers.
 
     The row spells a `Maybe` and a tuple as a written type (it has no enum table), so
     this layer interns it.
     """
-    from sushi_lang.sushi_stdlib.src.collections.strings import (
-        is_builtin_string_method, get_builtin_string_method_return_type)
+    from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
     from sushi_lang.semantics.passes.types.utils import intern_declared_wrapper
-    if not is_builtin_string_method(method_name):
+    spec = string_method_spec(method_name, arg_count)
+    if spec is None:
         return None
-    ret = get_builtin_string_method_return_type(method_name, BuiltinType.STRING)
+    ret = spec.returns
     interned = intern_declared_wrapper(validator, ret)
     return interned if interned is not None else ret
 

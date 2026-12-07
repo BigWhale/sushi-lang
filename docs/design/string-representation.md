@@ -41,14 +41,14 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, and the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
-| a part or a copy of one string: `s`, `ss`, `char_at`, `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, and the payload of `get(a, b)` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
+| a part or a copy of one string: `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
-| an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element, `char_at` out of range) | set |
+| an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
 ### The character count, the character offset and the character range
@@ -97,7 +97,7 @@ the size to `i32`. A byte size that is a product or a sum (`repeat`, `pad_left`,
 `pad_right`, `replace`, `join`) saturates at the `u64` maximum, so the allocation answers
 NULL (RE2021) and never gives a buffer that is too small. A print writes the bytes in parts
 of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
-`s`, `ss`, `sleft`, `sright` and `char_at` is an `i64`, with no narrowing. So are the count of
+`sleft`, `sright` and `get` is an `i64`, with no narrowing. So are the count of
 `repeat` and the width of `pad_left` and `pad_right` (`count_as_length`): only the `i64`
 maximum stops the program with RE2033, and a byte size that no `u64` holds is RE2021. One
 narrowing to `i32` stays, in `backend/llvm_utils.py`: the `%.*s` precision of a trap text
@@ -406,6 +406,29 @@ These rules bind:
 
 `is_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
 work.
+
+## Update (2026-12-06): `s.get(a, b)`, and no `s`, `ss` and `char_at`
+
+Ruling R3 removes the three clamp methods `s(start, end)`, `ss(start, length)` and
+`char_at(i)` (BREAKING), and adds `s.get(a, b) Maybe@(string)`. `get(a, b)` answers a view
+of the characters `a..b` of the receiver: `{data + first, last - first, flags}` with the
+owned bit clear and the ASCII bit of the receiver (`string_view`). It answers `None` when
+`0 <= a <= b <= len()` is false, and it never traps. One character-range scan
+(`emit_char_range`) finds the two byte offsets and the check: O(1) with the ASCII bit, one
+scan without it. The generated function is `string_get`; it calls no `malloc`.
+
+`get` has two rows of the string method table: `get(i)` is an inline row (`INLINE_SPECS`)
+and `get(a, b)` a generated row (`METHOD_SPECS`). Each lookup takes the name and the
+argument count (`string_method_spec`, `STRING_METHOD_ARITY`), and the callee of SHIR keeps
+the count for a name with two rows (`BuiltinMethod.arity`). `VIEW_ANSWERS` holds
+`("get", 2)`, so the rules of the views of `split_once` below apply to the payload, and
+`get(i)` stays a `char` read.
+
+A moved call takes the form that keeps its safety: `sleft` / `sright` when one end can go
+out of range (`s(a, end)` with a clamped `a` is `s.sright(s.len() - a)`, `s(start, b)` with
+a clamped `start` is `s.sleft(b)`), `get(a, b)` with its `Maybe` handled when the range can
+go out of range (`char_at(i)` is `s.get(i, i + 1).realise("")`), and the slice `s[a..b]`
+only when the range is always valid.
 
 ## Update (2026-12-06): `s[i]` is a `char`, and `s.get(i)`
 

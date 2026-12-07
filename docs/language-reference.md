@@ -1602,7 +1602,7 @@ See [Standard Library](standard-library.md) for complete array API.
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
 `remove`, `truncate`, `swap`, `resize`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
 `remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
-`sright`, `char_at`, `get`, `repeat`, `s`, `ss`, `pad_left`, `pad_right` on a string. A value of any
+`sright`, `get`, `repeat`, `pad_left`, `pad_right` on a string. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
 of another type is [`CE2121`](error-catalog.md#ce2121), which names the position (`an array index is an integer, got f64`;
 [`CE2006`](error-catalog.md#ce2006) as a method argument).

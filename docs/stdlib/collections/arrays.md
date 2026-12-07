@@ -689,8 +689,8 @@ Only a dynamic `u8[]` takes `.extend_str()`. Another element type and a fixed `u
 
 A **fresh** array holding a range of the source. The two spell the range differently and
 do nothing else differently: `.s()` takes an exclusive END index, and `.ss()` takes a
-LENGTH. They are named for `string.s(start, end)` and `string.ss(start, length)`, which
-mean the same for text.
+LENGTH. A string has no `s()` and no `ss()`: `sleft`, `sright` and `get(start, end)` take a
+part of a string.
 
 ```sushi
 let i32[] src = from([10, 20, 30, 40, 50, 60])

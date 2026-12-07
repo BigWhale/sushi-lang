@@ -89,12 +89,12 @@ public fn parse_url(string text) Url | UrlError:
     let i32 colon = text.find(":").realise(-1) as i32
     if (colon <= 0):
         return Result.Err(UrlError.NoScheme)
-    let string raw_scheme = text.s(0, colon)
+    let string raw_scheme = text[0..colon]
     if (not is_scheme(raw_scheme)):
         return Result.Err(UrlError.BadScheme)
     let string scheme = raw_scheme.lower()
 
-    let string rest = text.s(colon + 1, text.len())
+    let string rest = text[colon + 1..]
 
     # The fragment and then the query come off the tail, in that order: a `#`
     # ends the query, and a `?` inside a fragment is part of the fragment.
@@ -105,15 +105,15 @@ public fn parse_url(string text) Url | UrlError:
         # No authority: an opaque or rooted path, kept exactly as written.
         return Result.Ok(Url(scheme, "", "", 0, body, query, fragment))
 
-    let string authority_and_path = body.s(2, body.len())
+    let string authority_and_path = body[2..].clone()
     let i32 slash = authority_and_path.find("/").realise(-1) as i32
     let string authority = ""
     let string path = "/"
     if (slash < 0):
         authority := authority_and_path
     else:
-        authority := authority_and_path.s(0, slash)
-        path := authority_and_path.s(slash, authority_and_path.len())
+        authority := authority_and_path[0..slash].clone()
+        path := authority_and_path[slash..].clone()
 
     let (string userinfo, string hostport) = authority.rsplit_once("@").realise(("", authority.clone()))
 
@@ -123,19 +123,19 @@ public fn parse_url(string text) Url | UrlError:
         let i32 close = hostport.find("]").realise(-1) as i32
         if (close < 0):
             return Result.Err(UrlError.UnclosedHost)
-        host := hostport.s(1, close)
-        let string tail = hostport.s(close + 1, hostport.len())
+        host := hostport[1..close].clone()
+        let string tail = hostport[close + 1..]
         if (tail.len() > 0):
             if (not tail.starts_with(":")):
                 return Result.Err(UrlError.BadPort)
-            port := read_port(tail.s(1, tail.len()))??
+            port := read_port(tail[1..])??
     else:
         let i32 mark = hostport.find(":").realise(-1) as i32
         if (mark < 0):
             host := hostport.lower()
         else:
-            host := hostport.s(0, mark).lower()
-            port := read_port(hostport.s(mark + 1, hostport.len()))??
+            host := hostport[0..mark].lower()
+            port := read_port(hostport[mark + 1..])??
 
     if (host.len() == 0):
         return Result.Err(UrlError.NoHost)

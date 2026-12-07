@@ -14,9 +14,9 @@ fn main() i32:
     xs.extend(rows[pick()])
     println(xs.starts_with(rows[pick() - 1]))
     println(xs.len())
-    let string[2][2] names = [["a".s(0, 1), "b".s(0, 1)], ["c".s(0, 1), "d".s(0, 1)]]
+    let string[2][2] names = [["a".clone(), "b".clone()], ["c".clone(), "d".clone()]]
     println(names[pick()].contains("d"))
-    let string[] ys = from(["e".s(0, 1)])
+    let string[] ys = from(["e".clone()])
     ys.extend(names[pick()])
     println(ys.len())
     return 0

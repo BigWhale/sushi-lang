@@ -12,11 +12,11 @@ fn main() i32:
     if (rc != 0):
         return 1
     let string here = getcwd().realise("?")
-    println("bound {here.s(here.len() - 4, here.len())}")
+    println("bound {here.sright(4)}")
     getcwd().realise("?")
     match getcwd():
-        Result.Ok(path) -> println("matched {path.s(path.len() - 4, path.len())}")
+        Result.Ok(path) -> println("matched {path.sright(4)}")
         Result.Err(_) -> println("err")
     let string again = getcwd().realise("?")
-    keep(nom again.s(again.len() - 4, again.len()))
+    keep(nom again.sright(4).clone())
     return 0

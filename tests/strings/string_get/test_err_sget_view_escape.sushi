@@ -1,0 +1,19 @@
+# The payload of `s.get(a, b)` is a view of `s`. The `Maybe` that holds it cannot leave the
+# function as an owned value, and a `let` of its payload cannot either. The string that it
+# views stays with the caller. The escapes are `.realise("")` and `.clone()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411
+
+fn head(string s) Maybe@(string):
+    return s.get(0, 3)
+
+fn word(string s) string | StdError:
+    let string w = s.get(0, 5).or_err(nom StdError.Error)??
+    return Result.Ok(w)
+
+fn main() i32:
+    let string s = "Mostly Harmless".concat("")
+    match head(s):
+        Maybe.Some(t) -> println(t)
+        Maybe.None -> println("none")
+    println(word(s).realise(""))
+    return 0

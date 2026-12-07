@@ -616,9 +616,12 @@ so a member that no return reaches still freezes its owner at the call.
 A built-in method in `VIEW_ANSWERS` (`semantics/method_effects.py`) answers a view of what its
 receiver holds. A container get-out (`xs.get(0)`, `own.get()`) is one, and so are the string
 methods `split_once`, `rsplit_once`, `trim`, `tleft`, `tright`, `strip_prefix`,
-`strip_suffix`, `sleft` and `sright`. The answer can be a view (`s.trim()` answers a
-`string` view of `s`), or `Maybe@(T)`, where `T` is a view or a tuple of views:
-`s.split_once(":")` answers `Maybe@((string, string))`, and each part is a view of `s`.
+`strip_suffix`, `sleft`, `sright` and `get(a, b)`. The answer can be a view (`s.trim()`
+answers a `string` view of `s`), or `Maybe@(T)`, where `T` is a view or a tuple of views:
+`s.get(0, 3)` answers `Maybe@(string)`, and `s.split_once(":")` answers
+`Maybe@((string, string))`. Each payload or part is a view of `s`. A row of the table is a
+name, or a name and an argument count: `get(i)` of a string answers a `char`, which is no
+view.
 
 The payload, and each tuple part of it, is a view of the OWNERS OF THE RECEIVER. This holds
 for each way that binds it:

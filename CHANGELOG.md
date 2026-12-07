@@ -432,6 +432,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Removed
 
+- **`s()`, `ss()` and `char_at()` of a string are removed** (CE2008). The new
+  `s.get(a, b)` answers the characters `a..b` as a `Maybe@(string)`: a view of the string,
+  or `None` when `0 <= a <= b <= len()` is false. It never stops the program, and
+  `.realise("")` gives an owned copy. `sleft(n)` and `sright(n)` clamp, and the slice
+  `s[a..b]` stops the program for a range out of range (RE2028). `s(a, b)` with a start of
+  0 or less is `s.sleft(b)`, `s(a, s.len())` is `s.sright(s.len() - a)`, and `char_at(i)` is
+  `s.get(i, i + 1).realise("")`. An array keeps its `s()` and `ss()`. BREAKING.
+
 - **The binary `.slib` kind and `--lib-kind`.** A `.slib` is now always a source library:
   it holds the source text of the library and a manifest index, and the consumer compiles
   the text. `--lib` builds a source library, and `--lib-kind` is an unknown flag. The

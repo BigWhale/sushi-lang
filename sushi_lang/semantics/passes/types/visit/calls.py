@@ -297,7 +297,7 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
         if arm is None:
             raise_internal_error("CE0000", span=node.loc,
                                  detail=f"the method family '{family.name}' has no arm")
-        callee = Builtin(target.recv, family.callee(target.name))
+        callee = Builtin(target.recv, family.callee(target.name, len(node.args)))
         validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
         return arm(validator, node, receiver, target.name, family)
     if answer.rung is not MethodRung.PERK and _rejects_a_chain(validator, node, target,
@@ -526,13 +526,15 @@ def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Ty
 
 def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Type,
                          name: str, family: MethodFamily) -> Optional[Type]:
-    """A string method takes the arguments of its row and yields the type of its row.
+    """A string method takes the arguments of its row and yields the type of its row. The
+    row is the one of the name and the argument count (`get(i)` and `get(a, b)`).
 
     A wrong count is CE2009 and skips the argument types; a wrong argument type is
-    CE2006 at the argument. The call yields its type after either fault.
+    CE2006 at the argument. The call yields its type after either fault, when one row
+    answers the name.
     """
     from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
-    spec = string_method_spec(name)
+    spec = string_method_spec(name, len(node.args))
     miscount = reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                        f"{display_type(receiver)}.{name}", family.arity)
     if not miscount and spec is not None:
@@ -540,8 +542,7 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
                                  er.ERR.CE2006, callee_name=spec.name,
                                  typed=index_arguments(validator, node, spec.indexes,
                                                        spec.arg_types))
-    yielded = string_method_return_type(validator, name)
-    return yielded
+    return string_method_return_type(validator, name, len(node.args))
 
 
 def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,

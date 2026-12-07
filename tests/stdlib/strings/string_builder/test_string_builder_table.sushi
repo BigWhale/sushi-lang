@@ -24,8 +24,8 @@ fn main() i32:
         many.push("{i},")
     println("{many.size()} {many.is_empty()}")
     let string all = many.finish().realise("")
-    println(all.ss(0, 20))
-    println(all.ss(all.len() - 20, 20))
+    println(all.sleft(20))
+    println(all.sright(20))
 
     let StringBuilder bytes = StringBuilder.new()
     bytes.push_byte(a'a')

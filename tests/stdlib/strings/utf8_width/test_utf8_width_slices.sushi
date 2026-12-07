@@ -3,27 +3,27 @@
 
 fn main() i32:
     let string ascii = "Mostly Harmless"
-    println("[{ascii.ss(0, 6)}]")
-    println("[{ascii.s(7, 15)}]")
+    println("[{ascii.sleft(6)}]")
+    println("[{ascii.sright(ascii.len() - 7)}]")
     println("[{ascii.sleft(4)}]")
     println("[{ascii.sright(4)}]")
-    println("[{ascii.char_at(7)}]")
-    println("[{ascii.char_at(99)}]")
+    println("[{ascii.get(7, 8).realise("")}]")
+    println("[{ascii.get(99, 100).realise("")}]")
 
     let string cafe = "Café"
-    println("[{cafe.ss(0, 2)}]")
-    println("[{cafe.s(2, 4)}]")
+    println("[{cafe.sleft(2)}]")
+    println("[{cafe.sright(cafe.len() - 2)}]")
 
     let string cyrillic = "Привет"
     println("[{cyrillic.sleft(2)}]")
     println("[{cyrillic.sright(2)}]")
-    println("[{cafe.char_at(3)}]")
+    println("[{cafe.get(3, 4).realise("")}]")
 
     let string emoji = "Mostly 🌍 Harmless"
-    println("[{emoji.char_at(7)}]")
-    println("[{emoji.ss(7, 3)}]")
+    println("[{emoji.get(7, 8).realise("")}]")
+    println("[{emoji.get(7, 10).realise("")}]")
     println("[{emoji.sleft(8)}]")
     println("[{emoji.sright(10)}]")
-    println("[{emoji.char_at(14)}]")
-    println("[{emoji.s(6, 9)}]")
+    println("[{emoji.get(14, 15).realise("")}]")
+    println("[{emoji.get(6, 9).realise("")}]")
     return 0

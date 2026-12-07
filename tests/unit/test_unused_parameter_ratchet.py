@@ -19,7 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-ARG_HITS = 83
+ARG_HITS = 82
 
 
 def unused_parameters() -> list[str]:

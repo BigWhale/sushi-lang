@@ -1,0 +1,53 @@
+# `s.get(a, b)` answers the characters `a..b` of `s` as a `Maybe@(string)`: a view of the
+# receiver, with no copy. It answers None when `0 <= a <= b <= s.len()` is false, and it
+# never stops the program. `a == b` gives an empty view. The bounds count characters:
+# "čaj žep" has 7 characters and 9 bytes. A built text (no ASCII bit) reads the same way.
+# The bounds are index positions: an `i32` is legal. `.realise("")` gives an owned copy.
+# The clamp methods `s`, `ss` and `char_at` are gone. Their answers on "hello" come from
+# `sleft`, `sright` and `get`: the old `s(-2, 3)`, `s(3, 99)`, `s(4, 2)`, `ss(3, 99)`,
+# `sleft(99)`, `sright(99)` and `char_at(9)` give `[hel] [lo] [] [lo] [hello] [hello] []`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[ell] 3\n[] 0\nnone\nnone\nnone\n[hello] 5\n[] 0\nnone\n[čaj] 3\n[žep] 3\nnone\n[žep!] 4\n[!] 1\nnone\n[el] 2\n[Mostly] 6\n[he] [hello]\n[hel] [lo] [] [lo] [hello] [hello] []\n"
+# EXPECT_NO_LEAKS
+
+fn show(Maybe@(string) m) ~:
+    match m:
+        Maybe.Some(t) -> println("[{t}] {t.len()}")
+        Maybe.None -> println("none")
+
+fn make() string:
+    return "Mostly ".concat("Harmless")
+
+fn main() i32:
+    let string h = "hello"
+    show(h.get(1, 4))
+    show(h.get(2, 2))
+    show(h.get(4, 2))
+    show(h.get(3, 6))
+    show(h.get(-1, 2))
+    show(h.get(0, h.len()))
+    show(h.get(5, 5))
+    show(h.get(0, 4294967296))
+    let string w = "čaj žep"
+    show(w.get(0, 3))
+    show(w.get(4, 7))
+    show(w.get(4, 8))
+    let string built = "{w}!"
+    show(built.get(4, 8))
+    show(built.get(7, 8))
+    show(built.get(8, 9))
+    let i32 one = 1
+    show(h.get(one, 3))
+    show(make().get(0, 6))
+    let string owned = h.get(0, 2).realise("")
+    println("[{owned}] [{h}]")
+    let string hello = "hello"
+    let string a1 = hello.sleft(3)
+    let string a2 = hello.sright(hello.len() - 3)
+    let string a3 = hello.get(4, 2).realise("")
+    let string a4 = hello.sright(hello.len() - 3)
+    let string a5 = hello.sleft(99)
+    let string a6 = hello.sright(99)
+    let string a7 = hello.get(9, 10).realise("")
+    println("[{a1}] [{a2}] [{a3}] [{a4}] [{a5}] [{a6}] [{a7}]")
+    return 0

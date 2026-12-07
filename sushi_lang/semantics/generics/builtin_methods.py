@@ -29,17 +29,22 @@ def builtin_method_exists(receiver_type: Type | None, method_name: str,
 
 
 def reject_builtin_miscount(reporter: Any, loc: Any, method: str, given: int, callee: str,
-                            arity: Mapping[str, int]) -> bool:
+                            arity: Mapping[str, int | tuple[int, ...]]) -> bool:
     """CE2009: a built-in method or static took the wrong number of arguments.
 
     `arity` is the family's table (`MethodFamily.arity`); a name it does not hold is
-    measured elsewhere. `callee` is the name the text shows; `given` is the written count.
-    Answers whether it reported.
+    measured elsewhere. A name with two rows holds the two counts, and either fits.
+    `callee` is the name the text shows; `given` is the written count. Answers whether it
+    reported.
     """
     expected = arity.get(method)
-    if expected is None or given == expected:
+    if expected is None:
         return False
-    er.emit(reporter, er.ERR.CE2009, loc, name=callee, expected=expected, got=given)
+    counts = expected if isinstance(expected, tuple) else (expected,)
+    if given in counts:
+        return False
+    er.emit(reporter, er.ERR.CE2009, loc, name=callee,
+            expected=" or ".join(str(count) for count in counts), got=given)
     return True
 
 

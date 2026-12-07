@@ -1,8 +1,9 @@
 fn main() i32:
     let string ship = "Heart of Gold"
-    println("s(0, 5):   {ship.s(0, 5)}")
-    println("ss(9, 4):  {ship.ss(9, 4)}")
-    println("s(9, 99):  {ship.s(9, 99)}")
+    println("[0..5]:     {ship[0..5]}")
+    println("get(9, 13): {ship.get(9, 13).realise("")}")
+    println("get(9, 99): {ship.get(9, 99).realise("none")}")
+    println("sright(4):  {ship.sright(4)}")
 
     println("equal:     {"Ford" == "Ford"}")
     println("Arthur < Ford: {"Arthur" < "Ford"}")

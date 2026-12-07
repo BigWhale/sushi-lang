@@ -135,18 +135,20 @@ Highlights:
 !!! note "What's in `<collections/strings>`?"
     The bare essentials — interpolation, escapes, the literal syntax — are built into the
     language. The richer methods (`contains`, `find`, `count`, `upper`, `lower`, `trim`,
-    `pad_left`, `pad_right`, `split`, `join`, `replace`, `reverse`, `repeat`, the slices
-    `s` and `ss`, and more) need no import either: every method of a built-in type is
+    `pad_left`, `pad_right`, `split`, `join`, `replace`, `reverse`, `repeat`, `sleft`,
+    `sright`, `get`, and more) need no import either: every method of a built-in type is
     available in every unit. `use <collections/strings>` brings one name, the
     `StringBuilder` type.
 
 ## Slices and comparison
 
-Two methods cut a part out of a string. `.s(start, end)` takes the characters from `start`
-up to, but not including, `end`. `.ss(start, count)` takes `count` characters from
-`start`. Both count in characters, not bytes. A range that goes past the end of the string
-is clamped to the end, and a range that selects nothing gives an empty string. A slice
-never stops the program.
+Three forms cut a part out of a string. Each counts in characters, not bytes, and each
+gives a view of the string, with no copy. The slice `s[start..end]` takes the characters
+from `start` up to, but not including, `end`. A range outside the string stops the program
+(RE2028), so use the slice when the range is always valid. `.get(start, end)` takes the
+same characters in a `Maybe@(string)`: it answers `None` for a range outside the string,
+and it never stops the program. `.realise("")` of it gives an owned copy. `.sleft(n)` and
+`.sright(n)` take the first and the last `n` characters, and clamp `n` to the length.
 
 Strings compare with the usual operators. `==` and `!=` compare the contents. `<`, `<=`,
 `>` and `>=` compare the bytes one by one; when one string is a prefix of the other, the
@@ -160,9 +162,10 @@ ASCII letter comes before every lower-case letter.
 Output:
 
 ```
-s(0, 5):   Heart
-ss(9, 4):  Gold
-s(9, 99):  Gold
+[0..5]:     Heart
+get(9, 13): Gold
+get(9, 99): none
+sright(4):  Gold
 equal:     true
 Arthur < Ford: true
 Zaphod < arthur: true
@@ -177,8 +180,8 @@ Ford < Fordo: true
 - Escape sequences: `\n`, `\t`, `\\`, `\"`, and `\{` / `\}` for a literal brace.
 - The string methods need no import: `len`/`size`, `contains`,
   `starts_with`/`ends_with`, `find` (returns `Maybe@(i32)`), `count`, `trim`, `upper`/`lower`,
-  `pad_left`/`pad_right`, `split`, `join`, and the slices `.s(start, end)` and
-  `.ss(start, count)`.
+  `pad_left`/`pad_right`, `split`, `join`, the slice `s[start..end]`, `.get(start, end)`,
+  `.sleft(n)` and `.sright(n)`.
 - `==`, `!=` and the order operators compare strings byte by byte.
 
 We kept bumping into `Maybe` and `Result`. It's time to meet them head-on. On to

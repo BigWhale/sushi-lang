@@ -505,7 +505,7 @@ fn value_fault(MsgValue v, string spec, string name) Maybe@(string):
     if (spec == "strs" or spec.starts_with("[]")):
         let string item_spec = "str"
         if (spec != "strs"):
-            item_spec := "@{spec.s(2, spec.len())}"
+            item_spec := "@{spec[2..]}"
         match v:
             MsgValue.Arr(items) ->
                 foreach(i in 0..items.len()):
@@ -518,8 +518,8 @@ fn value_fault(MsgValue v, string spec, string name) Maybe@(string):
     if (kind != "map"):
         return Maybe.Some("field '{name}' is not a map")
     if (spec.starts_with("@")):
-        return record_fault(v, spec.s(1, spec.len()), name)
-    let string value_spec = "@{spec.s(2, spec.len())}"
+        return record_fault(v, spec[1..], name)
+    let string value_spec = "@{spec.sright(spec.len() - 2)}"
     match v:
         MsgValue.Map(pairs) ->
             foreach((key, value) in pairs.iter()):

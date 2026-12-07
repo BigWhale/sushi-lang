@@ -11,11 +11,11 @@ fn show(string x) ~:
     println(x[1..4])
 
 fn producers(string t) ~:
-    show(t.s(0, 6))
-    show(t.ss(2, 6))
+    show(t.get(0, 6).realise(""))
+    show(t.get(2, 8).realise(""))
     show(t.sleft(6))
     show(t.sright(6))
-    let string c = t.char_at(1)
+    let string c = t.get(1, 2).realise("")
     println(c.len())
     println(c)
     let string padded = "  ".concat(t).concat("  ")

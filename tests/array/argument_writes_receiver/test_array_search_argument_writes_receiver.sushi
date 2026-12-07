@@ -12,7 +12,7 @@ fn grow_to(poke i32[] all) i32[]:
     return from([1, 2, 42])
 
 fn add_name(poke string[] all) string:
-    all.push("Marvin".s(0, 6))
+    all.push("Marvin".clone())
     return "Marvin"
 
 fn main() i32:
@@ -31,7 +31,7 @@ fn main() i32:
     let i32[] e = from([1, 2])
     let bool same = e.eq_range(grow(poke e) - 40, from([42]))
     println("eq_range: {same} len {e.len()}")
-    let string[] names = from(["Arthur".s(0, 6)])
+    let string[] names = from(["Arthur".clone()])
     let bool has = names.contains(add_name(poke names))
     println("names: {has} len {names.len()}")
     return 0

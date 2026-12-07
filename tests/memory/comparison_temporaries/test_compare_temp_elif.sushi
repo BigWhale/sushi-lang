@@ -5,7 +5,7 @@
 use <collections/strings>
 
 fn word(string s) string:
-    return s.s(0, 8)
+    return s.sleft(8).clone()
 
 fn look(bool b) i32:
     if (b):
@@ -18,7 +18,7 @@ fn main() i32:
     while (i < 2):
         if (i == 0):
             println("first")
-        elif (a.s(0, 8) == "manifest"):
+        elif (a.sleft(8).clone() == "manifest"):
             println("second")
         i := i + 1
     return 0

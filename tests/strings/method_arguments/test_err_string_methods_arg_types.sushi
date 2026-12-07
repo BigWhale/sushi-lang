@@ -6,11 +6,11 @@ fn main() i32:
   let i32 number = 42
   let bool flag = true
 
-  # ss() expects (i32, i32)
-  print(text.ss("1", 2))     # CE2006: expected i32, got string
-  print(text.ss(1, "2"))     # CE2006: expected i32, got string
-  print(text.ss(flag, 2))    # CE2006: expected i32, got bool
-  print(text.ss(1, flag))    # CE2006: expected i32, got bool
+  # get() expects (i64, i64)
+  print(text.get("1", 2).realise(""))     # CE2006: expected an integer, got string
+  print(text.get(1, "2").realise(""))     # CE2006: expected an integer, got string
+  print(text.get(flag, 2).realise(""))    # CE2006: expected an integer, got bool
+  print(text.get(1, flag).realise(""))    # CE2006: expected an integer, got bool
 
   # contains() expects string
   print(text.contains(42))   # CE2006: expected string, got i32

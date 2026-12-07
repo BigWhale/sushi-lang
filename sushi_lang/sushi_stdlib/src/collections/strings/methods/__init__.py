@@ -7,11 +7,9 @@ from .basic import (
     emit_string_append,
 )
 from .slice import (
-    emit_string_ss,
+    emit_string_get,
     emit_string_sleft,
     emit_string_sright,
-    emit_string_char_at,
-    emit_string_s,
 )
 from .search import (
     emit_string_starts_with,
@@ -56,11 +54,9 @@ __all__ = [
     'emit_string_len',
     'emit_string_concat',
     'emit_string_append',
-    'emit_string_ss',
+    'emit_string_get',
     'emit_string_sleft',
     'emit_string_sright',
-    'emit_string_char_at',
-    'emit_string_s',
     'emit_string_starts_with',
     'emit_string_ends_with',
     'emit_string_contains',
