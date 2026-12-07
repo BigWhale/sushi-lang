@@ -41,8 +41,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, and the payload of `get(a, b)` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
-| a part or a copy of one string: `reverse`, `repeat`, each part of `split` (`allocate_substring` and `clone_string_to_owned`, `common.py` of the string generators) | kept from the source; a part of an ASCII string is ASCII |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
+| a copy of one string: `reverse` and `repeat` (`modify/reverse.py`, `modify/pad.py`) | kept from the source |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |

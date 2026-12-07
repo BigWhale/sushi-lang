@@ -705,7 +705,7 @@ better with `.ss()`.
 Both work on a fixed array too, and both always answer a `T[]`, because the length is a
 run-time value.
 
-**A range outside the source is CLAMPED**, exactly as it is for the string twins. Nothing
+**A range outside the source is CLAMPED**, as `sleft` and `sright` of a string are. Nothing
 traps and nothing is refused: a start before the beginning becomes 0, a start past the end
 gives an empty array, a run past the end stops at the end, and an end before the start
 gives an empty array.

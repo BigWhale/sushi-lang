@@ -80,10 +80,9 @@ def clamp_range(codegen: 'LLVMCodegen', start: ir.Value, extent: ir.Value,
         count = clamp(end, start, len) - start     # an end index
         count = clamp(count, 0, len - start)       # a length
 
-    Checked against the string twins, which this must agree with: `"hello".s(-2, 3)` is
-    "hel", `.s(9, 12)` and `.s(3, 1)` are both "", `.ss(2, 99)` is "llo" and `.ss(2, -2)`
-    is "". The start is clamped FIRST, which is what makes `.s(-2, 3)` three elements and
-    not five.
+    On a source of five elements, `.s(-2, 3)` gives the first three elements, `.s(9, 12)`
+    and `.s(3, 1)` give none, `.ss(2, 99)` gives the last three and `.ss(2, -2)` gives none.
+    The start is clamped FIRST, which is what makes `.s(-2, 3)` three elements and not five.
 
     Nothing traps. A negative count cannot reach `emit_container_walk`, so the unsigned
     compare there is safe by construction.

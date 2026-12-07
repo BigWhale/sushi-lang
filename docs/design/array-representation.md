@@ -76,7 +76,7 @@ define internal { i32, [2 x i64] } @take({ i64, i64, ptr } %a)
   %v = load { i64, i64, ptr }, ptr %v_struct        ; the call site loads first
 ```
 
-Every producer answers the descriptor: `to_bytes()` and `split()` included, and
+Every producer answers the descriptor, `to_bytes()` included, and
 `File.read_bytes` is Sushi source over `fd_read` (`src_sushi/io/fs.sushi`). The regression
 test is `tests/array/value_seam/`. In SLIR a field read such as `let i32[] b = w.items` is a
 place (`Field`), and the `let` is a `Copy` or a `Move` of it, so no emitter has to ask whether
@@ -354,8 +354,8 @@ an exclusive END or a LENGTH. `clamp_range` takes that as a flag and narrows bot
 way, and the arguments reach it RAW -- the start is clamped FIRST, which is what makes
 `.s(-2, 3)` three elements and not five.
 
-**A range outside the source is clamped, never trapped**, the same answer `string.s` and
-`string.ss` give. That also makes the walk safe by construction: it compares with an
+**A range outside the source is clamped, never trapped**, as `sleft` and `sright` of a
+string are. That also makes the walk safe by construction: it compares with an
 unsigned predicate, so a negative count would read as four billion, and the clamp removes
 that rather than leaving a guard to fire.
 

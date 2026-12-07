@@ -41,7 +41,7 @@ The consequence that motivates the error: because every layer resolves a built-i
 extension method whose name collides with one is *compiled and then never called*. It is not
 lower-priority; it is unreachable.
 
-A public method that a Sushi-source stdlib module declares on a built-in type (`s.lines()`,
+A public method that a Sushi-source stdlib module declares on a built-in type (`s.ieq(t)`,
 `xs.map(f)`, `b.is_ascii_digit()`) is in row 1 for this rule: it is visible in every unit
 (R1 of `extension-visibility.md`), so an extension of its name is [`CE2097`](../error-catalog.md#ce2097) too.
 
