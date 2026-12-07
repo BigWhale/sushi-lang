@@ -50,7 +50,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | `StringBuilder.finish()` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
-| an interpolation `"{a}-{n}"` (`emit_interpolation`, `backend/types/display.py`) | the AND of the parts: the bit of a string part, set for a `char` below 0x80, set for a number, a `bool` and `~`, clear for a part through `Display` |
+| an interpolation `"{a}-{n}"` (`emit_interpolation`, `backend/types/display.py`) | the AND of the parts: the bit of a string part, set for a `char` below 0x80, set for a number and a `bool`, clear for a part through `Display` |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
@@ -230,11 +230,12 @@ reads the twin.
 
 **6. A privilege belongs to a unit, not to `unsafe`.** Rust's `String` uses `unsafe`
 (`from_utf8_unchecked`) in its own code. Sushi has no `unsafe`. The fast path of the
-string builder is an intrinsic that only a bundled stdlib unit can call, as `dont_panic`
-is (planned). Thus no user code can make a string that is not valid UTF-8.
+string builder is an intrinsic that only a bundled stdlib unit can call (CE0165). The
+`dont_panic` marker reads the same predicate, `Unit.may_use_stdlib_internals`. Thus no user
+code can make a string that is not valid UTF-8.
 
-The same as Rust: `char` is a Unicode scalar value of 32 bits (planned); `trim` and the
-methods like it answer views (planned, as Rust answers `&str`); an iterator is lazy. The
+The same as Rust: `char` is a Unicode scalar value of 32 bits; `trim` and the
+methods like it answer views (as Rust answers `&str`); an iterator is lazy. The
 iterator adapters (`take`, `skip`, `chain`, `step_by`, `take_while`, `flat_map`) are
 compiler built-ins, not generic library code (docs/design/iteration.md).
 
