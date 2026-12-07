@@ -183,6 +183,7 @@ parts.
 |---|---|---|
 | `IterElements` | `container`, `lent` | The container (`Copy` when lent, else `Move`). |
 | `IterMapView` | `container`, `view`, `lent` | The container, as above. |
+| `IterText` | `method`, `lent`, `delimiter` | The text (`Copy` when lent, else `Move`), then for `split` the delimiter (`Move` when `delimiter` is `taken`, else `Copy`: a `view` of a place, or a place that an owned cursor `copied`). A constant is legal in each position. |
 | `IterRange` | `step` | The first value and the count. |
 | `IterNew` | `value`, `next_symbol`, `receiver` | The move of the value. `receiver` is the convention of `self` in `next()`. |
 | `IterMap` | `source`, `function` | The move of the inner iterator, then the move of the function. |

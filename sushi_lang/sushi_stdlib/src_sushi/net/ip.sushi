@@ -215,7 +215,7 @@ Packs a dotted quad into one u32, most significant octet first.
 - Errors: NetError.InvalidAddress, when the text is not four octets.
 :##
 fn parse_v4_bits(string text) u32 | NetError:
-    let string[] parts = text.split(".")
+    let List@(string) parts = text.split(".").clone_each().collect()
     if (parts.len() != 4):
         return Result.Err(NetError.InvalidAddress)
     let u32 value = 0
@@ -291,10 +291,9 @@ fn parse_group_run(string run) u16[] | NetError:
     if (run.starts_with(":") or run.ends_with(":")):
         return Result.Err(NetError.InvalidAddress)
 
-    let string[] pieces = run.split(":")
-    let i32 count = pieces.len() as i32
-    foreach(i in 0..count):
-        let string piece = pieces[i]
+    let List@(string) pieces = run.split(":").clone_each().collect()
+    let i64 count = pieces.len()
+    foreach((i, piece) in pieces.iter().enumerate()):
         if (piece.contains(".")):
             # A dotted quad is only ever the LAST piece, and it fills two
             # groups: this is the mixed ::ffff:a.b.c.d form.

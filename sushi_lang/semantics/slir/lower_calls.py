@@ -18,7 +18,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.iterators import (
-    ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_from_a_container)
+    ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
@@ -61,7 +61,7 @@ def call(low: Lowering, node: e.Call) -> Value:
         return arrays.string_get(low, node, views.borrowed_wrapper(low, resolved.callee.recv)[0])
     if isinstance(resolved.callee, Builtin):
         method = resolved.callee.method
-        if produces_from_a_container(method.family, method.name, len(node.args)):
+        if produces_an_iterator(method.family, method.name, len(node.args)):
             return iters.producer_value(low, node, resolved.callee)
         if is_lazy_adapter(method.family, method.name):
             return iters.adapter_value(low, node, resolved.callee)

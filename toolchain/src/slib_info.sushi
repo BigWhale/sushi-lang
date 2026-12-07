@@ -373,9 +373,7 @@ fn print_lines(string indent, string text, string opener, i32 opener_width,
                Opts o) ~:
     let string pad = " ".repeat(opener_width)
     let string hang = "{indent}{pad}"
-    let string[] lines = text.split("\n")
-    foreach(i in 0..lines.len()):
-        let string raw = lines[i]
+    foreach((i, raw) in text.split("\n").enumerate()):
         if (raw == ""):
             println("")
         else:
@@ -548,8 +546,7 @@ Prints the code of an example, dim and indented four spaces past its tag.
 - Parameter o: The options of the run.
 :##
 fn print_code(string indent, string code, Opts o) ~:
-    let string[] lines = code.split("\n")
-    foreach(line in lines.iter()):
+    foreach(line in code.split("\n")):
         if (line == ""):
             println("")
         else:

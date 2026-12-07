@@ -31,7 +31,6 @@ from .case import (
 )
 from .convert import (
     emit_string_to_bytes,
-    emit_string_split,
     emit_string_join,
 )
 from .modify import (
@@ -70,7 +69,6 @@ __all__ = [
     'emit_string_lower',
     'emit_string_cap',
     'emit_string_to_bytes',
-    'emit_string_split',
     'emit_string_join',
     'emit_string_replace',
     'emit_string_reverse',

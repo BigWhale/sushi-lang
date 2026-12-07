@@ -27,11 +27,33 @@ CONTAINER_ITERATORS = frozenset({"iter", "keys", "values", "entries", "pairs"})
 # The built-in families whose iterator methods are producers over a container.
 _PRODUCER_FAMILIES = frozenset({"array", "list", "hashmap"})
 
+# The built-in producers over the text of a string, with the count of their arguments:
+# `chars()` answers `Iterator@(char)`, and `split(d)`, `lines()` and `split_whitespace()`
+# answer `Iterator@(peek string)`, each item a view of the text.
+TEXT_ITERATORS: Mapping[str, int] = MappingProxyType({
+    "chars": 0, "split": 1, "lines": 0, "split_whitespace": 0})
+
+# The text producer that takes a delimiter: its state holds the delimiter too.
+SPLIT = "split"
+
 
 def produces_from_a_container(family: Optional[str], method: str, arity: int) -> bool:
     """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
     producer over a container? Each stage that walks SHIR asks this one rule."""
     return arity == 0 and method in CONTAINER_ITERATORS and family in _PRODUCER_FAMILIES
+
+
+def produces_from_a_text(family: Optional[str], method: str, arity: int) -> bool:
+    """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
+    producer over the text of a string? Its walk is a walk of a value, never a direct
+    walk."""
+    return family == "string" and TEXT_ITERATORS.get(method) == arity
+
+
+def produces_an_iterator(family: Optional[str], method: str, arity: int) -> bool:
+    """Is the call a built-in producer: over a container or over a text?"""
+    return (produces_from_a_container(family, method, arity)
+            or produces_from_a_text(family, method, arity))
 
 
 def is_lazy_adapter(family: Optional[str], method: str) -> bool:

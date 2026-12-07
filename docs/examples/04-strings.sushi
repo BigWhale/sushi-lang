@@ -55,17 +55,15 @@ fn main() i32:
         Maybe.None() ->
             println("'Panic' not found")
 
-    # String.split(delimiter) splits a string into a dynamic array.
-    # Returns string[] containing all parts between delimiters.
+    # String.split(delimiter) gives the parts between the delimiters, one at a time.
+    # Each part is a view of the string, with no copy.
     # Empty strings between consecutive delimiters are included.
     let string planets = "Earth,Betelgeuse,Magrathea,Vogsphere"
-    let string[] planet_list = planets.split(",")
 
     println("Planets:")
 
-    # Iterate over the array using .iter() method.
-    # foreach loops require an iterator, not the array directly.
-    foreach(planet in planet_list.iter()):
+    # foreach walks the iterator that split answers.
+    foreach(planet in planets.split(",")):
         println("  - {planet}")
 
     # String.trim() removes leading and trailing whitespace.

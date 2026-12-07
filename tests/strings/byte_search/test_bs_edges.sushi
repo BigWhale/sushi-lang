@@ -6,6 +6,7 @@
 # first byte repeats in the text, and texts and needles that are not ASCII. The value -1
 # stands for Maybe.None.
 use <collections/strings>
+use <collections/iter>
 
 fn index_of(Maybe@(i64) m) i64:
     match m:
@@ -17,11 +18,13 @@ fn parts(Maybe@((string, string)) m) string:
         Maybe.Some((a, b)) -> return "[{a}|{b}]"
         Maybe.None -> return "none"
 
-fn joined(string[] xs) string:
-    let string out = "{xs.len()}"
-    foreach(x in xs.iter()):
+fn joined(nom Iterator@(peek string) xs) string:
+    let i64 count = 0
+    let string out = ""
+    foreach(x in xs):
+        count := count + 1
         out := out.concat(":").concat(x)
-    return out
+    return "{count}{out}"
 
 fn probe(string text, string needle) ~:
     let bool sw = text.starts_with(needle)
@@ -34,7 +37,7 @@ fn probe(string text, string needle) ~:
     let string once = parts(text.split_once(needle))
     let string ronce = parts(text.rsplit_once(needle))
     let string swapped = text.replace(needle, "<>")
-    let string pieces = joined(text.split(needle))
+    let string pieces = joined(nom text.split(needle))
     println("[{text}] [{needle}] sw={sw} ew={ew} has={has} find={first} last={last} from1={from1} count={n}")
     println("  once={once} ronce={ronce} replace={swapped} split={pieces}")
 

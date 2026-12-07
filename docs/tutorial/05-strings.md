@@ -127,8 +127,9 @@ Highlights:
   case. They chain freely: `padded.trim().upper()`.
 - `.pad_left(width, char)` and `.pad_right(width, char)` pad to a width using the given
   one-character string — handy for lining up columns or zero-padding numbers.
-- `.split(delimiter)` returns a `string[]` (a dynamic array), which you iterate with
-  `.iter()` in a `foreach`. Arrays get their own chapter soon.
+- `.split(delimiter)` gives the parts one at a time, as an iterator: walk it with a
+  `foreach`. `.clone_each().collect()` keeps a copy of each part in a `List@(string)`.
+  Arrays and lists get their own chapter soon.
 - `.join(parts)` is the inverse: it's called on the **separator**, so `" | ".join(planets)`
   reads almost like English.
 

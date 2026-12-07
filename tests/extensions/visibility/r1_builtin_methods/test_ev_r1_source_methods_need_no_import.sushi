@@ -10,7 +10,7 @@ fn add(i32 a, i32 b) i32:
     return a + b
 
 fn main() i32:
-    println("Mostly\nHarmless".lines().len())
+    println("Mostly".find_from("s", 0).realise(-1))
     let i32 n = 255
     println(n.to_hex())
     let i32[] xs = from([3, 1, 2])

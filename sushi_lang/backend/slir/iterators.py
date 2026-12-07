@@ -11,9 +11,10 @@ from llvmlite import ir
 from sushi_lang.backend.generics.hashmap.methods.iterators import bucket_slots, bucket_source
 from sushi_lang.backend.generics.list.types import list_slots
 from sushi_lang.backend.runtime import iterator_adapters as adapters
+from sushi_lang.backend.ownership import copy_out
 from sushi_lang.backend.runtime.iterators import (
     CursorSource, OwnedContainer, array_source, emit_lent_cursor, emit_new_iterator,
-    emit_next, emit_owned_cursor, emit_range_iterator)
+    emit_next, emit_owned_cursor, emit_range_iterator, emit_text_iterator, text_view)
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     operand_address, operand_value, type_of_operand, type_of_place)
@@ -25,7 +26,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import (
-    ArrayType, DynamicArrayType, FunctionType, IteratorType, StructType, Type)
+    ArrayType, BuiltinType, DynamicArrayType, FunctionType, IteratorType, StructType, Type)
 
 _Slots = Callable[[Any, ir.Value], tuple[ir.Value, ir.Value]]
 
@@ -64,6 +65,21 @@ def _map_view(state: FunctionState, rvalue: r.Aggregate, source: r.IterMapView) 
         state.fault(f"a view of a map over {source.container}")
     return _cursor(state, rvalue, bucket_source(state.codegen, source.container, source.view),
                    source.container, bucket_slots, source.lent)
+
+
+def _text(state: FunctionState, rvalue: r.Aggregate, source: r.IterText) -> ir.Value:
+    """A lent cursor holds a view of its text, and an owned one the text it took. The
+    delimiter of `split` is a view of a place, the value that the state took, or a copy."""
+    codegen = state.codegen
+    values = [operand_value(state, part) for part in rvalue.parts]
+    text = text_view(codegen.builder, values[0]) if source.lent else values[0]
+    delimiter = values[1] if len(values) > 1 else None
+    if delimiter is not None and source.delimiter == "view":
+        delimiter = text_view(codegen.builder, delimiter)
+    elif delimiter is not None and source.delimiter == "copied":
+        delimiter = copy_out(codegen, delimiter, BuiltinType.STRING)
+    return emit_text_iterator(codegen, source.method, _item_of(state, rvalue), text,
+                              delimiter, _heap(rvalue))
 
 
 def _range(state: FunctionState, rvalue: r.Aggregate, source: r.IterRange) -> ir.Value:
@@ -173,6 +189,7 @@ def _item_of(state: FunctionState, rvalue: r.Aggregate) -> Type:
 _SOURCES: dict[type, Callable[[FunctionState, r.Aggregate, Any], ir.Value]] = {
     r.IterElements: _elements,
     r.IterMapView: _map_view,
+    r.IterText: _text,
     r.IterRange: _range,
     r.IterNew: _new,
     r.IterMap: _map,

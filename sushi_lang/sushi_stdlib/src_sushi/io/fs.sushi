@@ -74,9 +74,8 @@ another process counts as success.
 :##
 public fn mkdir_all(string path, i32 dir_mode) ~ | FileError:
     let bool rooted = path.starts_with("/")
-    let string[] parts = path.split("/")
     let string prefix = ""
-    foreach(part in parts.iter()):
+    foreach(part in path.split("/")):
         if (part.is_empty()):
             continue
         if (prefix.is_empty()):

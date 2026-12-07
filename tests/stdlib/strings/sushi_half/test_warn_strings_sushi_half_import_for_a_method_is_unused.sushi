@@ -9,7 +9,7 @@
 use <collections/strings>
 
 fn main() i32:
-    println("Mostly\nHarmless".lines().len())
+    println("Mostly".find_from("s", 0).realise(-1))
     let u32 n = 255
     println(n.to_hex())
     return 0

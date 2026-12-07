@@ -7,7 +7,7 @@ fn main() i32:
     let string t = s.trim()
     println(t.len())
     println(t.upper())
-    let string[] parts = t.split(",")
+    let List@(string) parts = t.split(",").clone_each().collect()
     println(parts.len())
     println(t.starts_with("Mostly"))
     return 0

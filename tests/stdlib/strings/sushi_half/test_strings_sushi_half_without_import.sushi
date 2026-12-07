@@ -4,5 +4,5 @@
 # EXPECT_NO_LEAKS: true
 
 fn main() i32:
-    println("Mostly\nHarmless".lines().len())
+    println("Mostly".find_from("s", 0).realise(-1))
     return 0

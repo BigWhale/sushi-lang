@@ -9,9 +9,9 @@ fn main() i32:
     println("ticket:  {"7".pad_left(4, "0")}")
     println("label:   {"name".pad_right(8, ".")}")
 
-    # split breaks a string into a string[]; join glues one back together.
+    # split gives the parts of a string one at a time; join glues a list back together.
     let string csv = "Earth,Betelgeuse,Magrathea"
-    let string[] planets = csv.split(",")
+    let List@(string) planets = csv.split(",").clone_each().collect()
 
     println("planets:")
     foreach(planet in planets.iter()):

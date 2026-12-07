@@ -1,0 +1,21 @@
+# An item of a lazy string iterator is a view of the text. It cannot leave the function as an
+# owned string: from a walk, and from a match of `next()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411
+
+use <collections/iter>
+
+fn first_piece(string s) string:
+    foreach(p in s.split(",")):
+        return p
+    return ""
+
+fn first_line(string s) string:
+    let Iterator@(peek string) it = s.lines()
+    match it.next():
+        Maybe.Some(line) -> return line
+        Maybe.None() -> return ""
+
+fn main() i32:
+    println(first_piece("a,b"))
+    println(first_line("a\nb"))
+    return 0

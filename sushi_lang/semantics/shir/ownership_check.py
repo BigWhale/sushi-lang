@@ -53,7 +53,7 @@ from typing import Any, Callable, Iterator, TypeAlias
 
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.generics.iterators import (
-    answers_an_iterator, is_lazy_adapter, lends_a_part, produces_from_a_container)
+    answers_an_iterator, is_lazy_adapter, lends_a_part, produces_an_iterator)
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, receiver_convention
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -182,7 +182,7 @@ def _direct_iterables(body: ShirBody, typeck: TypeckResults) -> set[ShirId]:
 
 
 def _makes_an_iterator(call: e.Call, typeck: TypeckResults) -> bool:
-    """Is `call` an iterator producer over a container, a lazy adapter, the clone of an
+    """Is `call` an iterator producer over a container or a text, a lazy adapter, the clone of an
     iterator, or a call with a `peek` return that answers an iterator?"""
     if _borrowed_call(call, typeck):
         return answers_an_iterator(typeck.type_of(call.shir_id))
@@ -190,7 +190,7 @@ def _makes_an_iterator(call: e.Call, typeck: TypeckResults) -> bool:
     if resolved is None or not isinstance(resolved.callee, Builtin):
         return False
     method = resolved.callee.method
-    return (produces_from_a_container(method.family, method.name, len(call.args))
+    return (produces_an_iterator(method.family, method.name, len(call.args))
             or is_lazy_adapter(method.family, method.name)
             or (method.family == ITERATOR_FAMILY and method.name == "clone"))
 

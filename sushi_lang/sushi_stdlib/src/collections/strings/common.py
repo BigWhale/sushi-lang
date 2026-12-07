@@ -27,43 +27,6 @@ from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declar
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
 
 
-def allocate_and_copy_bytes(
-    builder: ir.IRBuilder,
-    malloc: ir.Function,
-    memcpy: ir.Function,
-    src_ptr: ir.Value,
-    byte_count: ir.Value,
-    i64: ir.IntType
-) -> ir.Value:
-    """Allocate `byte_count` bytes, an i64, and copy them from `src_ptr`."""
-    new_data = emit_checked_malloc(builder, malloc, byte_count, name="new_data")
-
-    is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [new_data, src_ptr, byte_count, is_volatile])
-
-    return new_data
-
-
-def allocate_substring(
-    builder: ir.IRBuilder,
-    malloc: ir.Function,
-    memcpy: ir.Function,
-    src_data: ir.Value,
-    start_offset: ir.Value,
-    byte_length: ir.Value,
-    i64: ir.IntType,
-    ascii: Flag,
-) -> ir.Value:
-    """An owned string of the `byte_length` bytes at `start_offset`; both are i64. `ascii` is
-    the ASCII bit of the answer. No bytes give the empty string of `empty_string`."""
-    def copy(b: ir.IRBuilder) -> ir.Value:
-        src_ptr = b.gep(src_data, [start_offset], name="src_ptr")
-        new_data = allocate_and_copy_bytes(b, malloc, memcpy, src_ptr, byte_length, i64)
-        return build_string_struct(b, new_data, byte_length, owned=1, ascii=ascii)
-
-    return string_or_empty(builder, byte_length, copy)
-
-
 def string_view(builder: ir.IRBuilder, string: ir.Value, offset: ir.Value, size: ir.Value,
                 name: str = "view") -> ir.Value:
     """A view of the `size` bytes at `offset` of `string`, both i64: no copy, the owned bit

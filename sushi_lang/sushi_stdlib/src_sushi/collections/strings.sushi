@@ -202,18 +202,6 @@ public extend string parse_i64(i32 base) Maybe@(i64):
         Maybe.None -> return Maybe.None()
 
 ##:
-Copies the bytes from `start` to `end` of a string into a new string.
-
-- Parameter s: The source text.
-- Parameter start: The offset of the first byte to copy.
-- Parameter end: The offset after the last byte to copy.
-- Returns: A new string that holds the bytes of that range. Each caller cuts at a
-  character boundary of valid text, so the check of `string.from_bytes` always passes.
-:##
-fn cut_bytes(string s, i64 start, i64 end) string:
-    return string.from_bytes(nom s.as_bytes().ss(start, end - start)).realise("")
-
-##:
 Tests if the bytes of `t` are in `s` at the offset `at`.
 
 - Parameter s: The text to search.
@@ -230,15 +218,6 @@ fn bytes_match_at(string s, string t, i64 at) bool:
         if (hay[at + i] != want[i]):
             return false
     return true
-
-##:
-Tests if a byte is white space, with the set of `trim()`.
-
-- Parameter b: The byte to test.
-- Returns: True for the bytes 9 to 13 and 32.
-:##
-fn is_space_byte(u8 b) bool:
-    return b == a' ' or (b >= a'\t' and b <= a'\r')
 
 ##:
 Removes every repeat of `t` at the start of the text.
@@ -295,15 +274,6 @@ the text unchanged.
 :##
 public extend string trim_matches(string t) peek string:
     return self.trim_start_matches(t).trim_end_matches(t)
-
-##:
-Tests if a byte is a UTF-8 continuation byte, `0x80` to `0xBF`.
-
-- Parameter b: The byte to test.
-- Returns: True when the byte continues a code point and does not start one.
-:##
-fn is_continuation_byte(u8 b) bool:
-    return (b & a'\xc0') == a'\x80'
 
 ##:
 Tests if a text holds a character.
@@ -425,91 +395,6 @@ public extend string ieq(string other) bool:
         if (mine[i].to_ascii_lower() != theirs[i].to_ascii_lower()):
             return false
     return true
-
-##:
-Splits the text into lines.
-
-The text is split at each `\n`. A `\r` immediately before the `\n` is removed, and a
-`\r` anywhere else stays. A final `\n` does not start an empty last line, so `"a\n"`
-gives one line and `""` gives none.
-
-- Returns: The lines, each a new string without its line end.
-- Example:
-  ```sushi
-  println("one\r\ntwo\n".lines().len())
-  ```
-:##
-public extend string lines() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = 0
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (bytes[i] == a'\n'):
-            let i64 end = i
-            if (end > start and bytes[end - 1] == a'\r'):
-                end := end - 1
-            out.push(cut_bytes(self, start, end))
-            start := i + 1
-    if (start < n):
-        out.push(cut_bytes(self, start, n))
-    return out
-
-##:
-Splits the text at each run of white space.
-
-White space is the set of `trim()`: the bytes 9 to 13 and 32. No token is empty, so a
-text of white space alone gives no token.
-
-- Returns: The tokens, each a new string.
-- Example:
-  ```sushi
-  println(" Mostly \t Harmless ".split_whitespace().len())
-  ```
-:##
-public extend string split_whitespace() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = -1
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (is_space_byte(bytes[i])):
-            if (start >= 0):
-                out.push(cut_bytes(self, start, i))
-                start := -1
-        elif (start < 0):
-            start := i
-    if (start >= 0):
-        out.push(cut_bytes(self, start, n))
-    return out
-
-##:
-Splits the text into its UTF-8 characters.
-
-A character starts at each byte that is not a UTF-8 continuation byte, which is the
-rule of `len()`, so `s.chars().len()` equals `s.len()`.
-
-- Returns: One new string for each character, in order.
-- Example:
-  ```sushi
-  println("caf\u00e9".chars().len())
-  ```
-:##
-public extend string chars() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = -1
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (not is_continuation_byte(bytes[i])):
-            if (start < 0):
-                start := 0
-            else:
-                out.push(cut_bytes(self, start, i))
-                start := i
-    if (start >= 0):
-        out.push(cut_bytes(self, start, n))
-    return out
 
 unsafe external "C" as libc because "printf rounding for to_fixed":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"

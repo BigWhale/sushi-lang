@@ -226,9 +226,7 @@ use <io/fs>
 fn report(string path) ~ | IoError:
     let File f = open(path, FileMode.Read())??
     let string content = f.read_all()??
-    let string[] lines = content.split("\n")
-
-    foreach(line in lines.iter()):
+    foreach(line in content.lines()):
         if (not line.is_empty()):
             println("Line: {line}")
 
@@ -1198,13 +1196,9 @@ use <io/fs>
 fn show_csv(string path) ~ | IoError:
     let File f = open(path, FileMode.Read())??
     let string content = f.read_all()??
-    let string[] lines = content.split("\n")
-
-    foreach(line in lines.iter()):
+    foreach(line in content.lines()):
         if (not line.is_empty()):
-            let string[] fields = line.split(",")
-
-            foreach(field in fields.iter()):
+            foreach(field in line.split(",")):
                 print("{field}\t")
 
             println("")

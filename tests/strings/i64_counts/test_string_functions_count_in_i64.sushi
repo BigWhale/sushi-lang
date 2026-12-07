@@ -22,7 +22,7 @@ fn main() i32:
     println(m.strip_suffix(" Harmless"))
     println("  Mostly Harmless \t".trim())
     println("harmless  ".tright())
-    let string[] parts = "a,b,c".split(",")
+    let List@(string) parts = "a,b,c".split(",").clone_each().collect()
     println(parts.len())
     println("-".join(parts))
     let List@(string) xs = List.new()

@@ -60,7 +60,9 @@ are built in:
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
 - **Stripping**: strip_prefix, strip_suffix
-- **Splitting/Joining**: split, join
+- **Splitting/Joining**: split_once, rsplit_once, join
+- **Lazy iterators over the text**: chars, split, lines, split_whitespace (see
+  [Lazy iterators over the text](#lazy-iterators-over-the-text))
 - **Conversion**: to_bytes, to_i32, to_i64, to_f64
 - **Concatenation**: concat
 
@@ -69,7 +71,6 @@ These are written in Sushi (see [Methods written in Sushi](#methods-written-in-s
 - **Searches and compares**: find_from, ieq
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
   trim_start_chars, trim_end_chars, trim_chars
-- **Lines, tokens and characters**: lines, split_whitespace, chars
 - **Number formatting** (on the integer and float types): to_hex, to_hex_width, to_bin,
   to_bin_width, to_fixed
 - **Building**: the `StringBuilder` type
@@ -508,19 +509,6 @@ println(text.strip_suffix("bye"))  # "hello" (unchanged)
 
 ## Splitting and Joining
 
-### `.split(string delimiter) -> string[]`
-
-Split into array.
-
-```sushi
-let string[] parts = "a,b,c".split(",")
-# parts = ["a", "b", "c"]
-
-```
-
-A `string[]` in an interpolation hole prints each element in quotes: `["a", "b", "c"]`.
-To write the parts as one string, join them: `println("Parts: {",".join(parts)}")`.
-
 ### `.split_once(string sep) -> Maybe@((string, string))`
 
 ### `.rsplit_once(string sep) -> Maybe@((string, string))`
@@ -565,6 +553,117 @@ crew.push("Arthur")
 crew.push("Ford")
 println(" & ".join(crew))  # "Arthur & Ford"
 println(crew.len())        # 2
+```
+
+## Lazy iterators over the text
+
+Four methods give the parts of a text one at a time, as an iterator
+([Iteration](../../design/iteration.md), ruling 10). They copy nothing. `split`, `lines`
+and `split_whitespace` give each part as a view of the text (`Iterator@(peek string)`),
+and `chars` gives each character as a `char` (`Iterator@(char)`). Walk the iterator with
+`foreach`, read one item with `next()`, or adapt it (`take`, `skip`, `enumerate`, and the
+other adapters of ruling 11). To keep the parts after the text changes, take a copy of
+each part: `.clone_each().collect()` gives a `List@(string)`. The methods need no import.
+The name `Iterator@(...)` in a `let` needs `use <collections/iter>`.
+
+**The borrow.** Over a place (a `let`, a parameter, a field), the iterator borrows the
+text, and `split` also borrows a delimiter that is a place. A change of the text or of the
+delimiter while the iterator lives is [CE2412](../../error-catalog.md#ce2412), and a part
+cannot leave the function as an owned string ([CE2411](../../error-catalog.md#ce2411)):
+return `part.clone()`. Over a temporary (a call result), the iterator takes the text, and
+`split` holds its own copy of a delimiter that is a place. Such an iterator owns what it
+walks: it can leave its function, and it frees the text when it ends.
+
+```sushi
+use <collections/iter>
+
+fn main() i32:
+    let string csv = "a,b,c".concat("")
+    foreach(part in csv.split(",")):
+        println(part)                            # a, then b, then c
+    let Iterator@(peek string) it = csv.split(",")
+    println(it.next().realise("-"))              # a
+    let List@(string) parts = csv.split(",").clone_each().collect()
+    println(parts.len())                         # 3
+    return 0
+```
+
+### `.split(string delimiter) -> Iterator@(peek string)`
+
+Gives the parts of the text between the matches of `delimiter`, from the start. An empty
+part stays: a delimiter at the start or at the end gives an empty first or last part, and
+two delimiters together give an empty part between them. A text with no bytes gives one
+empty part. An empty delimiter matches nowhere, so the whole text is the one part.
+
+| Text | Delimiter | Parts |
+|---|---|---|
+| `"a,b,c"` | `","` | `a`, `b`, `c` |
+| `",a,"` | `","` | `""`, `a`, `""` |
+| `"a,,b"` | `","` | `a`, `""`, `b` |
+| `""` | `","` | `""` |
+| `"abc"` | `""` | `abc` |
+
+```sushi
+fn main() i32:
+    let string path = "usr/local/bin".concat("")
+    foreach(part in path.split("/")):
+        println("[{part}]")                      # [usr], then [local], then [bin]
+    return 0
+```
+
+### `.lines() -> Iterator@(peek string)`
+
+Gives the lines of the text. A line ends at each `\n`. One `\r` immediately before the
+`\n` is not part of the line, and a `\r` anywhere else stays. A final `\n` does not start
+an empty last line.
+
+| Text | Lines |
+|---|---|
+| `""` | no line |
+| `"a"` | `a` |
+| `"a\n"` | `a` |
+| `"a\r\nb"` | `a`, `b` |
+| `"\n"` | `""` |
+| `"a\n\nb"` | `a`, `""`, `b` |
+| `"a\rb"` | `a\rb` |
+
+```sushi
+fn main() i32:
+    let string text = "Mostly\r\nHarmless\n".concat("")
+    foreach(line in text.lines()):
+        println("[{line}]")                      # [Mostly], then [Harmless]
+    return 0
+```
+
+### `.split_whitespace() -> Iterator@(peek string)`
+
+Gives each run of bytes that is not white space. No part is empty, so `""` and `"   "`
+give no part. White space is the set of `trim()`: the bytes 9, 10, 11, 12, 13 and 32.
+Every other byte is part of a token.
+
+```sushi
+fn main() i32:
+    let string text = " Mostly \t Harmless\n".concat("")
+    foreach((i, word) in text.split_whitespace().enumerate()):
+        println("{i} {word}")                    # 0 Mostly, then 1 Harmless
+    return 0
+```
+
+### `.chars() -> Iterator@(char)`
+
+Gives each character of the text as a `char`, in order. A `char` is a value, so the
+iterator gives owned items, and the count of items is `len()`.
+
+```sushi
+fn main() i32:
+    let string word = "café".concat("")
+    let i64 count = 0
+    foreach(c in word.chars()):
+        count := count + 1
+        if (c == 'é'):
+            println("é at {count - 1}")          # é at 3
+    println("{count} {word.len()}")              # 4 4
+    return 0
 ```
 
 ## Conversion Methods
@@ -820,66 +919,6 @@ fn main() i32:
     println("/a/b//".trim_chars("/"))            # a/b
     println("baXab".trim_chars("ab"))            # X
     println("abc".trim_chars(""))                # abc
-    return 0
-```
-
-### `.lines() -> string[]`
-
-Splits the text at each `\n`, and gives each line as a new string. A `\r` immediately
-before the `\n` is removed, and a `\r` anywhere else stays. A final `\n` does not start an
-empty last line.
-
-| Text | Lines |
-|---|---|
-| `""` | `[]` |
-| `"a"` | `["a"]` |
-| `"a\n"` | `["a"]` |
-| `"a\r\nb"` | `["a", "b"]` |
-| `"\n"` | `[""]` |
-| `"a\n\nb"` | `["a", "", "b"]` |
-| `"a\rb"` | `["a\rb"]` |
-
-```sushi
-fn main() i32:
-    let string text = "Mostly\r\nHarmless\n"
-    let string[] lines = text.lines()
-    println(lines.len())                         # 2
-    foreach(line in lines.iter()):
-        println("[{line}]")                      # [Mostly], then [Harmless]
-    return 0
-```
-
-### `.split_whitespace() -> string[]`
-
-Splits the text at each run of white space, and gives each token as a new string. No
-token is empty, so `""` and `"   "` give `[]`. White space is the set of `trim()`: the
-bytes 9, 10, 11, 12, 13 and 32. Every other byte is part of a token.
-
-```sushi
-fn main() i32:
-    let string[] words = " Mostly \t Harmless\n".split_whitespace()
-    println(words.len())                         # 2
-    println(words[0])                            # Mostly
-    println(words[1])                            # Harmless
-    return 0
-```
-
-### `.chars() -> string[]`
-
-Splits the text into its characters, and gives each character as a new string that holds
-the bytes of that character. A character starts at each byte that is not a UTF-8
-continuation byte (`b & 0xC0 != 0x80`). That is the rule of `len()`, so
-`s.chars().len()` equals `s.len()` for every string.
-
-Every `string` holds valid UTF-8, so each character is whole.
-
-```sushi
-fn main() i32:
-    let string word = "café"
-    let string[] cs = word.chars()
-    println("{cs.len()} {word.len()}")           # 4 4
-    println(cs[3])                               # é
-    println(cs[3].size())                        # 2
     return 0
 ```
 

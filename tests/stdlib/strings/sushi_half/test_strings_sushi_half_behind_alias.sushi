@@ -8,7 +8,7 @@ fn main() i32:
     let string text = "mostly"
     println(text.upper())
     println(text.starts_with("m"))
-    println("a\nb".lines().len())
+    println("Mostly".find_from("s", 0).realise(-1))
     let u8 n = 255
     println(n.to_hex())
     let cs.StringBuilder sb = cs.StringBuilder.new()

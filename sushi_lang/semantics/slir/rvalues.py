@@ -7,7 +7,7 @@ because the backend reads the semantic type and never the layout.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, TypeAlias
+from typing import Literal, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.operators import BinOp, UnOp
@@ -86,6 +86,21 @@ class IterMapView:
     container: Type
     view: str
     lent: bool
+
+
+#: How the state of `split` holds its delimiter: a view of a place that the iterator
+#: borrows, the move of a temporary, or its own copy of a place (an owned iterator).
+Delimiter: TypeAlias = Literal["view", "taken", "copied"]
+
+
+@dataclass(frozen=True, slots=True)
+class IterText:
+    """The cursor over the text of a string, for the producer `method` (`chars`, `split`,
+    `lines`, `split_whitespace`): one part, the text, as a read when `lent`, else as its
+    move. `split` has a second part, the delimiter, held as `delimiter` says."""
+    method: str
+    lent: bool
+    delimiter: Optional[Delimiter] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +196,8 @@ IterAdapter: TypeAlias = (IterMap | IterFilter | IterEnumerate | IterZip | IterC
                           | IterTake | IterSkip | IterStepBy | IterChain | IterTakeWhile
                           | IterFlatMap)
 
-IterSource: TypeAlias = IterElements | IterMapView | IterRange | IterNew | IterAdapter
+IterSource: TypeAlias = (IterElements | IterMapView | IterText | IterRange | IterNew
+                         | IterAdapter)
 
 
 @dataclass(frozen=True, slots=True)

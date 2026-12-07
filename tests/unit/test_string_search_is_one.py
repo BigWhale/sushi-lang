@@ -6,8 +6,9 @@ scan loop of its own -- an `outer_loop_cond` block -- is a copy of the
 search, and a fault in a copy must then be fixed more than once.
 
 The byte scan itself is one helper, `emit_find_bytes` (`memchr` for the first byte, then
-`memcmp` for the rest). The skeleton calls it, and so do `split` and `replace`. No other
-generator of the string methods names `memchr`.
+`memcmp` for the rest). The skeleton calls it, and so do `replace` and the steps of the
+`split` and `lines` iterators (`backend/runtime/iterators.py`). No other generator of the
+string methods names `memchr`.
 """
 from __future__ import annotations
 
@@ -16,15 +17,18 @@ from pathlib import Path
 
 import llvmlite.ir as ir
 
+from sushi_lang.backend.runtime import iterators
 from sushi_lang.sushi_stdlib.src.collections.strings.methods import search
 
 SEARCH = Path(search.__file__)
 SKELETON = "_emit_search"
 HELPER = "emit_find_bytes"
 METHODS = SEARCH.parent
+RUNTIME = Path(iterators.__file__)
 HELPER_CALLERS = {
-    METHODS / "convert.py": "emit_string_split",
-    METHODS / "modify" / "replace.py": "emit_string_replace",
+    (RUNTIME, "_split_step"),
+    (RUNTIME, "_lines_step"),
+    (METHODS / "modify" / "replace.py", "emit_string_replace"),
 }
 LOOP_BLOCKS = {"outer_loop_cond"}
 PUBLIC = {
@@ -94,7 +98,7 @@ def test_the_skeleton_scans_with_the_helper():
 
 
 def test_split_and_replace_scan_with_the_helper():
-    missing = {name for path, name in HELPER_CALLERS.items()
+    missing = {name for path, name in HELPER_CALLERS
                if HELPER not in _callees(_functions(path)[name])}
     assert not missing
 

@@ -5,9 +5,10 @@ from dataclasses import dataclass
 import llvmlite.ir as ir
 from llvmlite import binding as llvm
 
+from sushi_lang.semantics.generics.iterators import lent_iterator
 from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
-from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType
+from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType, IteratorType
 
 from .intrinsics.utf8_count import emit_utf8_count_intrinsic
 from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
@@ -20,7 +21,6 @@ from .methods.basic import (
 )
 from .methods.convert import (
     emit_string_to_bytes,
-    emit_string_split,
     emit_string_join,
 )
 from .methods.case import (
@@ -134,7 +134,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
     ("get", (_IDX, _IDX), _maybe(_S)),
 
-    ("split", (_S,), DynamicArrayType(_S)),
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("join", (DynamicArrayType(_S),), _S),
@@ -148,14 +147,19 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("to_f64", (), _maybe(BuiltinType.F64)),
 )}
 
-# The inline rows: no generated function. SLIR lowers `get`; the back end emits the rest.
-# `get` has a row in both tables: `get(i)` here, `get(a, b)` in `METHOD_SPECS`. A lookup
-# takes the name and the argument count.
+# The inline rows: no generated function. SLIR lowers `get` and the four producers of an
+# iterator over the text (`TEXT_ITERATORS`); the back end emits the rest. `get` has a row in
+# both tables: `get(i)` here, `get(a, b)` in `METHOD_SPECS`. A lookup takes the name and the
+# argument count.
 INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("is_empty", (), _BOOL),
     ("clone", (), _S),
     ("as_bytes", (), DynamicArrayType(BuiltinType.U8)),
     ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
+    ("chars", (), IteratorType(element_type=BuiltinType.CHAR)),
+    ("split", (_S,), lent_iterator(_S)),
+    ("lines", (), lent_iterator(_S)),
+    ("split_whitespace", (), lent_iterator(_S)),
 )}
 
 
@@ -205,7 +209,6 @@ def generate_module_ir() -> ir.Module:
     emit_string_append(module)
 
     emit_string_to_bytes(module)
-    emit_string_split(module)
     emit_string_join(module)
 
     emit_string_upper(module)

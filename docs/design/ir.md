@@ -3593,7 +3593,7 @@ has no `env`, and takes its thunk: it has no environment in its own signature.
 `AggIterator(ty, source, heap)`. `ty` is the `Iterator@(T)` of the value. `source` names one
 row of a CLOSED table of the producers and the adapters: `IterElements(container, lent)` for a
 contiguous cursor, `IterMapView(container, view, lent)` for each view of a `HashMap`,
-`IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
+`IterText(method, lent, delimiter)` for a cursor over the text of a string, `IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
 `IterMap(source, function)`, `IterFilter(source, function)`, `IterEnumerate(source)`,
 `IterZip(source, other)`, `IterCloneEach(source)`, `IterTake(source)`, `IterSkip(source)`,
 `IterStepBy(source)`, `IterChain(source)`, `IterTakeWhile(source, function)` and
@@ -4289,12 +4289,16 @@ CE0158. It checks:
   `AggClosure`: the first part is a `FnRef` constant, one part follows for each field of
   `env`, and each of them is a `Copy` or a `Move` (`verify_values.closure_value`)
 - an iterator value: an `Aggregate(AggIterator)` has the parts of its row (8.7): one for
-  `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, two for
+  `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, one for
+  `IterText` and a second one, the delimiter, for `IterText` of `split`, two for
   `IterRange`, `IterMap`, `IterFilter`, `IterZip`, `IterTake`, `IterSkip`, `IterStepBy`,
   `IterChain`, `IterTakeWhile` and `IterFlatMap`. The part of a lent cursor is a `Copy`
   of the place of its container, and the part of an owned cursor is a `Move` of it. The
   first part of `IterNew` and of each adapter row is a `Move`, and so is the second part of
-  `IterZip` and of `IterChain`, the second iterator (`verify_values.iterator_value`)
+  `IterZip` and of `IterChain`, the second iterator. The text of `IterText` is a `Copy`
+  when it is lent and a `Move` when it is owned, and its delimiter is a `Move` only when the
+  state took it; a constant text or delimiter is legal in each form
+  (`verify_values.iterator_value`)
 - a stack-state iterator never leaves: a local that an `Aggregate(AggIterator)` with
   `heap: false` writes, and each local that it moves into, never reaches `_0` and is never
   the operand of an `Owned` argument (8.7), except the iterator of a consumer

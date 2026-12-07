@@ -14,7 +14,7 @@ fn build_chain(poke HashMap@(string, string) chain, string[] words) ~:
 
 fn run_test() i32 | StdError:
     let string corpus = "hello world test foo bar"
-    let string[] words = corpus.split(" ")
+    let List@(string) words = corpus.split(" ").clone_each().collect()
     let HashMap@(string, string) chain = HashMap.new()
 
     build_chain(poke chain, words)

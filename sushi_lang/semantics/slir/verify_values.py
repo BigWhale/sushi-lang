@@ -82,7 +82,7 @@ def closure_value(check: Check, kind: r.AggClosure, parts: Sequence[p.Operand],
 
 #: How many parts each row of the source table of an iterator value has (ir.md 8.7).
 _ITERATOR_PARTS: dict[type, int] = {
-    r.IterElements: 1, r.IterMapView: 1, r.IterRange: 2, r.IterNew: 1, r.IterMap: 2,
+    r.IterElements: 1, r.IterMapView: 1, r.IterText: 1, r.IterRange: 2, r.IterNew: 1, r.IterMap: 2,
     r.IterFilter: 2, r.IterEnumerate: 1, r.IterZip: 2, r.IterCloneEach: 1, r.IterTake: 2,
     r.IterSkip: 2, r.IterStepBy: 2, r.IterChain: 2, r.IterTakeWhile: 2, r.IterFlatMap: 2,
 }
@@ -95,10 +95,15 @@ def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand]
     iterator too."""
     source = kind.source
     wanted = _ITERATOR_PARTS[type(source)]
+    if isinstance(source, r.IterText):
+        wanted += source.delimiter is not None
     if len(parts) != wanted:
         check.fail(ITERATOR_VALUE, f"the iterator value has {len(parts)} parts, and its row "
                                    f"{type(source).__name__} has {wanted}", span)
     first = parts[0]
+    if isinstance(source, r.IterText):
+        _text_parts(check, source, parts, span)
+        return
     if isinstance(source, (r.IterElements, r.IterMapView)) and source.lent:
         if not isinstance(first, p.Copy):
             check.fail(ITERATOR_VALUE, f"the lent cursor reads {first}, which is no Copy of a "
@@ -111,6 +116,21 @@ def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand]
         if not isinstance(part, p.Move):
             check.fail(ITERATOR_VALUE, f"the iterator value takes {part}, which is no Move",
                        span)
+
+
+def _text_parts(check: Check, source: r.IterText, parts: Sequence[p.Operand],
+                span: Span) -> None:
+    """A lent cursor over a text reads the text, and an owned one takes it. The delimiter of
+    `split` is taken only when it is `TAKEN`, and read otherwise. A constant text and a
+    constant delimiter are legal in each form: a constant owns nothing."""
+    taken = [not source.lent]
+    if source.delimiter is not None:
+        taken.append(source.delimiter == "taken")
+    for part, moves in zip(parts, taken, strict=True):
+        if isinstance(part, p.Const) or isinstance(part, p.Move if moves else p.Copy):
+            continue
+        check.fail(ITERATOR_VALUE, f"the cursor over a text has the part {part}, which is no "
+                                   f"{'Move' if moves else 'Copy'}", span)
 
 
 def capture_places(check: Check, function: SlirFunction) -> None:

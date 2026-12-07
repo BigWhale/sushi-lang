@@ -25,8 +25,8 @@ fn main() i32:
     let string back_text = string.from_bytes(nom back).realise("")
     println("read {back_text}")
 
-    # split() is the other producer, and answers a string[] rather than a u8[].
-    let i32 parts = "a,b,c".split(",").len() as i32
+    # split() answers an iterator: its parts, collected, give the count.
+    let i32 parts = "a,b,c".split(",").clone_each().collect().len() as i32
     println("parts {parts}")
 
     fd_close(fd).realise(-1)

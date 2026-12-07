@@ -133,8 +133,7 @@ public fn normalize(string path) string:
     let bool rooted = path.starts_with("/")
     let string root = root_prefix(path)
     let List@(string) kept = List.new()
-    let string[] parts = path.split("/")
-    foreach(part in parts.iter()):
+    foreach(part in path.split("/")):
         if (part.is_empty() or part == "."):
             ~
         elif (part == ".."):

@@ -17,16 +17,13 @@ fn main() i32:
     show("ččžaba".trim_start_chars("č"))
     show("žabčč".trim_end_chars("č"))
     show("čažč".trim_chars("č"))
-    let string[] parts = "šal\ndež".lines()
-    show(parts.get(0).realise(""))
-    show(parts.get(1).realise(""))
-    let string[] words = "  črka   šum ".split_whitespace()
-    show(words.get(0).realise(""))
-    show(words.get(1).realise(""))
-    let string[] more = "črka\tšum".split_whitespace()
-    show(more.get(0).realise(""))
-    show(more.get(1).realise(""))
-    let string[] cs = "čž".chars()
-    foreach(c in cs.iter()):
-        println("{c} {c.len()} {c.size()}")
+    foreach(line in "šal\ndež".lines()):
+        show(line)
+    foreach(word in "  črka   šum ".split_whitespace()):
+        show(word)
+    foreach(word in "črka\tšum".split_whitespace()):
+        show(word)
+    foreach(c in "čž".chars()):
+        let string one = "{c}"
+        println("{c} {one.len()} {one.size()}")
     return 0

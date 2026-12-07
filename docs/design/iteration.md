@@ -362,12 +362,15 @@ so the backend reads the SEMANTIC type, never the layout, to know which one it h
 **Each source supplies its own three functions**: a cursor over contiguous elements (`T[]`,
 `T[N]` and `List@(T)` share it), a cursor over the buckets of a HashMap for each of
 `keys()`, `values()`, `entries()` and `pairs()` (a bucket with no entry is stepped over), a
-range, and `Iterator.new`. A function is emitted once per module, with a name made from
+cursor over the text of a string for each of `chars()`, `split(d)`, `lines()` and
+`split_whitespace()`, a range, and `Iterator.new`. A function is emitted once per module, with a name made from
 the source and its types (`__sushi_iter_next_...`).
 
 **The producers lend their items.** `xs.iter()` on `T[]`, `T[N]` and `List@(T)`, and the
 four HashMap methods, answer `Iterator@(peek T)`. For a plain `T` that is the type
-`Iterator@(T)` (ruling 9). `Entry@(K, V)` is not a writable type name, so the iterator of
+`Iterator@(T)` (ruling 9). Over the text of a string, `s.split(d)`, `s.lines()` and
+`s.split_whitespace()` answer `Iterator@(peek string)`, and each item is a view of the
+text. `s.chars()` answers `Iterator@(char)`: a `char` is a plain value. `Entry@(K, V)` is not a writable type name, so the iterator of
 `.entries()` is reached through a generic or walked where it is made; `.pairs()` is the
 writable alternative.
 
@@ -379,7 +382,19 @@ user function moves its state to the heap (below). A producer over a TEMPORARY (
 OWNED iterator: the iterator takes the temporary, and its state holds the cursor and the
 container on the heap. A range and `Iterator.new` are owned too. The `drop_fn` of an owned
 state destroys the container or the value it holds, and then frees the state. A `drop_fn`
-never frees a stack slot. The borrow pass chooses, and writes LENT or OWNED for the
+never frees a stack slot.
+
+**The state of a text cursor** is `{string text, i64 pos, string delimiter}`: the text,
+the byte offset of the next item and the delimiter of `split`. A lent cursor holds a view
+of the text (the owned bit clear), so it frees nothing. `split` over a place also borrows a
+delimiter place, as `zip` borrows its second side (ruling 11): the owners of the delimiter
+join the owners of the iterator, and a change of the delimiter while the iterator lives is
+CE2412. A delimiter that is a temporary goes into the state, and the `drop_fn` destroys it.
+An owned cursor takes the text, and it holds its own copy of a delimiter place, so it
+borrows nothing. The walk of a text cursor is always a walk of a value: there is no direct
+walk over a text. The `clone_fn` keeps a view as a view and copies an owned string.
+The one byte search (`emit_find_bytes`) finds each delimiter and each `\n`, and the one
+decode of a character (`emit_char_decode`) reads each `char`. The borrow pass chooses, and writes LENT or OWNED for the
 producer and its heap decision in `OwnershipResults` (`passes/borrow/iterators.py`). SLIR
 lowering puts the heap decision in the `heap` field of `AggIterator` (`ir.md` 8.7).
 
@@ -847,6 +862,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the lent and the owned iterator in the borrow pass | `semantics/passes/borrow/iterators.py` |
 | a parameter that takes a lent iterator | `holds_lent_iterator`, `semantics/lent_iterator_params.py`; the callee side is `declare_lent_iterator_param`, `semantics/passes/borrow/iterators.py` |
 | the value, the state and the three functions of each source | `backend/runtime/iterators.py` |
+| the producers over a text: their rows, the owners and the delimiter, the SLIR row | `TEXT_ITERATORS`, `semantics/generics/iterators.py`; the `INLINE_SPECS` rows of `<collections/strings>`; `_producer_owners`, `semantics/passes/borrow/iterators.py`; `IterText`, `semantics/slir/rvalues.py`; `emit_text_iterator`, `backend/runtime/iterators.py` |
 | the HashMap cursor | `bucket_source`, `backend/generics/hashmap/methods/iterators.py` |
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |
 | the adapter signatures and the item mode of `enumerate` and `zip` | `ITERATOR_METHOD_SIGNATURES`, `enumerated`, `zipped`, `semantics/generics/iterators.py` |

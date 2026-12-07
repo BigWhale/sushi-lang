@@ -10,6 +10,7 @@
 use <net/socket>
 use <net/tcp>
 use <collections/strings>
+use <collections/iter>
 use <net/error>
 
 unsafe external "C" as c because "a reader process for the large send":
@@ -76,10 +77,10 @@ fn run() i32 | NetError:
             open := false
         reply.extend(chunk)
     let string text = string.from_bytes(nom reply).realise("")
-    let string[] parts = text.split(" ")
+    let Iterator@(peek string) parts = text.split(" ")
     let string expected = "{want}"
-    println("the reader got {parts[0]} bytes")
-    println("the sums match {parts[1] == expected}")
+    println("the reader got {parts.next().realise("-")} bytes")
+    println("the sums match {parts.next().realise("-") == expected}")
 
     let ptr status = c.calloc(1, 4)
     c.waitpid(pid, status, 0)

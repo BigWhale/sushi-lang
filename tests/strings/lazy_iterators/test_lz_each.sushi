@@ -1,0 +1,85 @@
+# `chars`, `split`, `lines` and `split_whitespace` answer lazy iterators over a place, also
+# through a `peek` return of a place or of a literal. A walk, `next()`, `take` and
+# `clone_each().collect()` read the same items. `split` keeps an empty piece at each end and
+# between two delimiters, and an empty delimiter gives the whole text once. `lines` cuts at
+# each `\n` and removes one `\r` before it. An empty text gives one empty piece to `split`,
+# and no item to the other three.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "split [] [a] [] [b] []\nmulti [x] [y] []\nwhole [abc]\ntemp [a] [] [b] []\ndelim [x] [y] []\nviewed [Mostly] [Harmless]\nliteral [a] [b]\nnone []\nnolines\nnowords\nnochars 0\nlines [a] [b] [] [c]\ncrlf [a] [b]\nwords [Mostly] [Harmless]\nwide [čaj] [žep→x𝄞]\nchars č a j , ž e p → x 𝄞\nnext x y -\nfirst č\ntake [] [a]\ntake_lines [a] [b]\ntake_chars ča\ncollect 2 Mostly Harmless\ncollect_chars 10\nnested [a] [b] [c] [d]\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+fn show(string label, nom Iterator@(peek string) it) ~:
+    let string out = "{label}"
+    foreach(p in it):
+        out := "{out} [{p}]"
+    println(out)
+
+fn main() i32:
+    let string csv = ",a,,b,".concat("")
+    show("split", nom csv.split(","))
+    let string sep = "::".concat("")
+    let string multi = "x::y::".concat("")
+    show("multi", nom multi.split(sep))
+    let string word = "abc".concat("")
+    show("whole", nom word.split(""))
+    show("temp", nom csv.split(",".concat("")).skip(1))
+    show("delim", nom multi.split(sep.trim_end_matches(" ")))
+    let string slashed = "Mostly \t Harmless///".concat("")
+    show("viewed", nom slashed.trim_end_matches("/").split_whitespace())
+    show("literal", nom "a b///".trim_end_matches("/").split_whitespace())
+
+    let string none = "".concat("")
+    show("none", nom none.split(","))
+    show("nolines", nom none.lines())
+    show("nowords", nom none.split_whitespace())
+    let i32 count = 0
+    foreach(_ in none.chars()):
+        count := count + 1
+    println("nochars {count}")
+
+    let string text = "a\r\nb\n\nc\n".concat("")
+    show("lines", nom text.lines())
+    let string crlf = "a\r\nb".concat("")
+    show("crlf", nom crlf.lines())
+    let string ws = "  Mostly \t Harmless\n".concat("")
+    show("words", nom ws.split_whitespace())
+
+    let string wide = "čaj,žep→x𝄞".concat("")
+    show("wide", nom wide.split(","))
+    let string spelled = "chars"
+    foreach(c in wide.chars()):
+        spelled := "{spelled} {c}"
+    println(spelled)
+
+    let string pair = "x,y".concat("")
+    let Iterator@(peek string) parts = pair.split(",")
+    println("next {parts.next().realise("-")} {parts.next().realise("-")} {parts.next().realise("-")}")
+    let Iterator@(char) letters = wide.chars()
+    match letters.next():
+        Maybe.Some(c) -> println("first {c}")
+        Maybe.None() -> println("first none")
+
+    show("take", nom csv.split(",").take(2))
+    show("take_lines", nom text.lines().take(2))
+    let string two = "take_chars "
+    foreach(c in wide.chars().take(2)):
+        two := "{two}{c}"
+    println(two)
+
+    let List@(string) kept = ws.split_whitespace().clone_each().collect()
+    let string listed = "collect {kept.len()}"
+    foreach(w in kept.iter()):
+        listed := "{listed} {w}"
+    println(listed)
+    let List@(char) all = wide.chars().collect()
+    println("collect_chars {all.len()}")
+
+    let string grid = "a,b\nc,d\n".concat("")
+    let string cells = "nested"
+    foreach(line in grid.lines()):
+        foreach(cell in line.split(",")):
+            cells := "{cells} [{cell}]"
+    println(cells)
+    return 0

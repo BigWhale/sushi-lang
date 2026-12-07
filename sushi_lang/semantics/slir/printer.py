@@ -124,6 +124,9 @@ def _iterator_source(source: r.IterSource) -> str:
         return "elements lent" if source.lent else "elements owned"
     if isinstance(source, r.IterMapView):
         return f"{source.view} {'lent' if source.lent else 'owned'}"
+    if isinstance(source, r.IterText):
+        held = f" delimiter {source.delimiter}" if source.delimiter is not None else ""
+        return f"{source.method} {'lent' if source.lent else 'owned'}{held}"
     if isinstance(source, r.IterRange):
         return f"range step {source.step}"
     if isinstance(source, r.IterNew):

@@ -1,11 +1,10 @@
 """Conversion Operations for Strings"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import STRING_BYTES, ascii_of, string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, string_size_i64
 from ..common import (
-    allocate_substring, build_string_struct, declare_malloc, declare_memcpy, empty_string,
+    build_string_struct, declare_malloc, declare_memcpy, empty_string,
 )
-from .search import emit_find_bytes, emit_string_count
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -49,107 +48,6 @@ def emit_string_to_bytes(module: ir.Module) -> ir.Function:
     struct_complete = builder.insert_value(struct_with_cap, byte_data, 2, name="result")
 
     builder.ret(struct_complete)
-
-    return func
-
-
-def emit_string_split(module: ir.Module) -> ir.Function:
-    """Emit `{i64 len, i64 cap, {i8*, i64, i8}* data} string_split({i8*, i64, i8} str, {i8*, i64, i8} delim)`.
-    """
-    func_name = "string_split"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    _i8, _i8_ptr, _, i64, string_type = get_string_types()
-    string_ptr = string_type.as_pointer()
-    dyn_array_type = get_dynamic_array_type(string_type)
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(dyn_array_type, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "delim"
-
-    entry_block = func.append_basic_block("entry")
-    empty_delim_block = func.append_basic_block("empty_delim")
-    normal_split_block = func.append_basic_block("normal_split")
-    split_loop_block = func.append_basic_block("split_loop")
-    split_match_block = func.append_basic_block("split_match")
-    split_done_block = func.append_basic_block("split_done")
-    return_block = func.append_basic_block("return")
-
-    builder = ir.IRBuilder(entry_block)
-    str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size_i64(builder, func.args[0], name="str_size")
-    delim_data = builder.extract_value(func.args[1], 0, name="delim_data")
-    delim_size = string_size_i64(builder, func.args[1], name="delim_size")
-
-    delim_is_empty = builder.icmp_signed("==", delim_size, ir.Constant(i64, 0), name="delim_is_empty")
-    builder.cbranch(delim_is_empty, empty_delim_block, normal_split_block)
-
-    builder.position_at_end(empty_delim_block)
-    one_elem = ir.Constant(i64, 1)
-    array_data_empty = emit_checked_malloc(builder, malloc, ir.Constant(i64, STRING_BYTES), name="array_data_empty")
-    array_data_empty_typed = builder.bitcast(array_data_empty, string_ptr, name="array_data_empty_typed")
-    builder.store(func.args[0], array_data_empty_typed)
-
-    undef_empty = ir.Constant(dyn_array_type, ir.Undefined)
-    struct_empty_len = insert_len(None, undef_empty, one_elem, builder=builder)
-    struct_empty_cap = insert_cap(None, struct_empty_len, one_elem, builder=builder)
-    result_empty = builder.insert_value(struct_empty_cap, array_data_empty_typed, 2, name="result_empty")
-    empty_delim_end = builder.block
-    builder.branch(return_block)
-
-    builder.position_at_end(normal_split_block)
-    count = builder.call(emit_string_count(module), [func.args[0], func.args[1]], name="count")
-    num_strings = builder.add(count, ir.Constant(i64, 1), name="num_strings")
-    array_bytes = builder.mul(num_strings, ir.Constant(i64, STRING_BYTES), name="array_bytes")
-    array_data_raw = emit_checked_malloc(builder, malloc, array_bytes, name="array_data_raw")
-    array_data = builder.bitcast(array_data_raw, string_ptr, name="array_data")
-    ascii = ascii_of(builder, func.args[0])
-    normal_split_end = builder.block
-    builder.branch(split_loop_block)
-
-    def store_piece(index: ir.Value, start: ir.Value, end: ir.Value) -> None:
-        piece = allocate_substring(builder, malloc, memcpy, str_data, start,
-                                   builder.sub(end, start, name="piece_size"), i64, ascii)
-        builder.store(piece, builder.gep(array_data, [index], name="piece_ptr"))
-
-    builder.position_at_end(split_loop_block)
-    start = builder.phi(i64, name="start")
-    index = builder.phi(i64, name="index")
-    start.add_incoming(ir.Constant(i64, 0), normal_split_end)
-    index.add_incoming(ir.Constant(i64, 0), normal_split_end)
-    at = emit_find_bytes(builder, str_data, str_size, delim_data, delim_size, start)
-    hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
-    builder.cbranch(hit, split_match_block, split_done_block)
-
-    builder.position_at_end(split_match_block)
-    store_piece(index, start, at)
-    start.add_incoming(builder.add(at, delim_size, name="after"), builder.block)
-    index.add_incoming(builder.add(index, ir.Constant(i64, 1), name="next_index"), builder.block)
-    builder.branch(split_loop_block)
-
-    builder.position_at_end(split_done_block)
-    store_piece(index, start, str_size)
-
-    undef_result = ir.Constant(dyn_array_type, ir.Undefined)
-    result_with_len = insert_len(None, undef_result, num_strings, builder=builder)
-    result_with_cap = insert_cap(None, result_with_len, num_strings, builder=builder)
-    result_normal = builder.insert_value(result_with_cap, array_data, 2, name="result_normal")
-    split_done_end = builder.block
-    builder.branch(return_block)
-
-    builder.position_at_end(return_block)
-    result_phi = builder.phi(dyn_array_type, name="result")
-    result_phi.add_incoming(result_empty, empty_delim_end)
-    result_phi.add_incoming(result_normal, split_done_end)
-    builder.ret(result_phi)
 
     return func
 
