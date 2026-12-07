@@ -53,8 +53,8 @@ extension of that name in your program becomes this error.
 
 ## Overview
 
-String methods do not change their receiver; each one returns a new value. These methods
-are built in:
+String methods do not change their receiver; each one returns a new value or a view of the
+receiver. These methods are built in:
 - **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
 - **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
