@@ -7,5 +7,5 @@ fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     sb.bytes.push(a'\xfe')
     sb.bytes := from([a'\xff'])
-    println(sb.finish().realise(""))
+    println(sb.finish())
     return 0

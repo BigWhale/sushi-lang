@@ -1,0 +1,58 @@
+# `StringBuilder` takes only valid text, and `finish()` gives the string with no scan. The
+# builder sets the ASCII bit only when every byte is ASCII, so `len()` and a slice count
+# characters. `push_char` writes 1 to 4 bytes; each answer is the same as `to_str()`.
+# EXPECT_STDOUT_EXACT: "Mostly čHarmless!\n17 18 false\n čH\nMostly Harmless!\n16 16 true\nHarmless\n[] 0 0 true []\nhéllo wörld 11 13 false\nwö\nx€😀 3 8 false\n€😀\nU+0 true 1 1\nU+7F true 1 1\nU+80 true 2 1\nU+7FF true 2 1\nU+800 true 3 1\nU+FFFF true 3 1\nU+10000 true 4 1\nU+10FFFF true 4 1\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn width(u32 v) ~:
+    let char c = char.from_u32(v).realise('?')
+    let StringBuilder sb = StringBuilder.new()
+    sb.push_char(c)
+    let string s = sb.finish()
+    println("U+{v.to_hex().upper()} {s == c.to_str()} {s.size()} {s.len()}")
+
+fn main() i32:
+    let StringBuilder mixed = StringBuilder.new()
+    mixed.push("Mostly ")
+    mixed.push_char('č')
+    mixed.push("Harmless")
+    mixed.push_char('!')
+    let string m = mixed.finish()
+    println(m)
+    println("{m.len()} {m.size()} {m.is_ascii()}")
+    println(m[6..9])
+
+    let StringBuilder plain = StringBuilder.new()
+    plain.push("Mostly Harmless")
+    plain.push_char('!')
+    let string p = plain.finish()
+    println(p)
+    println("{p.len()} {p.size()} {p.is_ascii()}")
+    println(p[7..15])
+
+    let StringBuilder empty = StringBuilder.new()
+    let string e = empty.finish()
+    println("[{e}] {e.len()} {e.size()} {e.is_ascii()} [{e[0..0]}]")
+
+    let StringBuilder pushed = StringBuilder.new()
+    pushed.push("héllo")
+    pushed.push(" ")
+    pushed.push("wörld")
+    let string w = pushed.finish()
+    println("{w} {w.len()} {w.size()} {w.is_ascii()}")
+    println(w[6..8])
+
+    let StringBuilder wide = StringBuilder.new()
+    wide.push_char('x')
+    wide.push_char('€')
+    wide.push_char('😀')
+    let string d = wide.finish()
+    println("{d} {d.len()} {d.size()} {d.is_ascii()}")
+    println(d[1..3])
+
+    let u32[8] bounds = [0, 0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF]
+    foreach(v in bounds.iter()):
+        width(v)
+    return 0

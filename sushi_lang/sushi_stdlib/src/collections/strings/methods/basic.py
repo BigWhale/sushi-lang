@@ -4,6 +4,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.backend.string_layout import ascii_of, owned_of, string_size_i64, string_value
 from ..common import declare_malloc, declare_memcpy
+from ..intrinsics.utf8_count import load_word
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_realloc
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc, emit_checked_realloc
@@ -50,6 +51,56 @@ def emit_string_len(module: ir.Module) -> ir.Function:
     builder = ir.IRBuilder(func.append_basic_block("entry"))
     builder.ret(emit_char_count(builder, func.args[0]))
 
+    return func
+
+
+def emit_string_is_ascii(module: ir.Module) -> ir.Function:
+    """Emit `i8 string_is_ascii({i8*, i64, i8} str)`: 1 at once when the ASCII bit is set.
+    Else a scan reads 8 bytes at a time, then the tail, and stops at the first byte at or
+    above 0x80."""
+    func = module.globals.get("string_is_ascii")
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
+
+    i8, _, _, i64, string_type = get_string_types()
+    func = ir.Function(module, ir.FunctionType(i8, [string_type]), name="string_is_ascii")
+    text = func.args[0]
+    text.name = "str"
+    entry, word_header, word_body, tail_header, tail_body, yes, no = (
+        func.append_basic_block(name) for name in
+        ("entry", "word_header", "word_body", "tail_header", "tail_body", "yes", "no"))
+
+    builder = ir.IRBuilder(entry)
+    data = builder.extract_value(text, 0, name="data")
+    size = string_size_i64(builder, text, name="size")
+    words_end = builder.and_(size, ir.Constant(i64, ~7), name="words_end")
+    builder.cbranch(ascii_of(builder, text), yes, word_header)
+
+    builder.position_at_end(word_header)
+    word_index = builder.phi(i64, name="word_index")
+    word_index.add_incoming(ir.Constant(i64, 0), entry)
+    builder.cbranch(builder.icmp_signed("<", word_index, words_end), word_body, tail_header)
+
+    builder.position_at_end(word_body)
+    high = builder.and_(load_word(builder, data, word_index),
+                        ir.Constant(i64, 0x8080808080808080), name="high")
+    word_index.add_incoming(builder.add(word_index, ir.Constant(i64, 8)), word_body)
+    builder.cbranch(builder.icmp_unsigned("!=", high, ir.Constant(i64, 0)), no, word_header)
+
+    builder.position_at_end(tail_header)
+    tail_index = builder.phi(i64, name="tail_index")
+    tail_index.add_incoming(word_index, word_header)
+    builder.cbranch(builder.icmp_signed("<", tail_index, size), tail_body, yes)
+
+    builder.position_at_end(tail_body)
+    byte = builder.load(builder.gep(data, [tail_index]), name="byte")
+    tail_index.add_incoming(builder.add(tail_index, ir.Constant(i64, 1)), tail_body)
+    builder.cbranch(builder.icmp_unsigned(">=", byte, ir.Constant(i8, 0x80)), no, tail_header)
+
+    builder.position_at_end(yes)
+    builder.ret(ir.Constant(i8, 1))
+    builder.position_at_end(no)
+    builder.ret(ir.Constant(i8, 0))
     return func
 
 

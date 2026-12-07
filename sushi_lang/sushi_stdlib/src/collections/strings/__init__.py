@@ -16,6 +16,7 @@ from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
 from .methods.basic import (
     emit_string_size,
     emit_string_len,
+    emit_string_is_ascii,
     emit_string_concat,
     emit_string_append,
 )
@@ -109,6 +110,7 @@ def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
 METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
+    ("is_ascii", (), _BOOL),
     ("upper", (), _S),
     ("lower", (), _S),
     ("cap", (), _S),
@@ -204,6 +206,7 @@ def generate_module_ir() -> ir.Module:
 
     emit_string_size(module)
     emit_string_len(module)
+    emit_string_is_ascii(module)
     # Note: is_empty is NOT included - it's an inline intrinsic in compiler/is_empty.py
     emit_string_concat(module)
     emit_string_append(module)

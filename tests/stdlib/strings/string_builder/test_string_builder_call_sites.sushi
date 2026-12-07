@@ -13,19 +13,19 @@ struct Report:
 
 extend Report line(poke self, string text) ~:
     self.out.push(text)
-    self.out.push_byte(a'\n')
+    self.out.push_char('\n')
     self.count := self.count + 1
 
 fn greet(poke StringBuilder sb, string name) ~:
     sb.push("Hello, ")
     sb.push(name)
-    sb.push_byte(a'!')
+    sb.push_char('!')
 
 fn digits(i32 n) string:
     let StringBuilder sb = StringBuilder.new()
     foreach(i in 0..n):
         sb.push("{i}")
-    return sb.finish().realise("")
+    return sb.finish()
 
 fn pieces(string param, i32 n) string:
     let StringBuilder sb = StringBuilder.new()
@@ -40,13 +40,13 @@ fn pieces(string param, i32 n) string:
     sb.push(" ")
     sb.push("{40 + 2} ")
     sb.push(param.sleft(1).clone())
-    return sb.finish().realise("")
+    return sb.finish()
 
 fn unfinished() ~:
     let StringBuilder sb = StringBuilder.new()
     sb.push("lost ")
     sb.push("{42}")
-    sb.push_byte(a'?')
+    sb.push_char('?')
 
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()
@@ -54,14 +54,14 @@ fn main() i32:
     let string name = "Ford"
     sb.push(" ")
     greet(poke sb, name)
-    println(sb.finish().realise(""))
+    println(sb.finish())
 
     let Report r = Report(StringBuilder.new(), 0)
     r.line("one")
     r.line("two")
     println("{r.count} {r.out.size()}")
     let StringBuilder taken = nom r.out
-    println(taken.finish().realise(""))
+    println(taken.finish())
 
     let string kept = digits(5)
     println(kept)

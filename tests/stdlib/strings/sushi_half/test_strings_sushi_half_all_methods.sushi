@@ -36,7 +36,7 @@ fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     sb.push("report: ")
     sb.push("{keys.len()}")
-    sb.push_byte(a' ')
+    sb.push_char(' ')
     sb.push("keys")
-    println(sb.finish().realise(""))
+    println(sb.finish())
     return 0

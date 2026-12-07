@@ -55,7 +55,7 @@ extension of that name in your program becomes this error.
 
 String methods do not change their receiver; each one returns a new value. These methods
 are built in:
-- **Inspection**: len, size, is_empty, contains, starts_with, ends_with, find, find_last, count, eq
+- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
 - **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
@@ -101,6 +101,19 @@ Check if string is empty.
 ```sushi
 if (s.is_empty()):
     println("Empty string")
+```
+
+### `.is_ascii() -> bool`
+
+Gives true when every byte of the string is below 0x80. When the string carries the ASCII
+bit, the answer comes at once. Else the method reads the bytes, 8 at a time, and stops at
+the first byte at or above 0x80. The answer is always exact: a view of the ASCII part of
+a text that is not ASCII gives true.
+
+```sushi
+println("Mostly Harmless".is_ascii())  # true
+println("héllo".is_ascii())            # false
+println("".is_ascii())                 # true
 ```
 
 ### `.contains(string needle) -> bool`
@@ -1009,16 +1022,19 @@ Output:
 ## StringBuilder
 
 A `StringBuilder` collects many pieces of text and makes one string at the end. Each
-`push` copies its piece one time, into one byte buffer. `finish` gives the string with the
-buffer itself, so the end copies no byte. No byte is checked for UTF-8.
+`push` copies its piece one time, into one byte buffer. The builder takes only text (a
+`string` or a `char`), so its bytes are always valid UTF-8, and it records if every byte is
+ASCII. Thus `finish` gives the string with the buffer itself: the end copies no byte, scans
+no byte, and cannot fail.
 
 ```sushi
 public opaque struct StringBuilder:
     u8[] bytes
+    bool is_ascii
 ```
 
-The struct is `opaque`: outside this module a program cannot construct it with its field,
-and cannot read, write or destructure the field
+The struct is `opaque`: outside this module a program cannot construct it with its fields,
+and cannot read, write or destructure a field
 ([CE3025](../../error-catalog.md#ce3025)). Use `StringBuilder.new()` and the methods.
 `==`, `hash`, `clone` and the drop still work.
 
@@ -1026,10 +1042,10 @@ and cannot read, write or destructure the field
 |---|---|---|
 | `new` | `extend StringBuilder static new() StringBuilder` | Makes an empty builder. |
 | `push` | `extend StringBuilder push(poke self, string s) ~` | Appends the bytes of `s`. The string is a borrow: it stays yours. |
-| `push_byte` | `extend StringBuilder push_byte(poke self, u8 b) ~` | Appends one byte. |
+| `push_char` | `extend StringBuilder push_char(poke self, char c) ~` | Appends the UTF-8 bytes of `c`: 1 to 4 bytes. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
 | `is_empty` | `extend StringBuilder is_empty() bool` | Gives true when the builder holds no byte. An empty piece appends no byte. |
-| `finish` | `extend StringBuilder finish(nom self) string \| Utf8Error` | Gives the string and spends the builder. `push_byte` can add any byte, so the bytes are checked as UTF-8: bad bytes give `Utf8Error.Invalid(offset)`. |
+| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. The string takes the buffer, with no copy and no scan. The string carries the ASCII bit when every piece was ASCII. |
 
 `size()` counts bytes, and the `len()` of the result counts characters: `"é"` is 2 bytes
 and 1 character. `finish` takes `nom self`, so a use of the builder after `finish` is
@@ -1043,14 +1059,14 @@ fn label(poke StringBuilder sb, string key, i32 value) ~:
     sb.push(key)
     sb.push("=")
     sb.push("{value}")
-    sb.push_byte(a';')
+    sb.push_char(';')
 
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     label(poke sb, "answer", 42)
     label(poke sb, "towels", 1)
     println("{sb.size()} {sb.is_empty()}")
-    let string text = sb.finish().realise("")
+    let string text = sb.finish()
     println(text)
     return 0
 ```
@@ -1065,7 +1081,7 @@ answer=42;towels=1;
 When one local string grows in one loop, `s := s.concat(x)` is enough: the compiler appends
 to the buffer of `s` in place (see [`.concat`](#concatstring-other---string)). Use a
 `StringBuilder` when the pieces come from more than one function or from a struct
-field, when you append single bytes, or when the form is not exactly `s := s.concat(x)`.
+field, when you append single characters, or when the form is not exactly `s := s.concat(x)`.
 
 ## Best Practices
 

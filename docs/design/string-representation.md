@@ -49,8 +49,15 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
+| `StringBuilder.finish()` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
+
+`string.is_ascii()` (`emit_string_is_ascii`, `basic.py` of the string generators) gives
+the exact answer to the user. It reads the bit through `ascii_of`: a set bit answers true
+at once. A clear bit means "not known", so the method then reads the bytes, 8 at a time
+(`load_word`, `intrinsics/utf8_count.py`), then the tail, and stops at the first byte at or
+above 0x80. A view of the ASCII part of a text that is not ASCII thus answers true.
 
 ### The character count, the character offset and the character range
 

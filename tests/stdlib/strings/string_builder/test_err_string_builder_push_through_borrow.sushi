@@ -9,5 +9,5 @@ fn add(StringBuilder sb) ~:
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     add(sb)
-    println(sb.finish().realise(""))
+    println(sb.finish())
     return 0

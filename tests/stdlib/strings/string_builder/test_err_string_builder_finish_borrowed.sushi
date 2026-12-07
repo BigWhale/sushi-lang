@@ -4,7 +4,7 @@
 use <collections/strings>
 
 fn done(StringBuilder sb) string:
-    return sb.finish().realise("")
+    return sb.finish()
 
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()

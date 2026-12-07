@@ -947,12 +947,16 @@ public extend f32 to_fixed(i32 p) string:
 Collects text, and makes one string at the end.
 
 Each `push` copies its piece one time, into one buffer; `finish` takes the buffer with no
-copy. The struct is opaque: outside this module it cannot be constructed with its field,
-and its field cannot be read or written. Use `new` and the methods.
+copy and no scan. The builder takes only text (a `string` or a `char`), so its bytes are
+always valid UTF-8, and it knows if every byte is ASCII. The struct is opaque: outside this
+module it cannot be constructed with its fields, and its fields cannot be read or written.
+Use `new` and the methods.
 :##
 public opaque struct StringBuilder:
     ##: The bytes collected so far. :##
     u8[] bytes
+    ##: True when every byte collected so far is below 0x80. :##
+    bool is_ascii
 
 ##:
 Makes an empty builder.
@@ -965,7 +969,7 @@ Makes an empty builder.
   ```
 :##
 public extend StringBuilder static new() StringBuilder:
-    return StringBuilder(from([]))
+    return StringBuilder(from([]), true)
 
 ##:
 Appends the bytes of a string.
@@ -975,25 +979,41 @@ Appends the bytes of a string.
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly Harmless")
-  println(sb.finish().realise(""))
+  println(sb.finish())
   ```
 :##
 public extend StringBuilder push(poke self, string s) ~:
     self.bytes.extend_str(s)
+    self.is_ascii := self.is_ascii and s.is_ascii()
 
 ##:
-Appends one byte.
+Appends one character, as its 1 to 4 UTF-8 bytes.
 
-- Parameter b: The byte to append.
+- Parameter c: The character to append.
 - Example:
   ```sushi
   let StringBuilder sb = StringBuilder.new()
-  sb.push_byte(a'!')
-  println(sb.finish().realise(""))
+  sb.push_char('!')
+  println(sb.finish())
   ```
 :##
-public extend StringBuilder push_byte(poke self, u8 b) ~:
-    self.bytes.push(b)
+public extend StringBuilder push_char(poke self, char c) ~:
+    let u32 v = c as u32
+    if (v < 0x80):
+        self.bytes.push(v as u8)
+    elif (v < 0x800):
+        self.bytes.push((0xC0 | (v >> 6)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    elif (v < 0x10000):
+        self.bytes.push((0xE0 | (v >> 12)) as u8)
+        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    else:
+        self.bytes.push((0xF0 | (v >> 18)) as u8)
+        self.bytes.push((0x80 | ((v >> 12) & 0x3F)) as u8)
+        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    self.is_ascii := self.is_ascii and c.is_ascii()
 
 ##:
 Counts the bytes collected so far.
@@ -1024,19 +1044,18 @@ public extend StringBuilder is_empty() bool:
 ##:
 Makes the string, and spends the builder.
 
-The string takes the buffer: no byte is copied. `push_byte` can add any byte, so the bytes
-are checked as UTF-8.
+The string takes the buffer: no byte is copied and no byte is scanned. The builder knows
+that its bytes are valid UTF-8, and if they are all ASCII.
 
 - Returns: The collected text.
-- Errors: `Utf8Error.Invalid` with the byte offset of the first bad byte, when the bytes
-  are not UTF-8. The buffer is freed.
 - Example:
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly ")
   sb.push("Harmless")
-  println(sb.finish().realise(""))
+  println(sb.finish())
   ```
 :##
-public extend StringBuilder finish(nom self) string | Utf8Error:
-    return Result.Ok(string.from_bytes(nom self.bytes)??)
+public extend StringBuilder finish(nom self) string:
+    let bool is_ascii = self.is_ascii
+    return __sushi_string_from_valid_bytes(nom self.bytes, is_ascii)
