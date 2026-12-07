@@ -567,7 +567,8 @@ payload is [CE2442](../error-catalog.md#ce2442). A type parameter as `E` counts 
 owner (the root of the place, `walk_place`) is a member of the source set:
 `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source, and the
 answer of another borrowed return over the sources. A borrow of a local, of a parameter that
-is not a member, or of a temporary, and an owned value (`from([1])`), are
+is not a member, or of a temporary, an owned value (`from([1])`), and a lent iterator with
+an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439), are
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the
 caller as it is. `Result.Err(...)` is an ordinary return.
 

@@ -1,0 +1,32 @@
+# A `peek` function may answer a chain of lent iterators. A function without `peek` may
+# answer a chain with an owned source: the answer is an owned iterator, and its item
+# borrows the iterator (#1439).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nMostly\nHarmless\nMostly\nHarmless\nMostly\nHarmless\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".clone()])
+
+fn both(string[] xs, string[] ys) peek Iterator@(peek string):
+    return xs.iter().chain(nom ys.iter())
+
+fn mixed(string[] xs) Iterator@(peek string):
+    return xs.clone().iter().chain(nom make_vec().iter())
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone()])
+    let string[] ys = from(["Harmless".clone()])
+    let Iterator@(peek string) lent = both(xs, ys)
+    println("{lent.next().realise("-")} {lent.next().realise("-")}")
+    foreach(t in both(xs, ys)):
+        println(t)
+    let Iterator@(peek string) it = mixed(xs)
+    let Maybe@(string) first = it.next()
+    println(first.realise("-"))
+    let Maybe@(string) second = it.next()
+    println(second.realise("-"))
+    foreach(t in mixed(xs)):
+        println(t)
+    return 0

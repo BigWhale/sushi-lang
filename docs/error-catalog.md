@@ -2413,7 +2413,7 @@ In `peek T | E` the mode applies to the `Ok` payload, and the whole `Result` is 
 
 **Help:** `` return a view of 'xs', or drop `peek` and return an owned value ``
 
-Each value that a `peek T` function returns must be a borrow whose owner is a source of the function (see [the borrow model](design/borrow-model.md), S10h). `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source and the answer of another borrowed return over the sources are legal. A borrow of a local, a borrow of a parameter that is not a source, a borrow of a temporary and an owned value are refused. In `peek T | E` the rule holds for the payload of `Result.Ok(...)`.
+Each value that a `peek T` function returns must be a borrow whose owner is a source of the function (see [the borrow model](design/borrow-model.md), S10h). `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source and the answer of another borrowed return over the sources are legal. A borrow of a local, a borrow of a parameter that is not a source, a borrow of a temporary and an owned value are refused. A lent iterator with an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`) is refused too: the caller reads the answer as a view of the sources only, so an item of `it.next()` would outlive the owned storage (see [iteration](design/iteration.md), ruling 12). Give the owned source as a source parameter, or drop `peek` and answer an owned iterator (`xs.clone().iter()`). In `peek T | E` the rule holds for the payload of `Result.Ok(...)`.
 
 ### CE2444 {#ce2444}
 

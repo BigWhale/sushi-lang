@@ -370,13 +370,19 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "a borrow, or a borrowed parameter whose type owns a resource. The owner of a place "
     "is the root of the place (`walk_place`): `xs[a..b]`, `self.data`, `xs[0]`, a `let` "
     "of such a view, an iterator over a source, and the answer of another borrowed return "
-    "over the sources are legal. Four shapes are refused: a borrow of a LOCAL, which the "
+    "over the sources are legal. Five shapes are refused: a borrow of a LOCAL, which the "
     "function frees at the return; a borrow of a parameter that is NOT A SOURCE (a `nom` "
     "parameter, or a parameter of a plain type); a borrow of a TEMPORARY, which is freed "
-    "at the end of the statement; and an OWNED value (`from([1])`, a literal, the answer "
-    "of an owned call), which has no owner after the return. In `peek T | E` the rule "
-    "holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop `peek` "
-    "and return an owned value."))
+    "at the end of the statement; an OWNED value (`from([1])`, a literal, the answer "
+    "of an owned call), which has no owner after the return; and a lent iterator with an "
+    "OWNED SOURCE in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439). The "
+    "caller reads the answer as a view of the sources only, so an item of `it.next()` "
+    "would borrow the sources and not the iterator, and outlive the owned storage when "
+    "the iterator is dropped (iteration.md ruling 12). For that shape, give the owned "
+    "source as a source parameter, or drop `peek` and answer an owned iterator (copy the "
+    "source, `xs.clone().iter()`): its item then borrows the iterator. In `peek T | E` the "
+    "rule holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop "
+    "`peek` and return an owned value."))
 
 _add(ErrorMessage("CE2444", Severity.ERROR,
     "cannot bind the answer of '{callee}': it borrows a temporary argument that is freed at the end of the statement",

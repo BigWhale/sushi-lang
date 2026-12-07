@@ -1,0 +1,17 @@
+# A zip of a lent iterator and an owned iterator owns storage, so a `peek` function may
+# not answer it, also through a `let` (#1439).
+# EXPECT_ERROR_CODES_EXACT: CE2443
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".clone()])
+
+fn paired(string[] xs) peek Iterator@((peek string, peek string)):
+    let Iterator@((peek string, peek string)) it = xs.iter().zip(nom make_vec().iter())
+    return it
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone()])
+    foreach((a, b) in paired(xs)):
+        println("{a} {b}")
+    return 0

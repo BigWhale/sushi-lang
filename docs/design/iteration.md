@@ -751,7 +751,19 @@ answer is a view, and the answer cannot leave the function as an owned value
 
 One predicate decides between the two cases (`item_borrows_iterator`,
 `semantics/passes/borrow/iterators.py`). The borrow pass writes its answer for each call
-in the item view row, and SLIR lowering reads that row (`view_of_item`). The rule for a
+in the item view row, and SLIR lowering reads that row (`view_of_item`).
+
+**A `peek` return of an iterator that owns storage.** The caller reads the answer of a
+`peek` function as a view of the sources only, so an item of `it.next()` over the answer
+borrows the sources and not the iterator. Thus a `peek` function may answer an iterator only
+if no source in its adapter tree owns storage: `return xs.iter().chain(nom
+make().iter())` is **[CE2443](../error-catalog.md#ce2443)** in the body (#1439). The same
+predicate decides (`item_borrows_iterator`, in `_why_not_a_view`,
+`semantics/passes/borrow/borrowed_returns.py`). The check is in the body, so a `.slib`
+records nothing more: its consumer compiles the source of the function and gets the same
+check. The escapes: give the owned source as a source parameter, or drop `peek` and answer
+an owned iterator (`xs.clone().iter().chain(nom make().iter())`), whose item then borrows the
+iterator. The rule for a
 LENT iterator with no owned source holds because each of its items is in the storage of
 the owners. `flat_map` keeps each inner iterator in its state and drops it at its end, so
 its items are owned (ruling 11).

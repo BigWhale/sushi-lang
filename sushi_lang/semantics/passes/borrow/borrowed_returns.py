@@ -214,14 +214,18 @@ def _owns_nothing(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
 
 def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
                     value: e.ShirExpr) -> Optional[str]:
-    """Why `value` is not a borrow of a source, or None when it is one."""
-    from .iterators import lent_owners
+    """Why `value` is not a borrow of a source, or None when it is one. A lent iterator
+    with an owned source in its adapter tree is not one: the caller reads it as a view of
+    the sources only (iteration.md ruling 12, `item_borrows_iterator`)."""
+    from .iterators import item_borrows_iterator, lent_owners
     call = borrowed_call(checker, value)
     if call is not None:
         owners, temporary = call_owners(checker, call)
         return _TEMPORARY if temporary is not None else _outside(checker, returned, owners)
     lent = lent_owners(checker, value)
     if lent is not None:
+        if item_borrows_iterator(checker, value):
+            return _OWNED_STORAGE
         return _outside(checker, returned, lent)
     if names_an_owner(checker, value):
         owner = borrow_owner(checker, value)
@@ -244,6 +248,7 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
 
 _TEMPORARY = "it borrows a temporary, which is freed at the end of the statement"
 _OWNED = "it is an owned value, not a borrow of a source"
+_OWNED_STORAGE = "an iterator in its adapter tree owns storage, which is not a source"
 
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,
