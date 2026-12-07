@@ -129,7 +129,7 @@ def _string_of_bytes_call(validator: TypeValidator, node: e.Call, ref: e.GlobalR
     validator.body_answers().record_callee(node.shir_id, ResolvedCall(Intrinsic(name)))
     bytes_type = DynamicArrayType(base_type=BuiltinType.U8)
     params = (bytes_type, *(ty for _, ty in extra))
-    modes = (ParamMode.NOM, *(ParamMode.BORROW for _ in extra))  # each extra is a plain value
+    modes = (ParamMode.NOM, *(ParamMode.BORROW for _ in extra))
     visit.answer(validator, ref, FunctionType(param_types=params, ok_type=BuiltinType.STRING,
                                               err_type=None, param_modes=modes))
     check_arguments(validator, name, params, node.args, ref.loc,
