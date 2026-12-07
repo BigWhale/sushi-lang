@@ -276,15 +276,68 @@ public extend string trim_matches(string t) peek string:
     return self.trim_start_matches(t).trim_end_matches(t)
 
 ##:
-Tests if a text holds a character.
+Gives the byte count of the character that starts at a byte.
+
+- Parameter s: The text.
+- Parameter at: The offset of the first byte of the character.
+- Returns: The width that the first byte states, 1 to 4.
+:##
+fn char_width_at(string s, i64 at) i64:
+    let u8 b = s.as_bytes()[at]
+    if (b >= a'\xf0'):
+        return 4
+    if (b >= a'\xe0'):
+        return 3
+    if (b >= a'\xc0'):
+        return 2
+    return 1
+
+##:
+Gives the offset of the first byte of the character that ends at `end`.
+
+- Parameter s: The text.
+- Parameter end: The offset after the character. It is more than 0.
+- Returns: The offset of the last byte before `end` that is not a continuation byte.
+:##
+fn char_start_before(string s, i64 end) i64:
+    let u8[] bytes = s.as_bytes()
+    let i64 at = end - 1
+    while (at > 0 and (bytes[at] & a'\xc0') == a'\x80'):
+        at := at - 1
+    return at
+
+##:
+Gives the code point of the character in the bytes `at` to `at + w`.
+
+- Parameter s: The text.
+- Parameter at: The offset of the first byte of the character.
+- Parameter w: The byte count of the character, 1 to 4.
+- Returns: The code point.
+:##
+fn code_point_at(string s, i64 at, i64 w) u32:
+    let u8[] bytes = s.as_bytes()
+    let u8 lead = bytes[at]
+    if (w == 2):
+        lead := lead & a'\x1f'
+    elif (w == 3):
+        lead := lead & a'\x0f'
+    elif (w == 4):
+        lead := lead & a'\x07'
+    let u32 v = lead as u32
+    foreach(i in 1..w):
+        v := (v << 6) | ((bytes[at + i] & a'\x3f') as u32)
+    return v
+
+##:
+Tests if a text holds a code point.
 
 - Parameter set: The text to search.
-- Parameter c: The character to find.
-- Returns: True when one character of `set` is `c`.
+- Parameter v: The code point to find.
+- Returns: True when one character of `set` has the code point `v`.
 :##
-fn holds_char(string set, char c) bool:
-    foreach(i in 0..set.len()):
-        if (set[i] == c):
+fn holds_code_point(string set, u32 v) bool:
+    foreach(c in set.chars()):
+        if (c as u32 == v):
             return true
     return false
 
@@ -303,11 +356,16 @@ gives the text unchanged.
   ```
 :##
 public extend string trim_start_chars(string set) peek string:
-    let i64 n = self.len()
-    let i64 start = 0
-    while (start < n and holds_char(set, self[start])):
-        start := start + 1
-    return self[start..]
+    let i64 size = self.size()
+    let i64 at = 0
+    let i64 k = 0
+    while (at < size):
+        let i64 w = char_width_at(self, at)
+        if (not holds_code_point(set, code_point_at(self, at, w))):
+            break
+        at := at + w
+        k := k + 1
+    return self[k..]
 
 ##:
 Removes the characters of `set` at the end of the text.
@@ -324,10 +382,15 @@ holds it, and the removal stops at the first character that `set` does not hold.
   ```
 :##
 public extend string trim_end_chars(string set) peek string:
-    let i64 end = self.len()
-    while (end > 0 and holds_char(set, self[end - 1])):
-        end := end - 1
-    return self[0..end]
+    let i64 end = self.size()
+    let i64 k = 0
+    while (end > 0):
+        let i64 at = char_start_before(self, end)
+        if (not holds_code_point(set, code_point_at(self, at, end - at))):
+            break
+        end := at
+        k := k + 1
+    return self[0..self.len() - k]
 
 ##:
 Removes the characters of `set` at the start and at the end of the text.
