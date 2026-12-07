@@ -147,8 +147,9 @@ _ONE_CHAR = "a char literal holds one character or one escape"
 
 def _as_string_text(body: str) -> str:
     """The body of a char literal as the text of a string literal: `\\'` is `'`, and a
-    double quote takes a backslash."""
-    return re.sub(r"\\.|\"", lambda m: {"\\'": "'", '"': '\\"'}.get(m[0], m[0]), body)
+    double quote and a brace take a backslash."""
+    escaped = {"\\'": "'", '"': '\\"', "{": "\\{", "}": "\\}"}
+    return re.sub(r"\\.|[\"{}]", lambda m: escaped.get(m[0], m[0]), body)
 
 
 def parse_char_literal(tok: Token, ast_builder: 'ASTBuilder') -> CharLit | StringLit:
