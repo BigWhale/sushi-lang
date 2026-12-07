@@ -1,0 +1,19 @@
+# The item of `next()` in a match over a chain that owns storage borrows the iterator. A
+# move of the iterator in the arm while the item lives is refused (#1417).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".clone()])
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone()])
+    let Iterator@(peek string) it = xs.iter().chain(nom make_vec().iter())
+    match it.next():
+        Maybe.Some(text) ->
+            let Iterator@(peek string) other = it
+            println(text)
+            foreach(t in other):
+                println(t)
+        Maybe.None -> println("none")
+    return 0

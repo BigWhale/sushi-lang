@@ -1,0 +1,13 @@
+# A chain of a lent iterator and an owned iterator owns storage, so the item of `next()`
+# borrows the iterator. A second `next()` in the same statement is refused (#1417).
+# EXPECT_ERROR_CODES_EXACT: CE2403
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".clone()])
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone()])
+    let Iterator@(peek string) it = xs.iter().chain(nom make_vec().iter())
+    println("{it.next().realise("-")} {it.next().realise("-")}")
+    return 0

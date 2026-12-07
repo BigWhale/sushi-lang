@@ -180,6 +180,33 @@ def _adapter_owners(checker: 'BorrowChecker', node: e.Call,
     return owners
 
 
+def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
+    """Does the item of `iterator.next()` borrow the iterator (iteration.md ruling 12)? It
+    does when the iterator owns storage: an iterator that is not lent, and a lent iterator
+    with an owned source anywhere in its adapter tree."""
+    return lent_owners(checker, iterator) is None or _holds_owned_storage(checker, iterator)
+
+
+def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
+    """Is an owned source in the adapter tree of `iterator`? A lent producer and a
+    parameter that a clone or an adapter reads own no storage of the iterator."""
+    if lent_owners(checker, iterator) is None:
+        return _parameter_owners(checker, iterator) is None
+    if isinstance(iterator, e.LocalRef):
+        state = checker.borrow_state.get(iterator.local)
+        return (state is not None and state.lent_value is not None
+                and _holds_owned_storage(checker, state.lent_value))
+    callee = _builtin_of(checker, iterator)
+    if callee is None:
+        return False
+    if _is_clone(checker, iterator):
+        return _holds_owned_storage(checker, callee.recv)
+    if _is_lazy_adapter(checker, iterator):
+        return any(_holds_owned_storage(checker, source)
+                   for source in adapter_inputs(iterator, callee))
+    return False
+
+
 def owners_through(checker: 'BorrowChecker', owner: Optional['Owner']) -> tuple['Owner', ...]:
     """The owners that a borrow of `owner` freezes: the owners of a lent iterator, else
     `owner`, and the owners of a view."""

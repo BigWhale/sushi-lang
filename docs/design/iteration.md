@@ -732,23 +732,29 @@ answer is a view, and the answer cannot leave the function as an owned value
 **What the item borrows.** The item is in the storage that the iterator walks
 (`call_owners`, `semantics/passes/borrow/borrowed_returns.py`):
 
-- Over a LENT iterator, the item borrows the owners of the iterator, not the iterator. A
+- Over a LENT iterator that owns no storage, the item borrows the owners of the
+  iterator, not the iterator. A
   change of an owner while the item lives is **[CE2412](../error-catalog.md#ce2412)**. A
   later `next()` and a walk of the iterator keep the item, because they change the cursor
   and not the storage of the owners. So two calls in one statement are legal
   (`"{it.next().realise("-")} {it.next().realise("-")}"`). In SLIR the view of the answer
   is in a region over the owners of the region of the `let` (`view_of_item`,
   `semantics/slir/lower_views.py`), not over the iterator.
-- Over any other iterator (an owned one, a `poke` parameter), the item borrows the
-  iterator, because the iterator owns that storage or can be rebound. A later `next()`, a
+- Over any other iterator (an owned one, a `poke` parameter, and a lent iterator with an
+  owned source anywhere in its adapter tree, as a `chain` or a `zip` of a lent and an owned
+  iterator), the item borrows the iterator, because the iterator owns that storage or can
+  be rebound. The item of a lent iterator also borrows its owners. A later `next()`, a
   rebind, a move and a walk of the iterator while the item lives are
   **[CE2412](../error-catalog.md#ce2412)**. In one statement the call keeps the exclusive
   borrow of the iterator to the end of the statement, as a `poke self` call does, so a
   second `next()` in that statement is **[CE2403](../error-catalog.md#ce2403)**.
 
-The rule for a LENT iterator holds because each lent item is in the storage of the owners.
-No adapter lends an item from storage of its own: `flat_map` keeps each inner iterator in
-its state and drops it at its end, so its items are owned (ruling 11).
+One predicate decides between the two cases (`item_borrows_iterator`,
+`semantics/passes/borrow/iterators.py`). The borrow pass writes its answer for each call
+in the item view row, and SLIR lowering reads that row (`view_of_item`). The rule for a
+LENT iterator with no owned source holds because each of its items is in the storage of
+the owners. `flat_map` keeps each inner iterator in its state and drops it at its end, so
+its items are owned (ruling 11).
 
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.
@@ -867,7 +873,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |
 | the adapter signatures and the item mode of `enumerate` and `zip` | `ITERATOR_METHOD_SIGNATURES`, `enumerated`, `zipped`, `semantics/generics/iterators.py` |
 | `it.next()`: its row, the item mode of its answer, its receiver | the `next` row of `ITERATOR_METHOD_SIGNATURES` and `next_lends`, `semantics/generics/iterators.py`; `next_answer`, `semantics/passes/types/iterator_adapters.py`; `WRITING_RECEIVER_METHODS`, `semantics/method_effects.py` |
-| what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py` |
+| what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py`; the predicate `item_borrows_iterator`, `semantics/passes/borrow/iterators.py` |
 | the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
 | an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
 | the copy of an `Iterator@(T)` template at the call | `instantiate_array_extension`, `semantics/passes/types/calls/methods.py` (the one rung of `T[]` and `Iterator@(T)`) |

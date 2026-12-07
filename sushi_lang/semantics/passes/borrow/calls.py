@@ -315,13 +315,18 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
 
 def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
                           receiver: e.ShirExpr) -> None:
-    """The answer of `it.next()` over a lent item views the iterator when the iterator is
-    not lent (iteration.md ruling 12): the call keeps the exclusive borrow of the iterator
-    for the statement, as a `poke self` call does, so a second `next()` in the statement
-    is CE2403. Over a lent iterator the answer views the owners, and the call keeps none."""
-    from .iterators import lent_owners
-    if (checker.answers().sources_of(node.shir_id) is not None
-            and lent_owners(checker, receiver) is None):
+    """The answer of `it.next()` over a lent item views the iterator when the iterator owns
+    storage (iteration.md ruling 12, `item_borrows_iterator`): the call keeps the exclusive
+    borrow of the iterator for the statement, as a `poke self` call does, so a second
+    `next()` in the statement is CE2403. Else the answer views the owners only, and the
+    call keeps none. SLIR reads the same answer from its row."""
+    from .iterators import item_borrows_iterator
+    if checker.answers().sources_of(node.shir_id) is None:
+        return
+    viewed = item_borrows_iterator(checker, receiver)
+    if not checker.discovery_rounds:
+        checker.table().record_item_views_iterator(node.shir_id, viewed)
+    if viewed:
         _borrow_owner_of(checker, receiver, is_poke=True)
 
 

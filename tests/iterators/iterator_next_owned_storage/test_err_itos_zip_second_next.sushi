@@ -1,0 +1,20 @@
+# A zip of a lent iterator and an owned iterator owns storage, so its item borrows the
+# iterator. A second `next()` while the first item lives is refused (#1417).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".clone(), "Harmless".clone()])
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone(), "Mostly".clone()])
+    let Iterator@((peek string, peek string)) it = xs.iter().zip(nom make_vec().iter())
+    let Maybe@((string, string)) first = it.next()
+    let Maybe@((string, string)) second = it.next()
+    match first:
+        Maybe.Some(p) -> println("{p.0} {p.1}")
+        Maybe.None -> println("none")
+    match second:
+        Maybe.Some(p) -> println("{p.0} {p.1}")
+        Maybe.None -> println("none")
+    return 0

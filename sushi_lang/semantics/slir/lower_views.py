@@ -305,17 +305,21 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     return place
 
 
-def view_of_item(low: Lowering, value: CallValue, receiver: e.ShirExpr,
+def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.ShirExpr,
                  span: Span) -> ViewValue:
     """The answer of `it.next()` over a lent item (docs/design/iteration.md, ruling 12): a
     view over the owners of the region of a `let` that holds a lent iterator, because the
-    item is in the storage that the iterator walks. Over any other iterator, a view over
-    the root of the receiver."""
-    if isinstance(receiver, e.LocalRef):
-        region = low.answers.ownership.region_of(receiver.local)
-        if region is not None:
-            return ViewValue(value, tuple(_owner(low, owner, span) for owner in region.owners))
-    return view_of_sources(value, (RECEIVER_POSITION,), True)
+    item is in the storage that the iterator walks, and over the root of the receiver when
+    the iterator owns storage (the item view row of `borrow`). Over any other iterator, a
+    view over the root of the receiver."""
+    region = (low.answers.ownership.region_of(receiver.local)
+              if isinstance(receiver, e.LocalRef) else None)
+    if region is None:
+        return view_of_sources(value, (RECEIVER_POSITION,), True)
+    owners = tuple(_owner(low, owner, span) for owner in region.owners)
+    if low.answers.ownership.item_views_iterator(call.shir_id):
+        owners += view_of_sources(value, (RECEIVER_POSITION,), True).owners
+    return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
 def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) -> ViewValue:

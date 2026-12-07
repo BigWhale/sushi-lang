@@ -100,15 +100,15 @@ def call_owners(checker: 'BorrowChecker',
 
     A source at a lent-iterator position views the owners of the lent iterator; an owned
     iterator there goes to the callee, so it gives no owner and no temporary. The item of
-    `it.next()` is in the storage that the iterator walks: over a lent iterator it views
-    the owners of the iterator, not the iterator, and over any other iterator it views the
-    iterator, which owns that storage. A source that
-    is the answer of a borrowed call views the owners of that call. A literal is storage
-    that the program keeps: it has no owner. A place views its root and the owners of the
-    root (`view_owners`). Any other source is a temporary.
+    `it.next()` is in the storage that the iterator walks: it views the owners of a lent
+    iterator, and it views the iterator too when the iterator owns storage
+    (`item_borrows_iterator`). A source that is the answer of a borrowed call views the
+    owners of that call. A literal is storage that the program keeps: it has no owner. A
+    place views its root and the owners of the root (`view_owners`). Any other source is a
+    temporary.
     """
     from .consume import view_owners
-    from .iterators import lent_owners
+    from .iterators import item_borrows_iterator, lent_owners
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple[Owner, ...] = ()
     temporary: Optional[e.ShirExpr] = None
@@ -121,6 +121,9 @@ def call_owners(checker: 'BorrowChecker',
             found = lent_owners(checker, source) or ()
         elif walked is not None:
             found = walked
+            if item_borrows_iterator(checker, source) and names_an_owner(checker, source):
+                owner = borrow_owner(checker, source)
+                found = (*found, *(view_owners(checker, owner) if owner is not None else ()))
         elif inner is not None:
             found, temp = call_owners(checker, inner)
             temporary = temporary or temp

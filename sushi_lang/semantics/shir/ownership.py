@@ -19,6 +19,8 @@ The rows and their keys:
 - whether the state of a lent iterator goes to the heap, because the iterator leaves
   through a `peek` return, by the same key;
 - whether a loop walks its iterator in place, by the `shir_id` of the `Loop`;
+- whether the item of `it.next()` views the iterator, because the iterator owns storage
+  (docs/design/iteration.md ruling 12), by the `shir_id` of the call;
 - the borrow region of a view, by the `LocalId` of the local that holds the view: its owner
   set, and the `shir_id` of the statement of its last use on each path (ir.md 8.6).
 """
@@ -58,6 +60,7 @@ class OwnershipResults(SideTable):
     _lent_iterators: dict[ShirId, bool] = row_table()
     _lent_on_heap: dict[ShirId, bool] = row_table()
     _in_place_walks: dict[ShirId, bool] = row_table()
+    _item_views_iterator: dict[ShirId, bool] = row_table()
     _regions: dict[LocalId, Region] = row_table()
 
     # -- the read API ----------------------------------------------------------------
@@ -90,6 +93,10 @@ class OwnershipResults(SideTable):
         """Whether a loop walks its iterator in place, or None."""
         return self._in_place_walks.get(loop)
 
+    def item_views_iterator(self, call: ShirId) -> Optional[bool]:
+        """Whether the item of the `it.next()` call `call` views the iterator, or None."""
+        return self._item_views_iterator.get(call)
+
     def region_of(self, view: LocalId) -> Optional[Region]:
         """The borrow region of the view that `view` holds, or None."""
         return self._regions.get(view)
@@ -118,6 +125,9 @@ class OwnershipResults(SideTable):
 
     def record_in_place(self, loop: ShirId, in_place: bool) -> None:
         write_once(self._in_place_walks, loop, in_place, "borrow", "walk in place")
+
+    def record_item_views_iterator(self, call: ShirId, viewed: bool) -> None:
+        write_once(self._item_views_iterator, call, viewed, "borrow", "item view")
 
     def record_region(self, view: LocalId, region: Region) -> None:
         write_once(self._regions, view, region, "borrow", "borrow region")
