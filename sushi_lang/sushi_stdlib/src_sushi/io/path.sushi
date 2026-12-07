@@ -38,9 +38,7 @@ A path with a trailing separator has an empty basename.
 - Returns: The last component, or an empty string.
 :##
 public fn basename(string path) string:
-    match path.find_last("/"):
-        Maybe.Some(i) -> return path[i + 1..].clone()
-        Maybe.None() -> return path.clone()
+    return last_component(path).clone()
 
 ##:
 Returns the part before the last separator.
@@ -70,7 +68,7 @@ The leading dots of a hidden file do not count: `.bashrc` has no extension.
 - Returns: The extension, or an empty string.
 :##
 public fn extension(string path) string:
-    let string name = basename(path)
+    let string name = last_component(path)
     match name.find_last("."):
         Maybe.Some(d) ->
             if (d == 0):
@@ -161,6 +159,17 @@ fn root_prefix(string path) string:
     if (path.starts_with("//") and not path.starts_with("///")):
         return "//"
     return "/"
+
+##:
+The part after the last separator, as a view of the path.
+
+- Parameter path: The path to split.
+- Returns: The last component, or an empty view.
+:##
+fn last_component(string path) peek string:
+    match path.find_last("/"):
+        Maybe.Some(i) -> return path[i + 1..]
+        Maybe.None() -> return path
 
 ##:
 True when every character before index `d` is a dot, which makes `d` part of
