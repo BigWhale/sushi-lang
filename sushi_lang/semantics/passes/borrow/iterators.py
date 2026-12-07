@@ -188,8 +188,11 @@ def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> boo
 
 
 def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
-    """Is an owned source in the adapter tree of `iterator`? A lent producer and a
-    parameter that a clone or an adapter reads own no storage of the iterator."""
+    """Is an owned source in the adapter tree of `iterator`? A clone holds what its
+    receiver holds (the place walk crosses it). A lent producer and a parameter that a
+    clone or an adapter reads own no storage of the iterator."""
+    iterator = walk_place(iterator, Step.CALL,
+                          crosses_call=lambda call: _is_clone(checker, call)).node
     if lent_owners(checker, iterator) is None:
         return _parameter_owners(checker, iterator) is None
     if isinstance(iterator, e.LocalRef):
@@ -197,11 +200,7 @@ def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool
         return (state is not None and state.lent_value is not None
                 and _holds_owned_storage(checker, state.lent_value))
     callee = _builtin_of(checker, iterator)
-    if callee is None:
-        return False
-    if _is_clone(checker, iterator):
-        return _holds_owned_storage(checker, callee.recv)
-    if _is_lazy_adapter(checker, iterator):
+    if callee is not None and _is_lazy_adapter(checker, iterator):
         return any(_holds_owned_storage(checker, source)
                    for source in adapter_inputs(iterator, callee))
     return False
