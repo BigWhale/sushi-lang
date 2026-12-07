@@ -245,13 +245,15 @@ def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
 def _string_nests_too_deep_before(line_text: str, col: int) -> bool:
     """Whether a STRING before this column nests deeper than the lexer reads.
 
-    The lexer reads strings three deep; the hole scanner has no limit. A string whose
-    quotes are all closed, but which the scanner reads to a later end than the lexer,
-    nests too deep.
+    The lexer reads strings three deep. A string that the hole scanner, one level
+    deeper, reads to a later end than the lexer nests too deep.
     """
     import re
 
-    from sushi_lang.semantics.ast_builder.utils.string_processing import string_end
+    from sushi_lang.semantics.ast_builder.utils.string_processing import (
+        STRING_DEPTH,
+        string_end,
+    )
 
     pattern = re.compile(build_parser().get_terminal("STRING").pattern.to_regexp())
     at = 0
@@ -259,7 +261,7 @@ def _string_nests_too_deep_before(line_text: str, col: int) -> bool:
         match = pattern.match(line_text, start)
         if match is None:
             return False
-        end = string_end(line_text, start)
+        end = string_end(line_text, start, STRING_DEPTH + 1)
         if end is not None and end > match.end():
             return True
         at = match.end()

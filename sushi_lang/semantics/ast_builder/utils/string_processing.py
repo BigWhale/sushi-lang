@@ -114,60 +114,105 @@ def _file_position(raw_string: str, index: int, span: 'Span') -> Tuple[int, int]
     return span.line + newlines, index - before.rfind('\n')
 
 
-def _quoted_end(raw: str, i: int) -> Optional[int]:
-    """The index after the char literal `'...'` that opens at `raw[i]`, or None."""
-    i += 1
-    while i < len(raw) and raw[i] != "'":
-        i += 2 if raw[i] == '\\' else 1
-    return i + 1 if i < len(raw) else None
+# Strings nest three deep, as the lexer's STRING terminal reads them: a string in a hole of
+# a string in a hole of a string has no holes.
+STRING_DEPTH = 3
+
+_STRING, _HOLE, _CHAR = range(3)
 
 
-def string_end(raw: str, i: int) -> Optional[int]:
-    """The index after the string literal that opens at `raw[i]`, or None.
+def _scan(raw: str, rule: int, level: int, start: int, depth: int) -> Optional[int]:
+    """Where the part of `raw` that starts at `start` ends, or None when it does not end.
 
-    A `{` that opens a closed hole is skipped with its hole; any other `{` is text.
+    A `_STRING` part answers the index after its closing quote; a `{` in it that opens a
+    closed hole skips the hole, and any other `{` is text. A `_HOLE` part answers the index
+    of its closing `}`; a string, a char literal or a brace pair in it is skipped whole.
+    A `_CHAR` part answers the index after its closing `'`. A string at `level == depth`
+    has no holes.
+
+    Each step goes on to the next position (a tail step) or waits for one nested part.
+    The answer of each (rule, level, position) is kept, so no suffix is read twice and the
+    scan is linear. The stack holds the parts that wait; there is no recursion.
     """
-    i += 1
-    while i < len(raw):
-        char = raw[i]
-        if char == '"':
-            return i + 1
-        if char == '\\':
-            i += 2
-        elif char == '{':
-            close = hole_end(raw, i + 1)
-            i = i + 1 if close is None else close + 1
-        else:
-            i += 1
-    return None
+    end = len(raw)
+    memo: dict[Tuple[int, int, int], Optional[int]] = {}
+    # Each frame: the rule, the level, the position, the tail positions read so far.
+    stack: List[list] = [[rule, level, start, []]]
+    nested: Optional[int] = None
+    resuming = False
+    while True:
+        frame = stack[-1]
+        rule, level, at, chain = frame
+        answer: Optional[int] = None
+        finished = False
+        if resuming:
+            resuming = False
+            opener = raw[at]
+            if nested is not None:
+                at = nested + 1 if opener == '{' else nested
+            elif rule == _STRING:
+                at += 1
+            else:
+                finished = True
+        while not finished:
+            key = (rule, level, at)
+            if key in memo:
+                answer = memo[key]
+                break
+            chain.append(at)
+            if at >= end:
+                break
+            char = raw[at]
+            if char == '\\':
+                at += 2
+                continue
+            if rule == _CHAR:
+                if char == "'":
+                    answer = at + 1
+                    break
+            elif rule == _STRING:
+                if char == '"':
+                    answer = at + 1
+                    break
+                if char == '{' and level < depth:
+                    frame[2] = at
+                    stack.append([_HOLE, level, at + 1, []])
+                    break
+            elif char == '}':
+                answer = at
+                break
+            elif char in ('"', "'", '{'):
+                frame[2] = at
+                if char == '"':
+                    stack.append([_STRING, level + 1, at + 1, []])
+                elif char == "'":
+                    stack.append([_CHAR, 0, at + 1, []])
+                else:
+                    stack.append([_HOLE, level, at + 1, []])
+                break
+            at += 1
+        if stack[-1] is not frame:
+            continue
+        for position in chain:
+            memo[(rule, level, position)] = answer
+        stack.pop()
+        if not stack:
+            return answer
+        nested = answer
+        resuming = True
 
 
-def hole_end(raw: str, i: int) -> Optional[int]:
+def string_end(raw: str, i: int, depth: int = STRING_DEPTH) -> Optional[int]:
+    """The index after the string literal that opens at `raw[i]`, or None."""
+    return _scan(raw, _STRING, 1, i + 1, depth)
+
+
+def hole_end(raw: str, i: int, depth: int = STRING_DEPTH) -> Optional[int]:
     """The index of the `}` that closes the hole whose text starts at `raw[i]`, or None.
 
-    A string or a char literal in the hole is skipped whole, so a brace or a quote in it
-    does not end the hole.
+    The hole is in a string at the outer level.
     """
-    depth = 1
-    while i < len(raw):
-        char = raw[i]
-        if char == '\\':
-            i += 2
-            continue
-        if char in ('"', "'"):
-            end = string_end(raw, i) if char == '"' else _quoted_end(raw, i)
-            if end is None:
-                return None
-            i = end
-            continue
-        if char == '{':
-            depth += 1
-        elif char == '}':
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return None
+    return _scan(raw, _HOLE, 1, i, depth)
 
 
 def parse_interpolated_string(
