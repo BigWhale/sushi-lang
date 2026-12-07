@@ -21,11 +21,13 @@ one is CE5016.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ffi_boundary import (
-    ERRNO_FUNCTION, STRING_REPAIRED_FUNCTION, is_c_abi_scalar, unit_declares_external_block)
+    ERRNO_FUNCTION, STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION, is_c_abi_scalar,
+    unit_declares_external_block)
 from sushi_lang.semantics.foreign_memory import CHECKED_STRING, FOREIGN_PTR_METHODS, MAYBE_PTR
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.results import ensure_result_type_in_table
@@ -59,11 +61,10 @@ ERRNO = ErrnoFunction()
 
 
 @dataclass(frozen=True)
-class StringRepairedFunction:
-    """What a bare call of `__sushi_string_repaired` names in a bundled stdlib unit."""
-
-
-STRING_REPAIRED = StringRepairedFunction()
+class StdlibIntrinsic:
+    """What a bare call of a stdlib-only intrinsic names in a bundled stdlib unit: its row
+    of `STDLIB_INTRINSICS`."""
+    name: str
 
 
 def check_extern_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
@@ -120,23 +121,49 @@ def check_errno_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef) -
     return BuiltinType.I32
 
 
+def _string_of_bytes_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
+                          name: str, *extra: tuple[str, Type]) -> Type:
+    """A stdlib-only intrinsic that takes a `nom u8[]`, then each `extra` parameter (a
+    label and a type, unmarked), and answers a `string`: the `Intrinsic` callee and
+    the one argument check."""
+    validator.body_answers().record_callee(node.shir_id, ResolvedCall(Intrinsic(name)))
+    bytes_type = DynamicArrayType(base_type=BuiltinType.U8)
+    params = (bytes_type, *(ty for _, ty in extra))
+    modes = (ParamMode.NOM, *(ParamMode.BORROW for _ in extra))
+    visit.answer(validator, ref, FunctionType(param_types=params, ok_type=BuiltinType.STRING,
+                                              err_type=None, param_modes=modes))
+    check_arguments(validator, name, params, node.args, ref.loc,
+                    mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
+                    declared=Parameters(node.shir_id, modes,
+                                        ["bytes", *(label for label, _ in extra)]),
+                    stop_on_arity=True)
+    for index, ty in enumerate(params):
+        validator.body_answers().record_display(node.shir_id, index, ty)
+    return BuiltinType.STRING
+
+
 def check_string_repaired_call(validator: TypeValidator, node: e.Call,
                                ref: e.GlobalRef) -> Type:
-    """`__sushi_string_repaired(nom b)`: the `Intrinsic` callee, one `nom u8[]` argument
-    through the one argument check, and a `string`. The backend repairs the bytes through
-    the one repair seam, `emit_utf8_repair`."""
-    validator.body_answers().record_callee(
-        node.shir_id, ResolvedCall(Intrinsic(STRING_REPAIRED_FUNCTION)))
-    bytes_type = DynamicArrayType(base_type=BuiltinType.U8)
-    visit.answer(validator, ref, FunctionType(param_types=(bytes_type,),
-                                              ok_type=BuiltinType.STRING, err_type=None,
-                                              param_modes=(ParamMode.NOM,)))
-    check_arguments(validator, STRING_REPAIRED_FUNCTION, [bytes_type], node.args, ref.loc,
-                    mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
-                    declared=Parameters(node.shir_id, (ParamMode.NOM,), ["bytes"]),
-                    stop_on_arity=True)
-    validator.body_answers().record_display(node.shir_id, 0, bytes_type)
-    return BuiltinType.STRING
+    """`__sushi_string_repaired(nom b)`. The backend repairs the bytes through the one
+    repair seam, `emit_utf8_repair`."""
+    return _string_of_bytes_call(validator, node, ref, STRING_REPAIRED_FUNCTION)
+
+
+def check_string_from_valid_bytes_call(validator: TypeValidator, node: e.Call,
+                                       ref: e.GlobalRef) -> Type:
+    """`__sushi_string_from_valid_bytes(nom b, is_ascii)`. The string takes the buffer with
+    no check; the caller knows that the bytes are valid UTF-8."""
+    return _string_of_bytes_call(validator, node, ref, STRING_FROM_VALID_BYTES_FUNCTION,
+                                 ("is_ascii", BuiltinType.BOOL))
+
+
+#: One row for each stdlib-only intrinsic, by its name. Only a unit that may use the stdlib
+#: internals (`MarkerGate.stdlib`) resolves a call of one.
+STDLIB_INTRINSICS: Mapping[str, Callable[[TypeValidator, e.Call, e.GlobalRef], Type]] = \
+    MappingProxyType({
+        STRING_REPAIRED_FUNCTION: check_string_repaired_call,
+        STRING_FROM_VALID_BYTES_FUNCTION: check_string_from_valid_bytes_call,
+    })
 
 
 def check_foreign_ptr_call(validator: TypeValidator, node: e.Call, target: e.Dotted,

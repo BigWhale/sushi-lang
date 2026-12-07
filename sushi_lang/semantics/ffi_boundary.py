@@ -100,6 +100,11 @@ ERRNO_FUNCTION = "errno"
 #: (`MarkerGate.stdlib`); in any other unit the name is not defined (CE2008).
 STRING_REPAIRED_FUNCTION = "__sushi_string_repaired"
 
+#: The stdlib-only built-in that gives the buffer of a `u8[]` of valid UTF-8 to a `string`
+#: with no check. Only a bundled stdlib unit may call it (`MarkerGate.stdlib`); in any other
+#: unit the call is CE0165.
+STRING_FROM_VALID_BYTES_FUNCTION = "__sushi_string_from_valid_bytes"
+
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:
     """Does this unit declare an `unsafe external` block? The confinement of CE5009."""

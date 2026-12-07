@@ -48,6 +48,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
+| `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
@@ -162,7 +163,12 @@ The other conversions check and do not repair: `string.from_bytes(nom b)` and
 `ptr.to_string(off)` answer `string | Utf8Error` through one emitter, `emit_checked_text`
 (`backend/types/arrays/methods/utf8_validate.py`). The text reads of the io contracts
 (`read`, `read_all`, `read_line`, `readch`) answer `IoError.InvalidUtf8(offset)`. No form
-converts bytes to a string with no check.
+converts bytes to a string with no check, except one stdlib-only intrinsic:
+`__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii) string`. It gives the buffer of
+the array to an owned string with no copy and no scan, and sets the ASCII bit from
+`is_ascii`. `StringBuilder` keeps its bytes valid UTF-8 in each method, so its `finish()`
+uses it. Only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`); a call in
+other code is CE0165, in the typecheck pass where the call resolves.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

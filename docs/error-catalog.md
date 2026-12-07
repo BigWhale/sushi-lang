@@ -973,6 +973,14 @@ A function marked `!` never returns. Its value would need the function type `fn(
 
 A call of a function marked `!` never gives a value, so the call is legal only as a statement of its own, where it ends the path. Every other position refuses it: an argument (also of another `!` call), a `let` initializer, an operand, a `return` value, the value of a `match` arm, a hole of an interpolation and the body of an expression lambda. The position gives no second diagnostic. Write the call as a statement on its own line. See [the never-return design](design/never-return.md).
 
+### CE0165 {#ce0165}
+
+**Error** · function
+
+**Message:** `'{name}' is an intrinsic for the standard library only`
+
+The intrinsic `__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii)` gives the buffer of the array to a `string` with no UTF-8 check. `StringBuilder` uses it, because each of its methods keeps its bytes valid UTF-8. A call in any other code could make a string that is not valid UTF-8, so only a bundled stdlib unit may call it. No flag lifts this. Use `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`, or build the text with `StringBuilder`. See [String representation](design/string-representation.md).
+
 ## CE1xxx: Scope and variable errors {#ce1xxx}
 
 These errors are about names, scopes and variables.

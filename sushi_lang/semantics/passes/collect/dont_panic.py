@@ -41,7 +41,7 @@ class MarkerGate:
     `warns_inert`: the unit is its author's, so an inert marker is a warning (D12).
     `counts`: a marker here is a use of the flag (D13). A bundled stdlib marker is not.
     `stdlib`: the unit may use the stdlib internals (`Unit.may_use_stdlib_internals`):
-    it may call the stdlib-only intrinsics (`__sushi_string_repaired`) and declare an
+    it may call the stdlib-only intrinsics (`STDLIB_INTRINSICS`) and declare an
     `opaque` struct. No flag gives this.
     """
     allowed: bool

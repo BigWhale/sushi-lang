@@ -7,8 +7,8 @@ Q7), and the family reads the type of each operand from the callee. A static of 
 reads the instance that it builds from the type of its destination. Every operand is
 evaluated before the family emits anything (ir.md 11.9). An operand is only read, except
 the array of `string.from_bytes`, which the string takes (or which is freed when its bytes
-are not UTF-8), and the value of `Own.alloc`,
-which the allocation takes.
+are not UTF-8), the array of `__sushi_string_from_valid_bytes`, which the string takes, and
+the value of `Own.alloc`, which the allocation takes.
 """
 from __future__ import annotations
 
@@ -33,7 +33,9 @@ from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
 from sushi_lang.backend.types.primitives.chars import emit_char_from_u32
 from sushi_lang.backend.types.value_hash import emit_value_hash
-from sushi_lang.semantics.ffi_boundary import STRING_REPAIRED_FUNCTION
+from sushi_lang.backend.string_layout import string_value
+from sushi_lang.semantics.ffi_boundary import (
+    STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.type_predicates import is_numeric_type
@@ -171,6 +173,14 @@ def _char_from_u32(state: FunctionState, statement: st.Call) -> ir.Value:
     return emit_char_from_u32(state.codegen, parts[0][0])
 
 
+def _array_buffer(state: FunctionState, value: ir.Value, ty: Type) -> tuple[ir.Value, ir.Value]:
+    """The data pointer and the length of the array that a `nom u8[]` operand gives: the
+    buffer that the string takes, with no copy."""
+    codegen = state.codegen
+    address = as_array_address(codegen, value)
+    return array_data(codegen, address, ty), array_length(codegen, address, ty)
+
+
 def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
     """`string.from_bytes(nom b)` (#1091): the one UTF-8 check of the bytes. Valid bytes
     give `Ok`: the buffer of the array becomes the buffer of the string, with no copy, and
@@ -181,12 +191,21 @@ def _string_from_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
     if len(parts) != 1:
         state.fault(f"a from_bytes of {len(parts)} values")
     (value, ty), = parts
-    result_type = type_of_place(state, statement.dest)
-    codegen = state.codegen
-    address = as_array_address(codegen, value)
-    data = array_data(codegen, address, ty)
-    size = array_length(codegen, address, ty)
-    return emit_checked_text(state, result_type, data, size)
+    data, size = _array_buffer(state, value, ty)
+    return emit_checked_text(state, type_of_place(state, statement.dest), data, size)
+
+
+def _string_from_valid_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
+    """`__sushi_string_from_valid_bytes(nom b, is_ascii)` (a bundled stdlib unit only): the
+    buffer of the array becomes the buffer of an owned string, with no copy and no check.
+    The ASCII bit is the value of `is_ascii`."""
+    parts = operands(state, statement)
+    if len(parts) != 2:
+        state.fault(f"a {STRING_FROM_VALID_BYTES_FUNCTION} of {len(parts)} values")
+    (value, ty), (is_ascii, _) = parts
+    data, size = _array_buffer(state, value, ty)
+    return string_value(state.builder, data, size, owned=1,
+                        ascii=state.codegen.utils.as_i1(is_ascii), name="valid_text")
 
 
 def _string_repaired(state: FunctionState, statement: st.Call) -> ir.Value:
@@ -197,11 +216,9 @@ def _string_repaired(state: FunctionState, statement: st.Call) -> ir.Value:
     if len(parts) != 1:
         state.fault(f"a {STRING_REPAIRED_FUNCTION} of {len(parts)} values")
     (value, ty), = parts
-    codegen = state.codegen
-    address = as_array_address(codegen, value)
-    data = array_data(codegen, address, ty)
-    text = emit_utf8_repair(codegen, data, array_length(codegen, address, ty))
-    emit_free(state.builder, codegen, data)
+    data, size = _array_buffer(state, value, ty)
+    text = emit_utf8_repair(state.codegen, data, size)
+    emit_free(state.builder, state.codegen, data)
     return text
 
 
@@ -249,6 +266,7 @@ INTRINSICS: dict[str, Callable[[FunctionState, st.Call], ir.Value]] = {
     "string.from_bytes": _string_from_bytes,
     "char.from_u32": _char_from_u32,
     STRING_REPAIRED_FUNCTION: _string_repaired,
+    STRING_FROM_VALID_BYTES_FUNCTION: _string_from_valid_bytes,
     "List.new": _container_static(_list_static("new"), 0),
     "List.with_capacity": _container_static(_list_static("with_capacity"), 1),
     "HashMap.new": _container_static(_hashmap_static("new"), 0),
