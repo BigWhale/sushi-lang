@@ -811,7 +811,13 @@ fn main() i32:
 
 **The two targets.** A bare name or a bounded name as the item (`Iterator@(T)`,
 `Iterator@(T: Display)`) is a TEMPLATE. It applies to every iterator, in each item mode, and
-`T` is the VALUE type of the item, as in the signature of a built-in adapter (ruling 11). The
+`T` is the VALUE type of the item, as in the signature of a built-in adapter (ruling 11). A
+`peek` on the bare name keeps its mode: `extend Iterator@(peek T)` is a template too, and the
+bare name after `peek` is a type parameter by the same rule (an undeclared name binds a
+parameter, as in every template target). It applies only to an iterator that lends its
+items. An item that owns nothing has one type in each mode, so
+`Iterator@(peek T)` takes `Iterator@(i64)` too, and it does not take the owned strings of
+`clone_each()` ([CE2008](../error-catalog.md#ce2008) at the call). The
 copy of the template for a receiver has the receiver's own type as its `self`, the item
 mode included, so over `Iterator@(peek string)` a walk of `self` borrows each item. A call
 cuts the copy, as a call cuts the copy of an `extend T[]` template: the templates are filed

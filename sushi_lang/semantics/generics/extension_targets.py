@@ -111,6 +111,8 @@ class ExtensionTarget:
     # index-aligned with `param_names`. A parameter with no written bound has an entry
     # with no constraints, so that every parameter has a span for a note.
     bounds: Tuple[BoundedTypeParam, ...] = ()
+    # An `Iterator@(peek T)` template: it takes only an iterator that lends its items.
+    lends: bool = False
 
     @property
     def is_concrete(self) -> bool:
@@ -352,9 +354,29 @@ def target_element(ty: Type) -> Type:
     """The element of a `T[]` or the value type of the item of an `Iterator@(T)`.
 
     The item mode is not part of it: a template binds `T` to the value type in each
-    mode, as the built-in adapters do (docs/design/iteration.md, ruling 11).
+    mode, as the built-in adapters do (docs/design/iteration.md, ruling 11). The mode of
+    a template target is `ExtensionTarget.lends`, and `element_template_takes` reads it.
     """
     return ty.element_type if isinstance(ty, IteratorType) else ty.base_type
+
+
+def element_template_takes(template: Any, receiver: Type,
+                           settle: Callable[[Type], Type]) -> bool:
+    """Does a `T[]` or `Iterator@(T)` template take this receiver, by the item mode?
+
+    An `Iterator@(peek T)` template takes an iterator that lends its items: the receiver
+    is `Iterator@(peek E)` for its own item `E`, in its one form (`settle`), so an item
+    that owns nothing is taken in each mode (docs/design/iteration.md, ruling 13). Every
+    other template takes every receiver of its base.
+    """
+    from sushi_lang.semantics.generics.iterators import lent_iterator
+
+    decl = getattr(template, "decl", None)
+    shape = getattr(decl, "target_shape", None)
+    if shape is None or not shape.lends:
+        return True
+    return (isinstance(receiver, IteratorType)
+            and settle(lent_iterator(receiver.element_type)) == receiver)
 
 
 def element_receiver(base: str, element: Type) -> Type:
@@ -396,22 +418,25 @@ def classify_array_extension_target(
 
 
 def classify_iterator_extension_target(
-    element: Type,
+    target: IteratorType,
     is_declared_type: Callable[[str], bool],
     params: TargetParams = (),
 ) -> ExtensionTarget:
     """Read the item of an `Iterator@(...)` target (docs/design/iteration.md, ruling 13).
 
     A bare undeclared name or a bounded name binds a type parameter: `extend Iterator@(T)`
-    applies to every iterator, in each item mode. Any other item is a type, and the target
-    names that one iterator type, its item mode included.
+    applies to every iterator, in each item mode, and `extend Iterator@(peek T)` to every
+    iterator that lends its items. Any other item is a type, and the target names that
+    one iterator type, its item mode included.
     """
+    element = target_element(target)
     if isinstance(element, TypeParameter) or (
             isinstance(element, UnknownType)
             and (_is_bounded(params, 0) or not is_declared_type(element.name))):
         return ExtensionTarget(base_name=ITERATOR_BASE_KEY, args=(element,),
                                param_names=(element.name,), target_key="",
-                               bounds=(_bound_of(element, params, 0),))
+                               bounds=(_bound_of(element, params, 0),),
+                               lends=bool(target.peeks))
     return ExtensionTarget(base_name=ITERATOR_BASE_KEY, args=(element,), param_names=(),
                            target_key=instantiation_key(ITERATOR_BASE_KEY, (element,)))
 

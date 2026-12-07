@@ -1201,7 +1201,7 @@ class FunctionCollector:
                 h.ext.target_shape = shape
                 return None
         else:
-            shape = classify_iterator_extension_target(element, self.is_declared_type,
+            shape = classify_iterator_extension_target(target_type, self.is_declared_type,
                                                        h.ext.target_params)
         h.ext.target_shape = shape
 

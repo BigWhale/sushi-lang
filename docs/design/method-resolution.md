@@ -231,6 +231,7 @@ A separate question from precedence, and settled by the same principle. Status: 
 | `extend T[] f()` -- an array template | every dynamic array |
 | `extend T[] f()` **and** `extend i32[] f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
 | `extend Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
+| `extend Iterator@(peek T) f()` -- a lent-item iterator template | every iterator that lends its items (an item that owns nothing: each mode); `T` is the value type of the item |
 | `extend Iterator@(i64) f()` -- a concrete iterator | `Iterator@(i64)` only; `Iterator@(peek string)` and `Iterator@(string)` are two targets |
 | `extend Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
 | `extend Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |

@@ -1,0 +1,15 @@
+# An `Iterator@(peek T)` template takes only an iterator that lends its items. The
+# iterator of `clone_each()` gives owned strings, so the method is not a method of it.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+use <collections/iter>
+
+extend Iterator@(peek T) cnt(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string[] xs = from(["a".clone(), "b".clone()])
+    println(xs.iter().clone_each().cnt())
+    return 0

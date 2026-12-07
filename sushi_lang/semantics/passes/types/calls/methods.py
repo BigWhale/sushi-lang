@@ -13,7 +13,8 @@ from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.typesys import EnumType, StructType
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.constraints import target_bounds_hold
-from sushi_lang.semantics.generics.extension_targets import element_base_key, target_element
+from sushi_lang.semantics.generics.extension_targets import (
+    element_base_key, element_template_takes, target_element)
 from sushi_lang.semantics.passes.collect.functions import GenericExtensionMethod
 from ..utils import call_constraint_check, intern_signature
 
@@ -86,24 +87,33 @@ def instantiate_target_extension(validator: 'TypeValidator', receiver_type, temp
     return concrete
 
 
-def _element_templates(validator: 'TypeValidator', base: str, method_name: str) -> list:
-    """The `T[]` or `Iterator@(T)` templates (`base`) of this method name with no
-    method-level parameter.
+def _element_templates(validator: 'TypeValidator', receiver_type, method_name: str,
+                       method_generic: bool = False) -> list:
+    """The `T[]` or `Iterator@(T)` templates of this method name that take the receiver
+    by its item mode (`element_template_takes`), with no method-level parameter, or with
+    one when `method_generic`.
 
     One for each unit that declares one (`docs/design/extension-visibility.md` C5).
     """
+    from ..utils import settle_item_modes
+    base = element_base_key(receiver_type)
+    if base is None:
+        return []
     templates = validator.generic_extension_table.declarations(base, method_name)
-    return [t for t in templates if not t.target_key and not t.method_type_params]
+    return [t for t in templates
+            if not t.target_key and bool(t.method_type_params) == method_generic
+            and element_template_takes(t, receiver_type,
+                                       lambda ty: settle_item_modes(validator, ty))]
 
 
-def _element_template(validator: 'TypeValidator', base: str, method_name: str):
+def _element_template(validator: 'TypeValidator', receiver_type, method_name: str):
     """The `T[]` or `Iterator@(T)` template of this method name that the calling unit
     reads first, or None.
 
     Its own unit's template first, then a template that it may call, then any.
     """
     return next(iter(in_reach_order(
-        validator, _element_templates(validator, base, method_name))), None)
+        validator, _element_templates(validator, receiver_type, method_name))), None)
 
 
 def in_reach_order(validator: 'TypeValidator', templates: list, target=None) -> list:
@@ -308,9 +318,8 @@ def _target_templates(validator: 'TypeValidator', receiver_type, method_name: st
     receiver's base, that gives this method name, whether a call cut its copy or not."""
     from sushi_lang.semantics.generics.extensions import target_templates_of
     from sushi_lang.semantics.generics.opaque import holds_opaque
-    base = element_base_key(receiver_type)
-    if base is not None:
-        return _element_templates(validator, base, method_name)
+    if element_base_key(receiver_type) is not None:
+        return _element_templates(validator, receiver_type, method_name)
     if isinstance(receiver_type, (StructType, EnumType)) and not holds_opaque(receiver_type):
         return target_templates_of(validator.generic_extension_table, receiver_type,
                                    method_name)
@@ -398,7 +407,7 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     base = element_base_key(receiver_type)
     if base is not None:
         args: tuple = (target_element(receiver_type),)
-        template = _element_template(validator, base, method_name)
+        template = _element_template(validator, receiver_type, method_name)
         if (template is not None and not template.method_type_params
                 and len(template.type_params) == len(args)):
             return template, args, template.is_static
@@ -473,9 +482,9 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
                                ambiguous)
 
     table = validator.generic_extension_table
-    element_base = element_base_key(receiver_type)
-    if element_base is not None:
-        templates = margs_templates(table.declarations(element_base, method_name))
+    if element_base_key(receiver_type) is not None:
+        templates = _element_templates(validator, receiver_type, method_name,
+                                       method_generic=True)
         if templates:
             template = choose(templates)
             if not isinstance(template, GenericExtensionMethod):
@@ -837,10 +846,9 @@ def _method_exists_on(validator: 'TypeValidator', payload, method_name: str) -> 
         return True
     if validator.perk_impl_table.get_method(payload, method_name) is not None:
         return True
-    element_base = element_base_key(payload)
-    if element_base is not None:
-        if validator.generic_extension_table.declarations(element_base, method_name):
-            return True
+    if (_element_templates(validator, payload, method_name)
+            or _element_templates(validator, payload, method_name, method_generic=True)):
+        return True
     base_name = getattr(payload, "generic_base", None)
     if base_name is not None:
         if validator.generic_extension_table.find_applicable(
