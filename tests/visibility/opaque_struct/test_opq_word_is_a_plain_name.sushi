@@ -1,0 +1,16 @@
+# `opaque` is a marker only between `public` and `struct`. Everywhere else it is a plain
+# name: a function, a local, a parameter and a struct field.
+# EXPECT_STDOUT_EXACT: "42 7 49\n"
+# EXPECT_STDERR_EMPTY: true
+# EXPECT_RUNTIME_EXIT: 0
+struct Box:
+    i32 opaque
+
+fn opaque(i32 opaque) i32:
+    return opaque + 35
+
+fn main() i32:
+    let i32 opaque = opaque(7)
+    let Box b = Box(7)
+    println("{opaque} {b.opaque} {opaque + b.opaque}")
+    return 0
