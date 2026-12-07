@@ -19,14 +19,13 @@ from sushi_lang.semantics.borrowed_return import (
     RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, sources_in)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
-from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.callee import Builtin, Method
 
 from . import arms
 from .diagnostics import read_spelled, spelled
-from .reads import borrow_owner, names_an_owner, read_type, view_receiver
+from .reads import borrow_owner, names_an_owner, owner_walk, read_type, view_receiver
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -70,9 +69,9 @@ def body_return(checker: 'BorrowChecker', decl: object,
 
 
 def borrowed_call(checker: 'BorrowChecker', node: object) -> Optional[e.Call]:
-    """The call of a callable with a `peek` return that `node` is, under each `??`, or
-    None."""
-    node = walk_place(node, Step.TRY).node
+    """The call of a callable with a `peek` return that `node` reads out of, or None: the
+    end of the one owner walk (`owner_walk`) when it is such a call."""
+    node = owner_walk(checker, node).node
     if isinstance(node, e.Call) and checker.answers().sources_of(node.shir_id) is not None:
         return node
     return None

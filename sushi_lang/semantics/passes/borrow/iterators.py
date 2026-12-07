@@ -32,7 +32,7 @@ from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
-from .reads import borrow_owner, names_an_owner
+from .reads import borrow_owner, names_an_owner, read_type
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -129,8 +129,8 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
     """The owners that a lent iterator borrows, or None when `value` is no lent iterator."""
     call = borrowed_call(checker, value)
     if call is not None:
-        answer = checker.answers().type_of(call.shir_id)
-        return call_owners(checker, call)[0] if holds_an_iterator(answer) else None
+        return (call_owners(checker, call)[0] if holds_an_iterator(read_type(checker, value))
+                else None)
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         return state.borrows_from if state is not None and state.is_lent_iterator else None

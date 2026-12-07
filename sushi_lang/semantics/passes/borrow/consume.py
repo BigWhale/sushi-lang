@@ -111,13 +111,20 @@ def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
         return name_provenance(checker, node.local)
     if isinstance(node, (e.ConstRef, e.StorageRef)):
         return Provenance.OWNED
-    if borrowed_call(checker, node) is not None or lent_owners(checker, node) is not None:
+    if _is_borrowed_answer(checker, node) or lent_owners(checker, node) is not None:
         return Provenance.BORROWED
     if isinstance(node, (e.Field, e.Index, e.Slice)) or view_receiver(checker, node) is not None:
         return Provenance.BORROWED
     if isinstance(node, e.Try) and reads_through(checker, node.inner):
         return Provenance.BORROWED
     return Provenance.FRESH
+
+
+def _is_borrowed_answer(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
+    """Is `node` the answer of a call with a `peek` return, under each `??`? A read-through
+    `or_err` over one is no such answer: its own row is not a read (`read_through_receiver`)."""
+    root = walk_place(node, Step.TRY).node
+    return isinstance(root, e.Call) and checker.answers().sources_of(root.shir_id) is not None
 
 
 def source_class(checker: 'BorrowChecker', node: e.ShirExpr) -> TypeClass:

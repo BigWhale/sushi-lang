@@ -1,0 +1,18 @@
+# The item of `it.next()` over a lent iterator, bound through `or_err(...)??`, views the
+# owner of the iterator. A change of that owner while the item lives is refused (#1416).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+error E:
+    Fail
+
+fn bad_lent() i32 | E:
+    let string s = "Mostly\nHarmless".clone()
+    let Iterator@(peek string) it = s.lines()
+    let string line = it.next().or_err(nom E.Fail())??
+    s := "overwritten".clone()
+    println("{line}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad_lent().realise(1)

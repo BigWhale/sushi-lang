@@ -1,0 +1,19 @@
+# The answer of a user `peek` function, bound through `or_err(...)??`, views the owner of
+# its source argument. A change of that owner while the binding lives is refused (#1416).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+error E:
+    Fail
+
+fn first_of(string[] xs) peek Maybe@(string):
+    return xs.get(0)
+
+fn bad_peek() i32 | E:
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    let string head = first_of(xs).or_err(nom E.Fail())??
+    xs.clear()
+    println("{head}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad_peek().realise(1)

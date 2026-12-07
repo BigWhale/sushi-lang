@@ -10,7 +10,7 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import Step, Walked, walk_place
 from sushi_lang.semantics.method_effects import STRING_FAMILY, answers_view, is_string_byte_view
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
@@ -37,7 +37,7 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
     receiver through (`read_through_call`). None for a temporary.
     The pass tracks whole owners, not the places in them. A `Take` that is no field take
     is its place."""
-    walked = _owner_walk(checker, node)
+    walked = owner_walk(checker, node)
     if isinstance(walked.node, e.StorageRef):
         return storage_state(checker, walked.node).local
     return walked.local
@@ -45,16 +45,21 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
 
 def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:
     """Whether the walk of `borrow_owner` ends at a name: a local, a constant or a `var`."""
-    return isinstance(_owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))
+    return isinstance(owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))
 
 
-def _owner_walk(checker: 'BorrowChecker', node: object):
+def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
+    """The one walk from a value to what it reads out of. It crosses each field, element
+    and slice step, each `??`, each call whose answer is a view of its receiver
+    (`view_receiver`: a container get-out, a string view method) and each read-through
+    `or_err` (`read_through_call`). It ends at a name, at a call with a `peek` return
+    (`it.next()` included, whose owners `call_owners` gives), or at a temporary."""
     if isinstance(node, e.Take):
         node = node.place
-    return walk_place(node, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-                      crosses_call=lambda call: (view_receiver(checker, call) is not None
-                                                 or read_through_call(checker, call)
-                                                 is not None))
+    return walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
+        checker.answers().sources_of(call.shir_id) is None
+        and (view_receiver(checker, call) is not None
+             or read_through_call(checker, call) is not None)))
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:

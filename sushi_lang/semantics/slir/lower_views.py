@@ -60,12 +60,9 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     if region is None:
         er.raise_internal_error("CE0000", span=stmt.loc,
                                 detail="a borrowed let with no borrow region reached SLIR")
-    static_root = walk_place(
-        value, Step.MEMBER | Step.INDEX | Step.CALL,
-        crosses_call=lambda call: _is_view_call(low, call)).node
-    constant = isinstance(static_root, (e.ConstRef, e.Lit))
-    called = walk_place(value, Step.TRY).node
-    borrowed = isinstance(called, e.Call) and low.typeck.sources_of(called.shir_id) is not None
+    root = _root_of_view(low, value)
+    constant = isinstance(root, (e.ConstRef, e.Lit))
+    borrowed = isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None
     if not region.owners and not constant and not borrowed:
         low.holder = held_root(low, value)
     try:
@@ -165,12 +162,15 @@ def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
 
 
 def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
+    """The end of the owner walk of the borrow pass (`passes/borrow/reads.owner_walk`) over
+    `value`: a name, a call with a `peek` return, or a temporary."""
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)
-        return resolved is not None and isinstance(resolved.callee, Builtin) and (
+        return (resolved is not None and isinstance(resolved.callee, Builtin)
+                and low.typeck.sources_of(call.shir_id) is None and (
             answers_view(resolved.callee.method)
             or low.answers.ownership.ownership_of(resolved.callee.recv.shir_id)
-            is Ownership.REJECT)
+            is Ownership.REJECT))
 
     return walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
                       crosses_call=crosses).node

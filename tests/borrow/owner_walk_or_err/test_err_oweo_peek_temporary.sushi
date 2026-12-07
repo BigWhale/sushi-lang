@@ -1,0 +1,20 @@
+# A `let` of the answer of a user `peek` function over a temporary, bound through
+# `or_err(...)??`, views storage that is freed at the end of the statement (#1416).
+# EXPECT_ERROR_CODES_EXACT: CE2444
+
+error E:
+    Fail
+
+fn make() string[]:
+    return from(["Mostly".clone(), "Harmless".clone()])
+
+fn first_of(string[] xs) peek Maybe@(string):
+    return xs.get(0)
+
+fn bad_temp() i32 | E:
+    let string head = first_of(make()).or_err(nom E.Fail())??
+    println("{head}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad_temp().realise(1)
