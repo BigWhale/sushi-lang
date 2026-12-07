@@ -104,8 +104,6 @@ def _hole_bound(codegen: 'LLVMCodegen', value: ir.Value, ty: Type) -> ir.Value |
         return None
     if ty == BuiltinType.BOOL:
         return 5
-    if ty == BuiltinType.BLANK:
-        return 1
     return _NUMBER_SLOT if ty in _NUMBER_FORMATS else None
 
 
@@ -131,9 +129,8 @@ def _hole_text(codegen: 'LLVMCodegen', value: ir.Value,
         data, count = emit_char_utf8(codegen, value)
         return data, count, builder.icmp_unsigned("==", count, ir.Constant(count.type, 1),
                                                   name="char_ascii")
-    if ty in (BuiltinType.BOOL, BuiltinType.BLANK):
-        word = (codegen.runtime.formatting.emit_bool_to_string(value)
-                if ty == BuiltinType.BOOL else codegen.runtime.strings.emit_string_literal("~"))
+    if ty == BuiltinType.BOOL:
+        word = codegen.runtime.formatting.emit_bool_to_string(value)
         return (builder.extract_value(word, 0, name="word_data"),
                 string_size_i64(builder, word, name="word_len"), 1)
     data, size = _number_text(codegen, value, ty)
