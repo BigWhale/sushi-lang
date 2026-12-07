@@ -35,11 +35,8 @@ _COUNT_NAME = re.compile(r"len|cap|count", re.I)
 _COUNT_FIELDS = {0: "len", 1: "cap"}
 
 # (path under sushi_lang/, the `name=` or the target) of a field-0 or field-1 access of a
-# struct that is not a descriptor: the string builder buffer `{i8* data, i64 len, i64 cap}`.
-KNOWN_OTHER = {
-    ("backend/runtime/string_builder.py", "length"),
-    ("backend/runtime/string_builder.py", "len_slot"),
-}
+# struct that is not a descriptor.
+KNOWN_OTHER: set[tuple[str, str]] = set()
 
 RETIRED = {
     "get_dynamic_array_len_ptr", "get_dynamic_array_cap_ptr", "get_dynamic_array_data_ptr",

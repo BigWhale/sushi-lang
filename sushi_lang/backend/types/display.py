@@ -31,6 +31,7 @@ from sushi_lang.backend.lifecycle import lifecycle_symbol
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.runtime import string_builder as sb
 from sushi_lang.backend.string_chars import emit_char_utf8
+from sushi_lang.backend.string_layout import Flag, ascii_of, string_size_i64
 from sushi_lang.backend.types.contracts import (
     as_operand, contract_override, held_operand, takes_address)
 from sushi_lang.internals.errors import raise_internal_error
@@ -71,16 +72,80 @@ def emit_interpolation(codegen: 'LLVMCodegen',
 
     A string part goes in as its bytes, and every other part as its string form. The
     parts are only read, so the caller keeps each one.
+
+    The capacity is the sum of the bounds of the parts (`_hole_bound`), and the buffer is
+    allocated once before the first push. A part through `Display` has no bound: then each
+    push can grow the buffer. The ASCII bit of the answer is the AND of the bits of the
+    parts, and a part through `Display` gives a clear bit.
     """
-    buffer = sb.emit_new(codegen)
-    for value, ty in parts:
-        if ty == BuiltinType.STRING:
-            sb.emit_push_string(codegen, buffer, value)
-        elif ty == BuiltinType.CHAR:
-            sb.emit_push(codegen, buffer, *emit_char_utf8(codegen, value))
-        else:
+    bounds = [_hole_bound(codegen, value, ty) for value, ty in parts]
+    grows = any(bound is None for bound in bounds)
+    buffer = sb.emit_new(codegen, _capacity(codegen, bounds))
+    push = sb.emit_push if grows else sb.emit_put
+    ascii: Flag = 1
+    for (value, ty), bound in zip(parts, bounds, strict=True):
+        if bound is None:
             emit_value_fmt(codegen, value, ty, buffer)
-    return sb.emit_finish(codegen, buffer)
+            ascii = 0
+            continue
+        data, size, part_ascii = _hole_text(codegen, value, ty)
+        push(codegen, buffer, data, size)
+        ascii = _and_flags(codegen.builder, ascii, part_ascii)
+    return sb.emit_finish(codegen, buffer, ascii=ascii)
+
+
+def _hole_bound(codegen: 'LLVMCodegen', value: ir.Value, ty: Type) -> ir.Value | int | None:
+    """The most bytes that the hole `value` writes, or None for a part through `Display`."""
+    if ty == BuiltinType.STRING:
+        return string_size_i64(codegen.builder, value, name="hole_size")
+    if ty == BuiltinType.CHAR:
+        return 4
+    if not isinstance(ty, BuiltinType) or contract_override(codegen, ty, DISPLAY) is not None:
+        return None
+    if ty == BuiltinType.BOOL:
+        return 5
+    if ty == BuiltinType.BLANK:
+        return 1
+    return _NUMBER_SLOT if ty in _NUMBER_FORMATS else None
+
+
+def _capacity(codegen: 'LLVMCodegen', bounds: list[ir.Value | int | None]) -> ir.Value:
+    """The sum of the bounds, an i64; a constant when every bound is a constant."""
+    i64 = codegen.types.i64
+    known = sum(bound for bound in bounds if isinstance(bound, int))
+    total: ir.Value = ir.Constant(i64, known)
+    for bound in bounds:
+        if isinstance(bound, ir.Value):
+            total = codegen.builder.add(total, bound, name="capacity")
+    return total
+
+
+def _hole_text(codegen: 'LLVMCodegen', value: ir.Value,
+               ty: Type) -> tuple[ir.Value, ir.Value, Flag]:
+    """The bytes of a hole with a bound: the address, the size (an i64) and the ASCII bit."""
+    builder = codegen.builder
+    if ty == BuiltinType.STRING:
+        return (builder.extract_value(value, 0, name="hole_data"),
+                string_size_i64(builder, value, name="hole_len"), ascii_of(builder, value))
+    if ty == BuiltinType.CHAR:
+        data, count = emit_char_utf8(codegen, value)
+        return data, count, builder.icmp_unsigned("==", count, ir.Constant(count.type, 1),
+                                                  name="char_ascii")
+    if ty in (BuiltinType.BOOL, BuiltinType.BLANK):
+        word = (codegen.runtime.formatting.emit_bool_to_string(value)
+                if ty == BuiltinType.BOOL else codegen.runtime.strings.emit_string_literal("~"))
+        return (builder.extract_value(word, 0, name="word_data"),
+                string_size_i64(builder, word, name="word_len"), 1)
+    data, size = _number_text(codegen, value, ty)
+    return data, size, 1
+
+
+def _and_flags(builder: ir.IRBuilder, left: Flag, right: Flag) -> Flag:
+    if isinstance(left, int):
+        return right if left else 0
+    if isinstance(right, int):
+        return left if right else 0
+    return builder.and_(left, right, name="hole_ascii")
 
 
 def emit_value_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: Type,
@@ -104,7 +169,6 @@ def emit_value_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: Type,
 
 def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
                    buffer: ir.Value) -> None:
-    builder = codegen.builder
     if ty == BuiltinType.STRING:
         sb.emit_push_text(codegen, buffer, '"')
         sb.emit_push_string(codegen, buffer, value)
@@ -122,6 +186,14 @@ def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
         sb.emit_push_string(codegen, buffer,
                             codegen.runtime.formatting.emit_bool_to_string(value))
         return
+    sb.emit_push(codegen, buffer, *_number_text(codegen, value, ty))
+
+
+def _number_text(codegen: 'LLVMCodegen', value: ir.Value,
+                 ty: BuiltinType) -> tuple[ir.Value, ir.Value]:
+    """The `sprintf` text of a number in a stack slot of `_NUMBER_SLOT` bytes: the address
+    and the size, an i64. The text is ASCII."""
+    builder = codegen.builder
     name = _NUMBER_FORMATS.get(ty)
     if name is None:
         raise_internal_error("CE0022", type=str(ty))
@@ -138,7 +210,7 @@ def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
     written = builder.call(codegen.runtime.libc_strings.sprintf,
                            [text, codegen.runtime.formatting._get_format_string(name), value],
                            name="number_len")
-    sb.emit_push(codegen, buffer, text, builder.sext(written, codegen.types.i64))
+    return text, builder.sext(written, codegen.types.i64)
 
 
 def _display_name(ty: Type) -> str:

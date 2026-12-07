@@ -50,6 +50,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | `StringBuilder.finish()` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
+| an interpolation `"{a}-{n}"` (`emit_interpolation`, `backend/types/display.py`) | the AND of the parts: the bit of a string part, set for a `char` below 0x80, set for a number, a `bool` and `~`, clear for a part through `Display` |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
