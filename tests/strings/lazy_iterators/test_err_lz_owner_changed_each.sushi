@@ -1,0 +1,32 @@
+# A lazy `lines`, `split_whitespace` or `chars` over a place borrows the receiver, so a
+# change of the receiver while the iterator lives, and is used later, is CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+
+use <collections/iter>
+
+fn lines_changed() ~:
+    let string s = "a\nb".concat("")
+    let Iterator@(peek string) it = s.lines()
+    s := "x"
+    foreach(line in it):
+        println(line)
+
+fn words_changed() ~:
+    let string s = "a b".concat("")
+    let Iterator@(peek string) it = s.split_whitespace()
+    s := "x"
+    foreach(word in it):
+        println(word)
+
+fn chars_changed() ~:
+    let string s = "ab".concat("")
+    let Iterator@(char) it = s.chars()
+    s := "x"
+    foreach(c in it):
+        println(c)
+
+fn main() i32:
+    lines_changed()
+    words_changed()
+    chars_changed()
+    return 0

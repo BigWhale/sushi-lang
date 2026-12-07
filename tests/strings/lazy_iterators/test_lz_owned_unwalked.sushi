@@ -1,0 +1,20 @@
+# An owned lazy iterator over a temporary frees its state when nothing walks it: a
+# statement that drops it at once, and a `let` that only clones it and drops at its scope
+# end. It frees its state too when `take` stops before the end of the text.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "made\nfirst Mostly\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+fn make() string:
+    return "Mostly,Harmless,42".concat("")
+
+fn main() i32:
+    make().lines()
+    let Iterator@(peek string) idle = make().split(",")
+    idle.clone()
+    println("made")
+    foreach(p in make().split(",").take(1)):
+        println("first {p}")
+    return 0
