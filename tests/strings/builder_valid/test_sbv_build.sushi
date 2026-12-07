@@ -1,7 +1,9 @@
 # `StringBuilder` takes only valid text, and `finish()` gives the string with no scan. The
 # builder sets the ASCII bit only when every byte is ASCII, so `len()` and a slice count
 # characters. `push_char` writes 1 to 4 bytes; each answer is the same as `to_str()`.
-# EXPECT_STDOUT_EXACT: "Mostly čHarmless!\n17 18 false\n čH\nMostly Harmless!\n16 16 true\nHarmless\n[] 0 0 true []\nhéllo wörld 11 13 false\nwö\nx€😀 3 8 false\n€😀\nU+0 true 1 1\nU+7F true 1 1\nU+80 true 2 1\nU+7FF true 2 1\nU+800 true 3 1\nU+FFFF true 3 1\nU+10000 true 4 1\nU+10FFFF true 4 1\n"
+# A clone of a builder finishes alone. A pushed ASCII view (ASCII bit 0) keeps an ASCII
+# builder ASCII.
+# EXPECT_STDOUT_EXACT: "Mostly čHarmless!\n17 18 false\n čH\nMostly Harmless!\n16 16 true\nHarmless\n[] 0 0 true []\nhéllo wörld 11 13 false\nwö\nx€😀 3 8 false\n€😀\nMostly č 8 9  č\nMostly č! 9 10 č!\nxyzabc 6 6 true za\nüabc 4 5 false üa\nU+0 true 1 1\nU+7F true 1 1\nU+80 true 2 1\nU+7FF true 2 1\nU+800 true 3 1\nU+FFFF true 3 1\nU+10000 true 4 1\nU+10FFFF true 4 1\n"
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
 use <collections/strings>
@@ -51,6 +53,29 @@ fn main() i32:
     let string d = wide.finish()
     println("{d} {d.len()} {d.size()} {d.is_ascii()}")
     println(d[1..3])
+
+    let StringBuilder original = StringBuilder.new()
+    original.push("Mostly ")
+    original.push_char('č')
+    let StringBuilder twin = original.clone()
+    twin.push("!")
+    let string o = original.finish()
+    let string t = twin.finish()
+    println("{o} {o.len()} {o.size()} {o[6..8]}")
+    println("{t} {t.len()} {t.size()} {t[7..9]}")
+
+    let string accented = "abcé"
+    let StringBuilder viewed = StringBuilder.new()
+    viewed.push("xyz")
+    viewed.push(accented[0..3])
+    let string vw = viewed.finish()
+    println("{vw} {vw.len()} {vw.size()} {vw.is_ascii()} {vw[2..4]}")
+
+    let StringBuilder after = StringBuilder.new()
+    after.push("ü")
+    after.push(accented[0..3])
+    let string a = after.finish()
+    println("{a} {a.len()} {a.size()} {a.is_ascii()} {a[0..2]}")
 
     let u32[8] bounds = [0, 0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF]
     foreach(v in bounds.iter()):
