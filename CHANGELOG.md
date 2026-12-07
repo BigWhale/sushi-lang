@@ -103,8 +103,8 @@ All notable changes to Sushi Lang will be documented in this file.
   as `StdError` does. Bad bytes are freed. The same scan sets the ASCII bit of a good
   string. A call site must now take
   the value with `??`, `.realise(default)` or a `match`. In the stdlib:
-  `StringBuilder.finish` answered `string | Utf8Error` for a time, and now answers
-  `string` again (see the `StringBuilder` entry); the line reads of `<io/files>` give
+  `StringBuilder.finish` answers `string` (see the `StringBuilder` entry); the line reads
+  of `<io/files>` give
   the new `FileError.InvalidUtf8(i64)` (through the new conversion
   `Utf8Error as FileError`); `run` of `<sys/process>` gives the new
   `ProcessError.InvalidUtf8(i64)` when the output is not UTF-8. A `match` that names each
@@ -470,32 +470,34 @@ All notable changes to Sushi Lang will be documented in this file.
   the string methods and walk the lazy `split`, so they make fewer copies. The count of
   allocations for one parse: `parse_url` goes from 14 to 6, `parse_ip` of an IPv4 address
   from 7 to 0, and of an IPv6 address from 28 to 8.
-- **`StringBuilder` builds only valid UTF-8, and `finish()` answers `string`.** The builder
-  takes only text: a `string` with `push(s)` or a `char` with the new `push_char(c)`. So its
-  bytes are always valid UTF-8, and it knows if every byte is ASCII. `finish()` gives the
-  buffer to the string with no copy and no scan, and the string keeps the ASCII bit. It
-  cannot fail, so it answers `string`, not `string | Utf8Error`. BREAKING.
+- **`StringBuilder` builds only valid UTF-8.** The builder takes only text: a `string`
+  with `push(s)` or a `char` with the new `push_char(c)`. So its bytes are always valid
+  UTF-8, and it knows if every byte is ASCII. `finish()` answers `string` again, as in
+  0.17.0. It gives the buffer to the string in O(1), with no copy and no UTF-8 scan, and
+  the string keeps the ASCII bit.
   - `push_byte(b)` is removed (CE2008), because a byte can make bytes that are not UTF-8.
+    To migrate, write `sb.push_char(c)` (a `char` literal such as `'!'` for a byte literal
+    such as `a'!'`). To build bytes that are not text, use a `u8[]` and
+    `string.from_bytes(nom b)`. BREAKING.
   - `StringBuilder` is `opaque`: outside `<collections/strings>`, a program cannot
     construct it with its fields (`StringBuilder(bytes)`), and cannot read, write or
     destructure a field (`sb.bytes`). Each is CE3025. Use `StringBuilder.new()` and the
-    methods. `==`, `hash`, `Display`, `clone` and the drop still work.
+    methods. `==`, `hash`, `Display`, `clone` and the drop still work. BREAKING.
   - `opaque` is a contextual word: it is a marker only in `public opaque struct`, and a
     plain name in every other position. Only a bundled stdlib module may mark a struct
     `opaque` (CE3024).
   - A call of `__sushi_string_repaired` in user code is now CE0165, not CE2008. CE0165
     refuses each intrinsic that only the stdlib may call.
-  - To migrate, write `sb.push_char(c)` for `sb.push_byte(b)` (a `char` literal such as
-    `'!'` for a byte literal such as `a'!'`), and `sb.finish()` for
-    `sb.finish().realise(...)` or `sb.finish()??`. To build bytes that are not text, use a
-    `u8[]` and `string.from_bytes(nom b)`.
+  - Code written for the unreleased `string | Utf8Error` form of `finish()` writes
+    `sb.finish()` for `sb.finish()??` or `sb.finish().realise(...)`.
 - **An interpolated string is built in one buffer, and keeps the ASCII bit.** The
   compiler adds the most bytes that each hole can write (the size of a string, 4 for a
-  `char`, a fixed bound for a number, a `bool` and `~`), allocates the buffer one time
-  before the first hole, and copies each hole into it. A hole through `Display` (a struct,
-  an enum, a container) has no bound, so then the buffer can grow. The answer has the
-  ASCII bit when each hole has it, so a later `len()`, slice or index of the answer needs
-  no scan. The text of the answer does not change.
+  `char`, a fixed bound for a number, a `bool` and the blank value `~`), allocates the
+  buffer one time before the first hole, and copies each hole into it. A hole through
+  `Display` (a struct, an enum, a container) has no bound, so then the buffer can grow.
+  The answer has the ASCII bit when each hole has it. A hole through `Display` gives no
+  ASCII bit, so then the answer has none. When the answer has the bit, a later `len()`,
+  slice or index of the answer needs no scan. The text of the answer does not change.
 
 ### Removed
 
