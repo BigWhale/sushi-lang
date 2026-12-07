@@ -240,9 +240,9 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
                  idents: dict[ShirLocalId, LocalId]) -> list[st.SlirStatement]:
     """A `peek` or `poke` binder of a pattern (ir.md 8.2): an address local of the arm,
     written with the `Ref` of its payload place, in a region over the root of that place
-    with the mode of the `Ref`, to the last uses of the region row of `borrow`. A binder
-    with no use has no region. Each path of an arm with alternatives writes the one local
-    of `idents`."""
+    and the owners of the region row, with the mode of the `Ref`, to the last uses of the
+    region row of `borrow`. A binder with no use has no region. Each path of an arm with
+    alternatives writes the one local of `idents`."""
     region = low.answers.ownership.region_of(local)
     if region is None:
         er.raise_internal_error("CE0000", span=span,
@@ -255,7 +255,8 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
     statements: list[st.SlirStatement] = [st.StorageLive(ident, span)]
     if region.until:
         statements += low.placement.begin_region(
-            ident, list(dict.fromkeys((_region_root(low, value.place), p.root_of(value.place)))),
+            ident, _reference_owners(low, region.owners, (_region_root(low, value.place),
+                                                          p.root_of(value.place)), span),
             frozenset(region.until), span, value.mode)
     return statements + [st.Assign(p.Local(ident), value, span)]
 
@@ -263,7 +264,8 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
 def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`let peek T x = <place>` / `let poke T x = <place>` (ir.md 8.9): an address local of
     the block, written with the `Ref` of its place, in a region over the root of the place
-    with the mode of the `Ref`, to the last uses of the region row of `borrow`."""
+    and the owners of the region row, with the mode of the `Ref`, to the last uses of the
+    region row of `borrow`."""
     borrow = stmt.value
     region = low.answers.ownership.region_of(target.local)
     if not isinstance(borrow, e.Borrow) or region is None:
@@ -273,9 +275,19 @@ def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     ident, ty = low.bind(target.local, stmt.loc)
     low.placement.address(ident, low.owns(ty))
     low.emit([st.StorageLive(ident, stmt.loc)])
-    low.emit(low.placement.begin_region(ident, [p.root_of(place)], frozenset(region.until),
-                                        stmt.loc, borrow.mode))
+    low.emit(low.placement.begin_region(
+        ident, _reference_owners(low, region.owners, (p.root_of(place),), stmt.loc),
+        frozenset(region.until), stmt.loc, borrow.mode))
     low.emit([st.Assign(p.Local(ident), r.Ref(place, borrow.mode), stmt.loc)])
+
+
+def _reference_owners(low: Lowering, owners: tuple, roots: tuple[p.Place, ...],
+                      span: Span) -> list[p.Place]:
+    """The places that the region of a reference is over: the `roots` of its place, and the
+    owners of its region row past the first. `borrow` records the owner of the place first
+    and then its own owners (`view_owners`): the owners of a `let`-borrow root. Each path of
+    an arm with alternatives has its own root and the same owners past the first."""
+    return list(dict.fromkeys((*roots, *(_owner(low, owner, span) for owner in owners[1:]))))
 
 
 def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:

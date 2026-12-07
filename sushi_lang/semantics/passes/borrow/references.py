@@ -30,6 +30,7 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 
 from . import arms
 from .borrows import borrow_of_constant
+from .consume import view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
 from .reads import borrow_owner, view_receiver
@@ -71,10 +72,11 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
             siblings: frozenset[Owner] = frozenset(),
             frame: Optional[list[tuple[Owner, Owner]]] = None,
                      bound_at: Optional[Span] = None) -> None:
-    """Freeze the owner of `place` for the reference `state`, after the gates of the second
-    reference and, for a `poke`, of the read-only root. `writes`: a `poke` changes the owner
-    for each `let`-borrow of it (a reference `let`). `bound_at` is where the owner records the
-    binding, when that is not `span`."""
+    """Freeze the owner of `place` and its own owners (`view_owners`) for the reference
+    `state`, after the gates of the second reference and, for a `poke`, of the read-only
+    root. `writes`: a `poke` changes the owner for each `let`-borrow of it (a reference
+    `let`); a `poke` into a `let`-borrow always passes the write gate. `bound_at` is where
+    the owner records the binding, when that is not `span`."""
     owner = borrow_owner(checker, place)
     owner_state = checker.borrow_state.get(owner) if owner is not None else None
     if owner is None or owner_state is None:
@@ -84,8 +86,8 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         if pokes_through_a_peek(state, owner_state):
             reject_poke_through_peek(checker, owner_state, span)
             return
-        if writes and reject_readonly_write(checker, owner, span, "take a `poke` binding",
-                                            receiver=_owner_place(place)):
+        if (writes or owner_state.is_let_borrow) and reject_readonly_write(
+                checker, owner, span, "take a `poke` binding", receiver=_owner_place(place)):
             return
     if reject_a_second_writer(checker, owner_state, is_poke, span, siblings):
         return
@@ -93,7 +95,7 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         # A writer invalidates every value binding read out of the owner, as `f(poke x)`
         # does (#242).
         check_owner_not_borrowed(checker, owner, span, "take `poke`", place=place)
-    record_owners(checker.borrow_state, state, (owner,), bound_at or span,
+    record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
                   checker._scope_binding_borrows[-1] if frame is None else frame)
 
 

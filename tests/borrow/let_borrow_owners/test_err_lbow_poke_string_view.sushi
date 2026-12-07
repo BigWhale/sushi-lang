@@ -1,0 +1,13 @@
+# A `poke` binder of a match on a `let`-borrow of a string view would write a view slot
+# that is never dropped: the write is refused (#1424).
+# EXPECT_ERROR_CODES_EXACT: CE2426
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let Maybe@(string) m = s.get(0, 6)
+    match m:
+        Maybe.Some(poke a) ->
+            a := "leaked".clone()
+        Maybe.None() -> ~
+    println(s)
+    return 0

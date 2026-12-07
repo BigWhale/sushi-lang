@@ -1,0 +1,51 @@
+# A `let peek` and a `peek` binder taken from a `let`-borrow read the storage of the real
+# owner while they live, and a change of the owner after their last use is legal (#1424).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nMostly\nHarmless\nMostly Harmless\nfresh\nfresh\nnew\n"
+# EXPECT_NO_LEAKS
+
+error E:
+    Fail
+
+fn from_list() i32 | E:
+    let string[] xs = from(["Mostly Harmless".clone()])
+    let string p = xs.get(0).or_err(nom E.Fail())??
+    let peek string a = p
+    println("{a}")
+    xs.clear()
+    xs.push("fresh".clone())
+    return Result.Ok(0)
+
+fn from_split() i32 | E:
+    let string s = "Mostly:Harmless".clone()
+    let (string, string) p = s.split_once(":").or_err(nom E.Fail())??
+    let peek string a = p.0
+    let peek string b = p.1
+    println("{a}")
+    println("{b}")
+    s := "overwritten".clone()
+    return Result.Ok(0)
+
+fn from_binder() i32:
+    let string[] xs = from(["Mostly Harmless".clone()])
+    let Maybe@(string) m = xs.get(0)
+    match m:
+        Maybe.Some(peek a) ->
+            println("{a}")
+            xs.clear()
+            xs.push("fresh".clone())
+        Maybe.None() -> ~
+    println(xs[0])
+    let string s = "fresh".clone()
+    let Maybe@(string) v = s.get(0, 5)
+    match v:
+        Maybe.Some(peek w) ->
+            println("{w}")
+        Maybe.None() -> ~
+    s := "new".clone()
+    println(s)
+    return 0
+
+fn main() i32:
+    let i32 a = from_list().realise(1)
+    let i32 b = from_split().realise(1)
+    return a + b + from_binder()

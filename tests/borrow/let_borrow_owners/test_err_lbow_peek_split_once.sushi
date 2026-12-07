@@ -1,0 +1,18 @@
+# A `let peek` taken from a part of a `let`-borrow of a string view freezes the string
+# too: a rebind of the string before the last use of the reference frees the bytes it
+# reads (#1424).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+error E:
+    Fail
+
+fn bad() i32 | E:
+    let string s = "Mostly:Harmless".clone()
+    let (string, string) p = s.split_once(":").or_err(nom E.Fail())??
+    let peek string a = p.0
+    s := "overwritten".clone()
+    println("{a}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad().realise(1)
