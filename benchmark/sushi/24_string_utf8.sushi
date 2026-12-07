@@ -44,12 +44,14 @@ fn main() i32:
             if (eq < 0):
                 break
             sum := sum + rest[0..eq].len()
-            rest := rest[eq + 1..rest.len()]
-            let i64 comma = rest.find(",").realise(rest.len())
-            sum := sum + rest[0..comma].len()
-            if (comma == rest.len()):
-                break
-            rest := rest[comma + 1..rest.len()]
+            rest := rest[eq + 1..]
+            match rest.find(","):
+                Maybe.Some(comma) ->
+                    sum := sum + rest[0..comma].len()
+                    rest := rest[comma + 1..]
+                Maybe.None() ->
+                    sum := sum + rest.len()
+                    break
 
     println("{n} {sum}")
     return 0
