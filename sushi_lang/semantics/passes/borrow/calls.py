@@ -9,7 +9,8 @@ function field: the groups that check those calls port them to SHIR (Phase 3 to 
 """
 
 from __future__ import annotations
-from typing import NamedTuple, Optional, Sequence, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Callable, Iterator, NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.generics.type_display import display_type
@@ -82,20 +83,15 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
             "CE0000", span=node.loc,
             detail=f"the typecheck pass gave the borrow pass a call with the callee "
                    f"{type(callee).__name__}, and it stops at that call first")
-    outer = checker.owner_changes
-    changes: list[OwnerChange] = [] if outer is None else outer
-    checker.owner_changes = changes
-    try:
+    with logged_changes(checker) as changes:
         _check_call(checker, node, callee, changes)
-    finally:
-        checker.owner_changes = outer
 
 
 def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                 changes: list[OwnerChange]) -> None:
     """The body of `check_call`. `changes` logs each change of an owner while the call
     reads its operands: a view among them that a later operand changes is
-    `_reject_change_before_the_end`."""
+    `reject_change_before_the_end`."""
     writes_receiver = False
     if isinstance(callee, Builtin):
         writes_receiver = _check_builtin_receiver(checker, callee)
@@ -149,7 +145,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
     for operand in read:
         if operand.value.shir_id not in conflicts:
-            _reject_change_before_the_end(checker, operand.value, changes[operand.mark:end])
+            reject_change_before_the_end(checker, operand.value, changes[operand.mark:end])
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
@@ -418,23 +414,49 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     hole whose owner a later hole changed is read after the change: CE2412 (#1404). A
     binding has its own check (`reject_borrow_read_by_the_change`). A view that no `let`
     names (an element, a field, a get-out) ends at the join, so the change of an owner that
-    a later hole logs is the fault (`_reject_change_before_the_end`)."""
+    a later hole logs is the fault (`reject_change_before_the_end`)."""
     holes = [part for part in node.parts if not isinstance(part, str)]
     unchanged = unchanged_borrowed_roots(checker, holes)
-    outer = checker.owner_changes
-    changes: list[OwnerChange] = [] if outer is None else outer
-    checker.owner_changes = changes
     read: list[ReadOperand] = []
-    try:
+    with logged_changes(checker) as changes:
         for hole in holes:
             arms.check(checker, hole)
             read.append(ReadOperand(hole, len(changes)))
-    finally:
-        checker.owner_changes = outer
     reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
     for operand in read:
-        _reject_change_before_the_end(checker, operand.value, changes[operand.mark:],
-                                      at_the_join=True)
+        reject_change_before_the_end(checker, operand.value, changes[operand.mark:],
+                                     at_the_join=True)
+
+
+@contextmanager
+def logged_changes(checker: 'BorrowChecker') -> Iterator[list[OwnerChange]]:
+    """The log of each change of an owner while an expression reads its parts: the log of
+    the outer expression when there is one, so a change in a part of a part is a change of
+    the whole expression too."""
+    outer = checker.owner_changes
+    changes: list[OwnerChange] = [] if outer is None else outer
+    checker.owner_changes = changes
+    try:
+        yield changes
+    finally:
+        checker.owner_changes = outer
+
+
+def read_before_the_rest(checker: 'BorrowChecker', value: e.ShirExpr,
+                         rest: Sequence[e.ShirExpr],
+                         read: Optional[Callable[['BorrowChecker', e.ShirExpr], None]] = None
+                         ) -> None:
+    """Read `value` with `read`, then the `rest` of its expression: the base of an index or
+    a slice before its index or bounds, the value of a repeat before its count. The
+    expression reads `value` again after the rest, so a change of an owner of a view in
+    `value` there is CE2412 (`reject_change_before_the_end`, #1425). `read` is `arms.check`
+    when None."""
+    with logged_changes(checker) as changes:
+        (read or arms.check)(checker, value)
+        mark = len(changes)
+        for part in rest:
+            arms.check(checker, part)
+    reject_change_before_the_end(checker, value, changes[mark:])
 
 
 def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
@@ -449,14 +471,14 @@ def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
     return callee.recv if convention is not None and convention.read_only else None
 
 
-def _reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
-                                  later: Sequence[OwnerChange], *,
-                                  at_the_join: bool = False) -> None:
+def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
+                                 later: Sequence[OwnerChange], *,
+                                 at_the_join: bool = False) -> None:
     """CE2412 for the first change in `later` of an owner of `value`, when `value` is a view
     that no `let` names (a read through an owner whose value owns): the view ends at the
-    end of the call or the join that consumes it, and `later` are the changes before that
-    end (docs/design/ir.md 7.9). A binding has its own check
-    (`reject_borrow_read_by_the_change`)."""
+    end of the call, the join, the index, the slice or the repeat that consumes it, and
+    `later` are the changes before that end (docs/design/ir.md 7.9). The one check of the
+    change log. A binding has its own check (`reject_borrow_read_by_the_change`)."""
     if (not later or isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
             or source_provenance(checker, value) is not Provenance.BORROWED
             or source_class(checker, value) is not TypeClass.MOVE):

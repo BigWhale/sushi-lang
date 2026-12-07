@@ -1,7 +1,7 @@
 """The region rules and the view-local rules of the SLIR verifier (docs/design/ir.md 8.6, 8.13).
 
-A view local (8.2) is written by a `Copy` of a place, or by a call whose answer is a view,
-by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
+A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call whose answer
+is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
 its owners (`_rewrites_a_part`). The `_0` of a
 function with a `peek` return is a view local too. A view local is never
 the place of a `Drop` or a `DropIfSet`, never `Move`d and never the operand of an `Owned`
@@ -344,8 +344,10 @@ def changes(stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
 
 
 def _copied(value: r.Rvalue, slot: bool) -> bool:
-    """A view local is written by a `Copy`; the `_0` of a `peek` return also by an aggregate
-    (ir.md 8.13)."""
+    """A view local is written by a `Copy` or a `Slice`; the `_0` of a `peek` return also by
+    an aggregate (ir.md 8.13)."""
+    if isinstance(value, r.Slice):
+        return True
     if isinstance(value, r.Use):
         return isinstance(value.operand, p.Copy)
     return slot and isinstance(value, r.Aggregate)

@@ -1,0 +1,19 @@
+# A temporary view as the base of an index, a slice or a repeat, when no part of the
+# expression changes its owner (#1425).
+# EXPECT_STDOUT_EXACT: "M|Mos|HaMo|2:Mostly|3:Harmless|9:Mostly\n"
+# EXPECT_NO_LEAKS
+
+fn at(peek string s) i32:
+    return (s.len() - s.len()) as i32
+
+fn main() i32:
+    let string s = " Mostly Harmless ".clone()
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    let char c = s.trim()[at(peek s)]
+    let string a = s[1..7][0..3].clone()
+    let string b = "{s.trim()[7..9]}{s[1..3]}"
+    let string[] r = from([s[1..7]; 2])
+    let string[] q = from([s.trim()[7..15]; 3])
+    let string[] p = from([xs[0..2][at(peek s)]; 9])
+    println("{c}|{a}|{b}|{r.len()}:{r[1]}|{q.len()}:{q[2]}|{p.len()}:{p[8]}")
+    return 0

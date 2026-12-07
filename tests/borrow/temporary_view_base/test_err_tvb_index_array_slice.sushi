@@ -1,0 +1,13 @@
+# A slice of an array that is the base of an index: an index that clears the array frees
+# the elements the view reads (#1425).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn idx(poke string[] xs) i32:
+    xs.clear()
+    return 0
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    let string t = xs[0..2][idx(poke xs)].clone()
+    println("{t}")
+    return 0

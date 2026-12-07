@@ -2615,8 +2615,8 @@ SlirBlock
 `locals[0]` is always the return slot, written `_0`.
 
 **A view local.** A local with `view` holds a borrowed VIEW: a shallow copy of a value that
-an owner keeps. Lowering writes it with a `Copy` of the place that it views, ONE time on
-each path, and nothing writes it again on that path: a binder of an alternative of a
+an owner keeps. Lowering writes it with a `Copy` of the place that it views, or with a `Slice` of it, ONE
+time on each path, and nothing writes it again on that path: a binder of an alternative of a
 pattern is written one time on each path of its arm (8.9). The one exception is the rebind
 of a `let` of a view to a view of a part of its owners (rule S9 of `slices.md`,
 `rebind_view`): it writes the local again in the region that its `let` began, and drops
@@ -3236,7 +3236,12 @@ consumes it (7.9), and `borrow` refuses a change of an owner before that end, so
 change comes after it (`DropPlacement.end_before_change`). The verifier still checks each
 read of the view, so a read after that end is an internal error, never a read of changed
 storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
-temporary as its owner, and its region ends before the temporary drops. A view of a
+temporary as its owner, and its region ends before the temporary drops. The local that a
+`Slice` writes is a view local of the statement too: its region is over the root of the
+place that it slices, or, when that root is a view local, over the owners of the open
+region of that root (a slice of a slice or of `trim()`), so a later part of the expression
+that changes the owner of the base of an index, a slice or a repeat ends the region before
+the read (#1425). A view of a
 constant has no owner and no region: a constant never changes.
 
 `Builtin` is a call to a per-type emitter family (9.7). The backend expands it with the
