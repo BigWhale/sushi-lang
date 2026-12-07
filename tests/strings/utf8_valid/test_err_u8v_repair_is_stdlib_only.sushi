@@ -1,5 +1,5 @@
 # `__sushi_string_repaired` is the stdlib-only call of the one repair seam. Only a bundled
-# stdlib unit may call it; in the code of a user the name is not defined.
+# stdlib unit may call it; a call in the code of a user is CE0165 (stdlib only).
 # EXPECT_ERROR_CODES_EXACT: CE0165
 fn main() i32:
     let u8[] b = from([a'a', 0xff])
