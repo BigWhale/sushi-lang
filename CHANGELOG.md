@@ -95,8 +95,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `s[i].to_str()` where a string is necessary, and `s.as_bytes()[i]` for the byte. A
   compare of `s[i]` with a string literal or a byte literal is CE2513, and
   `let string t = s[i]` is CE2002. The stdlib byte reads in `<collections/strings>`,
-  `<encoding/hex>`, `<encoding/base64>` and `<net/url>` use `as_bytes()`. A unit with an
-  index links the UTF-8 scans of `<collections/strings>` with no `use`. BREAKING.
+  `<encoding/hex>`, `<encoding/base64>` and `<net/url>` use `as_bytes()`. BREAKING.
 - **`string.from_bytes(nom b)` checks that the bytes are UTF-8, and answers
   `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
   `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
@@ -413,7 +412,9 @@ All notable changes to Sushi Lang will be documented in this file.
   stays. Before, these methods removed only 9, 10, 13 and 32.
 - **The string engine is faster, and each string keeps its ASCII bit.** The answers do not
   change. On the benchmark `24_string_utf8` (64 KiB of text that is not ASCII, `--opt O2`)
-  the time goes from 2429 ms to 262 ms.
+  the time went from 2429 ms to 262 ms, with the program of the benchmark unchanged. The
+  program changed after that measurement: it now collects the parts of `split` and parses
+  with an open-ended slice. The current program takes about 175 ms.
   - `s[a..b]` and `s[i]` find the two byte offsets in ONE forward scan that stops at the
     end character. With the ASCII bit set, no scan runs. The count of characters for the
     RE2028 or RE2020 message is made only when the check fails.
@@ -451,7 +452,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `split_whitespace` answer an `Iterator@(peek string)`, and each item is a view of the
   text. `chars()` answers an `Iterator@(char)`. The methods copy nothing and need no
   import. Walk the iterator with `foreach`, read one item with `next()`, or use an
-  adapter. `.clone_each().collect()` gives a `List@(string)` of owned copies.
+  adapter.
   - Over a place (a `let`, a parameter, a field), the iterator borrows the text, and
     `split` also borrows a delimiter that is a place. A change of the text or of the
     delimiter while the iterator lives is CE2412, and an item cannot leave the function as
@@ -460,11 +461,11 @@ All notable changes to Sushi Lang will be documented in this file.
     ends, so the iterator can leave its function. A lazy iterator over a view of a
     temporary string (`make().trim_chars("x").lines()`) is CE2411, and the help gives the
     `.clone()`.
-  - `lines()` cuts the text at each `\n` and removes one `\r` immediately before the
-    `\n`. A `\r` at a different position stays, and a final `\n` does not start an empty
-    last line. This rule does not change.
-  - To migrate, write `s.split(",").clone_each().collect()` where the program needs a list,
-    and count the parts with a `foreach`. BREAKING.
+  - `lines()` cuts the text as in 0.17.0: at each `\n`, with one `\r` immediately before
+    the `\n` removed. A `\r` at a different position stays, and a final `\n` does not
+    start an empty last line.
+  - To migrate, write `s.split(",").clone_each().collect()` where the program needs a list
+    of owned copies (a `List@(string)`), and count the parts with a `foreach`. BREAKING.
 - **`<net/url>`, `<net/ip>` and `<io/path>` parse with views.** The answers do not change,
   and a public answer is still an owned string. The parsers cut the text with the views of
   the string methods and walk the lazy `split`, so they make fewer copies. The count of
@@ -492,9 +493,9 @@ All notable changes to Sushi Lang will be documented in this file.
     `sb.finish()` for `sb.finish()??` or `sb.finish().realise(...)`.
 - **An interpolated string is built in one buffer, and keeps the ASCII bit.** The
   compiler adds the most bytes that each hole can write (the size of a string, 4 for a
-  `char`, a fixed bound for a number, a `bool` and the blank value `~`), allocates the
-  buffer one time before the first hole, and copies each hole into it. A hole through
-  `Display` (a struct, an enum, a container) has no bound, so then the buffer can grow.
+  `char` and a fixed bound for a number or a `bool`), allocates the buffer one time before
+  the first hole, and copies each hole into it. A hole through `Display` (a struct, an
+  enum, a container) has no bound, so then the buffer can grow.
   The answer has the ASCII bit when each hole has it. A hole through `Display` gives no
   ASCII bit, so then the answer has none. When the answer has the bit, a later `len()`,
   slice or index of the answer needs no scan. The text of the answer does not change.
@@ -543,14 +544,6 @@ All notable changes to Sushi Lang will be documented in this file.
   `let (string k, string v) = xs.get(0).or_err(nom StdError.Error)??` over a
   `List@((string, string))` stopped the compiler with the internal error CE0000. Now each
   binder is a view of the list, under the rules of CE2411 and CE2412.
-- **A call holds the owners of a lent iterator that it gives to a `nom Iterator@(T)`
-  parameter.** The callee walks the storage of the owners during the call, so an argument
-  of the same call that changes an owner is now CE2407:
-  `sum_into(nom xs.iter(), poke xs)`. Before, this program compiled, and the callee walked
-  storage that the other argument could change. When a `let` held the iterator
-  (`sum_into(nom it, poke xs)`), the compiler stopped with the internal error CE0158. The
-  `nom self` receiver of an iterator extension (under Added) follows the same rule.
-  BREAKING.
 - **A program that cuts no string does not link the UTF-8 scans (#1395).** The scans of
   `s[a..b]` and `s[i]` are in the stdlib unit `collections/strings`. Before, the compiler
   linked that unit for each index and each slice, also of an array, because it made the
@@ -658,11 +651,8 @@ All notable changes to Sushi Lang will be documented in this file.
   - A static method on an iterator target is CE2104: `Iterator.name()` reaches only the
     built-in statics, so no call can reach it.
   - A built-in method is always chosen first, so an extension of an iterator named
-    `next`, `clone` or the name of an adapter is CE2097. BREAKING: `next` and the six new
-    adapters (below) are new built-in names, so an extension of `Iterator@(T)` named
-    `next`, `take`, `skip`, `step_by`, `chain`, `take_while` or `flat_map` is CE2097.
-    Extensions of an iterator are new in this release, so only code that an earlier
-    build of this release compiled can have such an extension. Rename the method.
+    `next`, `clone` or the name of an adapter (the six new adapters below included) is
+    CE2097.
 - **Six lazy adapters: `take`, `skip`, `step_by`, `chain`, `take_while` and `flat_map`.**
   An iterator now has fourteen built-in adapters, and they need no import. Each new
   adapter answers a new iterator and does no work until a walk asks for an item.
@@ -751,11 +741,13 @@ All notable changes to Sushi Lang will be documented in this file.
   a push into a container and a capture are CE2411, with a help that names the parameter.
   A `peek` return can give back the parameter or a lazy adapter over it, and the answer
   borrows the owner of the caller's argument (`evens(nom xs.iter())` freezes `xs`); an owned
-  argument gives no owner. Only a `nom` parameter whose WRITTEN type is `Iterator@(...)`
-  takes a borrowed iterator: a generic `nom T` does not, also at `T = Iterator@(...)`
-  (CE2411 at the call), and such a generic cannot become a function value of type
-  `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function refused a
-  borrowed iterator with CE2411.
+  argument gives no owner. The call holds the owners of the argument, because the callee
+  walks their storage: an argument of the same call that changes an owner is CE2407
+  (`sum_into(nom xs.iter(), poke xs)`). Only a `nom` parameter whose WRITTEN type is
+  `Iterator@(...)` takes a borrowed iterator: a generic `nom T` does not, also at
+  `T = Iterator@(...)` (CE2411 at the call), and such a generic cannot become a function
+  value of type `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function
+  refused a borrowed iterator with CE2411.
 
 - **A program can link a C library.** A `link` clause on an `unsafe external` block names
   the C libraries that the block needs: `unsafe external "C" link "z" as zlib because
