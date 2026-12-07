@@ -121,8 +121,8 @@ public fn read_text@(R: Reader)(poke R r, i64 max) string | IoError:
         let u8[] more = r.read_bytes(missing)??
         if (more.len() == 0):
             break
+        missing := missing - more.len()
         chunk.extend(more)
-        missing := missing_bytes(chunk)
     let string text = string.from_bytes(nom chunk)??
     return Result.Ok(text)
 
