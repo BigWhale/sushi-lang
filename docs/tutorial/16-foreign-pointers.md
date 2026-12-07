@@ -61,8 +61,8 @@ how a wrapper struct with `Drop` gives RAII back.
 ## Reading foreign memory
 
 C often answers through memory: `clock_gettime` fills a `struct timespec`, and `stat`
-fills a `struct stat`. So a `ptr` has a closed set of methods. Each one takes a byte offset,
-an `i32`:
+fills a `struct stat`. So a `ptr` has a closed set of methods. Each one takes a byte offset
+of any integer type:
 
 | Method | Answers |
 |---|---|
@@ -71,7 +71,8 @@ an `i32`:
 | `p.load_ptr(off)` | `Maybe@(ptr)`; a NULL slot is `Maybe.None` |
 | `p.store_ptr(off, q)` | `~` |
 | `p.offset(n)` | the `ptr` at `p + n` |
-| `p.to_string(off)` | an owned copy of the C string at `off` |
+| `p.to_string(off)` | `string \| Utf8Error`: an owned copy of the C string at `off`; bytes that are not UTF-8 give `Utf8Error.Invalid` |
+| `p.to_bytes(off)` | `u8[]`: the exact bytes of the C string at `off`, without the NUL |
 
 ```sushi
 --8<-- "docs/tutorial/examples/16-foreign-pointers/read-memory.sushi"

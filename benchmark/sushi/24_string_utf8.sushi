@@ -1,5 +1,3 @@
-use <collections/strings>
-
 fn main() i32:
     let string unit = "jméno=Příliš žluťoučký kůň,město=東京都 渋谷区,jídlo=🍣🍱🍙 sushi,nápoj=čaj 緑茶 🍵,"
     let string text = unit.repeat(560).concat("konec=🏁 ďábelské ódy")

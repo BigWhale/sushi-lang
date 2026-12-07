@@ -47,7 +47,7 @@ _TYPES = (
 # Built-in generic types, collections, and error enums.
 _BUILTIN_TYPES = (
     "Result", "Maybe", "Option", "Own", "List", "HashMap", "Iterator", "Entry",
-    "StdError", "FileError", "IoError", "ProcessError", "EnvError",
+    "StdError", "FileError", "IoError", "ProcessError", "EnvError", "Utf8Error",
 )
 
 # Built-in free functions / constructors.
@@ -85,7 +85,7 @@ class SushiLexer(RegexLexer):
 
             # Strings, and the char literal `'x'` in single quotes.
             (r'"', String.Double, "dqs"),
-            (r"'", String.Single, "sqs"),
+            (r"'", String.Single, "char"),
 
             # `fn name` -> highlight the function name.
             (r"(fn)(\s+)([a-zA-Z_]\w*)",
@@ -162,8 +162,8 @@ class SushiLexer(RegexLexer):
             (r".", String.Doc),
         ],
 
-        # Single-quoted strings are literal (no interpolation).
-        "sqs": [
+        # A char literal `'x'`: one character or one escape, with no interpolation.
+        "char": [
             (r"\\.", String.Escape),
             (r"'", String.Single, "#pop"),
             (r"[^'\\]+", String.Single),

@@ -1121,7 +1121,9 @@ Variable declaration with 'let' requires an explicit type annotation.
 - `` '{unit}' declares it; add `use "{unit}"` above to name it here ``
 - `` '{module}' declares it; add `use <{module}>` above to name it here ``
 - `` library '{library}' declares it; add `use <lib/{library}>` above to name it here ``
-- `an iterator has the methods 'clone' and the adapters 'map', 'filter', 'enumerate', 'zip', 'clone_each', 'fold', 'partition' and 'collect': walk it with 'foreach', or call the method on the collection it comes from`
+- `add a constraint that provides '{method}': {choices}`
+- `no perk declares '{method}'; a type parameter has the methods of its constraints and nothing more`
+- `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
 - `did you mean '{namespace}.{closest}'?`
 
 Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
@@ -1549,7 +1551,13 @@ Two literal arms match the same VALUE. For an integer, the radix does not change
 
 **Message:** `match arm does not fit the scrutinee: {arm_kind} arm on a '{scrutinee_type}' scrutinee`
 
-An integer literal arm needs an integer scrutinee, a string literal arm needs a string scrutinee, and an enum pattern arm needs an enum scrutinee. One match cannot mix these arm kinds: a string arm on an integer match, an integer arm on a string match, and a literal arm on an enum match are all this error. A literal NESTED in a pattern that reads a value of the wrong kind is [CE2119](#ce2119).
+**Help:**
+
+- `` write `"{text}"` for a string arm ``
+- `` write `'{text}'` for a char arm ``
+- `` write `a'{text}'` for the byte ``
+
+An integer literal arm (also a byte literal `a'x'`) needs an integer scrutinee, a string literal arm needs a string scrutinee, a char literal arm `'x'` needs a `char` scrutinee, and an enum pattern arm needs an enum scrutinee. A range arm on a `string` scrutinee is this error too; the text names it an integer range or a char range (`'a'..='z'`), by its bounds. One match cannot mix these arm kinds: a string arm on an integer match, an integer arm on a string match, a char arm on a string match, and a literal arm on an enum match are all this error. When the arm holds one character and the other quote form writes the same character, the help gives the arm in that form: a char arm or a byte arm on a `string` scrutinee gives the string arm, a byte arm or a string arm of one character on a `char` scrutinee gives the char arm, and a char arm or a string arm of one ASCII character on an integer scrutinee gives the byte. A literal NESTED in a pattern that reads a value of the wrong kind is [CE2119](#ce2119).
 
 ### CE2077 {#ce2077}
 
@@ -3152,7 +3160,9 @@ FFI is a private implementation detail of a unit. Externals and any public funct
 
 **Message:** `external signature uses non-C-ABI type '{type}'`
 
-External (FFI) signatures are limited to C-representable types: i8..i64, u8..u64, f32, f64, bool, string (auto-marshalled), ptr, and ~ (void), plus `Maybe@(string)` and `Maybe@(ptr)` at the top level of a parameter or a return, which say that the pointer may be NULL: a NULL return answers `Maybe.None`, and a `Maybe.None` argument crosses as NULL. A PARAMETER may also be a byte buffer, `u8[]`, `peek u8[]` or `poke u8[]`, which crosses as the pointer to its first byte; a `u8[]` return is refused, because C cannot answer a Sushi array. Every other Maybe (`Maybe@(i32)`, a nested one), a Result, a struct, any other array (`i32[]`, a fixed `u8[N]`), a reference and a user type cannot cross the C ABI boundary.
+**Help:** `` give C the code point: write `c as u32` for a `u32` parameter, and read a `u32` back with `char.from_u32(v)` ``
+
+External (FFI) signatures are limited to C-representable types: i8..i64, u8..u64, f32, f64, bool, string (auto-marshalled), ptr, and ~ (void), plus `Maybe@(string)` and `Maybe@(ptr)` at the top level of a parameter or a return, which say that the pointer may be NULL: a NULL return answers `Maybe.None`, and a `Maybe.None` argument crosses as NULL. A PARAMETER may also be a byte buffer, `u8[]`, `peek u8[]` or `poke u8[]`, which crosses as the pointer to its first byte; a `u8[]` return is refused, because C cannot answer a Sushi array. Every other Maybe (`Maybe@(i32)`, a nested one), a Result, a struct, any other array (`i32[]`, a fixed `u8[N]`), a reference and a user type cannot cross the C ABI boundary. A `char` cannot cross either: C has no type for one Unicode scalar value. The help gives the way across: the code point as a `u32` (`c as u32`), and `char.from_u32(v)` for a `u32` that C answers.
 
 ### CE5004 {#ce5004}
 
@@ -3414,7 +3424,7 @@ A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\
 
 **Help:** `write "ab" for a string`
 
-A char literal `'x'` holds exactly one Unicode scalar value: one character, or one escape of the string table. An empty literal is refused, and so is a literal of two or more characters: single quotes write a `char`, and double quotes write a string, so the help gives the string. A character that the eye reads as one can be two scalar values (a letter and a combining mark); it is a string too. A refused escape is CE6016 or CE6017, as in a string.
+A char literal `'x'` holds exactly one Unicode scalar value: one character, or one escape of the string table. An empty literal is refused, and so is a literal of two or more characters: single quotes write a `char`, and double quotes write a string, so the help gives the string. In that string a double quote and a brace take a backslash, so `'{x}'` gives `"\{x\}"`, which does not interpolate `x`. A character that the eye reads as one can be two scalar values (a letter and a combining mark); it is a string too. A refused escape is CE6016 or CE6017, as in a string.
 
 ### CE6101 {#ce6101}
 

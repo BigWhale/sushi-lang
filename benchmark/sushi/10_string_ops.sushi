@@ -1,5 +1,3 @@
-use <collections/strings>
-
 fn main() i32:
     let i64 words = 0
     let i64 hits = 0

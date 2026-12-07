@@ -306,7 +306,7 @@ _add(ErrorMessage("CE2075", Severity.ERROR,
 
 _add(ErrorMessage("CE2076", Severity.ERROR,
     "match arm does not fit the scrutinee: {arm_kind} arm on a '{scrutinee_type}' scrutinee",
-    Category.TYPE, "An integer literal arm needs an integer scrutinee, a string literal arm needs a string scrutinee, and an enum pattern arm needs an enum scrutinee. One match cannot mix these arm kinds (#415): a string arm on an integer match, an integer arm on a string match, and a literal arm on an enum match are all this error. A literal NESTED in a pattern that reads a value of the wrong kind is CE2119."))
+    Category.TYPE, "An integer literal arm (also a byte literal `a'x'`) needs an integer scrutinee, a string literal arm needs a string scrutinee, a char literal arm `'x'` needs a `char` scrutinee, and an enum pattern arm needs an enum scrutinee. A range arm on a `string` scrutinee is this error too; the text names it an integer range or a char range (`'a'..='z'`), by its bounds. One match cannot mix these arm kinds (#415): a string arm on an integer match, an integer arm on a string match, a char arm on a string match, and a literal arm on an enum match are all this error. When the arm holds one character and the other quote form writes the same character, the help gives the arm in that form: a char arm or a byte arm on a `string` scrutinee gives the string arm, a byte arm or a string arm of one character on a `char` scrutinee gives the char arm, and a char arm or a string arm of one ASCII character on an integer scrutinee gives the byte. A literal NESTED in a pattern that reads a value of the wrong kind is CE2119."))
 
 # Compile-time overflow (Ruling 1 of docs/design/compile-time-evaluation.md)
 _add(ErrorMessage("CE2077", Severity.ERROR,

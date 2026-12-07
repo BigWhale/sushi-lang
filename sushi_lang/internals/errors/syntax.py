@@ -101,7 +101,9 @@ _add(ErrorMessage("CE6018", Severity.ERROR,
                      "character, or one escape of the string table. An empty literal is "
                      "refused, and so is a literal of two or more characters: single "
                      "quotes write a `char`, and double quotes write a string, so the help "
-                     "gives the string. A character that the eye reads as one can be two "
+                     "gives the string. In that string a double quote and a brace take a "
+                     "backslash, so `'{x}'` gives `\"\\{x\\}\"`, which does not "
+                     "interpolate `x`. A character that the eye reads as one can be two "
                      "scalar values (a letter and a combining mark); it is a string too. A "
                      "refused escape is CE6016 or CE6017, as in a string."))
 

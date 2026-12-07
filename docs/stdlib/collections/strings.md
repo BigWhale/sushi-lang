@@ -20,7 +20,7 @@ Sushi has one string literal syntax:
 
 - **Double quotes (`"..."`)**: the one string literal. It supports interpolation with `{expr}` syntax.
 
-The escape sequences are `\n`, `\t`, `\\`, `\"`, `\{`, `\}`, `\xNN` and `\uNNNN`. `\{` and `\}` give a literal brace. A hole can hold a string literal.
+The escape sequences are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` (`\x00` to `\x7f`) and `\uNNNN` (not a surrogate). `\{` and `\}` give a literal brace. A hole can hold a string literal.
 
 ```sushi
 let string s1 = "double quotes"       # With interpolation
@@ -1085,7 +1085,10 @@ field, when you append single characters, or when the form is not exactly `s := 
 
 ## Best Practices
 
-- The methods do not change their receiver (they return new strings)
+- The methods do not change their receiver. Some answer a new string. Some answer a view
+  of the receiver with no copy: `sleft`, `sright`, `get(a, b)`, `trim`, `tleft`, `tright`,
+  `strip_prefix`, `strip_suffix`, `split_once` and `rsplit_once`. `chars`, `split`,
+  `lines` and `split_whitespace` answer a lazy iterator
 - Use `.len()` for character count, `.size()` for byte count
 - UTF-8 aware methods: len, sleft, sright, get, find, find_last
 - Byte-based methods: size, contains, starts_with, ends_with
