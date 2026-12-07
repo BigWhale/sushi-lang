@@ -27,8 +27,7 @@ fn main() i32:
         sum := sum + text.find("konec=").realise(-1)
 
     foreach(_ in 0..1000):
-        foreach(_ in text.split(",")):
-            sum := sum + 1
+        sum := sum + text.split(",").clone_each().collect().len()
 
     foreach(_ in 0..10000):
         let string t = padded.trim()
