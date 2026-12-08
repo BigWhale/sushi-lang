@@ -602,11 +602,19 @@ them.
   to the struct collector, which judges the marker, and to the stdlib-only intrinsics.
 - The rule is `fields_sealed` (`semantics/visibility.py`), read from the `is_opaque` bit
   of the struct's `DeclOrigin`. The typecheck adapter is `reject_sealed_fields`
-  (`passes/types/visibility.py`), and it has two callers: the construction arm
-  (`_constructed_struct`, `passes/types/visit/expressions.py`) and the field arm
-  (`check_field`, `passes/types/visit/fields.py`). A field read, a field write, a method
-  call on a field and a destructure all go through the field arm. Sushi has no struct
-  pattern, so a `match` cannot reach a field.
+  (`passes/types/visibility.py`), and it has three callers: the construction arm
+  (`_constructed_struct`, `passes/types/visit/expressions.py`), the field arm
+  (`check_field`, `passes/types/visit/fields.py`) and the call through a field of a
+  function type (`check_field_call`, `passes/types/visit/function_values.py`). A field
+  read, a field write, a method call on a field and a destructure all go through the
+  field arm. Sushi has no struct pattern, so a `match` cannot reach a field.
+- The constant evaluator builds no constant of a sealed struct (`_sealed`,
+  `semantics/const_eval.py`): it does not compare the arguments with the fields, and the
+  construction arm gives CE3025. Thus no diagnostic tells the count or the names of the
+  fields.
+- The marker is part of the shape of the struct in the cache key (`_struct_signature`,
+  `compiler/fingerprint.py`), and the quick test of a stdlib module for its methods
+  (`_DECLARED_TYPE`, `semantics/stdlib_registry.py`) reads `public opaque struct`.
 - A public form of the marker, for a program or a library, is a later decision.
 
 **Per-unit namespacing.** Nominal identity forbids it for a TYPE (section 1), and two

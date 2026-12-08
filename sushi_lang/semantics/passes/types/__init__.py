@@ -279,7 +279,7 @@ class TypeValidator:
         return ConstantEvaluator(reporter if reporter is not None else Reporter(),
                                  self.const_table, self.current_unit_name,
                                  self.namespaces_of, self.struct_table, self.enum_table,
-                                 functions=self.func_table)
+                                 functions=self.func_table, visibility=self.visibility)
 
     def check_body(self, decl,
                    path_faults: Optional[Callable[['ShirBody', Set['ShirId']], None]] = None,

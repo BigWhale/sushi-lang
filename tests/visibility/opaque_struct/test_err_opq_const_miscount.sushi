@@ -1,0 +1,9 @@
+# A constant of the opaque `StringBuilder` built with a wrong count of fields is CE3025
+# alone. The constant evaluator does not say that the arguments do not fit the fields.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+const StringBuilder SB = StringBuilder(1)
+
+fn main() i32:
+    return 0

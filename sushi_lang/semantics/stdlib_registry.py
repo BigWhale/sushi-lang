@@ -147,7 +147,8 @@ _DECLARED_METHOD = re.compile(
     r"public extend\s+((?:[^\s(]*\([^)]*\)|[^\s(]+)(?:\[\w*\])*)"
     r"\s+(?:static\s+)?([A-Za-z_]\w*)\s*[@(]")
 # A type that a module declares.
-_DECLARED_TYPE = re.compile(r"^(?:public )?(?:struct|enum|error) ([A-Za-z_]\w*)", re.M)
+_DECLARED_TYPE = re.compile(
+    r"^(?:public (?:opaque )?)?(?:struct|enum|error) ([A-Za-z_]\w*)", re.M)
 
 
 def may_declare_methods(source: str, names: AbstractSet[str]) -> bool:

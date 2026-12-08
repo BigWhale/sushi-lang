@@ -30,6 +30,7 @@ from sushi_lang.semantics.unit_symbols import emitted_symbol
 from sushi_lang.semantics.type_predicates import is_error_type, is_float_type, is_integer_type
 from sushi_lang.semantics import array_runs
 from sushi_lang.semantics.namespaces import NamespaceRef, NamespaceTable, UnitScope
+from sushi_lang.semantics.visibility import fields_sealed
 from sushi_lang.semantics.passes.collect import ConstantTable
 from sushi_lang.semantics.passes.collect.constants import ConstSig
 from sushi_lang.semantics.generics.type_display import display_type
@@ -277,7 +278,7 @@ class ConstantEvaluator:
                  unit_name: Optional[str] = None,
                  namespaces_of: Optional[NamespacesOf] = None,
                  struct_table: object = None, enum_table: object = None, *,
-                 functions: object = None,
+                 functions: object = None, visibility: object = None,
                  reported_cycles: Optional[
                      set[frozenset[Tuple[Optional[str], str]]]] = None):
         """Initialize the evaluator.
@@ -310,6 +311,9 @@ class ConstantEvaluator:
         # The authority for a function that a function-typed constant names. A reader that
         # passes none gets no value for one.
         self.functions = functions
+        # The authority for the `opaque` seal (`fields_sealed`). A reader that passes none
+        # sees no seal.
+        self.visibility = visibility
         # For cycle detection. Keyed by DECLARATION, not by name: this unit's SIZE may be
         # built from another unit's SIZE, and that is two constants and not a cycle.
         self.evaluation_stack: List[Tuple[Optional[str], str]] = []
@@ -330,7 +334,8 @@ class ConstantEvaluator:
         """
         return ConstantEvaluator(Reporter(), self.const_table, self.unit_name,
                                  self.namespaces_of, self.struct_table, self.enum_table,
-                                 functions=self.functions, reported_cycles=set())
+                                 functions=self.functions, visibility=self.visibility,
+                                 reported_cycles=set())
 
     def _namespaces_for(self, unit_name: Optional[str]) -> Optional[NamespaceTable]:
         return None if self.namespaces_of is None else self.namespaces_of(unit_name)
@@ -473,6 +478,8 @@ class ConstantEvaluator:
         """
         struct_type = self._named_type(expr.callee, expected_type, self.struct_table,
                                        StructType)
+        if struct_type is not None and self._sealed(struct_type):
+            return None  # CE3025 is the typecheck pass's to give, at the construction
         arguments = None if struct_type is None else self._arguments_in_field_order(
             expr, struct_type.fields)
         if arguments is None:
@@ -489,6 +496,14 @@ class ConstantEvaluator:
                 return None  # the recursion reported it
             field_values.append(value)
         return AggregateConstant(field_values, struct_type)
+
+    def _sealed(self, struct_type: StructType) -> bool:
+        """Are the fields of this struct sealed from the unit being read? Then nothing
+        here may compare the arguments with its fields (docs/design/visibility.md 8)."""
+        if self.visibility is None:
+            return False
+        name = struct_type.generic_base or struct_type.name
+        return fields_sealed(self.visibility.origin("struct", name), self.unit_name)
 
     def _evaluate_enum_construction(self, expr: Union[DotCall, MemberAccess],
                                     receiver: Expr, expected_type: Type,

@@ -1,0 +1,9 @@
+# A constant of the opaque `StringBuilder` is CE3025 alone. The constant evaluator does
+# not read an argument against the type of a sealed field.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+const StringBuilder SB = StringBuilder(bytes: from([a'\xff']), is_ascii: false)
+
+fn main() i32:
+    return 0

@@ -252,7 +252,8 @@ class _Builder:
             return None if name is None else tables.namespaces.get(name)
 
         evaluator = ConstantEvaluator(Reporter(), tables.constants, unit, namespaces_of,
-                                      tables.structs, tables.enums, functions=tables.funcs)
+                                      tables.structs, tables.enums, functions=tables.funcs,
+                                      visibility=tables.visibility)
         return evaluator.evaluate(const.value, ty, None)
 
 

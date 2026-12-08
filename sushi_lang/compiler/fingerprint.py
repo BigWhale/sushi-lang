@@ -214,7 +214,11 @@ def _node_digest(node) -> str:
             seen.add(id(value))
             hasher.update(type(value).__name__.encode())
             for f in dataclasses.fields(value):
-                if f.name == "loc" or f.name.endswith("_span"):
+                if f.name == "loc":
+                    continue
+                if f.name.endswith("_span"):
+                    # The position is not read, but a marker span is the marker itself.
+                    hasher.update(f"|{f.name}?{getattr(value, f.name) is not None}".encode())
                     continue
                 hasher.update(f"|{f.name}=".encode())
                 walk(getattr(value, f.name))
@@ -281,9 +285,11 @@ def _callable_signature(defn) -> str:
 
 
 def _struct_signature(struct) -> str:
-    """The LAYOUT: the field order and each field's type."""
+    """The LAYOUT: the field order and each field's type. The `opaque` marker too: it
+    decides whether another unit may construct the struct with its fields (CE3025)."""
     fields = ",".join(f"{f.ty}:{f.name}" for f in struct.fields)
-    return f"{struct.name}{_type_params_signature(struct)}({fields})"
+    marker = "opaque " if getattr(struct, "is_opaque", False) else ""
+    return f"{marker}{struct.name}{_type_params_signature(struct)}({fields})"
 
 
 def _enum_signature(enum) -> str:
