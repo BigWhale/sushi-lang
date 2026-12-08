@@ -43,7 +43,8 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
     A `\x` escape above `\x7f` and a `\u` escape of a surrogate go to `refuse` (CE6016).
     The text keeps the character the help asks for, and U+FFFD for a surrogate. An escape
     that is not in the table, and a `\x` or `\u` without its hex digits, go to `refuse`
-    (CE6017); the text keeps the backslash.
+    (CE6017); the text keeps the escape as written. The escape of a short `\x` or `\u` is
+    the backslash, the letter and the hex digits that follow, and no more.
     """
     simple_escapes = {
         'n': '\n',
@@ -87,13 +88,16 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
                 result.append(chr(value))
                 i += 6
             else:
+                end, limit = i + 2, min(i + 2 + hex_digits, len(raw_string))
+                while end < limit and raw_string[end] in _HEX_DIGITS:
+                    end += 1
+                escape = raw_string[i:end]
                 if refuse is not None:
-                    escape = raw_string[i:i + 2 + hex_digits]
                     reason = (f"'\\{next_char}' needs {hex_digits} hex digits" if hex_digits
                               else "it is not in the escape table")
                     refuse(i, escape, ERR.CE6017.code, reason, _LEGAL_ESCAPES_HELP)
-                result.append(raw_string[i])
-                i += 1
+                result.append(escape)
+                i = end
         else:
             result.append(raw_string[i])
             i += 1
