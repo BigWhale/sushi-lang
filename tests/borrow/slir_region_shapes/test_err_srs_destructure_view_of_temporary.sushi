@@ -1,0 +1,14 @@
+# A destructure of the answer of a borrowed return over a temporary: the temporary is
+# freed at the end of the statement, and the binders live on (#1426).
+# EXPECT_ERROR_CODES_EXACT: CE2444
+
+fn make_pair() (string, string):
+    return ("Mostly".clone(), "Harmless".clone())
+
+fn peek_pair((string, string) p) peek (string, string):
+    return p
+
+fn main() i32:
+    let (a, b) = peek_pair(make_pair())
+    println("{a} {b}")
+    return 0
