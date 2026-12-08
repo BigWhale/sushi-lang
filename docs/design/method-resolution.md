@@ -214,6 +214,11 @@ written, on the receiver `T[]` or `Iterator@(T)`, with no call: every iterator h
 iterator is no target of a perk implementation, so the help of that CE2097 names only the
 rename (`docs/design/iteration.md`, ruling 13).
 
+A method-generic extension on a concrete target (`extend i32[] len@(U)`, `extend string
+len@(U)`, `extend Iterator@(i32) next@(U)`) is judged on that target, with no call, as the
+same extension with no method parameter is: the built-in answers each call first, whatever
+the method arguments are (#1431).
+
 ## Which types an extension applies TO
 
 A separate question from precedence, and settled by the same principle. Status: **decided**.
@@ -233,6 +238,8 @@ A separate question from precedence, and settled by the same principle. Status: 
 | `extend Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
 | `extend Iterator@(peek T) f()` -- a lent-item iterator template | every iterator that lends its items (an item that owns nothing: each mode); `T` is the value type of the item |
 | `extend Iterator@(i64) f()` -- a concrete iterator | `Iterator@(i64)` only; `Iterator@(peek string)` and `Iterator@(string)` are two targets |
+| `extend Iterator@(peek i64) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101): an item that owns nothing makes one type in each mode, so the two are one target |
+| `extend Iterator@((i64, i32)) f()`, `extend Iterator@(Maybe@(i32)) f()` | the iterator of that tuple or instance (`enumerate()` over an `i32` iterator gives the first) |
 | `extend Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
 | `extend Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 | `extend T[] with P` **and** `extend i32[] with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |

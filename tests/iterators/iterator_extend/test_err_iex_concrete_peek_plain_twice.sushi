@@ -1,0 +1,13 @@
+# For a plain item `Iterator@(peek i32)` and `Iterator@(i32)` are one type, so two
+# extensions of one name on the two spellings in one unit are one method declared twice.
+# EXPECT_ERROR_CODES_EXACT: CE0101
+use <collections/iter>
+
+extend Iterator@(peek i32) total(nom self) i64:
+    return 1
+
+extend Iterator@(i32) total(nom self) i64:
+    return 2
+
+fn main() i32:
+    return 0

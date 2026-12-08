@@ -835,8 +835,17 @@ mode included, so over `Iterator@(peek string)` a walk of `self` borrows each it
 cuts the copy, as a call cuts the copy of an `extend T[]` template: the templates are filed
 under the base key `$iterator`. Any other item names one iterator type, its mode included:
 `extend Iterator@(i64)` applies to `Iterator@(i64)`, and `extend Iterator@(peek string)` to
-`Iterator@(peek string)` and not to `Iterator@(string)`. A template and a concrete target of
-one name in one unit are [CE0101](../error-catalog.md#ce0101), as for an array target.
+`Iterator@(peek string)` and not to `Iterator@(string)`. The key of a concrete target is that
+type in its one form (ruling 9), by the same `settle` that a template's mode reads:
+`Iterator@(peek i64)` is `Iterator@(i64)`, so it applies to a lent and to an owned iterator of
+`i64`, and a method of one name on each spelling in one unit is
+[CE0101](../error-catalog.md#ce0101). A tuple item and a generic instance name the interned
+type: `extend Iterator@((i64, i32))` applies to the iterator of `enumerate()` over an `i32`
+iterator, and `extend Iterator@(Maybe@(i32))` to an iterator of `Maybe@(i32)`. The collect
+pass reads the target, and files the method under its settled key after `derive`, because
+an instance in the item exists only after `monomorphize` (#1431). A template and a concrete
+target of one name in one unit are [CE0101](../error-catalog.md#ce0101), as for an array
+target.
 
 **The receiver.** A `nom self` receiver follows the rule of a lent iterator parameter
 (ruling 10): it can hold a lent iterator. The caller gives `xs.iter()`, a `let` that holds a
@@ -856,7 +865,8 @@ plain or a `peek` receiver borrows the iterator, and it cannot move the cursor.
 
 **Built-ins first.** A built-in method answers each call first (method-resolution.md), so
 an extension named `next`, `clone` or an adapter name is
-[CE2097](../error-catalog.md#ce2097). A template is judged where it is written, with no call.
+[CE2097](../error-catalog.md#ce2097). A template is judged where it is written, with no call,
+and so is a method-generic extension on a concrete target (`extend Iterator@(i64) next@(U)`).
 An iterator is no target of a perk implementation, so the help of that CE2097 does not name
 one: `extend Iterator@(i64) with P` is still CE2001.
 
@@ -894,6 +904,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py`; the predicate `item_borrows_iterator`, `semantics/passes/borrow/iterators.py` |
 | the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
 | an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
+| the key of a concrete `Iterator@(...)` target: the interned item in its one form | `file_iterator_extensions`, `semantics/passes/collect/functions.py`; `_file_iterator_extensions`, `semantics/semantic_analyzer.py` |
 | the copy of an `Iterator@(T)` template at the call | `instantiate_array_extension`, `semantics/passes/types/calls/methods.py` (the one rung of `T[]` and `Iterator@(T)`) |
 | the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple, TYPE_CHECKING
 
-from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.internals.report import Origin, Reporter, Span
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import ERR
 
@@ -607,6 +607,29 @@ class _ExtensionHeader:
         return tuple(tp.name for tp in self.method_type_params)
 
 
+@dataclass
+class _UnsettledTarget:
+    """A concrete `Iterator@(...)` extension that waits for its settled key, and the
+    unit that declares it."""
+
+    header: _ExtensionHeader
+    unit_file: Optional[str]
+    unit_name: Optional[str]
+
+    # What `extensions_collide` and a CE0101 note read of a declaration.
+    @property
+    def is_public(self) -> bool:
+        return self.header.ext.is_public
+
+    @property
+    def name_span(self) -> Optional[Span]:
+        return self.header.name_span
+
+    @property
+    def filename(self) -> Optional[str]:
+        return self.unit_file
+
+
 def _read_extension_header(ext: ExtendDef) -> Optional[_ExtensionHeader]:
     """Read one `extend` declaration. None when it names no method to collect."""
     if not isinstance(ext.name, str):
@@ -681,6 +704,7 @@ class FunctionCollector:
         # marker is a use of the flag (D13). With no gate, nothing judges the marker.
         self.marker_gate: Optional[MarkerGate] = None
         self.marked: List[str] = []
+        self.unsettled_iterator_targets: List[_UnsettledTarget] = []
 
     def collect_functions(self, root: Program) -> None:
         """Collect all function definitions from program AST."""
@@ -1108,6 +1132,10 @@ class FunctionCollector:
             if concrete is None:
                 return              # filed as a template, or refused
             h.target_type = concrete
+            if isinstance(concrete, IteratorType):
+                self.unsettled_iterator_targets.append(_UnsettledTarget(
+                    h, self.current_unit_file, self.current_unit_name))
+                return
 
         # A tuple type is not an extension target (ruling 5 of tuples): the rule of a
         # function type, refused at the target, and its calls add nothing.
@@ -1121,6 +1149,31 @@ class FunctionCollector:
             self._collect_generic_extension(h, h.target_type)
         else:
             self._collect_concrete_extension(h)
+
+    def file_iterator_extensions(self, settle: Callable[[Type], Type]) -> None:
+        """File each concrete `Iterator@(...)` extension under its settled type.
+
+        The key of such a target is the iterator type it names: its item interned and
+        resolved, and its item mode in the one form of `settle`, so `Iterator@(peek i32)`
+        is `Iterator@(i32)` (docs/design/iteration.md, rulings 9 and 13). A generic
+        instance and a tuple in the item exist after `monomorphize`, and the owner of an
+        item after `collect`, so the analyzer calls this after `derive`.
+        """
+        pending, self.unsettled_iterator_targets = self.unsettled_iterator_targets, []
+        previous_origin = self.r.origin
+        try:
+            for target in pending:
+                h = target.header
+                if h.target_type is None:
+                    continue
+                h.target_type = h.ext.target_type = settle(h.target_type)
+                self.current_unit_file = target.unit_file
+                self.current_unit_name = target.unit_name
+                self.r.origin = (Origin(filename=target.unit_file)
+                                 if target.unit_file is not None else previous_origin)
+                self._collect_concrete_extension(h)
+        finally:
+            self.r.origin = previous_origin
 
     def _collect_generic_extension(self, h: '_ExtensionHeader',
                                    target_type: GenericTypeRef) -> None:
@@ -1451,6 +1504,8 @@ class FunctionCollector:
 
         A method-generic one (`extend i32[] pick@(U)`) is filed under the receiver's
         display name in the generic table, with the receiver kept on its declaration.
+        A concrete iterator target waits for its settled key (`file_iterator_extensions`),
+        so the template collides with it here, in source order.
         """
         for target in self.extensions.by_type:
             if not isinstance(target, kind):
@@ -1458,6 +1513,11 @@ class FunctionCollector:
             for found in self.extensions.declarations(target, h.name):
                 if self._collides(target, found, h):
                     return found
+        for pending in self.unsettled_iterator_targets:
+            if (pending.header.name == h.name
+                    and isinstance(pending.header.target_type, kind)
+                    and self._collides(pending.header.target_type, pending, h)):
+                return pending
         for methods in self.generic_extensions.by_type.values():
             for (method_name, _key, _unit), method in methods.items():
                 if (method_name == h.name and method.decl is not None

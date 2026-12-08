@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.generics.instantiate import InstantiationCollector
     from sushi_lang.semantics.generics.monomorphize import Monomorphizer
     from sushi_lang.semantics.generics.perk_copies import PerkCopies
+    from sushi_lang.semantics.passes.collect.functions import FunctionCollector
 from sushi_lang.semantics.passes.scope import ScopeAnalyzer
 from sushi_lang.semantics.shir.lookup import DeclLookup
 from sushi_lang.semantics.shir.lowering import (
@@ -185,6 +186,9 @@ class SemanticAnalyzer:
         self.monomorphized_extensions: list['ExtendDef'] = []  # Concrete ExtendDef nodes for codegen
         # The perk copies cut on demand (#699); set with the monomorphizer.
         self.perk_copies: Optional['PerkCopies'] = None
+        # The collector of the functions, which files a concrete iterator extension
+        # after `derive` (`_file_iterator_extensions`).
+        self._function_collector: Optional['FunctionCollector'] = None
         # The implementations on one instantiation that no unit reached at the drop,
         # with their units: a late cut can still intern the instance.
         self._unreached_perk_impls: list[tuple[Unit, ExtendWithDef]] = []
@@ -229,7 +233,9 @@ class SemanticAnalyzer:
             resolve       field, variant and Result return types _resolve_types                    passes/resolve.py
             finite-types  reject by-value containment cycles     _check_finite_types               passes/finite_types.py
             derive        auto-derived hash() and clone()        _derive                           passes/derive.py
-            shadowing     reject an extension over a built-in    _check_extension_shadows_builtin  here
+            shadowing     file each concrete iterator extension  _file_iterator_extensions         here
+                          under its settled key, then
+                          reject an extension over a built-in    _check_extension_shadows_builtin  here
                           or a stdlib method on a built-in
                           type (C2), then warn where an own
                           extension hides an imported one (C3)   _warn_hidden_imported_extensions  here
@@ -365,6 +371,7 @@ class SemanticAnalyzer:
         if self._check_finite_types():
             return
         self._derive()
+        self._file_iterator_extensions(monomorphizer)
         self._check_extension_shadows_builtin(monomorphizer.sites)
         self._warn_hidden_imported_extensions()
 
@@ -453,6 +460,7 @@ class SemanticAnalyzer:
         self._refused_pack_bodies = collector.refused_pack_bodies
         self.marked.extend(collector.marked)
         self.tables = global_tables
+        self._function_collector = collector.function_collector
         from sushi_lang.semantics.generics.iterators import install_item_owner
         install_item_owner(self.tables)
         return list(collector.refused_library_types)
@@ -1421,6 +1429,29 @@ class SemanticAnalyzer:
             seen.add(identity)
             self.reporter.items.append(diagnostic)
 
+    def _file_iterator_extensions(self, monomorphizer) -> None:
+        """shadowing, first: file each concrete `Iterator@(...)` extension under its
+        settled key (`FunctionCollector.file_iterator_extensions`).
+
+        The item of the key is interned and resolved, and its item mode is settled by
+        the owner of the tables, the rule a receiver at a call follows.
+        """
+        from sushi_lang.semantics.generics.iterators import settle_in_tables
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        from sushi_lang.semantics.type_resolution import resolve_type_recursively
+        from sushi_lang.semantics.type_walk import walk_named_types
+
+        def settle(target):
+            self._intern_generic_type_refs(monomorphizer, [
+                held for held in walk_named_types(target, through_declarations=False)
+                if isinstance(held, GenericTypeRef)])
+            resolved = resolve_type_recursively(
+                target, self.tables.structs.by_name, self.tables.enums.by_name)
+            return settle_in_tables(resolved, self.tables.enums)
+
+        if self._function_collector is not None:
+            self._function_collector.file_iterator_extensions(settle)
+
     def _check_extension_shadows_builtin(self, sites: dict) -> None:
         """Reject an extension method that collides with a built-in (CE2097).
 
@@ -1432,14 +1463,15 @@ class SemanticAnalyzer:
         extension table, and no copy of it is ever cut for a built-in name, because the
         built-in answers every call first. For the same reason a generic-target template
         is judged at each instance of its target that exists, with or without a copy
-        (#1196).
+        (#1196). A method-generic extension on a concrete target (`extend i32[] len@(U)`)
+        is judged on that target, with no call (#1431).
         """
         from sushi_lang.semantics.generics.builtin_methods import builtin_method_exists
         from sushi_lang.semantics.generics.extension_targets import (
             ARRAY_BASE_KEY, ITERATOR_BASE_KEY, element_receiver, extension_template_id,
             written_target)
         from sushi_lang.semantics.generics.extensions import (
-            copy_identity, templates_by_instance)
+            copy_identity, method_generic_on_concrete, templates_by_instance)
         from sushi_lang.semantics.generics.monomorphize.order import in_site_order
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.type_display import display_type
@@ -1467,6 +1499,10 @@ class SemanticAnalyzer:
         for instance, template in list(templates_by_instance(
                 self.tables.generic_extensions, instances, self.tables)):
             collide(instance, template.name, template, *copy_identity(template))
+
+        for template, receiver in method_generic_on_concrete(self.tables.generic_extensions):
+            collide(receiver, template.name, template, extension_template_id(template),
+                    display_type(receiver))
 
         for base in (ARRAY_BASE_KEY, ITERATOR_BASE_KEY):
             templates = self.tables.generic_extensions.by_type.get(base, {})

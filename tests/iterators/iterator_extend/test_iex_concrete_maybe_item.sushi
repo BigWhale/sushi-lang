@@ -1,0 +1,19 @@
+# A concrete target with a generic instance as its item names the iterator of that
+# instance.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "9\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@(Maybe@(i32)) sum_some(nom self) i64:
+    let i64 n = 0
+    foreach(m in self):
+        match m:
+            Maybe.Some(v) -> n := n + (v as i64)
+            Maybe.None() -> n := n
+    return n
+
+fn main() i32:
+    let Maybe@(i32)[] xs = from([Maybe.Some(4), Maybe.None(), Maybe.Some(5)])
+    println(xs.iter().sum_some())
+    return 0

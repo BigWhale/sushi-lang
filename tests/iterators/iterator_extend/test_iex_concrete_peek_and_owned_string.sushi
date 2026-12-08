@@ -1,0 +1,25 @@
+# For an item that owns a resource the two item modes are two types, so a concrete
+# extension of one name on each mode can stand in one unit, and each call reaches the
+# method of its own receiver.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "lent 2\nowned 2\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@(peek string) which(nom self) string:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return "lent {n}"
+
+extend Iterator@(string) which(nom self) string:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return "owned {n}"
+
+fn main() i32:
+    let string[] names = from(["Mostly", "Harmless"])
+    println(names.iter().which())
+    println(names.iter().clone_each().which())
+    return 0

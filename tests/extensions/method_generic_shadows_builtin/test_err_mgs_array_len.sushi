@@ -1,0 +1,8 @@
+# A method-generic extension named `len` on a concrete array target collides with the
+# built-in `len` of every array: the built-in answers each call first.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+extend i32[] len@(U)(peek self, nom U x) U:
+    return x
+
+fn main() i32:
+    return 0
