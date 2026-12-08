@@ -40,7 +40,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_digit": {BuiltinType.CHAR: BuiltinType.BOOL},
-    "is_alphabetic": {BuiltinType.CHAR: BuiltinType.BOOL},
+    "is_ascii_alphabetic": {BuiltinType.CHAR: BuiltinType.BOOL},
     "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR},
     "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR},
     "utf8_len": {BuiltinType.CHAR: BuiltinType.I64},

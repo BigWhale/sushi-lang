@@ -6,6 +6,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`char.is_alphabetic()` is now `char.is_ascii_alphabetic()` (#1414).** The method reads
+  ASCII only, and the name now says so, as `to_ascii_lower` and `to_ascii_upper` do. The old
+  name is CE2008. The new section "Two Sets of White Space" of the string docs puts the
+  ASCII set of `trim()` and `split_whitespace()` next to the Unicode set of
+  `char.is_whitespace()`. BREAKING.
 - **A later part of a call or an interpolation cannot change or move a place that an
   earlier part reads (#1408).** `"{x} {modify(poke x)}"`, `s := s.concat(swap_in(poke s))`,
   `a.contains(grow(poke a))` and `xs[reset(poke xs)]` are CE2412; a move of that place is
@@ -758,7 +763,7 @@ All notable changes to Sushi Lang will be documented in this file.
   container prints in single quotes. It is no number: `c + 1` is CE2518. `c as u32` gives
   the code point, and `char.from_u32(v)` answers a `Maybe@(char)`: `None` for a surrogate
   and for a value above `0x10FFFF`. The methods are `is_ascii`, `is_whitespace`,
-  `is_digit(base)`, `is_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
+  `is_digit(base)`, `is_ascii_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
   `to_str`. A char does not cross the C boundary (CE5003), and the help gives `c as u32`
   and `char.from_u32(v)`. `char` is now a type name, so a function or a local with the name
   `char` is CE6001. BREAKING.

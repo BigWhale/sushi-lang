@@ -308,9 +308,9 @@ back can fail, so it is a static method that answers a `Maybe`:
 | Method | Answers |
 |---|---|
 | `is_ascii() bool` | true below U+0080 |
-| `is_whitespace() bool` | true for a character of the Unicode `White_Space` property: tab to carriage return, space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000 |
+| `is_whitespace() bool` | true for a character of the Unicode `White_Space` property: tab to carriage return, space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. The string methods `trim()` and `split_whitespace()` use the smaller ASCII set: see [Two Sets of White Space](stdlib/collections/strings.md#two-sets-of-white-space) |
 | `is_digit(i32 base) bool` | true when the char is a digit of `base`: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35. The base is 2 to 36; any other base answers false |
-| `is_alphabetic() bool` | true for an ASCII letter, `a`-`z` and `A`-`Z`. Today it reads ASCII only: `'é'.is_alphabetic()` is false |
+| `is_ascii_alphabetic() bool` | true for an ASCII letter, `a`-`z` and `A`-`Z`; false for every other char: `'é'.is_ascii_alphabetic()` is false |
 | `to_ascii_lower() char` | the lower-case letter for `A`-`Z`; every other char as it is |
 | `to_ascii_upper() char` | the upper-case letter for `a`-`z`; every other char as it is |
 | `utf8_len() i64` | the count of bytes of the char in UTF-8, 1 to 4 |

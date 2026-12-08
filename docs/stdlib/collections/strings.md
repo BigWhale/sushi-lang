@@ -433,7 +433,8 @@ fn main() i32:
 ## Whitespace Trimming
 
 White space is the bytes 9, 10, 11, 12, 13 and 32 (the C `isspace` set). A byte of 0x80
-or more is never white space, so the non-breaking space U+00A0 stays.
+or more is never white space, so the non-breaking space U+00A0 stays. `char.is_whitespace()`
+uses a larger set: see [Two Sets of White Space](#two-sets-of-white-space).
 
 Each method of this section answers a view of the receiver, with no copy. The view does
 not escape (a return as an owned `string`, a store and a `nom` argument are CE2411), and
@@ -462,6 +463,32 @@ Remove trailing whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "hello  ".tright()  # "hello"
+```
+
+## Two Sets of White Space
+
+Sushi has two sets of white space. Do not mix them.
+
+| Set | Members | Used by |
+|---|---|---|
+| ASCII | the bytes 9, 10, 11, 12, 13 and 32 | `trim()`, `tleft()`, `tright()`, `split_whitespace()` |
+| Unicode `White_Space` | the ASCII set, and U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000 | `char.is_whitespace()` (see [Chars](../../language-reference.md#chars)) |
+
+So the non-breaking space U+00A0 is white space for `char.is_whitespace()`, but it is part
+of a token for `split_whitespace()`, and `trim()` keeps it:
+
+```sushi
+fn main() i32:
+    let string text = "\u00a0Mostly Harmless".concat("")
+    foreach(word in text.split_whitespace()):
+        println(word.len())                      # 7, then 8: U+00A0 stays in the first part
+    let i64 spaces = 0
+    foreach(c in text.chars()):
+        if (c.is_whitespace()):
+            spaces := spaces + 1
+    println(spaces)                              # 2: U+00A0 and the space
+    println(text.trim().len())                   # 16: trim() keeps U+00A0
+    return 0
 ```
 
 ## Padding Methods
@@ -652,7 +679,7 @@ fn main() i32:
 
 Gives each run of bytes that is not white space. No part is empty, so `""` and `"   "`
 give no part. White space is the set of `trim()`: the bytes 9, 10, 11, 12, 13 and 32.
-Every other byte is part of a token.
+Every other byte is part of a token (see [Two Sets of White Space](#two-sets-of-white-space)).
 
 ```sushi
 fn main() i32:

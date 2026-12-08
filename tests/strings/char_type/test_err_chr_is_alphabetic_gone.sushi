@@ -1,0 +1,7 @@
+# The name `is_alphabetic` is gone: the ASCII test is `is_ascii_alphabetic`. A call of
+# the old name is an unknown method of `char`.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+
+fn main() i32:
+    println('a'.is_alphabetic())
+    return 0

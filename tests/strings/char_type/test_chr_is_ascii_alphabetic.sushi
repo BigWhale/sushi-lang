@@ -1,0 +1,11 @@
+# `char.is_ascii_alphabetic()` is true for an ASCII letter, `a`-`z` and `A`-`Z`, and
+# false for every other char: a digit, and a letter outside ASCII.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "true\ntrue\nfalse\nfalse\n"
+
+fn main() i32:
+    println('a'.is_ascii_alphabetic())
+    println('Z'.is_ascii_alphabetic())
+    println('0'.is_ascii_alphabetic())
+    println('é'.is_ascii_alphabetic())
+    return 0

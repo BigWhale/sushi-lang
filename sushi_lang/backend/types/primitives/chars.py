@@ -2,7 +2,7 @@
 
 The rules are in docs/language-reference.md, the char section. A `char` is an i32 that
 holds a Unicode scalar value, so each method is arithmetic on the code point, with no
-branch. `is_alphabetic` and the case methods read ASCII only.
+branch. `is_ascii_alphabetic` and the case methods read ASCII only.
 """
 
 from typing import Any, Callable, Sequence
@@ -53,7 +53,7 @@ def _folded_letter(builder: ir.IRBuilder, code_point: ir.Value) -> ir.Value:
     return builder.sub(builder.or_(code_point, _const(0x20)), _const(ord("a")))
 
 
-def _is_alphabetic(builder: ir.IRBuilder, code_point: ir.Value, _args) -> ir.Value:
+def _is_ascii_alphabetic(builder: ir.IRBuilder, code_point: ir.Value, _args) -> ir.Value:
     return builder.icmp_unsigned("<", _folded_letter(builder, code_point), _const(26))
 
 
@@ -82,7 +82,7 @@ _EMITTERS: dict[str, Callable[..., ir.Value]] = {
     "is_ascii": lambda b, c, _a: b.icmp_unsigned("<", c, _const(0x80)),
     "is_whitespace": lambda b, c, _a: _any_within(b, c, WHITE_SPACE),
     "is_digit": _is_digit,
-    "is_alphabetic": _is_alphabetic,
+    "is_ascii_alphabetic": _is_ascii_alphabetic,
     "to_ascii_lower": _shift_case("A", "Z", 32),
     "to_ascii_upper": _shift_case("a", "z", -32),
     "utf8_len": lambda b, c, _a: emit_char_utf8_count(b, c),

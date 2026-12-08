@@ -429,7 +429,7 @@ These rules bind:
   language change and is not part of it.
 - **A char does not cross the C boundary** (CE5003). C gets the code point as a `u32`.
 
-`is_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
+`is_ascii_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
 work.
 
 ## Update (2026-12-06): `s.get(a, b)`, and no `s`, `ss` and `char_at`

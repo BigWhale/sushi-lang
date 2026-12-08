@@ -1,5 +1,5 @@
 # The methods of `char`. `is_whitespace` reads the Unicode White_Space set. `is_digit`
-# takes a base from 2 to 36 and answers false for any other base. `is_alphabetic` and
+# takes a base from 2 to 36 and answers false for any other base. `is_ascii_alphabetic` and
 # the case methods read ASCII only.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "true\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nq\né\nQ\n1\n1\n2\n3\n4\né\n"
@@ -25,10 +25,10 @@ fn main() i32:
     println('1'.is_digit(2))
     println('0'.is_digit(37))
     println('٣'.is_digit(10))
-    println('q'.is_alphabetic())
-    println('Q'.is_alphabetic())
-    println('é'.is_alphabetic())
-    println('1'.is_alphabetic())
+    println('q'.is_ascii_alphabetic())
+    println('Q'.is_ascii_alphabetic())
+    println('é'.is_ascii_alphabetic())
+    println('1'.is_ascii_alphabetic())
     println('Q'.to_ascii_lower())
     println('é'.to_ascii_lower())
     println('q'.to_ascii_upper())
