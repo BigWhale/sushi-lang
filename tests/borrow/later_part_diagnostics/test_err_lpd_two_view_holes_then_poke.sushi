@@ -1,0 +1,15 @@
+# Two holes read one element view, and a later hole changes the owner. The change is one
+# fault: one CE2412 at the change, with one note for each hole (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_view_holes_then_poke.sushi:14:36: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_view_holes_then_poke.sushi:14:15
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_view_holes_then_poke.sushi:14:23
+
+fn wipe(poke string[] ys) i32:
+    ys := from(["z".clone()])
+    return 0
+
+fn main() i32:
+    let string[] ys = from(["Mostly".clone(), "Harmless".clone()])
+    println("{ys[0]} {ys[0]} {wipe(poke ys)}")
+    return 0

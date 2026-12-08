@@ -94,7 +94,7 @@ class BorrowState:
     declared_at_span: Optional[Span] = None   # where the variable was introduced
     moved_at_span: Optional[Span] = None      # where ownership was transferred away
     consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
-    move_reported_by: Optional[Owner] = None  # the walk whose CE2412 reports the move
+    move_reported_by: Optional[Owner] = None  # the walk or later part that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value

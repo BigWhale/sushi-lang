@@ -1989,7 +1989,7 @@ The rows of `OwnershipResults`:
   answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
   the end of the expression that consumes it, the join of the interpolation that holds it
   as a hole, or the call that takes it as an argument or as its receiver. A change of one
-  of its owners before that end is CE2412 (`_reject_change_before_the_end`; the change
+  of its owners before that end is CE2412 (`report_changes_before_the_end`; the change
   hook `check_owner_not_borrowed` logs each change while a call or a join reads its
   operands). So `"{ys[0]} {wipe(poke ys)}"` is CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers

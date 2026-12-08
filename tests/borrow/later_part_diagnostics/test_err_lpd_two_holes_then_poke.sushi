@@ -1,0 +1,15 @@
+# Two holes read one place, and a later hole changes the place. The change is one fault:
+# one CE2412 at the change, with one note for each hole that reads the place (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_holes_then_poke.sushi:14:30: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_holes_then_poke.sushi:14:15
+# EXPECT_STDERR_CONTAINS: test_err_lpd_two_holes_then_poke.sushi:14:19
+
+fn modify(poke string x) i32:
+    x := "new"
+    return 0
+
+fn main() i32:
+    let string x = "old"
+    println("{x} {x} {modify(poke x)}")
+    return 0

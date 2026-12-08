@@ -1,0 +1,20 @@
+# The plain receiver of an extension method is read where it is when its type owns. A
+# later argument that changes it is refused by the rule of a later part (CE2412), not as
+# two borrows at one time (CE2407) (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 's' while 's.show(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_lpd_owning_receiver_then_poke.sushi:19:27: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_owning_receiver_then_poke.sushi:19:13
+
+extend string show(i32 n) i32:
+    println(self)
+    return n
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    println(s.show(modify(poke s)))
+    return 0

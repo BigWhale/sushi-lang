@@ -1,0 +1,18 @@
+# An operand of a variadic tail that owns moves into the tail when the call runs. A later
+# operand that takes `poke` of the same local is refused: the move comes while the
+# statement holds the borrow (CE2401) (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_top_tail_then_poke.sushi:17:10: error [CE2401]
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn show(...string values) ~:
+    foreach(v in values.iter()):
+        println(v)
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    show(s, modify(poke s).to_str())
+    return 0
