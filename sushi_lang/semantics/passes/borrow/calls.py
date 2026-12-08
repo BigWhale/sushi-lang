@@ -56,6 +56,7 @@ class ReadOperand(NamedTuple):
     value: e.ShirExpr
     mark: int
     in_place: bool = True
+    written: bool = False
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -117,6 +118,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if receiver is not None:
         read.append(ReadOperand(receiver, len(changes),
                                 not _receiver_copied(checker, callee, receiver)))
+    written = _receiver_of(callee, Convention.INOUT)
+    if written is not None:
+        read.append(ReadOperand(written, len(changes), written=True))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
@@ -159,7 +163,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     for operand in read:
         if operand.value.shir_id not in conflicts:
             reject_change_before_the_end(checker, operand.value, changes[operand.mark:end],
-                                         in_place=operand.in_place,
+                                         in_place=operand.in_place, written=operand.written,
                                          reader=lambda: _call_spelling(checker, node))
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
@@ -185,17 +189,19 @@ def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method
         if _borrow_owner_of(checker, receiver, is_poke=False):
             conflicts.add(receiver.shir_id)
     elif callee.receiver is Convention.INOUT:
-        return _write_receiver(checker, node, callee)
+        return _write_receiver(checker, node, callee, conflicts)
     return False
 
 
-def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> bool:
+def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method,
+                    conflicts: set[ShirId]) -> bool:
     """A `poke self` receiver: the call writes the place of its receiver (#327).
 
     A `poke` of a constant is CE2400. A receiver that does not reach the storage of a
     local, or that reaches it through a read-only name, is refused by the one gate of a
     write (`reject_readonly_write`, CE2429 for a temporary). Else the receiver takes the
-    exclusive borrow of its owner for the statement. True when the write is not refused.
+    exclusive borrow of its owner for the statement; a conflict (CE2403, CE2407) puts the
+    receiver in `conflicts`. True when the write is not refused.
     """
     receiver = callee.recv
     if borrow_of_constant(checker, receiver, BorrowMode.POKE):
@@ -204,7 +210,8 @@ def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> b
     owner = borrow_owner(checker, receiver)
     if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         return False
-    _borrow_owner_of(checker, receiver, is_poke=True)
+    if _borrow_owner_of(checker, receiver, is_poke=True):
+        conflicts.add(receiver.shir_id)
     return True
 
 
@@ -494,18 +501,24 @@ def _call_spelling(checker: 'BorrowChecker', node: e.Call) -> str:
 def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
     """The receiver that a call reads and does not write or take: a `Guaranteed` or an
     `InGuaranteed` receiver of a built-in or an extension method."""
+    return (_receiver_of(callee, Convention.GUARANTEED)
+            or _receiver_of(callee, Convention.IN_GUARANTEED))
+
+
+def _receiver_of(callee: Callee, convention: Convention) -> Optional[e.ShirExpr]:
+    """The receiver of a built-in or an extension method when it has `convention`."""
     if isinstance(callee, Builtin):
-        convention: Optional[Convention] = receiver_convention(callee.method)
+        own: Optional[Convention] = receiver_convention(callee.method)
     elif isinstance(callee, Method):
-        convention = callee.receiver
+        own = callee.receiver
     else:
         return None
-    return callee.recv if convention is not None and convention.read_only else None
+    return callee.recv if own is convention else None
 
 
 def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
                                  later: Sequence[OwnerChange], *, in_place: bool = False,
-                                 at_the_join: bool = False,
+                                 written: bool = False, at_the_join: bool = False,
                                  reader: Callable[[], str] = lambda: "") -> None:
     """CE2412 for the first change in `later` of an owner of `value`, when `value` is a view
     that no `let` names (a read through an owner whose value owns): the view ends at the
@@ -516,16 +529,23 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     A place operand that the call, the join, the index, the slice or the repeat reads
     where it is (`in_place`) is read at its end too, so a later operand that changes the
     place is CE2412, and one that moves it is CE2401 (#1408). `at_the_join` is a hole of
-    an interpolation; `reader` gives the short spelling of any other reader."""
+    an interpolation; `reader` gives the short spelling of any other reader.
+
+    An `Inout` receiver (`written`) is written where it is, when the call runs, so a later
+    operand that moves its owner is CE2401. One that changes its owner is CE2412 when the
+    receiver is an element or a field: its address goes with the owner (#1406). A change
+    of a bare local or `var` keeps its address and stays legal."""
     if not later:
         return
-    if _reads_a_place(checker, value):
+    if written or _reads_a_place(checker, value):
         if in_place:
             owner = borrow_owner(checker, value)
-            change = next((change for change in later if change.owner == owner), None)
+            keeps_address = written and isinstance(value, (e.LocalRef, e.StorageRef))
+            change = next((change for change in later if change.owner == owner
+                           and (change.is_move or not keeps_address)), None)
             if change is not None:
                 emit_change_of_read_place(checker, value, change,
-                                          None if at_the_join else reader())
+                                          None if at_the_join else reader(), written=written)
         return
     if (isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
             or source_provenance(checker, value) is not Provenance.BORROWED

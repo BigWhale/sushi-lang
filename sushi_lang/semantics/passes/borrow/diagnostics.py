@@ -154,28 +154,32 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
 
 
 def emit_change_of_read_place(checker: 'BorrowChecker', place: e.ShirExpr,
-                              change: OwnerChange, reader: Optional[str]) -> None:
+                              change: OwnerChange, reader: Optional[str], *,
+                              written: bool = False) -> None:
     """Report a change of a place that an earlier hole of an interpolation (`reader` is
     None), or an earlier operand of a call, an index, a slice or a repeat (`reader` is its
     short spelling), reads where it is (#1408): CE2412 for a change and CE2401 for a move,
-    at the change, with a note at the operand."""
+    at the change, with a note at the operand. A `written` receiver (#1406) names its
+    owner in CE2401 and has no old value to keep."""
     name = spelled(checker, place)
+    use = "written" if written else "read"
     when = ("when the interpolation joins its holes" if reader is None
             else f"by `{reader}`")
     after = "the interpolation" if reader is None else "the statement"
     if change.is_move:
-        diag = checker.err.emit_with(er.ERR.CE2401, change.span, name=name)
-        diag.note_at(f"'{name}' is read here, {when}, after the move", place.loc)
-        diag.help(f"move '{name}' on its own line after {after}")
+        moved = checker.name_of(change.owner) if written else name
+        diag = checker.err.emit_with(er.ERR.CE2401, change.span, name=moved)
+        diag.note_at(f"'{name}' is {use} here, {when}, after the move", place.loc)
+        diag.help(f"move '{moved}' on its own line after {after}")
     else:
         owner = checker.name_of(change.owner)
         diag = checker.err.emit_with(er.ERR.CE2412, change.span, owner=owner,
                                      name=f"{{{name}}}" if reader is None else reader)
-        diag.note_at(f"'{name}' is read here, {when}, after the change", place.loc)
+        diag.note_at(f"'{name}' is {use} here, {when}, after the change", place.loc)
         ty = read_type(checker, place)
         copy = (f"{name}.clone()" if checker.types.type_class(ty) is TypeClass.MOVE
                 else name)
-        keep = ("" if refuses_clone(checker, ty)
+        keep = ("" if written or refuses_clone(checker, ty)
                 else f", or keep the old value first: `let {display_type(ty)} old = {copy}`")
         diag.help(f"put the change on its own line before {after}{keep}")
     diag.emit()

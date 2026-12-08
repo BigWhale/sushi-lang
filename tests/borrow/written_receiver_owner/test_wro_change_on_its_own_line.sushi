@@ -1,0 +1,16 @@
+# The escape of #1406: the change of the owner is on its own line before the call that
+# writes the element.
+# EXPECT_STDOUT_EXACT: "1 2 z\n"
+# EXPECT_NO_LEAKS: true
+
+fn wipe(poke string[][] rows) string:
+    rows.clear()
+    rows.push(from(["a"]))
+    return "z"
+
+fn main() i32:
+    let string[][] rows = from([from(["a"]), from(["b"])])
+    let string tail = wipe(poke rows)
+    rows[0].push(tail)
+    println("{rows.len()} {rows[0].len()} {rows[0][1]}")
+    return 0

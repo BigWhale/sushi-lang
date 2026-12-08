@@ -1,0 +1,35 @@
+# A written receiver stays legal beside an argument that reads its owner, an argument
+# that changes a different owner, and a change of a bare receiver, which keeps its
+# address (#1406).
+# EXPECT_STDOUT_EXACT: "3 c2 3 1 w 2\n"
+# EXPECT_NO_LEAKS: true
+
+struct Box:
+    i32[] items
+
+fn wipe(poke string[][] rows) string:
+    rows.clear()
+    return "z"
+
+fn count(string[][] rows) string:
+    return "c{rows.len()}"
+
+fn size(Box[] bs) i32:
+    return bs[0].items[0]
+
+fn wipe1(poke string[] xs) string:
+    xs.clear()
+    return "w"
+
+fn main() i32:
+    let string[][] rows = from([from(["a"]), from(["b"])])
+    let string[][] other = from([from(["a"])])
+    let Box[] bs = from([Box(items: from([1]))])
+    let string[] xs = from(["a", "b"])
+    rows[0].push(count(rows))
+    rows[0].push(wipe(poke other))
+    bs[0].items.push(size(bs))
+    bs[0].items.push(bs[0].items[0])
+    xs.push(wipe1(poke xs))
+    println("{rows[0].len()} {rows[0][1]} {bs[0].items.len()} {xs.len()} {xs[0]} {rows.len() + other.len()}")
+    return 0

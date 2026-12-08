@@ -231,6 +231,18 @@ deriving it in several.
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
   the bounds or the count, and follow the same rule. The one check of each case is
   `reject_change_before_the_end` (`passes/borrow/calls.py`).
+- **A call holds its written receiver until it runs.** SLIR gives an `Inout` receiver (of
+  a built-in method, or a `poke self` of an extension method) as a place, which it
+  calculates at the position of the receiver, before the arguments run: the bounds check
+  of an element is there (`slir/lower_calls.receiver`). Thus the receiver keeps its owner
+  until the call ends. A later argument that moves that owner is CE2401
+  (`rows[0].push(give(nom rows))`, `xs.push(take(nom xs))`). A later argument that changes
+  that owner is CE2412 when the receiver is an element or a field
+  (`rows[0].push(wipe(poke rows))`, `b.items.push(reset(poke b))`), because the address of
+  the receiver goes with the owner (#1406). A bare local or `var` receiver keeps its
+  address, so `xs.push(wipe(poke xs))` stays legal and pushes onto the changed `xs`. Each
+  has a note at the receiver. Rust refuses all of these (E0499, E0505). The check is
+  `reject_change_before_the_end`, with the receiver as one more operand of the call.
 
 ## 8. `.clone()`
 
