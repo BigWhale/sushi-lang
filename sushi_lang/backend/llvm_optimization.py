@@ -111,7 +111,7 @@ class LLVMOptimizer:
         if m in ("none", "o0"):
             return
 
-        tm = create_target_machine()
+        tm = self._target_machine(llmod.triple or None, codegen_level(m))
 
         if m == "mem2reg":
             self._apply_mem2reg_optimization(llmod, tm)
@@ -162,17 +162,21 @@ class LLVMOptimizer:
         _ensure_llvm()
 
         triple = target_triple or llvm.get_default_triple()
-
-        key = (triple, codegen_level(opt))
-        tm = self._tm_cache.get(key)
-        if tm is None:
-            tm = create_target_machine(triple, key[1])
-            self._tm_cache[key] = tm
+        tm = self._target_machine(triple, codegen_level(opt))
 
         if mod is not None:
             mod.triple = triple
             mod.data_layout = str(tm.target_data)
 
+        return tm
+
+    def _target_machine(self, triple: str | None, level: int) -> llvm.TargetMachine:
+        """The cached target machine of the triple (the host triple by default) and the level."""
+        key = (triple or llvm.get_default_triple(), level)
+        tm = self._tm_cache.get(key)
+        if tm is None:
+            tm = create_target_machine(*key)
+            self._tm_cache[key] = tm
         return tm
 
     @staticmethod
