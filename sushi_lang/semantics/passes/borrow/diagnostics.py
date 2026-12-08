@@ -8,14 +8,16 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.iterators import CONTAINER_ITERATORS
 from sushi_lang.semantics.generics.opaque import bound_hint, note_opaque
+from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
+from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import ReferenceType
 
 from .reads import borrow_owner, read_type
-from .state import BorrowState
+from .state import BorrowState, OwnerChange
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -149,6 +151,30 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     # must consume nothing -- clearing there erases the real pass's invalidation.
     if not checker.err.suppressed:
         state.invalidated_at = None
+
+
+def emit_change_of_read_place(checker: 'BorrowChecker', place: e.ShirExpr,
+                              change: OwnerChange) -> None:
+    """Report a change of a local that an earlier hole of the interpolation reads (#1408):
+    CE2412 for a change and CE2401 for a move, at the change, with a note at the hole."""
+    name = spelled(checker, place)
+    if change.is_move:
+        diag = checker.err.emit_with(er.ERR.CE2401, change.span, name=name)
+        diag.note_at(f"'{name}' is read here, when the interpolation joins its holes, after "
+                     f"the move", place.loc)
+        diag.help(f"move '{name}' on its own line after the interpolation")
+    else:
+        diag = checker.err.emit_with(er.ERR.CE2412, change.span, owner=name,
+                                     name=f"{{{name}}}")
+        diag.note_at(f"'{name}' is read here, when the interpolation joins its holes, after "
+                     f"the change", place.loc)
+        ty = read_type(checker, place)
+        copy = (f"{name}.clone()" if checker.types.type_class(ty) is TypeClass.MOVE
+                else name)
+        keep = ("" if refuses_clone(checker, ty)
+                else f", or keep the old value first: `let {display_type(ty)} old = {copy}`")
+        diag.help(f"put the change on its own line before the interpolation{keep}")
+    diag.emit()
 
 
 def emit_change_under_iterator(checker: 'BorrowChecker', walk: BorrowState,

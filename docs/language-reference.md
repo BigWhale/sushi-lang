@@ -4121,6 +4121,26 @@ A `{` in a double-quoted string opens a hole. For a literal brace, write the esc
 and `\}` for the closing brace: `"\{x\}"` is the text `{x}`, and `"\{{x}\}"` is `{42}`. A
 `}` with no hole before it is also a literal brace, but `\}` keeps the pair clear.
 
+**The holes are read at the join.** The interpolation runs each hole from left to right,
+and then reads the value of each hole when it joins the text. Thus a later hole must not
+change or move a place that an earlier hole reads. A change is
+[CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). Two
+holes that only read one place are legal:
+
+```sushi
+fn modify(poke string x) i32:
+    x := "new"
+    return 0
+
+fn main() i32:
+    let string x = "old"
+    # println("{x} {modify(poke x)}")    # CE2412: the change of 'x' is in a later hole
+    let string old = x.clone()
+    let i32 r = modify(poke x)
+    println("{old} {x} {r}")             # old new 0
+    return 0
+```
+
 **Supported types:** the integers, the floats, `bool`, `string`, every struct and enum, and
 an array, a `List@(T)` or an `Own@(T)` whose element has a string form.
 A `bool` prints as `true` or `false`. A struct or an enum prints through the predefined

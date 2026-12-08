@@ -1,0 +1,15 @@
+# The escape of #1408: the change is on its own line before the interpolation, and the
+# old value is kept in a 'let' first.
+# EXPECT_STDOUT_EXACT: "old new 0\n"
+# EXPECT_NO_LEAKS: true
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn main() i32:
+    let string x = "old".clone()
+    let string old = x.clone()
+    let i32 r = modify(poke x)
+    println("{old} {x} {r}")
+    return 0

@@ -50,10 +50,12 @@ if TYPE_CHECKING:
 
 class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
-    span of the change and what the change was (`calls.check_interp`)."""
+    span of the change, what the change was (`calls.check_interp`) and whether it moved
+    the owner."""
     owner: Owner
     span: Optional[Span]
     what: str
+    is_move: bool = False
 
 
 @dataclass

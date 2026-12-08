@@ -32,7 +32,8 @@ from .iterators import settle_borrowed_iterator, settle_iterator_call, take_lent
 from .consume import (
     StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
     source_provenance, value_owners)
-from .diagnostics import CopyUse, emit_use_of_invalidated_borrow, spelled
+from .diagnostics import (CopyUse, emit_change_of_read_place,
+                          emit_use_of_invalidated_borrow, spelled)
 from .reads import (borrow_owner, owner_state, owner_walk, read_type, string_view_receiver,
                     view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -482,8 +483,19 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     that no `let` names (a read through an owner whose value owns): the view ends at the
     end of the call, the join, the index, the slice or the repeat that consumes it, and
     `later` are the changes before that end (docs/design/ir.md 7.9). The one check of the
-    change log. A binding has its own check (`reject_borrow_read_by_the_change`)."""
-    if (not later or isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
+    change log. A binding has its own check (`reject_borrow_read_by_the_change`).
+
+    A hole of an interpolation that is a local is read at the join too, so a later hole
+    that changes the local is CE2412, and one that moves it is CE2401 (#1408)."""
+    if not later:
+        return
+    if at_the_join and isinstance(value, e.LocalRef):
+        owner = borrow_owner(checker, value)
+        change = next((change for change in later if change.owner == owner), None)
+        if change is not None:
+            emit_change_of_read_place(checker, value, change)
+        return
+    if (isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
             or source_provenance(checker, value) is not Provenance.BORROWED
             or source_class(checker, value) is not TypeClass.MOVE):
         return

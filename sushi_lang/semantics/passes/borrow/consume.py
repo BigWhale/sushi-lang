@@ -382,7 +382,7 @@ def _move_out(checker: 'BorrowChecker', state: BorrowState,
     """Hand a local away: a `nom` argument, a `??`, and a `let` initializer alike."""
     # Handing the owner away leaves every binding reading out of it pointing at
     # storage the new owner frees (#242).
-    check_owner_not_borrowed(checker, state.local, use_span, "move")
+    check_owner_not_borrowed(checker, state.local, use_span, "move", is_move=True)
     state.is_moved = True
     state.is_moved_on_every_path = True
     state.moved_at_span = state.moved_at_span or use_span

@@ -208,6 +208,15 @@ deriving it in several.
   the statement. A bloom `arr...` lends the source array itself: the caller keeps it, and no
   array is made (Go `f(s...)` passes the slice and the caller keeps it; Rust lends a `&[T]`).
   A consuming variadic spelling is deferred and rejected.
+- **An interpolation borrows each hole until the join.** The interpolation reads the value
+  of each hole when it joins the holes, after every hole ran. Thus a hole that reads a
+  place, and a later hole of the same interpolation that changes that place, is
+  [CE2412](../error-catalog.md#ce2412); a later hole that moves it is
+  [CE2401](../error-catalog.md#ce2401). Each has a note at the early hole (#1408). A hole
+  that only reads the place is legal. The escape is to put the change on its own line, or
+  to keep the old value in a `let` first. This is the rule of a view in a hole (#1404), and
+  Rust gives the same answer: `format!` borrows each argument at once (E0502, E0505). The
+  one check is `reject_change_before_the_end` (`passes/borrow/calls.py`).
 
 ## 8. `.clone()`
 
