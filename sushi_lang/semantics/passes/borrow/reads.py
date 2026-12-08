@@ -43,6 +43,22 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
     return walked.local
 
 
+def field_path(checker: 'BorrowChecker', node: object) -> tuple[str, ...]:
+    """The names of the fields under the owner of `node` (`borrow_owner`), from the owner
+    out, to the first step that is no field: an element, a slice or a view call reads as
+    any part of its base. The place of a change and of a view under one owner
+    (`OwnerChange.reaches`); SLIR keeps the same place in a region (`slir.places.root_of`)."""
+    walked = owner_walk(checker, node)
+    if not isinstance(walked.node, (e.LocalRef, e.StorageRef)):
+        return ()
+    names: list[str] = []
+    for step in reversed(walked.path):
+        if not isinstance(step, e.Field):
+            break
+        names.append(step.name)
+    return tuple(names)
+
+
 def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:
     """Whether the walk of `borrow_owner` ends at a name: a local, a constant or a `var`."""
     return isinstance(owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))

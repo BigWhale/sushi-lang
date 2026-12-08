@@ -54,7 +54,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
 from sushi_lang.semantics.generics.iterators import answers_an_iterator
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.shir import dispatch
@@ -496,7 +496,7 @@ class Lowering:
             er.raise_internal_error("CE0000", span=expr.loc,
                                     detail="a reject row out of a borrowed let reached SLIR")
         if isinstance(expr, (e.LocalRef, e.StorageRef)) or (
-                isinstance(expr, (e.Field, e.Index, e.Slice)) and row is not Ownership.MOVE):
+                isinstance(expr, (*NAMED_PLACES, e.Slice)) and row is not Ownership.MOVE):
             place = agg.place_of(self, expr)
             if row is Ownership.MOVE:
                 return p.Move(place)

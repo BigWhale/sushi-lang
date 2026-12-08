@@ -1,0 +1,9 @@
+# `resize` writes its receiver after it reads its arguments, and the growth can move the
+# buffer. `xs[0].trim()` is a view of a slot of `xs`, so the call reads freed memory (#1440).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string[] xs = from([" abcdefghijklmnopqrstuvwxyz ".clone()])
+    xs.resize(40, xs[0].trim())
+    println(xs[39])
+    return 0

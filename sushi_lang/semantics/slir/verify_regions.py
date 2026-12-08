@@ -17,9 +17,11 @@ the CFG gives each block the set of open regions at its top: every path into a b
 the same set, a region begins one time and ends one time on a path, and no region is open
 at a `return`. A `Trap` ends the program, so it closes nothing. While a region over an owner
 is open, no statement writes that owner, moves it, drops it or gives it to an `Inout`
-argument, at its root or at a projection of it. A change of the owner after the `EndBorrow`
-is legal. An address local is the place of a `Drop` as a whole only at a rebind through
-it: the next statement of its block writes the local (8.10, rules 6 and 8).
+argument, at a place that overlaps it. The owner of a region is a field place (the root and
+its fields, to the first element step), so a change of a sibling field is legal. A change of
+the owner after the `EndBorrow` is legal. An address local is the place of a `Drop` as a
+whole only at a rebind through it: the next statement of its block writes the local (8.10,
+rules 6 and 8).
 """
 from __future__ import annotations
 
@@ -36,7 +38,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
 from sushi_lang.semantics.slir.printer import show
-from sushi_lang.semantics.slir.verify_flow import successors
+from sushi_lang.semantics.slir.verify_flow import overlaps, successors
 from sushi_lang.semantics.slir.verify_rules import (
     ADDRESS_LOCAL, REGION, REGION_OWNER, VIEW_LOCAL)
 
@@ -103,7 +105,7 @@ def _through(block: SlirBlock, open_: _Open, fail: Fail,
             if stmt.id in open_:
                 fail(REGION, f"the region b{stmt.id.index} begins again while it is open",
                      stmt.span)
-            open_[stmt.id] = frozenset({p.root_of(stmt.place)})
+            open_[stmt.id] = frozenset({p.root_of(stmt.place, keep_fields=True)})
         elif isinstance(stmt, st.EndBorrow):
             if open_.pop(stmt.id, None) is None:
                 fail(REGION, f"the region b{stmt.id.index} ends, and it is not open", stmt.span)
@@ -171,8 +173,8 @@ def _address_in_region(node: st.SlirStatement | tm.SlirTerminator, open_: _Open,
 
 
 def _held(open_: _Open) -> set[p.Place]:
-    """The owners of the open regions. Two paths that meet can bring one region over two
-    owners (the parts of a tuple literal, ir.md 8.9)."""
+    """The owners of the open regions, each as its field place. Two paths that meet can
+    bring one region over two owners (the parts of a tuple literal, ir.md 8.9)."""
     return {owner for owners in open_.values() for owner in owners}
 
 
@@ -325,12 +327,13 @@ def _span(node: st.SlirStatement | tm.SlirTerminator) -> Optional[Span]:
 
 
 def _owners_kept(stmt: st.SlirStatement, open_: _Open, fail: Fail) -> None:
-    """No write, move, drop or `Inout` argument of an owner of an open region."""
+    """No write, move, drop or `Inout` argument of an owner of an open region: of a place
+    that overlaps the field place of the owner (`verify_flow.overlaps`)."""
     owners = _held(open_)
     if not owners:
         return
     for place, what in changes(stmt):
-        if p.root_of(place) in owners:
+        if any(overlaps(place, owner) for owner in owners):
             fail(REGION_OWNER, f"{what} {show(place)} while a region over it is open",
                  stmt.span)
 

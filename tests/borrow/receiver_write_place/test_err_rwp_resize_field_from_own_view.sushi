@@ -1,0 +1,12 @@
+# The receiver is a field, and the view reads a slot of the same field (#1440).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Pair:
+    string[] left
+    string[] right
+
+fn main() i32:
+    let Pair p = Pair(from([" abc ".clone()]), from([" q ".clone()]))
+    p.left.resize(40, p.left[0][0..1])
+    println(p.left[39])
+    return 0

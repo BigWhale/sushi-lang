@@ -50,12 +50,21 @@ if TYPE_CHECKING:
 
 class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
-    span of the change, what the change was (`calls.check_interp`) and whether it moved
-    the owner."""
+    span of the change, what the change was (`calls.check_interp`), whether it moved
+    the owner, and the field path under the owner that it writes (`reads.field_path`;
+    empty for the whole owner)."""
     owner: Owner
     span: Optional[Span]
     what: str
     is_move: bool = False
+    path: tuple[str, ...] = ()
+
+    def reaches(self, owner: Owner, path: tuple[str, ...]) -> bool:
+        """Does the change write the storage at `path` under `owner`? A field path that is
+        not a prefix of the other is a sibling, and a write of one is no change of the
+        other."""
+        shorter = min(len(path), len(self.path))
+        return self.owner == owner and path[:shorter] == self.path[:shorter]
 
 
 @dataclass

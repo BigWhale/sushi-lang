@@ -80,12 +80,18 @@ class Const:
 Operand: TypeAlias = Copy | Move | Const
 
 
-def root_of(place: Place) -> Local | Global | Capture:
+def root_of(place: Place, *, keep_fields: bool = False) -> Place:
     """The local, the `var` or the capture that holds `place`. A capture is a place of its
-    own: a borrow of one capture is no borrow of another."""
+    own: a borrow of one capture is no borrow of another. With `keep_fields`, the field
+    place: the root and its fields, to the first step that is no field (an element, a
+    downcast or a deref reads as any part of its base). A region keeps its owner as a field
+    place (ir.md 8.6), as `borrow` keeps the field path of a change (`reads.field_path`)."""
+    kept = place
     while isinstance(place, (Field, Index, Downcast, Deref)) and not isinstance(place, Capture):
+        if not isinstance(place, Field):
+            kept = place.base
         place = place.base
-    return place
+    return kept if keep_fields else place
 
 
 def locals_read(place: Place) -> tuple[LocalId, ...]:

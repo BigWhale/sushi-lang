@@ -19,7 +19,7 @@ from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
 from sushi_lang.semantics.typesys import BorrowMode, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
@@ -37,8 +37,8 @@ from .consume import (
     source_provenance, value_owners)
 from .diagnostics import (CopyUse, emit_change_of_read_place,
                           emit_use_of_invalidated_borrow, spelled)
-from .reads import (borrow_owner, owner_state, owner_walk, read_type, string_view_receiver,
-                    view_receiver)
+from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
+                    string_view_receiver, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
 from .state import BorrowState, OwnerChange
 
@@ -101,7 +101,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                 changes: list[OwnerChange]) -> None:
     """The body of `check_call`. `changes` logs each change of an owner while the call
     reads its operands: a view among them that a later operand changes is
-    `reject_change_before_the_end`."""
+    `reject_change_before_the_end`. The write of a built-in `Inout` receiver comes after
+    every operand, so it is a later change for each temporary view among them
+    (`_held_in_a_region`). An operand that CE2430 refuses gets no second error."""
     writes_receiver = False
     if isinstance(callee, Builtin):
         writes_receiver = _check_builtin_receiver(checker, callee)
@@ -157,12 +159,18 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         _take_builtin_receiver(checker, node, callee)
     if changes_receiver:
         _change_receiver_owner(checker, node, callee)
+    receiver_write: list[OwnerChange] = []
     if writes_receiver:
-        _write_builtin_receiver(checker, node, callee)
+        written_from = len(changes)
+        conflicts |= _write_builtin_receiver(checker, node, callee)
+        receiver_write = changes[written_from:]
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
     for operand in read:
         if operand.value.shir_id not in conflicts:
-            reject_change_before_the_end(checker, operand.value, changes[operand.mark:end],
+            later = changes[operand.mark:end] + (
+                receiver_write if not operand.written and _held_in_a_region(operand.value)
+                else [])
+            reject_change_before_the_end(checker, operand.value, later,
                                          in_place=operand.in_place, written=operand.written,
                                          reader=lambda: _call_spelling(checker, node))
     if isinstance(callee, Free):
@@ -308,7 +316,8 @@ def _check_builtin_receiver(checker: 'BorrowChecker', callee: Builtin) -> bool:
     return convention is Convention.INOUT
 
 
-def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> None:
+def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call,
+                            callee: Builtin) -> set[ShirId]:
     """A built-in method that changes its receiver writes the place of the receiver, after
     its arguments are read (docs/design/ir.md 8.3).
 
@@ -317,7 +326,8 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
     CE2422, CE2426, CE2429, ...). Else each `let`-borrow of its owner is invalidated: a
     read of one after the change is CE2412. A bulk copy may not read the array that it
     grows (`reject_self_aliasing_copy`), and a refill may not read a slot of an owning
-    array that it refills (`reject_refill_from_own_slot`).
+    array that it refills (`reject_refill_from_own_slot`). Answers the argument that
+    either refuses (CE2430).
     """
     receiver = callee.recv
     name = callee.method.name
@@ -327,8 +337,10 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
         check_owner_not_borrowed(checker, owner, node.loc, what, place=receiver,
                                  moves_storage=effect_of(name).moves_storage)
         _hold_viewed_receiver(checker, node, receiver)
-    reject_self_aliasing_copy(checker, node, callee)
-    reject_refill_from_own_slot(checker, node, callee)
+    if (reject_self_aliasing_copy(checker, node, callee)
+            or reject_refill_from_own_slot(checker, node, callee)):
+        return {node.args[0].value.shir_id}
+    return set()
 
 
 def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
@@ -348,8 +360,8 @@ def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
         _borrow_owner_of(checker, receiver, is_poke=True)
 
 
-def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> None:
-    """CE2430: a bulk write may not read the array it is writing.
+def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> bool:
+    """CE2430: a bulk write may not read the array it is writing. True when it refuses.
 
     Growing the destination may REALLOCATE its buffer, which leaves the source pointer
     dangling in the middle of the copy. The check compares PLACES rather than values,
@@ -357,13 +369,14 @@ def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Bu
     reads the storage of its array (`a.extend(a[0..2])`).
     """
     if not effect_of(callee.method.name).bulk_writes or not node.args:
-        return
+        return False
     place = _place_of(callee.recv)
     source = node.args[0].value
     if place is None or place != _place_of(_viewed_array(source)):
-        return
+        return False
     checker.err.emit(er.ERR.CE2430, source.loc, name=spelled(checker, source),
                      target=spelled(checker, callee.recv))
+    return True
 
 
 def _viewed_array(value: e.ShirExpr) -> e.ShirExpr:
@@ -387,6 +400,14 @@ def _place_of(value: e.ShirExpr) -> Optional[tuple]:
     if root is None:
         return None
     return (root, *(step.name for step in reversed(walked.path)))
+
+
+def _held_in_a_region(value: e.ShirExpr) -> bool:
+    """Is `value` a temporary that SLIR holds to the end of the call, in a view local in a
+    region over its owners when it is a view (a slice, a view call, a `??`)? A place of
+    the program (`NAMED_PLACES`) is read when the call starts, before the call writes its
+    receiver. A constant is no view, and the view rule passes it by."""
+    return not isinstance(value, NAMED_PLACES)
 
 
 def _written_borrow(arg: e.Arg, convention: Optional[Convention]) -> Optional[BorrowMode]:
@@ -534,14 +555,18 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     An `Inout` receiver (`written`) is written where it is, when the call runs, so a later
     operand that moves its owner is CE2401. One that changes its owner is CE2412 when the
     receiver is an element or a field: its address goes with the owner (#1406). A change
-    of a bare local or `var` keeps its address and stays legal."""
+    of a bare local or `var` keeps its address and stays legal.
+
+    A change reaches an operand only when their field paths under the owner overlap
+    (`OwnerChange.reaches`): a write of a sibling field is no change of the operand."""
     if not later:
         return
     if written or _reads_a_place(checker, value):
         if in_place:
             owner = borrow_owner(checker, value)
+            path = field_path(checker, value)
             keeps_address = written and isinstance(value, (e.LocalRef, e.StorageRef))
-            change = next((change for change in later if change.owner == owner
+            change = next((change for change in later if change.reaches(owner, path)
                            and (change.is_move or not keeps_address)), None)
             if change is not None:
                 emit_change_of_read_place(checker, value, change,
@@ -554,9 +579,12 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     _, root = _arg_root(checker, value)
     if root is not None and (root.is_let_borrow or root.is_borrowed_binding):
         return
+    owner = borrow_owner(checker, value)
+    path = field_path(checker, value)
     owners = value_owners(checker, value)
     for change in later:
-        if change.owner in owners:
+        if change.owner in owners and change.reaches(change.owner,
+                                                     path if change.owner == owner else ()):
             name = spelled(checker, value)
             view = BorrowState(name=name, var_type=read_type(checker, value),
                                invalidated_at=change.span,
@@ -666,8 +694,9 @@ def _lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
 
 
 def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
-                                callee: Builtin) -> None:
+                                callee: Builtin) -> bool:
     """CE2430: a refill may not read a slot of the array it refills, when the slot owns.
+    True when it refuses.
 
     The refill frees each slot before it stores the copy, so the slot that is the argument
     is freed and every later slot is copied from freed memory. A plain element is read by
@@ -675,14 +704,15 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
     """
     if not effect_of(callee.method.name).refills or not node.args or checker.types.type_class(
             checker.types.element_type(read_type(checker, callee.recv))) is not TypeClass.MOVE:
-        return
+        return False
     target = _slot_path(checker, callee.recv)
     source = _slot_path(checker, node.args[0].value)
     if target is None or source is None or source[:len(target)] != target:
-        return
+        return False
     checker.err.emit(er.ERR.CE2430, node.args[0].value.loc,
                      name=spelled(checker, node.args[0].value),
                      target=spelled(checker, callee.recv))
+    return True
 
 
 _ANY_SLOT = "[]"

@@ -361,13 +361,13 @@ def view_of(low: Lowering, value: r.Use | CallValue, read: p.Operand) -> ViewVal
 
 
 def owners_of(low: Lowering, base: p.Place) -> list[p.Place]:
-    """The owners of the storage that `base` reads: its root, or the owners of the open
-    regions of its root when the root is a view local (a slice of a slice, of `trim()`, of a
-    `let` of a view), which owns nothing and which a rebind may write again (slices.md, S9).
-    A view of a constant has no owner."""
+    """The owners of the storage that `base` reads: its field place (`places.root_of`),
+    or the owners of the open regions of its root when the root is a view local (a slice of
+    a slice, of `trim()`, of a `let` of a view), which owns nothing and which a rebind may
+    write again (slices.md, S9). A view of a constant has no owner."""
     root = p.root_of(base)
     if not (isinstance(root, p.Local) and low.locals[root.id.index].view):
-        return [root]
+        return [p.root_of(base, keep_fields=True)]
     return list(dict.fromkeys(owner for region in low.placement.open_regions()
                               if region.view == root.id for owner in region.owners))
 

@@ -1,0 +1,14 @@
+# A write of one field is no change of a sibling field: `p.right[0].trim()` stays valid
+# while `fill` writes `p.left` (#1440).
+# EXPECT_STDOUT_EXACT: "q\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+fn main() i32:
+    let Pair p = Pair(from([" abc ".clone(), "b".clone()]), from([" q ".clone()]))
+    p.left.fill(p.right[0].trim())
+    println(p.left[1])
+    return 0

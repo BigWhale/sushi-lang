@@ -323,7 +323,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | a view local | `verify_regions.py` | A view local that is not written by one statement on each path, that drops, moves, or is an owned argument. |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
 | a borrow region | `verify_regions.py` | A region that does not begin and end one time on each path, or that is open at a `return`. |
-| no change of an owner in its region | `verify_regions.py` | A write, a move, a drop or an `INOUT` argument of an owner while its region is open. |
+| no change of an owner in its region | `verify_regions.py` | A write, a move, a drop or an `INOUT` argument of an owner while its region is open. The owner of a region is a field place: the root and its fields, to the first element step. A change of a sibling field is no change of the owner (#1440). |
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
 ### Stated gaps
