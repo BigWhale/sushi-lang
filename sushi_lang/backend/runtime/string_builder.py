@@ -53,8 +53,8 @@ def emit_new(codegen: 'LLVMCodegen', capacity: Optional[ir.Value] = None) -> ir.
         builder.store(emit_malloc(codegen, builder, capacity), data_slot)
         builder.store(capacity, cap_slot)
         return slot
-    with builder.if_then(builder.icmp_signed(">", capacity, ir.Constant(capacity.type, 0),
-                                             name="has_capacity")):
+    with builder.if_then(builder.icmp_unsigned("!=", capacity, ir.Constant(capacity.type, 0),
+                                               name="has_capacity")):
         builder.store(emit_malloc(codegen, builder, capacity), data_slot)
         builder.store(capacity, cap_slot)
     return slot

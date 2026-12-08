@@ -7,7 +7,7 @@ from llvmlite import ir
 from sushi_lang.backend.string_layout import string_constant, string_size_i64, string_value
 from sushi_lang.backend.constants import INT32_BIT_WIDTH
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
+from sushi_lang.backend.expressions.memory import emit_byte_size_sum, emit_memcpy_bytes
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.semantics.operators import EQ_OP, NE_OP
@@ -150,7 +150,7 @@ class StringOperations:
         data2 = self.codegen.builder.extract_value(str2, 0)
         size2 = string_size_i64(self.codegen.builder, str2)
 
-        total_size = self.codegen.builder.add(size1, size2)
+        total_size = emit_byte_size_sum(self.codegen.builder, size1, size2, name="concat_size")
         new_data = emit_malloc(self.codegen, self.codegen.builder, total_size)
 
         emit_memcpy_bytes(self.codegen, new_data, data1, size1)
@@ -167,7 +167,9 @@ class StringOperations:
         data_ptr = self.codegen.builder.extract_value(string_struct, 0)
         size = string_size_i64(self.codegen.builder, string_struct)
 
-        size_plus_one = self.codegen.builder.add(size, ir.Constant(self.codegen.types.i64, 1))
+        size_plus_one = emit_byte_size_sum(self.codegen.builder, size,
+                                           ir.Constant(self.codegen.types.i64, 1),
+                                           name="cstr_size")
         c_str = emit_malloc(self.codegen, self.codegen.builder, size_plus_one)
 
         emit_memcpy_bytes(self.codegen, c_str, data_ptr, size)

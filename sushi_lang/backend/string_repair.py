@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import llvmlite.ir as ir
 
 from sushi_lang.backend.constants import INT8_BIT_WIDTH, INT64_BIT_WIDTH
-from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
+from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_memcpy_bytes
 from sushi_lang.backend.functions.signature import call_signature
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_malloc
@@ -61,7 +61,9 @@ def emit_utf8_repair(codegen: "LLVMCodegen", data: ir.Value, size: ir.Value) -> 
     builder.position_at_end(bad_block)
     # Each bad byte gives at most three bytes, U+FFFD.
     i64 = ir.IntType(INT64_BIT_WIDTH)
-    out = emit_malloc(codegen, builder, builder.mul(size, ir.Constant(i64, 3)))
+    out = emit_malloc(codegen, builder,
+                      emit_byte_size_product(builder, size, ir.Constant(i64, 3),
+                                             name="utf8_repair_room"))
     out_size = builder.call(_get_or_emit_repair(codegen), [data, size, valid_up_to, out],
                             name="utf8_repaired_size")
     bad_value = string_value(builder, out, out_size, owned=1, ascii=0)

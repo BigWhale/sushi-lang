@@ -5,6 +5,7 @@ from sushi_lang.backend.string_repair import emit_utf8_repair
 from sushi_lang.semantics.typesys import DynamicArrayType, BuiltinType
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_malloc
+from sushi_lang.backend.expressions.memory import emit_byte_size_product
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.backend import gep_utils
 
@@ -21,8 +22,9 @@ def allocate_string_array_data(codegen: 'LLVMCodegen', count: ir.Value) -> ir.Va
     element_size = ((size_bytes + alignment - 1) // alignment) * alignment
 
     count_64 = codegen.builder.zext(count, ir.IntType(64), name="count_64")
-    total_bytes = codegen.builder.mul(count_64, ir.Constant(ir.IntType(64), element_size),
-                                      name="total_bytes")
+    total_bytes = emit_byte_size_product(codegen.builder, count_64,
+                                         ir.Constant(ir.IntType(64), element_size),
+                                         name="total_bytes")
 
     data_ptr = emit_malloc(codegen, codegen.builder, total_bytes)
 

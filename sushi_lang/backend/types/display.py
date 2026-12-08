@@ -25,6 +25,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend import gep_utils
 
 from sushi_lang.backend import enum_utils
+from sushi_lang.backend.expressions.memory import emit_byte_size_sum
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
 from sushi_lang.backend.lifecycle import lifecycle_symbol
@@ -108,13 +109,14 @@ def _hole_bound(codegen: 'LLVMCodegen', value: ir.Value, ty: Type) -> ir.Value |
 
 
 def _capacity(codegen: 'LLVMCodegen', bounds: list[ir.Value | int | None]) -> ir.Value:
-    """The sum of the bounds, an i64; a constant when every bound is a constant."""
+    """The sum of the bounds, an i64 that saturates; a constant when every bound is a
+    constant."""
     i64 = codegen.types.i64
     known = sum(bound for bound in bounds if isinstance(bound, int))
     total: ir.Value = ir.Constant(i64, known)
     for bound in bounds:
         if isinstance(bound, ir.Value):
-            total = codegen.builder.add(total, bound, name="capacity")
+            total = emit_byte_size_sum(codegen.builder, total, bound, name="capacity")
     return total
 
 
