@@ -288,8 +288,8 @@ _add(ErrorMessage("CE2071", Severity.ERROR,
     Category.TYPE, "Leading zero octals (like 077) are ambiguous and error-prone. Use explicit 0o prefix instead."))
 
 _add(ErrorMessage("CE2072", Severity.ERROR,
-    "range expression requires integer types for start and end bounds. Got {got}, expected {expected}",
-    Category.TYPE, "A range bound is an integer, and the range has the type of its bounds (#1301). This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is CE2121. A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`\"a\"..\"z\" ->`) is this error at that bound: a string has no order that a pattern can read. On a `char` scrutinee the bound is a char literal, and the `{expected}` slot says so. Added for the pattern position with integer ranges in a match arm."))
+    "range expression requires {kind} for start and end bounds. Got {got}, expected {expected}",
+    Category.TYPE, "A range bound is an integer, and the range has the type of its bounds (#1301). This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is CE2121. A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`\"a\"..\"z\" ->`) is this error at that bound: a string has no order that a pattern can read. On a `char` scrutinee the bound is a char literal: the `{kind}` slot reads `char literals` and the `{expected}` slot reads `a char literal`. In every other position the `{kind}` slot reads `integer types`. Added for the pattern position with integer ranges in a match arm."))
 
 _add(ErrorMessage("CE2073", Severity.ERROR,
     "literal {literal} out of range for {type}",

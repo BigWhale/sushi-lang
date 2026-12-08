@@ -1,0 +1,13 @@
+# On an integer scrutinee, the first sentence of CE2072 names integer types.
+# EXPECT_ERROR_CODES_EXACT: CE2072
+# EXPECT_STDERR_CONTAINS: "range expression requires integer types for start and end bounds"
+# EXPECT_STDERR_CONTAINS: "Got string, expected an integer literal"
+
+fn f(i32 n) string:
+    match n:
+        "a"..=9 -> return "digit"
+        _ -> return "other"
+
+fn main() i32:
+    println(f(1))
+    return 0
