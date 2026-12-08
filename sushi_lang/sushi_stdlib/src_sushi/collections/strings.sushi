@@ -1061,6 +1061,8 @@ Appends one character, as its 1 to 4 UTF-8 bytes.
   ```
 :##
 public extend StringBuilder push_char(poke self, char c) ~:
+    # The twin of `emit_char_utf8` (backend/string_chars.py); the fixture
+    # tests/strings/char_utf8_sweep holds the two equal.
     let u32 v = c as u32
     if (v < 0x80):
         self.bytes.push(v as u8)

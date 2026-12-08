@@ -159,6 +159,8 @@ def emit_char_decode(builder: ir.IRBuilder, fat: ir.Value, start_byte: ir.Value,
     return _ascii_or_scan(builder, fat, (lead,), decode, "char_decode")[0]
 
 
+# The twin of `StringBuilder.push_char` (src_sushi/collections/strings.sushi); the fixture
+# tests/strings/char_utf8_sweep holds the two equal.
 def _utf8_widths(builder: ir.IRBuilder, code_point: ir.Value) -> tuple[ir.Value, ...]:
     """Whether the `char` `code_point` takes two, three and four UTF-8 bytes, as i1s."""
     return tuple(builder.icmp_unsigned(">=", code_point, ir.Constant(code_point.type, bound),
