@@ -531,6 +531,34 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A binding through `or_err` and `??` borrows the owners of its value (#1416).**
+  `let string s = it.next().or_err(nom E.Fail())??` and the same form over a user `peek`
+  function now borrow the iterator or the source. A move or a change of that owner while
+  `s` lives is CE2412, and a view of a temporary is CE2444. Before, these programs
+  compiled and read freed memory. The borrow pass and SLIR use one owner walk.
+- **A refill from a string view of its own slot is CE2430 (#1418).** `xs.fill(xs[0].trim())`
+  and the same form with `.sleft(2)` or a slice compiled and read freed memory.
+- **An item of an iterator that owns storage borrows the iterator (#1417).** An item of
+  `next()` on a `chain` or a `zip` of a lent and an owned iterator now keeps the iterator
+  borrowed. A move of the iterator, or a second `next()`, while the item lives is CE2412.
+- **A `peek` function cannot answer an iterator that owns storage (#1439).** A `peek`
+  return of `xs.iter().chain(nom ys.iter())` with an owned `ys` is now CE2443. Before,
+  an item of that iterator could live after its storage was freed. Answer an owned
+  iterator without `peek`.
+- **A `peek` or `poke` binder from a let-borrow borrows its real owners (#1424).** A
+  change of the owner of a let-borrow while its binder lives is CE2412, and a `poke`
+  binder of a read-only borrow is CE2426.
+- **A temporary view as an index, slice or repeat base checks the change log (#1425).**
+  `s[0..5][i]`, `s.trim()[0..2]` and `[s.trim(); n]` with a change of `s` in the same
+  statement are CE2412. Before, the slice forms read freed memory and the `trim()` forms
+  stopped the compiler with CE0158.
+- **`read_text` reads at most 3 more bytes to complete a character (#1419).** Before, a
+  stream of lead bytes made it read to the end of the stream.
+- **The scanner of string holes runs in linear time (#1420).** A string with many unclosed
+  nested holes took exponential time before the CE6002 error.
+- **`extend Iterator@(peek T)` keeps the item mode (#1421).** The extension takes only an
+  iterator that lends its items; on owned items the call is CE2008.
+
 - **A view that a statement reads after a change of its owner is CE2412 (#1404).** An
   interpolation reads each hole when it joins the holes, after every hole ran. A view that
   no `let` names (an element `ys[0]`, a field, the answer of a get-out) lives until the end
