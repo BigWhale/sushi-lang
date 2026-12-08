@@ -316,7 +316,7 @@ def _checker(check: _Check, opaque: Mapping[str, Any],
         monomorphized_functions=validator.monomorphized_functions,
         in_library_unit=validator.in_library_unit, namespaces=validator.namespaces,
         shir=validator.shir, next_stage=validator.next_stage,
-        program_failed=validator.program_failed,
+        program_failed=validator.program_failed, marker_gate=validator.marker_gate,
         scope=check.scope, opaque=opaque, pack_elements=pack_elements)
 
 
