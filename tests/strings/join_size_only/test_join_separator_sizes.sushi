@@ -1,0 +1,31 @@
+# `join` with an empty separator, a separator of one byte, a separator of more than one
+# byte, an empty array and an array of one element. The text and the size are correct.
+# EXPECT_STDOUT_EXACT: "abc 3\na,b,c 5\na | b | c 9\na•b•c 9\n 0\n 0\nMostly Harmless 15\nMostly Harmless 15\nac 2\n,x, 3\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn show(string s) ~:
+    println("{s} {s.size()}")
+    return ~
+
+fn main() i32:
+    let string[] parts = from(["a", "b", "c"])
+    show("".join(parts))
+    show(",".join(parts))
+    show(" | ".join(parts))
+    show("•".join(parts))
+
+    let string[] none = from([])
+    show("".join(none))
+    show(",".join(none))
+
+    let string[] one = from(["Mostly Harmless"])
+    show("".join(one))
+    show(", ".join(one))
+
+    let string[] gaps = from(["a", "", "c"])
+    show("".join(gaps))
+
+    let string[] blanks = from(["", "x", ""])
+    show(",".join(blanks))
+    return 0
