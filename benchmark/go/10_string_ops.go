@@ -8,7 +8,7 @@ import (
 
 func main() {
 	words, hits, chars := 0, 0, 0
-	for i := 0; i < 200000; i++ {
+	for i := 0; i < 300000; i++ {
 		line := "the quick brown fox " + strconv.Itoa(i) + " jumps over the lazy dog"
 		parts := strings.Split(line, " ")
 		words += len(parts)

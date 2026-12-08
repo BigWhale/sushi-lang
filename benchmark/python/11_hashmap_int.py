@@ -1,12 +1,15 @@
 def main():
     n = 500000
-    m = {}
-    for i in range(n):
-        m[i * 7] = i
+    size = 0
     total = 0
-    for i in range(n * 2):
-        v = m.get(i * 7)
-        if v is not None:
-            total += v
-    print(f"{len(m)} {total}")
+    for _ in range(30):
+        m = {}
+        for i in range(n):
+            m[i * 7] = i
+        for i in range(n * 2):
+            v = m.get(i * 7)
+            if v is not None:
+                total += v
+        size += len(m)
+    print(f"{size} {total}")
 main()

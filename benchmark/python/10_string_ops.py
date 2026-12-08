@@ -1,6 +1,6 @@
 def main():
     words = hits = chars = 0
-    for i in range(200000):
+    for i in range(300000):
         line = f"the quick brown fox {i} jumps over the lazy dog"
         parts = line.split(" ")
         words += len(parts)

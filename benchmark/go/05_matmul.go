@@ -3,7 +3,7 @@ package main
 import "fmt"
 
 func main() {
-	n := int32(160)
+	n := int32(560)
 	a := make([]float64, n*n)
 	b := make([]float64, n*n)
 	c := make([]float64, n*n)

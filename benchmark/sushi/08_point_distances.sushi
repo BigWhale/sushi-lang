@@ -5,7 +5,7 @@ struct Point:
     f64 y
 
 fn main() i32:
-    let i32 n = 1500
+    let i32 n = 15000
     let Point[] pts = from([Point(0.0, 0.0); n])
     foreach(i in 0..n):
         pts[i] := Point(((i * 37) % 1000) as f64, ((i * 91) % 1000) as f64)

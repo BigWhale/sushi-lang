@@ -1,7 +1,7 @@
 use <math>
 
 fn main() i32:
-    let i64 n = 2000000
+    let i64 n = 6000000
     let f64 acc = 0.0
     foreach(i in 0..n):
         let f64 x = ((i % 1000) as f64) * 0.001 + 0.5

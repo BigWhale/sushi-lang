@@ -7,7 +7,7 @@ class Point:
         self.y = y
 
 def main():
-    n = 1500
+    n = 15000
     pts = [Point(float((i * 37) % 1000), float((i * 91) % 1000)) for i in range(n)]
     total = 0.0
     for i in range(n):

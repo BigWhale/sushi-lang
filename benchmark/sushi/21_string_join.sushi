@@ -4,6 +4,9 @@ fn main() i32:
     let string[] parts = from([])
     foreach(i in 0..50000):
         parts.push("{i},")
-    let string s = "".join(parts)
-    println(s.size())
+    let i64 total = 0
+    foreach(_ in 0..1000):
+        let string s = "".join(parts)
+        total := total + s.size()
+    println(total)
     return 0

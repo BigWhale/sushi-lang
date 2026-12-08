@@ -15,5 +15,11 @@ def solve(cols, row, n):
             count += solve(cols, row + 1, n)
     return count
 
-n = 9
-print(solve([0] * n, 0, n))
+def main():
+    n = 12
+    cols = [0] * n
+    total = 0
+    for _ in range(2):
+        total += solve(cols, 0, n)
+    print(total)
+main()

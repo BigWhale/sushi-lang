@@ -1,6 +1,6 @@
 fn main() i32:
-    let i32 w = 240
-    let i32 h = 160
+    let i32 w = 1800
+    let i32 h = 1200
     let i32 max_iter = 100
     let i32 inside = 0
     foreach(py in 0..h):
