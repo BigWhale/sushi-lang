@@ -520,12 +520,6 @@ def _text_state_type(codegen: 'LLVMCodegen') -> ir.LiteralStructType:
     return ir.LiteralStructType([string_type(), codegen.types.i64, string_type()])
 
 
-def text_view(builder: ir.IRBuilder, text: ir.Value) -> ir.Value:
-    """The whole of `text` as a view: the same bytes, the owned bit clear."""
-    from sushi_lang.backend.string_layout import ascii_of, with_flags
-    return with_flags(builder, text, 0, ascii_of(builder, text), name="text_view")
-
-
 def emit_text_iterator(codegen: 'LLVMCodegen', method: str, item_type: 'Type',
                        text: ir.Value, delimiter: Optional[ir.Value], heap: bool) -> ir.Value:
     """A cursor over `text` for the producer `method`. The state holds `text` and the
@@ -660,7 +654,7 @@ def _go_on(codegen: 'LLVMCodegen', step: _TextStep, more: ir.Value, name: str) -
 def _piece(codegen: 'LLVMCodegen', step: _TextStep, start: ir.Value,
            end: ir.Value) -> ir.Value:
     """The view of the bytes `start..end` of the text."""
-    from sushi_lang.sushi_stdlib.src.collections.strings.common import string_view
+    from sushi_lang.backend.string_layout import string_view
     b = codegen.builder
     return string_view(b, step.text, start, b.sub(end, start, name="piece_size"), name="piece")
 

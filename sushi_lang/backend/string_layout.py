@@ -90,6 +90,19 @@ def string_value(builder: ir.IRBuilder, data: ir.Value, size: ir.Value,
     return builder.insert_value(value, _flags(builder, owned, ascii), FLAGS_FIELD, name=name)
 
 
+def string_view(builder: ir.IRBuilder, string: ir.Value, offset: ir.Value, size: ir.Value,
+                name: str = "view") -> ir.Value:
+    """A view of the `size` bytes at `offset` of the string value `string`, both i64: no
+    copy, the owned bit clear, and the ASCII bit of `string`."""
+    data = builder.gep(builder.extract_value(string, DATA_FIELD), [offset], name=f"{name}_data")
+    return string_value(builder, data, size, owned=0, ascii=ascii_of(builder, string), name=name)
+
+
+def whole_view(builder: ir.IRBuilder, string: ir.Value, name: str = "view") -> ir.Value:
+    """All of the string value `string` as a view: the same bytes, the owned bit clear."""
+    return with_flags(builder, string, 0, ascii_of(builder, string), name=name)
+
+
 def string_constant(data: ir.Constant, size: int, owned: int = 0,
                     ascii: bool = False) -> ir.Constant:
     """A string constant over the constant pointer `data`. Every field is concrete: on

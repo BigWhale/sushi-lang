@@ -1,9 +1,8 @@
 """String Strip Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import string_size_i64, string_view
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
-from ...common import string_view
 from ..search import emit_string_ends_with, emit_string_starts_with
 
 

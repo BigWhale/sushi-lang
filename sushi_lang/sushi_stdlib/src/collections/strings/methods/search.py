@@ -4,14 +4,13 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64, with_string_size
+from sushi_lang.backend.string_layout import string_size_i64, string_view, with_string_size
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc
 from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
-from ..common import string_view
 
 
 def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,

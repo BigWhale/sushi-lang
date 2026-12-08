@@ -14,8 +14,9 @@ from sushi_lang.backend.runtime import iterator_adapters as adapters
 from sushi_lang.backend.ownership import copy_out
 from sushi_lang.backend.runtime.iterators import (
     CursorSource, OwnedContainer, array_source, emit_lent_cursor, emit_new_iterator,
-    emit_next, emit_owned_cursor, emit_range_iterator, emit_text_iterator, text_view)
+    emit_next, emit_owned_cursor, emit_range_iterator, emit_text_iterator)
 from sushi_lang.backend.slir.state import FunctionState
+from sushi_lang.backend.string_layout import whole_view
 from sushi_lang.backend.slir.values import (
     operand_address, operand_value, type_of_operand, type_of_place)
 from sushi_lang.backend.types.arrays.methods.iterators import descriptor_slots, fixed_array_slots
@@ -72,10 +73,10 @@ def _text(state: FunctionState, rvalue: r.Aggregate, source: r.IterText) -> ir.V
     delimiter of `split` is a view of a place, the value that the state took, or a copy."""
     codegen = state.codegen
     values = [operand_value(state, part) for part in rvalue.parts]
-    text = text_view(codegen.builder, values[0]) if source.lent else values[0]
+    text = whole_view(codegen.builder, values[0], name="text_view") if source.lent else values[0]
     delimiter = values[1] if len(values) > 1 else None
     if delimiter is not None and source.delimiter == "view":
-        delimiter = text_view(codegen.builder, delimiter)
+        delimiter = whole_view(codegen.builder, delimiter, name="text_view")
     elif delimiter is not None and source.delimiter == "copied":
         delimiter = copy_out(codegen, delimiter, BuiltinType.STRING)
     return emit_text_iterator(codegen, source.method, _item_of(state, rvalue), text,
