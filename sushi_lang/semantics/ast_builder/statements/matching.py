@@ -1,6 +1,5 @@
 """Match statement and pattern parsing."""
 from __future__ import annotations
-import re
 from typing import TYPE_CHECKING, List, Union
 from lark import Tree, Token
 from sushi_lang.semantics.ast import (
@@ -123,7 +122,8 @@ def parse_literal_pattern(t: Tree, ast_builder: 'ASTBuilder') -> LiteralPattern:
     """
     from sushi_lang.semantics.ast import CharLit, IntLit, StringLit
     from sushi_lang.semantics.ast_builder.expressions.literals import expr_from_token
-    from sushi_lang.semantics.ast_builder.utils.string_processing import process_string_escapes
+    from sushi_lang.semantics.ast_builder.utils.string_processing import (
+        as_string_text, process_string_escapes)
 
     tok = next((c for c in t.children if isinstance(c, Token)), None)
     if tok is None:
@@ -136,9 +136,8 @@ def parse_literal_pattern(t: Tree, ast_builder: 'ASTBuilder') -> LiteralPattern:
         return LiteralPattern(value=lit.value, display=str(tok.value), loc=span_of(t))
     if tok.type == "STRING":
         # A hole is a run-time value. The substitute is the value the help asks for:
-        # the same text with each brace escaped, with no hole.
-        text = str(tok.value)[1:-1]
-        escaped = re.sub(r"\\.|[{}]", lambda m: m[0] if len(m[0]) == 2 else "\\" + m[0], text)
+        # the same text with each brace and each quote escaped, with no hole.
+        escaped = as_string_text(str(tok.value)[1:-1])
         return ast_builder.recover(
             SyntaxDiagnostic("CE2123", span=span_of(tok))
             .help(f'write "{escaped}" to match the braces as text'),

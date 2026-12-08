@@ -1,11 +1,10 @@
 """Literal expression parsing (integers, floats, booleans, chars, strings, names)."""
 from __future__ import annotations
-import re
 from typing import TYPE_CHECKING
 from lark import Token
 from sushi_lang.semantics.ast import CharLit, Expr, IntLit, FloatLit, BoolLit, Name, StringLit
 from sushi_lang.semantics.ast_builder.utils.string_processing import (
-    escape_refuser, parse_string_token, process_string_escapes)
+    as_string_text, escape_refuser, parse_string_token, process_string_escapes)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import unhandled
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
 from sushi_lang.internals.report import span_of
@@ -145,13 +144,6 @@ def parse_byte_literal(tok: Token, ast_builder: 'ASTBuilder') -> IntLit:
 _ONE_CHAR = "a char literal holds one character or one escape"
 
 
-def _as_string_text(body: str) -> str:
-    """The body of a char literal as the text of a string literal: `\\'` is `'`, and a
-    double quote and a brace take a backslash."""
-    escaped = {"\\'": "'", '"': '\\"', "{": "\\{", "}": "\\}"}
-    return re.sub(r"\\.|[\"{}]", lambda m: escaped.get(m[0], m[0]), body)
-
-
 def parse_char_literal(tok: Token, ast_builder: 'ASTBuilder') -> CharLit | StringLit:
     """The char literal `'x'`: one Unicode scalar value, a character or one escape.
 
@@ -182,7 +174,7 @@ def parse_char_literal(tok: Token, ast_builder: 'ASTBuilder') -> CharLit | Strin
     if len(text) > 1:
         return ast_builder.recover(
             SyntaxDiagnostic("CE6018", span=span, literal=spelling, reason=_ONE_CHAR)
-            .help(f'write "{_as_string_text(body)}" for a string'),
+            .help(f'write "{as_string_text(body)}" for a string'),
             StringLit(value=text, loc=span))
     return CharLit(value=ord(text), loc=span)
 

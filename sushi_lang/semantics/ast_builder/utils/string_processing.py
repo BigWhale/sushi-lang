@@ -1,5 +1,6 @@
 """String processing utilities for handling escape sequences and interpolation."""
 from __future__ import annotations
+import re
 from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 from lark import Token
 
@@ -103,6 +104,13 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
             i += 1
 
     return ''.join(result)
+
+
+def as_string_text(body: str) -> str:
+    """`body` as the text of a string literal with no hole: a double quote and a brace
+    take a backslash, `\\'` is `'`, and each other escape stays as written."""
+    escaped = {"\\'": "'", '"': '\\"', "{": "\\{", "}": "\\}"}
+    return re.sub(r"\\.|[\"{}]", lambda m: escaped.get(m[0], m[0]), body)
 
 
 def _file_position(raw_string: str, index: int, span: 'Span') -> Tuple[int, int]:
