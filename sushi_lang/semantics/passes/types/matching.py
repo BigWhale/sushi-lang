@@ -325,15 +325,17 @@ def check_range_pattern(validator: 'TypeValidator', node: p.IntRange, ty: Type,
     """A range pattern: two integer bounds that fit the type at its position, or two char
     bounds at a `char`, going up.
 
-    A string bound is CE2072, once for the range. A range reads an integer value or a char
-    value (CE2119), and a bound of the other kind is CE2119 at the bound. Each integer bound
-    fits the type (CE2073), and a range whose start is above its end is CE2125. `5..5` is
-    legal and matches no value: the checker reports it as a dead arm (CE2118).
+    A string bound is CE2072, once for the range; on a `char` it asks for a char literal.
+    A range reads an integer value or a char value (CE2119), and a bound of the other kind
+    is CE2119 at the bound. Each integer bound fits the type (CE2073), and a range whose
+    start is above its end is CE2125. `5..5` is legal and matches no value: the checker
+    reports it as a dead arm (CE2118).
     """
     if _has_string_bound(node):
         loc = node.low.loc if isinstance(node.low.value, StrConst) else node.high.loc
+        expected = "a char literal" if ty == BuiltinType.CHAR else "an integer literal"
         er.emit(validator.reporter, er.ERR.CE2072, loc,
-                got=display_type(BuiltinType.STRING), expected="an integer literal")
+                got=display_type(BuiltinType.STRING), expected=expected)
         return None
     if ty == BuiltinType.CHAR or any(isinstance(bound.value, CharConst)
                                      for bound in (node.low, node.high)):

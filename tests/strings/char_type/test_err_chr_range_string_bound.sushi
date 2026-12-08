@@ -1,0 +1,11 @@
+# A range arm on a `char` takes a char literal as each bound. A string bound is CE2072, and
+# the message asks for a char literal.
+# EXPECT_ERROR_CODES_EXACT: CE2072
+# EXPECT_STDERR_CONTAINS: "Got string, expected a char literal"
+
+fn main() i32:
+    let char c = 'a'
+    match c:
+        "a"..="z" -> println("letter")
+        _ -> println("other")
+    return 0

@@ -1519,7 +1519,7 @@ Leading zero octals (like 077) are ambiguous and error-prone. Use explicit 0o pr
 
 **Message:** `range expression requires integer types for start and end bounds. Got {got}, expected {expected}`
 
-A range bound is an integer, and the range has the type of its bounds. This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is [CE2121](#ce2121). A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`"a".."z" ->`) is this error at that bound: a string has no order that a pattern can read.
+A range bound is an integer, and the range has the type of its bounds. This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is [CE2121](#ce2121). A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`"a".."z" ->`) is this error at that bound: a string has no order that a pattern can read. On a `char` scrutinee the bound is a char literal, and the `{expected}` slot says so.
 
 ### CE2073 {#ce2073}
 
