@@ -72,7 +72,7 @@ def process_string_escapes(raw_string: str, refuse: Optional[RefuseEscape] = Non
             elif value is not None and next_char == 'x':
                 if value > 0x7f and refuse is not None:
                     refuse(i, raw_string[i:i + 4], ERR.CE6016.code,
-                           "a '\\x' escape in a string goes up to '\\x7f'",
+                           "a '\\x' escape goes up to '\\x7f'",
                            f"write '\\u{value:04x}' for the character "
                            f"U+{value:04X}, or use a u8[] for the byte {value}")
                 result.append(chr(value))
@@ -376,12 +376,12 @@ def parse_interpolation_expr(expr_text: str, ast_builder: 'ASTBuilder', fallback
         raise diag from e
 
 
-def escape_refuser(unquoted_value: str, span: 'Span',
-                   ast_builder: 'ASTBuilder') -> Callable[[int], RefuseEscape]:
+def escape_refuser(unquoted_value: str, span: 'Span', ast_builder: 'ASTBuilder',
+                   literal_kind: str) -> Callable[[int], RefuseEscape]:
     """The `refuse` callback of `process_string_escapes` for the text of one quoted literal.
 
-    `unquoted_value` is the text between the quotes and `span` is the whole literal. The
-    callback for a part of the text that starts at `start` reports each refused escape at
+    `unquoted_value` is the text between the quotes, `span` is the whole literal, and
+    `literal_kind` ("string" or "char") is the kind the message names. The callback for a part of the text that starts at `start` reports each refused escape at
     its own place in the file.
     """
     from sushi_lang.internals.diagnostics import SyntaxDiagnostic
@@ -392,7 +392,8 @@ def escape_refuser(unquoted_value: str, span: 'Span',
             line, col = _file_position(unquoted_value, start + index, span)
             end_line, end_col = _file_position(unquoted_value, start + index + len(escape), span)
             diag = SyntaxDiagnostic(code, span=Span(line, col, end_line, end_col),
-                                    escape=escape, reason=reason)
+                                    escape=escape, reason=reason,
+                                    literal_kind=literal_kind)
             diag.help(help_text)
             ast_builder.recover(diag, None)
         return refuse
@@ -408,7 +409,7 @@ def parse_string_token(tok: Token, ast_builder: 'ASTBuilder') -> Union['StringLi
     unquoted_value = raw_value[1:-1]  # Strip opening and closing quotes
     span = span_of(tok)
     assert span is not None, "a string token from the lexer carries its position"
-    refuse_from = escape_refuser(unquoted_value, span, ast_builder)
+    refuse_from = escape_refuser(unquoted_value, span, ast_builder, "string")
 
     parts, expr_spans, text_starts = parse_interpolated_string(unquoted_value, span)
     if len(parts) == 1:

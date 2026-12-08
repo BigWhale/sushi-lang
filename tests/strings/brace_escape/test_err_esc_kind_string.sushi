@@ -1,0 +1,9 @@
+# A refused escape in a string literal names the string literal: CE6016 and CE6017.
+# EXPECT_ERROR_CODES_EXACT: CE6016, CE6017
+# EXPECT_STDERR_CONTAINS: "the escape '\xe9' is not legal in a string literal: a '\x' escape goes up to '\x7f'"
+# EXPECT_STDERR_CONTAINS: "unknown escape '\q' in a string literal: it is not in the escape table"
+
+fn main() i32:
+    println("caf\xe9")
+    println("a\qb")
+    return 0

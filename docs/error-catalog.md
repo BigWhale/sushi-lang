@@ -3406,21 +3406,21 @@ A Sushi string is UTF-8, so a character above 127 is two to four bytes, and one 
 
 **Error** · syntax
 
-**Message:** `the escape '{escape}' is not legal in a string literal: {reason}`
+**Message:** `the escape '{escape}' is not legal in a {literal_kind} literal: {reason}`
 
 **Help:** `write '\uNNNN' for the character U+NNNN, or use a u8[] for the byte {value}` (for a `\x` escape above `\x7f`); `write the character itself, or use a u8[] for bytes` (for a surrogate)
 
-Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a byte literal, `a'\xe9'` is the one byte 233. In a string, the same spelling would be the character U+00E9, which is two bytes. The help gives the `\u` escape of the character and the byte for a `u8[]`. A `\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 form and is refused too. Rust refuses the same escapes in a `str`.
+Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a byte literal, `a'\xe9'` is the one byte 233. In a string, the same spelling would be the character U+00E9, which is two bytes. The help gives the `\u` escape of the character and the byte for a `u8[]`. A `\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 form and is refused too. A char literal `'x'` uses the escapes of a string through the same decoder, so it refuses the same escapes, and the message names the kind of the literal: string or char. Rust refuses the same escapes in a `str`.
 
 ### CE6017 {#ce6017}
 
 **Error** · syntax
 
-**Message:** `unknown escape '{escape}' in a string literal: {reason}`
+**Message:** `unknown escape '{escape}' in a {literal_kind} literal: {reason}`
 
 **Help:** `the escapes are \n \t \r \0 \\ \" \' \{ \} \xNN \uNNNN; write \\ for a backslash`
 
-A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` with two hex digits and `\uNNNN` with four. Any other backslash is refused: the compiler kept `"\q"` as the two characters `\q` before, so a typo in an escape gave wrong text with no signal. Write `\\` for a backslash. A byte literal refuses an unknown escape too (CE6014). Rust refuses the same escapes in a `str`.
+A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` with two hex digits and `\uNNNN` with four. Any other backslash is refused: the compiler kept `"\q"` as the two characters `\q` before, so a typo in an escape gave wrong text with no signal. Write `\\` for a backslash. A char literal takes the same table and refuses the same escapes; the message names the kind of the literal: string or char. A byte literal refuses an unknown escape too (CE6014). Rust refuses the same escapes in a `str`.
 
 ### CE6018 {#ce6018}
 

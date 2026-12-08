@@ -77,23 +77,28 @@ _add(ErrorMessage("CE6015", Severity.ERROR,
                      "assumed."))
 
 _add(ErrorMessage("CE6016", Severity.ERROR,
-    "the escape '{escape}' is not legal in a string literal: {reason}",
+    "the escape '{escape}' is not legal in a {literal_kind} literal: {reason}",
     Category.SYNTAX, "Every string holds valid UTF-8 text. In a string, `\\x` goes up to "
                      "`\\x7f`. In a byte literal, `a'\\xe9'` is the one byte 233. In a string, "
                      "the same spelling would be the character U+00E9, which is two bytes. "
                      "The help gives the `\\u` escape of the character and the byte for a "
                      "`u8[]`. A `\\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 "
-                     "form and is refused too. Rust refuses the same escapes in a `str`."))
+                     "form and is refused too. A char literal `'x'` uses the escapes of a "
+                     "string through the same decoder, so it refuses the same escapes, and "
+                     "the message names the kind of the literal: string or char. Rust "
+                     "refuses the same escapes in a `str`."))
 
 _add(ErrorMessage("CE6017", Severity.ERROR,
-    "unknown escape '{escape}' in a string literal: {reason}",
+    "unknown escape '{escape}' in a {literal_kind} literal: {reason}",
     Category.SYNTAX, "A string literal takes only the escapes in the table: `\\n`, `\\t`, "
                      "`\\r`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\{`, `\\}`, `\\xNN` with two hex "
                      "digits and `\\uNNNN` with four. Any other backslash is refused: the "
                      "compiler kept `\"\\q\"` as the two characters `\\q` before, so a typo in "
                      "an escape gave wrong text with no signal. Write `\\\\` for a backslash. "
-                     "A byte literal refuses an unknown escape too (CE6014). Rust refuses the "
-                     "same escapes in a `str`."))
+                     "A char literal takes the same table and refuses the same escapes; the "
+                     "message names the kind of the literal: string or char. A byte literal "
+                     "refuses an unknown escape too (CE6014). Rust refuses the same escapes "
+                     "in a `str`."))
 
 _add(ErrorMessage("CE6018", Severity.ERROR,
     "malformed char literal '{literal}': {reason}",

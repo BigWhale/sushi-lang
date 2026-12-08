@@ -170,7 +170,7 @@ def parse_char_literal(tok: Token, ast_builder: 'ASTBuilder') -> CharLit | Strin
                              reason=f"the literal is empty; {_ONE_CHAR}"),
             CharLit(value=0, loc=span))
     refused: list[str] = []
-    report = escape_refuser(body, span, ast_builder)(0)
+    report = escape_refuser(body, span, ast_builder, "char")(0)
 
     def refuse(index: int, escape: str, code: str, reason: str, help_text: str) -> None:
         refused.append(code)

@@ -1,0 +1,10 @@
+# A '\x' escape above '\x7f' in a char literal is CE6016, and the message names the char
+# literal, not a string literal.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: test_err_chr_high_escape.sushi:8:19
+# EXPECT_STDERR_CONTAINS: "the escape '\xe9' is not legal in a char literal: a '\x' escape goes up to '\x7f'"
+
+fn main() i32:
+    let char c = '\xe9'
+    println(c)
+    return 0
