@@ -1,0 +1,22 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "hello: [] [] [h] [hel] [hello] [hello] [hello] []\nhéllo: [] [] [h] [hél] [héllo] [héllo] [héllo] []\nbuilt: [] [] [日] [日本x] [日本xyz] [日本xyz] [日本xyz] []\nempty: [] [] [] [] [] [] [] []\nsizes: 0 1 4 6 6 6 0\n"
+# EXPECT_NO_LEAKS: true
+# `s.sleft(n)` gives the first `min(max(n, 0), s.len())` characters of `s`. The cases: n
+# below zero, zero, one, three, the count, the count plus one, the i64 maximum and the
+# i64 minimum plus one, on an ASCII text, a text that is not ASCII, a built text that is
+# not ASCII, and the empty text.
+use <collections/strings>
+
+fn row(string label, string s) ~:
+    let i64 n = s.len()
+    println("{label}: [{s.sleft(-1)}] [{s.sleft(0)}] [{s.sleft(1)}] [{s.sleft(3)}] [{s.sleft(n)}] [{s.sleft(n + 1)}] [{s.sleft(9223372036854775807)}] [{s.sleft(-9223372036854775807)}]")
+
+fn main() i32:
+    row("hello", "hello")
+    row("héllo", "héllo")
+    let string built = "日本".concat("xyz")
+    row("built", built)
+    row("empty", "")
+    let string h = "héllo"
+    println("sizes: {h.sleft(0).size()} {h.sleft(1).size()} {h.sleft(3).size()} {h.sleft(5).size()} {h.sleft(6).size()} {h.sleft(9223372036854775807).size()} {h.sleft(-1).size()}")
+    return 0

@@ -1,0 +1,55 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[abcab] [ab] last=3 ronce=[abc|]\n[aaaa] [aaa] last=1 ronce=[a|]\n[abab] [abc] last=-1 ronce=none\n[cabca] [ab] last=1 ronce=[c|ca]\n[abaaaa] [ab] last=0 ronce=[|aaaa]\n[日本語日本] [日本] last=3 ronce=[日本語|]\n[x日x日x] [日] last=3 ronce=[x日x|x]\n[héllo] [héllo] last=0 ronce=[|]\n[hé] [héllo] last=-1 ronce=none\n[héllo] [] last=5 ronce=[héllo|]\n[] [a] last=-1 ronce=none\n[ab*10000] [ab] last=19998 sizes=19998|0\n[ab*10000] [b] last=19999 sizes=19999|0\n[ab+x*5000] [ab] last=0 sizes=0|5000\n[é*3000+a] [éa] last=2999 sizes=5998|0\n"
+# EXPECT_NO_LEAKS: true
+# `find_last` and `rsplit_once` answer the LAST match: overlapping matches, a needle whose
+# first byte repeats, a partial match at the end, a match at the start only, needles that
+# are not ASCII, a needle equal to the text, a needle longer than the text, an empty
+# needle and an empty text. Long texts have many matches, or one match at the start.
+# The value -1 stands for Maybe.None.
+use <collections/strings>
+
+fn index_of(Maybe@(i64) m) i64:
+    match m:
+        Maybe.Some(i) -> return i
+        Maybe.None -> return -1
+
+fn parts(Maybe@((string, string)) m) string:
+    match m:
+        Maybe.Some((a, b)) -> return "[{a}|{b}]"
+        Maybe.None -> return "none"
+
+fn sizes(Maybe@((string, string)) m) string:
+    match m:
+        Maybe.Some((a, b)) -> return "{a.size()}|{b.size()}"
+        Maybe.None -> return "none"
+
+fn probe(string text, string needle) ~:
+    let i64 last = index_of(text.find_last(needle))
+    let string ronce = parts(text.rsplit_once(needle))
+    println("[{text}] [{needle}] last={last} ronce={ronce}")
+
+fn long(string label, string text, string needle) ~:
+    let i64 last = index_of(text.find_last(needle))
+    let string ronce = sizes(text.rsplit_once(needle))
+    println("[{label}] [{needle}] last={last} sizes={ronce}")
+
+fn main() i32:
+    probe("abcab", "ab")
+    probe("aaaa", "aaa")
+    probe("abab", "abc")
+    probe("cabca", "ab")
+    probe("abaaaa", "ab")
+    probe("日本語日本", "日本")
+    probe("x日x日x", "日")
+    probe("héllo", "héllo")
+    probe("hé", "héllo")
+    probe("héllo", "")
+    probe("", "a")
+    let string many = "ab".repeat(10000)
+    long("ab*10000", many, "ab")
+    long("ab*10000", many, "b")
+    let string front = "ab".concat("x".repeat(5000))
+    long("ab+x*5000", front, "ab")
+    let string wide = "é".repeat(3000).concat("a")
+    long("é*3000+a", wide, "éa")
+    return 0

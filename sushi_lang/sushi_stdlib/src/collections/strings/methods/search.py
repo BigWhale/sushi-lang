@@ -77,6 +77,45 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     return found
 
 
+def emit_find_last_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
+                         needle_data: ir.Value, needle_size: ir.Value) -> ir.Value:
+    """The twin of `emit_find_bytes` that scans down from the end: the byte offset of the
+    last match of a needle that is not empty, or -1. At each first byte of the needle,
+    `memcmp` compares the rest. The builder stays at the end of the answer's block."""
+    i64 = ir.IntType(64)
+    one = ir.Constant(i64, 1)
+    last = builder.sub(hay_size, needle_size, name="last_start")
+    entry = builder.block
+    scan, lead, compare, done = (builder.append_basic_block(f"find_last_bytes_{name}")
+                                 for name in ("scan", "lead", "compare", "done"))
+    builder.branch(scan)
+
+    builder.position_at_end(scan)
+    pos = builder.phi(i64, name="at")
+    pos.add_incoming(last, entry)
+    builder.cbranch(builder.icmp_signed(">=", pos, ir.Constant(i64, 0)), lead, done)
+
+    builder.position_at_end(lead)
+    byte = builder.load(builder.gep(hay_data, [pos]), name="byte")
+    lead_hit = builder.icmp_unsigned("==", byte, builder.load(needle_data), name="lead_hit")
+    before = builder.sub(pos, one, name="before")
+    pos.add_incoming(before, lead)
+    builder.cbranch(lead_hit, compare, scan)
+
+    builder.position_at_end(compare)
+    differs = builder.call(declare_libc(builder.module, "memcmp"), [
+        builder.gep(hay_data, [builder.add(pos, one)]), builder.gep(needle_data, [one]),
+        builder.sub(needle_size, one)], name="differs")
+    pos.add_incoming(before, compare)
+    builder.cbranch(builder.icmp_signed("==", differs, ir.Constant(differs.type, 0)), done, scan)
+
+    builder.position_at_end(done)
+    found = builder.phi(i64, name="found_last")
+    found.add_incoming(ir.Constant(i64, -1), scan)
+    found.add_incoming(pos, compare)
+    return found
+
+
 def _emit_affix_check(module: ir.Module, func_name: str, at_end: bool) -> ir.Function:
     """Emit `i8 func_name({i8*, i64, i8} str, {i8*, i64, i8} affix)`: one `memcmp` of the affix
     with the start of `str`, or with its end when `at_end`. An empty affix matches with no
@@ -164,20 +203,17 @@ def _emit_search(
 ) -> ir.Function:
     """Emit `return_type func_name({i8*, i64, i8} str, {i8*, i64, i8} needle)` over `emit_find_bytes`.
 
-    `on_found` gets the byte offset of the first match, or of the last match in
-    `reverse`; an empty needle is a match at the start of the scan (the end in `reverse`).
-    `on_match` continues the search at the position it gives, with the next `carry`
-    value, and an empty needle goes to `on_exhausted` with the initial `carry`. Give
-    exactly one of the two. The outer loop starts each search; the inner loop is the scan
-    of `emit_find_bytes`.
+    `on_found` gets the byte offset of the first match, or of the last match in `reverse`
+    (`emit_find_last_bytes`); an empty needle is a match at the start of the scan (the end
+    in `reverse`). `on_match` continues the search at the position it gives, with the next
+    `carry` value, and an empty needle goes to `on_exhausted` with the initial `carry`. Give
+    exactly one of the two, and `on_found` in `reverse`. The outer loop starts each search;
+    the inner loop is the scan of `emit_find_bytes`.
     """
-    if (on_found is None) == (on_match is None):
-        raise ValueError("_emit_search takes exactly one of on_found and on_match")
+    if (on_found is None) == (on_match is None) or (reverse and on_found is None):
+        raise ValueError("_emit_search takes one of on_found and on_match; reverse takes on_found")
 
     _i8, _i8_ptr, _, i64, string_type = get_string_types()
-    if reverse:
-        carry = ("last", ir.Constant(i64, -1))
-        on_match = _keep_last
 
     func = ir.Function(module, ir.FunctionType(return_type, [string_type, string_type]),
                        name=func_name)
@@ -220,7 +256,10 @@ def _emit_search(
         carry_name, carry_initial = carry
         carry_phi = builder.phi(i64, name=carry_name)
         carry_phi.add_incoming(carry_initial, size_check_block)
-    at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, pos_phi)
+    if reverse:
+        at = emit_find_last_bytes(builder, str_data, str_size, needle_data, needle_size)
+    else:
+        at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, pos_phi)
     scan = _Scan(func.args[0], str_data, str_size, needle_size, at, carry_phi)
     hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
     miss_block = builder.block
@@ -247,31 +286,17 @@ def _emit_search(
     if on_found is None:
         on_exhausted(builder, final_carry)
         return func
-    if reverse:
-        assert final_carry is not None
-        last_hit = builder.icmp_signed(">=", final_carry, ir.Constant(i64, 0), name="last_hit")
-        builder.cbranch(last_hit, found_block, not_found_block)
-    else:
-        builder.branch(not_found_block)
+    builder.branch(not_found_block)
 
     builder = ir.IRBuilder(found_block)
     found_at = builder.phi(i64, name="found_at")
     found_at.add_incoming(str_size if reverse else ir.Constant(i64, 0), empty_needle_check)
-    if reverse:
-        assert final_carry is not None
-        found_at.add_incoming(final_carry, exhausted_block)
-    else:
-        found_at.add_incoming(at, match_block)
+    found_at.add_incoming(at, match_block)
     on_found(builder, scan, found_at)
 
     builder = ir.IRBuilder(not_found_block)
     on_exhausted(builder, None)
     return func
-
-
-def _keep_last(builder: ir.IRBuilder, scan: _Scan) -> tuple[ir.Value, ir.Value]:
-    """Search again one byte after the match, and carry the match as the last one."""
-    return builder.add(scan.at, ir.Constant(scan.at.type, 1), name="pos_next"), scan.at
 
 
 def _ret_maybe_some(builder: ir.IRBuilder, maybe_type: ir.LiteralStructType, value: ir.Value) -> None:

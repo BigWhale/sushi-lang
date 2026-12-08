@@ -10,7 +10,7 @@ from .utf8_count import emit_lead_bits, load_word
 
 
 def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
-    """Emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
+    """Emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`; -1 at once below 0."""
     func = module.globals.get(UTF8_BYTE_OFFSET)
     if isinstance(func, ir.Function) and not func.is_declaration:
         return func
@@ -27,6 +27,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
     target.name = "char_index"
 
     entry = func.append_basic_block("entry")
+    before_start = func.append_basic_block("before_start")
     word_header = func.append_basic_block("word_header")
     word_load = func.append_basic_block("word_load")
     word_step = func.append_basic_block("word_step")
@@ -38,7 +39,10 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     builder = ir.IRBuilder(entry)
     zero = ir.Constant(i64, 0)
-    builder.branch(word_header)
+    builder.cbranch(builder.icmp_signed("<", target, zero), before_start, word_header)
+
+    builder.position_at_end(before_start)
+    builder.ret(ir.Constant(i64, -1))
 
     builder.position_at_end(word_header)
     word_index = builder.phi(i64, name="word_index")
@@ -92,6 +96,10 @@ def emit_utf8_char_range_intrinsic(module: ir.Module) -> ir.Function:
     """Emit `{i64, i64} llvm_utf8_char_range(i8* data, i64 size, i64 start, i64 end)`: the
     byte offsets of the characters `start` and `end`. The second is -1 when
     `0 <= start <= end <= count` is false."""
+    func = module.globals.get(UTF8_CHAR_RANGE)
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
+
     i64 = ir.IntType(64)
     offset = emit_utf8_byte_offset_intrinsic(module)
     pair = ir.LiteralStructType([i64, i64])
