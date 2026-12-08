@@ -284,16 +284,20 @@ def parse_interpolated_string(
 
 
 def _moved_span(span: 'Span', base_span: 'Span') -> 'Span':
-    """`span`, which counts from the start of a hole, moved to where the hole starts."""
+    """`span`, which counts from the start of a hole, moved to where the hole starts.
+
+    Only the first line of the hole starts at the column of the hole; each later line
+    starts at the start of its line in the file.
+    """
     from sushi_lang.internals.report import Span
 
     line_offset = base_span.line - 1
     col_offset = base_span.col - 1
     return Span(
         line=span.line + line_offset,
-        col=span.col + col_offset,
+        col=span.col + (col_offset if span.line == 1 else 0),
         end_line=span.end_line + line_offset,
-        end_col=span.end_col + col_offset
+        end_col=span.end_col + (col_offset if span.end_line == 1 else 0)
     )
 
 

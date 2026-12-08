@@ -1,0 +1,13 @@
+# An error on the second line of a hole that goes across lines is reported at its own
+# column in the file. The column of the hole adds to the first line of the hole only.
+# EXPECT_ERROR_CODES_EXACT: CE6017
+# EXPECT_STDERR_CONTAINS: test_err_nested_string_hole_lines_caret.sushi:12:11
+# EXPECT_STDERR_LACKS: test_err_nested_string_hole_lines_caret.sushi:12:31
+
+fn wrap(string a) string:
+    return a
+
+fn main() i32:
+    println("value {wrap(
+        "a\q")} end")
+    return 0
