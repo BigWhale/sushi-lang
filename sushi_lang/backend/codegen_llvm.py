@@ -95,7 +95,7 @@ class LLVMCodegen:
 
         # `--overflow` (`codegen_for`): what a checked integer operator does with a result
         # that its type cannot hold.
-        self.overflow: OverflowMode = OverflowMode.TRAP
+        self.overflow: OverflowMode = OverflowMode.DEFAULT
 
         # The declaration table of the program (`codegen_for`, docs/design/ir.md 6.3): the
         # declaration round reads each declaration from it. None in a codegen that

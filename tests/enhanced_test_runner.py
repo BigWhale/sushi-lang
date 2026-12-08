@@ -25,7 +25,8 @@ from tqdm import tqdm
 from test_metadata import (parse_test_metadata, get_test_category, should_run_runtime_test,
                           TestMetadata, fixture_binary_name, fixture_id,
                           select_fixtures, is_rebuild_fixture, LIB_FLAG, REBUILD_DIR,
-                          FixtureListError, read_fixture_list, this_platform)
+                          FixtureListError, read_fixture_list, this_platform,
+                          with_corpus_overflow)
 from run_tests import (build_stdlib, build_test_helpers, build_leakcheck,
                        helpers_for_selection, failed_helpers_of,
                        leakcheck_lib_path, leakcheck_platform, COMPILATION_QUARANTINE,
@@ -916,7 +917,7 @@ class TestRunner:
             version = ([] if stated and written is None
                        else ["--lib-version", written or "0.0.0"])
             done = self._sushic(
-                ["--lib", *version, *metadata.lib_flags,
+                ["--lib", *version, *with_corpus_overflow(metadata, metadata.lib_flags),
                  str(workspace.root / source), "-o", str(target),
                  "--cache-dir", str(workspace.home / "libcache")],
                 cwd=workspace.home, env=env, timeout=60)
@@ -1013,9 +1014,11 @@ class TestRunner:
         if clean == "bare":
             args = ["--clean-cache", *cache_flags]
         else:
+            flags = [*metadata.compiler_flags,
+                     *(() if before_rebuild else metadata.rebuild_flags)]
             args = [*(["--clean-cache"] if clean else []), source, "-o", output,
-                    *metadata.compiler_flags, *(IR_FLAGS if metadata.reads_the_ir else ()),
-                    *(() if before_rebuild else metadata.rebuild_flags),
+                    *with_corpus_overflow(metadata, flags),
+                    *(IR_FLAGS if metadata.reads_the_ir else ()),
                     *dump_flags(metadata, binary_path), *cache_flags]
         if metadata.stdlib_modules and workspace is not None:
             # The bootstrap runs the compiler without the `sushic` wrapper, so it does what

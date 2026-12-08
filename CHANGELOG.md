@@ -6,6 +6,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`--overflow=wrap` is the default (#1450).** An integer `+`, `-`, `*` or unary minus
+  whose result its type cannot hold now loses the bits that leave the type, as in Java, Go
+  and a Rust release build. `--overflow=trap` stays as a check mode: it stops the program
+  with RE2032 (RE2031, RE2034). A division or remainder by zero stops the program in both
+  modes, and CE2077 does not change. The checked, saturating and wrapping methods
+  (`a.checked_add(b)`) give the same result in both modes. The test corpus runs in `trap`
+  mode; the fixture directive `NO_OVERFLOW_FLAG` builds with no flag. `to_fixed` with a
+  very large count of places calculates the size of its buffer in `i64`. See
+  `docs/adr/0004-overflow-wrap-default.md`. BREAKING.
 - **`char.is_alphabetic()` is now `char.is_ascii_alphabetic()` (#1414).** The method reads
   ASCII only, and the name now says so, as `to_ascii_lower` and `to_ascii_upper` do. The old
   name is CE2008. The new section "Two Sets of White Space" of the string docs puts the

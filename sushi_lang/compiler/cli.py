@@ -102,8 +102,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--overflow",
         choices=[mode.value for mode in OverflowMode],
         help="What an integer + - * / %% or unary minus does with a result that its type "
-             "cannot hold: 'trap' (the default) stops the program, 'wrap' loses the bits "
-             "that leave the type. A division by zero stops the program in both modes.",
+             "cannot hold: 'wrap' (the default) loses the bits that leave the type, 'trap' "
+             "stops the program (a check mode for tests). A division by zero stops the "
+             "program in both modes.",
     )
     build.add_argument(
         "--no-verify",
@@ -238,7 +239,7 @@ def _validate_args(args: argparse.Namespace, reporter: Reporter) -> None:
             er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE,
                     flag=flag, reason=reason)
     if args.overflow is None:
-        args.overflow = OverflowMode.TRAP.value
+        args.overflow = OverflowMode.DEFAULT.value
 
 
 def _run(session: Session) -> int:

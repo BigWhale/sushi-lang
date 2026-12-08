@@ -70,9 +70,9 @@ fn main() i32:
 - `a.max(T b) -> T` — the larger of two values. Same rules as `min`.
 
 `abs` of the smallest signed value (for example `i32` -2147483648) does not fit `T`. It
-follows `--overflow`: in the default mode `trap` it stops the program with the runtime
-error [RE2032](../../error-catalog.md#re2032), and with `--overflow=wrap` the value stays the
-same.
+follows `--overflow`: in the default mode `wrap` the value stays the same, and with
+`--overflow=trap` it stops the program with the runtime error
+[RE2032](../../error-catalog.md#re2032).
 
 A float `min` or `max` ignores a NaN on one side: the other value comes back, as C `fmin`
 and `fmax` do.
@@ -89,8 +89,9 @@ no `divmod` ([CE2008](../../error-catalog.md#ce2008)). The divisor `b` has the t
 
 The answer is a bare tuple, with no error channel. A divisor of 0 stops the program with
 the runtime error [RE2030](../../error-catalog.md#re2030), the same as `/`. A signed
-`MIN.divmod(-1)` stops it with [RE2031](../../error-catalog.md#re2031), because the
-quotient does not fit `T`.
+`MIN.divmod(-1)` follows the overflow mode, the same as `/` and `%`: the default mode
+`wrap` gives `(MIN, 0)`, and `--overflow=trap` stops the program with
+[RE2031](../../error-catalog.md#re2031), because the quotient does not fit `T`.
 
 ```sushi
 fn main() i32:
