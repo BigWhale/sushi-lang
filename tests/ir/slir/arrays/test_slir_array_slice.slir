@@ -73,7 +73,7 @@ fn main() -> i32 {
     switchInt(copy _11) -> [0: bb1, otherwise: bb2]
 
   bb1:
-    trap RE2028(copy _5, const 4_i64, copy _6)
+    trap RE2028(copy _5, const "..", const 4_i64, copy _6)
 
   bb2:
     StorageLive(_12)
@@ -110,7 +110,7 @@ fn main() -> i32 {
     switchInt(copy _22) -> [0: bb3, otherwise: bb4]
 
   bb3:
-    trap RE2028(const 1_i64, const 4_i64, copy _18)
+    trap RE2028(const 1_i64, const "..=", const 3_i64, copy _18)
 
   bb4:
     StorageLive(_23)

@@ -105,18 +105,21 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end
-    (`_exclusive_end`). The open slice `a[i..]` ends at the length, so its check is
-    `0 <= start <= len`. A string is a `_char_view`: its bounds and its length are counts
-    of characters."""
+    inclusive end is one more, so the `Slice` and the compares read an exclusive end
+    (`_exclusive_end`). RE2028 prints the bounds as written, `a..b` or `a..=b`. The open
+    slice `a[i..]` ends at the length, so its check is `0 <= start <= len`, and its message
+    gives the length as the end. A string is a `_char_view`: its bounds and its length are
+    counts of characters."""
     span = node.loc
     start = index_operand(low, node.start)
     ty = low.type_of(node.base)
-    end = None if node.end is None else index_operand(low, node.end)
-    if end is not None and node.inclusive:
-        end = _exclusive_end(low, base, ty, start, end, span)
+    written = None if node.end is None else index_operand(low, node.end)
+    dots = p.Const(k.text("..=" if node.inclusive else ".."))
+    end = written
+    if written is not None and node.inclusive:
+        end = _exclusive_end(low, base, ty, (start, dots, written), written, span)
     if deref_type(ty) == BuiltinType.STRING:
-        bounds = (start,) if end is None else (start, end)
+        bounds = (start, dots) if written is None else (start, dots, written)
         return _char_view(low, base, start, end, ("RE2028", bounds), span)
     length = length_of(low, base, ty, span)
     stop = length if end is None else end
@@ -128,23 +131,22 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
             end_ok = _compare(low, "<=", end, length, span)
             start_ok = _compare(low, "<=", start, end, span)
             ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
-        _guard(low, ok, tm.Trap("RE2028", (start, stop, length), span), span)
+        shown = length if written is None else written
+        _guard(low, ok, tm.Trap("RE2028", (start, dots, shown, length), span), span)
     return _view_local(low, base, start, stop, low.type_of(node), span)
 
 
-def _exclusive_end(low: Lowering, base: p.Place, ty: Type, start: p.Operand,
+def _exclusive_end(low: Lowering, base: p.Place, ty: Type, bounds: tuple[p.Operand, ...],
                    end: p.Operand, span: Span) -> p.Operand:
     """`end + 1` of an inclusive end. An end below 0 or at the `i64` maximum has no
-    exclusive end, so it goes to RE2028 before the add, and the message gives the end as
-    written."""
+    exclusive end, so it goes to RE2028 with `bounds` before the add."""
     value = int_of(end)
     if value is not None and 0 <= value < I64_MAX:
         return i64(value + 1)
     ok = _compare(low, "<", end, i64(I64_MAX), span)
     fail = _guard(low, ok, None, span)
     low.block, after = fail, low.block
-    fail.terminator = tm.Trap("RE2028", (start, end, _length_of_view(low, base, ty, span)),
-                              span)
+    fail.terminator = tm.Trap("RE2028", (*bounds, _length_of_view(low, base, ty, span)), span)
     low.block = after
     return end if value is not None else _add(low, end, True, span)
 
