@@ -16,7 +16,10 @@ fn solve(poke i32[] cols, i32 row, i32 n) i32:
     return count
 
 fn main() i32:
-    let i32 n = 9
+    let i32 n = 12
     let i32[] cols = from([0; n])
-    println(solve(poke cols, 0, n))
+    let i32 total = 0
+    foreach(_ in 0..2):
+        total := total + solve(poke cols, 0, n)
+    println(total)
     return 0

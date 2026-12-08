@@ -16,6 +16,15 @@ All notable changes to Sushi Lang will be documented in this file.
   target does not hold is the new CE2132, a name written twice in the list is the new
   CE2133, and a declared parameter that names a type is CE2124. A misspelled name inside an
   argument of a concrete target (`extend Box@(Strnig[])`) is CE2001 too. A conversion (`extend A as B:`) takes no list. BREAKING.
+- **`--overflow=wrap` is the default (#1450).** An integer `+`, `-`, `*` or unary minus
+  whose result its type cannot hold now loses the bits that leave the type, as in Java, Go
+  and a Rust release build. `--overflow=trap` stays as a check mode: it stops the program
+  with RE2032 (RE2031, RE2034). A division or remainder by zero stops the program in both
+  modes, and CE2077 does not change. The checked, saturating and wrapping methods
+  (`a.checked_add(b)`) give the same result in both modes. The test corpus runs in `trap`
+  mode; the fixture directive `NO_OVERFLOW_FLAG` builds with no flag. `to_fixed` with a
+  very large count of places calculates the size of its buffer in `i64`. See
+  `docs/adr/0004-overflow-wrap-default.md`. BREAKING.
 - **`char.is_alphabetic()` is now `char.is_ascii_alphabetic()` (#1414).** The method reads
   ASCII only, and the name now says so, as `to_ascii_lower` and `to_ascii_upper` do. The old
   name is CE2008. The new section "Two Sets of White Space" of the string docs puts the
@@ -720,6 +729,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **Checked, saturating and wrapping methods on each integer type (#1449).**
+  `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`
+  give `Maybe@(T)`: `Maybe.None()` on an overflow, on a division by zero and on the smallest
+  signed value over -1. `saturating_add`, `saturating_sub` and `saturating_mul` clamp the
+  result to the range of the type. `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
+  `wrapping_neg` lose the bits that leave the type. Each method gives the same result in
+  `--overflow=trap` and in `--overflow=wrap`, and no method stops the program. They need no
+  `use`.
 - **`s.is_ascii()` of a `string`.** It answers `true` when every byte of the string is below
   0x80, and `true` for the empty string. When the ASCII bit of the string is set, the answer
   comes with no scan. Else the method reads 8 bytes at a time and stops at the first byte

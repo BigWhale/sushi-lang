@@ -1,5 +1,6 @@
-# A build with --overflow=wrap after a build in the default mode reuses no cached
-# object: v2/ holds the same source, and the mode alone rebuilds each unit.
+# A build with --overflow=wrap after a build in trap mode (the runner adds --overflow=trap
+# to the first build) reuses no cached object: v2/ holds the same source, and the mode
+# alone rebuilds each unit.
 # REBUILD_FLAGS: --overflow=wrap
 # EXPECT_REBUILT: bump, test_overflow_mode_rebuild
 # EXPECT_RUNTIME_EXIT: 0

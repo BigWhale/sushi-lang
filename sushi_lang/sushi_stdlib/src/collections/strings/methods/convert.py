@@ -1,7 +1,8 @@
 """Conversion Operations for Strings"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, empty_string, string_size_i64
+from sushi_lang.backend.string_layout import (
+    ascii_at, ascii_of, empty_string, string_size_at, string_size_i64)
 from ..common import build_string_struct, declare_malloc, declare_memcpy
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
@@ -89,6 +90,7 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     sep_size = string_size_i64(builder, func.args[0], name="sep_size")
     arr_len = extract_len(None, func.args[1], name="arr_len", builder=builder)
     arr_data = builder.extract_value(func.args[1], 2, name="arr_data")
+    sep_is_empty = builder.icmp_signed("==", sep_size, ir.Constant(i64, 0), name="sep_is_empty")
 
     is_empty = builder.icmp_signed("==", arr_len, ir.Constant(i64, 0), name="is_empty")
     builder.cbranch(is_empty, empty_array_block, calc_size_block)
@@ -134,12 +136,11 @@ def emit_string_join(module: ir.Module) -> ir.Function:
 
     builder.position_at_end(size_loop_body)
     elem_ptr = builder.gep(arr_data, [idx], name="elem_ptr")
-    elem = builder.load(elem_ptr, name="elem")
-    elem_size = string_size_i64(builder, elem, name="elem_size")
+    elem_size = string_size_at(builder, elem_ptr, name="elem_size")
     total_size = builder.load(total_size_ptr, name="total_size")
     new_total = emit_byte_size_sum(builder, total_size, elem_size, name="new_total")
     builder.store(new_total, total_size_ptr)
-    builder.store(builder.and_(builder.load(ascii_ptr), ascii_of(builder, elem)), ascii_ptr)
+    builder.store(builder.and_(builder.load(ascii_ptr), ascii_at(builder, elem_ptr)), ascii_ptr)
     next_idx = builder.add(idx, ir.Constant(i64, 1), name="next_idx")
     builder.store(next_idx, idx_ptr)
     builder.branch(size_loop_cond)
@@ -179,7 +180,8 @@ def emit_string_join(module: ir.Module) -> ir.Function:
     builder.store(new_offset, offset_ptr)
 
     is_last = builder.icmp_signed("==", copy_idx, num_separators, name="is_last")
-    builder.cbranch(is_last, copy_continue_block, copy_sep_block)
+    skip_sep = builder.or_(is_last, sep_is_empty, name="skip_sep")
+    builder.cbranch(skip_sep, copy_continue_block, copy_sep_block)
 
     builder.position_at_end(copy_sep_block)
     sep_offset = builder.load(offset_ptr, name="sep_offset")

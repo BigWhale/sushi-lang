@@ -885,13 +885,14 @@ fn main() i32:
 A computed count -- a loop index, a value read from a file -- cannot be read at
 compile time, so it is not an error. A computed count that is equal to or larger than the
 width, or a negative count of a signed count type, follows the overflow mode
-([Overflow](#overflow), [the overflow-mode decision](adr/0002-overflow-mode.md)):
+([Overflow](#overflow), [the overflow-mode decision](adr/0004-overflow-wrap-default.md)):
 
-- `trap` (the default): the program stops with [RE2034](error-catalog.md#re2034), which
-  names the count, the operator and the type
+- `wrap` (the default): the count is masked to the width, as Rust does:
+  `value << (places & (W - 1))` for a type of width `W`. So `value << 8` on a `u8` is
+  `value << 0`.
+- `trap` (`--overflow=trap`): the program stops with [RE2034](error-catalog.md#re2034),
+  which names the count, the operator and the type
   (`shift count 8 is out of range: '<<' on u8`). The program exits 1.
-- `wrap`: the count is masked to the width, as Rust does: `value << (places & (W - 1))`
-  for a type of width `W`. So `value << 8` on a `u8` is `value << 0`.
 
 The range is read from the count as it is written. A `u64` count of 256 on a `u8` is out of
 range, and is not narrowed to 0 first.
@@ -971,14 +972,20 @@ An `as` cast is the escape. It asks for the bit pattern, so it truncates: `300 a
 44. A wider type is the other answer.
 
 **Run time follows the overflow mode.** A value that the compiler cannot read, such as
-the sum of two locals, is checked when the program runs. The flag
-`--overflow=trap|wrap` sets the mode, and `trap` is the default
+the sum of two locals, follows the mode when the program runs. The flag
+`--overflow=trap|wrap` sets the mode, and `wrap` is the default
 ([compiler reference](compiler-reference.md#integer-overflow)):
 
-- `trap`: a `+`, `-`, `*` or unary minus whose result the type cannot hold stops the
-  program with [RE2032](error-catalog.md#re2032), which names the operator and the type
-  (`integer overflow: '+' on u8`). The program exits 1.
-- `wrap`: the bits that leave the type are lost, and nothing reports it.
+- `wrap` (the default): the bits that leave the type are lost, and nothing reports it.
+  Java, Go and a Rust release build do the same. Each index and each slice is checked
+  against its bounds in both modes, so a wrapped value cannot corrupt memory.
+- `trap` (`--overflow=trap`): a `+`, `-`, `*` or unary minus whose result the type cannot
+  hold stops the program with [RE2032](error-catalog.md#re2032), which names the operator
+  and the type (`integer overflow: '+' on u8`). The program exits 1. Use this mode as a
+  check mode, for example in tests. The test corpus of Sushi runs in this mode.
+
+To select the behaviour of one operation, use a method of the integer type (see below):
+`a.checked_add(b)` answers `Maybe` in both modes.
 
 A shift count that the compiler cannot read follows the mode too: in `trap` mode a count
 that is equal to or larger than the width, or negative, stops the program with
@@ -989,7 +996,7 @@ that is equal to or larger than the width, or negative, stops the program with
 fn main() i32:
     let u8 a = 200
     let u8 b = 100
-    let u8 sum = a + b        # RE2032 by default; 44 with --overflow=wrap
+    let u8 sum = a + b        # 44 by default; RE2032 with --overflow=trap
     println(sum)
     return 0
 ```
@@ -999,15 +1006,40 @@ makes, for example the count of a range, is never checked.
 
 **A division is checked at run time.** An integer `/` or `%` whose divisor is 0 stops the
 program with [RE2030](error-catalog.md#re2030) in both modes. On a signed type the
-smallest value over `-1` stops it with [RE2031](error-catalog.md#re2031) in `trap` mode;
-in `wrap` mode `/` gives the smallest value and `%` gives 0. The program exits 1. A float
-division by zero gives an infinity or a NaN, and nothing reports it.
+smallest value over `-1` gives the smallest value for `/` and 0 for `%` in `wrap` mode
+(the default). In `trap` mode it stops the program with
+[RE2031](error-catalog.md#re2031). A stopped program exits 1. A float division by zero
+gives an infinity or a NaN, and nothing reports it.
 
 ```sushi
 fn main(string[] args) i32:
     let i32 a = 7
     let i32 b = (args.len() as i32) - 1    # 0 when the program gets no argument
     println("{a / b}")            # RE2030: integer division by zero
+    return 0
+```
+
+**A method selects the behaviour of one operation.** Each integer type has three families
+of methods that do not follow the overflow mode. Each method gives the same result in each
+mode, and no method stops the program. They need no import
+([math module](stdlib/system/math.md#integer-overflow-checked-saturating-and-wrapping-methods)).
+
+| Family | Methods | Result on an overflow |
+|---|---|---|
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | the smallest or the largest value of `T` |
+| wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
+
+`checked_div` and `checked_rem` give `Maybe.None()` for a divisor of 0, and on a signed type
+for the smallest value over `-1`.
+
+```sushi
+fn main() i32:
+    let u8 a = 200
+    let u8 b = 100
+    println("{a.checked_add(b).is_none()}")   # true
+    println("{a.saturating_add(b)}")          # 255
+    println("{a.wrapping_add(b)}")            # 44, also in trap mode
     return 0
 ```
 
@@ -1179,8 +1211,9 @@ integer literal is `i32`, so a literal receiver also needs the cast:
 
 **The low `n` bits, reversed.** Use the shift: `c.reverse_bits() >> (W - n)`. For `n = W`
 the count is 0, and the answer is the full reversal. For `n = 0` the count is `W`, which is
-out of range: [RE2034](error-catalog.md#re2034) in the default mode. So test `n == 0`
-first when `n` can be 0. Write the count
+out of range: in the default mode `wrap` the count is masked to 0, so the answer is the
+full reversal, and with `--overflow=trap` it is [RE2034](error-catalog.md#re2034). So test
+`n == 0` first when `n` can be 0. Write the count
 as an expression of `n`: a count that the compiler can read must be from 0 to `W - 1`,
 so `c.reverse_bits() >> 32` on a `u32` is [CE2512](error-catalog.md#ce2512).
 

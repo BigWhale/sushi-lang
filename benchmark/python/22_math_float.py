@@ -1,7 +1,7 @@
 from math import sqrt, sin, cos, exp, log, pow, floor, atan2, hypot
 
 def main():
-    n = 2000000
+    n = 6000000
     acc = 0.0
     for i in range(n):
         x = float(i % 1000) * 0.001 + 0.5

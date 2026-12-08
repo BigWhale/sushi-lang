@@ -20,7 +20,7 @@ fn qsort(poke i32[] a, i32 lo, i32 hi) ~ | StdError:
     return Result.Ok(~)
 
 fn main() i32:
-    let i32 n = 500000
+    let i32 n = 2000000
     let i32[] a = from([0; n])
     let i64 seed = 42
     foreach(i in 0..n):

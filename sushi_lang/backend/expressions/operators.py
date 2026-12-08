@@ -105,7 +105,7 @@ def emit_arithmetic(codegen: 'LLVMCodegen', op: str, left: ir.Value, right: ir.V
     of the semantics, and LLVM folds the instruction at run time's level (#681).
 
     `checked` is the user mark: an integer operation that the user wrote follows the
-    overflow mode (docs/adr/0002-overflow-mode.md). In `trap` mode, `+ - *` stop the
+    overflow mode (docs/adr/0004-overflow-wrap-default.md). In `trap` mode, `+ - *` stop the
     program with RE2032 on a result that the type cannot hold; SLIR lowering checks `/`
     and `%` before the operation. In `wrap` mode, a signed `/` by -1 is the negation and
     a signed `%` by -1 is 0, so the smallest value over -1 has an answer.

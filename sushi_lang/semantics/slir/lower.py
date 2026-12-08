@@ -165,7 +165,7 @@ Arrival: TypeAlias = tuple[Optional[Block], FlowState]
 
 def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name: str,
                    unit: str, tables: SymbolTables, drops: frozenset[str],
-                   label: str, overflow: OverflowMode = OverflowMode.TRAP) -> SlirFunction:
+                   label: str, overflow: OverflowMode = OverflowMode.DEFAULT) -> SlirFunction:
     """The `SlirFunction` of one body that `borrow` finished, from the body and its tables.
     `label` names the file of the body in the position of a trap, and `overflow` is the
     mode of the build.
@@ -225,7 +225,7 @@ class Lowering:
     channel_expression: bool = False
     unit: str = ""
     walked: Optional[ShirBlock] = None
-    overflow: OverflowMode = OverflowMode.TRAP
+    overflow: OverflowMode = OverflowMode.DEFAULT
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]

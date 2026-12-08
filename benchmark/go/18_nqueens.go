@@ -24,6 +24,11 @@ func solve(cols []int32, row, n int32) int32 {
 }
 
 func main() {
-	n := int32(9)
-	fmt.Println(solve(make([]int32, n), 0, n))
+	n := int32(12)
+	cols := make([]int32, n)
+	total := int32(0)
+	for k := 0; k < 2; k++ {
+		total += solve(cols, 0, n)
+	}
+	fmt.Println(total)
 }

@@ -26,7 +26,7 @@ func qsort(a []int32, lo, hi int32) {
 }
 
 func main() {
-	n := int32(500000)
+	n := int32(2000000)
 	a := make([]int32, n)
 	seed := int64(42)
 	for i := int32(0); i < n; i++ {

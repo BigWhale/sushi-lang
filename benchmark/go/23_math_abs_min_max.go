@@ -13,7 +13,7 @@ func abs64(v int64) int64 {
 }
 
 func main() {
-	n := int64(5000000)
+	n := int64(35000000)
 	acc := int64(0)
 	facc := 0.0
 	for i := int64(0); i < n; i++ {

@@ -1567,7 +1567,7 @@ An integer literal arm (also a byte literal `a'x'`) needs an integer scrutinee, 
 
 **Help:** `use a wider type, or compute in one and cast the result with 'as'`
 
-An expression whose value the compiler reads is computed at the declared width, and a result that leaves the type is reported. For example, a u8 constant of '200 + 100' is this error. The overflow-checked operators are + - \* / % and unary minus; & | ^ ~ &lt;&lt; >> are width-defined and never report, because the bits that leave the width are lost by design. The escape is a wider type, or an explicit 'as' cast when the bit pattern is what you want. This check is the same in each overflow mode. At run time, a value that the compiler cannot read (two locals) follows the overflow mode: the default 'trap' stops the program with [RE2032](#re2032) ([RE2031](#re2031) for / and %), and '--overflow=wrap' loses the bits that leave the type.
+An expression whose value the compiler reads is computed at the declared width, and a result that leaves the type is reported. For example, a u8 constant of '200 + 100' is this error. The overflow-checked operators are + - \* / % and unary minus; & | ^ ~ &lt;&lt; >> are width-defined and never report, because the bits that leave the width are lost by design. The escape is a wider type, or an explicit 'as' cast when the bit pattern is what you want. This check is the same in each overflow mode. At run time, a value that the compiler cannot read (two locals) follows the overflow mode: the default 'wrap' loses the bits that leave the type, and '--overflow=trap' stops the program with [RE2032](#re2032) ([RE2031](#re2031) for / and %).
 
 ### CE2080 {#ce2080}
 
@@ -2547,7 +2547,7 @@ The ?? operator propagates the error of the inner Result@(T, \{inner\_err\}) int
 
 **Message:** `shift count {count} is out of range for {value_type}: a count must be from 0 to {max_count}`
 
-A shift moves the bits of its left operand, so the width of that operand is what limits the count. A count at or above the width moves every bit out of the type, and a negative count is no shift at all. Neither has a defined answer: LLVM makes the result poison and the hardware promises nothing. Cast the value to a wider type when the shift is meant to reach further: (high as u32) &lt;&lt; 8. Only a count the compiler can read is an error. A computed count follows the overflow mode (see [the overflow-mode decision](adr/0002-overflow-mode.md)): the default `trap` stops the program with [RE2034](#re2034), and `--overflow=wrap` masks the count to the width, as Rust does.
+A shift moves the bits of its left operand, so the width of that operand is what limits the count. A count at or above the width moves every bit out of the type, and a negative count is no shift at all. Neither has a defined answer: LLVM makes the result poison and the hardware promises nothing. Cast the value to a wider type when the shift is meant to reach further: (high as u32) &lt;&lt; 8. Only a count the compiler can read is an error. A computed count follows the overflow mode (see [the overflow-mode decision](adr/0004-overflow-wrap-default.md)): the default `wrap` masks the count to the width, as Rust does, and `--overflow=trap` stops the program with [RE2034](#re2034).
 
 ### CE2513 {#ce2513}
 
@@ -3907,7 +3907,7 @@ A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` 
 
 **Message:** `integer division by zero`
 
-`a / b` or `a % b` on an integer type found `b` equal to 0 at run time. A division by zero has no answer, so the program stops with exit code 1 in every overflow mode (see [the overflow-mode decision](adr/0002-overflow-mode.md)). A divisor of 0 that the compiler can read is the compile error [CE0112](#ce0112), in a constant and in a body. A divisor that is a constant other than 0 gets no check. A float division by zero is not this error: it gives an infinity or a NaN.
+`a / b` or `a % b` on an integer type found `b` equal to 0 at run time. A division by zero has no answer, so the program stops with exit code 1 in every overflow mode (see [the overflow-mode decision](adr/0004-overflow-wrap-default.md)). A divisor of 0 that the compiler can read is the compile error [CE0112](#ce0112), in a constant and in a body. A divisor that is a constant other than 0 gets no check. A float division by zero is not this error: it gives an infinity or a NaN.
 
 ### RE2031 {#re2031}
 
@@ -3915,7 +3915,7 @@ A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` 
 
 **Message:** `integer division overflow: the smallest value of a signed type divided by -1`
 
-`a / b` or `a % b` on a signed integer type found `a` equal to the smallest value of the type and `b` equal to -1 at run time. The quotient is one more than the largest value, so the type cannot hold it, and the machine instruction of `%` divides first. The program stops with exit code 1. This is a code of its own, and not [RE2030](#re2030), because the divisor is not 0. It is the division case of the integer overflow rule: the default mode `trap` keeps this stop, and `--overflow=wrap` gives the smallest value for `/` and 0 for `%`.
+`a / b` or `a % b` on a signed integer type found `a` equal to the smallest value of the type and `b` equal to -1 at run time. The quotient is one more than the largest value, so the type cannot hold it, and the machine instruction of `%` divides first. The program stops with exit code 1. This is a code of its own, and not [RE2030](#re2030), because the divisor is not 0. It is the division case of the integer overflow rule: `--overflow=trap` keeps this stop, and the default mode `wrap` gives the smallest value for `/` and 0 for `%`.
 
 ### RE2032 {#re2032}
 
@@ -3923,7 +3923,7 @@ A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` 
 
 **Message:** `integer overflow: '{op}' on {type}`
 
-`a + b`, `a - b`, `a * b` or `-a` on an integer type gave a result that the type cannot hold, at run time. The default overflow mode is `trap`, so the program stops with exit code 1. The text names the operator and the type, for example `integer overflow: '+' on i32`. `.add_up()` on an integer array is a `+` for this rule. Build with `--overflow=wrap` to lose the bits that leave the type in place of the stop. The checked operators are the [CE2077](#ce2077) set; for `/` and `%` the overflow is [RE2031](#re2031), and a division by zero is [RE2030](#re2030) in both modes. The arithmetic that the compiler makes (the count of a range, a loop counter) gets no check. `~`, `&`, `|`, `^` and `as` are width-defined, and a wider type or a cast is the escape.
+`a + b`, `a - b`, `a * b` or `-a` on an integer type gave a result that the type cannot hold, at run time, in a program built with `--overflow=trap`. The program stops with exit code 1. The text names the operator and the type, for example `integer overflow: '+' on i32`. `.add_up()` on an integer array is a `+` for this rule. The default mode `wrap` loses the bits that leave the type and does not stop. A checked twin (`a.checked_add(b)`) answers `Maybe` in both modes. The checked operators are the [CE2077](#ce2077) set; for `/` and `%` the overflow is [RE2031](#re2031), and a division by zero is [RE2030](#re2030) in both modes. The arithmetic that the compiler makes (the count of a range, a loop counter) gets no check. `~`, `&`, `|`, `^` and `as` are width-defined, and a wider type or a cast is the escape.
 
 ### RE2033 {#re2033}
 
@@ -3939,7 +3939,7 @@ A count position takes any integer type (see [the index-width decision](adr/0001
 
 **Message:** `shift count %lld is out of range: '{op}' on {type}`
 
-`a << n` or `a >> n` on an integer type found a count `n` that is equal to or larger than the width of the type, or a negative count of a signed count type, at run time. The default overflow mode is `trap`, so the program stops with exit code 1 (see [the overflow-mode decision](adr/0002-overflow-mode.md)). The text names the count as written, the operator and the type of the shifted value, for example `shift count 32 is out of range: '<<' on i32`. The count of a type of width W runs from 0 to W - 1. A u64 count above the i64 maximum prints as the i64 maximum. Build with `--overflow=wrap` to mask the count to the width (`a << (n & (W - 1))`) in place of the stop. A count that the compiler can read is the compile error [CE2512](#ce2512). To shift every bit out of the type, cast the value to a wider type first.
+`a << n` or `a >> n` on an integer type found a count `n` that is equal to or larger than the width of the type, or a negative count of a signed count type, at run time, in a program built with `--overflow=trap`. The program stops with exit code 1 (see [the overflow-mode decision](adr/0004-overflow-wrap-default.md)). The text names the count as written, the operator and the type of the shifted value, for example `shift count 32 is out of range: '<<' on i32`. The count of a type of width W runs from 0 to W - 1. A u64 count above the i64 maximum prints as the i64 maximum. The default mode `wrap` masks the count to the width (`a << (n & (W - 1))`) and does not stop. A count that the compiler can read is the compile error [CE2512](#ce2512). To shift every bit out of the type, cast the value to a wider type first.
 
 ## NExxxx: Nori package manager errors {#nexxxx}
 

@@ -7,5 +7,5 @@ fn apply_all(fn(i32) -> i32 f, i32 n) i64:
 fn main() i32:
     let i32 k = 3
     let fn(i32) -> i32 f = |i32 x| (x % 100) * k + 1
-    println(apply_all(f, 10000000))
+    println(apply_all(f, 200000000))
     return 0

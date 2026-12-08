@@ -1,5 +1,5 @@
 fn main() i32:
-    let i32 n = 2500
+    let i32 n = 14000
     let i32[] a = from([0; n])
     let i32 seed = 12345
     foreach(i in 0..n):

@@ -1,0 +1,17 @@
+# `join` reads only the size and the flags of each part in the loop that sums the sizes. It
+# compares the size of the separator with zero one time, before the copy loop, and an empty
+# separator skips the separator copy.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: string_join %elem = load { ptr, i64, i8 }
+# EXPECT_IR_HOLDS: string_join %elem_size = load i64, ptr
+# EXPECT_IR_HOLDS: string_join %sep_is_empty = icmp eq i64 %sep_size, 0
+# EXPECT_IR_HOLDS: string_join %skip_sep = or i1 %is_last, %sep_is_empty
+# EXPECT_STDOUT_EXACT: "abc\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string[] parts = from(["a", "b", "c"])
+    let string r = "".join(parts)
+    println(r)
+    return 0

@@ -49,7 +49,10 @@ when you add or change a flag, change the driver, compare IR, or build a library
 
 ## The overflow mode
 
-- `--overflow {trap,wrap}`; `trap` is the default. It does not depend on `--opt`.
+- `--overflow {trap,wrap}`; `wrap` is the default (ADR 0004). It does not depend on `--opt`.
+  The one home of the default is `OverflowMode.DEFAULT`, an alias of one member; every
+  other place reads it (gate `tests/unit/test_overflow_default_is_one.py`). The test
+  corpus runs in `trap` mode (`docs/agents/testing.md`).
 - `BuildOptions.overflow` is an `OverflowMode` (`semantics/overflow_mode.py`). The
   pipeline gives it to the `SemanticAnalyzer`, and `codegen_for` copies
   `analyzer.overflow` to `LLVMCodegen.overflow`. So SLIR lowering and the backend read one

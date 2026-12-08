@@ -12,7 +12,8 @@ use <math>
 
 The module is Sushi source (`sushi_lang/sushi_stdlib/src_sushi/math.sushi`). The `f64`
 functions and the constants need `use <math>`. The methods on the number types (`abs`,
-`min`, `max`, `divmod`) need no import, because a method of a built-in type needs none.
+`min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
+because a method of a built-in type needs none.
 
 ## Overview
 
@@ -22,6 +23,8 @@ Two groups exist:
 
 - `abs`, `min`, `max` and `divmod` are **methods** of the number types: `x.abs()`,
   `a.min(b)`, `a.max(b)`, `a.divmod(b)`. There are no free functions `abs`, `min` and `max`.
+- The checked, saturating and wrapping methods are **methods** of the integer types:
+  `a.checked_add(b)`, `a.saturating_mul(b)`, `a.wrapping_sub(b)` and the others.
 - The free functions (`sqrt`, `pow`, the trigonometric, hyperbolic, logarithmic, and
   exponential functions, and `hypot`) operate on `f64` and return `f64`.
 
@@ -67,9 +70,9 @@ fn main() i32:
 - `a.max(T b) -> T` — the larger of two values. Same rules as `min`.
 
 `abs` of the smallest signed value (for example `i32` -2147483648) does not fit `T`. It
-follows `--overflow`: in the default mode `trap` it stops the program with the runtime
-error [RE2032](../../error-catalog.md#re2032), and with `--overflow=wrap` the value stays the
-same.
+follows `--overflow`: in the default mode `wrap` the value stays the same, and with
+`--overflow=trap` it stops the program with the runtime error
+[RE2032](../../error-catalog.md#re2032).
 
 A float `min` or `max` ignores a NaN on one side: the other value comes back, as C `fmin`
 and `fmax` do.
@@ -86,8 +89,9 @@ no `divmod` ([CE2008](../../error-catalog.md#ce2008)). The divisor `b` has the t
 
 The answer is a bare tuple, with no error channel. A divisor of 0 stops the program with
 the runtime error [RE2030](../../error-catalog.md#re2030), the same as `/`. A signed
-`MIN.divmod(-1)` stops it with [RE2031](../../error-catalog.md#re2031), because the
-quotient does not fit `T`.
+`MIN.divmod(-1)` follows the overflow mode, the same as `/` and `%`: the default mode
+`wrap` gives `(MIN, 0)`, and `--overflow=trap` stops the program with
+[RE2031](../../error-catalog.md#re2031), because the quotient does not fit `T`.
 
 ```sushi
 fn main() i32:
@@ -101,6 +105,66 @@ fn main() i32:
     println("{b.divmod(7)}")                             # (28, 4)
     return 0
 ```
+
+## Integer Overflow: checked, saturating and wrapping methods
+
+The operators `+`, `-`, `*`, `/`, `%` and unary minus follow the overflow mode of the build
+([Overflow](../../language-reference.md#overflow)). These methods do not. Each method gives
+the same result in each mode, and no method stops the program. Use them when one operation
+must have a known behaviour: a checked method when the program must know about an overflow,
+a saturating method when the result must stay at the limit, and a wrapping method for a
+hash, a checksum or a random-number generator.
+
+Each method is a method of each integer type `T` (`i8` to `i64`, `u8` to `u64`). A float has
+none ([CE2008](../../error-catalog.md#ce2008)). The argument `b` has the type of the
+receiver, and a literal argument takes that type.
+
+| Family | Methods | Result |
+|---|---|---|
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe@(T)` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | `T` |
+| wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | `T` |
+
+- `a.checked_add(T b) -> Maybe@(T)`, `a.checked_sub(T b)`, `a.checked_mul(T b)`: the
+  result in `Maybe.Some`, or `Maybe.None()` when the result is out of the range of `T`.
+- `a.checked_div(T b) -> Maybe@(T)`, `a.checked_rem(T b)`: the result of `/` or `%` in
+  `Maybe.Some`. A `b` of 0 gives `Maybe.None()`. On a signed type, the smallest value with
+  a `b` of -1 gives `Maybe.None()` too, for `checked_div` and for `checked_rem`.
+- `a.checked_neg() -> Maybe@(T)`: the negated value. On a signed type, the smallest value
+  gives `Maybe.None()`. On an unsigned type, 0 gives `Maybe.Some(0)`, and each other value
+  gives `Maybe.None()`.
+- `a.saturating_add(T b) -> T`, `a.saturating_sub(T b)`, `a.saturating_mul(T b)`: the
+  result, clamped to the range of `T`. A result below the smallest value gives the smallest
+  value (0 on an unsigned type), and a result above the largest value gives the largest
+  value.
+- `a.wrapping_add(T b) -> T`, `a.wrapping_sub(T b)`, `a.wrapping_mul(T b)`,
+  `a.wrapping_neg()`: the result with the bits that leave `T` lost, the same as the
+  operator with `--overflow=wrap`. On a signed type, `wrapping_neg` of the smallest value
+  gives the smallest value. On an unsigned type, `wrapping_neg` gives `0 - a` modulo the
+  size of `T`.
+
+```sushi
+fn main() i32:
+    let i8 big = 127
+    let i8 small = -128
+    let u8 zero = 0
+    println("{big.checked_add(1).is_none()}")          # true
+    println("{big.checked_add(-27).realise(0)}")       # 100
+    println("{small.checked_div(-1).is_none()}")       # true
+    println("{big.saturating_add(1)}")                 # 127
+    println("{small.saturating_mul(-1)}")              # 127
+    println("{zero.saturating_sub(1)}")                # 0
+    println("{big.wrapping_add(1)}")                   # -128
+    println("{small.wrapping_neg()}")                  # -128
+    println("{zero.wrapping_sub(1)}")                  # 255
+    return 0
+```
+
+`saturating_add` and `saturating_sub` compile to the LLVM intrinsics `llvm.sadd.sat` and
+`llvm.ssub.sat` (`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). The other methods
+are Sushi source. A method on a type narrower than 64 bits computes the result in a 64-bit
+type and then casts it with `as`. `wrapping_mul` on `u64` and `i64` multiplies the 32-bit
+halves.
 
 ## Floating-Point Functions
 

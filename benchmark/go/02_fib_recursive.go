@@ -10,5 +10,5 @@ func fib(n int32) int32 {
 }
 
 func main() {
-	fmt.Println(fib(32))
+	fmt.Println(fib(39))
 }

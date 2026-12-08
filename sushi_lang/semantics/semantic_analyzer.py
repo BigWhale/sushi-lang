@@ -151,7 +151,7 @@ class SemanticAnalyzer:
     def __init__(self, reporter: Reporter, filename: str = "<input>", unit_manager: Optional[UnitManager] = None, lints: Optional[Lints] = None,
                  generated_symbols: frozenset[str] = frozenset(),
                  is_library: bool = False, dont_panic: bool = False,
-                 overflow: OverflowMode = OverflowMode.TRAP,
+                 overflow: OverflowMode = OverflowMode.DEFAULT,
                  reuse: Optional[UnitReuse] = None) -> None:
         self.reporter = reporter
         # The reuse decisions of an incremental build (`unit_reuse.py`), or None: every

@@ -1,5 +1,5 @@
 def main():
-    n = 2500
+    n = 14000
     a = [0] * n
     seed = 12345
     for i in range(n):

@@ -1,5 +1,5 @@
 def main():
-    n = 5000000
+    n = 35000000
     acc = 0
     facc = 0.0
     for i in range(n):

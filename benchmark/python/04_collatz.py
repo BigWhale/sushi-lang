@@ -1,7 +1,7 @@
 def main():
     best = 0
     best_n = 0
-    for start in range(1, 300000):
+    for start in range(1, 1200000):
         x = start
         steps = 0
         while x != 1:

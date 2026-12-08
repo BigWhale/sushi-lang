@@ -5,9 +5,13 @@ The free functions (`sqrt`, `pow`, `sin` and the others) and the constants `PI`,
 `TAU` need `use <math>`. The methods of this file on the number types (`x.abs()`,
 `a.min(b)`, `a.max(b)`, `a.divmod(b)`) need no import, because a method of a built-in
 type needs none.
+
+The checked, saturating and wrapping methods of the integer types (`a.checked_add(b)`,
+`a.saturating_mul(b)`, `a.wrapping_sub(b)` and the others) give the same result in each
+overflow mode, and they never stop the program.
 :##
 
-unsafe external "C" as llvm because "the LLVM math intrinsics":
+unsafe external "C" as llvm because "the LLVM math and saturating intrinsics":
     fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
     fn pow(f64 base, f64 exponent) f64 = "llvm.pow.f64"
     fn floor(f64 x) f64 = "llvm.floor.f64"
@@ -27,6 +31,22 @@ unsafe external "C" as llvm because "the LLVM math intrinsics":
     fn minnum_f64(f64 a, f64 b) f64 = "llvm.minnum.f64"
     fn maxnum_f32(f32 a, f32 b) f32 = "llvm.maxnum.f32"
     fn maxnum_f64(f64 a, f64 b) f64 = "llvm.maxnum.f64"
+    fn sadd_sat_i8(i8 a, i8 b) i8 = "llvm.sadd.sat.i8"
+    fn ssub_sat_i8(i8 a, i8 b) i8 = "llvm.ssub.sat.i8"
+    fn sadd_sat_i16(i16 a, i16 b) i16 = "llvm.sadd.sat.i16"
+    fn ssub_sat_i16(i16 a, i16 b) i16 = "llvm.ssub.sat.i16"
+    fn sadd_sat_i32(i32 a, i32 b) i32 = "llvm.sadd.sat.i32"
+    fn ssub_sat_i32(i32 a, i32 b) i32 = "llvm.ssub.sat.i32"
+    fn sadd_sat_i64(i64 a, i64 b) i64 = "llvm.sadd.sat.i64"
+    fn ssub_sat_i64(i64 a, i64 b) i64 = "llvm.ssub.sat.i64"
+    fn uadd_sat_u8(u8 a, u8 b) u8 = "llvm.uadd.sat.i8"
+    fn usub_sat_u8(u8 a, u8 b) u8 = "llvm.usub.sat.i8"
+    fn uadd_sat_u16(u16 a, u16 b) u16 = "llvm.uadd.sat.i16"
+    fn usub_sat_u16(u16 a, u16 b) u16 = "llvm.usub.sat.i16"
+    fn uadd_sat_u32(u32 a, u32 b) u32 = "llvm.uadd.sat.i32"
+    fn usub_sat_u32(u32 a, u32 b) u32 = "llvm.usub.sat.i32"
+    fn uadd_sat_u64(u64 a, u64 b) u64 = "llvm.uadd.sat.i64"
+    fn usub_sat_u64(u64 a, u64 b) u64 = "llvm.usub.sat.i64"
 
 unsafe external "C" link "m" as libc because "the C library math functions":
     fn tan(f64 x) f64 = "tan"
@@ -964,3 +984,1979 @@ A `b` of 0 stops the program with a runtime error, the same as `/`.
 :##
 public extend u64 divmod(u64 b) (u64, u64):
     return (self / b, self % b)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend i8 checked_add(i8 b) Maybe@(i8):
+    if (b > 0 and self > 127 - b):
+        return Maybe.None()
+    if (b < 0 and self < -128 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend i8 checked_sub(i8 b) Maybe@(i8):
+    if (b < 0 and self > 127 + b):
+        return Maybe.None()
+    if (b > 0 and self < -128 + b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend i8 checked_mul(i8 b) Maybe@(i8):
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -128 or product > 127):
+        return Maybe.None()
+    return Maybe.Some(product as i8)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i8 and `b` is -1.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend i8 checked_div(i8 b) Maybe@(i8):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -128 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i8 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend i8 checked_rem(i8 b) Maybe@(i8):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -128 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Gives `Maybe.None()` when the value is the smallest i8.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = -7
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `7`.
+:##
+public extend i8 checked_neg() Maybe@(i8):
+    if (self == -128):
+        return Maybe.None()
+    return Maybe.Some(0 - self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend i16 checked_add(i16 b) Maybe@(i16):
+    if (b > 0 and self > 32767 - b):
+        return Maybe.None()
+    if (b < 0 and self < -32768 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend i16 checked_sub(i16 b) Maybe@(i16):
+    if (b < 0 and self > 32767 + b):
+        return Maybe.None()
+    if (b > 0 and self < -32768 + b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend i16 checked_mul(i16 b) Maybe@(i16):
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -32768 or product > 32767):
+        return Maybe.None()
+    return Maybe.Some(product as i16)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend i16 checked_div(i16 b) Maybe@(i16):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -32768 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend i16 checked_rem(i16 b) Maybe@(i16):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -32768 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Gives `Maybe.None()` when the value is the smallest i16.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = -7
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `7`.
+:##
+public extend i16 checked_neg() Maybe@(i16):
+    if (self == -32768):
+        return Maybe.None()
+    return Maybe.Some(0 - self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend i32 checked_add(i32 b) Maybe@(i32):
+    if (b > 0 and self > 2147483647 - b):
+        return Maybe.None()
+    if (b < 0 and self < -2147483648 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend i32 checked_sub(i32 b) Maybe@(i32):
+    if (b < 0 and self > 2147483647 + b):
+        return Maybe.None()
+    if (b > 0 and self < -2147483648 + b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend i32 checked_mul(i32 b) Maybe@(i32):
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -2147483648 or product > 2147483647):
+        return Maybe.None()
+    return Maybe.Some(product as i32)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend i32 checked_div(i32 b) Maybe@(i32):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -2147483648 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend i32 checked_rem(i32 b) Maybe@(i32):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -2147483648 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Gives `Maybe.None()` when the value is the smallest i32.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = -7
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `7`.
+:##
+public extend i32 checked_neg() Maybe@(i32):
+    if (self == -2147483648):
+        return Maybe.None()
+    return Maybe.Some(0 - self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend i64 checked_add(i64 b) Maybe@(i64):
+    if (b > 0 and self > 9223372036854775807 - b):
+        return Maybe.None()
+    if (b < 0 and self < -9223372036854775808 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend i64 checked_sub(i64 b) Maybe@(i64):
+    if (b < 0 and self > 9223372036854775807 + b):
+        return Maybe.None()
+    if (b > 0 and self < -9223372036854775808 + b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend i64 checked_mul(i64 b) Maybe@(i64):
+    if (self == 0 or b == 0):
+        return Maybe.Some(0)
+    if (self > 0):
+        if (b > 0 and self > 9223372036854775807 / b):
+            return Maybe.None()
+        if (b < 0 and b < -9223372036854775808 / self):
+            return Maybe.None()
+    else:
+        if (b > 0 and self < -9223372036854775808 / b):
+            return Maybe.None()
+        if (b < 0 and b < 9223372036854775807 / self):
+            return Maybe.None()
+    return Maybe.Some(self * b)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend i64 checked_div(i64 b) Maybe@(i64):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -9223372036854775808 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend i64 checked_rem(i64 b) Maybe@(i64):
+    if (b == 0):
+        return Maybe.None()
+    if (self == -9223372036854775808 and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Gives `Maybe.None()` when the value is the smallest i64.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = -7
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `7`.
+:##
+public extend i64 checked_neg() Maybe@(i64):
+    if (self == -9223372036854775808):
+        return Maybe.None()
+    return Maybe.Some(0 - self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend u8 checked_add(u8 b) Maybe@(u8):
+    if (self > 255 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend u8 checked_sub(u8 b) Maybe@(u8):
+    if (self < b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend u8 checked_mul(u8 b) Maybe@(u8):
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 255):
+        return Maybe.None()
+    return Maybe.Some(product as u8)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend u8 checked_div(u8 b) Maybe@(u8):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend u8 checked_rem(u8 b) Maybe@(u8):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Only 0 has a negated value that a u8 holds,
+so each other value gives `Maybe.None()`.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 0
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `0`.
+:##
+public extend u8 checked_neg() Maybe@(u8):
+    if (self != 0):
+        return Maybe.None()
+    return Maybe.Some(self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend u16 checked_add(u16 b) Maybe@(u16):
+    if (self > 65535 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend u16 checked_sub(u16 b) Maybe@(u16):
+    if (self < b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend u16 checked_mul(u16 b) Maybe@(u16):
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 65535):
+        return Maybe.None()
+    return Maybe.Some(product as u16)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend u16 checked_div(u16 b) Maybe@(u16):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend u16 checked_rem(u16 b) Maybe@(u16):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Only 0 has a negated value that a u16 holds,
+so each other value gives `Maybe.None()`.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 0
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `0`.
+:##
+public extend u16 checked_neg() Maybe@(u16):
+    if (self != 0):
+        return Maybe.None()
+    return Maybe.Some(self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend u32 checked_add(u32 b) Maybe@(u32):
+    if (self > 4294967295 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend u32 checked_sub(u32 b) Maybe@(u32):
+    if (self < b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend u32 checked_mul(u32 b) Maybe@(u32):
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 4294967295):
+        return Maybe.None()
+    return Maybe.Some(product as u32)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend u32 checked_div(u32 b) Maybe@(u32):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend u32 checked_rem(u32 b) Maybe@(u32):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Only 0 has a negated value that a u32 holds,
+so each other value gives `Maybe.None()`.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 0
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `0`.
+:##
+public extend u32 checked_neg() Maybe@(u32):
+    if (self != 0):
+        return Maybe.None()
+    return Maybe.Some(self)
+
+##:
+Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.checked_add(27).realise(0)}")
+  ```
+  This prints `127`.
+:##
+public extend u64 checked_add(u64 b) Maybe@(u64):
+    if (self > 18446744073709551615 - b):
+        return Maybe.None()
+    return Maybe.Some(self + b)
+
+##:
+Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.checked_sub(27).realise(0)}")
+  ```
+  This prints `73`.
+:##
+public extend u64 checked_sub(u64 b) Maybe@(u64):
+    if (self < b):
+        return Maybe.None()
+    return Maybe.Some(self - b)
+
+##:
+Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 10
+  println("{n.checked_mul(12).realise(0)}")
+  ```
+  This prints `120`.
+:##
+public extend u64 checked_mul(u64 b) Maybe@(u64):
+    if (b != 0 and self > 18446744073709551615 / b):
+        return Maybe.None()
+    return Maybe.Some(self * b)
+
+##:
+Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
+The quotient goes toward zero, the same as `/`.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.checked_div(7).realise(0)}")
+  ```
+  This prints `14`.
+:##
+public extend u64 checked_div(u64 b) Maybe@(u64):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self / b)
+
+##:
+Gives the remainder of the value divided by `b`, the same as `%`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.checked_rem(7).realise(0)}")
+  ```
+  This prints `2`.
+:##
+public extend u64 checked_rem(u64 b) Maybe@(u64):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self % b)
+
+##:
+Gives the negated value. Only 0 has a negated value that a u64 holds,
+so each other value gives `Maybe.None()`.
+
+It never stops the program, in each overflow mode.
+
+- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 0
+  println("{n.checked_neg().realise(0)}")
+  ```
+  This prints `0`.
+:##
+public extend u64 checked_neg() Maybe@(u64):
+    if (self != 0):
+        return Maybe.None()
+    return Maybe.Some(self)
+
+##:
+Adds `b` to the value. A sum out of the range of i8 gives the smallest or the largest i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `127`.
+:##
+public extend i8 saturating_add(i8 b) i8:
+    return llvm.sadd_sat_i8(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of i8 gives the smallest or the largest i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i8 n = -100
+  println("{n.saturating_sub(100)}")
+  ```
+  This prints `-128`.
+:##
+public extend i8 saturating_sub(i8 b) i8:
+    return llvm.ssub_sat_i8(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of i8 gives the smallest or the largest i8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i8 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `127`.
+:##
+public extend i8 saturating_mul(i8 b) i8:
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -128):
+        return -128
+    if (product > 127):
+        return 127
+    return product as i8
+
+##:
+Adds `b` to the value. A sum out of the range of i16 gives the smallest or the largest i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend i16 saturating_add(i16 b) i16:
+    return llvm.sadd_sat_i16(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of i16 gives the smallest or the largest i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i16 n = -100
+  println("{n.saturating_sub(100)}")
+  ```
+  This prints `-200`.
+:##
+public extend i16 saturating_sub(i16 b) i16:
+    return llvm.ssub_sat_i16(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of i16 gives the smallest or the largest i16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i16 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend i16 saturating_mul(i16 b) i16:
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -32768):
+        return -32768
+    if (product > 32767):
+        return 32767
+    return product as i16
+
+##:
+Adds `b` to the value. A sum out of the range of i32 gives the smallest or the largest i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend i32 saturating_add(i32 b) i32:
+    return llvm.sadd_sat_i32(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of i32 gives the smallest or the largest i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i32 n = -100
+  println("{n.saturating_sub(100)}")
+  ```
+  This prints `-200`.
+:##
+public extend i32 saturating_sub(i32 b) i32:
+    return llvm.ssub_sat_i32(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of i32 gives the smallest or the largest i32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i32 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend i32 saturating_mul(i32 b) i32:
+    let i64 product = (self as i64) * (b as i64)
+    if (product < -2147483648):
+        return -2147483648
+    if (product > 2147483647):
+        return 2147483647
+    return product as i32
+
+##:
+Adds `b` to the value. A sum out of the range of i64 gives the smallest or the largest i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend i64 saturating_add(i64 b) i64:
+    return llvm.sadd_sat_i64(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of i64 gives the smallest or the largest i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i64 n = -100
+  println("{n.saturating_sub(100)}")
+  ```
+  This prints `-200`.
+:##
+public extend i64 saturating_sub(i64 b) i64:
+    return llvm.ssub_sat_i64(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of i64 gives the smallest or the largest i64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let i64 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend i64 saturating_mul(i64 b) i64:
+    let Maybe@(i64) product = self.checked_mul(b)
+    if (product.is_some()):
+        return product.realise(0)
+    if ((self < 0) == (b < 0)):
+        return 9223372036854775807
+    return -9223372036854775808
+
+##:
+Adds `b` to the value. A sum out of the range of u8 gives the largest u8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend u8 saturating_add(u8 b) u8:
+    return llvm.uadd_sat_u8(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of u8 gives 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 7
+  println("{n.saturating_sub(10)}")
+  ```
+  This prints `0`.
+:##
+public extend u8 saturating_sub(u8 b) u8:
+    return llvm.usub_sat_u8(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of u8 gives the largest u8.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `255`.
+:##
+public extend u8 saturating_mul(u8 b) u8:
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 255):
+        return 255
+    return product as u8
+
+##:
+Adds `b` to the value. A sum out of the range of u16 gives the largest u16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend u16 saturating_add(u16 b) u16:
+    return llvm.uadd_sat_u16(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of u16 gives 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 7
+  println("{n.saturating_sub(10)}")
+  ```
+  This prints `0`.
+:##
+public extend u16 saturating_sub(u16 b) u16:
+    return llvm.usub_sat_u16(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of u16 gives the largest u16.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend u16 saturating_mul(u16 b) u16:
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 65535):
+        return 65535
+    return product as u16
+
+##:
+Adds `b` to the value. A sum out of the range of u32 gives the largest u32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend u32 saturating_add(u32 b) u32:
+    return llvm.uadd_sat_u32(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of u32 gives 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 7
+  println("{n.saturating_sub(10)}")
+  ```
+  This prints `0`.
+:##
+public extend u32 saturating_sub(u32 b) u32:
+    return llvm.usub_sat_u32(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of u32 gives the largest u32.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend u32 saturating_mul(u32 b) u32:
+    let u64 product = (self as u64) * (b as u64)
+    if (product > 4294967295):
+        return 4294967295
+    return product as u32
+
+##:
+Adds `b` to the value. A sum out of the range of u64 gives the largest u64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.saturating_add(100)}")
+  ```
+  This prints `200`.
+:##
+public extend u64 saturating_add(u64 b) u64:
+    return llvm.uadd_sat_u64(self, b)
+
+##:
+Subtracts `b` from the value. A difference out of the range of u64 gives 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 7
+  println("{n.saturating_sub(10)}")
+  ```
+  This prints `0`.
+:##
+public extend u64 saturating_sub(u64 b) u64:
+    return llvm.usub_sat_u64(self, b)
+
+##:
+Multiplies the value by `b`. A product out of the range of u64 gives the largest u64.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, clamped to the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 100
+  println("{n.saturating_mul(100)}")
+  ```
+  This prints `10000`.
+:##
+public extend u64 saturating_mul(u64 b) u64:
+    let Maybe@(u64) product = self.checked_mul(b)
+    if (product.is_some()):
+        return product.realise(0)
+    return 18446744073709551615
+
+##:
+Adds `b` to the value. The bits that leave i8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let i8 n = 127
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `-128`.
+:##
+public extend i8 wrapping_add(i8 b) i8:
+    return ((self as u8).wrapping_add(b as u8)) as i8
+
+##:
+Subtracts `b` from the value. The bits that leave i8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let i8 n = -128
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `127`.
+:##
+public extend i8 wrapping_sub(i8 b) i8:
+    return ((self as u8).wrapping_sub(b as u8)) as i8
+
+##:
+Multiplies the value by `b`. The bits that leave i8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let i8 n = 127
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `-2`.
+:##
+public extend i8 wrapping_mul(i8 b) i8:
+    return ((self as u8).wrapping_mul(b as u8)) as i8
+
+##:
+Gives the negated value. The bits that leave i8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let i8 n = -128
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `-128`.
+:##
+public extend i8 wrapping_neg() i8:
+    return ((self as u8).wrapping_neg()) as i8
+
+##:
+Adds `b` to the value. The bits that leave i16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let i16 n = 32767
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `-32768`.
+:##
+public extend i16 wrapping_add(i16 b) i16:
+    return ((self as u16).wrapping_add(b as u16)) as i16
+
+##:
+Subtracts `b` from the value. The bits that leave i16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let i16 n = -32768
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `32767`.
+:##
+public extend i16 wrapping_sub(i16 b) i16:
+    return ((self as u16).wrapping_sub(b as u16)) as i16
+
+##:
+Multiplies the value by `b`. The bits that leave i16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let i16 n = 32767
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `-2`.
+:##
+public extend i16 wrapping_mul(i16 b) i16:
+    return ((self as u16).wrapping_mul(b as u16)) as i16
+
+##:
+Gives the negated value. The bits that leave i16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let i16 n = -32768
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `-32768`.
+:##
+public extend i16 wrapping_neg() i16:
+    return ((self as u16).wrapping_neg()) as i16
+
+##:
+Adds `b` to the value. The bits that leave i32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let i32 n = 2147483647
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `-2147483648`.
+:##
+public extend i32 wrapping_add(i32 b) i32:
+    return ((self as u32).wrapping_add(b as u32)) as i32
+
+##:
+Subtracts `b` from the value. The bits that leave i32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let i32 n = -2147483648
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `2147483647`.
+:##
+public extend i32 wrapping_sub(i32 b) i32:
+    return ((self as u32).wrapping_sub(b as u32)) as i32
+
+##:
+Multiplies the value by `b`. The bits that leave i32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let i32 n = 2147483647
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `-2`.
+:##
+public extend i32 wrapping_mul(i32 b) i32:
+    return ((self as u32).wrapping_mul(b as u32)) as i32
+
+##:
+Gives the negated value. The bits that leave i32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let i32 n = -2147483648
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `-2147483648`.
+:##
+public extend i32 wrapping_neg() i32:
+    return ((self as u32).wrapping_neg()) as i32
+
+##:
+Adds `b` to the value. The bits that leave i64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let i64 n = 9223372036854775807
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `-9223372036854775808`.
+:##
+public extend i64 wrapping_add(i64 b) i64:
+    return ((self as u64).wrapping_add(b as u64)) as i64
+
+##:
+Subtracts `b` from the value. The bits that leave i64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let i64 n = -9223372036854775808
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `9223372036854775807`.
+:##
+public extend i64 wrapping_sub(i64 b) i64:
+    return ((self as u64).wrapping_sub(b as u64)) as i64
+
+##:
+Multiplies the value by `b`. The bits that leave i64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let i64 n = 9223372036854775807
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `-2`.
+:##
+public extend i64 wrapping_mul(i64 b) i64:
+    return ((self as u64).wrapping_mul(b as u64)) as i64
+
+##:
+Gives the negated value. The bits that leave i64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let i64 n = -9223372036854775808
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `-9223372036854775808`.
+:##
+public extend i64 wrapping_neg() i64:
+    return ((self as u64).wrapping_neg()) as i64
+
+##:
+Adds `b` to the value. The bits that leave u8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 255
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `0`.
+:##
+public extend u8 wrapping_add(u8 b) u8:
+    if (self > 255 - b):
+        return self - (255 - b) - 1
+    return self + b
+
+##:
+Subtracts `b` from the value. The bits that leave u8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 0
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `255`.
+:##
+public extend u8 wrapping_sub(u8 b) u8:
+    if (self < b):
+        return (255 - (b - self)) + 1
+    return self - b
+
+##:
+Multiplies the value by `b`. The bits that leave u8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 255
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `254`.
+:##
+public extend u8 wrapping_mul(u8 b) u8:
+    return ((self as u64) * (b as u64)) as u8
+
+##:
+Gives the negated value. The bits that leave u8 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let u8 n = 1
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `255`.
+:##
+public extend u8 wrapping_neg() u8:
+    if (self == 0):
+        return 0
+    return (255 - self) + 1
+
+##:
+Adds `b` to the value. The bits that leave u16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 65535
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `0`.
+:##
+public extend u16 wrapping_add(u16 b) u16:
+    if (self > 65535 - b):
+        return self - (65535 - b) - 1
+    return self + b
+
+##:
+Subtracts `b` from the value. The bits that leave u16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 0
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `65535`.
+:##
+public extend u16 wrapping_sub(u16 b) u16:
+    if (self < b):
+        return (65535 - (b - self)) + 1
+    return self - b
+
+##:
+Multiplies the value by `b`. The bits that leave u16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 65535
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `65534`.
+:##
+public extend u16 wrapping_mul(u16 b) u16:
+    return ((self as u64) * (b as u64)) as u16
+
+##:
+Gives the negated value. The bits that leave u16 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let u16 n = 1
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `65535`.
+:##
+public extend u16 wrapping_neg() u16:
+    if (self == 0):
+        return 0
+    return (65535 - self) + 1
+
+##:
+Adds `b` to the value. The bits that leave u32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 4294967295
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `0`.
+:##
+public extend u32 wrapping_add(u32 b) u32:
+    if (self > 4294967295 - b):
+        return self - (4294967295 - b) - 1
+    return self + b
+
+##:
+Subtracts `b` from the value. The bits that leave u32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 0
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `4294967295`.
+:##
+public extend u32 wrapping_sub(u32 b) u32:
+    if (self < b):
+        return (4294967295 - (b - self)) + 1
+    return self - b
+
+##:
+Multiplies the value by `b`. The bits that leave u32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 4294967295
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `4294967294`.
+:##
+public extend u32 wrapping_mul(u32 b) u32:
+    return ((self as u64) * (b as u64)) as u32
+
+##:
+Gives the negated value. The bits that leave u32 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let u32 n = 1
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `4294967295`.
+:##
+public extend u32 wrapping_neg() u32:
+    if (self == 0):
+        return 0
+    return (4294967295 - self) + 1
+
+##:
+Adds `b` to the value. The bits that leave u64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The sum, in the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 18446744073709551615
+  println("{n.wrapping_add(1)}")
+  ```
+  This prints `0`.
+:##
+public extend u64 wrapping_add(u64 b) u64:
+    if (self > 18446744073709551615 - b):
+        return self - (18446744073709551615 - b) - 1
+    return self + b
+
+##:
+Subtracts `b` from the value. The bits that leave u64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The difference, in the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 0
+  println("{n.wrapping_sub(1)}")
+  ```
+  This prints `18446744073709551615`.
+:##
+public extend u64 wrapping_sub(u64 b) u64:
+    if (self < b):
+        return (18446744073709551615 - (b - self)) + 1
+    return self - b
+
+##:
+Multiplies the value by `b`. The bits that leave u64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: The product, in the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 18446744073709551615
+  println("{n.wrapping_mul(2)}")
+  ```
+  This prints `18446744073709551614`.
+:##
+public extend u64 wrapping_mul(u64 b) u64:
+    let u64 low = 4294967295
+    let u64 a_low = self & low
+    let u64 b_low = b & low
+    let u64 cross = (((self >> 32) * b_low) & low) + ((a_low * (b >> 32)) & low)
+    return (a_low * b_low).wrapping_add(cross << 32)
+
+##:
+Gives the negated value. The bits that leave u64 are lost.
+
+It gives the same result in each overflow mode.
+
+- Returns: The negated value, in the range of the type.
+- Example:
+  ```sushi
+  let u64 n = 1
+  println("{n.wrapping_neg()}")
+  ```
+  This prints `18446744073709551615`.
+:##
+public extend u64 wrapping_neg() u64:
+    if (self == 0):
+        return 0
+    return (18446744073709551615 - self) + 1

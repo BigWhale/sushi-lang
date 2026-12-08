@@ -67,6 +67,9 @@ class TestMetadata:
     # Extra flags for EVERY library build of the BUILD_LIB family, never for the
     # compilation of the fixture itself.
     lib_flags: Optional[List[str]] = None
+    # `NO_OVERFLOW_FLAG`: no build of the fixture gets CORPUS_OVERFLOW_FLAG, so the
+    # fixture sees the compiler default.
+    no_overflow_flag: bool = False
 
     # A rebuild fixture (#988): a fixture whose directory holds a `v2/` directory. The
     # units the SECOND compilation reports `[rebuilt]` and `[cached]`, and the stdout of
@@ -251,6 +254,34 @@ LIB_BUILD_FLAGS = frozenset({'--lib-version'})
 # The one runner-owned flag a fixture may spell once it names its own output (OUTPUT_PATH):
 # the build kind is then the fixture's, because the runner no longer picks the file.
 LIB_FLAG = '--lib'
+
+
+# The overflow mode of the corpus (#1450). The runner adds the flag to each build whose
+# flags do not spell `--overflow`: the build of the fixture, the second build of a
+# rebuild fixture and each library build. `NO_OVERFLOW_FLAG` is the one way out.
+OVERFLOW_FLAG = '--overflow'
+CORPUS_OVERFLOW_FLAG = '--overflow=trap'
+
+
+def spells_overflow(flags: List[str]) -> bool:
+    return any(token == OVERFLOW_FLAG or token.startswith(OVERFLOW_FLAG + '=')
+               for token in flags)
+
+
+def with_corpus_overflow(metadata: "TestMetadata", flags: List[str]) -> List[str]:
+    """The flags of one build, with CORPUS_OVERFLOW_FLAG when they name no mode."""
+    if metadata.no_overflow_flag or spells_overflow(flags):
+        return list(flags)
+    return [*flags, CORPUS_OVERFLOW_FLAG]
+
+
+def _check_no_overflow_flag(metadata: "TestMetadata") -> None:
+    """`NO_OVERFLOW_FLAG` beside a spelled `--overflow` says two things; it fails."""
+    if metadata.no_overflow_flag and spells_overflow(
+            [*metadata.compiler_flags, *metadata.rebuild_flags, *metadata.lib_flags]):
+        metadata.directive_errors.append(
+            "NO_OVERFLOW_FLAG builds with no --overflow flag; remove the --overflow "
+            "that a flag directive spells, or remove NO_OVERFLOW_FLAG")
 
 
 # The directory beside a rebuild fixture whose files replace their namesakes before the
@@ -688,6 +719,7 @@ FLAG_DIRECTIVES = {
     'EXPECT_NO_LEAKS': 'expect_no_leaks',
     'EXPECT_NO_OPEN_FDS': 'expect_no_open_fds',
     'RUN_IN_FIXTURE_DIR': 'run_in_fixture_dir',
+    'NO_OVERFLOW_FLAG': 'no_overflow_flag',
 }
 
 # A header line that starts with one of these names IS a directive: the parser reads it,
@@ -739,6 +771,7 @@ def parse_test_metadata(test_file: Path) -> TestMetadata:
         metadata.directive_errors.append(f"the directives cannot be read: {e}")
 
     _release_lib_flag(metadata, test_file)
+    _check_no_overflow_flag(metadata)
 
     _apply_category_defaults(test_file, metadata)
 

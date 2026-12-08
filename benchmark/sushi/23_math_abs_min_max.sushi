@@ -1,5 +1,5 @@
 fn main() i32:
-    let i64 n = 5000000
+    let i64 n = 35000000
     let i64 acc = 0
     let f64 facc = 0.0
     foreach(i in 0..n):
