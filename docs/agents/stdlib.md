@@ -122,7 +122,10 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   (`PI`, `E`, `TAU`), which need `use <math>`, and the methods on the number types
   (`abs`, `min`, `max`, `divmod`), which need no import. `abs`, `min` and `max` are NOT free
   functions: there is no alias. `abs` of the smallest signed value follows `--overflow`
-  (RE2032 under `trap`).
+  (RE2032 under `trap`). The checked (`Maybe@(T)`), saturating and wrapping methods of the
+  integer types (#1449) do NOT follow `--overflow`: they never trap, so their bodies never
+  use an operator that can overflow (a guard before the operator, a 64-bit compute and an
+  `as` cast, or a `llvm.*.sat` intrinsic of the `llvm` extern block).
 - **`<random>` is Sushi source**: `src_sushi/random.sushi` (a `SOURCE_STDLIB_MODULES` row and
   a `_virtual_units` row) calls `random()` and `srandom()` of the C library through an
   `unsafe external` block. `rand()` gives 64 bits, `rand_f64()` gives `[0, 1)` with 53 bits,

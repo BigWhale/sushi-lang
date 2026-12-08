@@ -254,7 +254,10 @@ to `.add_up()` on an integer array. The arithmetic that the compiler makes, for 
 the count of a range, is not checked. The stdlib modules in Sushi compile with the mode of
 the program; the generated stdlib does not change. The mode is part of the cache key, so a
 build in the other mode does not use a cached object. An expression that the compiler can
-read is checked at compile time in both modes ([CE2077](error-catalog.md#ce2077)).
+read is checked at compile time in both modes ([CE2077](error-catalog.md#ce2077)). The
+checked, saturating and wrapping methods of the integer types (`a.checked_add(b)`,
+`a.saturating_mul(b)`, `a.wrapping_sub(b)`) give the same result in both modes
+([Overflow](language-reference.md#overflow)).
 
 ```bash
 ./sushic --overflow=wrap program.sushi

@@ -1011,6 +1011,30 @@ fn main(string[] args) i32:
     return 0
 ```
 
+**A method selects the behaviour of one operation.** Each integer type has three families
+of methods that do not follow the overflow mode. Each method gives the same result in each
+mode, and no method stops the program. They need no import
+([math module](stdlib/system/math.md#integer-overflow-checked-saturating-and-wrapping-methods)).
+
+| Family | Methods | Result on an overflow |
+|---|---|---|
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | the smallest or the largest value of `T` |
+| wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
+
+`checked_div` and `checked_rem` give `Maybe.None()` for a divisor of 0, and on a signed type
+for the smallest value over `-1`.
+
+```sushi
+fn main() i32:
+    let u8 a = 200
+    let u8 b = 100
+    println("{a.checked_add(b).is_none()}")   # true
+    println("{a.saturating_add(b)}")          # 255
+    println("{a.wrapping_add(b)}")            # 44, also in trap mode
+    return 0
+```
+
 ### Comparison
 
 - `==` - Equal

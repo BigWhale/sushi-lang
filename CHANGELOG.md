@@ -699,6 +699,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **Checked, saturating and wrapping methods on each integer type (#1449).**
+  `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`
+  give `Maybe@(T)`: `Maybe.None()` on an overflow, on a division by zero and on the smallest
+  signed value over -1. `saturating_add`, `saturating_sub` and `saturating_mul` clamp the
+  result to the range of the type. `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
+  `wrapping_neg` lose the bits that leave the type. Each method gives the same result in
+  `--overflow=trap` and in `--overflow=wrap`, and no method stops the program. They need no
+  `use`.
 - **`s.is_ascii()` of a `string`.** It answers `true` when every byte of the string is below
   0x80, and `true` for the empty string. When the ASCII bit of the string is set, the answer
   comes with no scan. Else the method reads 8 bytes at a time and stops at the first byte
