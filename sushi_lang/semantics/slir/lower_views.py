@@ -47,6 +47,7 @@ from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.ownership import Region
     from sushi_lang.semantics.slir.lower import Lowering
 
 
@@ -261,8 +262,8 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
     statements: list[st.SlirStatement] = [st.StorageLive(ident, span)]
     if region.until:
         statements += low.placement.begin_region(
-            ident, _reference_owners(low, region.owners, (_region_root(low, value.place),
-                                                          p.root_of(value.place)), span),
+            ident, _reference_owners(low, region, (_region_root(low, value.place),
+                                                   p.root_of(value.place)), span),
             frozenset(region.until), span, value.mode)
     return statements + [st.Assign(p.Local(ident), value, span)]
 
@@ -282,18 +283,18 @@ def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     low.placement.address(ident, low.owns(ty))
     low.emit([st.StorageLive(ident, stmt.loc)])
     low.emit(low.placement.begin_region(
-        ident, _reference_owners(low, region.owners, (p.root_of(place),), stmt.loc),
+        ident, _reference_owners(low, region, (p.root_of(place),), stmt.loc),
         frozenset(region.until), stmt.loc, borrow.mode))
     low.emit([st.Assign(p.Local(ident), r.Ref(place, borrow.mode), stmt.loc)])
 
 
-def _reference_owners(low: Lowering, owners: tuple, roots: tuple[p.Place, ...],
+def _reference_owners(low: Lowering, region: Region, roots: tuple[p.Place, ...],
                       span: Span) -> list[p.Place]:
     """The places that the region of a reference is over: the `roots` of its place, and the
-    owners of its region row past the first. `borrow` records the owner of the place first
-    and then its own owners (`view_owners`): the owners of a `let`-borrow root. Each path of
-    an arm with alternatives has its own root and the same owners past the first."""
-    return list(dict.fromkeys((*roots, *(_owner(low, owner, span) for owner in owners[1:]))))
+    extra owners of its region row (the owners of a `let`-borrow root). Each path of an arm
+    with alternatives has its own root and the same extra owners."""
+    return list(dict.fromkeys((*roots, *(_owner(low, owner, span)
+                                         for owner in region.extra_owners))))
 
 
 def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:

@@ -96,6 +96,7 @@ class BorrowState:
     consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
     move_reported_by: Optional[Owner] = None  # the walk whose CE2412 reports the move
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
+    extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks

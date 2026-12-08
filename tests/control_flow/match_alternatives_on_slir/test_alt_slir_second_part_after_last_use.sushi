@@ -1,0 +1,20 @@
+# A change of the second part of a tuple literal after the last use of a binder of the
+# second alternative is legal: the region of the binder ends at its last use.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "x\nm after\nn\nn after\n"
+
+fn shout(string a, string b) ~:
+    let string s = "{a}"
+    let string t = "{b}"
+    match (s, t):
+        (peek u, "n") | ("m", peek u) ->
+            println(u)
+            t := "after"
+        (_, _) -> println("none")
+    println("{s} {t}")
+
+fn main() i32:
+    shout("m", "x")
+    shout("n", "n")
+    return 0

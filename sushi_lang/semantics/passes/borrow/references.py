@@ -30,7 +30,7 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 
 from . import arms
 from .borrows import borrow_of_constant
-from .consume import view_owners
+from .consume import owners_of_owner, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
 from .reads import borrow_owner, view_receiver
@@ -97,6 +97,9 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         check_owner_not_borrowed(checker, owner, span, "take `poke`", place=place)
     record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
                   checker._scope_binding_borrows[-1] if frame is None else frame)
+    state.extra_owners = tuple(dict.fromkeys(
+        (*state.extra_owners, *(extra for extra in owners_of_owner(checker, owner)
+                                if extra in state.borrows_from))))
 
 
 def _owner_place(place: e.ShirExpr) -> e.ShirExpr:
@@ -108,11 +111,12 @@ def _owner_place(place: e.ShirExpr) -> e.ShirExpr:
 
 def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                               references: Iterable[tuple[LocalId, BorrowMode, Optional[Span]]],
-                              roots: dict[LocalId, e.ShirExpr], body: ShirBlock,
+                              roots: dict[LocalId, tuple[e.ShirExpr, ...]], body: ShirBlock,
                               frame: list[tuple[Owner, Owner]]) -> None:
     """Declare each `peek` or `poke` binder of an arm: a reference into its payload, which
-    freezes the owner of its root (the scrutinee, or the part of an in-place tuple literal)
-    to its last use in the arm `body`, whatever the type of the payload. A match that only
+    freezes the owner of each of its roots (the scrutinee, or the part of an in-place tuple
+    literal, one for each alternative of `|`) to its last use in the arm `body`, whatever
+    the type of the payload. A match that only
     borrows its root needs a place there (CE2404). A match that owns its root freezes a
     local that it takes, and nothing for a temporary."""
     declared: list[LocalId] = []
@@ -124,14 +128,14 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                             var_type=ReferenceType(ty, mode) if ty is not None else None,
                             is_borrow_param=True, declared_at_span=at, bound_at_span=at)
         checker.declare(state)
-        root = roots.get(local, node.scrutinee)
-        borrowed = not node.consumes and (not owns_scrutinee(checker, node, root)
-                                          or _reads_a_name(checker, root))
-        if borrowed and not _is_a_place(root):
-            checker.err.emit(er.ERR.CE2404, at, expr=spelled(checker, root))
-        elif borrowed or isinstance(root, e.LocalRef):
-            freeze_reference(checker, state, root, at, writes=False, siblings=frozenset(declared),
-                    frame=frame)
+        for root in roots.get(local, (node.scrutinee,)):
+            borrowed = not node.consumes and (not owns_scrutinee(checker, node, root)
+                                              or _reads_a_name(checker, root))
+            if borrowed and not _is_a_place(root):
+                checker.err.emit(er.ERR.CE2404, at, expr=spelled(checker, root))
+            elif borrowed or isinstance(root, e.LocalRef):
+                freeze_reference(checker, state, root, at, writes=False,
+                                 siblings=frozenset((*declared, local)), frame=frame)
         declared.append(local)
         note_binder(checker, state, body)
 
