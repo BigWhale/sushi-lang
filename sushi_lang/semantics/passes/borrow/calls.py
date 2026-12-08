@@ -99,7 +99,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arms.check(checker, callee.value)
     conventions = [_convention_of(checker, node, position)
                    for position in range(len(node.args))]
-    borrowed = _borrowed_args(node, conventions)
+    borrowed = _borrowed_args(checker, node, callee, conventions)
     unchanged = unchanged_borrowed_roots(checker, borrowed)
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
@@ -545,12 +545,23 @@ def _arg_root(checker: 'BorrowChecker',
     return local, checker.borrow_state.get(local)
 
 
-def _borrowed_args(node: e.Call,
+def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                    conventions: Sequence[Optional[Convention]]) -> list[e.ShirExpr]:
-    """The values that a call reads without taking them and without a written `poke`."""
-    return [arg.value for arg, convention in zip(node.args, conventions, strict=True)
-            if convention is not None and convention.read_only
-            and arg.marker is not Convention.INOUT]
+    """The values that a call reads without taking them: the receiver that it reads
+    (`_read_receiver`), each argument with no written `poke`, and each `poke` of a lent
+    iterator, which reads the storage of its owners."""
+    receiver = _read_receiver(callee)
+    return ([] if receiver is None else [receiver]) + [
+        arg.value for arg, convention in zip(node.args, conventions, strict=True)
+        if convention is not None and (
+            convention.read_only and arg.marker is not Convention.INOUT
+            or arg.marker is Convention.INOUT and _lent_iterator(checker, arg.value))]
+
+
+def _lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Is `value` a name of a `let` that holds a lent iterator?"""
+    _, state = _arg_root(checker, value)
+    return state is not None and state.is_lent_iterator
 
 
 def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
