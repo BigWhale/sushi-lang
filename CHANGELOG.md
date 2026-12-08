@@ -6,6 +6,21 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **A later part of a call or an interpolation cannot change or move a place that an
+  earlier part reads (#1408).** `"{x} {modify(poke x)}"`, `s := s.concat(swap_in(poke s))`,
+  `a.contains(grow(poke a))` and `xs[reset(poke xs)]` are CE2412; a move of that place is
+  CE2401. Each error has a note at the earlier read. Before, the interpolation printed the
+  new value, and the built-in receiver of a call read the new value (the D6 rule, now
+  retired). A plain operand that is copied at its position stays legal:
+  `add(x, bump(poke x))`. Read the old value first, or put the change on its own line.
+  BREAKING.
+- **An argument cannot change or move the owner of an element or field receiver (#1406).**
+  `rows[0].push(wipe(poke rows))` is CE2412, and `rows[0].push(give(nom rows))` is CE2401.
+  Before, the first program read freed memory and the second stopped the compiler with
+  CE0158. A change of a bare receiver (`xs.push(wipe(poke xs))`) stays legal. BREAKING.
+- **RE2028 gives the bounds of a slice as written.** `data[1..=3]` on a length of 3 prints
+  `slice 1..=3 is out of bounds for a length of 3`; before, it printed `1..4`.
+
 - **`--opt O2` and `--opt O3` run the LLVM default pipeline.** `O2` runs `default<O2>` and
   `O3` runs `default<O3>`, the pipelines of `clang -O2` and `clang -O3`. Before, each ran a
   pass list of its own, with no inliner. The default pipeline adds the inliner, loop
@@ -530,6 +545,31 @@ All notable changes to Sushi Lang will be documented in this file.
   <core/primitives>` is now `CE3006`, an unknown stdlib module. BREAKING.
 
 ### Fixed
+
+- **Five shapes that stopped the compiler with CE0158 (#1426).** A change by a call that
+  reads its receiver is CE2412; a move before an argument that borrows the same value is
+  CE2401 in both orders; a destructure of a borrowed return over a temporary is CE2444; a
+  concat of a borrowed return over its receiver and a view of a view local
+  (`v := w[0..7][1..5]`) compile and run. `step(poke it, wipe(poke xs))` read freed memory
+  and is now CE2412.
+- **A view of a temporary under a slice or a part compiles (#1407).** `s.trim()[1..]`,
+  `s.trim().as_bytes()`, `first(peek s)[0..6]` and `xs.get(0).or_err(..)??.trim()` gave a
+  false CE2437.
+- **The binders of a `match` over a view keep the owner borrowed in the arm (#1437).**
+  `match s.split_once(":")` kept only the temporary view borrowed, so a part of the payload
+  could live after a change of `s`.
+- **A read of a disjoint part in the statement of a part move compiles (#1409).**
+  `take(nom x.bytes, x.n)` stopped the compiler with CE0158 in the SLIR verifier.
+- **`x[a..=-1]` and `x[a..=i64 max]` stop the program with RE2028 (#1427).** Before, the
+  first gave an empty view and the second printed a wrong bound.
+- **A concrete iterator extension target settles its item mode (#1431).**
+  `extend Iterator@(peek i32)` takes `xs.iter()`, as do tuple and `Maybe` items; the two
+  spellings of a plain item are one key (CE0101 for a second method of the same name). A
+  method-generic extension that hides a built-in method on a concrete target is CE2097.
+- **`char` in `match` and constants (#1432).** A dead arm in the surrogate gap is CE2118; a
+  string bound of a `char` range arm asks for a char literal; `const char C = 'a' as char`
+  compiles; a character above U+FFFF that does not print is written `U+10FFFF` in a
+  diagnostic.
 
 - **A binding through `or_err` and `??` borrows the owners of its value (#1416).**
   `let string s = it.next().or_err(nom E.Fail())??` and the same form over a user `peek`
