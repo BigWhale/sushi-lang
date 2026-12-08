@@ -3,8 +3,8 @@
 from typing import Callable
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of
-from ..common import build_string_struct, declare_malloc, string_or_empty
+from sushi_lang.backend.string_layout import ascii_of, string_or_empty
+from ..common import build_string_struct, declare_malloc
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.ir_builders import IRLoopBuilder, IRStructBuilder
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc

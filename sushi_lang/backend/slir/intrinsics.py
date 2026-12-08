@@ -33,7 +33,7 @@ from sushi_lang.backend.types.contracts import emit_value_compare, emit_value_eq
 from sushi_lang.backend.types.display import emit_interpolation, emit_value_to_str
 from sushi_lang.backend.types.primitives.chars import emit_char_from_u32
 from sushi_lang.backend.types.value_hash import emit_value_hash
-from sushi_lang.backend.string_layout import string_value
+from sushi_lang.backend.string_layout import owned_or_empty
 from sushi_lang.semantics.ffi_boundary import (
     STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
 from sushi_lang.semantics.slir import constants as k
@@ -204,8 +204,8 @@ def _string_from_valid_bytes(state: FunctionState, statement: st.Call) -> ir.Val
         state.fault(f"a {STRING_FROM_VALID_BYTES_FUNCTION} of {len(parts)} values")
     (value, ty), (is_ascii, _) = parts
     data, size = _array_buffer(state, value, ty)
-    return string_value(state.builder, data, size, owned=1,
-                        ascii=state.codegen.utils.as_i1(is_ascii), name="valid_text")
+    return owned_or_empty(state.codegen, data, size, state.codegen.utils.as_i1(is_ascii),
+                          name="valid_text")
 
 
 def _string_repaired(state: FunctionState, statement: st.Call) -> ir.Value:

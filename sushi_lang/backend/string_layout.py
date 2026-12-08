@@ -13,11 +13,14 @@ are the only reads and writes of field 2 after the construction.
 """
 from __future__ import annotations
 
-from typing import Union
+from typing import TYPE_CHECKING, Callable, Union
 
 from llvmlite import ir
 
 from sushi_lang.backend.stored_width import STORED_TYPE, as_stored_i64
+
+if TYPE_CHECKING:
+    from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 DATA_FIELD = 0
 SIZE_FIELD = 1
@@ -95,6 +98,59 @@ def string_constant(data: ir.Constant, size: int, owned: int = 0,
     flags = (OWNED_BIT if owned else 0) | (ASCII_BIT if ascii else 0)
     return ir.Constant.literal_struct([
         data, ir.Constant(SIZE_TYPE, size), ir.Constant(_FLAGS_TYPE, flags)])
+
+
+_EMPTY_DATA = "__sushi_empty_string"
+
+
+def empty_string(module: ir.Module) -> ir.Constant:
+    """The empty string: size 0 over the one static zero byte of `module`, not owned and
+    ASCII. Its data pointer is never NULL, RAII frees no buffer of it, and `string_append`
+    copies it before it grows."""
+    data = module.globals.get(_EMPTY_DATA)
+    if data is None:
+        byte = ir.ArrayType(ir.IntType(8), 1)
+        data = ir.GlobalVariable(module, byte, name=_EMPTY_DATA)
+        data.linkage = "private"
+        data.global_constant = True
+        data.initializer = ir.Constant(byte, None)
+    return string_constant(data.bitcast(ir.PointerType(ir.IntType(8))), 0, owned=0, ascii=True)
+
+
+def string_or_empty(builder: ir.IRBuilder, size: ir.Value,
+                    build: Callable[[ir.IRBuilder], ir.Value]) -> ir.Value:
+    """`build(builder)`, a string of the i64 `size` bytes, or `empty_string` with no
+    allocation when `size` is 0. The builder continues in a new block."""
+    func = builder.function
+    build_block = func.append_basic_block("build_string")
+    join_block = func.append_basic_block("string_or_empty")
+    empty_from = builder.block
+    builder.cbranch(builder.icmp_unsigned("==", size, ir.Constant(size.type, 0), name="no_bytes"),
+                    join_block, build_block)
+    builder.position_at_end(build_block)
+    built = build(builder)
+    built_from = builder.block
+    builder.branch(join_block)
+    builder.position_at_end(join_block)
+    result = builder.phi(built.type, name="string_or_empty")
+    result.add_incoming(empty_string(builder.module), empty_from)
+    result.add_incoming(built, built_from)
+    return result
+
+
+def owned_or_empty(codegen: "LLVMCodegen", data: ir.Value, size: ir.Value, ascii: Flag,
+                   name: str = "") -> ir.Value:
+    """The owned string over the heap buffer `data` of `size` bytes, or `empty_string` when
+    `size` is 0: then the buffer (NULL or not) is freed. No empty answer has a NULL data
+    pointer."""
+    from sushi_lang.backend.memory.heap import emit_free  # heap -> constants -> this module
+
+    builder = codegen.builder
+    no_bytes = builder.icmp_unsigned("==", size, ir.Constant(size.type, 0), name="no_bytes")
+    with builder.if_then(no_bytes):
+        emit_free(builder, codegen, data)
+    owned = string_value(builder, data, size, owned=1, ascii=ascii)
+    return builder.select(no_bytes, empty_string(builder.module), owned, name=name)
 
 
 def _flag_of(builder: ir.IRBuilder, fat: ir.Value, bit: int, name: str) -> ir.Value:

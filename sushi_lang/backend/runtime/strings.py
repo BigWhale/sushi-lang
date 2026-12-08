@@ -57,13 +57,16 @@ class StringOperations:
         rhs_size = string_size_i64(self.codegen.builder, rhs)
 
         sizes_equal = self.codegen.builder.icmp_signed('==', lhs_size, rhs_size)
+        has_bytes = self.codegen.builder.icmp_unsigned('!=', lhs_size,
+                                                       ir.Constant(lhs_size.type, 0))
 
         check_data_block = self.codegen.builder.append_basic_block(name="check_data")
         merge_block = self.codegen.builder.append_basic_block(name="merge")
 
         entry_block = self.codegen.builder.block
 
-        self.codegen.builder.cbranch(sizes_equal, check_data_block, merge_block)
+        self.codegen.builder.cbranch(self.codegen.builder.and_(sizes_equal, has_bytes),
+                                     check_data_block, merge_block)
 
         self.codegen.builder.position_at_end(check_data_block)
         memcmp_result = self.codegen.builder.call(self.codegen.runtime.libc_strings.memcmp, [lhs_data, rhs_data, lhs_size])
@@ -72,7 +75,7 @@ class StringOperations:
 
         self.codegen.builder.position_at_end(merge_block)
         phi = self.codegen.builder.phi(self.codegen.i1)
-        phi.add_incoming(ir.Constant(self.codegen.i1, 0), entry_block)  # Different sizes = not equal
+        phi.add_incoming(sizes_equal, entry_block)
         phi.add_incoming(data_equal, check_data_block)  # Same size, check data result
 
         if op == EQ_OP:

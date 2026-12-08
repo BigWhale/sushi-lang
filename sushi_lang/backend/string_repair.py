@@ -18,7 +18,7 @@ from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
 from sushi_lang.backend.functions.signature import call_signature
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.string_layout import string_value
+from sushi_lang.backend.string_layout import string_or_empty, string_value
 from sushi_lang.backend.types.arrays.methods.utf8_validate import (
     emit_utf8_check, get_or_emit_utf8_validate, is_bad_lead, is_continuation, lead_bounds,
     second_byte_fits,
@@ -37,7 +37,7 @@ def emit_utf8_repair(codegen: "LLVMCodegen", data: ir.Value, size: ir.Value) -> 
     """An owned string of the `size` bytes at `data`, repaired to valid UTF-8.
 
     One scan with `emit_utf8_check`. Valid bytes are copied, and the ASCII bit comes from
-    the scan. Bytes that are not valid go to `sushi_utf8_repair`, and the answer has a
+    the scan; no bytes give `empty_string`, with no allocation. Bytes that are not valid go to `sushi_utf8_repair`, and the answer has a
     clear ASCII bit, because it holds at least one U+FFFD. No byte past `size` is read.
     """
     builder = codegen.builder
@@ -48,9 +48,13 @@ def emit_utf8_repair(codegen: "LLVMCodegen", data: ir.Value, size: ir.Value) -> 
     builder.cbranch(valid, valid_block, bad_block)
 
     builder.position_at_end(valid_block)
-    copy = emit_malloc(codegen, builder, size)
-    emit_memcpy_bytes(codegen, copy, data, size)
-    valid_value = string_value(builder, copy, size, owned=1, ascii=ascii)
+
+    def copied(builder: ir.IRBuilder) -> ir.Value:
+        copy = emit_malloc(codegen, builder, size)
+        emit_memcpy_bytes(codegen, copy, data, size)
+        return string_value(builder, copy, size, owned=1, ascii=ascii)
+
+    valid_value = string_or_empty(builder, size, copied)
     valid_end = builder.block
     builder.branch(merge_block)
 

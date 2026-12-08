@@ -352,7 +352,10 @@ the operator once, so all four operators share a single path:
 
 1. `n` is the smaller of the two sizes.
 2. When `n` is zero, no call is made and the byte difference is zero. `memcmp` requires two
-   valid pointers even for a length of zero, and an empty string may carry a null `data`.
+   valid pointers even for a length of zero. Each empty answer is the static empty string
+   (`empty_string`, `backend/string_layout.py`; an owned buffer of size 0 goes through
+   `owned_or_empty`, which frees it), so `data` is never NULL. `==`, `!=`, `starts_with`,
+   `ends_with` and the byte search also skip `memcmp` for zero bytes (#1428).
 3. Otherwise the byte difference is `memcmp(lhs.data, rhs.data, n)`, with `n` zero-extended
    from `i32` to `i64` — the standing rule of this document.
 4. The answer is the byte difference when it is non-zero, and `lhs.size - rhs.size` otherwise.

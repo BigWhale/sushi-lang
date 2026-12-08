@@ -20,11 +20,11 @@ def allocate_string_array_data(codegen: 'LLVMCodegen', count: ir.Value) -> ir.Va
     alignment = codegen.types.get_type_alignment(BuiltinType.STRING)
     element_size = ((size_bytes + alignment - 1) // alignment) * alignment
 
-    total_bytes = codegen.builder.mul(count, ir.Constant(codegen.i32, element_size), name="total_bytes")
+    count_64 = codegen.builder.zext(count, ir.IntType(64), name="count_64")
+    total_bytes = codegen.builder.mul(count_64, ir.Constant(ir.IntType(64), element_size),
+                                      name="total_bytes")
 
-    total_bytes_64 = codegen.builder.zext(total_bytes, ir.IntType(64), name="total_bytes_64")
-
-    data_ptr = emit_malloc(codegen, codegen.builder, total_bytes_64)
+    data_ptr = emit_malloc(codegen, codegen.builder, total_bytes)
 
     string_struct_ptr_type = ir.PointerType(string_struct_type)
     return codegen.builder.bitcast(data_ptr, string_struct_ptr_type, name="typed_string_array")

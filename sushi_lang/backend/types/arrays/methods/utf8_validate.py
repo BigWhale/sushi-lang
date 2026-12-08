@@ -13,7 +13,7 @@ from sushi_lang.backend.constants import INT8_BIT_WIDTH, INT64_BIT_WIDTH
 from sushi_lang.backend.generics.result_builder import build_ok_variant, build_payload_variant
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_free
-from sushi_lang.backend.string_layout import string_value
+from sushi_lang.backend.string_layout import owned_or_empty
 from sushi_lang.semantics.typesys import EnumType
 
 if TYPE_CHECKING:
@@ -186,7 +186,7 @@ def emit_checked_text(state: "FunctionState", result_type: "Type", data: ir.Valu
     if not isinstance(result_type, EnumType) or utf8_error is None:
         state.fault(f"a checked string into the type {result_type}")
     valid, valid_up_to, ascii = emit_utf8_check(codegen, data, size)
-    text = string_value(builder, data, size, owned=1, ascii=ascii, name="checked_text")
+    text = owned_or_empty(codegen, data, size, ascii, name="checked_text")
     ok = build_ok_variant(codegen, result_type, text)
     error = build_payload_variant(codegen, utf8_error, "Invalid", valid_up_to)
     err = build_payload_variant(codegen, result_type, "Err", error)

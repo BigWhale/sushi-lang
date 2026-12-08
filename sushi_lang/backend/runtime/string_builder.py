@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import Flag, string_size_i64, string_value
+from sushi_lang.backend.string_layout import Flag, owned_or_empty, string_size_i64
 
 from sushi_lang.backend.expressions.memory import (
     at_least_capacity, emit_memcpy_bytes, emit_realloc_call, saturate_wrapped_need,
@@ -73,7 +73,9 @@ def emit_put(codegen: 'LLVMCodegen', buffer: ir.Value, data: ir.Value,
     data_slot, len_slot, _ = _slots(builder, buffer)
     old_len = builder.load(len_slot, name="put_len")
     end = builder.gep(builder.load(data_slot, name="put_data"), [old_len], name="put_end")
-    emit_memcpy_bytes(codegen, end, data, length)
+    with builder.if_then(builder.icmp_signed(">", length, ir.Constant(length.type, 0),
+                                             name="put_has_bytes")):
+        emit_memcpy_bytes(codegen, end, data, length)
     builder.store(builder.add(old_len, length, name="put_new_len"), len_slot)
 
 
@@ -97,7 +99,7 @@ def emit_finish(codegen: 'LLVMCodegen', buffer: ir.Value, ascii: Flag = 0) -> ir
     data_slot, len_slot, _ = _slots(builder, buffer)
     data = builder.load(data_slot, name="built_data")
     length = builder.load(len_slot, name="built_len")
-    return string_value(builder, data, length, owned=1, ascii=ascii)
+    return owned_or_empty(codegen, data, length, ascii)
 
 
 def _slots(builder: ir.IRBuilder, buffer: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:

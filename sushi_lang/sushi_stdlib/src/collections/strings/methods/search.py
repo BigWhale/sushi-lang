@@ -80,7 +80,8 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
 
 def _emit_affix_check(module: ir.Module, func_name: str, at_end: bool) -> ir.Function:
     """Emit `i8 func_name({i8*, i64, i8} str, {i8*, i64, i8} affix)`: one `memcmp` of the affix
-    with the start of `str`, or with its end when `at_end`."""
+    with the start of `str`, or with its end when `at_end`. An empty affix matches with no
+    `memcmp`."""
     func = _defined(module, func_name)
     if func is not None:
         return func
@@ -89,10 +90,16 @@ def _emit_affix_check(module: ir.Module, func_name: str, at_end: bool) -> ir.Fun
     func.args[0].name = "str"
     func.args[1].name = "affix"
     builder = ir.IRBuilder(func.append_basic_block("entry"))
+    sized = func.append_basic_block("sized")
     compare = func.append_basic_block("compare")
     too_long = func.append_basic_block("too_long")
+    empty_affix = func.append_basic_block("empty_affix")
     str_size = string_size_i64(builder, func.args[0], name="str_size")
     affix_size = string_size_i64(builder, func.args[1], name="affix_size")
+    builder.cbranch(builder.icmp_unsigned("==", affix_size, ir.Constant(i64, 0), name="no_affix"),
+                    empty_affix, sized)
+
+    builder.position_at_end(sized)
     size_ok = builder.icmp_unsigned("<=", affix_size, str_size, name="size_ok")
     builder.cbranch(size_ok, compare, too_long)
 
@@ -105,6 +112,9 @@ def _emit_affix_check(module: ir.Module, func_name: str, at_end: bool) -> ir.Fun
 
     builder.position_at_end(too_long)
     builder.ret(ir.Constant(i8, 0))
+
+    builder.position_at_end(empty_affix)
+    builder.ret(ir.Constant(i8, 1))
     return func
 
 

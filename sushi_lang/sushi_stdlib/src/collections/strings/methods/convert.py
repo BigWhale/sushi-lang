@@ -1,10 +1,8 @@
 """Conversion Operations for Strings"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, string_size_i64
-from ..common import (
-    build_string_struct, declare_malloc, declare_memcpy, empty_string,
-)
+from sushi_lang.backend.string_layout import ascii_of, empty_string, string_size_i64
+from ..common import build_string_struct, declare_malloc, declare_memcpy
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
 from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
 from sushi_lang.backend.memory.allocas import entry_alloca

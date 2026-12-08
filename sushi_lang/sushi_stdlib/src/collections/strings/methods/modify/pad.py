@@ -1,11 +1,11 @@
 """String Padding and Repeat Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import ascii_of, string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, empty_string, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from sushi_lang.backend.string_chars import emit_char_count
-from ...common import build_string_struct, empty_string
+from ...common import build_string_struct
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
