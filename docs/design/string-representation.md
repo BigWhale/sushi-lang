@@ -416,7 +416,14 @@ These rules bind:
   hole, `print` and `to_str` write the character alone.
 - **A match on a char** reads the integer pattern machinery: an arm is an interval of code
   points (`semantics/integer_patterns.py`). The column of the one checker has a gap at the
-  surrogates, so a match needs no arm for them.
+  surrogates, so a match needs no arm for them. The gap takes part in each question of
+  the checker: the arms cover a column, an arm is dead, and a range shares values with
+  the arms above (`_split` in `exhaustiveness.py` removes it).
+- **A diagnostic spells a char** as a char literal: the character itself when it prints,
+  else an escape (`'\x1f'`, `'\uffff'`). A character above U+FFFF that does not print
+  has no escape, so a diagnostic writes its code point: `U+10FFFF` (upper-case hex, at
+  least 4 digits, no quotes). Ruling of 2026-12-08 (#1432); a `\u{...}` escape is a
+  language change and is not part of it.
 - **A char does not cross the C boundary** (CE5003). C gets the code point as a `u32`.
 
 `is_alphabetic` and the case methods read ASCII only. A Unicode table for them is later

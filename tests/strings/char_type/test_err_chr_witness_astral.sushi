@@ -1,0 +1,11 @@
+# A witness that does not print, above U+FFFF, has no char literal: the diagnostic writes
+# its code point. Here the arms leave out U+10FFFF, a noncharacter.
+# EXPECT_ERROR_CODES_EXACT: CE2074
+# EXPECT_STDERR_CONTAINS: "no arm matches the char U+10FFFF"
+
+fn main() i32:
+    let char c = 'a'
+    match c:
+        '\0'..='\ud7ff' -> println("low")
+        '\ue000'..='􏿾' -> println("high")
+    return 0

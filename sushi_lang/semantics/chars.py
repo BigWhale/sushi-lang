@@ -29,12 +29,16 @@ _ESCAPES = {0: "\\0", 9: "\\t", 10: "\\n", 13: "\\r", 39: "\\'", 92: "\\\\"}
 
 def spell_char(value: int) -> str:
     """The char literal that writes `value`, quotes included: an escape for a control
-    character and for a character that does not print, else the character itself."""
+    character and for a character that does not print, else the character itself. A
+    character above U+FFFF that does not print has no escape: it is `U+10FFFF`, with no
+    quotes."""
     if value in _ESCAPES:
         return f"'{_ESCAPES[value]}'"
     character = chr(value)
-    if value < 0x80 and not character.isprintable():
+    if character.isprintable():
+        return f"'{character}'"
+    if value < 0x80:
         return f"'\\x{value:02x}'"
-    if not character.isprintable() and value <= 0xFFFF:
+    if value <= 0xFFFF:
         return f"'\\u{value:04x}'"
-    return f"'{character}'"
+    return f"U+{value:04X}"
