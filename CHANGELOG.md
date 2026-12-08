@@ -544,6 +544,11 @@ All notable changes to Sushi Lang will be documented in this file.
   backend emits `to_str()` of a primitive at the call, with no import. `use
   <core/primitives>` is now `CE3006`, an unknown stdlib module. BREAKING.
 
+- **The runtime function `utf8_char_count` (#1415).** The backend put it into each module
+  and no code called it. It counted the characters of a NUL-terminated text, a second
+  count rule next to the one count of a string value. An `unsafe external` that names it
+  is no longer CE5013.
+
 ### Fixed
 
 - **Five shapes that stopped the compiler with CE0158 (#1426).** A change by a call that

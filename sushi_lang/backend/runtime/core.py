@@ -35,6 +35,4 @@ class LLVMRuntime:
         self.libc_process.declare_all()
         self.libc_stdio.declare_all()
 
-        self.strings.declare_utf8_functions()
-
         self.formatting.declare_format_strings()

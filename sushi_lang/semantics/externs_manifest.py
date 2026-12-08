@@ -35,7 +35,6 @@ RESERVED_EXTERNS: dict[str, tuple] = {
 INLINE_RUNTIME_SYMBOLS: frozenset[str] = frozenset({
     "llvm_strlen",
     "llvm_strcmp",
-    "utf8_char_count",
 })
 
 # The body of the program's `main`: the C `main` is a wrapper that calls it
