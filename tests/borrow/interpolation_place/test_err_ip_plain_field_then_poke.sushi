@@ -1,0 +1,18 @@
+# A hole that reads a field of a plain type, and a later hole of the same interpolation
+# that changes the owner of the field, is refused as a hole of a local is (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_ip_plain_field_then_poke.sushi:17:29: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_ip_plain_field_then_poke.sushi:17:15
+
+struct Person:
+    i32 age
+
+fn older(poke Person p) i32:
+    p.age := p.age + 1
+    return 0
+
+fn main() i32:
+    let Person p = Person(age: 42)
+    println("{p.age} {older(poke p)}")
+    return 0

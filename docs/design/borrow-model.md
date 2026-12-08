@@ -210,14 +210,27 @@ deriving it in several.
   A consuming variadic spelling is deferred and rejected.
 - **An interpolation borrows each hole until the join.** The interpolation reads the value
   of each hole when it joins the holes, after every hole ran. Thus a hole that reads a
-  place (a local or a `var`), and a later hole of the same interpolation that changes that
-  place, is
+  place (a local, a `var`, or a field or an element under one, of any type), and a later
+  hole of the same interpolation that changes that place, is
   [CE2412](../error-catalog.md#ce2412); a later hole that moves it is
   [CE2401](../error-catalog.md#ce2401). Each has a note at the early hole (#1408). A hole
   that only reads the place is legal. The escape is to put the change on its own line, or
   to keep the old value in a `let` first. This is the rule of a view in a hole (#1404), and
-  Rust gives the same answer: `format!` borrows each argument at once (E0502, E0505). The
-  one check is `reject_change_before_the_end` (`passes/borrow/calls.py`).
+  Rust gives the same answer: `format!` borrows each argument at once (E0502, E0505).
+- **A call borrows each operand that it reads in place until it runs.** A call runs its
+  receiver and its arguments from left to right, and then reads each operand that it does
+  not copy where it is: a `Guaranteed` operand that owns, and the receiver of a built-in
+  method that is no contract call (`slir/lower_calls.receiver`). A later operand that
+  changes that place is CE2412, and one that moves it is CE2401, with a note at the early
+  operand (#1408). This retires the old rule of the concat peephole, where
+  `s := s.concat(swap_in(poke s))` appended to the new value of `s`, and the rule of the
+  search methods of an array and a `List`, which read the change of a later argument. A
+  `Guaranteed` operand of a plain type is copied at its position
+  (`slir/lower_aggregate.settled`), so `add(x, bump(poke x))` stays legal and reads the old
+  `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
+  an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
+  the bounds or the count, and follow the same rule. The one check of each case is
+  `reject_change_before_the_end` (`passes/borrow/calls.py`).
 
 ## 8. `.clone()`
 

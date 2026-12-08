@@ -13,14 +13,17 @@ from contextlib import contextmanager
 from typing import Callable, Iterator, NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
+from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
-from sushi_lang.semantics.method_effects import effect_of, receiver_convention
+from sushi_lang.semantics.method_effects import (
+    CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.typesys import BorrowMode, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
@@ -47,9 +50,12 @@ if TYPE_CHECKING:
 
 class ReadOperand(NamedTuple):
     """An operand that a call or a join reads, and the count of the logged changes of an
-    owner after its read: a later change is at that index or after it."""
+    owner after its read: a later change is at that index or after it. `in_place` is an
+    operand that the call or the join reads where it is, at its end, and not as a copy at
+    its position (`copied_at_its_position`)."""
     value: e.ShirExpr
     mark: int
+    in_place: bool = True
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -109,14 +115,16 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     read: list[ReadOperand] = []
     receiver = _read_receiver(callee)
     if receiver is not None:
-        read.append(ReadOperand(receiver, len(changes)))
+        read.append(ReadOperand(receiver, len(changes),
+                                not _receiver_copied(checker, callee, receiver)))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if mode is None:
             arms.check(checker, arg.value)
             if convention is not None and convention.read_only:
-                read.append(ReadOperand(arg.value, len(changes)))
+                read.append(ReadOperand(arg.value, len(changes),
+                                        not copied_at_its_position(checker, arg.value)))
         else:
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc)
     end = len(changes)
@@ -150,7 +158,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
     for operand in read:
         if operand.value.shir_id not in conflicts:
-            reject_change_before_the_end(checker, operand.value, changes[operand.mark:end])
+            reject_change_before_the_end(checker, operand.value, changes[operand.mark:end],
+                                         in_place=operand.in_place,
+                                         reader=lambda: _call_spelling(checker, node))
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
@@ -430,7 +440,7 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
     for operand in read:
         reject_change_before_the_end(checker, operand.value, changes[operand.mark:],
-                                     at_the_join=True)
+                                     in_place=True, at_the_join=True)
 
 
 @contextmanager
@@ -448,20 +458,37 @@ def logged_changes(checker: 'BorrowChecker') -> Iterator[list[OwnerChange]]:
 
 
 def read_before_the_rest(checker: 'BorrowChecker', value: e.ShirExpr,
-                         rest: Sequence[e.ShirExpr],
-                         read: Optional[Callable[['BorrowChecker', e.ShirExpr], None]] = None
-                         ) -> None:
+                         rest: Sequence[e.ShirExpr], reader: Callable[[], str],
+                         read: Optional[Callable[['BorrowChecker', e.ShirExpr], None]] = None,
+                         *, copied: bool = False) -> None:
     """Read `value` with `read`, then the `rest` of its expression: the base of an index or
     a slice before its index or bounds, the value of a repeat before its count. The
     expression reads `value` again after the rest, so a change of an owner of a view in
-    `value` there is CE2412 (`reject_change_before_the_end`, #1425). `read` is `arms.check`
-    when None."""
+    `value` there is CE2412 (`reject_change_before_the_end`, #1425), and so is a change or
+    a move of a place in `value`, unless `value` is `copied` at its position (#1408).
+    `reader` gives the short spelling of the expression. `read` is `arms.check` when None."""
     with logged_changes(checker) as changes:
         (read or arms.check)(checker, value)
         mark = len(changes)
         for part in rest:
             arms.check(checker, part)
-    reject_change_before_the_end(checker, value, changes[mark:])
+    reject_change_before_the_end(checker, value, changes[mark:], in_place=not copied,
+                                 reader=reader)
+
+
+def _call_spelling(checker: 'BorrowChecker', node: e.Call) -> str:
+    """The short spelling of a call for a diagnostic: its text up to its first argument,
+    then `...)`: `x.find(...)`."""
+    head = None
+    if node.args:
+        start = node.loc
+        first = node.args[0].marker_loc or node.args[0].value.loc
+        if start is not None and first is not None:
+            head = source_text(checker.source, Span(start.line, start.col,
+                                                    first.line, first.col))
+    if not head:
+        return spelled(checker, node)
+    return f"{head.rstrip()}...)"
 
 
 def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
@@ -477,23 +504,28 @@ def _read_receiver(callee: Callee) -> Optional[e.ShirExpr]:
 
 
 def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
-                                 later: Sequence[OwnerChange], *,
-                                 at_the_join: bool = False) -> None:
+                                 later: Sequence[OwnerChange], *, in_place: bool = False,
+                                 at_the_join: bool = False,
+                                 reader: Callable[[], str] = lambda: "") -> None:
     """CE2412 for the first change in `later` of an owner of `value`, when `value` is a view
     that no `let` names (a read through an owner whose value owns): the view ends at the
     end of the call, the join, the index, the slice or the repeat that consumes it, and
     `later` are the changes before that end (docs/design/ir.md 7.9). The one check of the
     change log. A binding has its own check (`reject_borrow_read_by_the_change`).
 
-    A hole of an interpolation that is a local or a `var` is read at the join too, so a
-    later hole that changes it is CE2412, and one that moves it is CE2401 (#1408)."""
+    A place operand that the call, the join, the index, the slice or the repeat reads
+    where it is (`in_place`) is read at its end too, so a later operand that changes the
+    place is CE2412, and one that moves it is CE2401 (#1408). `at_the_join` is a hole of
+    an interpolation; `reader` gives the short spelling of any other reader."""
     if not later:
         return
-    if at_the_join and isinstance(value, (e.LocalRef, e.StorageRef)):
-        owner = borrow_owner(checker, value)
-        change = next((change for change in later if change.owner == owner), None)
-        if change is not None:
-            emit_change_of_read_place(checker, value, change)
+    if _reads_a_place(checker, value):
+        if in_place:
+            owner = borrow_owner(checker, value)
+            change = next((change for change in later if change.owner == owner), None)
+            if change is not None:
+                emit_change_of_read_place(checker, value, change,
+                                          None if at_the_join else reader())
         return
     if (isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
             or source_provenance(checker, value) is not Provenance.BORROWED
@@ -512,6 +544,39 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
             emit_use_of_invalidated_borrow(checker, name, value.loc, view,
                                            at_the_join=at_the_join)
             return
+
+
+def _reads_a_place(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Whether `value` reads a place of a local or of a `var`: the name itself, or a field
+    or an element of a plain type under it. A field or an element that owns is a view, and
+    the view rule of `reject_change_before_the_end` covers it."""
+    if isinstance(value, (e.LocalRef, e.StorageRef)):
+        return True
+    return (isinstance(value, (e.Field, e.Index))
+            and isinstance(walk_place(value, Step.MEMBER | Step.INDEX).node,
+                           (e.LocalRef, e.StorageRef))
+            and checker.types.type_class(read_type(checker, value)) is TypeClass.PLAIN)
+
+
+def copied_at_its_position(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Whether a `Guaranteed` operand of a call is a copy taken at its position: a value of
+    a plain type. SLIR copies it before a later operand that can call runs
+    (`slir/lower_aggregate.settled`), so a later change of its place does not reach it. A
+    value that owns is read where it is, when the call runs."""
+    return checker.types.type_class(read_type(checker, value)) is TypeClass.PLAIN
+
+
+def _receiver_copied(checker: 'BorrowChecker', callee: Callee, receiver: e.ShirExpr) -> bool:
+    """Whether the receiver that a call reads is a copy taken at its position: a
+    `Guaranteed` receiver of a plain type of an extension method or of a contract call.
+    SLIR reads any other built-in receiver where it is (`slir/lower_calls.receiver`)."""
+    if isinstance(callee, Builtin):
+        if (receiver_convention(callee.method) is not Convention.GUARANTEED
+                or callee.method.family not in CONTRACT_FAMILIES):
+            return False
+    elif not isinstance(callee, Method) or callee.receiver is not Convention.GUARANTEED:
+        return False
+    return copied_at_its_position(checker, receiver)
 
 
 def unchanged_borrowed_roots(checker: 'BorrowChecker',

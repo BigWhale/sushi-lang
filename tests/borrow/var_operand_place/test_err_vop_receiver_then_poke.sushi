@@ -1,0 +1,18 @@
+# A call reads a 'var' receiver that owns where it is, when the call runs. A later
+# argument that changes the 'var' is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'greeting' while 'greeting.find(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_vop_receiver_then_poke.sushi:16:46: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `greeting.find(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_vop_receiver_then_poke.sushi:16:25
+
+var string greeting = "old"
+
+fn modify(poke string x) string:
+    x := "new".clone()
+    return "o"
+
+fn main() i32:
+    let Maybe@(i64) r = greeting.find(modify(poke greeting))
+    println("{r.is_some()}")
+    return 0

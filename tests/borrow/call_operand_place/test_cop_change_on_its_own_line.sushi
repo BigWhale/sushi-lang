@@ -1,0 +1,17 @@
+# The escape of #1408 for a call: the change is on its own line before the call, and
+# the old value is kept in a 'let' first.
+# EXPECT_STDOUT_EXACT: "true false\n"
+# EXPECT_NO_LEAKS: true
+
+fn modify(poke string x) string:
+    x := "new".clone()
+    return "o"
+
+fn main() i32:
+    let string x = "old".clone()
+    let string old = x.clone()
+    let string needle = modify(poke x)
+    let Maybe@(i64) before = old.find(needle)
+    let Maybe@(i64) after = x.find(needle)
+    println("{before.is_some()} {after.is_some()}")
+    return 0

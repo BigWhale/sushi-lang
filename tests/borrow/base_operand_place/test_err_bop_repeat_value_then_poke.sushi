@@ -1,0 +1,16 @@
+# A repeat reads a value that owns where it is, after its count. A count that changes
+# the value is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_bop_repeat_value_then_poke.sushi:14:40: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `[s; ...]`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_bop_repeat_value_then_poke.sushi:14:30
+
+fn modify(poke string s) i32:
+    s := "new".clone()
+    return 2
+
+fn main() i32:
+    let string s = "old".clone()
+    let string[] all = from([s; modify(poke s)])
+    println("{all.len()}")
+    return 0

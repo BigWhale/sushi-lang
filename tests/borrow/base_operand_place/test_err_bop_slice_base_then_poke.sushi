@@ -1,0 +1,16 @@
+# A slice reads its array where it is, after its bounds. A bound that changes the array
+# is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_bop_slice_base_then_poke.sushi:14:31: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `xs[...]`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_bop_slice_base_then_poke.sushi:14:22
+
+fn reset(poke i32[] xs) i32:
+    xs := from([7])
+    return 0
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    let i32[] part = xs[reset(poke xs)..1].clone()
+    println("{part.len()}")
+    return 0

@@ -737,6 +737,38 @@ fn read_value(peek i32 x) i32:
     return x
 ```
 
+**A later argument cannot change what an earlier one reads.** A call runs its receiver and
+its arguments from left to right, and then reads each one that it does not copy where it
+is: a value that owns (a `string`, an array, a `List@(T)`), and the receiver of a built-in
+method. Thus a later argument must not change or move that place. A change is
+[CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). A
+value of a plain type passed unmarked is copied at its position, so it stays legal. The
+same rule covers the array of an index or a slice, which is read after the index, and the
+value of a repeat `[v; n]`, which is read after the count:
+
+```sushi
+fn modify(poke string x) string:
+    x := "new"
+    return "o"
+
+fn bump(poke i32 x) i32:
+    x := x + 1
+    return 2
+
+fn add(i32 a, i32 b) i32:
+    return a + b
+
+fn main() i32:
+    let string x = "old wow"
+    # let Maybe@(i64) r = x.find(modify(poke x))   # CE2412: the call reads 'x' after the change
+    let string needle = modify(poke x)
+    let Maybe@(i64) r = x.find(needle)
+    let i32 n = 1
+    let i32 y = add(n, bump(poke n))                 # legal: 'n' is copied first; y is 3
+    println("{r.is_some()} {y} {n}")                 # false 3 2
+    return 0
+```
+
 The rule and its reasoning are [docs/design/borrow-model.md](design/borrow-model.md).
 
 ### Borrowed Returns
@@ -4123,7 +4155,8 @@ and `\}` for the closing brace: `"\{x\}"` is the text `{x}`, and `"\{{x}\}"` is 
 
 **The holes are read at the join.** The interpolation runs each hole from left to right,
 and then reads the value of each hole when it joins the text. Thus a later hole must not
-change or move a place (a local or a `var`) that an earlier hole reads. A change is
+change or move a place (a local, a `var`, or a field or an element under one, of any type)
+that an earlier hole reads. A change is
 [CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). Two
 holes that only read one place are legal:
 

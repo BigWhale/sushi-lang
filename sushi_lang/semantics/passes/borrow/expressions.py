@@ -27,9 +27,10 @@ from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
-from .calls import read_before_the_rest
+from .calls import copied_at_its_position, read_before_the_rest
 from .consume import StatementTakes, consume, consume_once, decide, unwrap_place
-from .diagnostics import CopyUse, emit_use_after_move, emit_use_of_invalidated_borrow
+from .diagnostics import (CopyUse, emit_use_after_move, emit_use_of_invalidated_borrow,
+                          spelled)
 from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
 from .iterators import lent_owners
 
@@ -119,7 +120,9 @@ def check_array_init(checker: 'BorrowChecker', node: e.ArrayInit) -> None:
         if isinstance(run, e.Single):
             _take_by_position(checker, run.value)
         elif isinstance(run, e.Repeat):
-            read_before_the_rest(checker, run.value, (run.count,), read_value)
+            read_before_the_rest(checker, run.value, (run.count,),
+                                 lambda run=run: f"[{spelled(checker, run.value)}; ...]", read_value,
+                                 copied=copied_at_its_position(checker, run.value))
         else:
             read_value(checker, run.range)
 
@@ -138,7 +141,8 @@ def check_index(checker: 'BorrowChecker', node: e.Index) -> None:
     of the array, as a field is: a position that takes it decides that, and a plain
     element is a copy. The element is read after the index, so an index that changes an
     owner of a view in the base is CE2412."""
-    read_before_the_rest(checker, node.base, (node.index,))
+    read_before_the_rest(checker, node.base, (node.index,),
+                         lambda: f"{spelled(checker, node.base)}[...]")
 
 
 def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
@@ -147,7 +151,8 @@ def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     position that takes it over is refused (CE2411). The view is made after the bounds, so
     a bound that changes an owner of a view in the base is CE2412."""
     read_before_the_rest(checker, node.base,
-                         (node.start,) if node.end is None else (node.start, node.end))
+                         (node.start,) if node.end is None else (node.start, node.end),
+                         lambda: f"{spelled(checker, node.base)}[...]")
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:
