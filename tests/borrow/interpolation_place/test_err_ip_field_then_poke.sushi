@@ -1,0 +1,18 @@
+# A hole that reads a field that owns, and a later hole of the same interpolation that
+# changes the owner of the field, is refused (#1404, #1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_ip_field_then_poke.sushi:17:29: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_ip_field_then_poke.sushi:17:15
+
+struct Person:
+    string name
+
+fn bump(poke Person p) i32:
+    p.name := "Arthur".clone()
+    return 0
+
+fn main() i32:
+    let Person p = Person(name: "Ford".clone())
+    println("{p.name} {bump(poke p)}")
+    return 0

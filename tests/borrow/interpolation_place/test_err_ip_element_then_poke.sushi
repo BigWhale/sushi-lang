@@ -1,0 +1,15 @@
+# A hole that reads an element that owns, and a later hole of the same interpolation
+# that changes the array, is refused (#1404, #1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_ip_element_then_poke.sushi:14:28: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_ip_element_then_poke.sushi:14:15
+
+fn wipe(poke string[] xs) i32:
+    xs := from(["Arthur".clone()])
+    return 0
+
+fn main() i32:
+    let string[] xs = from(["Ford".clone()])
+    println("{xs[0]} {wipe(poke xs)}")
+    return 0
