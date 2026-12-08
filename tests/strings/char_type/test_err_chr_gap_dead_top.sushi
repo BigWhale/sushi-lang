@@ -1,0 +1,14 @@
+# The surrogates are no char, so no value is in the gap between '퟿' and ''. At
+# the top of an arm, a range that the arms above match except for the gap is a dead arm:
+# CE2118, not CE2075.
+# EXPECT_ERROR_CODES_EXACT: CE2118
+# EXPECT_STDERR_CONTAINS: "unreachable match arm"
+
+fn main() i32:
+    let char c = 'a'
+    match c:
+        '\0'..='퟿' -> println("low")
+        ''..='￿' -> println("high")
+        '퟿'..='' -> println("dead")
+        _ -> println("other")
+    return 0

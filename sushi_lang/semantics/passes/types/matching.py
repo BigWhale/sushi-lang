@@ -49,7 +49,7 @@ from sushi_lang.semantics.shir.spelling import spell_pattern, spell_range
 from sushi_lang.semantics.shir.stmts import Ref
 from .exhaustiveness import (
     OWN_KEY, TUPLE_KEY, WILD, Ctor, IntegerColumn, IntRange, Or, Pat, Signature, Wild,
-    analyze, covers, string_key,
+    analyze, covers, gaps_of, string_key,
 )
 from .utils import resolve_declared_type
 from sushi_lang.semantics.type_predicates import BUILTIN_INTEGER_TYPES
@@ -216,11 +216,11 @@ def _literal_alternative(validator: 'TypeValidator', alt: p.ShirPattern | p.PatB
     if isinstance(alt, p.Wildcard):
         return visit.check_pattern(validator, alt, ty)
     if isinstance(alt, p.IntRange) and (kind in ("integer", "char") or _has_string_bound(alt)):
-        return _first_values(validator, alt, visit.check_pattern(validator, alt, ty), seen)
+        return _first_values(validator, alt, visit.check_pattern(validator, alt, ty), seen, ty)
     if isinstance(alt, p.Literal) and _constant_kind(alt.value) == kind:
         row = visit.check_pattern(validator, alt, ty)
         if row is None or not isinstance(alt.value, StrConst):
-            return _first_values(validator, alt, row, seen)
+            return _first_values(validator, alt, row, seen, ty)
         first = seen.strings.get(alt.value.value)
         if first is not None:
             er.emit(validator.reporter, er.ERR.CE2075, alt.loc, value=first, first=first)
@@ -579,7 +579,7 @@ def check_or_pattern(validator: 'TypeValidator', node: p.Or, ty: Type,
         piece: Optional[Pat | _Dropped] = _check_item(validator, alt, ty, note)
         if isinstance(alt, (p.Literal, p.IntRange)) and isinstance(piece, Ctor) \
                 and isinstance(piece.key, IntRange):
-            pieces.append((alt, _first_values(validator, alt, piece, seen)))
+            pieces.append((alt, _first_values(validator, alt, piece, seen, ty)))
             continue
         signature = _item_signature(alt)
         if piece is not None and isinstance(alt, (p.Variant, p.Literal)) \
@@ -798,7 +798,7 @@ def _spell(validator: 'TypeValidator', pattern: p.ShirPattern | p.PatBinding) ->
 
 
 def _first_values(validator: 'TypeValidator', alt: p.Literal | p.IntRange,
-                  row: Optional[Pat], seen: _Seen) -> Optional[Pat | _Dropped]:
+                  row: Optional[Pat], seen: _Seen, ty: Type) -> Optional[Pat | _Dropped]:
     """An integer alternative against the values above it (CE2075), then recorded.
 
     One value that an arm above matches is CE2075, and the alternative is dropped: it
@@ -813,7 +813,8 @@ def _first_values(validator: 'TypeValidator', alt: p.Literal | p.IntRange,
     shared = [(max(key.low, other.low), first) for other, first in seen.integers
               if other.overlaps(key)]
     if shared and (isinstance(alt, p.Literal)
-                   or not covers([other for other, _first in seen.integers], key)):
+                   or not covers([other for other, _first in seen.integers], key,
+                                 gaps_of(_signature(validator, ty)))):
         value, first = min(shared, key=lambda pair: pair[0])
         er.emit(validator.reporter, er.ERR.CE2075, alt.loc,
                 value=_spell_of(alt, value), first=first)
