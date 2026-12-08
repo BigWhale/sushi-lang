@@ -563,9 +563,20 @@ All notable changes to Sushi Lang will be documented in this file.
   and no code called it. It counted the characters of a NUL-terminated text, a second
   count rule next to the one count of a string value. An `unsafe external` that names it
   is no longer CE5013.
+- **The name `llvm_strcmp` in the inline runtime symbols (#1446).** No code emits a
+  function with that name. An `unsafe external` that names it is no longer CE5013. A unit
+  test now finds each name of `INLINE_RUNTIME_SYMBOLS` in the source of a generator.
 
 ### Fixed
 
+- **A refused construction of an opaque struct is CE3025 alone (#1446).**
+  `StringBuilder(bytes: [], is_ascii: true)` outside `collections/strings`, in a `let` or a
+  `const`, no longer gives CE2111 for the empty `[]` after the CE3025. The arguments of a
+  refused construction are not checked.
+- **`find_last` and `rsplit_once` read the text eight bytes at a time (#1446).** A word
+  with no first byte of the needle is skipped with one load. Before, the scan read one
+  byte at a time from the end: with the only match at byte 0 of a 200 KB text, 2000 calls
+  took 0.10 s, and now they take 0.02 s. The answers do not change.
 - **An empty string never has a NULL data pointer (#1428).** `StringBuilder.finish()`,
   `string.from_bytes`, `ptr.to_string`, an interpolation and the UTF-8 repair give the static
   empty string for an empty answer, and `==`, `starts_with`, `ends_with` and a copy skip

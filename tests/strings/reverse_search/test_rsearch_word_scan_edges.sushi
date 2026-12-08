@@ -1,0 +1,55 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "checks=13657 wrong=0\n[ab+c*40] [ab] last=0\n[c*40+ab] [ab] last=40\n[c*40+a] [a] last=40\n[a+c*40] [a] last=0\n[c*41] [ab] last=-1\n[c*41] [a] last=-1\n[] [a] last=-1\n[] [] last=0\n[c*41] [] last=41\n[é+c*20+é] [é] last=21\n[日本語*9] [本語] last=25\n[ü*12] [ü] last=11\n"
+# EXPECT_NO_LEAKS: true
+# `find_last` reads the text a word at a time from the end. Each window of each text, at
+# each start and each end, gives the answer of a plain reverse scan, for a needle of one
+# byte and of more bytes, in texts where the first byte of the needle repeats. A match at
+# byte 0, at the last byte, no match, an empty text, an empty needle and UTF-8 text give
+# the expected character index. The value -1 stands for Maybe.None.
+use <collections/strings>
+
+fn index_of(Maybe@(i64) m) i64:
+    match m:
+        Maybe.Some(i) -> return i
+        Maybe.None -> return -1
+
+fn plain_last(string text, string needle) i64:
+    let i64 at = text.size() - needle.size()
+    while (at >= 0):
+        if (text[at..at + needle.size()] == needle):
+            return at
+        at := at - 1
+    return -1
+
+fn probe(string label, string text, string needle) ~:
+    println("[{label}] [{needle}] last={index_of(text.find_last(needle))}")
+
+fn main() i32:
+    let string[] texts = from(["abaabaaabaaaab".repeat(2), "a".repeat(30).concat("b"),
+                               "b".concat("a".repeat(29)), "ba".repeat(15)])
+    let string[] needles = from(["a", "b", "ab", "ba", "aab", "aaaa", "aaaaaaaaab"])
+    let i64 checks = 0
+    let i64 wrong = 0
+    foreach(text in texts.iter()):
+        foreach(start in 0..text.size()):
+            foreach(end in start..text.size() + 1):
+                let string window = text[start..end]
+                foreach(needle in needles.iter()):
+                    checks := checks + 1
+                    if (index_of(window.find_last(needle)) != plain_last(window, needle)):
+                        wrong := wrong + 1
+    println("checks={checks} wrong={wrong}")
+    let string cs = "c".repeat(40)
+    probe("ab+c*40", "ab".concat(cs), "ab")
+    probe("c*40+ab", cs.concat("ab"), "ab")
+    probe("c*40+a", cs.concat("a"), "a")
+    probe("a+c*40", "a".concat(cs), "a")
+    probe("c*41", cs.concat("c"), "ab")
+    probe("c*41", cs.concat("c"), "a")
+    probe("", "", "a")
+    probe("", "", "")
+    probe("c*41", cs.concat("c"), "")
+    probe("é+c*20+é", "é".concat("c".repeat(20)).concat("é"), "é")
+    probe("日本語*9", "日本語".repeat(9), "本語")
+    probe("ü*12", "ü".repeat(12), "ü")
+    return 0
