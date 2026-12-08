@@ -8,9 +8,10 @@ of each last use. A rebind of the local with a `REJECT` row writes it again in t
 (`rebind_view`). An arm of an `if` or a `match` with no last use in it ends the region at
 its top, when the branch holds a last use (a last use in the condition, or in another arm);
 an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of the view has
-its own ends, from the `leaving` field of the row (ir.md 7.9). An arm of a `match` ends the region of a
-temporary view of its scrutinee at its top, after its binders. An exit ends each region that it crosses
-(`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
+its own ends, from the `leaving` field of the row (ir.md 7.9). An arm of a `match` ends the
+region of a temporary view of its scrutinee at its top, after its binders: the region of
+each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
+exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
 `??` over a borrowed wrapper) has a region over the root of the place that it reads, which
 ends with the storage of the temporary, or before a change of an owner that does not read
 it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
@@ -194,9 +195,11 @@ def binds_a_view(low: Lowering, local: ShirLocalId) -> bool:
 def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
               idents: dict[ShirLocalId, LocalId]) -> list[st.SlirStatement]:
     """A bare binder of an owning payload (ir.md 8.9): a view local of the arm, written with
-    the `Copy` of its payload place, in a region over the root of that place to the last
-    uses of the region row of `borrow`. A binder with no use has no region. Each path of an
-    arm with alternatives writes the one local of `idents`."""
+    the `Copy` of its payload place, in a region over the owners of that place to the last
+    uses of the region row of `borrow`. A scrutinee that is a view local owns nothing, and
+    its region can end at the top of the arm, so the region of the binder is over the owners
+    of that local (`owners_of`). A binder with no use has no region. Each path of an arm
+    with alternatives writes the one local of `idents`."""
     region = low.answers.ownership.region_of(local)
     if region is None or not (isinstance(value, r.Use) and isinstance(value.operand, p.Copy)):
         er.raise_internal_error("CE0000", span=span,
@@ -208,8 +211,9 @@ def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
         low.placement.declare(ident, False)
     statements: list[st.SlirStatement] = [st.StorageLive(ident, span)]
     if region.until:
+        root = _region_root(low, value.operand.place)
         statements += low.placement.begin_region(
-            ident, [_region_root(low, value.operand.place)], frozenset(region.until), span)
+            ident, owners_of(low, root) or [root], frozenset(region.until), span)
     return statements + [st.Assign(p.Local(ident), value, span)]
 
 

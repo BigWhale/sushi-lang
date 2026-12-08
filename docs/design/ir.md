@@ -3781,7 +3781,9 @@ The binders of an arm are locals of the scope of its body. A bare binder gets `S
 and the `Copy` of its place: over a plain payload it is an ordinary local, and over an
 owning payload it is a view local (8.2), which gets no drop: its region is over the root of
 the place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
-from the write of the binder to the last uses of the region row of `borrow`, and a binder
+or over the owners of the open regions of that root when the root is a view local (a
+`match s.split_once(":")`, a `match` of a `let` of a view), which owns nothing and whose
+region can end at the top of the arm (`owners_of`); from the write of the binder to the last uses of the region row of `borrow`, and a binder
 with no last use has no region. A `nom` binder of an owning payload is an owning local of
 the scope of the arm, written with the `Move` of its place, and its flag follows its write;
 the arm takes the variant whole, so its root (a temporary of the match statement) is moved

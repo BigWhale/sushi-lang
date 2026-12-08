@@ -1,0 +1,56 @@
+unit test_mar_view_local_scrutinee
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: string                         // s
+    let _2: Maybe@((string, string)) view  // m
+    let _3: i32
+    let _4: string view                    // k
+    let _5: string view                    // v
+    let _6: ~
+    let _7: ~
+    let _8: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin string.concat(const "key" @guaranteed, const ":value" @guaranteed)
+    StorageLive(_2)
+    BeginBorrow(b0, _1, peek, for _2)
+    _2 = call builtin string.split_once(copy _1 @guaranteed, const ":" @guaranteed)
+    _3 = discriminant(_2)
+    switchInt(copy _3) -> [0: bb1, 1: bb2, otherwise: unreachable]
+
+  bb1:
+    StorageLive(_4)
+    BeginBorrow(b1, _1, peek, for _4)
+    _4 = copy (((_2 as Some).0).0)
+    StorageLive(_5)
+    BeginBorrow(b2, _1, peek, for _5)
+    _5 = copy (((_2 as Some).0).1)
+    EndBorrow(b0)
+    StorageLive(_6)
+    _6 = call builtin println@(string)(copy _4 @guaranteed)
+    EndBorrow(b1)
+    StorageDead(_6)
+    StorageLive(_7)
+    _7 = call builtin println@(string)(copy _5 @guaranteed)
+    EndBorrow(b2)
+    StorageDead(_7)
+    StorageDead(_5)
+    StorageDead(_4)
+    goto -> bb3
+
+  bb2:
+    EndBorrow(b0)
+    StorageLive(_8)
+    _8 = call builtin println@(string)(const "none" @guaranteed)
+    StorageDead(_8)
+    goto -> bb3
+
+  bb3:
+    _0 = const 0_i32
+    StorageDead(_2)
+    Drop(_1)
+    StorageDead(_1)
+    return
+}

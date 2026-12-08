@@ -266,7 +266,7 @@ fn main() -> i32 {
 
   bb7:
     StorageLive(_21)
-    BeginBorrow(b3, _19, peek, for _21)
+    BeginBorrow(b3, _6, peek, for _21)
     _21 = copy ((_19 as Ok).0)
     EndBorrow(b2)
     StorageLive(_22)
