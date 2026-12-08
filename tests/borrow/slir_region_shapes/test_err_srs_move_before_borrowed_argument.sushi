@@ -1,0 +1,13 @@
+# A `nom` argument and a later unmarked argument of the same value: the callee owns the
+# value while the borrow reads it, as in the other order (#1426).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+
+fn take_two(nom string a, string b) i32:
+    println(a)
+    println(b)
+    return 0
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    println(take_two(nom s, s))
+    return 0

@@ -61,8 +61,10 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     conflict in both orders (CE2401). A `poke` argument for a `peek` parameter has the
     `InGuaranteed` convention of the parameter, and its borrow is still the `poke` that the
     source writes (CE2408 for a read-only place). Then each argument with no borrow takes
-    its convention by POSITION (`apply_convention`): the callee owns an `Owned` argument,
-    and the pass decides its `Ownership`. A callee that destroys its `poke` parameter
+    its convention by POSITION (`apply_convention`): first each implicit shared borrow,
+    then each `Owned` argument, which the callee owns, and the pass decides its
+    `Ownership`. So a take and an implicit borrow of one value conflict in both orders
+    (CE2401). A callee that destroys its `poke` parameter
     destroys the caller's value (#168). The `nom` marker is compared against the declared
     mode by the typecheck pass (CE2427). A built-in method reads its receiver first. A
     family that has no arm is an internal error. A call of a function value reads the value
@@ -124,14 +126,16 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         settle_iterator_call(checker, node, callee)
     taken: StatementTakes = {}
     lent_positions = checker.answers().lent_positions_of(node.shir_id)
+    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
+        if (mode is None and convention is not Convention.OWNED
+                and apply_convention(checker, arg.value, convention)):
+            conflicts.add(arg.value.shir_id)
     for position, (arg, convention, mode) in enumerate(
             zip(node.args, conventions, modes, strict=True)):
-        if mode is None and convention is Convention.OWNED:
-            if not take_lent_iterator(checker, callee, arg.value,
-                                      lent_position=position in lent_positions):
-                consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
-        elif mode is None and apply_convention(checker, arg.value, convention):
-            conflicts.add(arg.value.shir_id)
+        if (mode is None and convention is Convention.OWNED
+                and not take_lent_iterator(checker, callee, arg.value,
+                                           lent_position=position in lent_positions)):
+            consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
                                   lent_position=_lent_receiver(checker, callee)):
