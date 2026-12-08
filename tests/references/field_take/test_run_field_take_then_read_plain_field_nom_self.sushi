@@ -1,0 +1,20 @@
+# The `nom self` form: one call moves an owning field of the receiver and then reads a
+# plain field of the receiver.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "3 false\n"
+
+struct Box:
+    u8[] bytes
+    bool flag
+
+fn take(nom u8[] b, bool f) string:
+    return "{b.len()} {f}"
+
+extend Box done(nom self) string:
+    return take(nom self.bytes, self.flag)
+
+fn main() i32:
+    let Box b = Box(from([1, 2, 3]), false)
+    println(b.done())
+    return 0

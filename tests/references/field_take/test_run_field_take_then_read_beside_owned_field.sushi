@@ -1,0 +1,22 @@
+# A struct with two owning fields and a plain field. One call moves the first owning field
+# and then reads the plain field. The other owning field drops one time, and the read
+# sees its value.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "42\n"
+
+struct Pair:
+    u8[] bytes
+    string name
+    i64 n
+
+fn take(nom u8[] b, i64 n) i64:
+    return b.len() + n
+
+fn done(nom Pair x) i64:
+    return take(nom x.bytes, x.n)
+
+fn main() i32:
+    let Pair q = Pair(from([1, 2]), "Mostly Harmless", 40)
+    println(done(nom q))
+    return 0

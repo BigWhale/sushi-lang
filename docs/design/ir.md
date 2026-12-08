@@ -4170,7 +4170,11 @@ CE0158. It checks:
   `nom` binders of one path of a pattern, and two or more field takes of one local in one
   statement. So a `Move` of a sub-place of a root that a
   `Move` of another sub-place moved EARLIER IN THE SAME BLOCK is legal when neither place
-  is a projection of the other (the parts are disjoint). A write, a `StorageLive`, a
+  is a projection of the other (the parts are disjoint). A read of a disjoint sub-place IN
+  THE STATEMENT OF THE TAKE is legal too: one call can move one field and read another
+  (`take(nom x.bytes, x.flag)`). A read in a later statement is a use after a move, as the
+  `borrow` pass says (CE2405). A part that a `Drop` of the take frees is not disjoint: a
+  read or a `Move` of it stays a use after a move. A write, a `StorageLive`, a
   `StorageDead` or a `Drop` of the root ends that permission, and so does the end of the
   block. Any other read or move of the root after a part move is a use after a move. At the
   end of a take (a write, the storage or a drop of the root, or the end of the block), each
