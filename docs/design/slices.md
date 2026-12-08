@@ -133,8 +133,11 @@ a `List@(T)` reaches it as an argument and as a receiver.
 - **The borrow pass.** `source_provenance` answers BORROWED for a slice, and its row is
   `REJECT`: a consuming use is CE2411, and a `let` of it is a `let`-borrow of the owner of
   its array. `bind` refuses a `let` of a slice of a temporary with CE2437
-  (`reject_slice_of_temporary`, `passes/borrow/consume.py`). A string literal is static
+  (`reject_part_of_temporary`, `passes/borrow/consume.py`): the end of the owner walk
+  (`owner_walk`, `passes/borrow/reads.py`) is a temporary. A string literal is static
   storage, as a local, a constant and a `var` are, so a `let` of a slice of it is legal.
+  The answer of a function that returns `peek` is a view of its arguments, so a `let` of
+  a slice or a part of it is legal (`first(peek s)[0..6]`, `s.trim_matches(" ").trim()`).
   `reject_readonly_write` refuses a write whose receiver crosses a slice (`slice_on_path`,
   `passes/borrow/reads.py`), with CE2426, before it reads the table of read-only
   receivers. An unmarked slice argument takes a shared borrow of the owner of its array

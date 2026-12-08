@@ -33,8 +33,8 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
     """The owner that a borrow of the SHIR place `node` is counted on, and that a binding
     into `node` freezes: the root local, or the symbol of the global of the root `var`,
     under each field step, each element and slice step, each `??` that reads it, and each
-    call whose answer is a view of its receiver (`view_receiver`) or that reads its
-    receiver through (`read_through_call`). None for a temporary.
+    call whose answer is a view of its receiver (`view_receiver`) or that reads a borrowed
+    receiver through (`owner_walk`). None for a temporary.
     The pass tracks whole owners, not the places in them. A `Take` that is no field take
     is its place."""
     walked = owner_walk(checker, node)
@@ -52,14 +52,17 @@ def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
     """The one walk from a value to what it reads out of. It crosses each field, element
     and slice step, each `??`, each call whose answer is a view of its receiver
     (`view_receiver`: a container get-out, a string view method) and each read-through
-    `or_err` (`read_through_call`). It ends at a name, at a call with a `peek` return
-    (`it.next()` included, whose owners `call_owners` gives), or at a temporary."""
+    `or_err` (`consume.read_through_receiver`: an owned receiver goes into the call). It
+    ends at a name, at a call with a `peek` return (`it.next()` included, whose owners
+    `call_owners` gives), or at a temporary. SLIR walks the same steps
+    (`slir/lower_views._root_of_view`)."""
+    from .consume import read_through_receiver
     if isinstance(node, e.Take):
         node = node.place
     return walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
         checker.answers().sources_of(call.shir_id) is None
         and (view_receiver(checker, call) is not None
-             or read_through_call(checker, call) is not None)))
+             or read_through_receiver(checker, call) is not None)))
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:

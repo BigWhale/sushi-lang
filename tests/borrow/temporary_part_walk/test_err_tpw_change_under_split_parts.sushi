@@ -1,0 +1,16 @@
+# The parts of `split_once` on an element of a live array borrow the array: a change of the
+# array while a part lives is refused, once for each part (#1407).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+error E:
+    Fail()
+
+fn pick(string[] xs) string | E:
+    let (a, b) = xs.get(0).or_err(nom E.Fail())??.split_once(":").or_err(nom E.Fail())??
+    xs := from(["Harmless".clone()])
+    return Result.Ok(a.concat(b))
+
+fn main() i32:
+    let string[] xs = from(["Mostly:Harmless".clone()])
+    println(pick(xs).realise("fail"))
+    return 0

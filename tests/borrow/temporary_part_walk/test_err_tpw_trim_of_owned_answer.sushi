@@ -1,0 +1,12 @@
+# A view method on the answer of a function that returns an owned string is a view of a
+# temporary (#1407).
+# EXPECT_ERROR_CODES_EXACT: CE2437
+
+fn pad(peek string s) string:
+    return "  ".concat(s).concat("  ")
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let string v = pad(peek s).trim()
+    println(v)
+    return 0

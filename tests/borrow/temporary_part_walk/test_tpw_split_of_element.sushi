@@ -1,0 +1,16 @@
+# The parts of `split_once` on an element that `get(0).or_err(...)??` reads out of a live
+# array are views of the array (#1407).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_NO_LEAKS
+
+error E:
+    Fail()
+
+fn pick(string[] xs) string | E:
+    let (a, b) = xs.get(0).or_err(nom E.Fail())??.split_once(":").or_err(nom E.Fail())??
+    return Result.Ok(a.concat(" ").concat(b))
+
+fn main() i32:
+    let string[] xs = from(["Mostly:Harmless".clone()])
+    println(pick(xs).realise("fail"))
+    return 0

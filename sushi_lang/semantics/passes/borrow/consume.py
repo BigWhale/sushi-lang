@@ -32,7 +32,7 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, read_through_call, read_type, string_byte_view_receiver,
+    borrow_owner, owner_walk, read_through_call, read_type, string_byte_view_receiver,
     string_view_receiver, unknown, view_receiver)
 from .state import BorrowState, record_owners
 from .takes import field_take, take
@@ -410,8 +410,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
             return
         decide(checker, value, source_provenance(checker, value), source_class(checker, value))
         value = value.place
-    if (reject_slice_of_temporary(checker, value) or reject_part_of_temporary(checker, value)
-            or reject_view_of_temporary(checker, value)):
+    if reject_part_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
         return
     lent = lent_owners(checker, value)
     if lent is not None and isinstance(value, e.LocalRef):
@@ -498,56 +497,31 @@ def view_owners(checker: 'BorrowChecker', owner) -> tuple:
     return (owner,)
 
 
-def reject_slice_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """CE2437 for a `let` of a view of a temporary (S8): a slice, or the bytes
-    `s.as_bytes()`.
+def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """CE2437 for a `let` of a view of a temporary (S8): a slice, or a part that a string
+    method answers (`make().split_once(":")`, `make().as_bytes()`), at the end of the one
+    owner walk (`owner_walk`).
 
     The temporary is freed at the end of the statement, and the binding lives on. Storage
     that a local, a constant or a `var` keeps is no temporary, and a string literal is
-    static storage too. An element of a `T[]` and a `char` of a string are values read
-    out, not views.
+    static storage too. The answer of a call with a `peek` return views its sources, which
+    `reject_view_of_temporary` checks. An element of a `T[]` and a plain value read out of
+    a part are values read out, not views.
     """
-    if (not isinstance(value, e.Slice)
-            and string_byte_view_receiver(checker, value) is None):
+    owns = checker.types.type_class(read_type(checker, value)) is TypeClass.MOVE
+    walked = owner_walk(checker, value)
+    views = [step for step in walked.path if string_view_receiver(checker, step) is not None]
+    if not isinstance(value, e.Slice) and not (owns and views):
         return False
-    walked = walk_place(
-        value, Step.MEMBER | Step.INDEX | Step.CALL,
-        crosses_call=lambda call: string_byte_view_receiver(checker, call) is not None)
-    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
+    root = walked.node
+    if (isinstance(root, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit))
+            or borrowed_call(checker, root) is not None):
         return False
-    is_byte_view = any(
-        isinstance(step, e.Call) and string_byte_view_receiver(checker, step) is not None
-        for step in walked.path)
-    if is_byte_view:
+    if any(string_byte_view_receiver(checker, step) is not None for step in views):
         help_text = "bind the string first, or copy the bytes with `.to_bytes()`"
-    elif checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
+    elif views or checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
         help_text = "bind the string first, or copy the part with `.clone()`"
     else:
         help_text = "bind the array first, or copy the part with `.ss(start, count)`"
     checker.err.emit_with(er.ERR.CE2437, value.loc).help(help_text).emit()
-    return True
-
-
-def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """CE2437 for a `let` of a part of a temporary string (S8): the answer of a string method
-    that answers views (`make().split_once(":")`), through a field, an element, a
-    read-through `or_err` and a `??` (`make().split_once(":").or_err(nom e)??`).
-
-    The temporary string is freed at the end of the statement, and the binding lives on. A
-    string that a local, a constant or a `var` keeps is no temporary, and a string literal is
-    static storage too. A plain value read out of a part (a byte, a length) is no view.
-    """
-    if checker.types.type_class(read_type(checker, value)) is not TypeClass.MOVE:
-        return False
-    walked = walk_place(
-        value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-        crosses_call=lambda call: (string_view_receiver(checker, call) is not None
-                                   or read_through_receiver(checker, call) is not None))
-    if not any(isinstance(step, e.Call) and string_view_receiver(checker, step) is not None
-               for step in walked.path):
-        return False
-    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
-        return False
-    checker.err.emit_with(er.ERR.CE2437, value.loc) \
-        .help("bind the string first, or copy the part with `.clone()`").emit()
     return True
