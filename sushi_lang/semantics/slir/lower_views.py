@@ -125,22 +125,12 @@ def lent_region(low: Lowering, local: ShirLocalId, ident: LocalId,
                                       frozenset(region.until), span, owning=True)
 
 
-def _is_view_call(low: Lowering, call: e.ShirExpr) -> bool:
-    """Whether `call` is a built-in method that answers a view of its receiver."""
-    resolved = low.typeck.callee_of(call.shir_id)
-    return (resolved is not None and isinstance(resolved.callee, Builtin)
-            and answers_view(resolved.callee.method))
-
-
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
-    """Whether `value` is a view in a region of its own, a call of a built-in method that
-    answers a view (`answers_view`), a slice (`lower_arrays._view_local`) or the answer of
-    a call with a `peek` return, whose root, through each view call and each place step, is
-    the local `local`, or is a call with a `peek` return with a source that views it."""
-    if not (isinstance(value, e.Slice) or _is_view_call(low, value)
-            or low.typeck.sources_of(value.shir_id) is not None):
-        return False
-    return _root_is(low, value, local)
+    """Whether `value` is a view of the local `local` in a region of its own: no name of
+    the local, and its root, through each view call, each `??`, each place step and the
+    sources of each call with a `peek` return, is the local (a slice, `s.trim()`,
+    `s.split_once(":")??.1`, the answer of a call with a `peek` return over `s`)."""
+    return not isinstance(value, e.LocalRef) and _root_is(low, value, local)
 
 
 def _root_is(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
@@ -358,12 +348,24 @@ def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) ->
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
-def view_of(value: r.Use | CallValue, read: p.Operand) -> ViewValue:
-    """A view of what `read` reads, over the root of its place. A constant has no owner, so
-    a view of one has no region."""
+def view_of(low: Lowering, value: r.Use | CallValue, read: p.Operand) -> ViewValue:
+    """A view of what `read` reads, over the owners of its place (`owners_of`). A constant
+    has no owner, so a view of one has no region."""
     if isinstance(read, p.Const):
         return ViewValue(value, ())
-    return ViewValue(value, (p.root_of(read.place),))
+    return ViewValue(value, tuple(owners_of(low, read.place)))
+
+
+def owners_of(low: Lowering, base: p.Place) -> list[p.Place]:
+    """The owners of the storage that `base` reads: its root, or the owners of the open
+    regions of its root when the root is a view local (a slice of a slice, of `trim()`, of a
+    `let` of a view), which owns nothing and which a rebind may write again (slices.md, S9).
+    A view of a constant has no owner."""
+    root = p.root_of(base)
+    if not (isinstance(root, p.Local) and low.locals[root.id.index].view):
+        return [root]
+    return list(dict.fromkeys(owner for region in low.placement.open_regions()
+                              if region.view == root.id for owner in region.owners))
 
 
 #: How a read of a `Result` or a `Maybe` holds the wrapper that it switches on: in its

@@ -90,10 +90,10 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     its own, and over which no borrow region is open, is ONE call of
     `string.concat_in_place` into a `~` temporary, with the receiver `Inout` and the
     argument `Guaranteed`, and no `Drop` of the old value. The argument is evaluated first.
-    An argument that is a view of the local (`s.trim()`, `s.sleft(n)`, `s[0..4]`) opens a
-    region over it for the statement, so that rebind takes the general path too: the call,
-    then the rebind, as `borrow` reads it. Answers False
-    for any other rebind, which takes the general path."""
+    An argument that is a view of the local (`views_local`: `s.trim()`, `s[0..4]`, the
+    answer of a call with a `peek` return over `s`) opens a region over it for the
+    statement, so that rebind takes the general path too: the call, then the rebind, as
+    `borrow` reads it. Answers False for any other rebind, which takes the general path."""
     node = stmt.value
     if not isinstance(node, e.Call) or len(node.args) != 1:
         return False

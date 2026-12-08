@@ -75,7 +75,7 @@ def call(low: Lowering, node: e.Call) -> Value:
     value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved))
     if (isinstance(resolved.callee, Builtin) and answers_view(resolved.callee.method)
             and low.owns(low.type_of(node))):
-        return views.view_of(value, value.args[0][0])
+        return views.view_of(low, value, value.args[0][0])
     sources = low.typeck.sources_of(node.shir_id)
     if (sources is not None and low.owns(low.type_of(node))
             and isinstance(resolved.callee, Builtin) and reads_an_item(resolved.callee)):

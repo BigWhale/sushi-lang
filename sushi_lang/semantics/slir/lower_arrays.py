@@ -35,6 +35,7 @@ from sushi_lang.semantics.operators import BinOp
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -228,28 +229,16 @@ def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
 def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
                 span: Span) -> p.Place:
     """A view local of the type `ty` that `Slice(base, start, end)` writes, in a region over
-    the owners of `base` (`_owners_of`). The region ends with the storage of the temporary,
-    or before a change of an owner (`DropPlacement.end_before_change`)."""
+    the owners of `base` (`lower_views.owners_of`). The region ends with the storage of the
+    temporary, or before a change of an owner (`DropPlacement.end_before_change`)."""
     ident = low.new_local(ty, None, None, view=True)
     low.placement.temporary(ident, False)
     low.emit([st.StorageLive(ident, span)])
-    owners = _owners_of(low, base)
+    owners = views.owners_of(low, base)
     if owners:
         low.emit(low.placement.begin_region(ident, owners, frozenset(), span))
     low.emit([st.Assign(p.Local(ident), r.Slice(base, start, end), span)])
     return p.Local(ident)
-
-
-def _owners_of(low: Lowering, base: p.Place) -> list[p.Place]:
-    """The owners of the storage that `base` reads: its root, or the owners of the open
-    regions of its root when the root is a view local (a slice of a slice, of `trim()`, of a
-    `let` of a view), which owns nothing and which a rebind may write again (slices.md, S9).
-    A view of a constant has no owner."""
-    root = p.root_of(base)
-    if not (isinstance(root, p.Local) and low.locals[root.id.index].view):
-        return [root]
-    return list(dict.fromkeys(owner for region in low.placement.open_regions()
-                              if region.view == root.id for owner in region.owners))
 
 
 def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
