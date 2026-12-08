@@ -8,7 +8,7 @@ for a bad byte, and a C string copied with no repair would break the promise.
 
 Bytes from outside the program that are not repaired are checked: `string.from_bytes` and
 `ptr.to_string` answer `string | Utf8Error` through ONE emitter, `emit_checked_text`. There
-is no unchecked conversion of bytes to a string (Task 1b.3 removed `u8[].to_string()`).
+is no unchecked conversion of bytes to a string: no method of `u8[]` makes a string.
 
 The gate holds these facts:
 - `string_repair.py` is the one module that defines `emit_utf8_repair` and names the
@@ -19,6 +19,8 @@ The gate holds these facts:
 - only `src_sushi/io/files.sushi` (directory names) calls `__sushi_string_repaired`, and no
   stdlib Sushi source declares `strstr` (the old trick that reached the repair through a C
   answer);
+- only `src_sushi/collections/strings.sushi` (`StringBuilder.finish`, whose bytes are valid
+  UTF-8 by construction) calls `__sushi_string_from_valid_bytes`;
 - no module of the backend other than `string_repair.py` writes the bytes of U+FFFD;
 - the checked string (`emit_checked_text`) has two callers: `string.from_bytes`
   (`slir/intrinsics.py`, `_string_from_bytes`) and `ptr.to_string` (`slir/foreign.py`,
@@ -47,6 +49,8 @@ REPAIRED_ENTRY_POINTS = {
 STDLIB_SUSHI = BACKEND.parent / "sushi_stdlib" / "src_sushi"
 REPAIR_INTRINSIC = "__sushi_string_repaired"
 REPAIR_INTRINSIC_CALLERS = {STDLIB_SUSHI / "io" / "files.sushi"}
+VALID_BYTES_INTRINSIC = "__sushi_string_from_valid_bytes"
+VALID_BYTES_INTRINSIC_CALLERS = {STDLIB_SUSHI / "collections" / "strings.sushi"}
 FOREIGN = BACKEND / "slir" / "foreign.py"
 CHECKED_TEXT = "emit_checked_text"
 CHECKED_TEXT_CALLERS = {
@@ -153,6 +157,12 @@ def test_the_repair_intrinsic_has_one_stdlib_caller():
     callers = {path for path in STDLIB_SUSHI.rglob("*.sushi")
                if f"{REPAIR_INTRINSIC}(" in path.read_text()}
     assert callers == REPAIR_INTRINSIC_CALLERS
+
+
+def test_the_valid_bytes_intrinsic_has_one_stdlib_caller():
+    callers = {path for path in STDLIB_SUSHI.rglob("*.sushi")
+               if f"{VALID_BYTES_INTRINSIC}(" in path.read_text()}
+    assert callers == VALID_BYTES_INTRINSIC_CALLERS
 
 
 def test_no_stdlib_source_reaches_the_repair_through_strstr():

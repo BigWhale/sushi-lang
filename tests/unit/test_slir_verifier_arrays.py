@@ -163,6 +163,22 @@ def test_a_char_range_that_breaks_its_rule_is_refused(types, value):
                        params=((1, GUARANTEED),)), LENGTH_SLICE)
 
 
+def test_a_char_decode_of_a_string_into_a_char_local_passes():
+    _passes(_function([BLANK, STRING, BuiltinType.CHAR], _block(
+        0, _ret(), _set(2, r.CharDecode(_local(1), _i64(0), _i64(1))), _done()),
+        params=((1, GUARANTEED),)))
+
+
+@pytest.mark.parametrize("types,value", [
+    ([BLANK, NUMBERS, BuiltinType.CHAR], r.CharDecode(_local(1), _i64(0), _i64(1))),
+    ([BLANK, STRING, BuiltinType.CHAR], r.CharDecode(_local(1), _i64(0), _i32(1))),
+    ([BLANK, STRING, I32], r.CharDecode(_local(1), _i64(0), _i64(1))),
+], ids=["of-an-array", "bound-type", "target-type"])
+def test_a_char_decode_that_breaks_its_rule_is_refused(types, value):
+    _refused(_function(types, _block(0, _ret(), _set(2, value, BAD), _done()),
+                       params=((1, GUARANTEED),)), LENGTH_SLICE)
+
+
 @pytest.mark.parametrize("ty", [BuiltinType.U64, U32], ids=["u64", "u32"])
 def test_an_element_at_an_index_that_is_no_i64_is_refused(ty):
     element = p.Index(_local(1), _copy(2))
