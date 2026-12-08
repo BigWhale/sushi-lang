@@ -82,7 +82,11 @@ The check is `0 <= a <= b <= len()`. The end is exclusive: `data[a..=b]` checks 
 Two unsigned compares hold it: `end <= len()` holds the end in `[0, len()]`, and then
 `start <= end` holds the start in `[0, end]`. RE2028 prints both bounds and the length,
 with the end as an exclusive end: `data[1..=3]` on an array of size 3 prints
-`slice 1..4 is out of bounds for a length of 3`. On a string, the bounds and the length
+`slice 1..4 is out of bounds for a length of 3`. An inclusive end below 0 or at the `i64`
+maximum has no exclusive end: `-1 + 1` is `0`, and the maximum plus one wraps. So the check
+`0 <= b < i64::MAX` comes first, and its failure is RE2028 with the end as written:
+`data[0..=-1]` prints `slice 0..-1 is out of bounds for a length of 3` (#1427). A `u64`
+end above the `i64` maximum widens to the maximum, so it fails here too. On a string, the bounds and the length
 are character counts: `"čaj"[1..5]` prints `slice 1..5 is out of bounds for a length of 3`.
 Until #1390 the text said `for an array of size`. The open slice `data[a..]` has one
 compare, `a <= len()` as unsigned values, and its message gives the length as the end:
@@ -153,7 +157,8 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `Slice`, or from a call that answers a view, of the local itself or of an owner of its
   regions (`docs/design/ir.md` 8.13).
 - **SLIR and the backend.** SLIR lowering (`view`, `semantics/slir/lower_arrays.py`) puts
-  the bounds into locals of the statement, adds one to an inclusive end, and emits the check
+  the bounds into locals of the statement, adds one to an inclusive end after the check
+  `0 <= b < i64::MAX` (`_exclusive_end`, before the `CharRange` of a string), and emits the check
   `end <= len` and `start <= end` as unsigned compares, with `Trap("RE2028")` on the failing
   edge. A check that the compiler can prove is left out. An open slice reads the length as
   its end and checks only `start <= len`. Then a `Slice` rvalue writes a VIEW local

@@ -41,7 +41,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.lower_control import (
-    i64, index_operand, int_of, range_operands, widen_index)
+    I64_MAX, i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
@@ -105,14 +105,16 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The open
-    slice `a[i..]` ends at the length, so its check is `0 <= start <= len`. A string is a
-    `_char_view`: its bounds and its length are counts of characters."""
+    inclusive end is one more, so the `Slice` and the trap read an exclusive end
+    (`_exclusive_end`). The open slice `a[i..]` ends at the length, so its check is
+    `0 <= start <= len`. A string is a `_char_view`: its bounds and its length are counts
+    of characters."""
     span = node.loc
     start = index_operand(low, node.start)
-    end = None if node.end is None else \
-        _add(low, index_operand(low, node.end), node.inclusive, span)
     ty = low.type_of(node.base)
+    end = None if node.end is None else index_operand(low, node.end)
+    if end is not None and node.inclusive:
+        end = _exclusive_end(low, base, ty, start, end, span)
     if deref_type(ty) == BuiltinType.STRING:
         bounds = (start,) if end is None else (start, end)
         return _char_view(low, base, start, end, ("RE2028", bounds), span)
@@ -130,6 +132,32 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     return _view_local(low, base, start, stop, low.type_of(node), span)
 
 
+def _exclusive_end(low: Lowering, base: p.Place, ty: Type, start: p.Operand,
+                   end: p.Operand, span: Span) -> p.Operand:
+    """`end + 1` of an inclusive end. An end below 0 or at the `i64` maximum has no
+    exclusive end, so it goes to RE2028 before the add, and the message gives the end as
+    written."""
+    value = int_of(end)
+    if value is not None and 0 <= value < I64_MAX:
+        return i64(value + 1)
+    ok = _compare(low, "<", end, i64(I64_MAX), span)
+    fail = _guard(low, ok, None, span)
+    low.block, after = fail, low.block
+    fail.terminator = tm.Trap("RE2028", (start, end, _length_of_view(low, base, ty, span)),
+                              span)
+    low.block = after
+    return end if value is not None else _add(low, end, True, span)
+
+
+def _length_of_view(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
+    """The length that a failing block prints: a constant of a `T[N]`, else a `Len` in a
+    local of the block, which counts the characters of a string."""
+    held = deref_type(ty)
+    if isinstance(held, ArrayType):
+        return i64(held.size)
+    return _check_local(low, r.Len(base, chars=held == BuiltinType.STRING), I64, span)
+
+
 def _char_range(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
                 trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
     """ONE `CharRange` of the characters `start..end` into a local of the statement: the
@@ -142,7 +170,7 @@ def _char_range(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.
         code, values = trap
         fail = _guard(low, _range_part(found, r.CHAR_RANGE_OK), None, span)
         low.block, after = fail, low.block
-        length = _check_local(low, r.Len(base, chars=True), I64, span)
+        length = _length_of_view(low, base, BuiltinType.STRING, span)
         ends = (length,) if end is None else ()
         fail.terminator = tm.Trap(code, (*values, *ends, length), span)
         low.block = after

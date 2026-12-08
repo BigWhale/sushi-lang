@@ -1,0 +1,15 @@
+# S2: an inclusive end of -1 has no exclusive end in range, so it stops the program. The
+# message gives the end as written.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 0..-1 is out of bounds for a length of 3"
+
+fn main() i32:
+    let List@(i32) data = List.new()
+    data.push(1)
+    data.push(2)
+    data.push(3)
+    let i64 end = -1
+    println(data[0..=end].len())
+    return 0

@@ -1,0 +1,11 @@
+# S2: a u64 end above the i64 maximum widens to the i64 maximum, so the inclusive end stops
+# the program. The message gives the end as written. The base is a string literal.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 0..9223372036854775807 is out of bounds for a length of 3"
+
+fn main() i32:
+    let u64 end = 18446744073709551615
+    println("čaj"[0..=end].len())
+    return 0

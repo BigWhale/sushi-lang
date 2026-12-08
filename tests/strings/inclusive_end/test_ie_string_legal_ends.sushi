@@ -1,0 +1,16 @@
+# S2: each inclusive end from 0 to the count of characters - 1 is legal on a string, a
+# string of one-byte characters and a string literal. The bounds count characters.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "č|ča|čaj\nM|Mostly|Mostly Harmless\nj|aj|čaj\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string tea = "čaj".clone()
+    let string text = "Mostly Harmless".clone()
+    let i64 zero = 0
+    let i64 tea_last = tea.len() - 1
+    let i64 text_last = text.len() - 1
+    println("{tea[0..=zero]}|{tea[zero..=1]}|{tea[zero..=tea_last]}")
+    println("{text[0..=zero]}|{text[0..=5]}|{text[zero..=text_last]}")
+    println("{"čaj"[tea_last..=tea_last]}|{"čaj"[1..=tea_last]}|{"čaj"[zero..=2]}")
+    return 0
