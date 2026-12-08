@@ -133,9 +133,10 @@ def _is_view_call(low: Lowering, call: e.ShirExpr) -> bool:
 
 
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
-    """Whether `value` is a call of a built-in method that answers a view (`answers_view`)
-    whose root, through each view call and each place step, is the local `local`."""
-    if not _is_view_call(low, value):
+    """Whether `value` is a view in a region of its own, a call of a built-in method that
+    answers a view (`answers_view`) or a slice (`lower_arrays._view_local`), whose root,
+    through each view call and each place step, is the local `local`."""
+    if not (isinstance(value, e.Slice) or _is_view_call(low, value)):
         return False
     root = _root_of_view(low, value)
     return isinstance(root, e.LocalRef) and root.local == local

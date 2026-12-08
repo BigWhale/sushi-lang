@@ -1,0 +1,14 @@
+# A slice of a slice and a slice of a view call of the receiver as the argument of
+# `s := s.concat(x)`: the slice is a view of the receiver, so the rebind takes the general
+# path, the call and then the rebind (#1425).
+# EXPECT_STDOUT_EXACT: "Mostly HarmlessMost\nMostly HarmlessMostHarm\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    s := s.concat(s[0..6][0..4])
+    println(s)
+    s := s.concat(s.trim()[7..11])
+    println(s)
+    return 0
