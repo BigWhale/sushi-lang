@@ -556,6 +556,22 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **An empty string never has a NULL data pointer (#1428).** `StringBuilder.finish()`,
+  `string.from_bytes`, `ptr.to_string`, an interpolation and the UTF-8 repair give the static
+  empty string for an empty answer, and `==`, `starts_with`, `ends_with` and a copy skip
+  `memcmp`/`memcpy` for size 0. Before, a C library function got a NULL pointer with size 0.
+- **CE6016 and CE6017 name the kind of the literal (#1413).** `'\xe9'` says "in a char
+  literal". A short `\x` or `\u` escape shows only the digits that are there, the CE2123
+  help escapes the quotes of a nested string, and an error on a later line of a hole has the
+  correct column (#1433).
+- **Four places obey the `opaque` seal (#1430).** A call of a field of an opaque struct
+  outside its unit is CE3025; a constant that constructs an opaque struct gives CE3025, not
+  CE0108; the cache fingerprint includes the marker. A template in a bundled stdlib unit gets
+  the marker gate of its unit (#1436).
+- **`sleft`, a negative character index and `find_last` scan the text one time (#1412,
+  #1435).** `find_last` and `rsplit_once` search from the end.
+- **The optimizer gets the target machine of the module triple and the level (#1434).**
+
 - **Five shapes that stopped the compiler with CE0158 (#1426).** A change by a call that
   reads its receiver is CE2412; a move before an argument that borrows the same value is
   CE2401 in both orders; a destructure of a borrowed return over a temporary is CE2444; a
