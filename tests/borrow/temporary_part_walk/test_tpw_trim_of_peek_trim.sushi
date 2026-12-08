@@ -1,0 +1,10 @@
+# A view method on the answer of a stdlib trim that returns `peek` is a view of the
+# receiver of the trim (#1407).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let string b = s.trim_matches(" ").trim()
+    println(b)
+    return 0

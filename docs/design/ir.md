@@ -1981,7 +1981,20 @@ The rows of `OwnershipResults`:
   later part of the statement of the last use changes an owner (the `Drop` of the old part
   of a write, which comes after its new value by rule 6 of 8.10; a `poke` argument after
   the argument that reads the view), the region ends right AFTER the evaluation of the last
-  use, before that change, and not at the end of the statement. A
+  use, before that change, and not at the end of the statement. A hole of an interpolation
+  is no such use: the one `interp` call reads each hole when it joins the holes, after
+  every hole ran (8.9). So a view in a hole and a change of its owner in a later hole of
+  the same interpolation is a use after the change, CE2412 (`check_interp`,
+  `passes/borrow/calls.py`, #1404). A view that no `let` names (an element, a field, the
+  answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
+  the end of the expression that consumes it, the join of the interpolation that holds it
+  as a hole, or the call that takes it as an argument or as its receiver. A change of one
+  of its owners before that end is CE2412 (`_reject_change_before_the_end`; the change
+  hook `check_owner_not_borrowed` logs each change while a call or a join reads its
+  operands). So `"{ys[0]} {wipe(poke ys)}"` is CE2412, and `names.push("{names[0]}!")`
+  and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
+  an owned copy) end before `push` runs. An argument whose shared borrow already
+  conflicts with a `poke` keeps its CE2407. A
   change of an owner after the last use and before the end of the scope is legal. A region
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` and the `EndBorrow` statements of the region from the row (8.6). The
@@ -2602,8 +2615,8 @@ SlirBlock
 `locals[0]` is always the return slot, written `_0`.
 
 **A view local.** A local with `view` holds a borrowed VIEW: a shallow copy of a value that
-an owner keeps. Lowering writes it with a `Copy` of the place that it views, ONE time on
-each path, and nothing writes it again on that path: a binder of an alternative of a
+an owner keeps. Lowering writes it with a `Copy` of the place that it views, or with a `Slice` of it, ONE
+time on each path, and nothing writes it again on that path: a binder of an alternative of a
 pattern is written one time on each path of its arm (8.9). The one exception is the rebind
 of a `let` of a view to a view of a part of its owners (rule S9 of `slices.md`,
 `rebind_view`): it writes the local again in the region that its `let` began, and drops
@@ -2982,7 +2995,8 @@ Place    = Local(id: LocalId)
          | Field(Place, index: int)
          | Index(Place, Operand)              # an element of a `T[N]`, a `T[]` or a
                                               # `List@(T)`; `s[i]` of a `string` is a
-                                              # `Slice` of `i..i+1`, not an `Index`
+                                              # `CharRange` of `i..i+1` and a
+                                              # `CharDecode`, not an `Index`
          | Downcast(Place, variant: str)      # narrow an enum to one variant
          | Deref(Place)
 
@@ -3205,19 +3219,29 @@ reads them (8.13).
 **How lowering places them.** The open regions are a part of the state of a path in the
 drop placement (`drops.py`): a branch restores them with the state of the locals, and the
 paths that meet at a join have the same open regions (else an internal error). After the
-statement of a last use, lowering ends the region (`lower_views.py`). At the top of an arm of
-an `if` or a `match`, after the binders of the arm, lowering ends each region whose last use
-is in the branch (in its condition, its scrutinee or another arm) and not in the arm; the
-zero edge of an `if` with no `else` goes to a block of its own for that end. The exit of a
-scope ends the region of each view local of the scope before its drops, so a `return`, a
-`break`, a `continue` and the error path of a `??` end each region that they cross. A
-view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the payload of a
-`??` over a borrowed wrapper in an argument) is a view local of the statement. Its region
-is over the root local of the place that it reads (the receiver, or the wrapper), and it
-ends with the storage of the temporary: at the end of the statement, at the end of the
-scope of a condition, before the switch, or at the top of each arm of a `match` whose
-scrutinee it is. The view of a get-out of a temporary receiver (`make().get(0)`) has that
-temporary as its owner, and its region ends before the temporary drops. A view of a
+statement of a last use, lowering ends the region (`lower_views.py`). At the top of an arm
+of an `if` or a `match`, after the binders of the arm, lowering ends each region whose
+last use is in the branch (in its condition, its scrutinee or another arm) and not in the
+arm; the zero edge of an `if` with no `else` goes to a block of its own for that end. The
+exit of a scope ends the region of each view local of the scope before its drops, so a
+`return`, a `break`, a `continue` and the error path of a `??` end each region that they
+cross. A view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the
+payload of a `??` over a borrowed wrapper in an argument) is a view local of the
+statement. Its region is over the root local of the place that it reads (the receiver, or
+the wrapper), and it ends with the storage of the temporary: at the end of the statement,
+at the end of the scope of a condition, before the switch, or at the top of each arm of a
+`match` whose scrutinee it is. It ends earlier, before a statement that changes one of its
+owners and does not read it: the view ends at the end of the call or the join that
+consumes it (7.9), and `borrow` refuses a change of an owner before that end, so the
+change comes after it (`DropPlacement.end_before_change`). The verifier still checks each
+read of the view, so a read after that end is an internal error, never a read of changed
+storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
+temporary as its owner, and its region ends before the temporary drops. The local that a
+`Slice` writes is a view local of the statement too: its region is over the root of the
+place that it slices, or, when that root is a view local, over the owners of the open
+region of that root (a slice of a slice or of `trim()`), so a later part of the expression
+that changes the owner of the base of an index, a slice or a repeat ends the region before
+the read (#1425). A view of a
 constant has no owner and no region: a constant never changes.
 
 `Builtin` is a call to a per-type emitter family (9.7). The backend expands it with the
@@ -3441,6 +3465,8 @@ Rvalue = Use(Operand)
        | Clone(Operand)                          # the ONE deep copy, still one seam
        | Len(Place)
        | Slice(Place, start: Operand, end: Operand)   # a borrowed `T[]` view
+       | CharRange(Place, start: Operand, end: Operand?)  # the byte range of characters
+       | CharDecode(Place, start: Operand, end: Operand)  # the `char` at a byte range
        | Ref(Place, mode: BorrowMode)            # peek / poke
 ```
 
@@ -3520,7 +3546,20 @@ drops it at the end of the statement.
 (ADR 0001). It is the length that a bounds check and a walk read; the counter of a walk is
 an `i64` too. The method `len()` is a call and not a `Len`: it answers the stored `i64`.
 `Slice(place, start, end)` reads a `T[N]` or a `T[]`: two `i64` operands, and `end` is
-exclusive. Its value is a `T[]` descriptor that views the storage of `place`. **A VIEW** is
+exclusive. Its value is a `T[]` descriptor that views the storage of `place`. On a `string`,
+the two bounds are BYTE offsets, and the value is a `string` view that keeps the ASCII bit.
+
+`CharRange(place, start, end)` reads a `string` and two `i64` character indexes. Its value
+is an `i64[3]` (`CHAR_RANGE`): the byte offset of the character `start`, the byte offset of
+the character `end`, and 1 when `0 <= start <= end <= count` holds, else 0. The two offsets
+are valid only when the check holds. It is ONE rvalue, so a string slice reads the text ONE
+time: with the ASCII bit, the offsets are the indexes and no scan runs; else one forward
+scan (`llvm_utf8_char_range`) stops at the character `end`. The open slice `s[a..]` gives a
+`CharRange` with no `end`: the end offset is the size, with no scan, and the check is
+`0 <= start <= count`. The emitter is `emit_char_range` (`backend/string_chars.py`).
+`CharDecode(place, start, end)` reads a `string` and the two `i64` byte offsets of a
+`CharRange`, and its value is the `char` whose UTF-8 bytes they bound, an `i32`. It reads
+no byte at or past `end`. The emitter is `emit_char_decode` (`backend/string_chars.py`). **A VIEW** is
 a local that a `Slice` writes, or a view local that a `Copy` writes (8.2): it owns nothing,
 so drop placement gives it no drop, nothing moves it, no other statement writes it, and no
 statement copies it into an owning local (8.13).
@@ -3559,14 +3598,18 @@ has no `env`, and takes its thunk: it has no environment in its own signature.
 `AggIterator(ty, source, heap)`. `ty` is the `Iterator@(T)` of the value. `source` names one
 row of a CLOSED table of the producers and the adapters: `IterElements(container, lent)` for a
 contiguous cursor, `IterMapView(container, view, lent)` for each view of a `HashMap`,
-`IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
+`IterText(method, lent, delimiter)` for a cursor over the text of a string, `IterRange(step)`, `IterNew(value, next)`, and one row for each lazy adapter:
 `IterMap(source, function)`, `IterFilter(source, function)`, `IterEnumerate(source)`,
-`IterZip(source, other)` and `IterCloneEach(source)`. In an adapter row, `source` is the
-`Iterator@(T)` type of the inner iterator, `function` is the function type of the argument,
-and `other` is the iterator type of the right side of `zip`. Its parts are the operands
-that the row reads: the container (a read of its place when `lent`, else its move), the first
-value and the count of a range, the value of `Iterator.new`, and for an adapter the move of
-the inner iterator, then the move of the function value or of the right iterator. `heap` is the
+`IterZip(source, other)`, `IterCloneEach(source)`, `IterTake(source)`, `IterSkip(source)`,
+`IterStepBy(source)`, `IterChain(source)`, `IterTakeWhile(source, function)` and
+`IterFlatMap(source, function)`. In an
+adapter row, `source` is the `Iterator@(T)` type of the inner iterator, `function` is the
+function type of the argument, and `other` is the iterator type of the right side of `zip`;
+the second iterator of `chain` has the type `source`. Its parts are the operands that the
+row reads: the container (a read of its place when `lent`, else its move), the first value
+and the count of a range, the value of `Iterator.new`, and for an adapter the move of the
+inner iterator, then the move of the function value or of the second iterator, or the count
+as an `i64` (`take`, `skip`, `step_by`). `heap` is the
 answer of `OwnershipResults` (7.9), and the kind carries it, so the
 emitter decides nothing: a LENT iterator that no `peek` return takes out of the function has
 its state on the stack (`heap: false`), and an OWNED iterator, or a LENT iterator that
@@ -3669,9 +3712,10 @@ backstop of the checker.
 | `Lambda` | one `SlirFunction` cut from the body (9.8), with the symbol of `LiftResults`: its environment is `_1`, with the convention `InGuaranteed`, and its declared parameters come after it. A capture is the place `Field(_1, k)`, where `k` is the slot of the capture. Then ONE `Aggregate(AggClosure(ty))` (8.7) into a fresh owning local: the first part is the constant `FnRef` of the symbol, and one part follows for each capture of `LiftResults`, in slot order, a `Copy` or a `Move` of the captured local by the `Ownership` row of the capture (7.9). A lambda with no capture has the `FnRef` alone. An expression body with a channel returns its value in `Result.Ok`, and a bare `~` body evaluates a value that it does not return (`semantics/slir/lower_closures.py`) |
 | `ArrayInit(runs)` | each value in the written order, as for a `StructInit` (a place that a later call can change goes into a temporary first), then ONE `Aggregate(AggArray)` with its runs (8.7): a run-time count is a part; a range with two constant bounds takes the count and the first value of `plan_range`. The emitter fills the slots: unrolled stores, a constant walk, a run-time walk, one `memset` for a repeated constant byte, and one constant for a `T[N]` of constant parts of at most 64 bytes. A count below zero fills nothing (`semantics/slir/lower_arrays.py`, `backend/types/arrays/runs.py`). Over an owning element, a `Single` value is a `Move` or a constant, and a repeated value is a `Copy`: a place of an owning value stays where it is (a temporary would drop a copy that it does not own), and a new value is a temporary of the statement, which drops it at its end. The emitter writes a copy of the repeated value into each slot over `copy_out` |
 | `Index` read | the index into a local of the statement, `Len` (or the constant `N` of a `T[N]`), the `u32` casts of the index and of the length, `<`, `SwitchInt`, `Trap("RE2020", [index, length])` on the failing edge; then the place `Index`. No check when `unchecked`, nor for a constant index of a `T[N]` that is in range. An owning element in a `let` is a view local (8.2) in a region over the array; in a borrowed position (a `Guaranteed` argument, a part of an interpolation) it is a `Copy` of the place |
-| the concat peephole: a rebind `s := s.concat(x)` of a local whose old value the function holds, where the receiver of `concat` is the local itself | `Call(Builtin(string.concat_in_place), [(copy s @inout), (x @guaranteed)])` into a `~` temporary, and NO `Drop` of the old value: the emitter grows the buffer of `s` in place when `s` owns it, and copies it when `s` does not (`string_append`). The argument is evaluated first, and the call reads `s` after it: when the argument rebinds `s` through a `poke`, the append reads the new value of `s`. The local must hold a value of its own on the straight line: a live local, an `Inout` parameter or a `poke` address local. A local whose state is unknown or moved (a `Guaranteed` parameter before its first rebind) takes the general path (rule 6 of 8.10), and so does a local over which a borrow region is open at the rebind, and a field or an element target (`semantics/slir/lower_rebind.py`) |
+| the concat peephole: a rebind `s := s.concat(x)` of a local whose old value the function holds, where the receiver of `concat` is the local itself | `Call(Builtin(string.concat_in_place), [(copy s @inout), (x @guaranteed)])` into a `~` temporary, and NO `Drop` of the old value: the emitter grows the buffer of `s` in place when `s` owns it, and copies it when `s` does not (`string_append`). The argument is evaluated first, and the call reads `s` after it, so an argument that changes `s` is refused ([CE2412](../error-catalog.md#ce2412)), and one that moves it too ([CE2401](../error-catalog.md#ce2401), #1408). The local must hold a value of its own on the straight line: a live local, an `Inout` parameter or a `poke` address local. A local whose state is unknown or moved (a `Guaranteed` parameter before its first rebind) takes the general path (rule 6 of 8.10), and so does a local over which a borrow region is open at the rebind, a rebind whose argument is a view of the local (`s.trim()`, `s.sleft(n)`, `s[0..4]`, `s.split_once(":")??.1`, the answer of a call with a `peek` return over `s`: the view opens a region over the local for the statement), and a field or an element target (`semantics/slir/lower_rebind.py`) |
 | `Index` write (`arr[i] := v`) | the value first (a value that is no constant goes into a temporary), then the index and the same bounds check, then the store into the place `Index`. Over an owning element, rule 6 of 8.10: then `Drop(Index(place, i))` of the old element before the store, which moves the temporary (`part_write`, the drop from `drops.py`) |
-| `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out |
+| `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out. An open slice `a[i..]` has the length as its end and one compare, `start <= len`, and its trap is `Trap("RE2028", [start, length, length])` |
+| `Slice` of a `string`, and `Index` of a `string` | the bounds into locals of the statement (an inclusive end plus one; `s[i]` is `i..i+1`), then ONE `CharRange` into a local of the statement, `SwitchInt` on its third value, and on the failing edge `Len(base, chars)` into a local and `Trap("RE2028", [start, end, length])` (a slice) or `Trap("RE2020", [index, length])` (an index). An open slice `s[a..]` has a `CharRange` with no end, and its trap is `Trap("RE2028", [start, length, length])`. The count of characters for the message is made only on that edge. Then the `Slice` of the two byte offsets into a view local (a slice), or the `CharDecode` of the two byte offsets into a `char` local (an index). An `unchecked` index has no switch. `s.get(i)` is the `CharRange` of an index with no trap: its `SwitchInt` goes to a `None` on the failing edge and to `Some` of the `CharDecode` on the other (`semantics/slir/lower_arrays.py`) |
 | an integer `/` or `%` | the two operands, then `SwitchInt(divisor, [(0, zero_bb)], otherwise: next_bb)`; `zero_bb` ends in `Trap("RE2030", [])`. On a signed type the switch also has `(-1, minus_bb)`, and `minus_bb` is `SwitchInt(dividend, [(MIN, overflow_bb)], otherwise: next_bb)`; `overflow_bb` ends in `Trap("RE2031", [])`. The `-1` case is in `trap` mode alone: in `wrap` mode the backend gives the answer. Then the `Binary` in `next_bb`. The switches read the operands, so the check makes no local. A constant operand that proves a case false leaves out that case, and a switch with no case left is not emitted: a divisor of `-1` goes directly to the switch on the dividend |
 | a method of an array | a `Call` of `Builtin(BuiltinMethod)`: the receiver first (a `Copy` of its place, a constant, or a temporary of the statement), then each argument with the convention of its row (8.3). The emitter gives the family the address of the receiver (8.6), and one emitter of the family serves a `T[N]` and a `T[]` (`backend/types/arrays/dispatcher.py`) |
 | `Assert` | `SwitchInt(c, [(0, fail_bb)], otherwise: next_bb)`. The failing block evaluates the message in a scope of its own and ends in `Trap("RE2026", [position, message])` (8.8); its temporaries get no drop. The next block goes on with the state of the locals before the failing block. The blocks are made in the order fail, next. A condition local ends at the top of the two blocks, as for an `If` |
@@ -3737,7 +3781,9 @@ The binders of an arm are locals of the scope of its body. A bare binder gets `S
 and the `Copy` of its place: over a plain payload it is an ordinary local, and over an
 owning payload it is a view local (8.2), which gets no drop: its region is over the root of
 the place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
-from the write of the binder to the last uses of the region row of `borrow`, and a binder
+or over the owners of the open regions of that root when the root is a view local (a
+`match s.split_once(":")`, a `match` of a `let` of a view), which owns nothing and whose
+region can end at the top of the arm (`owners_of`); from the write of the binder to the last uses of the region row of `borrow`, and a binder
 with no last use has no region. A `nom` binder of an owning payload is an owning local of
 the scope of the arm, written with the `Move` of its place, and its flag follows its write;
 the arm takes the variant whole, so its root (a temporary of the match statement) is moved
@@ -4124,7 +4170,11 @@ CE0158. It checks:
   `nom` binders of one path of a pattern, and two or more field takes of one local in one
   statement. So a `Move` of a sub-place of a root that a
   `Move` of another sub-place moved EARLIER IN THE SAME BLOCK is legal when neither place
-  is a projection of the other (the parts are disjoint). A write, a `StorageLive`, a
+  is a projection of the other (the parts are disjoint). A read of a disjoint sub-place IN
+  THE STATEMENT OF THE TAKE is legal too: one call can move one field and read another
+  (`take(nom x.bytes, x.flag)`). A read in a later statement is a use after a move, as the
+  `borrow` pass says (CE2405). A part that a `Drop` of the take frees is not disjoint: a
+  read or a `Move` of it stays a use after a move. A write, a `StorageLive`, a
   `StorageDead` or a `Drop` of the root ends that permission, and so does the end of the
   block. Any other read or move of the root after a part move is a use after a move. At the
   end of a take (a write, the storage or a drop of the root, or the end of the block), each
@@ -4198,7 +4248,9 @@ CE0158. It checks:
   `Aggregate` of a `T[N]` gives one part for each element, of the
   element type
 - a length and a slice: `Len` reads a `T[N]`, a `T[]`, a `List@(T)` or a `string`, and
-  `Slice` reads a `T[N]` or a `T[]` with two `i64` bounds
+  `Slice` reads a `T[N]` or a `T[]` with two `i64` bounds. `CharRange` reads a `string`
+  with one or two `i64` bounds, into a local of the type `CHAR_RANGE`. `CharDecode` reads a
+  `string` with two `i64` bounds, into a `char` local
 - an index: the index of an `Index` place is an `i32`. The element of a `List@(T)` has the
   type `T`: the verifier reads the type argument of the instance with
   `instance_type_arguments`, over the struct and enum tables that `SlirStage.lower_body`
@@ -4248,11 +4300,16 @@ CE0158. It checks:
   `AggClosure`: the first part is a `FnRef` constant, one part follows for each field of
   `env`, and each of them is a `Copy` or a `Move` (`verify_values.closure_value`)
 - an iterator value: an `Aggregate(AggIterator)` has the parts of its row (8.7): one for
-  `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, two for
-  `IterRange`, `IterMap`, `IterFilter` and `IterZip`. The part of a lent cursor is a `Copy`
+  `IterElements`, `IterMapView`, `IterNew`, `IterEnumerate` and `IterCloneEach`, one for
+  `IterText` and a second one, the delimiter, for `IterText` of `split`, two for
+  `IterRange`, `IterMap`, `IterFilter`, `IterZip`, `IterTake`, `IterSkip`, `IterStepBy`,
+  `IterChain`, `IterTakeWhile` and `IterFlatMap`. The part of a lent cursor is a `Copy`
   of the place of its container, and the part of an owned cursor is a `Move` of it. The
   first part of `IterNew` and of each adapter row is a `Move`, and so is the second part of
-  `IterZip`, the right iterator (`verify_values.iterator_value`)
+  `IterZip` and of `IterChain`, the second iterator. The text of `IterText` is a `Copy`
+  when it is lent and a `Move` when it is owned, and its delimiter is a `Move` only when the
+  state took it; a constant text or delimiter is legal in each form
+  (`verify_values.iterator_value`)
 - a stack-state iterator never leaves: a local that an `Aggregate(AggIterator)` with
   `heap: false` writes, and each local that it moves into, never reaches `_0` and is never
   the operand of an `Owned` argument (8.7), except the iterator of a consumer

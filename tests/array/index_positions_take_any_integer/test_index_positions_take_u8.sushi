@@ -47,7 +47,7 @@ fn main() i32:
     println("{l.get(one).realise(-1)}")
     println("{l.index_of_from(5, one).realise(-1)}")
     let string w = "Run"
-    println("{s.sleft(two)} {s.sright(two)} {s.s(one, three)} {s.char_at(three)} {s.ss(zero, two)} {s.repeat(zero)} {s.sleft(two)}{w.char_at(four)}-")
+    println("{s.sleft(two)} {s.sright(two)} {s.get(one, three).realise("")} {s.get(three, three + 1).realise("")} {s.get(zero, two).realise("")} {s.repeat(zero)} {s.sleft(two)}{w.get(four, four + 1).realise("")}-")
     let string dash = "-"
     let string right = w.pad_right(four, dash)
     let string left = w.pad_left(four, dash)

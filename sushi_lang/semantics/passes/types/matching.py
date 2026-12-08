@@ -38,17 +38,18 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.generics.own import own_payload_type
 from sushi_lang.semantics.generics.tuples import display_tuple, is_tuple_type, tuple_elements
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.integer_patterns import goes_down, literal_value, pattern_interval
-from sushi_lang.semantics.integer_width import integer_range
+from sushi_lang.semantics.chars import MAX_SCALAR, SURROGATES, spell_char
+from sushi_lang.semantics.integer_patterns import (
+    goes_down, literal_value, pattern_domain, pattern_interval)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as p
-from sushi_lang.semantics.shir.exprs import Constant, IntConst, StrConst
+from sushi_lang.semantics.shir.exprs import CharConst, Constant, IntConst, StrConst
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern, spell_range
 from sushi_lang.semantics.shir.stmts import Ref
 from .exhaustiveness import (
     OWN_KEY, TUPLE_KEY, WILD, Ctor, IntegerColumn, IntRange, Or, Pat, Signature, Wild,
-    analyze, covers, string_key,
+    analyze, covers, gaps_of, string_key,
 )
 from .utils import resolve_declared_type
 from sushi_lang.semantics.type_predicates import BUILTIN_INTEGER_TYPES
@@ -140,6 +141,8 @@ def literal_kind(ty: Type) -> Optional[str]:
     """The literal kind that a scrutinee type takes, or None when it takes no literal arm."""
     if ty == BuiltinType.STRING:
         return "string"
+    if ty == BuiltinType.CHAR:
+        return "char"
     if ty in _INTEGER_SCRUTINEES:
         return "integer"
     return None
@@ -147,7 +150,9 @@ def literal_kind(ty: Type) -> Optional[str]:
 
 def _constant_kind(const: Constant) -> str:
     """The kind of the value of a literal pattern, for the `{kind}` slots."""
-    return "string" if isinstance(const, StrConst) else "integer"
+    if isinstance(const, StrConst):
+        return "string"
+    return "char" if isinstance(const, CharConst) else "integer"
 
 
 def _alternatives(pattern: p.ShirPattern) -> List[p.ShirPattern | p.PatBinding]:
@@ -210,12 +215,12 @@ def _literal_alternative(validator: 'TypeValidator', alt: p.ShirPattern | p.PatB
     error. A value that an arm or an alternative above already matches is CE2075."""
     if isinstance(alt, p.Wildcard):
         return visit.check_pattern(validator, alt, ty)
-    if isinstance(alt, p.IntRange) and (kind == "integer" or _has_string_bound(alt)):
-        return _first_values(validator, alt, visit.check_pattern(validator, alt, ty), seen)
+    if isinstance(alt, p.IntRange) and (kind in ("integer", "char") or _has_string_bound(alt)):
+        return _first_values(validator, alt, visit.check_pattern(validator, alt, ty), seen, ty)
     if isinstance(alt, p.Literal) and _constant_kind(alt.value) == kind:
         row = visit.check_pattern(validator, alt, ty)
         if row is None or not isinstance(alt.value, StrConst):
-            return _first_values(validator, alt, row, seen)
+            return _first_values(validator, alt, row, seen, ty)
         first = seen.strings.get(alt.value.value)
         if first is not None:
             er.emit(validator.reporter, er.ERR.CE2075, alt.loc, value=first, first=first)
@@ -238,24 +243,44 @@ def _reject_arm_kind(validator: 'TypeValidator', pattern: p.Literal | p.IntRange
     if isinstance(pattern, p.Literal):
         arm_kind = f"{_constant_kind(pattern.value)} literal"
     elif isinstance(pattern, p.IntRange):
-        arm_kind = "integer range"
+        arm_kind = ("char range" if isinstance(pattern.low.value, CharConst)
+                    else "integer range")
     else:
         arm_kind = "enum-pattern"
     report = er.emit_with(validator.reporter, er.ERR.CE2076, pattern.loc,
                           arm_kind=arm_kind, scrutinee_type=display_type(scrutinee_type))
-    other_quote = _other_quote_form(pattern) if isinstance(pattern, p.Literal) else None
+    other_quote = (_other_quote_form(pattern, scrutinee_type)
+                   if isinstance(pattern, p.Literal) else None)
     if other_quote is not None:
         report = report.help(other_quote)
     report.emit()
 
 
-def _other_quote_form(pattern: p.Literal) -> Optional[str]:
-    """The help for an arm written in the wrong quote form, the byte `a'/'` against the
-    string `'/'`, when the other form holds the same one character from 0 to 127. The help
-    gives the source text of the arm in the other quotes."""
+def _other_quote_form(pattern: p.Literal, scrutinee_type: Type) -> Optional[str]:
+    """The help for an arm written in the wrong quote form, when the other form holds the
+    same one character: the byte `a'/'`, the string `"/"` and the char `'/'`. A byte holds a
+    character from 0 to 127. The help gives the source text of the arm in the other quotes:
+    the quotes of a `char` scrutinee, and else the form that the arm does not use."""
     const = pattern.value
+    if scrutinee_type == BuiltinType.CHAR:
+        if isinstance(const, IntConst) and const.byte_spelling is not None \
+                and const.value <= 127:
+            inner = pattern.written[2:-1]
+        elif isinstance(const, StrConst) and len(const.value) == 1:
+            inner = pattern.written[1:-1]
+        else:
+            return None
+        inner = {"'": "\\'", '\\"': '"'}.get(inner, inner)
+        return f"write `'{inner}'` for a char arm"
+    if isinstance(const, CharConst):
+        inner = pattern.written[1:-1]
+        if scrutinee_type == BuiltinType.STRING:
+            inner = {'"': '\\"', "\\'": "'"}.get(inner, inner)
+            return f'write `"{inner}"` for a string arm'
+        return f"write `a'{inner}'` for the byte" if const.value <= 127 else None
     if isinstance(const, IntConst) and const.byte_spelling is not None and const.value <= 127:
-        return f"write `{pattern.written[1:]}` for a string arm"
+        inner = {'"': '\\"', "\\'": "'"}.get(pattern.written[2:-1], pattern.written[2:-1])
+        return f'write `"{inner}"` for a string arm'
     if isinstance(const, StrConst) and len(const.value) == 1 and ord(const.value) <= 127:
         return f"write `a'{pattern.written[1:-1]}'` for the byte"
     return None
@@ -272,8 +297,9 @@ def check_literal_pattern(validator: 'TypeValidator', node: p.Literal, ty: Type,
     """A literal pattern: a value of the kind of the literal, and an integer literal that
     fits.
 
-    A string literal reads a `string` value (CE2119). An integer literal reads an integer
-    value (CE2119) and fits its type (CE2073). Its key is its value as that type reads it.
+    A string literal reads a `string` value and a char literal a `char` value (CE2119). An
+    integer literal reads an integer value (CE2119) and fits its type (CE2073). Its key is
+    its value as that type reads it.
     """
     if isinstance(node.value, StrConst):
         if ty != BuiltinType.STRING:
@@ -281,6 +307,12 @@ def check_literal_pattern(validator: 'TypeValidator', node: p.Literal, ty: Type,
                     kind="a string", got=display_type(ty))
             return None
         return Ctor(string_key(node.value.value))
+    if isinstance(node.value, CharConst):
+        if ty != BuiltinType.CHAR:
+            er.emit(validator.reporter, er.ERR.CE2119, node.loc,
+                    kind="a char", got=display_type(ty))
+            return None
+        return Ctor(IntRange(node.value.value, node.value.value))
     if not _reads_an_integer(validator, node.loc, ty) \
             or not _bound_fits(validator, node.value, node.written, node.loc, ty):
         return None
@@ -290,22 +322,28 @@ def check_literal_pattern(validator: 'TypeValidator', node: p.Literal, ty: Type,
 
 def check_range_pattern(validator: 'TypeValidator', node: p.IntRange, ty: Type,
                         _note: Optional[PositionNote] = None) -> Optional[Pat]:
-    """A range pattern: two integer bounds that fit the type at its position, going up.
+    """A range pattern: two integer bounds that fit the type at its position, or two char
+    bounds at a `char`, going up.
 
-    A string bound is CE2072, once for the range. A range reads an integer value (CE2119),
-    each bound fits the type (CE2073), and a range whose start is above its end is CE2125.
-    `5..5` is legal and matches no value: the checker reports it as a dead arm (CE2118).
+    A string bound is CE2072, once for the range; on a `char` it asks for a char literal.
+    A range reads an integer value or a char value (CE2119), and a bound of the other kind
+    is CE2119 at the bound. Each integer bound fits the type (CE2073), and a range whose
+    start is above its end is CE2125. `5..5` is legal and matches no value: the checker
+    reports it as a dead arm (CE2118).
     """
     if _has_string_bound(node):
         loc = node.low.loc if isinstance(node.low.value, StrConst) else node.high.loc
+        expected = "a char literal" if ty == BuiltinType.CHAR else "an integer literal"
         er.emit(validator.reporter, er.ERR.CE2072, loc,
-                got=display_type(BuiltinType.STRING), expected="an integer literal")
+                got=display_type(BuiltinType.STRING), expected=expected)
         return None
-    if not _reads_an_integer(validator, node.loc, ty):
-        return None
-    fits = [_bound_fits(validator, bound.value, bound.written, bound.loc, ty)
-            for bound in (node.low, node.high)]
-    if not all(fits):
+    if ty == BuiltinType.CHAR or any(isinstance(bound.value, CharConst)
+                                     for bound in (node.low, node.high)):
+        if not _char_bounds(validator, node, ty):
+            return None
+    elif not _reads_an_integer(validator, node.loc, ty) or not all(
+            [_bound_fits(validator, bound.value, bound.written, bound.loc, ty)
+             for bound in (node.low, node.high)]):
         return None
     if goes_down(node, ty):
         operator = "..=" if node.inclusive else ".."
@@ -317,6 +355,25 @@ def check_range_pattern(validator: 'TypeValidator', node: p.IntRange, ty: Type,
         return None
     low, high = pattern_interval(node, ty)
     return Ctor(IntRange(low, high))
+
+
+def _char_bounds(validator: 'TypeValidator', node: p.IntRange, ty: Type) -> bool:
+    """A char range reads a `char` value, and each bound is a char literal (CE2119)."""
+    if ty != BuiltinType.CHAR:
+        er.emit(validator.reporter, er.ERR.CE2119, node.loc, kind="a char",
+                got=display_type(ty))
+        return False
+    for bound in (node.low, node.high):
+        if not isinstance(bound.value, CharConst):
+            er.emit(validator.reporter, er.ERR.CE2119, bound.loc,
+                    kind=_article(_constant_kind(bound.value)), got=display_type(ty))
+            return False
+    return True
+
+
+def _article(kind: str) -> str:
+    """The kind of a literal with its article, for the `{kind}` slot of CE2119."""
+    return f"an {kind}" if kind == "integer" else f"a {kind}"
 
 
 def _has_string_bound(pattern: p.IntRange) -> bool:
@@ -524,7 +581,7 @@ def check_or_pattern(validator: 'TypeValidator', node: p.Or, ty: Type,
         piece: Optional[Pat | _Dropped] = _check_item(validator, alt, ty, note)
         if isinstance(alt, (p.Literal, p.IntRange)) and isinstance(piece, Ctor) \
                 and isinstance(piece.key, IntRange):
-            pieces.append((alt, _first_values(validator, alt, piece, seen)))
+            pieces.append((alt, _first_values(validator, alt, piece, seen, ty)))
             continue
         signature = _item_signature(alt)
         if piece is not None and isinstance(alt, (p.Variant, p.Literal)) \
@@ -743,7 +800,7 @@ def _spell(validator: 'TypeValidator', pattern: p.ShirPattern | p.PatBinding) ->
 
 
 def _first_values(validator: 'TypeValidator', alt: p.Literal | p.IntRange,
-                  row: Optional[Pat], seen: _Seen) -> Optional[Pat | _Dropped]:
+                  row: Optional[Pat], seen: _Seen, ty: Type) -> Optional[Pat | _Dropped]:
     """An integer alternative against the values above it (CE2075), then recorded.
 
     One value that an arm above matches is CE2075, and the alternative is dropped: it
@@ -758,14 +815,23 @@ def _first_values(validator: 'TypeValidator', alt: p.Literal | p.IntRange,
     shared = [(max(key.low, other.low), first) for other, first in seen.integers
               if other.overlaps(key)]
     if shared and (isinstance(alt, p.Literal)
-                   or not covers([other for other, _first in seen.integers], key)):
+                   or not covers([other for other, _first in seen.integers], key,
+                                 gaps_of(_signature(validator, ty)))):
         value, first = min(shared, key=lambda pair: pair[0])
         er.emit(validator.reporter, er.ERR.CE2075, alt.loc,
-                value=_spell_value(value, _radix_of(alt)), first=first)
+                value=_spell_of(alt, value), first=first)
         if isinstance(alt, p.Literal):
             return _DROPPED
     seen.integers.append((key, _spell(validator, alt)))
     return row
+
+
+def _spell_of(alt: p.Literal | p.IntRange, value: int) -> str:
+    """A value of an integer or a char pattern, for a diagnostic, in the form of `alt`."""
+    const = alt.low.value if isinstance(alt, p.IntRange) else alt.value
+    if isinstance(const, CharConst):
+        return spell_char(value)
+    return _spell_value(value, _radix_of(alt))
 
 
 def _radix_of(alt: p.Literal | p.IntRange) -> int:
@@ -895,14 +961,16 @@ def check_match_exhaustiveness(validator: 'TypeValidator', match: 's.Match',
 
 def _first_missing(match: 's.Match', ty: Type, witness: Pat) -> str:
     """The `{missing}` slot of CE2074: the first integer value that no arm matches, in the
-    base of the first integer arm, or the other strings."""
+    base of the first integer arm, the first char, or the other strings."""
     if ty == BuiltinType.STRING:
         return "every other string"
     if isinstance(witness, Ctor) and isinstance(witness.key, IntRange):
         value = witness.key.low
     else:
-        bounds = integer_range(ty)
+        bounds = pattern_domain(ty)
         value = bounds[0] if bounds is not None else 0
+    if ty == BuiltinType.CHAR:
+        return f"the char {spell_char(value)}"
     radix = next((_radix_of(alt) for arm in match.arms for alt in _alternatives(arm.pattern)
                   if isinstance(alt, (p.Literal, p.IntRange))), 10)
     return f"the value {_spell_value(value, radix)}"
@@ -911,7 +979,7 @@ def _first_missing(match: 's.Match', ty: Type, witness: Pat) -> str:
 def _help_for_an_empty_range(diagnostic, pattern: object, ty: Type) -> None:
     """A range like `5..5` at the top of an arm matches no value: say so."""
     if not isinstance(pattern, p.IntRange) or _has_string_bound(pattern) \
-            or integer_range(ty) is None:
+            or pattern_domain(ty) is None:
         return
     low, high = pattern_interval(pattern, ty)
     if low > high:
@@ -939,7 +1007,9 @@ def _signature(validator: 'TypeValidator', ty: Type) -> Signature:
     if is_own_type(ty):
         payload = own_payload_type(ty)
         return None if payload is None else [(OWN_KEY, (payload,))]
-    bounds = integer_range(ty)
+    if ty == BuiltinType.CHAR:
+        return IntegerColumn(0, MAX_SCALAR, gaps=((SURROGATES.start, SURROGATES.stop - 1),))
+    bounds = pattern_domain(ty)
     if bounds is not None:
         return IntegerColumn(*bounds)
     return None
@@ -990,7 +1060,8 @@ def _render_witness(validator: 'TypeValidator', pat: Pat, ty: Type) -> str:
                           for a, t in zip(pat.args, variant.associated_types, strict=False))
         return f"{head}({inner})"
     if isinstance(pat.key, IntRange):
+        spell = spell_char if ty == BuiltinType.CHAR else str
         if pat.key.low == pat.key.high:
-            return str(pat.key.low)
-        return f"{pat.key.low}..={pat.key.high}"
+            return spell(pat.key.low)
+        return f"{spell(pat.key.low)}..={spell(pat.key.high)}"
     return str(pat.key)

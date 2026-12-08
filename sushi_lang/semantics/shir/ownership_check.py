@@ -33,7 +33,8 @@ When the `borrow` pass ends on a body with no error, the check walks the body on
 asks the table: each consuming use and each capture has an `Ownership`; each iterator
 producer and each lazy adapter has LENT or OWNED, except the iterable of a direct walk
 (`Cursor`, `HashMapCursor`), which makes no value; each lent one has its heap decision;
-each `Loop` of kind `Protocol` or `IteratorValue` has its walk in place. The conditionally
+each `Loop` of kind `Protocol` or `IteratorValue` has its walk in place; each `it.next()`
+with a source row has its item view (`_reads_a_lent_item`). The conditionally
 moved locals have no check: no row for a local is the answer "moved on no path, or on
 every path". REJECT is an error of `borrow`, except at five positions, where it is a
 borrowed view with no error: the value of a `let` (a let-borrow of the owner), the value
@@ -53,7 +54,7 @@ from typing import Any, Callable, Iterator, TypeAlias
 
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.generics.iterators import (
-    answers_an_iterator, is_lazy_adapter, lends_a_part, produces_from_a_container)
+    NEXT, answers_an_iterator, is_lazy_adapter, lends_a_part, produces_an_iterator)
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, receiver_convention
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -182,7 +183,7 @@ def _direct_iterables(body: ShirBody, typeck: TypeckResults) -> set[ShirId]:
 
 
 def _makes_an_iterator(call: e.Call, typeck: TypeckResults) -> bool:
-    """Is `call` an iterator producer over a container, a lazy adapter, the clone of an
+    """Is `call` an iterator producer over a container or a text, a lazy adapter, the clone of an
     iterator, or a call with a `peek` return that answers an iterator?"""
     if _borrowed_call(call, typeck):
         return answers_an_iterator(typeck.type_of(call.shir_id))
@@ -190,9 +191,18 @@ def _makes_an_iterator(call: e.Call, typeck: TypeckResults) -> bool:
     if resolved is None or not isinstance(resolved.callee, Builtin):
         return False
     method = resolved.callee.method
-    return (produces_from_a_container(method.family, method.name, len(call.args))
+    return (produces_an_iterator(method.family, method.name, len(call.args))
             or is_lazy_adapter(method.family, method.name)
             or (method.family == ITERATOR_FAMILY and method.name == "clone"))
+
+
+def _reads_a_lent_item(call: e.Call, typeck: TypeckResults) -> bool:
+    """Is `call` an `it.next()` with a source row: its item is a borrow?"""
+    resolved = typeck.callee_of(call.shir_id)
+    return (_borrowed_call(call, typeck) and resolved is not None
+            and isinstance(resolved.callee, Builtin)
+            and resolved.callee.method.family == ITERATOR_FAMILY
+            and resolved.callee.method.name == NEXT)
 
 
 def _iterator_gaps(call: e.Call, ownership: OwnershipResults) -> Iterator[str]:
@@ -326,6 +336,9 @@ def missing_ownership(body: ShirBody, typeck: TypeckResults, lift: LiftResults,
         if (isinstance(value, e.Call) and value.shir_id not in direct
                 and _makes_an_iterator(value, typeck)):
             answers.extend(_iterator_gaps(value, ownership))
+        if (isinstance(value, e.Call) and _reads_a_lent_item(value, typeck)
+                and ownership.item_views_iterator(value.shir_id) is None):
+            answers.append("item view")
         if isinstance(value, e.Lambda):
             answers.extend(_capture_gaps(value, lift, ownership))
         if (isinstance(value, s.Loop) and _walks_a_value(value, typeck)

@@ -3,5 +3,5 @@
 
 fn main() i32:
     let string s = "Mostly Harmless"
-    s[0] := "x"
+    s[0] := 'x'
     return 0

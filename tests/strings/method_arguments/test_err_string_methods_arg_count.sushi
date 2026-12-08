@@ -5,10 +5,10 @@ use <collections/strings>
 fn main() i32:
   let string text = "test"
 
-  # ss() expects 2 arguments
-  print(text.ss())           # CE2009: expected 2, got 0
-  print(text.ss(1))          # CE2009: expected 2, got 1
-  print(text.ss(1, 2, 3))    # CE2009: expected 2, got 3
+  # get() expects 1 or 2 arguments
+  print(text.get())              # CE2009: expected 1 or 2, got 0
+  print(text.get(1, 2, 3))       # CE2009: expected 1 or 2, got 3
+  print(text.get(1, 2, 3, 4))    # CE2009: expected 1 or 2, got 4
 
   # contains() expects 1 argument
   print(text.contains())     # CE2009: expected 1, got 0

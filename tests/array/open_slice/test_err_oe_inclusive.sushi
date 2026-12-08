@@ -1,0 +1,7 @@
+# An inclusive range has an end: `s[1..=]` is a parse error.
+# EXPECT_ERROR_CODES_EXACT: CE6001
+
+fn main() i32:
+    let string s = "towel"
+    println(s[1..=])
+    return 0

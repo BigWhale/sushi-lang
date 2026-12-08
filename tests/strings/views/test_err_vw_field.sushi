@@ -1,0 +1,11 @@
+# A view from `sleft` cannot be stored in a struct field.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+struct Keep:
+    string part
+
+fn main() i32:
+    let string s = "Mostly Harmless".concat("")
+    let Keep k = Keep(s.sleft(6))
+    println(k.part)
+    return 0

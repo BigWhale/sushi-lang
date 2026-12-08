@@ -19,5 +19,5 @@ fn main() i32:
     b.items.push("b")
     println("{make_named()}")
     println("{b}")
-    println("{Named('ford', 1)} {b}")
+    println("{Named("ford", 1)} {b}")
     return 0

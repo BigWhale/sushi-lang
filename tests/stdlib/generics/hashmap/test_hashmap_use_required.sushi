@@ -9,7 +9,7 @@ fn main() i32:
     let Maybe@(string) val = map.get(1)
 
     if (val.is_some()):
-        println("Got value: {val.realise('')}")
+        println("Got value: {val.realise("")}")
     else:
         println("ERROR: Expected value")
         return 1

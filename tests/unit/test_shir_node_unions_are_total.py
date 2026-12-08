@@ -106,6 +106,7 @@ AST_EXPRESSION_ROWS: dict[str, tuple[str, ...]] = {
     "IntLit": ("Lit",),
     "FloatLit": ("Lit",),
     "BoolLit": ("Lit",),
+    "CharLit": ("Lit",),
     "BlankLit": ("Lit",),
     "StringLit": ("Lit",),
     "InterpolatedString": ("Interp",),

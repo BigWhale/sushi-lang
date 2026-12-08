@@ -1,0 +1,14 @@
+# The item of a walk in place borrows the walked iterator. The second hole calls `next()`
+# on that iterator, and the interpolation reads the item of the first hole after it
+# (#1404).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn pairs(poke Iterator@(peek string) it) ~:
+    foreach(s in it):
+        println("{s} {it.next().realise("-")}")
+
+fn main() i32:
+    let Iterator@(peek string) w = from(["a", "b"]).iter()
+    pairs(poke w)
+    return 0

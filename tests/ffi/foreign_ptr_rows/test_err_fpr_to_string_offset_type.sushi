@@ -5,6 +5,6 @@ unsafe external "C" as libc because "probe":
 
 fn main() i32:
     let ptr p = libc.malloc(8)
-    let string s = p.to_string("zero")
+    let string s = p.to_string("zero").realise("")
     println(s)
     return 0

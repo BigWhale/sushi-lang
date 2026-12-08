@@ -15,8 +15,8 @@ struct Box:
 
 
 fn main() i32:
-    let string s1 = "xxxxxxxxxxxx{'abcd'}"
-    let string s2 = "xxxxxxxxxxxx{'efgh'}"
+    let string s1 = "xxxxxxxxxxxx{"abcd"}"
+    let string s2 = "xxxxxxxxxxxx{"efgh"}"
     let string[2] names = [s1, s2]
     println("first = {names[0]}")
 

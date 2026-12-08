@@ -1,5 +1,6 @@
-# The answers of s, ss, sleft, sright and char_at for an index in range, past the end and
-# negative, kept as they are (#1378).
+# The answers of sleft, sright and get for an index in range, past the end and negative,
+# kept as they are (#1378). The lines of the removed `s`, `ss` and `char_at` keep their
+# text through `get` and `sleft`.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "b|[]|[]|[]|[]\nab|abc|[]|[]\nbc|abc|[]|[]\nbc|[]|[]|[]\nbc|[]|[ab]|[]\n"
@@ -7,9 +8,9 @@ fn main() i32:
     let string t = "abc"
     let i64 low = -3000000000
     let i64 high = 3000000000
-    println("{t.char_at(1)}|[{t.char_at(3)}]|[{t.char_at(-1)}]|[{t.char_at(high)}]|[{t.char_at(low)}]")
+    println("{t.get(1, 2).realise("")}|[{t.get(3, 4).realise("")}]|[{t.get(-1, 0).realise("")}]|[{t.get(high, high + 1).realise("")}]|[{t.get(low, low + 1).realise("")}]")
     println("{t.sleft(2)}|{t.sleft(high)}|[{t.sleft(-1)}]|[{t.sleft(low)}]")
     println("{t.sright(2)}|{t.sright(high)}|[{t.sright(-1)}]|[{t.sright(low)}]")
-    println("{t.s(1, 3)}|[{t.s(3, 9)}]|[{t.s(low, low)}]|[{t.s(high, high)}]")
-    println("{t.ss(1, 2)}|[{t.ss(3, 5)}]|[{t.ss(low, 2)}]|[{t.ss(high, 1)}]")
+    println("{t.get(1, 3).realise("")}|[{t.get(3, 9).realise("")}]|[{t.get(low, low).realise("")}]|[{t.get(high, high).realise("")}]")
+    println("{t.get(1, 3).realise("")}|[{t.get(3, 8).realise("")}]|[{t.sleft(2)}]|[{t.get(high, high + 1).realise("")}]")
     return 0

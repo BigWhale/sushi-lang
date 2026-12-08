@@ -1,0 +1,37 @@
+# `next()` reads one item of a `flat_map` by hand. The items are OWNED: the inner iterator
+# that gave an item can end, and its storage can go, while the item lives. So an item stays
+# good after the next call moves on to the next inner iterator, over a borrowed outer
+# iterator and over an owned one, and two calls in one statement are legal.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "w10 w20 w21\nend\nw10 w20\nw21 end\n11\nw20 w21\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{n}{k}")
+    return out
+
+fn main() i32:
+    let i32[] counts = from([1, 0, 2])
+    let Iterator@(string) it = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    let string a = it.next().realise("end")
+    let Maybe@(string) b = it.next()
+    let string c = it.next().realise("end")
+    println("{a} {b.realise("end")} {c}")
+    println(it.next().realise("end"))
+
+    let Iterator@(string) o = from([1, 2]).iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    println("{o.next().realise("end")} {o.next().realise("end")}")
+    let string d = o.next().realise("end")
+    let string e = o.next().realise("end")
+    println("{d} {e}")
+
+    let Iterator@(i32) n = counts.iter().flat_map(nom |i32 k| from([k + 6]).iter())
+    println(n.next().realise(-1) + n.next().realise(-1) - n.next().realise(-1) + 6)
+    let Iterator@(string) rest = counts.iter().skip(2).flat_map(nom |i32 k| words(k).iter().clone_each())
+    let string f = rest.next().realise("end")
+    let string g = rest.next().realise("end")
+    println("{f} {g}")
+    return 0

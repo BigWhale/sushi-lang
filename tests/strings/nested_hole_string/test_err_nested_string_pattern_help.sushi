@@ -1,0 +1,11 @@
+# A string pattern with a nested string in a hole is CE2123. The help gives a string
+# that parses: the quotes of the nested string take a backslash, as the braces do.
+# EXPECT_ERROR_CODES_EXACT: CE2123
+# EXPECT_STDERR_CONTAINS: help: write "\{ \"x\" \}" to match the braces as text
+
+fn main() i32:
+    let string s = "a"
+    match s:
+        "{ "x" }" -> println("x")
+        _ -> println("y")
+    return 0

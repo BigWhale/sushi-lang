@@ -60,10 +60,18 @@ class IntegerColumn:
     """The signature of an integer type: every value from `low` to `high`.
 
     It has no fixed list of constructors. The rows of a matrix split it into intervals at
-    the bounds of their keys, and each interval is one constructor of no arguments.
+    the bounds of their keys, and each interval is one constructor of no arguments. A
+    `gap` is an inclusive interval of values that the type cannot hold (the surrogates of
+    a `char`): no row has to match it.
     """
     low: int
     high: int
+    gaps: Tuple[Tuple[int, int], ...] = ()
+
+
+def gaps_of(signature: "Signature") -> Tuple[Tuple[int, int], ...]:
+    """The gaps of an integer column, or none for every other signature."""
+    return signature.gaps if isinstance(signature, IntegerColumn) else ()
 
 
 def string_key(value: str) -> Tuple[str, str]:
@@ -140,25 +148,34 @@ class PatternMatrix:
         return ()
 
     @staticmethod
-    def _split(rows: List[List[Pat]], span: IntRange) -> List[IntRange]:
-        """`span` cut at the bounds of the integer keys at the head of the rows.
+    def _split(rows: List[List[Pat]], span: IntRange,
+               gaps: Tuple[Tuple[int, int], ...] = ()) -> List[IntRange]:
+        """`span` cut at the bounds of the integer keys at the head of the rows and at the
+        bounds of each gap, with no piece in a gap.
 
         Each piece is inside a head key or outside it, so one containment test answers
         whether a row matches all of a piece. An empty span has no piece.
         """
         if span.is_empty():
             return []
+        bounds = [head.key for head in (row[0] for row in rows)
+                  if isinstance(head, Ctor) and isinstance(head.key, IntRange)
+                  and not head.key.is_empty()]
+        bounds += [IntRange(low, high) for low, high in gaps]
         cuts = {span.low}
-        for row in rows:
-            head = row[0]
-            if isinstance(head, Ctor) and isinstance(head.key, IntRange) \
-                    and not head.key.is_empty():
-                for cut in (head.key.low, head.key.high + 1):
-                    if span.low < cut <= span.high:
-                        cuts.add(cut)
+        for key in bounds:
+            for cut in (key.low, key.high + 1):
+                if span.low < cut <= span.high:
+                    cuts.add(cut)
         starts = sorted(cuts)
         ends = [start - 1 for start in starts[1:]] + [span.high]
-        return [IntRange(low, high) for low, high in zip(starts, ends, strict=True)]
+        return [IntRange(low, high) for low, high in zip(starts, ends, strict=True)
+                if not any(low_gap <= low and high <= high_gap for low_gap, high_gap in gaps)]
+
+    @classmethod
+    def _pieces(cls, rows: List[List[Pat]], column: IntegerColumn) -> List[IntRange]:
+        """The pieces of an integer column (`_split`)."""
+        return cls._split(rows, IntRange(column.low, column.high), column.gaps)
 
     @staticmethod
     def _expand(rows: List[List[Pat]]) -> List[List[Pat]]:
@@ -196,7 +213,7 @@ class PatternMatrix:
             return None, set()
         heads = {row[0].key for row in rows if isinstance(row[0], Ctor)}
         if isinstance(signature, IntegerColumn):
-            pieces = self._split(rows, IntRange(signature.low, signature.high))
+            pieces = self._pieces(rows, signature)
             if all(_covered(piece, heads) for piece in pieces):
                 return [(piece, ()) for piece in pieces], heads
             return None, heads
@@ -213,8 +230,9 @@ class PatternMatrix:
         if isinstance(head, Or):
             return any(self.useful(rows, [alt] + vector[1:], types) for alt in head.alts)
         if isinstance(head, Ctor) and isinstance(head.key, IntRange):
+            gaps = gaps_of(self.signature(types[0]))
             return any(self.useful(self._specialize(rows, piece, 0), vector[1:], types[1:])
-                       for piece in self._split(rows, head.key))
+                       for piece in self._split(rows, head.key, gaps))
         if isinstance(head, Ctor):
             arg_types = self._arg_types(head.key, types[0])
             return self.useful(self._specialize(rows, head.key, len(head.args)),
@@ -255,7 +273,7 @@ class PatternMatrix:
         if listed is None or not heads:
             fills: List[Pat] = [WILD]
         elif isinstance(listed, IntegerColumn):
-            pieces = self._split(rows, IntRange(listed.low, listed.high))
+            pieces = self._pieces(rows, listed)
             fills = [Ctor(piece) for piece in pieces if not _covered(piece, heads)]
         else:
             fills = [Ctor(key, (WILD,) * len(arg_types))
@@ -272,11 +290,13 @@ def _covered(piece: IntRange, heads: set) -> bool:
     return any(isinstance(key, IntRange) and key.contains(piece) for key in heads)
 
 
-def covers(keys: Sequence[IntRange], key: IntRange) -> bool:
-    """Do the integer keys together hold every value of `key`? An empty key: True."""
+def covers(keys: Sequence[IntRange], key: IntRange,
+           gaps: Tuple[Tuple[int, int], ...] = ()) -> bool:
+    """Do the integer keys together hold every value of `key` outside the `gaps`? An empty
+    key: True."""
     rows: List[List[Pat]] = [[Ctor(k)] for k in keys]
     heads = set(keys)
-    return all(_covered(piece, heads) for piece in PatternMatrix._split(rows, key))
+    return all(_covered(piece, heads) for piece in PatternMatrix._split(rows, key, gaps))
 
 
 def intersects(first: Pat, second: Pat) -> bool:

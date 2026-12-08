@@ -35,7 +35,7 @@ from sushi_lang.semantics.shir import (
 
 #: The AST classes that lowering handles. A chunk that lowers a class adds it here.
 LOWERED: frozenset[str] = frozenset({
-    "IntLit", "FloatLit", "BoolLit", "StringLit", "BlankLit",
+    "IntLit", "FloatLit", "BoolLit", "CharLit", "StringLit", "BlankLit",
     "Name", "UnaryOp", "BinaryOp",
     "Call", "MethodCall", "DotCall",
     "ExprStmt", "Return", "Print", "PrintLn",

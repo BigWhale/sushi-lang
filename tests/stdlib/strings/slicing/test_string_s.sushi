@@ -26,66 +26,66 @@ use <collections/strings>
 fn main() i32:
     # Test 1: Basic slice - characters 0 to 5
     let string s1 = "Hello World"
-    let string slice1 = s1.s(0, 5)
+    let string slice1 = s1.sleft(5)
     println(slice1)  # Expected: Hello
 
     # Test 2: Middle slice
     let string s2 = "Hello World"
-    let string slice2 = s2.s(6, 11)
+    let string slice2 = s2[6..11]
     println(slice2)  # Expected: World
 
     # Test 3: UTF-8 aware - character-based (not byte-based)
     let string s3 = "café"
-    let string slice3 = s3.s(0, 3)
+    let string slice3 = s3.sleft(3)
     println(slice3)  # Expected: caf (3 characters)
     println(slice3.len())  # Expected: 3
 
     # Test 4: UTF-8 aware - include multi-byte character
     let string s4 = "café"
-    let string slice4 = s4.s(2, 4)
+    let string slice4 = s4[2..4]
     println(slice4)  # Expected: fé (2 characters)
     println(slice4.len())  # Expected: 2
 
     # Test 5: UTF-8 Chinese characters
     let string s5 = "你好世界"
-    let string slice5 = s5.s(1, 3)
+    let string slice5 = s5[1..3]
     println(slice5)  # Expected: 好世 (2 characters)
     println(slice5.len())  # Expected: 2
     println(slice5.size())  # Expected: 6 (6 bytes)
 
     # Test 6: Empty slice (start == end)
     let string s6 = "test"
-    let string slice6 = s6.s(2, 2)
+    let string slice6 = s6[2..2]
     println(slice6.size())  # Expected: 0
 
     # Test 7: Start > end (should return empty)
     let string s7 = "test"
-    let string slice7 = s7.s(3, 1)
+    let string slice7 = s7.get(3, 1).realise("")
     println(slice7.size())  # Expected: 0
 
     # Test 8: End beyond string length (should clamp to length)
     let string s8 = "Hello"
-    let string slice8 = s8.s(2, 100)
+    let string slice8 = s8.sright(s8.len() - 2)
     println(slice8)  # Expected: llo
 
     # Test 9: Negative start (should clamp to 0)
     let string s9 = "Hello"
-    let string slice9 = s9.s(-5, 3)
+    let string slice9 = s9.sleft(3)
     println(slice9)  # Expected: Hel
 
     # Test 10: Full string copy
     let string s10 = "copy"
-    let string slice10 = s10.s(0, 4)
+    let string slice10 = s10.sleft(4)
     println(slice10)  # Expected: copy
 
     # Test 11: Single character slice
     let string s11 = "abcdef"
-    let string slice11 = s11.s(3, 4)
+    let string slice11 = s11[3..4]
     println(slice11)  # Expected: d
 
     # Test 12: UTF-8 emoji slice
     let string s12 = "👋🌍 Hello"
-    let string slice12 = s12.s(0, 2)
+    let string slice12 = s12.sleft(2)
     println(slice12.len())  # Expected: 2 (2 emojis)
 
     return 0

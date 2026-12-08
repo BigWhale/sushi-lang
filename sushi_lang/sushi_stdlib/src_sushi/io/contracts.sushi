@@ -3,8 +3,8 @@ io/contracts -- Reader, Writer and Seek: what a handle can do, named apart from 
 handle IS.
 
 The module ships as bundled .sushi source and is merged as a compilation unit when
-imported (`use <io/contracts>`). It declares three perks, one function over them,
-read_all(), and the method SeekFrom.whence(); no struct and no constant. A consumer
+imported (`use <io/contracts>`). It declares three perks, two functions over them,
+read_text() and read_all(), and the method SeekFrom.whence(); no struct and no constant. A consumer
 writes `@(R: Reader)` and takes a File, a TcpStream or anything later that satisfies the
 contract.
 
@@ -15,8 +15,8 @@ the detailed enum -- open() and connect() -- while the data path is one channel 
 generic can propagate with ??.
 
 Limitations: a perk has no default implementations, so a convenience above these methods is
-a free generic function rather than a provided method -- read_all() is the one this module
-ships. A perk cannot carry a type parameter, so there is no generic Reader@(T).
+a free generic function rather than a provided method -- read_text() and read_all() are the
+two this module ships. A perk cannot carry a type parameter, so there is no generic Reader@(T).
 :##
 
 public use <io/error>
@@ -33,10 +33,10 @@ than with no fill, and a 64 KiB read about 40 percent. A fill-into form could no
 the allocation, because a u8[] crosses to the descriptor primitive by value and the primitive
 cannot set the caller's length.
 
-The bound counts BYTES, and one read may therefore split a multi-byte sequence. The
-caller's answer is to accumulate bytes and convert once, the way read_all() and
-read_line() do; converting each chunk on its own cuts the character in two. A character
-bound would need a character index the string layer does not have.
+The bound counts BYTES. read() never cuts a character: when the last bytes of a read start
+a character, it reads the missing bytes too, so the text can be up to 3 bytes longer than
+the bound. Bytes that are not UTF-8 give IoError.InvalidUtf8. read_bytes() gives the exact
+bytes, and it can split a character.
 
 An EMPTY answer means end of input, which is what lets a caller loop until the answer is
 empty. A short answer is not an end: a pipe hands over whatever has arrived.
@@ -61,6 +61,72 @@ public perk Reader:
     fn read_bytes(poke self, i64 max) u8[] | IoError
 
 ##:
+Gives the width in bytes of the character that a lead byte starts.
+
+- Parameter lead: The first byte of the character.
+- Returns: 1 to 4, or 0 when the byte cannot start a character.
+:##
+fn char_width(u8 lead) i64:
+    if (lead < 0x80):
+        return 1
+    if (lead < 0xc2):
+        return 0
+    if (lead < 0xe0):
+        return 2
+    if (lead < 0xf0):
+        return 3
+    if (lead < 0xf5):
+        return 4
+    return 0
+
+##:
+Counts the bytes that the last character of a chunk does not have yet.
+
+- Parameter bytes: The chunk.
+- Returns: 1 to 3 when the last 1 to 3 bytes start a character, else 0.
+:##
+fn missing_bytes(u8[] bytes) i64:
+    let i64 n = bytes.len()
+    let i64 floor = n - 3
+    if (floor < 0):
+        floor := 0
+    let i64 i = n - 1
+    while (i >= floor):
+        let u8 b = bytes[i]
+        if (b < 0x80 or b >= 0xc0):
+            let i64 need = char_width(b) - (n - i)
+            if (need > 0):
+                return need
+            return 0
+        i := i - 1
+    return 0
+
+##:
+Reads what one read gives, as text, and never cuts a character.
+
+When the last bytes of the read start a character, the function reads the missing bytes
+too, so the text can be up to 3 bytes longer than `max`. The read() of each stdlib reader
+forwards here.
+
+- Parameter r: The reader.
+- Parameter max: The most bytes to take, before a character is completed.
+- Returns: The text that arrived, empty at end of input.
+- Errors: IoError, when a read failed. IoError.InvalidUtf8, with the byte offset of the
+  first bad byte, when the bytes are not UTF-8, also when the input ends inside a character.
+:##
+public fn read_text@(R: Reader)(poke R r, i64 max) string | IoError:
+    let u8[] chunk = r.read_bytes(max)??
+    let i64 missing = missing_bytes(chunk)
+    while (missing > 0):
+        let u8[] more = r.read_bytes(missing)??
+        if (more.len() == 0):
+            break
+        missing := missing - more.len()
+        chunk.extend(more)
+    let string text = string.from_bytes(nom chunk)??
+    return Result.Ok(text)
+
+##:
 Reads everything left in a reader, as text.
 
 The loop takes read_bytes() until the answer is empty, keeps the bytes, and converts them
@@ -69,7 +135,8 @@ answer is held in memory at once. File.read_all() and BufReader.read_all() forwa
 
 - Parameter r: The reader to take the rest of.
 - Returns: Everything from the reader's position to the end of input.
-- Errors: IoError, when a read failed.
+- Errors: IoError, when a read failed. IoError.InvalidUtf8, with the byte offset of the
+  first bad byte, when the bytes are not UTF-8.
 :##
 public fn read_all@(R: Reader)(poke R r) string | IoError:
     let u8[] all = from([])
@@ -78,7 +145,8 @@ public fn read_all@(R: Reader)(poke R r) string | IoError:
         if (chunk.len() == 0):
             break
         all.extend(chunk)
-    return Result.Ok(all.to_string())
+    let string text = string.from_bytes(nom all)??
+    return Result.Ok(text)
 
 ##:
 A handle bytes can be written to.

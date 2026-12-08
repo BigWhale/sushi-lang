@@ -25,17 +25,20 @@ _add(ErrorMessage("RE2020", Severity.ERROR,
     "array index %lld out of bounds for array of size %lld",
     Category.RUNTIME, "Array access with index outside valid range [0, size). The index may be of any integer type, and the check compares it and the size as 64-bit values read unsigned, so a negative index and an index that a u32 cannot hold both fail (docs/adr/0001-index-width-i64.md)."))
 
-# A slice range outside the array. The text is the printf format: three %lld, matching the
-# (start, exclusive end, size) triple the range check passes, each an i64.
+# A slice range outside the array. The text is the printf format: the start (%lld), the
+# operator as written (%.*s, `..` or `..=`), the end as written (%lld) and the length (%lld).
 _add(ErrorMessage("RE2028", Severity.ERROR,
-    "slice %lld..%lld is out of bounds for a length of %lld",
+    "slice %lld%.*s%lld is out of bounds for a length of %lld",
     Category.RUNTIME, "A slice `data[a..b]` views the elements a to b-1 of an array, and "
     "`data[a..=b]` the elements a to b (#1226, docs/design/slices.md). On a string, the "
     "bounds and the length are CHARACTER counts, not byte counts. The range must hold "
     "`0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of "
     "range does (RE2020). This is not the clamp rule of `.s()` and `.ss()`, which are the "
-    "copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of "
-    "size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go "
+    "copies. The text gives the bounds as written, so `data[1..=3]` on an array of size 3 "
+    "prints `1..=3`, and `data[0..=-1]` prints `0..=-1` (#1427). An inclusive end below 0 or "
+    "at the i64 maximum has no exclusive end, so it stops the program before the add of one. "
+    "The open slice `data[a..]` gives the length as its end. `a == b` is an empty view and is "
+    "legal. Readable bounds that go "
     "down are the compile error CE2125; computed bounds that go down are this error, and "
     "not an empty view. The `dont_panic` marker does not remove this check (S7): a bad "
     "slice is a descriptor with a wrong length that leaves the marked body, and every "

@@ -1,0 +1,13 @@
+# A slice that is the base of an index is a view of its string to the end of the index:
+# an index that changes the string frees the bytes the view reads (#1425).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn idx(poke string s) i32:
+    s := "".clone()
+    return 0
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let char c = s[0..5][idx(poke s)]
+    println("{c}")
+    return 0

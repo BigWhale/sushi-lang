@@ -5,13 +5,14 @@ import contextvars
 import hashlib
 import os
 import pickle
+import re
 import stat
 import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 import lark
 from lark import Lark, Token, UnexpectedInput
@@ -207,31 +208,77 @@ def parse_hole(text: str):
         _IN_HOLE.reset(reset)
 
 
-def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
-    """Whether a STRING that opens an interpolation hole stands before this column.
+@lru_cache(maxsize=None)
+def _terminal_regex(name: str) -> re.Pattern[str]:
+    """The compiled pattern of the lexer terminal `name`."""
+    return re.compile(build_parser().get_terminal(name).pattern.to_regexp())
 
-    That is the #502 shape: a double-quoted literal inside a hole closed the
-    OUTER literal, so the lexer handed the parser garbage and the error names a
-    token nobody wrote. The lexer's own STRING pattern finds the tokens; a hole
-    is open when the token's content holds more unescaped `{` than `}`.
+
+def _strings_in(text: str, before: int) -> Iterator[re.Match[str]]:
+    """The STRING tokens in `text` that start before the index `before`.
+
+    A char literal is skipped, so the quote in `'"'` does not open a string. The walk
+    stops at a quote that opens no STRING token.
     """
-    import re
+    string, char = _terminal_regex("STRING"), _terminal_regex("CHAR_LIT")
+    at = 0
+    while True:
+        starts = [i for i in (text.find('"', at), text.find("'", at)) if i != -1]
+        if not starts or min(starts) >= before:
+            return
+        start = min(starts)
+        if text[start] == "'":
+            literal = char.match(text, start)
+            at = literal.end() if literal is not None else start + 1
+            continue
+        match = string.match(text, start)
+        if match is None:
+            return
+        yield match
+        at = match.end()
 
-    for match in re.finditer(r'"(?:[^"\\]|\\.)*"', line_text[:max(col - 1, 0)]):
+
+def _string_opens_a_hole_before(line_text: str, col: int) -> bool:
+    """Whether a STRING with a hole that does not close stands before this column.
+
+    A string in a hole that has no closing quote leaves the hole open, so the lexer
+    ends the outer literal at the quote that opens the inner one, and the parse fails
+    on the text after it. The lexer's own STRING pattern finds the tokens, and the hole
+    scanner finds a hole that does not close.
+    """
+    from sushi_lang.semantics.ast_builder.utils.string_processing import hole_end
+
+    text = line_text[:max(col - 1, 0)]
+    for match in _strings_in(text, len(text)):
         content = match.group(0)[1:-1]
-        opens = closes = 0
         i = 0
         while i < len(content):
-            ch = content[i]
-            if ch == "\\":
+            if content[i] == "\\":
                 i += 2
                 continue
-            if ch == "{":
-                opens += 1
-            elif ch == "}":
-                closes += 1
+            if content[i] == "{":
+                close = hole_end(content, i + 1)
+                if close is None:
+                    return True
+                i = close
             i += 1
-        if opens > closes:
+    return False
+
+
+def _string_nests_too_deep_before(line_text: str, col: int) -> bool:
+    """Whether a STRING before this column nests deeper than the lexer reads.
+
+    The lexer reads strings three deep. A string that the hole scanner, one level
+    deeper, reads to a later end than the lexer nests too deep.
+    """
+    from sushi_lang.semantics.ast_builder.utils.string_processing import (
+        STRING_DEPTH,
+        string_end,
+    )
+
+    for match in _strings_in(line_text, col - 1):
+        end = string_end(line_text, match.start(), STRING_DEPTH + 1)
+        if end is not None and end > match.end():
             return True
     return False
 
@@ -322,10 +369,12 @@ def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
     col = getattr(e, "column", None)
     if src and line is not None and col is not None:
         lines = src.splitlines()
+        if 1 <= line <= len(lines) and _string_nests_too_deep_before(lines[line - 1], col):
+            return ("strings in interpolation holes go only three deep; bind the "
+                    "innermost string to a local first")
         if 1 <= line <= len(lines) and _string_opens_a_hole_before(lines[line - 1], col):
-            return ("a double-quoted string cannot stand inside an interpolation "
-                    "hole; use single quotes inside the hole, or bind the "
-                    "expression to a local first")
+            return ("an interpolation hole in a string on this line has no closing "
+                    "'}'; make sure that each string in the hole has its closing quote")
 
     return None
 

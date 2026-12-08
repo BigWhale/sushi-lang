@@ -1,0 +1,10 @@
+# `Iterator.name()` reaches only the built-in statics of the iterator, so a static on an
+# iterator target could never be called (CE2104).
+# EXPECT_ERROR_CODES_EXACT: CE2104
+use <collections/iter>
+
+extend Iterator@(T) static make() i64:
+    return 0
+
+fn main() i32:
+    return 0

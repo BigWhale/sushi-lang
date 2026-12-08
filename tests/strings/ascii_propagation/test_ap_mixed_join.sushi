@@ -1,0 +1,22 @@
+# A producer with more than one input gives an ASCII text only when each input is ASCII.
+# The calls are join of a mixed list and of an ASCII list, replace with a new part that
+# is not ASCII, and a pad that is not ASCII. The count and the slice show each answer.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "7\nb-č\n8\nb-x\n12\nb+č\n9\n cč\n6\nččt\n6\neač\n"
+# EXPECT_NO_LEAKS
+use <collections/strings>
+
+fn show(string x) ~:
+    println(x.len())
+    println(x[1..4])
+
+fn main() i32:
+    let string[] mixed = from(["ab", "č", "cd"])
+    show("-".join(mixed))
+    let string[] plain = from(["ab", "xy", "cd"])
+    show("-".join(plain))
+    show("+č+".join(plain))
+    show("a cat sat".replace("a", "č"))
+    show("tea".pad_left(6, "č"))
+    show("tea".pad_right(6, "č"))
+    return 0

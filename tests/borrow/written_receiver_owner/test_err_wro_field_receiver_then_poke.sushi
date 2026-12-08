@@ -1,0 +1,27 @@
+# A field receiver that a call writes keeps its owner until the call ends. A later
+# argument that changes the owner is refused (#1406).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'bs' while 'bs[0].items.push(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:23:28: error [CE2412]
+# EXPECT_STDERR_CONTAINS: cannot mutate 'b' while 'b.items.push(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:24:24: error [CE2412]
+
+struct Box:
+    i32[] items
+
+fn empty(poke Box[] bs) i32:
+    bs.clear()
+    return 1
+
+fn reset(poke Box b) i32:
+    b := Box(items: from([9]))
+    return 1
+
+fn main() i32:
+    let Box[] bs = from([Box(items: from([1]))])
+    let Box b = Box(items: from([1]))
+    bs[0].items.push(empty(poke bs))
+    b.items.push(reset(poke b))
+    println(bs.len())
+    println(b.items.len())
+    return 0

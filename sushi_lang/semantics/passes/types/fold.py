@@ -111,6 +111,8 @@ def _lit(_folder: Folder, node: e.Lit, ty: Optional[Type]) -> Optional[Readable]
                                   else BuiltinType.F64)
         case e.BoolConst(value):
             return ScalarConstant(value, BuiltinType.BOOL)
+        case e.CharConst(value):
+            return ScalarConstant(value, BuiltinType.CHAR)
         case e.StrConst(value):
             return ScalarConstant(value, BuiltinType.STRING)
     return None

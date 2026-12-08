@@ -1,0 +1,12 @@
+# A string view (`.trim()`) of an element of the array that `fill` refills is refused, on
+# a dynamic array and on a fixed array (#1418).
+# EXPECT_ERROR_CODES_EXACT: CE2430, CE2430
+
+fn main() i32:
+    let string[] xs = from([" Mostly Harmless ".clone(), "b".clone()])
+    xs.fill(xs[0].trim())
+    println(xs[1])
+    let string[2] ys = [" Mostly Harmless ".clone(), "b".clone()]
+    ys.fill(ys[0].trim())
+    println(ys[1])
+    return 0

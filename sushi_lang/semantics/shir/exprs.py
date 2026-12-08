@@ -41,6 +41,12 @@ class BoolConst:
 
 
 @dataclass(frozen=True, slots=True)
+class CharConst:
+    """A char literal: its code point."""
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
 class BlankConst:
     """`~`."""
 
@@ -50,7 +56,7 @@ class StrConst:
     value: str
 
 
-Constant: TypeAlias = IntConst | FloatConst | BoolConst | BlankConst | StrConst
+Constant: TypeAlias = IntConst | FloatConst | BoolConst | CharConst | BlankConst | StrConst
 
 
 # -- the base of every expression --------------------------------------------------
@@ -116,10 +122,11 @@ class Index(ExprNode):
 
 @dataclass(slots=True)
 class Slice(ExprNode):
-    """`data[a..b]`: a borrowed view (docs/design/slices.md)."""
+    """`data[a..b]`: a borrowed view (docs/design/slices.md). The open slice `data[a..]`
+    has no `end`: the end is the length of the base."""
     base: ShirExpr
     start: ShirExpr
-    end: ShirExpr
+    end: Optional[ShirExpr]
     inclusive: bool
 
 

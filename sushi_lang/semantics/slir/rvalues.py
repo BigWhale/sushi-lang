@@ -7,14 +7,14 @@ because the backend reads the semantic type and never the layout.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, TypeAlias
+from typing import Literal, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.operators import BinOp, UnOp
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir.places import Operand, Place
 from sushi_lang.semantics.typesys import (
-    BorrowMode, FunctionType, IteratorType, StructType, Type)
+    ArrayType, BorrowMode, BuiltinType, FunctionType, IteratorType, StructType, Type)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +88,21 @@ class IterMapView:
     lent: bool
 
 
+#: How the state of `split` holds its delimiter: a view of a place that the iterator
+#: borrows, the move of a temporary, or its own copy of a place (an owned iterator).
+Delimiter: TypeAlias = Literal["view", "taken", "copied"]
+
+
+@dataclass(frozen=True, slots=True)
+class IterText:
+    """The cursor over the text of a string, for the producer `method` (`chars`, `split`,
+    `lines`, `split_whitespace`): one part, the text, as a read when `lent`, else as its
+    move. `split` has a second part, the delimiter, held as `delimiter` says."""
+    method: str
+    lent: bool
+    delimiter: Optional[Delimiter] = None
+
+
 @dataclass(frozen=True, slots=True)
 class IterRange:
     """Two parts: the first value and the count; item k is `first + step * k`."""
@@ -138,9 +153,51 @@ class IterCloneEach:
     source: IteratorType
 
 
-IterAdapter: TypeAlias = IterMap | IterFilter | IterEnumerate | IterZip | IterCloneEach
+@dataclass(frozen=True, slots=True)
+class IterTake:
+    """Two parts: the move of the inner iterator, then the count as an `i64`."""
+    source: IteratorType
 
-IterSource: TypeAlias = IterElements | IterMapView | IterRange | IterNew | IterAdapter
+
+@dataclass(frozen=True, slots=True)
+class IterSkip:
+    """The parts of `IterTake`; the count is the number of items to skip."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterStepBy:
+    """The parts of `IterTake`; the count is the step."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterChain:
+    """Two parts: the move of the inner iterator, then the move of the second iterator, of
+    the type `source` too."""
+    source: IteratorType
+
+
+@dataclass(frozen=True, slots=True)
+class IterTakeWhile:
+    """The parts of `IterMap`; the function is the predicate."""
+    source: IteratorType
+    function: FunctionType
+
+
+@dataclass(frozen=True, slots=True)
+class IterFlatMap:
+    """The parts of `IterMap`; the function answers each inner iterator."""
+    source: IteratorType
+    function: FunctionType
+
+
+IterAdapter: TypeAlias = (IterMap | IterFilter | IterEnumerate | IterZip | IterCloneEach
+                          | IterTake | IterSkip | IterStepBy | IterChain | IterTakeWhile
+                          | IterFlatMap)
+
+IterSource: TypeAlias = (IterElements | IterMapView | IterText | IterRange | IterNew
+                         | IterAdapter)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,10 +268,37 @@ class Len:
 @dataclass(frozen=True, slots=True)
 class Slice:
     """A borrowed view of `place`, from `start` to `end`: a `T[]` of an array, a `string` of
-    a string, whose bounds are character indexes."""
+    a string, whose bounds are byte offsets (a `CharRange` gives them)."""
     place: Place
     start: Operand
     end: Operand
+
+
+@dataclass(frozen=True, slots=True)
+class CharRange:
+    """The characters `start..end` of the string in `place`, as the `CHAR_RANGE` value: the
+    byte offset of `start`, the byte offset of `end`, and 1 when `0 <= start <= end <= count`
+    holds, else 0. The two offsets are valid only under that check. With no `end` (the open
+    slice `s[a..]`) the end is the count: its byte offset is the size, and the check is
+    `0 <= start <= count`."""
+    place: Place
+    start: Operand
+    end: Optional[Operand]
+
+
+@dataclass(frozen=True, slots=True)
+class CharDecode:
+    """The `char` whose UTF-8 bytes start at the byte offset `start` of the string in
+    `place`. `end` is the byte offset of the next character: the decode reads no byte at
+    or past it. A `CharRange` gives the two offsets."""
+    place: Place
+    start: Operand
+    end: Operand
+
+
+#: The type of the value of a `CharRange`, and the index of each of its three `i64` values.
+CHAR_RANGE = ArrayType(BuiltinType.I64, 3)
+CHAR_RANGE_START, CHAR_RANGE_END, CHAR_RANGE_OK = 0, 1, 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +308,8 @@ class Ref:
 
 
 Rvalue: TypeAlias = (
-    Use | Binary | Unary | Cast | Aggregate | Discriminant | Clone | Len | Slice | Ref
+    Use | Binary | Unary | Cast | Aggregate | Discriminant | Clone | Len | Slice | CharRange
+    | CharDecode | Ref
 )
 
 
@@ -239,7 +324,9 @@ def operands_of(value: Rvalue) -> tuple[Operand | Place, ...]:
         return value.parts
     if isinstance(value, (Discriminant, Len, Ref)):
         return (value.place,)
-    if isinstance(value, Slice):
+    if isinstance(value, (Slice, CharDecode)):
         return (value.place, value.start, value.end)
+    if isinstance(value, CharRange):
+        return (value.place, value.start) + (() if value.end is None else (value.end,))
     er.raise_internal_error("CE0000", detail=f"no operands for the SLIR rvalue "
                                              f"{type(value).__name__}")

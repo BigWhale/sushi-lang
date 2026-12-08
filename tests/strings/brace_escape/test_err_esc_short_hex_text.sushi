@@ -1,0 +1,10 @@
+# A '\x' escape with no hex digits is only the two characters '\x' in the error. The
+# escape after it is legal and is not part of the error.
+# EXPECT_ERROR_CODES_EXACT: CE6017
+# EXPECT_STDERR_CONTAINS: test_err_esc_short_hex_text.sushi:9:18
+# EXPECT_STDERR_CONTAINS: "unknown escape '\x' in a string literal: '\x' needs 2 hex digits"
+
+fn main() i32:
+    let i32 q = 1
+    println("{q} \x\n")
+    return 0

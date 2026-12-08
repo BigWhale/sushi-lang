@@ -1,0 +1,17 @@
+# A part of the payload of a `match` over a view local is a view of the owner of that local.
+# The match is the last use of the local, so its region ends at the top of the arm. The
+# region of each binder is over the owner, so it stays open in the arm while the part lives.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "key\nvalue\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: mar_view_local_scrutinee.slir
+
+fn main() i32:
+    let string s = "key".concat(":value")
+    let Maybe@((string, string)) m = s.split_once(":")
+    match m:
+        Maybe.Some((k, v)) ->
+            println(k)
+            println(v)
+        Maybe.None() -> println("none")
+    return 0

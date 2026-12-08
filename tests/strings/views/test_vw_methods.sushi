@@ -1,0 +1,80 @@
+# `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright` and the
+# `trim_*_matches` / `trim_*_chars` methods of `<collections/strings>` answer views of the
+# receiver, with no copy. A view keeps the character count of non-ASCII text. A miss of
+# `strip_prefix` / `strip_suffix` answers all of the receiver. `sleft` / `sright` clamp.
+# `.clone()` of a view owns its bytes, and a `peek string` function can return a view. The
+# owner stays usable after its views.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[Mostly Harmless] [Mostly Harmless  ] [  Mostly Harmless]\n[čaj žep] [čaj žep  ] [  čaj žep] 7 9 9\n[] 0\n[lit]\n[žep.txt] [čaj/žep] 7 7\n[čaj/žep.txt] [čaj/žep.txt] 11 11\n[tes.txt] [notes]\n[čaj] [txt] [] [čaj/žep.txt] [čaj/žep.txt] 3 3 0 11 11\n[notes] [txt]\n[čaj] [čajxx] [xxčaj] 3 5 5\n[čaj] [čaj/→] [→→čaj] 3 5 5\n[a-b] [1ab] [abab1]\n[] []\nMostly Harmless\nčaj žep\n  Mostly Harmless  \nčaj/žep.txt\n"
+# EXPECT_NO_LEAKS
+
+use <collections/strings>
+
+fn keep(string s) string:
+    return s.trim().clone()
+
+fn label(string s) peek string:
+    return s.trim()
+
+fn main() i32:
+    let string a = "  Mostly Harmless  ".concat("")
+    let string t = a.trim()
+    let string tl = a.tleft()
+    let string tr = a.tright()
+    println("[{t}] [{tl}] [{tr}]")
+    let string w = "  čaj žep  ".concat("")
+    let string wt = w.trim()
+    let string wl = w.tleft()
+    let string wr = w.tright()
+    println("[{wt}] [{wl}] [{wr}] {wt.len()} {wl.len()} {wr.len()}")
+    let string blank = "   ".concat("")
+    let string bt = blank.trim()
+    println("[{bt}] {bt.len()}")
+    let string lit = "  lit ".trim()
+    println("[{lit}]")
+    let string path = "čaj/žep.txt".concat("")
+    let string sp = path.strip_prefix("čaj/")
+    let string ss = path.strip_suffix(".txt")
+    println("[{sp}] [{ss}] {sp.len()} {ss.len()}")
+    let string mp = path.strip_prefix("x")
+    let string ms = path.strip_suffix("x")
+    println("[{mp}] [{ms}] {mp.len()} {ms.len()}")
+    let string file = "notes.txt".concat("")
+    let string fp = file.strip_prefix("no")
+    let string fs = file.strip_suffix(".txt")
+    println("[{fp}] [{fs}]")
+    let string l3 = path.sleft(3)
+    let string r3 = path.sright(3)
+    let string none = path.sleft(-1)
+    let string all_l = path.sleft(99)
+    let string all_r = path.sright(99)
+    println("[{l3}] [{r3}] [{none}] [{all_l}] [{all_r}] {l3.len()} {r3.len()} {none.len()} {all_l.len()} {all_r.len()}")
+    let string fl = file.sleft(5)
+    let string fr = file.sright(3)
+    println("[{fl}] [{fr}]")
+    let string m = "xxčajxx".concat("")
+    let string mm = m.trim_matches("x")
+    let string mst = m.trim_start_matches("x")
+    let string men = m.trim_end_matches("x")
+    println("[{mm}] [{mst}] [{men}] {mm.len()} {mst.len()} {men.len()}")
+    let string c = "→→čaj/→".concat("")
+    let string cc = c.trim_chars("→/")
+    let string cst = c.trim_start_chars("→")
+    let string cen = c.trim_end_chars("/→")
+    println("[{cc}] [{cst}] [{cen}] {cc.len()} {cst.len()} {cen.len()}")
+    let string d = "--a-b--".concat("")
+    let string dc = d.trim_chars("-")
+    let string ab = "abab1ab".concat("")
+    let string abs = ab.trim_start_matches("ab")
+    let string abe = ab.trim_end_matches("ab")
+    println("[{dc}] [{abs}] [{abe}]")
+    let string all = "xxxx".concat("")
+    let string gone = all.trim_matches("x")
+    let string gone_c = all.trim_chars("x")
+    println("[{gone}] [{gone_c}]")
+    let string k = keep(a)
+    println(k)
+    println(label(w))
+    println(a)
+    println(path)
+    return 0

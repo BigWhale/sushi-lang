@@ -1,0 +1,36 @@
+# An interpolation gives the right count and slice for ASCII and non-ASCII parts: a string,
+# a `char`, a number, a `bool` and a struct through `Display`. An empty answer has size 0.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "abc-42-tea 10 abc-4\nčaj-42-tea 10 čaj-4\nxabc42 6 xabc4\néabc42 6 éabc4\nfalse|42|abc 12 false\n1.5čaj 6 1.5ča\nTag(name: "ž", id: 7)/abc 25 Tag(n\nTag(name: "k", id: 7)/čaj 25 Tag(n\n0 0\n"
+# EXPECT_NO_LEAKS
+
+struct Tag:
+    string name
+    i32 id
+
+fn show(string s) ~:
+    println("{s} {s.len()} {s[0..5]}")
+
+fn main() i32:
+    let string a = "abc"
+    let string u = "čaj"
+    let string b = "tea"
+    let i32 n = 42
+    show("{a}-{n}-{b}")
+    show("{u}-{n}-{b}")
+    let char c = 'x'
+    let char e = 'é'
+    show("{c}{a}{n}")
+    show("{e}{a}{n}")
+    let bool f = false
+    show("{f}|{n}|{a}")
+    let f64 x = 1.5
+    show("{x}{u}")
+    let Tag t = Tag("ž", 7)
+    show("{t}/{a}")
+    let Tag k = Tag("k", 7)
+    show("{k}/{u}")
+    let string z = ""
+    let string w = "{z}{z}"
+    println("{w.len()} {w.size()}")
+    return 0

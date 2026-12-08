@@ -1,0 +1,11 @@
+# A method-generic extension named `next` on a concrete iterator target collides with the
+# built-in `next`, as the extension with no method parameter does: the built-in answers
+# each call first.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+use <collections/iter>
+
+extend Iterator@(i32) next@(U)(poke self, nom U x) U:
+    return x
+
+fn main() i32:
+    return 0

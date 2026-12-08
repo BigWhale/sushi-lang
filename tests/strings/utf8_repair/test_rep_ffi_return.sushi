@@ -1,0 +1,27 @@
+# A C function that answers a `string` gives valid UTF-8: each maximal bad subsequence of
+# its bytes becomes one U+FFFD (the rule of Rust `String::from_utf8_lossy`). Valid bytes
+# stay as they are. `strchr` answers a pointer into the buffer of the program, which ends
+# with a 0 byte. Each line gives the text, `len()`, `size()` and the slice after `x`.
+# EXPECT_STDOUT_EXACT: "x�y 3 5 �y\nx� 2 4 �\nx�A 3 5 �A\nx��� 4 10 ���\nx�� 3 7 ��\nx�y 3 5 �y\nx���� 5 13 ����\nx�� 3 7 ��\nxéz 3 4 éz\nxyz 3 3 yz\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "a C answer over bytes that are not UTF-8":
+    fn strchr(u8[] s, i32 c) string = "strchr"
+
+fn show(u8[] bytes) ~:
+    let string s = libc.strchr(bytes, 120)
+    println("{s} {s.len()} {s.size()} {s[1..s.len()]}")
+    return ~
+
+fn main() i32:
+    show(from([a'x', 0xff, a'y', 0]))
+    show(from([a'x', 0xf0, 0x9f, 0]))
+    show(from([a'x', 0xf0, 0x9f, 0x41, 0]))
+    show(from([a'x', 0xed, 0xa0, 0x80, 0]))
+    show(from([a'x', 0x80, 0x80, 0]))
+    show(from([a'x', 0xe2, 0x82, a'y', 0]))
+    show(from([a'x', 0xf4, 0x90, 0x80, 0x80, 0]))
+    show(from([a'x', 0xc0, 0xaf, 0]))
+    show(from([a'x', 0xc3, 0xa9, a'z', 0]))
+    show(from([a'x', a'y', a'z', 0]))
+    return 0

@@ -1,0 +1,32 @@
+# A concrete target with a plain item names one iterator type in each item mode:
+# `Iterator@(peek i32)` is `Iterator@(i32)`, so its method is a method of a lent iterator
+# and of an owned one. A struct item that owns nothing is the same case.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6\n10\n7\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Pt:
+    i32 x
+    i32 y
+
+extend Iterator@(peek i32) sum_p(nom self) i64:
+    let i64 n = 0
+    foreach(x in self):
+        n := n + (x as i64)
+    return n
+
+extend Iterator@(peek Pt) sum_x(nom self) i32:
+    let i32 n = 0
+    foreach(p in self):
+        n := n + p.x
+    return n
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    println(xs.iter().sum_p())
+    let Iterator@(i32) r = 0..5
+    println(r.sum_p())
+    let Pt[] ps = from([Pt(3, 0), Pt(4, 1)])
+    println(ps.iter().sum_x())
+    return 0

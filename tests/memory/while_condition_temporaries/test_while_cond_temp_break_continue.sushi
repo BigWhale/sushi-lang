@@ -7,7 +7,7 @@ use <collections/strings>
 fn main() i32:
     let string a = "manifest x"
     let i32 i = 0
-    while (a.s(0, 8) == "manifest"):
+    while (a.sleft(8).clone() == "manifest"):
         i := i + 1
         if (i < 3):
             continue

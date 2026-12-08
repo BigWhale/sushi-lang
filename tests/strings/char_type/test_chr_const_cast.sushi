@@ -1,0 +1,11 @@
+# A cast of a char to char is the identity, in a constant as in a body.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\n97\n"
+
+const char C = 'a' as char
+const u32 CODE = C as u32
+
+fn main() i32:
+    println(C)
+    println(CODE)
+    return 0

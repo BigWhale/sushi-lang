@@ -1,0 +1,28 @@
+# S2: each inclusive end from 0 to len() - 1 is legal on a T[], a T[N], a List@(T) and an
+# array of an owning element. The last end gives the whole array, and an end of 0 gives
+# one element.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1 2 3 3\n1 2 3 2\n1 2 3 6\nc 3\n"
+# EXPECT_NO_LEAKS
+
+fn total(i32[] xs) i32:
+    let i32 sum = 0
+    foreach(x in xs.iter()):
+        sum := sum + x
+    return sum
+
+fn main() i32:
+    let i32[] dynamic = from([1, 2, 3])
+    let i32[3] fixed = [1, 2, 3]
+    let List@(i32) list = List.new()
+    list.push(1)
+    list.push(2)
+    list.push(3)
+    let string[] owned = from(["a", "b", "c"])
+    let i64 zero = 0
+    let i64 last = dynamic.len() - 1
+    println("{dynamic[0..=zero].len()} {dynamic[0..=1].len()} {dynamic[zero..=last].len()} {total(dynamic[last..=last])}")
+    println("{fixed[0..=zero].len()} {fixed[0..=1].len()} {fixed[zero..=last].len()} {total(fixed[1..=1])}")
+    println("{list[0..=zero].len()} {list[0..=1].len()} {list[zero..=last].len()} {total(list[zero..=last])}")
+    println("{owned[last..=last][0]} {owned[zero..=last].len()}")
+    return 0

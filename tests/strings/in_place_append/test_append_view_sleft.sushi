@@ -1,0 +1,26 @@
+# The argument of `s := s.concat(x)` can be a view of `s` from `sleft` or `sright`. The
+# rebind then takes the general path: a new string from the old one and the view, then the
+# drop of the old one. The text is right, also for non-ASCII text, for an empty view and in
+# a loop.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "abababab\nabababababab\nčajaj 5\nxy\nabbbb\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "ab".concat("")
+    s := s.concat(s)
+    s := s.concat(s)
+    println(s)
+    s := s.concat(s.sleft(4))
+    println(s)
+    let string w = "čaj".concat("")
+    w := w.concat(w.sright(2))
+    println("{w} {w.len()}")
+    let string e = "xy".concat("")
+    e := e.concat(e.sleft(0))
+    println(e)
+    let string g = "ab".concat("")
+    foreach(_ in 0..3):
+        g := g.concat(g.sright(1))
+    println(g)
+    return 0

@@ -1,7 +1,7 @@
 """String Padding and Repeat Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import ascii_of, empty_string, string_size_i64
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
 from sushi_lang.backend.string_chars import emit_char_count
@@ -20,7 +20,7 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, _i32, i64, string_type = get_string_types()
+    _, _, _, i64, string_type = get_string_types()
 
     malloc = declare_malloc(module)
     memcpy = declare_memcpy(module)
@@ -80,13 +80,12 @@ def emit_string_repeat(module: ir.Module) -> ir.Function:
     builder.branch(loop_cond)
 
     builder = ir.IRBuilder(loop_done)
-    result_string = build_string_struct(builder, result_data, total_size, owned=1)
+    result_string = build_string_struct(builder, result_data, total_size, owned=1,
+                                        ascii=ascii_of(builder, func.args[0]))
     builder.ret(result_string)
 
     builder = ir.IRBuilder(return_empty)
-    null_ptr = ir.Constant(i8_ptr, None)
-    empty_string = build_string_struct(builder, null_ptr, ir.Constant(i64, 0), owned=0)
-    builder.ret(empty_string)
+    builder.ret(empty_string(module))
 
     return func
 
@@ -135,7 +134,8 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     no_pad_copy = emit_checked_malloc(builder, malloc, str_size, name="no_pad_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [no_pad_copy, str_data, str_size, is_volatile])
-    no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1)
+    no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1,
+                                        ascii=ascii_of(builder, func.args[0]))
     no_padding_end = builder.block
     builder.branch(return_block)
 
@@ -172,7 +172,9 @@ def emit_string_pad_left(module: ir.Module) -> ir.Function:
     final_offset = builder.load(offset_ptr, name="final_offset")
     str_dest_ptr = builder.gep(result_data, [final_offset], name="str_dest_ptr")
     builder.call(memcpy, [str_dest_ptr, str_data, str_size, is_volatile])
-    padded_result = build_string_struct(builder, result_data, total_size, owned=1)
+    ascii = builder.and_(ascii_of(builder, func.args[0]), ascii_of(builder, func.args[2]),
+                         name="ascii")
+    padded_result = build_string_struct(builder, result_data, total_size, owned=1, ascii=ascii)
     builder.branch(return_block)
 
     builder.position_at_end(return_block)
@@ -227,7 +229,8 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     no_pad_copy = emit_checked_malloc(builder, malloc, str_size, name="no_pad_copy")
     is_volatile = ir.Constant(ir.IntType(1), 0)
     builder.call(memcpy, [no_pad_copy, str_data, str_size, is_volatile])
-    no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1)
+    no_pad_result = build_string_struct(builder, no_pad_copy, str_size, owned=1,
+                                        ascii=ascii_of(builder, func.args[0]))
     no_padding_end = builder.block
     builder.branch(return_block)
 
@@ -264,7 +267,9 @@ def emit_string_pad_right(module: ir.Module) -> ir.Function:
     builder.branch(padding_loop_block)
 
     builder.position_at_end(padding_done_block)
-    padded_result = build_string_struct(builder, result_data, total_size, owned=1)
+    ascii = builder.and_(ascii_of(builder, func.args[0]), ascii_of(builder, func.args[2]),
+                         name="ascii")
+    padded_result = build_string_struct(builder, result_data, total_size, owned=1, ascii=ascii)
     builder.branch(return_block)
 
     builder.position_at_end(return_block)

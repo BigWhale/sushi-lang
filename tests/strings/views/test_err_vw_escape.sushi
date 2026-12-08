@@ -1,0 +1,11 @@
+# A view from `trim` cannot be returned as an owned string. The string that it views stays
+# with the caller. The escape is `.clone()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn clean(string s) string:
+    return s.trim()
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".concat("")
+    println(clean(s))
+    return 0

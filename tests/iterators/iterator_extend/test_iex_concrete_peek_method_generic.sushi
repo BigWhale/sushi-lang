@@ -1,0 +1,18 @@
+# A method-generic extension on a concrete target with a plain item: `Iterator@(peek i32)`
+# is `Iterator@(i32)`, so the method is a method of a lent iterator.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly Harmless 3\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@(peek i32) tagged@(U)(nom self, nom U tag) U:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    println("Mostly Harmless {n}")
+    return tag
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    let i32 t = xs.iter().tagged(nom 7)
+    return t - 7

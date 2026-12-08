@@ -14,7 +14,7 @@ fn outcome(string host) string:
         Result.Err(e) -> return "{e}"
 
 fn main() i32:
-    println("unknown {outcome('no-such-host.invalid')}")
-    println("not an address {outcome('1.2.3.4.5')}")
-    println("empty {outcome('')}")
+    println("unknown {outcome("no-such-host.invalid")}")
+    println("not an address {outcome("1.2.3.4.5")}")
+    println("empty {outcome("")}")
     return 0

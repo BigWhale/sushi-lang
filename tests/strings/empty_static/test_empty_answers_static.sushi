@@ -1,0 +1,35 @@
+# Each empty answer is the static empty string, never a NULL data pointer (#1428): the
+# finish of an empty StringBuilder, string.from_bytes of an empty array (also one with
+# capacity), and an interpolation whose holes are all empty at run time. A compare and an
+# affix check of each answer skip memcmp, and each answer frees its buffer.
+# EXPECT_STDOUT_EXACT: "builder true false true true [] [] 0 true\nbytes true false true true [] [] 0 true\n77\nreserved true false true true [] [] 0 true\nholes true false true true [] [] 0 true\nMostly Harmless\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn show(string label, string s) ~:
+    println("{label} {s == ""} {s != ""} {s.starts_with("")} {s.ends_with("")} [{s.strip_prefix("")}] [{s.strip_suffix("")}] {s.size()} {s.is_ascii()}")
+
+fn joined(string a, string b) string:
+    return "{a}{b}"
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    let string built = sb.finish()
+    show("builder", built)
+
+    let u8[] none = new()
+    let string checked = string.from_bytes(nom none).realise("x")
+    show("bytes", checked)
+
+    let u8[] held = new()
+    held.push(77)
+    println(held.pop().realise(0))
+    let string reserved = string.from_bytes(nom held).realise("x")
+    show("reserved", reserved)
+
+    let string holes = joined("", "")
+    show("holes", holes)
+
+    println(joined("Mostly ", "Harmless"))
+    return 0

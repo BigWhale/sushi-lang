@@ -16,6 +16,6 @@ fn main() i32:
     println("{far.load_i64(-2999999976)}")
     let i64 at = 32
     libc.strcpy(p.offset(at), "Mostly Harmless")
-    println(p.to_string(at))
+    println(p.to_string(at).realise(""))
     libc.free(p)
     return 0

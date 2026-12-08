@@ -8,14 +8,16 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.iterators import CONTAINER_ITERATORS
 from sushi_lang.semantics.generics.opaque import bound_hint, note_opaque
+from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
+from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import ReferenceType
 
 from .reads import borrow_owner, read_type
-from .state import BorrowState
+from .state import BorrowState, OwnerChange
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -108,11 +110,14 @@ def emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[
 
 def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
                                    use_span: Optional[Span],
-                                   state: BorrowState, *, by_the_change: bool = False) -> None:
+                                   state: BorrowState, *, by_the_change: bool = False,
+                                   at_the_join: bool = False) -> None:
     """Report CE2412 at the change, and name the use that makes it wrong.
 
     `by_the_change` is the use that IS an argument of the change: the call reads it while
     it changes the owner (#888), so the use is not later and the escape is a clone.
+    `at_the_join` is a hole of an interpolation: the interpolation reads it when it joins
+    its holes, after a later hole made the change (#1404).
     """
     owner_local, what = state.invalidated_by
     owner = checker.name_of(owner_local)
@@ -121,9 +126,13 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     if state.bound_at_span is not None:
         diag.note_at(f"'{name}' borrows from '{owner}' here", state.bound_at_span)
     if use_span is not None:
-        diag.note_at(f"'{name}' is read here, by the call that changes '{owner}'"
-                     if by_the_change else f"'{name}' is used here, after the change",
-                     use_span)
+        if by_the_change:
+            use = f"'{name}' is read here, by the call that changes '{owner}'"
+        elif at_the_join:
+            use = f"'{name}' is read here, when the interpolation joins its holes, after the change"
+        else:
+            use = f"'{name}' is used here, after the change"
+        diag.note_at(use, use_span)
     no_clone = refuses_clone(checker, state.var_type)
     if by_the_change and no_clone:
         diag.help(f"{no_clone_reason(checker, name, state.var_type)}, so no call can "
@@ -142,6 +151,38 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     # must consume nothing -- clearing there erases the real pass's invalidation.
     if not checker.err.suppressed:
         state.invalidated_at = None
+
+
+def emit_change_of_read_place(checker: 'BorrowChecker', place: e.ShirExpr,
+                              change: OwnerChange, reader: Optional[str], *,
+                              written: bool = False) -> None:
+    """Report a change of a place that an earlier hole of an interpolation (`reader` is
+    None), or an earlier operand of a call, an index, a slice or a repeat (`reader` is its
+    short spelling), reads where it is (#1408): CE2412 for a change and CE2401 for a move,
+    at the change, with a note at the operand. A `written` receiver (#1406) names its
+    owner in CE2401 and has no old value to keep."""
+    name = spelled(checker, place)
+    use = "written" if written else "read"
+    when = ("when the interpolation joins its holes" if reader is None
+            else f"by `{reader}`")
+    after = "the interpolation" if reader is None else "the statement"
+    if change.is_move:
+        moved = checker.name_of(change.owner) if written else name
+        diag = checker.err.emit_with(er.ERR.CE2401, change.span, name=moved)
+        diag.note_at(f"'{name}' is {use} here, {when}, after the move", place.loc)
+        diag.help(f"move '{moved}' on its own line after {after}")
+    else:
+        owner = checker.name_of(change.owner)
+        diag = checker.err.emit_with(er.ERR.CE2412, change.span, owner=owner,
+                                     name=f"{{{name}}}" if reader is None else reader)
+        diag.note_at(f"'{name}' is {use} here, {when}, after the change", place.loc)
+        ty = read_type(checker, place)
+        copy = (f"{name}.clone()" if checker.types.type_class(ty) is TypeClass.MOVE
+                else name)
+        keep = ("" if written or refuses_clone(checker, ty)
+                else f", or keep the old value first: `let {display_type(ty)} old = {copy}`")
+        diag.help(f"put the change on its own line before {after}{keep}")
+    diag.emit()
 
 
 def emit_change_under_iterator(checker: 'BorrowChecker', walk: BorrowState,

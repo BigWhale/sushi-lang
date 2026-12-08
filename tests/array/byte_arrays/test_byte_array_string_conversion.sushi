@@ -12,7 +12,7 @@ fn main() i32:
     println("Manual byte count: {bytes.len()}")  # Should be 5
 
     # Test bytes to string conversion
-    let string result = bytes.to_string()
+    let string result = string.from_bytes(nom bytes).realise("")
     println("Converted: {result}")  # Should print "Hello"
 
     # Create empty byte array

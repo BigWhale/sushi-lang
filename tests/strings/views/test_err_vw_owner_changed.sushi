@@ -1,0 +1,10 @@
+# The receiver is frozen while a view from `strip_prefix` lives: a rebind frees the bytes
+# that the view reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "Mostly Harmless".concat("")
+    let string v = s.strip_prefix("Mostly ")
+    s := "x"
+    println(v)
+    return 0

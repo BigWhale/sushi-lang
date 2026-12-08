@@ -18,13 +18,16 @@ from sushi_lang.semantics.typesys import Type
 class BuiltinMethod:
     """A method of a row of `METHOD_TYPE_REGISTRY`: the family, and the method name.
     `nom_self` is True for a method that takes its receiver (its row declares `nom self`).
-    It has no default, so a maker states the mode.
+    It has no default, so a maker states the mode. `arity` is the argument count of the
+    call, for a name with two rows (`get(i)` and `get(a, b)` of a string); it is None for
+    every other name.
 
     `MethodFamily.callee` makes it, so the family is a row of the table (gate:
     `tests/unit/test_dotcall_ladder_is_one.py`)."""
     family: str
     name: str
     nom_self: bool
+    arity: Optional[int] = None
 
 
 @dataclass(frozen=True, slots=True)

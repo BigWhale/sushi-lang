@@ -20,7 +20,7 @@ fn main() i32:
     let string first = longer(s, "bob")
     println(first)
     println(longer(s, t))
-    println(longer(s, t.s(0, 2)))
+    println(longer(s, t.sleft(2).clone()))
     s := "x"
     t := "y"
     let i32[] a = from([1, 2, 3])

@@ -1,7 +1,7 @@
 """The region rules and the view-local rules of the SLIR verifier (docs/design/ir.md 8.6, 8.13).
 
-A view local (8.2) is written by a `Copy` of a place, or by a call whose answer is a view,
-by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
+A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call whose answer
+is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
 its owners (`_rewrites_a_part`). The `_0` of a
 function with a `peek` return is a view local too. A view local is never
 the place of a `Drop` or a `DropIfSet`, never `Move`d and never the operand of an `Owned`
@@ -268,8 +268,9 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
                      writes: dict[LocalId, list[st.SlirStatement]]) -> bool:
     """Whether `stmt` writes the view local `view` again with a view of a part of its owners
     (ir.md 8.13): through copies of locals that one statement writes, the value comes from
-    a `Slice`, or from a call that answers a view, of `view` itself or of an owner of a
-    region of `view`."""
+    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of a
+    region of `view`, or of a view local whose regions are over those owners only (a chain
+    of views, `v := v.trim().sleft(2)`)."""
     allowed = owners.get(view, frozenset()) | {p.Local(view)}
     seen: set[LocalId] = set()
     while isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Use):
@@ -289,8 +290,12 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
             and answers_view(stmt.callee.method)):
         read = stmt.args[0][0]
     place = read.place if isinstance(read, (p.Copy, p.Move)) else read
-    return place is not None and not isinstance(place, p.Const) \
-        and p.root_of(place) in allowed
+    if place is None or isinstance(place, p.Const):
+        return False
+    root = p.root_of(place)
+    return root in allowed or (isinstance(root, p.Local) and root.id != view
+                               and bool(owners.get(root.id))
+                               and owners[root.id] <= allowed)
 
 
 def _uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
@@ -344,8 +349,10 @@ def changes(stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
 
 
 def _copied(value: r.Rvalue, slot: bool) -> bool:
-    """A view local is written by a `Copy`; the `_0` of a `peek` return also by an aggregate
-    (ir.md 8.13)."""
+    """A view local is written by a `Copy` or a `Slice`; the `_0` of a `peek` return also by
+    an aggregate (ir.md 8.13)."""
+    if isinstance(value, r.Slice):
+        return True
     if isinstance(value, r.Use):
         return isinstance(value.operand, p.Copy)
     return slot and isinstance(value, r.Aggregate)

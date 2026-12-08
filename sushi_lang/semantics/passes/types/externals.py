@@ -7,7 +7,7 @@ from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.never_return import returned_value
 from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType
-from sushi_lang.semantics.externs_manifest import GENERATED_INLINE_SYMBOLS
+from sushi_lang.semantics.externs_manifest import GENERATED_INLINE_SYMBOLS, STDLIB_ONLY_SYMBOLS
 from sushi_lang.semantics.ffi_boundary import (
     is_c_abi_param, is_c_abi_type as _is_c_abi_type, is_c_abi_variable,
     nullable_payload,
@@ -83,8 +83,12 @@ def _declaration_emitting(symbol: str, candidates):
     return None
 
 
-def _defining_site(symbol: str, tables, generated=frozenset()) -> Optional[tuple]:
+def _defining_site(symbol: str, tables, generated=frozenset(),
+                   stdlib_unit: bool = False) -> Optional[tuple]:
     """Where this build defines `symbol`, as (note, span, filename). None if nowhere.
+
+    The globals of the saved argv (`STDLIB_ONLY_SYMBOLS`) are defined for a bundled stdlib
+    unit to read, so only such a unit (`stdlib_unit`) may name them.
 
     A function row and the constant row compare the symbol that the declaration EMITS
     (`<unit>$<name>`), not its Sushi name (#1098). A declaration with a span gives a
@@ -109,6 +113,9 @@ def _defining_site(symbol: str, tables, generated=frozenset()) -> Optional[tuple
 
     if symbol in generated:
         return ("the standard library defines it", None, None)
+
+    if symbol in STDLIB_ONLY_SYMBOLS and not stdlib_unit:
+        return ("the C `main` of the program defines it, for `<sys/env>`", None, None)
 
     return None
 
@@ -154,7 +161,7 @@ def fold_link_names(reporter: Reporter, program: 'Program', tables, unit_name) -
 
 def reject_external_naming_a_defined_symbol(
     reporter: Reporter, program: 'Program', tables, unit_name: Optional[str],
-    generated_symbols=frozenset(),
+    generated_symbols=frozenset(), stdlib_unit: bool = False,
 ) -> None:
     """CE5013: an `unsafe external` may name a FOREIGN symbol, never one this build defines.
 
@@ -168,6 +175,7 @@ def reject_external_naming_a_defined_symbol(
     `generated_symbols` is what the stdlib generators define, read from the manifest
     the stdlib build writes. It is reserved whether this program links the unit or
     not: otherwise adding a `use` line breaks a build that compiled a minute ago.
+    `stdlib_unit` is true for a bundled stdlib unit, which may name the saved argv.
     """
     externals = getattr(program, "externals", None)
     if not externals:
@@ -176,7 +184,7 @@ def reject_external_naming_a_defined_symbol(
     for block in externals:
         for decl in [*block.decls, *block.variables]:
             link_name = tables.externals.link_name_of(unit_name, block.namespace, decl)
-            found = _defining_site(link_name, tables, generated_symbols)
+            found = _defining_site(link_name, tables, generated_symbols, stdlib_unit)
             if found is not None:
                 _emit_defined_symbol(reporter, decl, link_name, *found)
 
@@ -285,15 +293,22 @@ def _validate_block_signatures(reporter: Reporter, block: 'ExternalBlock') -> No
                         getattr(param, "nom_span", None) or param.name_span or decl.loc,
                         name=param.name)
             if param.ty is not None and not is_c_abi_param(param.ty):
-                er.emit(reporter, er.ERR.CE5003, param.type_span or decl.loc,
-                        type=display_type(param.ty))
+                _reject_non_abi_type(reporter, param.ty, param.type_span or decl.loc)
         if decl.ret is not None and not _is_c_abi_type(returned_value(decl.ret)):
-            er.emit(reporter, er.ERR.CE5003, decl.ret_span or decl.loc,
-                    type=display_type(decl.ret))
+            _reject_non_abi_type(reporter, decl.ret, decl.ret_span or decl.loc)
     for var in block.variables:
         if var.ty is not None and not is_c_abi_variable(var.ty):
-            er.emit(reporter, er.ERR.CE5003, var.type_span or var.loc,
-                    type=display_type(var.ty))
+            _reject_non_abi_type(reporter, var.ty, var.type_span or var.loc)
+
+
+def _reject_non_abi_type(reporter: Reporter, ty, span) -> None:
+    """CE5003 for a type that does not cross the C boundary. A `char` gets the way across:
+    its code point."""
+    report = er.emit_with(reporter, er.ERR.CE5003, span, type=display_type(ty))
+    if ty == BuiltinType.CHAR:
+        report = report.help("give C the code point: write `c as u32` for a `u32` "
+                             "parameter, and read a `u32` back with `char.from_u32(v)`")
+    report.emit()
 
 
 def _signature_notes(decl: 'ExternalDecl') -> List[str]:

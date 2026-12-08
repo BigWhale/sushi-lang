@@ -9,10 +9,10 @@ fn main() i32:
     println("The answer is {answer}, and twice that is {answer * 2}")
 
     # Method calls are expressions too, so they fit inside interpolation.
-    # Single-quote literals make handy arguments here.
+    # A string literal can stand inside a hole too.
     let string text = "hello world"
     println("Shouted: {text.upper()}")
-    println("Padded: {'42'.pad_left(5, '0')}")
+    println("Padded: {"42".pad_left(5, "0")}")
 
     # Interpolation is the way to concatenate strings; there is no + operator.
     let string first = "Ford"

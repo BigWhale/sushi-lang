@@ -14,7 +14,7 @@ struct Holder:
 
 
 fn main() i32:
-    let Holder h = Holder(names: ["xxxxxxxxxxxx{'abcd'}", "xxxxxxxxxxxx{'efgh'}", "xxxxxxxxxxxx{'ijkl'}"])
+    let Holder h = Holder(names: ["xxxxxxxxxxxx{"abcd"}", "xxxxxxxxxxxx{"efgh"}", "xxxxxxxxxxxx{"ijkl"}"])
     let string first = h.names[0]
     println("first = {first}")
     return 0

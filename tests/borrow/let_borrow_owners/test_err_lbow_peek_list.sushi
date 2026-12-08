@@ -1,0 +1,17 @@
+# A `let peek` taken from a `let`-borrow of an element freezes the list too: a change of
+# the list before the last use of the reference frees the bytes it reads (#1424).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+error E:
+    Fail
+
+fn bad() i32 | E:
+    let string[] xs = from(["Mostly Harmless".clone()])
+    let string p = xs.get(0).or_err(nom E.Fail())??
+    let peek string a = p
+    xs.clear()
+    println("{a}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad().realise(1)

@@ -8,7 +8,7 @@ fn main() i32:
     let (i32, string) b = (1, "b")
     let (i32, string) c = (1, "c")
     println("{a == b} {a != b}")
-    println("{a < c} {(0, 'z') < a} {c <= a}")
+    println("{a < c} {(0, "z") < a} {c <= a}")
     let ((i32, i32), i32) n = ((1, 2), 3)
     println("{n > ((1, 1), 9)} {n >= ((1, 2), 3)}")
     return 0

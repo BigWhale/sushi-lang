@@ -1,0 +1,79 @@
+# The clone of a `flat_map` copies the outer iterator, the function and the inner iterator
+# of the moment, so the clone and the first value walk alone. A clone before the first item
+# has no inner iterator yet, and a clone after the end gives no item. A function that
+# captures a string is copied with the state.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "w20\nw21 w30 w31 w32\nw21 w30 w31 w32\nw20 w21 w30 w31 w32\nw20 w21 w30 w31 w32\nend end\nw10\n0\n0 1\n0 1\nw10! w20!\nw10! w20! w21!\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{n}{k}")
+    return out
+
+fn tagged(i32 n, string mark) string[]:
+    let string[] out = from([])
+    foreach(w in words(n).iter()):
+        out.push("{w}{mark}")
+    return out
+
+fn marked(i32 n, string mark) Iterator@(string):
+    return tagged(n, mark).iter().clone_each()
+
+fn upto(i32 n) Iterator@(i32):
+    return 0..n
+
+fn show(nom Iterator@(string) it) ~:
+    let bool first = true
+    foreach(x in it):
+        if (not first):
+            print(" ")
+        print(x)
+        first := false
+    println("")
+
+fn show_numbers(nom Iterator@(i32) it) ~:
+    let bool first = true
+    foreach(x in it):
+        if (not first):
+            print(" ")
+        print("{x}")
+        first := false
+    println("")
+
+fn main() i32:
+    let i32[] counts = from([2, 0, 3])
+    let Iterator@(string) it = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    println(it.next().realise("end"))
+    let Iterator@(string) copy = it.clone()
+    show(nom copy)
+    show(nom it)
+
+    let Iterator@(string) fresh = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    let Iterator@(string) twin = fresh.clone()
+    show(nom fresh)
+    show(nom twin)
+
+    let Iterator@(string) ended = from([1]).iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    let string first = ended.next().realise("end")
+    let Iterator@(string) after = ended.clone()
+    println("{ended.next().realise("end")} {after.next().realise("end")}")
+    println(first)
+
+    let Iterator@(i32) r = 1..3
+    let Iterator@(i32) fm = r.flat_map(nom upto)
+    let Iterator@(i32) fc = fm.clone()
+    println(fm.next().realise(-1))
+    show_numbers(nom fm)
+    let i32 skipped = fc.next().realise(-1)
+    show_numbers(nom fc)
+
+    let string mark = "!"
+    let i32[] some = from([1, 2])
+    let Iterator@(string) loud = some.iter().flat_map(nom |i32 n| marked(n, mark))
+    let Iterator@(string) echo = loud.clone()
+    println("{loud.next().realise("end")} {loud.next().realise("end")}")
+    show(nom echo)
+    return skipped

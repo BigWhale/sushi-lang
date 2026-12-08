@@ -75,7 +75,7 @@ class ExpressionScanner:
         from sushi_lang.semantics.ast import (
             Call, BinaryOp, UnaryOp, IndexAccess, ArrayLiteral,
             EnumConstructor, CastExpr, InterpolatedString, DotCall, TryExpr,
-            IntLit, FloatLit, StringLit, BoolLit, Name, Borrow,
+            IntLit, FloatLit, StringLit, BoolLit, CharLit, Name, Borrow,
             RangeExpr, Spread, MemberAccess, MethodCall, DynamicArrayFrom,
             DynamicArrayNew, BlankLit, Lambda, Block, TupleLiteral,
         )
@@ -167,7 +167,7 @@ class ExpressionScanner:
             else:
                 self.scan_expression(expr.body)
 
-        elif isinstance(expr, (IntLit, FloatLit, StringLit, BoolLit, Name,
+        elif isinstance(expr, (IntLit, FloatLit, StringLit, BoolLit, CharLit, Name,
                                BlankLit, DynamicArrayNew)):
             pass
 

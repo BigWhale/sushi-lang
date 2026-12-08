@@ -13,7 +13,7 @@ fn enc(string text) string:
 fn back(string text) string:
     match decode(text):
         Result.Ok(bytes) ->
-            let string s = bytes.to_string()
+            let string s = string.from_bytes(nom bytes.clone()).realise("")
             return "[{s}]"
         Result.Err(_) -> return "error"
 

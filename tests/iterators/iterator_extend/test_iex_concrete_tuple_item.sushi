@@ -1,0 +1,17 @@
+# A concrete target with a tuple item names the iterator of that tuple: the method is a
+# method of the iterator that `enumerate()` gives.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "63\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@((i64, i32)) sum_enum(nom self) i64:
+    let i64 n = 0
+    foreach(p in self):
+        n := n + p.0 + (p.1 as i64)
+    return n
+
+fn main() i32:
+    let i32[] xs = from([10, 20, 30])
+    println(xs.iter().enumerate().sum_enum())
+    return 0

@@ -8,25 +8,24 @@ ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
 An index or a count argument is an index position: it takes a value of any integer type, and a
 bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
-`sleft`, `sright`, `char_at`, `repeat`, `s`, `ss`, `pad_left` and `pad_right`. The argument is an
-`i64`, with no narrowing, so an index or a bound above the `i32` range clamps as any value above
-the size does. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
+`sleft`, `sright`, `get`, `repeat`, `pad_left` and `pad_right`. The argument is an `i64`, with no
+narrowing, so an index or a bound above the `i32` range acts as any value above the size does:
+`sleft` and `sright` clamp it, and `get` answers `Maybe.None`. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
 of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
 byte size that no `u64` holds is RE2021.
 
 ## String Literals
 
-Sushi supports two string literal syntaxes:
+Sushi has one string literal syntax:
 
-- **Double quotes (`"..."`)**: Support interpolation with `{expr}` syntax
-- **Single quotes (`'...'`)**: Plain string literals, no interpolation
+- **Double quotes (`"..."`)**: the one string literal. It supports interpolation with `{expr}` syntax.
 
-Both support the same escape sequences (`\n`, `\t`, `\\`, `\'`, `\"`, `\xNN`, `\uNNNN`). Single-quote strings are particularly useful as arguments inside interpolation expressions.
+The escape sequences are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` (`\x00` to `\x7f`) and `\uNNNN` (not a surrogate). `\{` and `\}` give a literal brace. A hole can hold a string literal.
 
 ```sushi
 let string s1 = "double quotes"       # With interpolation
-let string s2 = 'single quotes'       # No interpolation
-println("{s1.pad_left(20, '*')}")    # Single quotes for args
+let string s2 = "\{no hole\}"         # The text {no hole}
+println("{s1.pad_left(20, "*")}")      # A string literal in a hole
 ```
 
 ## Import
@@ -54,14 +53,16 @@ extension of that name in your program becomes this error.
 
 ## Overview
 
-String methods do not change their receiver; each one returns a new value. These methods
-are built in:
-- **Inspection**: len, size, is_empty, contains, starts_with, ends_with, find, find_last, count, eq
-- **Slicing**: s, ss, sleft, sright, char_at
+String methods do not change their receiver; each one returns a new value or a view of the
+receiver. These methods are built in:
+- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
+- **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
 - **Stripping**: strip_prefix, strip_suffix
-- **Splitting/Joining**: split, join
+- **Splitting/Joining**: split_once, rsplit_once, join
+- **Lazy iterators over the text**: chars, split, lines, split_whitespace (see
+  [Lazy iterators over the text](#lazy-iterators-over-the-text))
 - **Conversion**: to_bytes, to_i32, to_i64, to_f64
 - **Concatenation**: concat
 
@@ -70,7 +71,6 @@ These are written in Sushi (see [Methods written in Sushi](#methods-written-in-s
 - **Searches and compares**: find_from, ieq
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
   trim_start_chars, trim_end_chars, trim_chars
-- **Lines, tokens and characters**: lines, split_whitespace, chars
 - **Number formatting** (on the integer and float types): to_hex, to_hex_width, to_bin,
   to_bin_width, to_fixed
 - **Building**: the `StringBuilder` type
@@ -103,13 +103,26 @@ if (s.is_empty()):
     println("Empty string")
 ```
 
+### `.is_ascii() -> bool`
+
+Gives true when every byte of the string is below 0x80. When the string carries the ASCII
+bit, the answer comes at once. Else the method reads the bytes, 8 at a time, and stops at
+the first byte at or above 0x80. The answer is always exact: a view of the ASCII part of
+a text that is not ASCII gives true.
+
+```sushi
+println("Mostly Harmless".is_ascii())  # true
+println("héllo".is_ascii())            # false
+println("".is_ascii())                 # true
+```
+
 ### `.contains(string needle) -> bool`
 
 Check if string contains substring.
 
 ```sushi
 let string text = "hello world"
-if (text.contains('world')):
+if (text.contains("world")):
     println("Found!")
 ```
 
@@ -138,7 +151,7 @@ if (filename.ends_with(".txt")):
 Find first occurrence position (UTF-8 character index).
 
 ```sushi
-match text.find('world'):
+match text.find("world"):
     Maybe.Some(pos) ->
         println("Found at {pos}")
     Maybe.None() ->
@@ -151,7 +164,7 @@ Find last occurrence position (UTF-8 character index).
 
 ```sushi
 let string text = "hello world hello"
-match text.find_last('hello'):
+match text.find_last("hello"):
     Maybe.Some(pos) ->
         println("Last at {pos}")  # 12
     Maybe.None() ->
@@ -221,21 +234,32 @@ println(text.count("oo"))  # 0
 
 ## Slicing Methods
 
-The methods of this section are COPIES: each one answers a new string that owns its bytes,
-and an index out of range is clamped. The slice `s[a..b]` is not a method. It is a borrowed
-`string` view with no copy, its bounds are character indexes, and a range out of
-`0 <= a <= b <= s.len()` stops the program with RE2028 (see the String section of the
-language reference). `s[a..b].clone()` is a copy that owns.
+`sleft`, `sright` and `get(a, b)` answer a VIEW of the receiver, with no copy: the view
+does not escape, and the receiver cannot change while the view lives. `.clone()` of a view
+is a copy that owns. No slicing method stops the program: `sleft` and `sright` clamp a
+count out of range, and `get` answers `Maybe.None` for a range out of range. The slice
+`s[a..b]` is not a method. It is a borrowed `string` view with no copy, its bounds are
+character indexes, and a range out of `0 <= a <= b <= s.len()` stops the program with
+RE2028 (see the String section of the language reference).
+
+Use `s[a..b]` when the range is always valid (for example `0..s.len()`), `sleft` or
+`sright` when one end can go out of range, and `get(a, b)` when the range can go out of
+range. `s()`, `ss()` and `char_at()` are removed: `s.sleft(n)`, `s.sright(s.len() - a)`
+and `s.get(i, i + 1)` replace their clamp forms.
 
 ```sushi
-let string text = "café au lait"
-println(text[0..4])     # "café": a view, no copy
-println(text.s(0, 4))   # "café": a copy
+fn main() i32:
+    let string text = "café au lait"
+    println(text[0..4])                   # "café": a view, no copy
+    println(text.get(5, 7).realise(""))   # "au": an owned copy
+    println(text.get(9, 99).realise(""))  # "": the range is out of range
+    return 0
 ```
 
 ### `.sleft(i64 n) -> string`
 
-Get first n UTF-8 characters.
+Get first n UTF-8 characters, as a view of the receiver. A negative `n` gives `""`, and
+an `n` more than the length gives all of the receiver.
 
 ```sushi
 let string text = "hello"
@@ -247,42 +271,50 @@ println(utf8.sleft(3))  # "caf"
 
 ### `.sright(i64 n) -> string`
 
-Get last n UTF-8 characters.
+Get last n UTF-8 characters, as a view of the receiver. The clamp is the clamp of
+`sleft`.
 
 ```sushi
 let string text = "hello"
 println(text.sright(3))  # "llo"
 ```
 
-### `.char_at(i64 index) -> string`
+### `.get(i64 index) -> Maybe@(char)`
 
-Get UTF-8 character at index.
+Get the `char` at a character index. An index below zero or at or past `len()` gives
+`Maybe.None`, so the call never stops the program. `s[i]` is the same read with a bounds
+check (RE2020).
 
 ```sushi
-let string text = "hello"
-println(text.char_at(0))  # "h"
-println(text.char_at(4))  # "o"
+fn main() i32:
+    let string text = "čaj"
+    println(text.get(0).realise('?'))  # č
+    println(text.get(3).realise('?'))  # ?
+    return 0
 ```
 
-### `.s(i64 start, i64 end) -> string`
+### `.get(i64 start, i64 end) -> Maybe@(string)`
 
-Slice by UTF-8 character indices.
+Get the characters `start..end` as a view of the receiver, in a `Maybe`. A range outside
+`0 <= start <= end <= len()` gives `Maybe.None`, so the call never stops the program.
+`start == end` gives an empty view. The bounds are character indexes, as the bounds of
+`s[a..b]` are. `s[a..b]` is the same read with a bounds check (RE2028).
 
-```sushi
-let string text = "hello world"
-println(text.s(0, 5))  # "hello"
-println(text.s(6, 11))  # "world"
-```
-
-### `.ss(i64 start, i64 length) -> string`
-
-Substring by character offset and character count (UTF-8 aware, like `.s()`).
-`"héllo".ss(1, 3)` is `"éll"`.
+The payload is a view of the receiver: a `match` binding reads it, and `.realise("")`
+gives an owned copy. The `Maybe` does not escape as an owned value
+([CE2411](../../error-catalog.md#ce2411)), and the receiver cannot change while the view
+lives ([CE2412](../../error-catalog.md#ce2412)).
 
 ```sushi
-let string text = "hello"
-println(text.ss(0, 3))  # "hel"
-println(text.ss(2, 3))  # "llo"
+fn main() i32:
+    let string text = "čaj na vasi"
+    match text.get(4, 6):
+        Maybe.Some(word) -> println(word)     # na
+        Maybe.None -> println("none")
+    println(text.get(8, 12).is_none())        # true
+    let string copy = text.get(0, 3).realise("")
+    println(copy)                             # čaj
+    return 0
 ```
 
 ## Case Conversion
@@ -348,13 +380,13 @@ Replace all occurrences.
 
 ```sushi
 let string text = "hello world"
-println(text.replace('world', 'there'))  # "hello there"
+println(text.replace("world", "there"))  # "hello there"
 
-let string censored = "damn damn".replace('damn', '****')
+let string censored = "damn damn".replace("damn", "****")
 println(censored)  # "**** ****"
 
-# Works beautifully in interpolation:
-println("{text.replace('world', 'there')}")
+# Works in interpolation too:
+println("{text.replace("world", "there")}")
 ```
 
 ### `.concat(string other) -> string`
@@ -400,9 +432,18 @@ fn main() i32:
 
 ## Whitespace Trimming
 
+White space is the bytes 9, 10, 11, 12, 13 and 32 (the C `isspace` set). A byte of 0x80
+or more is never white space, so the non-breaking space U+00A0 stays. `char.is_whitespace()`
+uses a larger set: see [Two Sets of White Space](#two-sets-of-white-space).
+
+Each method of this section answers a view of the receiver, with no copy. The view does
+not escape (a return as an owned `string`, a store and a `nom` argument are CE2411), and
+the receiver cannot change while the view lives (CE2412). `.clone()` of the view is a
+string that owns a copy of the bytes.
+
 ### `.trim() -> string`
 
-Remove leading/trailing whitespace.
+Remove leading/trailing whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "  hello  ".trim()  # "hello"
@@ -410,7 +451,7 @@ let string clean = "  hello  ".trim()  # "hello"
 
 ### `.tleft() -> string`
 
-Remove leading whitespace.
+Remove leading whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "  hello".tleft()  # "hello"
@@ -418,10 +459,36 @@ let string clean = "  hello".tleft()  # "hello"
 
 ### `.tright() -> string`
 
-Remove trailing whitespace.
+Remove trailing whitespace. A view of the receiver.
 
 ```sushi
 let string clean = "hello  ".tright()  # "hello"
+```
+
+## Two Sets of White Space
+
+Sushi has two sets of white space. Do not mix them.
+
+| Set | Members | Used by |
+|---|---|---|
+| ASCII | the bytes 9, 10, 11, 12, 13 and 32 | `trim()`, `tleft()`, `tright()`, `split_whitespace()` |
+| Unicode `White_Space` | the ASCII set, and U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000 | `char.is_whitespace()` (see [Chars](../../language-reference.md#chars)) |
+
+So the non-breaking space U+00A0 is white space for `char.is_whitespace()`, but it is part
+of a token for `split_whitespace()`, and `trim()` keeps it:
+
+```sushi
+fn main() i32:
+    let string text = "\u00a0Mostly Harmless".concat("")
+    foreach(word in text.split_whitespace()):
+        println(word.len())                      # 7, then 8: U+00A0 stays in the first part
+    let i64 spaces = 0
+    foreach(c in text.chars()):
+        if (c.is_whitespace()):
+            spaces := spaces + 1
+    println(spaces)                              # 2: U+00A0 and the space
+    println(text.trim().len())                   # 16: trim() keeps U+00A0
+    return 0
 ```
 
 ## Padding Methods
@@ -432,13 +499,13 @@ Pad to width by prepending character.
 
 ```sushi
 let string s = "42"
-println(s.pad_left(5, '0'))  # "00042"
+println(s.pad_left(5, "0"))  # "00042"
 
 let string name = "Alice"
-println(name.pad_left(10, ' '))  # "     Alice"
+println(name.pad_left(10, " "))  # "     Alice"
 
-# Great in interpolation:
-println("{s.pad_left(5, '0')}")
+# Works in interpolation too:
+println("{s.pad_left(5, "0")}")
 ```
 
 ### `.pad_right(i64 width, string char) -> string`
@@ -447,14 +514,18 @@ Pad to width by appending character.
 
 ```sushi
 let string s = "42"
-println(s.pad_right(5, '0'))  # "42000"
+println(s.pad_right(5, "0"))  # "42000"
 ```
 
 ## Stripping Methods
 
+Each method of this section answers a view of the receiver, with no copy, with the rules
+of the views of `trim()`. When the receiver does not start (or end) with the text, the
+answer is a view of all of the receiver.
+
 ### `.strip_prefix(string prefix) -> string`
 
-Remove prefix if present.
+Remove prefix if present. A view of the receiver.
 
 ```sushi
 let string path = "/home/user/file.txt"
@@ -466,7 +537,7 @@ println(text.strip_prefix("bye"))  # "hello" (unchanged)
 
 ### `.strip_suffix(string suffix) -> string`
 
-Remove suffix if present.
+Remove suffix if present. A view of the receiver.
 
 ```sushi
 let string filename = "document.txt"
@@ -478,26 +549,15 @@ println(text.strip_suffix("bye"))  # "hello" (unchanged)
 
 ## Splitting and Joining
 
-### `.split(string delimiter) -> string[]`
-
-Split into array.
-
-```sushi
-let string[] parts = "a,b,c".split(',')
-# parts = ["a", "b", "c"]
-
-```
-
-A `string[]` in an interpolation hole prints each element in quotes: `["a", "b", "c"]`.
-To write the parts as one string, join them: `println("Parts: {','.join(parts)}")`.
-
 ### `.split_once(string sep) -> Maybe@((string, string))`
 
 ### `.rsplit_once(string sep) -> Maybe@((string, string))`
 
 Split at the FIRST (`split_once`) or the LAST (`rsplit_once`) occurrence of `sep`, into the
-part before it and the part after it. The separator is in neither part, and both parts are
-new owned strings. No occurrence gives `Maybe.None`. An empty separator matches at the
+part before it and the part after it. The separator is in neither part. Each part is a
+view of the receiver, with no copy: it does not escape, and the receiver cannot change
+while a part lives. `.realise(default)` gives two owned copies, and `.clone()` gives an
+owned copy of one part. No occurrence gives `Maybe.None`. An empty separator matches at the
 start for `split_once`, `Some(("", s))`, and at the end for `rsplit_once`, `Some((s, ""))`.
 The search is by bytes, so a multi-byte UTF-8 separator works.
 
@@ -522,18 +582,128 @@ the call.
 
 ```sushi
 let string[] words = from(["a", "b", "c"])
-println(','.join(words))  # "a,b,c"
+println(",".join(words))  # "a,b,c"
 
-println(''.join(words))  # "abc"
+println("".join(words))  # "abc"
 
-# Single quotes shine in interpolation:
-println("{','.join(words)}")
+println("{",".join(words)}")
 
 let List@(string) crew = List.new()
 crew.push("Arthur")
 crew.push("Ford")
-println(' & '.join(crew))  # "Arthur & Ford"
+println(" & ".join(crew))  # "Arthur & Ford"
 println(crew.len())        # 2
+```
+
+## Lazy iterators over the text
+
+Four methods give the parts of a text one at a time, as an iterator
+([Iteration](../../design/iteration.md), ruling 10). They copy nothing. `split`, `lines`
+and `split_whitespace` give each part as a view of the text (`Iterator@(peek string)`),
+and `chars` gives each character as a `char` (`Iterator@(char)`). Walk the iterator with
+`foreach`, read one item with `next()`, or adapt it (`take`, `skip`, `enumerate`, and the
+other adapters of ruling 11). To keep the parts after the text changes, take a copy of
+each part: `.clone_each().collect()` gives a `List@(string)`. The methods need no import.
+The name `Iterator@(...)` in a `let` needs `use <collections/iter>`.
+
+**The borrow.** Over a place (a `let`, a parameter, a field), the iterator borrows the
+text, and `split` also borrows a delimiter that is a place. A change of the text or of the
+delimiter while the iterator lives is [CE2412](../../error-catalog.md#ce2412), and a part
+cannot leave the function as an owned string ([CE2411](../../error-catalog.md#ce2411)):
+return `part.clone()`. Over a temporary (a call result), the iterator takes the text, and
+`split` holds its own copy of a delimiter that is a place. Such an iterator owns what it
+walks: it can leave its function, and it frees the text when it ends.
+
+```sushi
+use <collections/iter>
+
+fn main() i32:
+    let string csv = "a,b,c".concat("")
+    foreach(part in csv.split(",")):
+        println(part)                            # a, then b, then c
+    let Iterator@(peek string) it = csv.split(",")
+    println(it.next().realise("-"))              # a
+    let List@(string) parts = csv.split(",").clone_each().collect()
+    println(parts.len())                         # 3
+    return 0
+```
+
+### `.split(string delimiter) -> Iterator@(peek string)`
+
+Gives the parts of the text between the matches of `delimiter`, from the start. An empty
+part stays: a delimiter at the start or at the end gives an empty first or last part, and
+two delimiters together give an empty part between them. A text with no bytes gives one
+empty part. An empty delimiter matches nowhere, so the whole text is the one part.
+
+| Text | Delimiter | Parts |
+|---|---|---|
+| `"a,b,c"` | `","` | `a`, `b`, `c` |
+| `",a,"` | `","` | `""`, `a`, `""` |
+| `"a,,b"` | `","` | `a`, `""`, `b` |
+| `""` | `","` | `""` |
+| `"abc"` | `""` | `abc` |
+
+```sushi
+fn main() i32:
+    let string path = "usr/local/bin".concat("")
+    foreach(part in path.split("/")):
+        println("[{part}]")                      # [usr], then [local], then [bin]
+    return 0
+```
+
+### `.lines() -> Iterator@(peek string)`
+
+Gives the lines of the text. A line ends at each `\n`. One `\r` immediately before the
+`\n` is not part of the line, and a `\r` anywhere else stays. A final `\n` does not start
+an empty last line.
+
+| Text | Lines |
+|---|---|
+| `""` | no line |
+| `"a"` | `a` |
+| `"a\n"` | `a` |
+| `"a\r\nb"` | `a`, `b` |
+| `"\n"` | `""` |
+| `"a\n\nb"` | `a`, `""`, `b` |
+| `"a\rb"` | `a\rb` |
+
+```sushi
+fn main() i32:
+    let string text = "Mostly\r\nHarmless\n".concat("")
+    foreach(line in text.lines()):
+        println("[{line}]")                      # [Mostly], then [Harmless]
+    return 0
+```
+
+### `.split_whitespace() -> Iterator@(peek string)`
+
+Gives each run of bytes that is not white space. No part is empty, so `""` and `"   "`
+give no part. White space is the set of `trim()`: the bytes 9, 10, 11, 12, 13 and 32.
+Every other byte is part of a token (see [Two Sets of White Space](#two-sets-of-white-space)).
+
+```sushi
+fn main() i32:
+    let string text = " Mostly \t Harmless\n".concat("")
+    foreach((i, word) in text.split_whitespace().enumerate()):
+        println("{i} {word}")                    # 0 Mostly, then 1 Harmless
+    return 0
+```
+
+### `.chars() -> Iterator@(char)`
+
+Gives each character of the text as a `char`, in order. A `char` is a value, so the
+iterator gives owned items, and the count of items is `len()`.
+
+```sushi
+fn main() i32:
+    let string word = "café".concat("")
+    let i64 count = 0
+    foreach(c in word.chars()):
+        count := count + 1
+        if (c == 'é'):
+            println("é at {count - 1}")          # é at 3
+    println("{count} {word.len()}")              # 4 4
+    return 0
 ```
 
 ## Conversion Methods
@@ -548,20 +718,20 @@ let u8[] bytes = text.to_bytes()
 # bytes = [72, 105]
 ```
 
-The inverse conversions are `u8[]` methods (core, no import):
-`bytes.to_string()` (a copy, no UTF-8 check) and
-`bytes.to_string_checked() -> Result@(string, StdError)` (validates UTF-8, `Result.Err` on
-malformed input).
+The inverse conversion is `string.from_bytes(nom bytes) -> string | Utf8Error` (core, no
+import). It checks the bytes as UTF-8, and bad bytes give `Utf8Error.Invalid(offset)`.
 
 ## Byte access in place (core, no import)
 
 Three primitives of the string itself need no import and copy nothing (#1091, #1359). With
 them a string method or I/O call can read or build string bytes without copying.
 
-- **`s[i] -> string`**: a borrowed one-character view of the character at index `i`, which
-  counts characters as `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). It is
-  `s[i..i+1]`. A read only: `s[i] := v` is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is
-  `s.as_bytes()[i]`.
+- **`s[i] -> char`**: the `char` at character index `i`, which counts characters as
+  `len()` does, bounds-checked ([`RE2020`](../../error-catalog.md#re2020) at or past `len()`). A read only: `s[i] := v`
+  is [`CE2113`](../../error-catalog.md#ce2113). The byte at offset `i` is `s.as_bytes()[i]`.
+- **`s.get(i) -> Maybe@(char)`**: the `char` at character index `i`, or `None` when `i` is
+  negative or at or past `len()`. It never stops the program. The index is of any integer
+  type.
 - **`s.as_bytes() -> u8[]`**: a borrowed, read-only `u8[]` view over the string's own bytes
   with no copy (#1359). It follows the borrow rules of a slice: it cannot be written
   ([`CE2426`](../../error-catalog.md#ce2426)), cannot escape ([`CE2411`](../../error-catalog.md#ce2411)), freezes the source string while bound
@@ -593,7 +763,7 @@ fn main() i32:
 [Numeric Literals](../../language-reference.md#numeric-literals)).
 
 `upper_ascii` allocates once and copies once, as the built-in `upper()` does; written
-over `to_bytes()` and `to_string()` it would copy twice.
+over `to_bytes()` and a conversion back to a string it would copy twice.
 
 ### `.to_i32() -> Maybe@(i32)`
 
@@ -687,9 +857,28 @@ false
 `to_i32()` is the lenient decimal parse: it takes a leading space and a `+`. To get the
 lenient form of a strict parse, trim the text first: `s.trim().parse_u32(10)`.
 
+The six trims that follow (`trim_start_matches`, `trim_end_matches`, `trim_matches`,
+`trim_start_chars`, `trim_end_chars`, `trim_chars`) answer `peek string`. The answer
+borrows the receiver AND the `t` / `set` argument. So a change of the argument while the
+answer lives is an error (CE2412), as a change of the receiver is. When the argument is a
+temporary (a call result), bind it with `let` first, and then bind the answer. A string
+literal argument is no temporary.
+
+```sushi
+use <collections/strings>
+
+fn main() i32:
+    let string s = "/a/b/".concat("")
+    let string set = "/".concat("")
+    let string v = s.trim_chars(set)     # v borrows s and set
+    println(v)                           # a/b
+    return 0
+```
+
 ### `.trim_start_matches(string t) -> string`
 
-Removes every repeat of `t` at the start of the text, and gives a new string. The repeats
+Removes every repeat of `t` at the start of the text, and gives a view of the receiver
+(a `peek string`, with the rules of the views of `trim()`). The repeats
 must touch: `"ab ab".trim_start_matches("ab")` gives `" ab"`. An empty `t` gives the text
 unchanged. A `t` that is longer than the text removes nothing, and a text of repeats alone
 gives `""`. The compare is by bytes, so a multi-byte `t` works.
@@ -705,9 +894,9 @@ fn main() i32:
 
 ### `.trim_end_matches(string t) -> string`
 
-Removes every repeat of `t` at the end of the text, and gives a new string. The rules are
-the rules of `trim_start_matches`. The repeats are counted from the end, so a part of a
-repeat stays: `"aaa".trim_end_matches("aa")` gives `"a"`.
+Removes every repeat of `t` at the end of the text, and gives a view of the receiver.
+The rules are the rules of `trim_start_matches`. The repeats are counted from the end, so
+a part of a repeat stays: `"aaa".trim_end_matches("aa")` gives `"a"`.
 
 ```sushi
 fn main() i32:
@@ -719,9 +908,9 @@ fn main() i32:
 
 ### `.trim_matches(string t) -> string`
 
-Removes every repeat of `t` at both ends of the text, and gives a new string. It is
-`trim_start_matches(t)` and then `trim_end_matches(t)`, with their rules. An empty `t`
-gives the text unchanged.
+Removes every repeat of `t` at both ends of the text, and gives a view of the receiver.
+It is `trim_start_matches(t)` and then `trim_end_matches(t)`, with their rules. An empty
+`t` gives the text unchanged.
 
 ```sushi
 fn main() i32:
@@ -733,10 +922,11 @@ fn main() i32:
 
 ### `.trim_start_chars(string set) -> string`
 
-Removes the characters of `set` at the start of the text, and gives a new string. The
-text is read one whole code point at a time. A code point is removed when
-`set.contains(c)` is true for it, and the removal stops at the first code point that is
-not in `set`. The order of `set` has no effect. An empty `set` gives the text unchanged.
+Removes the characters of `set` at the start of the text, and gives a view of the
+receiver (a `peek string`, with the rules of the views of `trim()`). The text is read one
+`char` at a time. A `char` is removed when it is equal to a `char` of `set`, and the
+removal stops at the first `char` that is not in `set`. The order of `set` has no effect.
+An empty `set` gives the text unchanged.
 
 ```sushi
 fn main() i32:
@@ -747,8 +937,8 @@ fn main() i32:
 
 ### `.trim_end_chars(string set) -> string`
 
-Removes the characters of `set` at the end of the text, and gives a new string. The rules
-are the rules of `trim_start_chars`, read from the end.
+Removes the characters of `set` at the end of the text, and gives a view of the
+receiver. The rules are the rules of `trim_start_chars`, read from the end.
 
 ```sushi
 fn main() i32:
@@ -759,79 +949,16 @@ fn main() i32:
 
 ### `.trim_chars(string set) -> string`
 
-Removes the characters of `set` at both ends of the text, and gives a new string. It is
-`trim_start_chars(set)` and then `trim_end_chars(set)`. A set of whole code points does
-not cut a character: `"èaé".trim_chars("é")` gives `"èa"`, because `è` is not in the set,
-although `è` and `é` start with the same byte.
+Removes the characters of `set` at both ends of the text, and gives a view of the
+receiver. It is `trim_start_chars(set)` and then `trim_end_chars(set)`. A set of whole
+code points does not cut a character: `"èaé".trim_chars("é")` gives `"èa"`, because `è`
+is not in the set, although `è` and `é` start with the same byte.
 
 ```sushi
 fn main() i32:
     println("/a/b//".trim_chars("/"))            # a/b
     println("baXab".trim_chars("ab"))            # X
     println("abc".trim_chars(""))                # abc
-    return 0
-```
-
-### `.lines() -> string[]`
-
-Splits the text at each `\n`, and gives each line as a new string. A `\r` immediately
-before the `\n` is removed, and a `\r` anywhere else stays. A final `\n` does not start an
-empty last line.
-
-| Text | Lines |
-|---|---|
-| `""` | `[]` |
-| `"a"` | `["a"]` |
-| `"a\n"` | `["a"]` |
-| `"a\r\nb"` | `["a", "b"]` |
-| `"\n"` | `[""]` |
-| `"a\n\nb"` | `["a", "", "b"]` |
-| `"a\rb"` | `["a\rb"]` |
-
-```sushi
-fn main() i32:
-    let string text = "Mostly\r\nHarmless\n"
-    let string[] lines = text.lines()
-    println(lines.len())                         # 2
-    foreach(line in lines.iter()):
-        println("[{line}]")                      # [Mostly], then [Harmless]
-    return 0
-```
-
-### `.split_whitespace() -> string[]`
-
-Splits the text at each run of white space, and gives each token as a new string. No
-token is empty, so `""` and `"   "` give `[]`. White space is the set of `trim()`: the
-bytes 9, 10, 11, 12, 13 and 32. Every other byte is part of a token.
-
-```sushi
-fn main() i32:
-    let string[] words = " Mostly \t Harmless\n".split_whitespace()
-    println(words.len())                         # 2
-    println(words[0])                            # Mostly
-    println(words[1])                            # Harmless
-    return 0
-```
-
-### `.chars() -> string[]`
-
-Splits the text into its characters, and gives each character as a new string that holds
-the bytes of that character. A character starts at each byte that is not a UTF-8
-continuation byte (`b & 0xC0 != 0x80`). That is the rule of `len()`, so
-`s.chars().len()` equals `s.len()` for every string.
-
-The rule applies to text that is not valid UTF-8 too (for example from
-`u8[].to_string()`, which does not check the bytes). A continuation byte joins the character before it, and continuation
-bytes at the start join the first character. A text of continuation bytes alone has no
-character, so it gives `[]`, because its `len()` is 0.
-
-```sushi
-fn main() i32:
-    let string word = "café"
-    let string[] cs = word.chars()
-    println("{cs.len()} {word.len()}")           # 4 4
-    println(cs[3])                               # é
-    println(cs[3].size())                        # 2
     return 0
 ```
 
@@ -905,7 +1032,7 @@ fn main() i32:
     println(pi.to_fixed(0))
     println(half.to_fixed(0))
     println(tenth.to_fixed(10))
-    println("[{pi.to_fixed(3).pad_left(8, ' ')}]")
+    println("[{pi.to_fixed(3).pad_left(8, " ")}]")
     return 0
 ```
 
@@ -922,25 +1049,30 @@ Output:
 ## StringBuilder
 
 A `StringBuilder` collects many pieces of text and makes one string at the end. Each
-`push` copies its piece one time, into one byte buffer. `finish` gives the string with the
-buffer itself, so the end copies no byte. No byte is checked for UTF-8.
+`push` copies its piece one time, into one byte buffer. The builder takes only text (a
+`string` or a `char`), so its bytes are always valid UTF-8, and it records if every byte is
+ASCII. Thus `finish` gives the string with the buffer itself: the end copies no byte, scans
+no byte, and cannot fail.
 
 ```sushi
-public struct StringBuilder:
+public opaque struct StringBuilder:
     u8[] bytes
+    bool is_ascii
 ```
 
-The field `bytes` is readable, because a struct is public or private whole. It is not a
-contract: use the methods.
+The struct is `opaque`: outside this module a program cannot construct it with its fields,
+and cannot read, write or destructure a field
+([CE3025](../../error-catalog.md#ce3025)). Use `StringBuilder.new()` and the methods.
+`==`, `hash`, `clone` and the drop still work.
 
 | Method | Signature | What it does |
 |---|---|---|
 | `new` | `extend StringBuilder static new() StringBuilder` | Makes an empty builder. |
 | `push` | `extend StringBuilder push(poke self, string s) ~` | Appends the bytes of `s`. The string is a borrow: it stays yours. |
-| `push_byte` | `extend StringBuilder push_byte(poke self, u8 b) ~` | Appends one byte. |
+| `push_char` | `extend StringBuilder push_char(poke self, char c) ~` | Appends the UTF-8 bytes of `c`: 1 to 4 bytes. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
 | `is_empty` | `extend StringBuilder is_empty() bool` | Gives true when the builder holds no byte. An empty piece appends no byte. |
-| `finish` | `extend StringBuilder finish(nom self) string \| Utf8Error` | Gives the string and spends the builder. `push_byte` can add any byte, so the bytes are checked as UTF-8: bad bytes give `Utf8Error.Invalid(offset)`. |
+| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. The string takes the buffer, with no copy and no scan. The string carries the ASCII bit when every piece was ASCII. |
 
 `size()` counts bytes, and the `len()` of the result counts characters: `"é"` is 2 bytes
 and 1 character. `finish` takes `nom self`, so a use of the builder after `finish` is
@@ -954,14 +1086,14 @@ fn label(poke StringBuilder sb, string key, i32 value) ~:
     sb.push(key)
     sb.push("=")
     sb.push("{value}")
-    sb.push_byte(a';')
+    sb.push_char(';')
 
 fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     label(poke sb, "answer", 42)
     label(poke sb, "towels", 1)
     println("{sb.size()} {sb.is_empty()}")
-    let string text = sb.finish().realise("")
+    let string text = sb.finish()
     println(text)
     return 0
 ```
@@ -976,13 +1108,16 @@ answer=42;towels=1;
 When one local string grows in one loop, `s := s.concat(x)` is enough: the compiler appends
 to the buffer of `s` in place (see [`.concat`](#concatstring-other---string)). Use a
 `StringBuilder` when the pieces come from more than one function or from a struct
-field, when you append single bytes, or when the form is not exactly `s := s.concat(x)`.
+field, when you append single characters, or when the form is not exactly `s := s.concat(x)`.
 
 ## Best Practices
 
-- The methods do not change their receiver (they return new strings)
+- The methods do not change their receiver. Some answer a new string. Some answer a view
+  of the receiver with no copy: `sleft`, `sright`, `get(a, b)`, `trim`, `tleft`, `tright`,
+  `strip_prefix`, `strip_suffix`, `split_once` and `rsplit_once`. `chars`, `split`,
+  `lines` and `split_whitespace` answer a lazy iterator
 - Use `.len()` for character count, `.size()` for byte count
-- UTF-8 aware methods: len, sleft, sright, char_at, s, ss, find, find_last
+- UTF-8 aware methods: len, sleft, sright, get, find, find_last
 - Byte-based methods: size, contains, starts_with, ends_with
 - Case conversion is ASCII-only (upper, lower, cap)
 - Use `.realise()` or pattern matching to handle Maybe results from find/parse

@@ -1,0 +1,56 @@
+# Over a temporary, `chars`, `split`, `lines` and `split_whitespace` answer an OWNED
+# iterator: its state holds the text on the heap, and its `drop_fn` frees it. A `break` in
+# the middle frees the state too. The owned form of `split` holds its own copy of the
+# delimiter, so a later rebind of the delimiter changes nothing. An owned iterator can leave
+# its function as an owned value.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly\nHarmless\n42\nline one\nline two\ncharsMostly\nfirst Mostly\nword Mostly\nword 42\nrebound Mostly\nrebound Harmless\nrebound 42\nparts Mostly\nparts Harmless\nparts 42\nkept 3\nskip true\nclone Harmless\nclone 42\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+fn make() string:
+    return "Mostly,Harmless,42".concat("")
+
+fn parts() Iterator@(peek string):
+    return make().split(",")
+
+fn main() i32:
+    foreach(p in make().split(",")):
+        println(p)
+    foreach(line in "line one\r\nline two\n".concat("").lines()):
+        println(line)
+    let string spelled = "chars"
+    foreach(c in make().chars()):
+        if (c == ','):
+            break
+        spelled := "{spelled}{c}"
+    println(spelled)
+    foreach(p in make().split(",")):
+        if (p == "Harmless"):
+            break
+        println("first {p}")
+
+    let Iterator@(peek string) words = "Mostly  Harmless 42 ".concat("").split_whitespace()
+    println("word {words.next().realise("-")}")
+    let Iterator@(peek string) rest = words.skip(1)
+    foreach(w in rest):
+        println("word {w}")
+
+    let string sep = ",".concat("")
+    let Iterator@(peek string) cut = make().split(sep)
+    sep := ";"
+    foreach(p in cut):
+        println("rebound {p}")
+
+    foreach(p in parts()):
+        println("parts {p}")
+    let List@(string) kept = make().split(",").clone_each().collect()
+    println("kept {kept.len()}")
+
+    let Iterator@(peek string) original = make().split(",")
+    let Iterator@(peek string) copy = original.clone()
+    println("skip {copy.next().is_some()}")
+    foreach(p in copy):
+        println("clone {p}")
+    return 0

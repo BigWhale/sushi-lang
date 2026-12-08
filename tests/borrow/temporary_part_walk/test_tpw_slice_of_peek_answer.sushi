@@ -1,0 +1,13 @@
+# A slice of the answer of a function that returns `peek` is a view of the argument, not
+# of a temporary (#1407).
+# EXPECT_STDOUT_EXACT: "Mostly\n"
+# EXPECT_NO_LEAKS
+
+fn first(peek string s) peek string:
+    return s
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let string v = first(peek s)[0..6]
+    println(v)
+    return 0

@@ -50,8 +50,10 @@ Fault = Callable[[str], NoReturn]
 WORD_BYTES = 8
 
 
+# A char is its code point, an i32.
 _INTEGER_TYPES = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
-                  BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64)
+                  BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64,
+                  BuiltinType.CHAR)
 
 
 class _PayloadBytes:

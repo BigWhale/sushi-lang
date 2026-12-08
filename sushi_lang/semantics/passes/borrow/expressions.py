@@ -3,14 +3,14 @@
 A read of a local reports a use after a move (CE2405, CE2435), after a destroy (CE2406)
 and after a change of the owner of a `let`-borrow (CE2412). A literal, a constant and a
 `var` read nothing that the body owns. An operator reads its operands (the right operand of
-`and` and `or` on some paths only), an interpolated
-string reads its holes, a field reads its base, and an element and a slice read their array and their
-index or bounds. Each field of a struct construction, each part of a tuple, each payload
-of an enum construction and each element of an array construction is a consuming use, and
-so is the operand of a `??`: the pass decides its `Ownership` and writes the row
-(`consume.py`). An element and a slice are reads through their array, plain or owning: a
-position that takes an owning one refuses it (CE2411), and a `let` of one is a `let`-borrow
-of the root. A `Borrow` borrows its place for the statement.
+`and` and `or` on some paths only), a field reads its base, and an element and a slice read
+their array and their index or bounds. An interpolation is a call (`calls.py`). Each field
+of a struct construction, each part of a tuple, each payload of an enum construction and
+each element of an array construction is a consuming use, and so is the operand of a
+`??`: the pass decides its `Ownership` and writes the row (`consume.py`). An element and a
+slice are reads through their array, plain or owning: a position that takes an owning one
+refuses it (CE2411), and a `let` of one is a `let`-borrow of the root. A `Borrow` borrows
+its place for the statement.
 """
 
 from __future__ import annotations
@@ -27,8 +27,10 @@ from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
+from .calls import copied_at_its_position, read_before_the_rest
 from .consume import StatementTakes, consume, consume_once, decide, unwrap_place
-from .diagnostics import CopyUse, emit_use_after_move, emit_use_of_invalidated_borrow
+from .diagnostics import (CopyUse, emit_use_after_move, emit_use_of_invalidated_borrow,
+                          spelled)
 from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
 from .iterators import lent_owners
 
@@ -103,13 +105,6 @@ def check_cast(checker: 'BorrowChecker', node: e.Cast) -> None:
     consume(checker, node.operand, CopyUse(clause, f" as {target}"))
 
 
-def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
-    """Each hole of an interpolated string is read."""
-    for part in node.parts:
-        if not isinstance(part, str):
-            arms.check(checker, part)
-
-
 def check_field(checker: 'BorrowChecker', node: e.Field) -> None:
     """A field read reads its base, so a read of a field of a moved local is CE2405 at the
     local. The value is a borrow of the root: a position that takes it decides that."""
@@ -119,13 +114,15 @@ def check_field(checker: 'BorrowChecker', node: e.Field) -> None:
 def check_array_init(checker: 'BorrowChecker', node: e.ArrayInit) -> None:
     """An array construction takes each element of a `Single` run by POSITION, in the
     written order. A repeated value is read, then its count (ruling R2), and each slot
-    takes its own copy. A range run reads its bounds."""
+    takes its own copy after the count: a count that changes an owner of a view in the
+    value is CE2412. A range run reads its bounds."""
     for run in node.runs:
         if isinstance(run, e.Single):
             _take_by_position(checker, run.value)
         elif isinstance(run, e.Repeat):
-            read_value(checker, run.value)
-            arms.check(checker, run.count)
+            read_before_the_rest(checker, run.value, (run.count,),
+                                 lambda run=run: f"[{spelled(checker, run.value)}; ...]", read_value,
+                                 copied=copied_at_its_position(checker, run.value))
         else:
             read_value(checker, run.range)
 
@@ -142,18 +139,20 @@ def read_value(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
 def check_index(checker: 'BorrowChecker', node: e.Index) -> None:
     """An element read reads its array, then its index. The value is a borrow of the root
     of the array, as a field is: a position that takes it decides that, and a plain
-    element is a copy."""
-    arms.check(checker, node.base)
-    arms.check(checker, node.index)
+    element is a copy. The element is read after the index, so an index that changes an
+    owner of a view in the base is CE2412."""
+    read_before_the_rest(checker, node.base, (node.index,),
+                         lambda: f"{spelled(checker, node.base)}[...]")
 
 
 def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     """A slice reads its array, then its bounds. The value is a view of the storage of the
     array (docs/design/slices.md): a `let` of it is a let-borrow of the root, and a
-    position that takes it over is refused (CE2411)."""
-    arms.check(checker, node.base)
-    arms.check(checker, node.start)
-    arms.check(checker, node.end)
+    position that takes it over is refused (CE2411). The view is made after the bounds, so
+    a bound that changes an owner of a view in the base is CE2412."""
+    read_before_the_rest(checker, node.base,
+                         (node.start,) if node.end is None else (node.start, node.end),
+                         lambda: f"{spelled(checker, node.base)}[...]")
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:

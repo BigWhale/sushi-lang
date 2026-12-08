@@ -1,0 +1,11 @@
+# `next` is a built-in method of every iterator, and a built-in answers each call first,
+# so an extension of that name could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+use <collections/iter>
+
+extend Iterator@(i64) next(poke self) Maybe@(i64):
+    let Maybe@(i64) none = Maybe.None()
+    return none
+
+fn main() i32:
+    return 0

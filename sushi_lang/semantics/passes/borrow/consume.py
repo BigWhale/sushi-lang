@@ -19,7 +19,7 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer
-from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType, deref_type
+from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType
 
 from .borrowed_returns import borrowed_call, call_owners, reject_view_of_temporary
 from .iterators import lent_owners
@@ -32,8 +32,8 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, read_through_call, read_type, string_byte_view_receiver, unknown,
-    view_receiver)
+    borrow_owner, owner_walk, read_through_call, read_type, string_byte_view_receiver,
+    string_view_receiver, unknown, view_receiver)
 from .state import BorrowState, record_owners
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
@@ -111,13 +111,20 @@ def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
         return name_provenance(checker, node.local)
     if isinstance(node, (e.ConstRef, e.StorageRef)):
         return Provenance.OWNED
-    if borrowed_call(checker, node) is not None or lent_owners(checker, node) is not None:
+    if _is_borrowed_answer(checker, node) or lent_owners(checker, node) is not None:
         return Provenance.BORROWED
     if isinstance(node, (e.Field, e.Index, e.Slice)) or view_receiver(checker, node) is not None:
         return Provenance.BORROWED
     if isinstance(node, e.Try) and reads_through(checker, node.inner):
         return Provenance.BORROWED
     return Provenance.FRESH
+
+
+def _is_borrowed_answer(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
+    """Is `node` the answer of a call with a `peek` return, under each `??`? A read-through
+    `or_err` over one is no such answer: its own row is not a read (`read_through_receiver`)."""
+    root = walk_place(node, Step.TRY).node
+    return isinstance(root, e.Call) and checker.answers().sources_of(root.shir_id) is not None
 
 
 def source_class(checker: 'BorrowChecker', node: e.ShirExpr) -> TypeClass:
@@ -375,7 +382,7 @@ def _move_out(checker: 'BorrowChecker', state: BorrowState,
     """Hand a local away: a `nom` argument, a `??`, and a `let` initializer alike."""
     # Handing the owner away leaves every binding reading out of it pointing at
     # storage the new owner frees (#242).
-    check_owner_not_borrowed(checker, state.local, use_span, "move")
+    check_owner_not_borrowed(checker, state.local, use_span, "move", is_move=True)
     state.is_moved = True
     state.is_moved_on_every_path = True
     state.moved_at_span = state.moved_at_span or use_span
@@ -403,7 +410,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
             return
         decide(checker, value, source_provenance(checker, value), source_class(checker, value))
         value = value.place
-    if reject_slice_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
+    if reject_part_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
         return
     lent = lent_owners(checker, value)
     if lent is not None and isinstance(value, e.LocalRef):
@@ -490,36 +497,31 @@ def view_owners(checker: 'BorrowChecker', owner) -> tuple:
     return (owner,)
 
 
-def reject_slice_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """CE2437 for a `let` of a view of a temporary (S8): a slice, a character `s[i]` of a
-    string, or the bytes `s.as_bytes()`.
+def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """CE2437 for a `let` of a view of a temporary (S8): a slice, or a part that a string
+    method answers (`make().split_once(":")`, `make().as_bytes()`), at the end of the one
+    owner walk (`owner_walk`).
 
     The temporary is freed at the end of the statement, and the binding lives on. Storage
     that a local, a constant or a `var` keeps is no temporary, and a string literal is
-    static storage too. An element of a `T[]` is a value read out, not a view.
+    static storage too. The answer of a call with a `peek` return views its sources, which
+    `reject_view_of_temporary` checks. An element of a `T[]` and a plain value read out of
+    a part are values read out, not views.
     """
-    if (not isinstance(value, e.Slice) and not is_string_index(checker, value)
-            and string_byte_view_receiver(checker, value) is None):
+    owns = checker.types.type_class(read_type(checker, value)) is TypeClass.MOVE
+    walked = owner_walk(checker, value)
+    views = [step for step in walked.path if string_view_receiver(checker, step) is not None]
+    if not isinstance(value, e.Slice) and not (owns and views):
         return False
-    walked = walk_place(
-        value, Step.MEMBER | Step.INDEX | Step.CALL,
-        crosses_call=lambda call: string_byte_view_receiver(checker, call) is not None)
-    if isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit)):
+    root = walked.node
+    if (isinstance(root, (e.LocalRef, e.ConstRef, e.StorageRef, e.Lit))
+            or borrowed_call(checker, root) is not None):
         return False
-    is_byte_view = any(
-        isinstance(step, e.Call) and string_byte_view_receiver(checker, step) is not None
-        for step in walked.path)
-    if is_byte_view:
+    if any(string_byte_view_receiver(checker, step) is not None for step in views):
         help_text = "bind the string first, or copy the bytes with `.to_bytes()`"
-    elif checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
+    elif views or checker.answers().type_of(value.shir_id) == BuiltinType.STRING:
         help_text = "bind the string first, or copy the part with `.clone()`"
     else:
         help_text = "bind the array first, or copy the part with `.ss(start, count)`"
     checker.err.emit_with(er.ERR.CE2437, value.loc).help(help_text).emit()
     return True
-
-
-def is_string_index(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """Whether `value` is `s[i]` on a string, the one-character view `s[i..i+1]`."""
-    return (isinstance(value, e.Index)
-            and deref_type(read_type(checker, value.base)) == BuiltinType.STRING)

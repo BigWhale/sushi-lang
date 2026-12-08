@@ -42,11 +42,11 @@ fn main() i32:
     let string other = "Zaphod"
 
     greet(peek v)
-    println("same={v == 'Ford'} diff={v != other}")
+    println("same={v == "Ford"} diff={v != other}")
     forward(peek v)
 
     let Crew c = Crew("Ford")
     show_field(peek c)
 
-    println("hash_matches={hashes_equal(peek v, 'Ford')}")
+    println("hash_matches={hashes_equal(peek v, "Ford")}")
     return 0

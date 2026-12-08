@@ -1,0 +1,37 @@
+# The adapters nest: `skip(1).step_by(2).take(3).map(...)` walks its source one time, and
+# a consumer at the end (`collect`, `fold`) or a `foreach` asks for each item. A chain that
+# leaves its function through a `peek` return moves each state to the heap; there `chain`
+# joins two borrowed parameters.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "20 40 60\n120\nb! d! f!\n2 4 6\n1 2 8 9\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn show(nom Iterator@(i32) it) ~:
+    let bool first = true
+    foreach(x in it):
+        if (not first):
+            print(" ")
+        print("{x}")
+        first := false
+    println("")
+
+fn picks(i32[] xs) peek Iterator@(i32):
+    return xs.iter().skip(1).step_by(2).take(3)
+
+fn both(i32[] a, i32[] b) peek Iterator@(i32):
+    return a.iter().take_while(nom |i32 x| x < 3).chain(nom b.iter().skip(1))
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    let List@(i32) tens = xs.iter().skip(1).step_by(2).take(3).map(nom |i32 x| x * 10).collect()
+    show(nom tens.iter())
+    println(xs.iter().skip(1).step_by(2).take(3).fold(nom 0, nom |i32 acc, i32 x| acc + x * 10))
+    let string[] names = from(["a", "b", "c", "d", "e", "f", "g", "h"])
+    let List@(string) loud = names.iter().skip(1).step_by(2).take(3).map(nom |string s| "{s}!").collect()
+    println("{loud.get(0).realise("")} {loud.get(1).realise("")} {loud.get(2).realise("")}")
+    show(nom picks(xs))
+    let i32[] a = from([1, 2, 3, 1])
+    let i32[] b = from([7, 8, 9])
+    show(nom both(a, b))
+    return 0

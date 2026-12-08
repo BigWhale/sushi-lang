@@ -1,9 +1,10 @@
-"""Literal expression parsing (integers, floats, booleans, strings, names)."""
+"""Literal expression parsing (integers, floats, booleans, chars, strings, names)."""
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from lark import Token
-from sushi_lang.semantics.ast import Expr, IntLit, FloatLit, BoolLit, Name
-from sushi_lang.semantics.ast_builder.utils.string_processing import parse_string_token
+from sushi_lang.semantics.ast import CharLit, Expr, IntLit, FloatLit, BoolLit, Name, StringLit
+from sushi_lang.semantics.ast_builder.utils.string_processing import (
+    as_string_text, escape_refuser, parse_string_token, process_string_escapes)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import unhandled
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
 from sushi_lang.internals.report import span_of
@@ -140,6 +141,44 @@ def parse_byte_literal(tok: Token, ast_builder: 'ASTBuilder') -> IntLit:
     return literal(value)
 
 
+_ONE_CHAR = "a char literal holds one character or one escape"
+
+
+def parse_char_literal(tok: Token, ast_builder: 'ASTBuilder') -> CharLit | StringLit:
+    """The char literal `'x'`: one Unicode scalar value, a character or one escape.
+
+    The escapes are the ones of a string, through the one decoder, so a refused escape is
+    CE6016 or CE6017, and the literal recovers to its first character. An empty literal is
+    CE6018 and recovers to the char 0. A literal of more than one character is CE6018 with
+    the help that names the string, and it recovers to that string.
+    """
+    spelling = str(tok.value)
+    body = spelling[1:-1]
+    span = span_of(tok)
+
+    if not body:
+        return ast_builder.recover(
+            SyntaxDiagnostic("CE6018", span=span, literal=spelling,
+                             reason=f"the literal is empty; {_ONE_CHAR}"),
+            CharLit(value=0, loc=span))
+    refused: list[str] = []
+    report = escape_refuser(body, span, ast_builder, "char")(0)
+
+    def refuse(index: int, escape: str, code: str, reason: str, help_text: str) -> None:
+        refused.append(code)
+        report(index, escape, code, reason, help_text)
+
+    text = process_string_escapes(body, refuse)
+    if refused:
+        return CharLit(value=ord(text[0]), loc=span)
+    if len(text) > 1:
+        return ast_builder.recover(
+            SyntaxDiagnostic("CE6018", span=span, literal=spelling, reason=_ONE_CHAR)
+            .help(f'write "{as_string_text(body)}" for a string'),
+            StringLit(value=text, loc=span))
+    return CharLit(value=ord(text), loc=span)
+
+
 def expr_from_token(tok: Token, ast_builder: 'ASTBuilder') -> Expr:
     """Map a single token to an Expr (literals and names)."""
     t = tok.type
@@ -181,8 +220,8 @@ def expr_from_token(tok: Token, ast_builder: 'ASTBuilder') -> Expr:
     if t == "STRING":
         return parse_string_token(tok, ast_builder)
 
-    if t == "CHAR_STRING":
-        return parse_string_token(tok, ast_builder)
+    if t == "CHAR_LIT":
+        return parse_char_literal(tok, ast_builder)
 
     if t == "NAME":
         return Name(id=str(tok.value), loc=span_of(tok))

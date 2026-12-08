@@ -1,0 +1,12 @@
+# A hole that reads a place, and a later hole that only reads the same place, stays
+# legal (#1408).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless 15 Mostly Harmless\n"
+# EXPECT_NO_LEAKS: true
+
+fn size(string s) i64:
+    return s.len()
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    println("{s} {size(s)} {s}")
+    return 0

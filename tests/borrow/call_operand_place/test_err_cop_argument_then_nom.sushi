@@ -1,0 +1,19 @@
+# A call reads an argument that owns where it is, when the call runs. A later argument
+# that moves it is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_cop_argument_then_nom.sushi:18:24: error [CE2401]
+# EXPECT_STDERR_CONTAINS: is read here, by `show(...)`, after the move
+# EXPECT_STDERR_CONTAINS: test_err_cop_argument_then_nom.sushi:18:10
+# EXPECT_STDERR_LACKS: this is a bug in the Sushi compiler
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn show(string a, i64 b) i32:
+    println("{a} {b}")
+    return 0
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    show(s, take_s(nom s))
+    return 0

@@ -9,7 +9,8 @@ from sushi_lang.semantics.typesys import DynamicArrayType, EnumType, Type, Struc
 from sushi_lang.semantics.generics.types import TemplateId, substitute_type_params
 from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
 from sushi_lang.semantics.generics.extension_targets import (
-    extension_template_id, instantiation_key, perk_template_id, written_target)
+    CONCRETE_EXTENSION_TARGETS, extension_template_id, instantiation_key, perk_template_id,
+    written_target)
 from sushi_lang.semantics.passes.collect import GenericExtensionMethod
 from sushi_lang.internals.errors import raise_internal_error
 
@@ -226,6 +227,23 @@ def target_methods_of(generic_extensions, instance, method_name: str, tables) ->
     return [template for template
             in target_templates_of(generic_extensions, instance, method_name)
             if bounds_hold_for(template, target_copy_args(template, instance) or (), tables)]
+
+
+def method_generic_on_concrete(
+        generic_extensions) -> Iterator[Tuple[GenericExtensionMethod, Type]]:
+    """Each method-generic template on one concrete target (`extend i32[] pick@(U)`),
+    with that target.
+
+    The collect pass files one under the display name of its target, and keeps the
+    target on its declaration (`_collect_method_generic`).
+    """
+    for methods in generic_extensions.by_type.values():
+        for template in methods.values():
+            decl = template.decl
+            if (template.method_type_params and not template.type_params
+                    and not template.target_key and decl is not None
+                    and isinstance(decl.target_type, CONCRETE_EXTENSION_TARGETS)):
+                yield template, decl.target_type
 
 
 def templates_by_instance(generic_extensions, instances, tables) -> Iterator[tuple]:

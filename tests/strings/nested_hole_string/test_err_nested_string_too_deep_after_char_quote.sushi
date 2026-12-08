@@ -1,0 +1,15 @@
+# A char literal '"' before the string on the line does not hide the help for a string
+# that nests too deep.
+# EXPECT_ERROR_CODE: CE6002
+# EXPECT_STDERR_CONTAINS: test_err_nested_string_too_deep_after_char_quote.sushi:14:28
+# EXPECT_STDERR_CONTAINS: strings in interpolation holes go only three deep
+
+fn w(string a) string:
+    return "<{a}>"
+
+fn pair(char c, string a) string:
+    return a.clone()
+
+fn main() i32:
+    println(pair('"', "{w("{w("{w("{w("x")}")}")}")}"))
+    return 0

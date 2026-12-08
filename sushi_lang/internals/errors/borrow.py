@@ -24,7 +24,7 @@ _add(ErrorMessage("CE2400", Severity.ERROR,
 
 _add(ErrorMessage("CE2401", Severity.ERROR,
     "cannot move '{name}' while it is borrowed",
-    Category.BORROW, "One statement borrowed a value and also handed it to a position that takes ownership -- `both(peek s, s)`. The new owner frees the buffer while the borrow still points at it, so `both(poke a, a)` is a double free plus a read of released memory, whichever order the arguments are written in. Borrow it twice (`peek` is shareable), or clone the value the owning position needs: `both(peek s, s.clone())`. A borrow lasts only for the statement that creates it, so the same two lines written as two statements are unaffected."))
+    Category.BORROW, "One statement borrowed a value and also handed it to a position that takes ownership -- `both(peek s, s)`. The new owner frees the buffer while the borrow still points at it, so `both(poke a, a)` is a double free plus a read of released memory, whichever order the arguments are written in. Borrow it twice (`peek` is shareable), or clone the value the owning position needs: `both(peek s, s.clone())`. A borrow lasts only for the statement that creates it, so the same two lines written as two statements are unaffected. An interpolation reads each hole when it joins the holes, so a hole that reads a local and a later hole that moves it (`\"{s} {take(nom s)}\"`) is the same fault, with a note at the early hole (#1408): move the value on its own line after the interpolation. A call reads an operand that owns, and the receiver of a built-in method, where it is, after every argument ran, so a later argument that moves it (`show(s, take(nom s))`, `s.find(take(nom s))`) is the same fault too. A call writes its `Inout` receiver where it is, after every argument ran, so a later argument that moves the owner of the receiver (`rows[0].push(give(nom rows))`, `xs.push(take(nom xs))`) is the same fault, with a note at the receiver (#1406)."))
 
 # CE2402 ("cannot destroy '{name}' while it is borrowed") was RETIRED as unreachable:
 # `.destroy()` returns `~`, so
@@ -68,7 +68,7 @@ _add(ErrorMessage("CE2408", Severity.ERROR,
 
 _add(ErrorMessage("CE2412", Severity.ERROR,
     "cannot mutate '{owner}' while '{name}' borrows from it",
-    Category.BORROW, "A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. Mutating, freeing, rebinding or moving that owner while the binding is live would leave the binding pointing at storage the owner no longer holds. A bare `match` payload binding of an owning payload views the owner's storage the same way, for the arm. A `foreach` over a container iterator (`.iter()`, `.keys()`, `.values()`, `.entries()`) views the container's storage from the loop entry to the loop exit, so a change that can move or free that storage -- a `push`, `insert`, `remove`, `pop`, `clear`, `truncate`, `extend` or `reserve`, a rebind, a `nom` or a `poke` of the container -- is refused in the body; an in-place write (`fill`, `reverse`, an indexed assignment) keeps the storage and stays legal (#956). A borrowed argument is read DURING its call, so a binding passed to a call that changes its owner (`a.fill(first)`) is a use while the owner changes (#888). The borrow lasts to the end of the block that declares it, so move the mutation after that block, or take an independent value with `.clone()`. This is Rust's E0502."))
+    Category.BORROW, "A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. Mutating, freeing, rebinding or moving that owner while the binding is live would leave the binding pointing at storage the owner no longer holds. A bare `match` payload binding of an owning payload views the owner's storage the same way, for the arm. A `foreach` over a container iterator (`.iter()`, `.keys()`, `.values()`, `.entries()`) views the container's storage from the loop entry to the loop exit, so a change that can move or free that storage -- a `push`, `insert`, `remove`, `pop`, `clear`, `truncate`, `extend` or `reserve`, a rebind, a `nom` or a `poke` of the container -- is refused in the body; an in-place write (`fill`, `reverse`, an indexed assignment) keeps the storage and stays legal (#956). A borrowed argument is read DURING its call, so a binding passed to a call that changes its owner (`a.fill(first)`) is a use while the owner changes (#888). An interpolation reads each hole when it joins the holes, so a binding in a hole and a change of its owner in a later hole of the same interpolation (`\"{v} {bump(poke ys)}\"`) is a use after the change (#1404). A view that no `let` names (an element `ys[0]`, a field, a get-out) lives until the call or the join that consumes it ends, so `\"{ys[0]} {wipe(poke ys)}\"` is refused the same way. A hole that is a local or a `var`, or a field or an element under one of any type, is read at the join too, so `\"{x} {modify(poke x)}\"` is refused, with a note at the early hole (#1408): put the change on its own line, or keep the old value in a `let` first. A call reads an operand that owns, and the receiver of a built-in method, where it is, after every argument ran, so a later argument that changes it (`x.find(modify(poke x))`, `s := s.concat(swap_in(poke s))`) is refused the same way; an unmarked operand of a plain type is copied at its position and stays legal (`add(n, bump(poke n))`). The array of an index or a slice, and the value of a repeat, are read after the index, the bounds or the count, so `xs[reset(poke xs)]` is refused too. A call writes an `Inout` receiver that is an element or a field where it is, after every argument ran, and the address of that receiver goes with its owner, so a later argument that changes the owner (`rows[0].push(wipe(poke rows))`, `b.items.push(reset(poke b))`) is refused the same way (#1406); a bare local or `var` receiver keeps its address, so `xs.push(wipe(poke xs))` stays legal. The borrow lasts to the end of the block that declares it, so move the mutation after that block, or take an independent value with `.clone()`. This is Rust's E0502."))
 
 _add(ErrorMessage("CE2414", Severity.ERROR,
     "cannot write to binding '{name}': a match/foreach binding is a read-only view",
@@ -111,7 +111,7 @@ _add(ErrorMessage("CE2418", Severity.ERROR,
 
 _add(ErrorMessage("CE2419", Severity.ERROR,
     "a reference type cannot be a generic type argument ('{ty}')",
-    Category.BORROW, "A container of borrows -- `List@(peek T)`, `HashMap@(peek K, V)`, `Maybe@(peek T)` -- has no defined semantics: nothing relates the stored borrows to the values they point at, and the backend cannot lay one out (issue #318). Store owned values, or indices into a container that outlives the uses. There is NO `Maybe` / `Result` exemption on purpose: those two are exactly how a returned borrow escapes (CE2417). Foreign `ptr` carries the same restriction, as CE5012. The one exception is the ITEM of an iterator (#1227, docs/design/iteration.md): `Iterator@(peek T)` lends its items, and `Iterator@((i32, peek string))` lends one element of a tuple item. Only `peek`, and only at the top of the item or of one tuple element: `Iterator@(poke T)`, `Iterator@(peek (i32, string))` and a `peek` deeper in the item (`Iterator@(List@(peek T))`) are this error."))
+    Category.BORROW, "A container of borrows -- `List@(peek T)`, `HashMap@(peek K, V)`, `Maybe@(peek T)` -- has no defined semantics: nothing relates the stored borrows to the values they point at, and the backend cannot lay one out (issue #318). Store owned values, or indices into a container that outlives the uses. There is NO `Maybe` / `Result` exemption on purpose: those two are exactly how a returned borrow escapes (CE2417). Foreign `ptr` carries the same restriction, as CE5012. The one exception is the ITEM of an iterator (#1227, docs/design/iteration.md): `Iterator@(peek T)` lends its items, and `Iterator@((i32, peek string))` lends one element of a tuple item. Only `peek`, and only at the top of the item or of one tuple element: `Iterator@(poke T)`, `Iterator@(peek (i32, string))` and a `peek` deeper in the item (`Iterator@(List@(peek T))`) are this error. `it.next()` answers `Maybe@(T)` of a lent item as a borrow, but an item that lends one part and owns a resource in another would need `Maybe@((peek string, string))`: that call is this error, and the escape is `.clone_each()` before `next()`."))
 
 _add(ErrorMessage("CE2420", Severity.ERROR,
     "an extension cannot target a reference type ('{ty}')",
@@ -298,8 +298,10 @@ _add(ErrorMessage("CE2437", Severity.ERROR,
     "first (`let u8[] all = make()`, then `all[0..4]`), or copy the part with "
     "`.ss(start, count)` or `.s(start, end)`, which make a new array that the binding "
     "owns. The same rule holds for `s.as_bytes()` on a temporary string: bind the string "
-    "first, or copy with `.to_bytes()`. An index of a temporary is different: `let string "
-    "s = make()[1]` reads one element out, and that stays legal."))
+    "first, or copy with `.to_bytes()`. The same rule holds for a part of the answer of "
+    "`split_once` or `rsplit_once` on a temporary string, also under `.or_err(nom e)??`: "
+    "bind the string first, or copy the part with `.clone()`. An index of a temporary is "
+    "different: `let string s = make()[1]` reads one element out, and that stays legal."))
 
 _add(ErrorMessage("CE2438", Severity.ERROR,
     "the borrowed return of '{name}' has no source: no borrowed receiver, and no borrowed parameter whose type owns a resource",
@@ -368,13 +370,19 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "a borrow, or a borrowed parameter whose type owns a resource. The owner of a place "
     "is the root of the place (`walk_place`): `xs[a..b]`, `self.data`, `xs[0]`, a `let` "
     "of such a view, an iterator over a source, and the answer of another borrowed return "
-    "over the sources are legal. Four shapes are refused: a borrow of a LOCAL, which the "
+    "over the sources are legal. Five shapes are refused: a borrow of a LOCAL, which the "
     "function frees at the return; a borrow of a parameter that is NOT A SOURCE (a `nom` "
     "parameter, or a parameter of a plain type); a borrow of a TEMPORARY, which is freed "
-    "at the end of the statement; and an OWNED value (`from([1])`, a literal, the answer "
-    "of an owned call), which has no owner after the return. In `peek T | E` the rule "
-    "holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop `peek` "
-    "and return an owned value."))
+    "at the end of the statement; an OWNED value (`from([1])`, a literal, the answer "
+    "of an owned call), which has no owner after the return; and a lent iterator with an "
+    "OWNED SOURCE in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439). The "
+    "caller reads the answer as a view of the sources only, so an item of `it.next()` "
+    "would borrow the sources and not the iterator, and outlive the owned storage when "
+    "the iterator is dropped (iteration.md ruling 12). For that shape, give the owned "
+    "source as a source parameter, or drop `peek` and answer an owned iterator (copy the "
+    "source, `xs.clone().iter()`): its item then borrows the iterator. In `peek T | E` the "
+    "rule holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop "
+    "`peek` and return an owned value."))
 
 _add(ErrorMessage("CE2444", Severity.ERROR,
     "cannot bind the answer of '{callee}': it borrows a temporary argument that is freed at the end of the statement",

@@ -1,0 +1,18 @@
+# A concat whose argument is the answer of a borrowed return over the receiver: the
+# argument reads the old string, so the rebind makes a new string (#1426).
+# EXPECT_STDOUT_EXACT: "MostlyMostly|Harmless Harmless\n"
+# EXPECT_NO_LEAKS
+
+fn peek_id(string s) peek string:
+    return s
+
+fn peek_trim(string s) peek string:
+    return s.trim()
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    s := s.concat(peek_id(s))
+    let string t = "Harmless ".clone()
+    t := t.concat(peek_trim(t))
+    println("{s}|{t}")
+    return 0

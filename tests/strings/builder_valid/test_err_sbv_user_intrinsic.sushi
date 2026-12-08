@@ -1,0 +1,9 @@
+# `__sushi_string_from_valid_bytes` gives a string with no UTF-8 check. Only a bundled
+# stdlib unit may call it, so that every string is valid UTF-8.
+# EXPECT_ERROR_CODES_EXACT: CE0165
+# EXPECT_STDERR_CONTAINS: __sushi_string_from_valid_bytes
+fn main() i32:
+    let u8[] b = from([a'a', 0xff])
+    let string s = __sushi_string_from_valid_bytes(nom b, false)
+    println(s)
+    return 0

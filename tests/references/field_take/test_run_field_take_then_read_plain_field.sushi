@@ -1,0 +1,21 @@
+# One call moves an owning field of a `nom` parameter and then reads a plain field of the
+# same parameter. The two fields are disjoint parts, so the read sees its value after the
+# move of the other part.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "2 true\n"
+
+struct Box:
+    u8[] bytes
+    bool flag
+
+fn take(nom u8[] b, bool f) string:
+    return "{b.len()} {f}"
+
+fn done(nom Box x) string:
+    return take(nom x.bytes, x.flag)
+
+fn main() i32:
+    let Box b = Box(from([1, 2]), true)
+    println(done(nom b))
+    return 0

@@ -1,0 +1,21 @@
+# The item of `it.next()` over an iterator that owns its text views the iterator. A move
+# of the iterator while the item lives is refused (#1416).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+error E:
+    Fail
+
+fn make() string:
+    return "Mostly\nHarmless".clone()
+
+fn bad_owned() i32 | E:
+    let Iterator@(peek string) it = make().lines()
+    let string line = it.next().or_err(nom E.Fail())??
+    let Iterator@(peek string) other = it
+    println("{line}")
+    println("{other.next().realise("-")}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return bad_owned().realise(1)

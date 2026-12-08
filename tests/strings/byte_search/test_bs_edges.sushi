@@ -1,0 +1,64 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[abc] [] sw=true ew=true has=true find=0 last=3 from1=1 count=0\n  once=[|abc] ronce=[abc|] replace=abc split=1:abc\n[] [] sw=true ew=true has=true find=0 last=0 from1=-1 count=0\n  once=[|] ronce=[|] replace= split=1:\n[ab] [abc] sw=false ew=false has=false find=-1 last=-1 from1=-1 count=0\n  once=none ronce=none replace=ab split=1:ab\n[abc] [abc] sw=true ew=true has=true find=0 last=0 from1=-1 count=1\n  once=[|] ronce=[|] replace=<> split=2::\n[abcab] [ab] sw=true ew=true has=true find=0 last=3 from1=3 count=2\n  once=[|cab] ronce=[abc|] replace=<>c<> split=3::c:\n[xyab] [ab] sw=false ew=true has=true find=2 last=2 from1=2 count=1\n  once=[xy|] ronce=[xy|] replace=xy<> split=2:xy:\n[aaaa] [aa] sw=true ew=true has=true find=0 last=2 from1=1 count=2\n  once=[|aa] ronce=[aa|] replace=<><> split=3:::\n[aaa] [aa] sw=true ew=true has=true find=0 last=1 from1=1 count=1\n  once=[|a] ronce=[a|] replace=<>a split=2::a\n[abababc] [abc] sw=false ew=true has=true find=4 last=4 from1=4 count=1\n  once=[abab|] ronce=[abab|] replace=abab<> split=2:abab:\n[abababc] [ab] sw=true ew=false has=true find=0 last=4 from1=2 count=3\n  once=[|ababc] ronce=[abab|c] replace=<><><>c split=4::::c\n[aab] [ab] sw=false ew=true has=true find=1 last=1 from1=1 count=1\n  once=[a|] ronce=[a|] replace=a<> split=2:a:\n[héllo héllo] [llo] sw=false ew=true has=true find=2 last=8 from1=2 count=2\n  once=[hé| héllo] ronce=[héllo hé|] replace=hé<> hé<> split=3:hé: hé:\n[héllo] [é] sw=false ew=false has=true find=1 last=1 from1=1 count=1\n  once=[h|llo] ronce=[h|llo] replace=h<>llo split=2:h:llo\n[日本語日本] [本] sw=false ew=true has=true find=1 last=4 from1=1 count=2\n  once=[日|語日本] ronce=[日本語日|] replace=日<>語日<> split=3:日:語日:\n[日本語] [語] sw=false ew=true has=true find=2 last=2 from1=2 count=1\n  once=[日本|] ronce=[日本|] replace=日本<> split=2:日本:\n[日本語] [日] sw=true ew=false has=true find=0 last=0 from1=-1 count=1\n  once=[|本語] ronce=[|本語] replace=<>本語 split=2::本語\n[éé] [é] sw=true ew=true has=true find=0 last=1 from1=1 count=2\n  once=[|é] ronce=[é|] replace=<><> split=3:::\n[ab] [é] sw=false ew=false has=false find=-1 last=-1 from1=-1 count=0\n  once=none ronce=none replace=ab split=1:ab\n[aé] [a] sw=true ew=false has=true find=0 last=0 from1=-1 count=1\n  once=[|é] ronce=[|é] replace=<>é split=2::é\n"
+# EXPECT_NO_LEAKS: true
+# Each method of the byte search family on the same cases: an empty needle, a needle
+# longer than the text, a match at 0 and at the end, overlapping matches, a needle whose
+# first byte repeats in the text, and texts and needles that are not ASCII. The value -1
+# stands for Maybe.None.
+use <collections/strings>
+use <collections/iter>
+
+fn index_of(Maybe@(i64) m) i64:
+    match m:
+        Maybe.Some(i) -> return i
+        Maybe.None -> return -1
+
+fn parts(Maybe@((string, string)) m) string:
+    match m:
+        Maybe.Some((a, b)) -> return "[{a}|{b}]"
+        Maybe.None -> return "none"
+
+fn joined(nom Iterator@(peek string) xs) string:
+    let i64 count = 0
+    let string out = ""
+    foreach(x in xs):
+        count := count + 1
+        out := out.concat(":").concat(x)
+    return "{count}{out}"
+
+fn probe(string text, string needle) ~:
+    let bool sw = text.starts_with(needle)
+    let bool ew = text.ends_with(needle)
+    let bool has = text.contains(needle)
+    let i64 first = index_of(text.find(needle))
+    let i64 last = index_of(text.find_last(needle))
+    let i64 from1 = index_of(text.find_from(needle, 1))
+    let i64 n = text.count(needle)
+    let string once = parts(text.split_once(needle))
+    let string ronce = parts(text.rsplit_once(needle))
+    let string swapped = text.replace(needle, "<>")
+    let string pieces = joined(nom text.split(needle))
+    println("[{text}] [{needle}] sw={sw} ew={ew} has={has} find={first} last={last} from1={from1} count={n}")
+    println("  once={once} ronce={ronce} replace={swapped} split={pieces}")
+
+fn main() i32:
+    probe("abc", "")
+    probe("", "")
+    probe("ab", "abc")
+    probe("abc", "abc")
+    probe("abcab", "ab")
+    probe("xyab", "ab")
+    probe("aaaa", "aa")
+    probe("aaa", "aa")
+    probe("abababc", "abc")
+    probe("abababc", "ab")
+    probe("aab", "ab")
+    probe("héllo héllo", "llo")
+    probe("héllo", "é")
+    probe("日本語日本", "本")
+    probe("日本語", "語")
+    probe("日本語", "日")
+    probe("éé", "é")
+    probe("ab", "é")
+    probe("aé", "a")
+    return 0

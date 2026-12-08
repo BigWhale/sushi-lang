@@ -1,0 +1,12 @@
+# A part of the answer of `rsplit_once` is a view of the receiver. The receiver is frozen
+# while the part lives: a rebind frees the bytes that the part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string path = "a/b".concat("/c")
+    match path.rsplit_once("/"):
+        Maybe.Some((_, file)) ->
+            path := "x"
+            println(file)
+        Maybe.None() -> println("none")
+    return 0

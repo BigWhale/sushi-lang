@@ -1,0 +1,11 @@
+# S2: an end past the count of characters stops the program with RE2028. The length in the
+# message is the count of characters: "čaj: x" has 6 characters and 7 bytes.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 1..99 is out of bounds for a length of 6"
+
+fn main() i32:
+    let string s = "čaj: x"
+    println(s[1..99])
+    return 0

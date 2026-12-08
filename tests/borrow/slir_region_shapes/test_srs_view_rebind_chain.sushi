@@ -1,0 +1,15 @@
+# A rebind of a view local to a chain of views of itself (docs/design/slices.md, S9): each
+# view is a part of the owners of the local (#1426).
+# EXPECT_STDOUT_EXACT: "Mo|ostl|Harm\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let string v = s.trim()
+    v := v.trim().sleft(2)
+    let string w = s.trim()
+    w := w[0..7][1..5]
+    let string x = s.trim()
+    x := x.sright(9).trim().sleft(4)
+    println("{v}|{w}|{x}")
+    return 0

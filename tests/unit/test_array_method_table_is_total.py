@@ -45,8 +45,8 @@ from sushi_lang.semantics.typesys import (
 # What the module carried on the day the table replaced the three lists. A count is not a
 # rule, so these are not asserted as a target -- they are the control that says the reader
 # below found something to read.
-MEASURED_NAMES = 36
-MEASURED_DESCRIPTOR_ARMS = 16
+MEASURED_NAMES = 34
+MEASURED_DESCRIPTOR_ARMS = 14
 
 #: The rows of the table that the array dispatcher does not emit, with the reason. The set
 #: may only get shorter. `hash` is the `array_hash` family, which a `Hashable`

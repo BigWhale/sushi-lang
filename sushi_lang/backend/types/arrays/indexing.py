@@ -1,4 +1,5 @@
-"""The element address, the length and the slice view of an array or a string (docs/design/ir.md 8.4, 8.7).
+"""The element address, the length and the slice view of an array or a string, and the char
+at a byte range of a string (docs/design/ir.md 8.4, 8.7).
 
 Each function takes the ADDRESS of the storage of a `T[N]`, a `T[]` or a `string` and its
 semantic type, never a layout match. SLIR lowering placed the bounds check before each
@@ -7,11 +8,11 @@ trio, the one descriptor GEP seam.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
-from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
-from sushi_lang.backend.string_layout import ascii_of, string_size_at, string_value
+from sushi_lang.backend.string_chars import emit_char_count, emit_char_decode, emit_char_range
+from sushi_lang.backend.string_layout import string_size_at, string_view
 
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
@@ -52,37 +53,45 @@ def char_length(codegen: 'LLVMCodegen', base: ir.Value) -> ir.Value:
     return emit_char_count(codegen.builder, codegen.builder.load(base, name="string"))
 
 
+def char_range(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
+               end: Optional[ir.Value]) -> ir.Value:
+    """The `[3 x i64]` of the characters `start..end` of the string at `base`: the two byte
+    offsets and the check as 0 or 1 (`CharRange`, `emit_char_range`). With no `end` the end
+    is the count. It adds blocks."""
+    builder = codegen.builder
+    first, last, ok = emit_char_range(builder, builder.load(base, name="string"), start, end)
+    value: ir.Value = ir.Constant(ir.ArrayType(codegen.types.i64, 3), ir.Undefined)
+    for index, part in enumerate((first, last, builder.zext(ok, codegen.types.i64))):
+        value = builder.insert_value(value, part, index)
+    return value
+
+
+def char_decode(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
+                end: ir.Value) -> ir.Value:
+    """The `char` at the byte offsets `start..end` of the string at `base` (`CharDecode`,
+    `emit_char_decode`), an i32. It adds blocks."""
+    builder = codegen.builder
+    return emit_char_decode(builder, builder.load(base, name="string"), start, end)
+
+
 def slice_value(codegen: 'LLVMCodegen', base: ir.Value, ty: Type, start: ir.Value,
                 end: ir.Value) -> ir.Value:
     """`data[start..end]`: the descriptor `{end - start, end - start, data + start}`, by
     value. It owns nothing: the array or the `List@(T)` keeps its storage (#1226). The
     bounds are i64, and the check before the slice proved `0 <= start <= end <= len`. A
-    string gives a string view; its bounds are character indexes."""
+    string gives a string view; its bounds are the byte offsets of a `CharRange`."""
     from sushi_lang.backend.types.arrays.utils import descriptor
 
     if ty == BuiltinType.STRING:
-        return _string_view(codegen, base, start, end)
+        builder = codegen.builder
+        return string_view(builder, builder.load(base, name="string"), start,
+                           builder.sub(end, start, name="view_size"), name="string_view")
     if not (isinstance(ty, (ArrayType, DynamicArrayType)) or is_instance_of(ty, "List")):
         raise_internal_error("CE0000", detail=f"a slice of {ty}, which is no array")
     first = array_data(codegen, base, ty)
     data = gep_utils.gep_array_element(codegen, first, start, "slice_data")
     length = codegen.builder.sub(end, start, name="slice_len")
     return descriptor(codegen, first.type.pointee, length, length, data)
-
-
-def _string_view(codegen: 'LLVMCodegen', base: ir.Value, start: ir.Value,
-                 end: ir.Value) -> ir.Value:
-    """The string `{data + start', end' - start', owned=0, ascii}`, where `start'` and `end'`
-    are the byte offsets of the two character indexes. It keeps the ASCII bit."""
-    builder = codegen.builder
-    fat = builder.load(base, name="string")
-    first = emit_byte_offset(builder, fat, start)
-    last = emit_byte_offset(builder, fat, end)
-    data = builder.gep(builder.extract_value(fat, _STRING_DATA, name="string_data"), [first],
-                       name="view_data")
-    size = builder.sub(last, first, name="view_size")
-    return string_value(builder, data, size, owned=0, ascii=ascii_of(builder, fat),
-                        name="string_view")
 
 
 def array_data(codegen: 'LLVMCodegen', base: ir.Value, ty: Type) -> ir.Value:

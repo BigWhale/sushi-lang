@@ -1,0 +1,11 @@
+# An unknown escape in a nested string in a hole is reported at its own column.
+# EXPECT_ERROR_CODES_EXACT: CE6017, CE6017
+# EXPECT_STDERR_CONTAINS: test_err_esc_unknown_hole.sushi:10:21
+# EXPECT_STDERR_CONTAINS: test_err_esc_unknown_hole.sushi:10:31
+
+fn wrap(string a) string:
+    return "[{a}]"
+
+fn main() i32:
+    println("{wrap("\q")} and \w")
+    return 0

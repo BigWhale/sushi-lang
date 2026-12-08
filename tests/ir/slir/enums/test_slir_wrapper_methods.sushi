@@ -50,14 +50,14 @@ fn main() i32:
         Maybe.None -> println("even")
     let Result@(string, TokenError) tok = tokenize(4)
     let string first = tok.realise("fallback")
-    println("{first} {tok.realise('again')}")
+    println("{first} {tok.realise("again")}")
     println(tokenize(-2).realise("fallback {2}"))
     let string fresh = tokenize(6).realise("fallback {6}")
     println(fresh)
     let Result@(string, TokenError) failed = tokenize(-1)
     let Maybe@(TokenError) kept = failed.err()
-    println("{reason(kept)} {failed.realise('-1')}")
-    println("{reason(tokenize(-3).err())} {tokenize(-3).realise('-3')}")
+    println("{reason(kept)} {failed.realise("-1")}")
+    println("{reason(tokenize(-3).err())} {tokenize(-3).realise("-3")}")
     let i32 count = 0
     while (find(count).is_none()):
         count := count + 1

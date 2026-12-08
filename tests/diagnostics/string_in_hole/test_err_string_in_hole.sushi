@@ -1,11 +1,11 @@
-# A double-quoted literal inside an interpolation hole ends the outer
-# literal, so the parser sees garbage. The diagnostic must say what
-# happened and name the escape (#502).
+# A string in an interpolation hole with no closing quote leaves the hole open, so the
+# outer literal ends at the quote that opens the inner one and the parser sees text it
+# cannot read. The diagnostic must say what happened (#502).
 # EXPECT_ERROR_CODE: CE6001
-# EXPECT_STDERR_CONTAINS: "inside an interpolation hole"
+# EXPECT_STDERR_CONTAINS: "has no closing '}'"
 fn pick(string k) i32:
-    return Result.Ok(k.len())
+    return k.len() as i32
 
 fn main() i32:
-    println("n={pick("ab")??}")
-    return Result.Ok(0)
+    println("n={pick("ab)}")
+    return 0

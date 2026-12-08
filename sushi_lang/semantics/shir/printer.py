@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
+from sushi_lang.semantics.chars import spell_char
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -278,6 +279,7 @@ PRINTERS: dict[type, Render] = {
     e.IntConst: _int,
     e.FloatConst: lambda _pr, c: repr(c.value),
     e.BoolConst: lambda _pr, c: "true" if c.value else "false",
+    e.CharConst: lambda _pr, c: spell_char(c.value),
     e.BlankConst: lambda _pr, _c: "Blank",
     e.StrConst: lambda _pr, c: quoted(c.value),
     # expressions
@@ -289,7 +291,8 @@ PRINTERS: dict[type, Render] = {
     e.Field: lambda pr, n: _node("Field", pr.show(n.base), quoted(n.name)),
     e.Index: lambda pr, n: _node("Index", pr.show(n.base), pr.show(n.index),
                                  _flag("unchecked", n.unchecked)),
-    e.Slice: lambda pr, n: _node("Slice", pr.show(n.base), pr.show(n.start), pr.show(n.end),
+    e.Slice: lambda pr, n: _node("Slice", pr.show(n.base), pr.show(n.start),
+                                 *(() if n.end is None else (pr.show(n.end),)),
                                  _flag("inclusive", n.inclusive)),
     e.Call: _call,
     e.Unary: lambda pr, n: _node("Unary", n.op, pr.show(n.operand)),

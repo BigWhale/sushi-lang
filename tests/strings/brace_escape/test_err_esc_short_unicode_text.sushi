@@ -1,0 +1,10 @@
+# A '\u' escape with two hex digits is only '\u' and those two digits in the error. The
+# unknown escape after it is a second error with its own text and column.
+# EXPECT_ERROR_CODES_EXACT: CE6017, CE6017
+# EXPECT_STDERR_CONTAINS: test_err_esc_short_unicode_text.sushi:9:16
+# EXPECT_STDERR_CONTAINS: "unknown escape '\u12' in a string literal: '\u' needs 4 hex digits"
+# EXPECT_STDERR_CONTAINS: test_err_esc_short_unicode_text.sushi:9:20
+
+fn main() i32:
+    println("a \u12\q")
+    return 0

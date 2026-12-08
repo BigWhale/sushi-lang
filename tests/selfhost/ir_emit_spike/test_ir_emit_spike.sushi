@@ -25,9 +25,9 @@ fn main() i32:
     let Result@(File, IoError) w = open("sushi_spike.ll", FileMode.Write())
     match nom w:
         Result.Ok(nom f) ->
-            f.writeln('define i32 @main() {')
-            f.writeln('  ret i32 42')
-            f.writeln('}')
+            f.writeln("define i32 @main() \{")
+            f.writeln("  ret i32 42")
+            f.writeln("\}")
             f.close()
         Result.Err(_) ->
             println("emit=FAIL")

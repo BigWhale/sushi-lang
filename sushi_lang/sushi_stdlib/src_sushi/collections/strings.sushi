@@ -202,22 +202,6 @@ public extend string parse_i64(i32 base) Maybe@(i64):
         Maybe.None -> return Maybe.None()
 
 ##:
-Copies the bytes from `start` to `end` of a string into a new string.
-
-- Parameter s: The source text.
-- Parameter start: The offset of the first byte to copy.
-- Parameter end: The offset after the last byte to copy.
-- Returns: A new string that holds the bytes of that range. The bytes are not checked, so
-  the cut of text that is not valid UTF-8 keeps its bytes.
-:##
-fn cut_bytes(string s, i64 start, i64 end) string:
-    let u8[] out = from([0; end - start])
-    let u8[] bytes = s.as_bytes()
-    foreach(i in start..end):
-        out[i - start] := bytes[i]
-    return out.to_string()
-
-##:
 Tests if the bytes of `t` are in `s` at the offset `at`.
 
 - Parameter s: The text to search.
@@ -236,33 +220,24 @@ fn bytes_match_at(string s, string t, i64 at) bool:
     return true
 
 ##:
-Tests if a byte is white space, with the set of `trim()`.
-
-- Parameter b: The byte to test.
-- Returns: True for the bytes 9 to 13 and 32.
-:##
-fn is_space_byte(u8 b) bool:
-    return b == a' ' or (b >= a'\t' and b <= a'\r')
-
-##:
 Removes every repeat of `t` at the start of the text.
 
 An empty `t` gives the text unchanged.
 
 - Parameter t: The text to remove.
-- Returns: A new string without the leading repeats of `t`.
+- Returns: A view of the text without the leading repeats of `t`.
 - Example:
   ```sushi
   println("xxabc".trim_start_matches("x"))
   ```
 :##
-public extend string trim_start_matches(string t) string:
+public extend string trim_start_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 start = 0
+    let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, start)):
-            start := start + m
-    return cut_bytes(self, start, self.size())
+        while (bytes_match_at(self, t, k * m)):
+            k := k + 1
+    return self[k * t.len()..]
 
 ##:
 Removes every repeat of `t` at the end of the text.
@@ -270,19 +245,19 @@ Removes every repeat of `t` at the end of the text.
 An empty `t` gives the text unchanged.
 
 - Parameter t: The text to remove.
-- Returns: A new string without the trailing repeats of `t`.
+- Returns: A view of the text without the trailing repeats of `t`.
 - Example:
   ```sushi
   println("a/b///".trim_end_matches("/"))
   ```
 :##
-public extend string trim_end_matches(string t) string:
+public extend string trim_end_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 end = self.size()
+    let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, end - m)):
-            end := end - m
-    return cut_bytes(self, 0, end)
+        while (bytes_match_at(self, t, self.size() - (k + 1) * m)):
+            k := k + 1
+    return self[0..self.len() - k * t.len()]
 
 ##:
 Removes every repeat of `t` at the start and at the end of the text.
@@ -291,122 +266,146 @@ The result is `trim_start_matches(t)` and then `trim_end_matches(t)`. An empty `
 the text unchanged.
 
 - Parameter t: The text to remove.
-- Returns: A new string without the leading and the trailing repeats of `t`.
+- Returns: A view of the text without the leading and the trailing repeats of `t`.
 - Example:
   ```sushi
   println("abxab".trim_matches("ab"))
   ```
 :##
-public extend string trim_matches(string t) string:
+public extend string trim_matches(string t) peek string:
     return self.trim_start_matches(t).trim_end_matches(t)
 
 ##:
-Tests if a byte is a UTF-8 continuation byte, `0x80` to `0xBF`.
-
-- Parameter b: The byte to test.
-- Returns: True when the byte continues a code point and does not start one.
-:##
-fn is_continuation_byte(u8 b) bool:
-    return (b & a'\xc0') == a'\x80'
-
-##:
-Gives the byte count of the code point that starts at a byte.
+Gives the byte count of the character that starts at a byte.
 
 - Parameter s: The text.
-- Parameter at: The offset of the first byte of the code point.
-- Returns: The width that the first byte states, 1 to 4, but not past the end of `s`.
+- Parameter at: The offset of the first byte of the character.
+- Returns: The width that the first byte states, 1 to 4.
 :##
-fn code_point_width(string s, i64 at) i64:
+fn char_width_at(string s, i64 at) i64:
     let u8 b = s.as_bytes()[at]
-    let i64 w = 1
     if (b >= a'\xf0'):
-        w := 4
-    elif (b >= a'\xe0'):
-        w := 3
-    elif (b >= a'\xc0'):
-        w := 2
-    if (at + w > s.size()):
-        return s.size() - at
-    return w
+        return 4
+    if (b >= a'\xe0'):
+        return 3
+    if (b >= a'\xc0'):
+        return 2
+    return 1
 
 ##:
-Gives the offset of the first byte of the code point that ends at `end`.
+Gives the offset of the first byte of the character that ends at `end`.
 
 - Parameter s: The text.
-- Parameter end: The offset after the code point. It is more than 0.
-- Returns: The offset of the last byte before `end` that is not a continuation byte,
-  or 0.
+- Parameter end: The offset after the character. It is more than 0.
+- Returns: The offset of the last byte before `end` that is not a continuation byte.
 :##
-fn code_point_start_before(string s, i64 end) i64:
-    let i64 at = end - 1
+fn char_start_before(string s, i64 end) i64:
     let u8[] bytes = s.as_bytes()
-    while (at > 0 and is_continuation_byte(bytes[at])):
+    let i64 at = end - 1
+    while (at > 0 and (bytes[at] & a'\xc0') == a'\x80'):
         at := at - 1
     return at
 
 ##:
-Removes the code points of `set` at the start of the text.
+Gives the code point of the character in the bytes `at` to `at + w`.
 
-The text is read one whole code point at a time. A code point is removed when `set`
-holds it, and the removal stops at the first code point that `set` does not hold. An
-empty `set` gives the text unchanged.
+- Parameter s: The text.
+- Parameter at: The offset of the first byte of the character.
+- Parameter w: The byte count of the character, 1 to 4.
+- Returns: The code point.
+:##
+fn code_point_at(string s, i64 at, i64 w) u32:
+    let u8[] bytes = s.as_bytes()
+    let u8 lead = bytes[at]
+    if (w == 2):
+        lead := lead & a'\x1f'
+    elif (w == 3):
+        lead := lead & a'\x0f'
+    elif (w == 4):
+        lead := lead & a'\x07'
+    let u32 v = lead as u32
+    foreach(i in 1..w):
+        v := (v << 6) | ((bytes[at + i] & a'\x3f') as u32)
+    return v
 
-- Parameter set: The code points to remove, in any order.
-- Returns: A new string without the leading code points of `set`.
+##:
+Tests if a text holds a code point.
+
+- Parameter set: The text to search.
+- Parameter v: The code point to find.
+- Returns: True when one character of `set` has the code point `v`.
+:##
+fn holds_code_point(string set, u32 v) bool:
+    foreach(c in set.chars()):
+        if (c as u32 == v):
+            return true
+    return false
+
+##:
+Removes the characters of `set` at the start of the text.
+
+The text is read one character at a time. A character is removed when `set` holds it,
+and the removal stops at the first character that `set` does not hold. An empty `set`
+gives the text unchanged.
+
+- Parameter set: The characters to remove, in any order.
+- Returns: A view of the text without the leading characters of `set`.
 - Example:
   ```sushi
   println("0042".trim_start_chars("0"))
   ```
 :##
-public extend string trim_start_chars(string set) string:
-    let i64 n = self.size()
-    let i64 start = 0
-    while (start < n):
-        let i64 w = code_point_width(self, start)
-        let string c = cut_bytes(self, start, start + w)
-        if (not set.contains(c)):
+public extend string trim_start_chars(string set) peek string:
+    let i64 size = self.size()
+    let i64 at = 0
+    let i64 k = 0
+    while (at < size):
+        let i64 w = char_width_at(self, at)
+        if (not holds_code_point(set, code_point_at(self, at, w))):
             break
-        start := start + w
-    return cut_bytes(self, start, n)
+        at := at + w
+        k := k + 1
+    return self[k..]
 
 ##:
-Removes the code points of `set` at the end of the text.
+Removes the characters of `set` at the end of the text.
 
-The text is read one whole code point at a time, from the end. A code point is removed
-when `set` holds it, and the removal stops at the first code point that `set` does not
-hold. An empty `set` gives the text unchanged.
+The text is read one character at a time, from the end. A character is removed when `set`
+holds it, and the removal stops at the first character that `set` does not hold. An empty
+`set` gives the text unchanged.
 
-- Parameter set: The code points to remove, in any order.
-- Returns: A new string without the trailing code points of `set`.
+- Parameter set: The characters to remove, in any order.
+- Returns: A view of the text without the trailing characters of `set`.
 - Example:
   ```sushi
   println("4200".trim_end_chars("0"))
   ```
 :##
-public extend string trim_end_chars(string set) string:
+public extend string trim_end_chars(string set) peek string:
     let i64 end = self.size()
+    let i64 k = 0
     while (end > 0):
-        let i64 at = code_point_start_before(self, end)
-        let string c = cut_bytes(self, at, end)
-        if (not set.contains(c)):
+        let i64 at = char_start_before(self, end)
+        if (not holds_code_point(set, code_point_at(self, at, end - at))):
             break
         end := at
-    return cut_bytes(self, 0, end)
+        k := k + 1
+    return self[0..self.len() - k]
 
 ##:
-Removes the code points of `set` at the start and at the end of the text.
+Removes the characters of `set` at the start and at the end of the text.
 
 The result is `trim_start_chars(set)` and then `trim_end_chars(set)`. An empty `set`
 gives the text unchanged.
 
-- Parameter set: The code points to remove, in any order.
-- Returns: A new string without the leading and the trailing code points of `set`.
+- Parameter set: The characters to remove, in any order.
+- Returns: A view of the text without the leading and the trailing characters of `set`.
 - Example:
   ```sushi
   println("/a/b//".trim_chars("/"))
   ```
 :##
-public extend string trim_chars(string set) string:
+public extend string trim_chars(string set) peek string:
     return self.trim_start_chars(set).trim_end_chars(set)
 
 ##:
@@ -426,24 +425,14 @@ only an empty `needle`, and a `start` more than the character count gives no mat
   ```
 :##
 public extend string find_from(string needle, i64 start) Maybe@(i64):
-    let i64 n = self.size()
-    let u8[] bytes = self.as_bytes()
-    let i64 at = 0
-    let i64 index = 0
-    while (index < start):
-        if (at >= n):
-            return Maybe.None()
-        at := at + 1
-        while (at < n and is_continuation_byte(bytes[at])):
-            at := at + 1
-        index := index + 1
-    while (at + needle.size() <= n):
-        if (bytes_match_at(self, needle, at)):
-            return Maybe.Some(index)
-        if (not is_continuation_byte(bytes[at])):
-            index := index + 1
-        at := at + 1
-    return Maybe.None()
+    let i64 first = start
+    if (first < 0):
+        first := 0
+    if (first > self.len()):
+        return Maybe.None()
+    match self[first..].find(needle):
+        Maybe.Some(i) -> return Maybe.Some(first + i)
+        Maybe.None -> return Maybe.None()
 
 ##:
 Compares two texts with the ASCII letters folded to lower case.
@@ -469,91 +458,6 @@ public extend string ieq(string other) bool:
         if (mine[i].to_ascii_lower() != theirs[i].to_ascii_lower()):
             return false
     return true
-
-##:
-Splits the text into lines.
-
-The text is split at each `\n`. A `\r` immediately before the `\n` is removed, and a
-`\r` anywhere else stays. A final `\n` does not start an empty last line, so `"a\n"`
-gives one line and `""` gives none.
-
-- Returns: The lines, each a new string without its line end.
-- Example:
-  ```sushi
-  println("one\r\ntwo\n".lines().len())
-  ```
-:##
-public extend string lines() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = 0
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (bytes[i] == a'\n'):
-            let i64 end = i
-            if (end > start and bytes[end - 1] == a'\r'):
-                end := end - 1
-            out.push(cut_bytes(self, start, end))
-            start := i + 1
-    if (start < n):
-        out.push(cut_bytes(self, start, n))
-    return out
-
-##:
-Splits the text at each run of white space.
-
-White space is the set of `trim()`: the bytes 9 to 13 and 32. No token is empty, so a
-text of white space alone gives no token.
-
-- Returns: The tokens, each a new string.
-- Example:
-  ```sushi
-  println(" Mostly \t Harmless ".split_whitespace().len())
-  ```
-:##
-public extend string split_whitespace() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = -1
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (is_space_byte(bytes[i])):
-            if (start >= 0):
-                out.push(cut_bytes(self, start, i))
-                start := -1
-        elif (start < 0):
-            start := i
-    if (start >= 0):
-        out.push(cut_bytes(self, start, n))
-    return out
-
-##:
-Splits the text into its UTF-8 characters.
-
-A character starts at each byte that is not a UTF-8 continuation byte, which is the
-rule of `len()`, so `s.chars().len()` equals `s.len()`.
-
-- Returns: One new string for each character, in order.
-- Example:
-  ```sushi
-  println("caf\u00e9".chars().len())
-  ```
-:##
-public extend string chars() string[]:
-    let string[] out = from([])
-    let i64 n = self.size()
-    let i64 start = -1
-    let u8[] bytes = self.as_bytes()
-    foreach(i in 0..n):
-        if (not is_continuation_byte(bytes[i])):
-            if (start < 0):
-                start := 0
-            else:
-                out.push(cut_bytes(self, start, i))
-                start := i
-    if (start >= 0):
-        out.push(cut_bytes(self, start, n))
-    return out
 
 unsafe external "C" as libc because "printf rounding for to_fixed":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
@@ -1106,12 +1010,16 @@ public extend f32 to_fixed(i32 p) string:
 Collects text, and makes one string at the end.
 
 Each `push` copies its piece one time, into one buffer; `finish` takes the buffer with no
-copy. The field is readable, because a struct is public or private whole, but it is not
-a contract.
+copy and no scan. The builder takes only text (a `string` or a `char`), so its bytes are
+always valid UTF-8, and it knows if every byte is ASCII. The struct is opaque: outside this
+module it cannot be constructed with its fields, and its fields cannot be read or written.
+Use `new` and the methods.
 :##
-public struct StringBuilder:
+public opaque struct StringBuilder:
     ##: The bytes collected so far. :##
     u8[] bytes
+    ##: True when every byte collected so far is below 0x80. :##
+    bool is_ascii
 
 ##:
 Makes an empty builder.
@@ -1124,7 +1032,7 @@ Makes an empty builder.
   ```
 :##
 public extend StringBuilder static new() StringBuilder:
-    return StringBuilder(from([]))
+    return StringBuilder(from([]), true)
 
 ##:
 Appends the bytes of a string.
@@ -1134,25 +1042,43 @@ Appends the bytes of a string.
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly Harmless")
-  println(sb.finish().realise(""))
+  println(sb.finish())
   ```
 :##
 public extend StringBuilder push(poke self, string s) ~:
     self.bytes.extend_str(s)
+    self.is_ascii := self.is_ascii and s.is_ascii()
 
 ##:
-Appends one byte.
+Appends one character, as its 1 to 4 UTF-8 bytes.
 
-- Parameter b: The byte to append.
+- Parameter c: The character to append.
 - Example:
   ```sushi
   let StringBuilder sb = StringBuilder.new()
-  sb.push_byte(a'!')
-  println(sb.finish().realise(""))
+  sb.push_char('!')
+  println(sb.finish())
   ```
 :##
-public extend StringBuilder push_byte(poke self, u8 b) ~:
-    self.bytes.push(b)
+public extend StringBuilder push_char(poke self, char c) ~:
+    # The twin of `emit_char_utf8` (backend/string_chars.py); the fixture
+    # tests/strings/char_utf8_sweep holds the two equal.
+    let u32 v = c as u32
+    if (v < 0x80):
+        self.bytes.push(v as u8)
+    elif (v < 0x800):
+        self.bytes.push((0xC0 | (v >> 6)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    elif (v < 0x10000):
+        self.bytes.push((0xE0 | (v >> 12)) as u8)
+        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    else:
+        self.bytes.push((0xF0 | (v >> 18)) as u8)
+        self.bytes.push((0x80 | ((v >> 12) & 0x3F)) as u8)
+        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
+        self.bytes.push((0x80 | (v & 0x3F)) as u8)
+    self.is_ascii := self.is_ascii and c.is_ascii()
 
 ##:
 Counts the bytes collected so far.
@@ -1183,19 +1109,18 @@ public extend StringBuilder is_empty() bool:
 ##:
 Makes the string, and spends the builder.
 
-The string takes the buffer: no byte is copied. `push_byte` can add any byte, so the bytes
-are checked as UTF-8.
+The string takes the buffer: no byte is copied and no byte is scanned. The builder knows
+that its bytes are valid UTF-8, and if they are all ASCII.
 
 - Returns: The collected text.
-- Errors: `Utf8Error.Invalid` with the byte offset of the first bad byte, when the bytes
-  are not UTF-8. The buffer is freed.
 - Example:
   ```sushi
   let StringBuilder sb = StringBuilder.new()
   sb.push("Mostly ")
   sb.push("Harmless")
-  println(sb.finish().realise(""))
+  println(sb.finish())
   ```
 :##
-public extend StringBuilder finish(nom self) string | Utf8Error:
-    return Result.Ok(string.from_bytes(nom self.bytes)??)
+public extend StringBuilder finish(nom self) string:
+    let bool is_ascii = self.is_ascii
+    return __sushi_string_from_valid_bytes(nom self.bytes, is_ascii)

@@ -89,33 +89,38 @@ public fn parse_url(string text) Url | UrlError:
     let i32 colon = text.find(":").realise(-1) as i32
     if (colon <= 0):
         return Result.Err(UrlError.NoScheme)
-    let string raw_scheme = text.s(0, colon)
+    let string raw_scheme = text[0..colon]
     if (not is_scheme(raw_scheme)):
         return Result.Err(UrlError.BadScheme)
-    let string scheme = raw_scheme.lower()
 
-    let string rest = text.s(colon + 1, text.len())
+    # Each part is a view of `text`. Only the fields of the Url own a copy.
+    let string rest = text[colon + 1..]
 
     # The fragment and then the query come off the tail, in that order: a `#`
     # ends the query, and a `?` inside a fragment is part of the fragment.
-    let (string without_fragment, string fragment) = rest.split_once("#").realise((rest.clone(), ""))
-    let (string body, string query) = without_fragment.split_once("?").realise((without_fragment.clone(), ""))
+    # A clamped `sright` gives the empty view when the mark is not there.
+    let i64 hash = rest.find("#").realise(rest.len())
+    let string without_fragment = rest[0..hash]
+    let string fragment = rest.sright(rest.len() - hash - 1)
+    let i64 ask = without_fragment.find("?").realise(without_fragment.len())
+    let string body = without_fragment[0..ask]
+    let string query = without_fragment.sright(without_fragment.len() - ask - 1)
 
     if (not body.starts_with("//")):
         # No authority: an opaque or rooted path, kept exactly as written.
-        return Result.Ok(Url(scheme, "", "", 0, body, query, fragment))
+        return Result.Ok(Url(raw_scheme.lower(), "", "", 0, body.clone(), query.clone(), fragment.clone()))
 
-    let string authority_and_path = body.s(2, body.len())
-    let i32 slash = authority_and_path.find("/").realise(-1) as i32
-    let string authority = ""
+    let string authority_and_path = body[2..]
+    let i64 slash = authority_and_path.find("/").realise(authority_and_path.len())
+    let string authority = authority_and_path[0..slash]
     let string path = "/"
-    if (slash < 0):
-        authority := authority_and_path
-    else:
-        authority := authority_and_path.s(0, slash)
-        path := authority_and_path.s(slash, authority_and_path.len())
+    if (slash < authority_and_path.len()):
+        path := authority_and_path[slash..].clone()
 
-    let (string userinfo, string hostport) = authority.rsplit_once("@").realise(("", authority.clone()))
+    # The last `@` ends the userinfo. With no `@`, `sleft(-1)` is empty.
+    let i64 at = authority.find_last("@").realise(-1)
+    let string userinfo = authority.sleft(at)
+    let string hostport = authority[at + 1..]
 
     let string host = ""
     let i32 port = 0
@@ -123,23 +128,23 @@ public fn parse_url(string text) Url | UrlError:
         let i32 close = hostport.find("]").realise(-1) as i32
         if (close < 0):
             return Result.Err(UrlError.UnclosedHost)
-        host := hostport.s(1, close)
-        let string tail = hostport.s(close + 1, hostport.len())
+        host := hostport[1..close].clone()
+        let string tail = hostport[close + 1..]
         if (tail.len() > 0):
             if (not tail.starts_with(":")):
                 return Result.Err(UrlError.BadPort)
-            port := read_port(tail.s(1, tail.len()))??
+            port := read_port(tail[1..])??
     else:
         let i32 mark = hostport.find(":").realise(-1) as i32
         if (mark < 0):
             host := hostport.lower()
         else:
-            host := hostport.s(0, mark).lower()
-            port := read_port(hostport.s(mark + 1, hostport.len()))??
+            host := hostport[0..mark].lower()
+            port := read_port(hostport[mark + 1..])??
 
     if (host.len() == 0):
         return Result.Err(UrlError.NoHost)
-    return Result.Ok(Url(scheme, userinfo, host, port, path, query, fragment))
+    return Result.Ok(Url(raw_scheme.lower(), userinfo.clone(), host, port, path, query.clone(), fragment.clone()))
 
 ##:
 The port to connect to: the one written, or the scheme's default.

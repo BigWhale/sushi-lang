@@ -20,6 +20,7 @@ from sushi_lang.semantics.visibility import (
 )
 
 if TYPE_CHECKING:
+    from .dont_panic import MarkerGate
     from .enums import EnumTable, GenericEnumTable
 
 from .utils import (
@@ -81,6 +82,9 @@ class StructCollector:
         # one can be cut, so the analysis stops after the collect pass.
         self.refused_pack_types: list[str] = []
         self.visibility: Optional[VisibilityTable] = None
+        # What the unit may do that only the stdlib may do (`MarkerGate.stdlib`): mark a
+        # struct `opaque`. With None, nothing judges the marker.
+        self.marker_gate: Optional['MarkerGate'] = None
         self.structs = structs
         self.generic_structs = generic_structs
         self.enums = enums
@@ -128,6 +132,15 @@ class StructCollector:
             self.structs.order.append("Datagram")
             self.structs.by_name["Datagram"] = datagram
 
+    def _judge_opaque(self, struct: StructDef) -> None:
+        """CE3024 for an `opaque` marker in a unit that may not use the stdlib internals.
+        The refused marker is dropped, so no use of the struct hears CE3025 too."""
+        gate = self.marker_gate
+        if struct.opaque_span is None or gate is None or gate.stdlib:
+            return
+        er.emit(self.r, ERR.CE3024, struct.opaque_span)
+        struct.opaque_span = None
+
     def _collect_struct_def(self, struct: StructDef) -> None:
         """Collect struct definition and create StructType or GenericStructType."""
         name = struct.name
@@ -135,6 +148,7 @@ class StructCollector:
             return
 
         name_span: Optional[Span] = struct.name_span or struct.loc
+        self._judge_opaque(struct)
         record_declaration(self.visibility, "struct", struct,
                            unit_name=self.current_unit_name,
                            filename=self.current_unit_file)

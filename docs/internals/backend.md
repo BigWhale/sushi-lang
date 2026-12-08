@@ -349,25 +349,27 @@ the same for a user declaration.
 
 - `none` runs no pass.
 - `mem2reg` runs SROA on each function, with `PipelineTuningOptions(speed_level=0)`.
-- `O1`, `O2` and `O3` read their row of the `_PIPELINES` table: a speed level, a tuple of
-  function passes and a tuple of module passes. The optimizer adds each pass explicitly
-  to a function pass manager and a module pass manager, runs the function passes on each
-  defined function, and then runs the module passes.
+- `O1`, `O2` and `O3` read their row of the `_PIPELINES` table. Each row has a speed
+  level and a `run(llmod, pb)` method. The optimizer makes one `PassBuilder` from the
+  target machine and `PipelineTuningOptions(speed_level, size_level=0)`, and gives it to
+  the row.
+- The `O1` row is a `_PassList`: a tuple of function passes and a tuple of module passes.
+  It runs the function passes on each defined function, and then the module passes.
+- The `O2` and `O3` rows are a `_DefaultPipeline`: they run the LLVM default module
+  pipeline of their speed level (`pb.getModulePassManager()`). It has the inliner, and
+  the default tuning options turn on loop vectorization.
 
 ```python
 pto = llvm.PipelineTuningOptions(speed_level=pipeline.speed_level, size_level=0)
-pb = llvm.PassBuilder(tm, pto)
-
-fpm = llvm.create_new_function_pass_manager()
-for add_function_pass in pipeline.function_passes:
-    add_function_pass(fpm)
-mpm = llvm.create_new_module_pass_manager()
-for add_module_pass in pipeline.module_passes:
-    add_module_pass(mpm)
+pipeline.run(llmod, llvm.PassBuilder(tm, pto))
 ```
 
+The target machine `tm` of the optimizer is always code generation level 2: `optimize()`
+calls `create_target_machine()`, whose default level is 2, for every `--opt` level. The
+driver emits the object with a different target machine, of level `codegen_level(opt)`
+(`ensure_target`).
+
 The passes of each level are listed in [Architecture](architecture.md#optimization-levels).
-No level adds an inliner or a vectorizer pass.
 
 To see the effect of a level, compare two dumps:
 

@@ -1,0 +1,23 @@
+# The owner rule of `flat_map` reads the type of the function, not its form. A named function
+# that answers `Iterator@(peek string)` is refused as a lambda is, and so is a lambda that
+# adapts the lending inner iterator with `skip` and `take`: they keep the item mode.
+# EXPECT_ERROR_CODES_EXACT: CE2129, CE2129
+# EXPECT_STDERR_CONTAINS: ".clone_each()"
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{k}")
+    return out
+
+fn named(i32 n) Iterator@(peek string):
+    return words(n).iter()
+
+fn main() i32:
+    let i32[] counts = from([1, 2])
+    foreach(w in counts.iter().flat_map(nom named)):
+        println(w)
+    foreach(w in counts.iter().flat_map(nom |i32 n| words(n).iter().skip(0).take(5))):
+        println(w)
+    return 0

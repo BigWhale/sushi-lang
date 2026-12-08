@@ -21,7 +21,7 @@ fn kind(i32 n) string:
 
 fn command(string s) string:
     match s:
-        "get" | 'fetch' -> return "read"
+        "get" | "fetch" -> return "read"
         "put" -> return "write"
         _ -> return "other"
 

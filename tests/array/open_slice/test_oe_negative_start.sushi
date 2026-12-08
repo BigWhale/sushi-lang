@@ -1,0 +1,12 @@
+# An open slice of a string that is not ASCII checks its start through the scan. A negative
+# start from a run-time value stops the program with RE2028.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice -2..4 is out of bounds for a length of 4"
+
+fn main(string[] args) i32:
+    let string s = "čaj".concat("!")
+    let i64 start = args.len() - 3
+    println(s[start..])
+    return 0

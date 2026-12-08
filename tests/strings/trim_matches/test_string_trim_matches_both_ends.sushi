@@ -16,7 +16,7 @@ fn main() i32:
     println(br("".trim_matches("")))
     println(br("ab".trim_matches("abc")))
     println(br("//a/b///".trim_matches("/")))
-    println(br('"""q"""'.trim_matches('""')))
+    println(br("\"\"\"q\"\"\"".trim_matches("\"\"")))
     println(br("éxé".trim_matches("é")))
     println(br("本本日本".trim_matches("本")))
     return 0

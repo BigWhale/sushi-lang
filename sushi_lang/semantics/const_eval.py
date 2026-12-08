@@ -19,7 +19,7 @@ from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ast import (
     BlankLit, Borrow, Call, DotCall, DynamicArrayFrom, DynamicArrayNew, EnumConstructor,
-    Expr, IntLit, FloatLit, BoolLit, StringLit, ArrayLiteral, BinaryOp, UnaryOp, Name,
+    Expr, IntLit, FloatLit, BoolLit, CharLit, StringLit, ArrayLiteral, BinaryOp, UnaryOp, Name,
     CastExpr, IndexAccess, InterpolatedString, Lambda, MemberAccess, MethodCall, RangeExpr,
     Spread, TryExpr, TupleLiteral
 )
@@ -30,6 +30,7 @@ from sushi_lang.semantics.unit_symbols import emitted_symbol
 from sushi_lang.semantics.type_predicates import is_error_type, is_float_type, is_integer_type
 from sushi_lang.semantics import array_runs
 from sushi_lang.semantics.namespaces import NamespaceRef, NamespaceTable, UnitScope
+from sushi_lang.semantics.visibility import fields_sealed
 from sushi_lang.semantics.passes.collect import ConstantTable
 from sushi_lang.semantics.passes.collect.constants import ConstSig
 from sushi_lang.semantics.generics.type_display import display_type
@@ -103,7 +104,8 @@ def emit_string_plus(reporter: Reporter, span: Optional[Span]) -> None:
 
 @dataclass
 class ScalarConstant:
-    """One compile-time value with its type: a number, a bool or a string."""
+    """One compile-time value with its type: a number, a bool, a char (its code point) or
+    a string."""
     value: Union[int, float, bool, str]
     semantic_type: Type  # Sushi type (i32, f64, bool, string)
 
@@ -160,6 +162,8 @@ def hole_text(value: ConstantValue) -> Optional[str]:
         return str(value.value)
     if t == BuiltinType.BOOL:
         return "true" if value.value else "false"
+    if t == BuiltinType.CHAR:
+        return chr(int(value.value))
     if t == BuiltinType.F32:
         import struct
         return "%g" % struct.unpack("f", struct.pack("f", value.value))[0]
@@ -190,6 +194,8 @@ def cast_constant(value: ConstantValue, to_type: Type) -> Optional[ScalarConstan
     if is_bool_constant(value) and is_integer_type(to_type):
         return ScalarConstant(1 if value.value else 0, to_type)
     if is_float_type(from_type) and is_float_type(to_type):
+        return ScalarConstant(value.value, to_type)
+    if from_type == BuiltinType.CHAR and to_type in (BuiltinType.U32, BuiltinType.CHAR):
         return ScalarConstant(value.value, to_type)
     return None
 
@@ -227,8 +233,8 @@ def compare_constants(op: str, left: ConstantValue,
                       right: ConstantValue) -> Optional[ScalarConstant]:
     """`left op right` for a comparison operator, or None for a pair that does not compare.
 
-    A bool is equatable but not orderable, and a string is both, which is exactly what a
-    body gets (#449). A string orders by its UTF-8 bytes, as emit_string_order does at
+    A bool is equatable but not orderable, and a string and a char are both, which is
+    exactly what a body gets (#449). A char orders by its code point. A string orders by its UTF-8 bytes, as emit_string_order does at
     run time: Python's str orders by code point and UTF-8 keeps code points in numerical
     order, so the two agree, and encoding first makes them agree by construction.
     """
@@ -236,6 +242,8 @@ def compare_constants(op: str, left: ConstantValue,
         return None
     if (op not in integer_ops.ORDERINGS and left.semantic_type == right.semantic_type
             and left.semantic_type in (BuiltinType.BOOL, BuiltinType.STRING)):
+        return ScalarConstant(integer_ops.compare(op, left.value, right.value), BuiltinType.BOOL)
+    if left.semantic_type == right.semantic_type == BuiltinType.CHAR:
         return ScalarConstant(integer_ops.compare(op, left.value, right.value), BuiltinType.BOOL)
     if op in integer_ops.ORDERINGS and is_string_constant(left) and is_string_constant(right):
         lhs = str(left.value).encode('utf-8')
@@ -270,7 +278,7 @@ class ConstantEvaluator:
                  unit_name: Optional[str] = None,
                  namespaces_of: Optional[NamespacesOf] = None,
                  struct_table: object = None, enum_table: object = None, *,
-                 functions: object = None,
+                 functions: object = None, visibility: object = None,
                  reported_cycles: Optional[
                      set[frozenset[Tuple[Optional[str], str]]]] = None):
         """Initialize the evaluator.
@@ -303,6 +311,9 @@ class ConstantEvaluator:
         # The authority for a function that a function-typed constant names. A reader that
         # passes none gets no value for one.
         self.functions = functions
+        # The authority for the `opaque` seal (`fields_sealed`). A reader that passes none
+        # sees no seal.
+        self.visibility = visibility
         # For cycle detection. Keyed by DECLARATION, not by name: this unit's SIZE may be
         # built from another unit's SIZE, and that is two constants and not a cycle.
         self.evaluation_stack: List[Tuple[Optional[str], str]] = []
@@ -323,7 +334,8 @@ class ConstantEvaluator:
         """
         return ConstantEvaluator(Reporter(), self.const_table, self.unit_name,
                                  self.namespaces_of, self.struct_table, self.enum_table,
-                                 functions=self.functions, reported_cycles=set())
+                                 functions=self.functions, visibility=self.visibility,
+                                 reported_cycles=set())
 
     def _namespaces_for(self, unit_name: Optional[str]) -> Optional[NamespaceTable]:
         return None if self.namespaces_of is None else self.namespaces_of(unit_name)
@@ -466,6 +478,8 @@ class ConstantEvaluator:
         """
         struct_type = self._named_type(expr.callee, expected_type, self.struct_table,
                                        StructType)
+        if struct_type is not None and self._sealed(struct_type):
+            return None  # CE3025 is the typecheck pass's to give, at the construction
         arguments = None if struct_type is None else self._arguments_in_field_order(
             expr, struct_type.fields)
         if arguments is None:
@@ -482,6 +496,14 @@ class ConstantEvaluator:
                 return None  # the recursion reported it
             field_values.append(value)
         return AggregateConstant(field_values, struct_type)
+
+    def _sealed(self, struct_type: StructType) -> bool:
+        """Are the fields of this struct sealed from the unit being read? Then nothing
+        here may compare the arguments with its fields (docs/design/visibility.md 8)."""
+        if self.visibility is None:
+            return False
+        name = struct_type.generic_base or struct_type.name
+        return fields_sealed(self.visibility.origin("struct", name), self.unit_name)
 
     def _evaluate_enum_construction(self, expr: Union[DotCall, MemberAccess],
                                     receiver: Expr, expected_type: Type,
@@ -578,6 +600,10 @@ class ConstantEvaluator:
     def _evaluate_bool_lit(self, expr: BoolLit, expected_type: Type,
                            span: Optional[Span]) -> ScalarConstant:
         return ScalarConstant(expr.value, BuiltinType.BOOL)
+
+    def _evaluate_char_lit(self, expr: CharLit, _expected_type: Type,
+                           _span: Optional[Span]) -> ScalarConstant:
+        return ScalarConstant(expr.value, BuiltinType.CHAR)
 
     def _evaluate_string_lit(self, expr: StringLit, expected_type: Type,
                              span: Optional[Span]) -> ScalarConstant:
@@ -931,6 +957,7 @@ class ConstantEvaluator:
         IntLit: _evaluate_int_lit,
         FloatLit: _evaluate_float_lit,
         BoolLit: _evaluate_bool_lit,
+        CharLit: _evaluate_char_lit,
         StringLit: _evaluate_string_lit,
         BinaryOp: _evaluate_binary_op,
         UnaryOp: _evaluate_unary_op,

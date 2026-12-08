@@ -1,0 +1,14 @@
+# A source library takes and answers a `char`, and holds a `char` constant, so its
+# manifest writes the type `char` and a consumer reads it.
+# BUILD_LIB: chr_lib.sushi
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "b\nz\n,\n"
+# EXPECT_NO_LEAKS
+
+use <lib/chr_lib>
+
+fn main() i32:
+    println(next_letter('a'))
+    println(next_letter('z'))
+    println(SEPARATOR)
+    return 0

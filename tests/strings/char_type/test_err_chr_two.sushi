@@ -1,0 +1,8 @@
+# A char literal of two characters is CE6018. The help names the string, and the literal
+# reads as that string, so the rest of the program has no second fault.
+# EXPECT_ERROR_CODES_EXACT: CE6018
+# EXPECT_STDERR_CONTAINS: "write "ab" for a string"
+
+fn main() i32:
+    println('ab')
+    return 0

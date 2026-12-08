@@ -1,0 +1,57 @@
+# upper, lower and cap change only the ASCII letters; a byte of 0x80 or more stays. trim,
+# tleft and tright remove the bytes 9 to 13 and 32 (the C `isspace` set), and never the
+# non-breaking space U+00A0. An empty answer is a string that a later concat can grow.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS 42\nmostly harmless 42\nMostly harmless 42\nčAJ ČAJ\nčaj Čaj\nčaj Čaj\nÇaj\n !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`ABCDEFGHIJKLMNOPQRSTUVWXYZ{|}~\n !"#$%&'()*+,-./0123456789:;<=>?@abcdefghijklmnopqrstuvwxyz[\]^_`abcdefghijklmnopqrstuvwxyz{|}~\n !"#$%&'()*+,-./0123456789:;<=>?@abcdefghijklmnopqrstuvwxyz[\]^_`abcdefghijklmnopqrstuvwxyz{|}~\n9: [x] 2 2\n10: [x] 2 2\n11: [x] 2 2\n12: [x] 2 2\n13: [x] 2 2\n32: [x] 2 2\n160: 5 5 5\n[] 0 0 0\n[] 0 0 0\n[] 0 0 0\n[ab]\n[] [] [] [] [] [] []\n[cd]\n"
+# EXPECT_NO_LEAKS: true
+use <collections/strings>
+
+fn printable() string | Utf8Error:
+    let u8[] bytes = new()
+    foreach(b in 32..127):
+        bytes.push(b as u8)
+    let string s = string.from_bytes(nom bytes)??
+    return Result.Ok(s)
+
+fn edges(i32 code, string w) ~:
+    let string s = w.concat("x").concat(w)
+    println("{code}: [{s.trim()}] {s.tleft().size()} {s.tright().size()}")
+
+fn main() i32:
+    let string t = "mostly Harmless 42"
+    println(t.upper())
+    println(t.lower())
+    println(t.cap())
+    let string c = "čaj ČAJ"
+    println(c.upper())
+    println(c.lower())
+    println(c.cap())
+    println("ÇAJ".cap())
+    let string p = printable().realise("")
+    println(p.upper())
+    println(p.lower())
+    println(p.cap())
+    edges(9, "\t")
+    edges(10, "\n")
+    edges(11, "\x0b")
+    edges(12, "\x0c")
+    edges(13, "\r")
+    edges(32, " ")
+    let string nb = "\u00a0x\u00a0"
+    println("160: {nb.trim().size()} {nb.tleft().size()} {nb.tright().size()}")
+    let string blank = "   "
+    let string owned_blank = blank.clone()
+    println("[{blank.trim()}] {blank.trim().size()} {blank.tleft().size()} {blank.tright().size()}")
+    println("[{owned_blank.trim()}] {owned_blank.trim().size()} {owned_blank.tleft().size()} {owned_blank.tright().size()}")
+    let string empty = ""
+    println("[{empty.upper()}] {empty.lower().size()} {empty.cap().size()} {empty.trim().size()}")
+    let string grown = owned_blank.trim().clone()
+    grown := grown.concat("a")
+    grown := grown.concat("b")
+    println("[{grown}]")
+    let string e = empty.clone()
+    println("[{e.upper()}] [{e.lower()}] [{e.cap()}] [{e.trim()}] [{e.tleft()}] [{e.tright()}] [{e.get(3, 4).realise("")}]")
+    let string g = e.upper()
+    g := g.concat("cd")
+    println("[{g}]")
+    return 0

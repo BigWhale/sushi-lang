@@ -25,7 +25,8 @@ fn main() i32:
                     upper := upper + 1
                 name.push(s.as_bytes()[i].to_ascii_upper())
                 i := i + 1
-            println("ident {name.to_string()} lower={lower} upper={upper}")
+            let string name_text = string.from_bytes(nom name).realise("")
+            println("ident {name_text} lower={lower} upper={upper}")
         elif (b.is_ascii_digit()):
             let i32 value = 0
             if (b == a'0' and i + 1 < n and s.as_bytes()[i + 1].to_ascii_lower() == a'x'):
@@ -39,6 +40,6 @@ fn main() i32:
                     i := i + 1
             println("number {value}")
         else:
-            println("punct {s.ss(i, 1)}")
+            println("punct {s[i..i + 1]}")
             i := i + 1
     return 0

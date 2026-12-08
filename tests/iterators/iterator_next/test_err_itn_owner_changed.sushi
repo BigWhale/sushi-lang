@@ -1,0 +1,12 @@
+# The item that `next()` answers over a `peek` iterator borrows the owners of the
+# iterator, as a walk item does: a push to the array while the item lives is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a", "b"])
+    let Iterator@(peek string) it = xs.iter()
+    let Maybe@(string) first = it.next()
+    xs.push("c")
+    println(first.realise("none"))
+    return 0

@@ -1,6 +1,5 @@
-# `|` alternatives in a string match. A double-quoted and a single-quoted literal mix
-# in one arm. The scrutinee strings are built at run time, so the leak check sees the
-# heap.
+# `|` alternatives in a string match. Two or more string literals share one arm. The
+# scrutinee strings are built at run time, so the leak check sees the heap.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "80\n80\n443\n443\n0\nread\nread\nread\nwrite\nunknown\n"
@@ -8,12 +7,12 @@
 fn port(string scheme) i32:
     match scheme:
         "http" | "ws" -> return 80
-        "https" | 'wss' -> return 443
+        "https" | "wss" -> return 443
         _ -> return 0
 
 fn verb(string v) string:
     match v:
-        "get" | 'fetch' | "read" -> return "read"
+        "get" | "fetch" | "read" -> return "read"
         "put" | "post" -> return "write"
         _ -> return "unknown"
 

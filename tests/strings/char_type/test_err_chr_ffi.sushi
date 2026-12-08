@@ -1,0 +1,10 @@
+# A `char` does not cross the C boundary: CE5003. The help gives the way across, the code
+# point as a `u32`.
+# EXPECT_ERROR_CODES_EXACT: CE5003
+# EXPECT_STDERR_CONTAINS: "give C the code point: write `c as u32` for a `u32` parameter, and read a `u32` back with `char.from_u32(v)`"
+
+unsafe external "C" as libc because "a char parameter":
+    fn putchar(char c) i32 = "putchar"
+
+fn main() i32:
+    return 0

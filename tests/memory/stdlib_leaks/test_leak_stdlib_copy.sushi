@@ -10,18 +10,18 @@ use <io/files>
 use <io/fs>
 
 fn main() i32:
-    match open('/tmp/sushi_leak_copy_src.txt', FileMode.Write()):
+    match open("/tmp/sushi_leak_copy_src.txt", FileMode.Write()):
         Result.Ok(nom f) ->
             f.write("Mostly Harmless")
             f.close()
         Result.Err(_) ->
             return 1
 
-    let i32 ok = copy('/tmp/sushi_leak_copy_src.txt', '/tmp/sushi_leak_copy_dst.txt').realise(-1)
+    let i32 ok = copy("/tmp/sushi_leak_copy_src.txt", "/tmp/sushi_leak_copy_dst.txt").realise(-1)
     # The error path: no such source, so the first open(2) fails.
-    let i32 err = copy('/tmp/sushi_leak_copy_absent.txt', '/tmp/sushi_leak_copy_out.txt').realise(-1)
+    let i32 err = copy("/tmp/sushi_leak_copy_absent.txt", "/tmp/sushi_leak_copy_out.txt").realise(-1)
     println("ok={ok} err={err}")
 
-    remove('/tmp/sushi_leak_copy_src.txt').realise(-1)
-    remove('/tmp/sushi_leak_copy_dst.txt').realise(-1)
+    remove("/tmp/sushi_leak_copy_src.txt").realise(-1)
+    remove("/tmp/sushi_leak_copy_dst.txt").realise(-1)
     return 0

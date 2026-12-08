@@ -1,7 +1,7 @@
-# `chars()` gives one new string for each character. A character starts at each byte
-# that is not a UTF-8 continuation byte, the rule of `len()`, so `chars().len()` equals
-# `len()` for every string. Each line prints `len()`, the element count, and each element
-# as its bytes in brackets. Bytes that are not UTF-8 make no string: `string.from_bytes`
+# `chars()` gives each character as a `char`. A character starts at each byte that is not
+# a UTF-8 continuation byte, the rule of `len()`, so the count of items equals `len()` for
+# every string. Each line prints `len()`, the item count, and the text of each item as its
+# bytes in brackets. Bytes that are not UTF-8 make no string: `string.from_bytes`
 # gives the `Utf8Error` offset of the first bad byte.
 # EXPECT_STDOUT_EXACT: "3 3 [97] [98] [99]\nc|a|f|é\n4 4 [99] [97] [102] [195 169]\n😀\n1 1 [240 159 152 128]\na|😀|b\n3 3 [97] [240 159 152 128] [98]\nn|a|ï|v|e\n5 5 [110] [97] [195 175] [118] [101]\n0 0\ninvalid at 0\ninvalid at 1\ninvalid at 0\ninvalid at 0\ninvalid at 0\ninvalid at 1\n2 2 [0] [65]\n"
 # EXPECT_NO_LEAKS
@@ -17,11 +17,12 @@ fn bytes_of(string s) string:
     return "{out}]"
 
 fn show(string s) string:
-    let string[] cs = s.chars()
-    let string out = "{s.len()} {cs.len()}"
-    foreach(c in cs.iter()):
-        out := "{out} {bytes_of(c)}"
-    return out
+    let i64 count = 0
+    let string items = ""
+    foreach(c in s.chars()):
+        count := count + 1
+        items := "{items} {bytes_of("{c}")}"
+    return "{s.len()} {count}{items}"
 
 fn show_bytes(nom u8[] b) string:
     match string.from_bytes(nom b):
@@ -29,7 +30,12 @@ fn show_bytes(nom u8[] b) string:
         Result.Err(Utf8Error.Invalid(at)) -> return "invalid at {at}"
 
 fn text_of(string s) string:
-    return '|'.join(s.chars())
+    let string out = ""
+    foreach((i, c) in s.chars().enumerate()):
+        if (i > 0):
+            out := "{out}|"
+        out := "{out}{c}"
+    return out
 
 fn main() i32:
     println(show("abc"))

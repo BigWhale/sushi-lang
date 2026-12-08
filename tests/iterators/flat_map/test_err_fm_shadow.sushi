@@ -1,0 +1,13 @@
+# `flat_map` is a built-in adapter of every iterator, and a built-in answers each call
+# first, so an extension of that name could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+use <collections/iter>
+
+extend Iterator@(T) flat_map(nom self) i64:
+    let i64 seen = 0
+    foreach(_ in self):
+        seen := seen + 1
+    return seen
+
+fn main() i32:
+    return 0

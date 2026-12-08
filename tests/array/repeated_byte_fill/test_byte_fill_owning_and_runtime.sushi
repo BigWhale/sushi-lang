@@ -9,7 +9,7 @@ fn pick(i32 x) u8:
     return x as u8
 
 fn main() i32:
-    let string word = "towelling".s(0, 5)
+    let string word = "towelling".sleft(5).clone()
     let string[] words = from([word; 12])
     println("{words.len()} {words[0]} {words[11]}")
 

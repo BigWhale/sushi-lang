@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.typesys import (
-    DynamicArrayType, EnumType, StructType)
+from sushi_lang.semantics.typesys import EnumType, StructType
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.constraints import target_bounds_hold
+from sushi_lang.semantics.generics.extension_targets import (
+    element_base_key, element_template_takes, target_element)
 from sushi_lang.semantics.passes.collect.functions import GenericExtensionMethod
 from ..utils import call_constraint_check, intern_signature
 
@@ -22,22 +23,24 @@ if TYPE_CHECKING:
     from .. import TypeValidator
 
 
-def instantiate_array_extension(validator: 'TypeValidator',
-                                receiver_type: DynamicArrayType, template, site=None):
-    """Resolve a call on a `T[]` receiver against one array template (ruling 3).
+def instantiate_array_extension(validator: 'TypeValidator', receiver_type, template,
+                                site=None):
+    """Resolve a call on a `T[]` or an `Iterator@(T)` receiver against one template of
+    its base (ruling 3; docs/design/iteration.md, ruling 13).
 
-    A dynamic-array receiver has no instantiation the monomorphize pass could have
-    collected -- the CALL SITE is what names the element type -- so the call cuts the
-    copy of the `$array` template that it chose. The substituted signature enters the
-    extension table (the next call site hits it directly, in this pass and in the
-    backend), and the instantiation is queued for the analyzer's fixpoint round, which
-    monomorphizes and checks the body copy after the per-unit loop.
+    Such a receiver has no instantiation the monomorphize pass could have collected --
+    the CALL SITE is what names the element type -- so the call cuts the copy of the
+    `$array` or `$iterator` template that it chose. The copy's receiver is the receiver
+    type, the item mode included, and `T` is its element. The substituted signature
+    enters the extension table (the next call site hits it directly, in this pass and in
+    the backend), and the instantiation is queued for the analyzer's fixpoint round,
+    which monomorphizes and checks the body copy after the per-unit loop.
     """
 
     # The element as the tables know it: a receiver typed from a written `P[]` still
     # holds the bare name, and a copy for it checks a body over an unknown type (#1161).
     receiver_type = _resolved(validator, receiver_type)
-    element = receiver_type.base_type
+    element = target_element(receiver_type)
     # An element that fails a target bound gets no copy; the last rung refuses the call.
     if not target_bounds_hold(template.target_bounds, (element,),
                               validator.tables.holds_bound):
@@ -84,23 +87,33 @@ def instantiate_target_extension(validator: 'TypeValidator', receiver_type, temp
     return concrete
 
 
-def _array_templates(validator: 'TypeValidator', method_name: str) -> list:
-    """The `T[]` templates of this method name with no method-level parameter.
+def _element_templates(validator: 'TypeValidator', receiver_type, method_name: str,
+                       method_generic: bool = False) -> list:
+    """The `T[]` or `Iterator@(T)` templates of this method name that take the receiver
+    by its item mode (`element_template_takes`), with no method-level parameter, or with
+    one when `method_generic`.
 
     One for each unit that declares one (`docs/design/extension-visibility.md` C5).
     """
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-    templates = validator.generic_extension_table.declarations(ARRAY_BASE_KEY, method_name)
-    return [t for t in templates if not t.target_key and not t.method_type_params]
+    from ..utils import settle_item_modes
+    base = element_base_key(receiver_type)
+    if base is None:
+        return []
+    templates = validator.generic_extension_table.declarations(base, method_name)
+    return [t for t in templates
+            if not t.target_key and bool(t.method_type_params) == method_generic
+            and element_template_takes(t, receiver_type,
+                                       lambda ty: settle_item_modes(validator, ty))]
 
 
-def _array_template(validator: 'TypeValidator', method_name: str):
-    """The `T[]` template of this method name that the calling unit reads first, or None.
+def _element_template(validator: 'TypeValidator', receiver_type, method_name: str):
+    """The `T[]` or `Iterator@(T)` template of this method name that the calling unit
+    reads first, or None.
 
     Its own unit's template first, then a template that it may call, then any.
     """
-    return next(iter(in_reach_order(validator, _array_templates(validator, method_name))),
-                None)
+    return next(iter(in_reach_order(
+        validator, _element_templates(validator, receiver_type, method_name))), None)
 
 
 def in_reach_order(validator: 'TypeValidator', templates: list, target=None) -> list:
@@ -262,7 +275,7 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
                                  report, ambiguous)
         if not isinstance(chosen, GenericExtensionMethod):
             return chosen
-        if isinstance(receiver_type, DynamicArrayType):
+        if element_base_key(receiver_type) is not None:
             method = instantiate_array_extension(validator, receiver_type, chosen, site)
         else:
             method = instantiate_target_extension(validator, receiver_type, chosen, report,
@@ -301,12 +314,12 @@ def _uncut_templates(validator: 'TypeValidator', receiver_type, method_name: str
 
 
 def _target_templates(validator: 'TypeValidator', receiver_type, method_name: str) -> list:
-    """Every `T[]` template, or every generic-target template of the receiver's base,
-    that gives this method name, whether a call cut its copy or not."""
+    """Every `T[]` or `Iterator@(T)` template, or every generic-target template of the
+    receiver's base, that gives this method name, whether a call cut its copy or not."""
     from sushi_lang.semantics.generics.extensions import target_templates_of
     from sushi_lang.semantics.generics.opaque import holds_opaque
-    if isinstance(receiver_type, DynamicArrayType):
-        return _array_templates(validator, method_name)
+    if element_base_key(receiver_type) is not None:
+        return _element_templates(validator, receiver_type, method_name)
     if isinstance(receiver_type, (StructType, EnumType)) and not holds_opaque(receiver_type):
         return target_templates_of(validator.generic_extension_table, receiver_type,
                                    method_name)
@@ -390,13 +403,11 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     generic-target template is the one lookup's (`target_templates_of`), in the order
     that the calling unit reads them.
     """
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
     from sushi_lang.semantics.generics.extensions import target_copy_args, target_templates_of
-    base: Optional[str] = None
-    if isinstance(receiver_type, DynamicArrayType):
-        base = ARRAY_BASE_KEY
-        args: tuple = (receiver_type.base_type,)
-        template = _array_template(validator, method_name)
+    base = element_base_key(receiver_type)
+    if base is not None:
+        args: tuple = (target_element(receiver_type),)
+        template = _element_template(validator, receiver_type, method_name)
         if (template is not None and not template.method_type_params
                 and len(template.type_params) == len(args)):
             return template, args, template.is_static
@@ -451,17 +462,16 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
                                  ambiguous: object = None):
     """The method-generic template a receiver answers to, plus its receiver substitution.
 
-    Three receiver shapes: a `T[]` (the `$array` templates, element substitution), an
-    instantiation of a generic base (`List<i32>` -- base-name lookup, args from the
-    interned type), and any concrete type (its display name is the base key, empty
-    substitution). Returns (None, None) when no margs template answers.
+    Three receiver shapes: a `T[]` or an `Iterator@(T)` (the `$array` or `$iterator`
+    templates, element substitution), an instantiation of a generic base (`List<i32>` --
+    base-name lookup, args from the interned type), and any concrete type (its display
+    name is the base key, empty substitution). Returns (None, None) when no margs
+    template answers.
 
     Each unit can declare one template of a name (C5), so the calling unit chooses
     among them through `_choose_visible`: its own, else the one it may call. Two that
     it may call are CE3023 (C4), and the answer is (RESOLUTION_REPORTED, None).
     """
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-
     def margs_templates(declarations, target_key=""):
         return [t for t in declarations
                 if getattr(t, "method_type_params", ())
@@ -472,16 +482,17 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
                                ambiguous)
 
     table = validator.generic_extension_table
-    if isinstance(receiver_type, DynamicArrayType):
-        templates = margs_templates(table.declarations(ARRAY_BASE_KEY, method_name))
+    if element_base_key(receiver_type) is not None:
+        templates = _element_templates(validator, receiver_type, method_name,
+                                       method_generic=True)
         if templates:
             template = choose(templates)
             if not isinstance(template, GenericExtensionMethod):
                 return template, None
-            subst = ({template.type_params[0]: receiver_type.base_type}
+            subst = ({template.type_params[0]: target_element(receiver_type)}
                      if template.type_params else {})
             return template, subst
-        # A concrete-element array template files under its display name below.
+        # A concrete-element template files under its display name below.
 
     generic_base = getattr(receiver_type, "generic_base", None)
     if generic_base is not None:
@@ -828,7 +839,6 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
 def _method_exists_on(validator: 'TypeValidator', payload, method_name: str) -> bool:
     """Whether a method of this name would resolve on the payload type."""
     from sushi_lang.semantics.generics.builtin_methods import builtin_method_exists
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
 
     if builtin_method_exists(payload, method_name, validator.derived_methods):
         return True
@@ -836,9 +846,9 @@ def _method_exists_on(validator: 'TypeValidator', payload, method_name: str) -> 
         return True
     if validator.perk_impl_table.get_method(payload, method_name) is not None:
         return True
-    if isinstance(payload, DynamicArrayType):
-        if validator.generic_extension_table.declarations(ARRAY_BASE_KEY, method_name):
-            return True
+    if (_element_templates(validator, payload, method_name)
+            or _element_templates(validator, payload, method_name, method_generic=True)):
+        return True
     base_name = getattr(payload, "generic_base", None)
     if base_name is not None:
         if validator.generic_extension_table.find_applicable(

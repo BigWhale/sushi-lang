@@ -21,6 +21,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.slir import lower_calls as calls
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -89,7 +90,10 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     its own, and over which no borrow region is open, is ONE call of
     `string.concat_in_place` into a `~` temporary, with the receiver `Inout` and the
     argument `Guaranteed`, and no `Drop` of the old value. The argument is evaluated first.
-    Answers False for any other rebind, which takes the general path."""
+    An argument that is a view of the local (`views_local`: `s.trim()`, `s[0..4]`, the
+    answer of a call with a `peek` return over `s`) opens a region over it for the
+    statement, so that rebind takes the general path too: the call, then the rebind, as
+    `borrow` reads it. Answers False for any other rebind, which takes the general path."""
     node = stmt.value
     if not isinstance(node, e.Call) or len(node.args) != 1:
         return False
@@ -98,6 +102,8 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     if not (isinstance(callee, Builtin) and callee.method.family == STRING_FAMILY
             and callee.method.name == "concat" and isinstance(callee.recv, e.LocalRef)
             and callee.recv.local == target.local):
+        return False
+    if views.views_local(low, node.args[0].value, target.local):
         return False
     held = p.Local(ident)
     if not low.placement.holds_own_value(ident) or any(

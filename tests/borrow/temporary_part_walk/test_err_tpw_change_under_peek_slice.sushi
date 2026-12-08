@@ -1,0 +1,13 @@
+# A slice of the answer of a function that returns `peek` borrows the argument: a change of
+# the argument while the slice lives is refused (#1407).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn first(peek string s) peek string:
+    return s
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let string v = first(peek s)[0..6]
+    s := "Harmless".clone()
+    println(v)
+    return 0

@@ -1,5 +1,5 @@
 """Built-in extension methods for primitive types (i8, i16, i32, i64, u8, u16, u32, u64, f32, f64,
-bool).
+bool, char).
 """
 
 from typing import Any, Sequence
@@ -21,6 +21,7 @@ _TYPE_CONVERSION_SPECS = {
     BuiltinType.F32: ('float', False, 32),  # is_double=False
     BuiltinType.F64: ('float', True, 64),   # is_double=True
     BuiltinType.BOOL: ('bool', None, None),
+    BuiltinType.CHAR: ('char', None, None),
     BuiltinType.STRING: ('string', None, None),
 }
 
@@ -45,6 +46,9 @@ def _emit_generic_to_str(prim_type: BuiltinType) -> Any:
             return codegen.runtime.formatting.emit_float_to_string(receiver_value, is_double=param1)
         elif kind == 'bool':
             return codegen.runtime.formatting.emit_bool_to_string(receiver_value)
+        elif kind == 'char':
+            from sushi_lang.backend.types.primitives.chars import emit_char_to_string
+            return emit_char_to_string(codegen, receiver_value)
         elif kind == 'string':
             from sushi_lang.backend.ownership import copy_out
             return copy_out(codegen, receiver_value, BuiltinType.STRING)
@@ -57,7 +61,7 @@ def _emit_generic_to_str(prim_type: BuiltinType) -> Any:
 primitive_types = [
     BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
     BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64,
-    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.STRING
+    BuiltinType.F32, BuiltinType.F64, BuiltinType.BOOL, BuiltinType.CHAR, BuiltinType.STRING
 ]
 
 emitters = {prim_type: _emit_generic_to_str(prim_type) for prim_type in primitive_types}

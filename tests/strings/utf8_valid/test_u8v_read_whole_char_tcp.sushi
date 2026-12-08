@@ -1,0 +1,36 @@
+# `TcpStream.read(max)` never cuts a character: when the last bytes of a read start a
+# character, it reads the missing bytes too.
+# EXPECT_STDOUT_EXACT: "[é] 1 2\n[€] 1 3\n[😀] 1 4\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+use <net/tcp>
+
+fn main() i32:
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
+    if (listener.fd < 0 or not listener.set_timeout(5000).is_ok()):
+        println("listen failed")
+        return 1
+    let i32 port = listener.local_port().realise(-1)
+    let TcpStream client = connect("127.0.0.1", port).realise(TcpStream(-1))
+    if (client.fd < 0 or not client.set_timeouts(5000, 5000).is_ok()):
+        println("connect failed")
+        return 1
+    let (TcpStream served, _) = listener.accept().realise((TcpStream(-1), IpAddr.V4(0)))
+    if (served.fd < 0 or not served.set_timeouts(5000, 5000).is_ok()):
+        println("accept failed")
+        return 1
+    if (not client.send_all("é€😀".to_bytes()).is_ok()):
+        println("send failed")
+        return 1
+    let i32 i = 0
+    while (i < 3):
+        match served.read(1):
+            Result.Ok(s) -> println("[{s}] {s.len()} {s.size()}")
+            Result.Err(_) -> println("read failed")
+        i := i + 1
+    if (not client.close().is_ok() or not served.close().is_ok()):
+        println("close failed")
+    if (not listener.close().is_ok()):
+        println("close failed")
+    return 0

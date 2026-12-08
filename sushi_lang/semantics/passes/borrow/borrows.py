@@ -162,31 +162,32 @@ def _conflict(checker: 'BorrowChecker', code: ErrorMessage, state: BorrowState,
     return False
 
 
-def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr) -> None:
+def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr) -> bool:
     """Count an unmarked argument of an owning local as the shared borrow it now is.
 
     A field read, an element read and a slice whose value owns a resource are a shared
     borrow of their ROOT owner by the same rule: the callee reads storage that a `poke` of
     the owner can move. A plain field and a plain element are a copy. A `var` that owns is
-    counted on its state (`storage_state`).
+    counted on its state (`storage_state`). True when the borrow conflicts with a live one,
+    and the conflict is reported (CE2407).
     """
     walked = walk_place(arg, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: view_receiver(checker, call) is not None)
     if isinstance(walked.node, e.StorageRef):
         if checker.answers().global_of(walked.node.shir_id) is None:
-            return
+            return False
         state: Optional[BorrowState] = storage_state(checker, walked.node)
     elif walked.local is None:
-        return
+        return False
     else:
         state = checker.borrow_state.get(walked.local)
     if state is None or state.is_moved:
-        return
+        return False
     owns = (checker.types.type_class(read_type(checker, arg)) if walked.path
             else checker.types.type_class_of_source(state, state.var_type))
     if owns is not TypeClass.MOVE:
-        return
-    acquire_borrow(checker, state, arg.loc, is_poke=False)
+        return False
+    return not acquire_borrow(checker, state, arg.loc, is_poke=False)
 
 
 def clear_borrows(checker: 'BorrowChecker') -> None:

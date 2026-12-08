@@ -1,0 +1,12 @@
+# A lazy iterator over a view of a temporary is CE2411: the iterator cannot take a view,
+# and the bytes of the temporary end with the statement. The help names `.clone()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: make().trim_chars("x").clone()
+
+fn make() string:
+    return "xa\nbx".concat("")
+
+fn main() i32:
+    foreach(line in make().trim_chars("x").lines()):
+        println(line)
+    return 0

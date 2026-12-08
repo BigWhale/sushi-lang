@@ -12,6 +12,6 @@ fn main() i32:
     let Bag@(string) b = Bag(List.new())
     b.items.push("towel")
     b.items.push("guide")
-    let string first = b.items.get(0).realise('?')
+    let string first = b.items.get(0).realise("?")
     println("{b.items.len()} {first}")
     return 0

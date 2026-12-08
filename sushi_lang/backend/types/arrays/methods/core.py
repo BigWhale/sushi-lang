@@ -26,7 +26,7 @@ def emit_dynamic_array_extend(codegen: 'LLVMCodegen', array_value: ir.Value,
     element, which is the cost this operation exists to remove. The growth is to at least
     double the capacity, so many small appends do not cost one realloc each.
 
-    The range is CLAMPED to what the source can answer, the way the string twins clamp.
+    The range is CLAMPED to what the source can answer (`clamp_range`).
     """
     from sushi_lang.backend.expressions import memory
     from sushi_lang.backend.types.arrays.copy import clamp_range, emit_range_copy
@@ -61,7 +61,7 @@ def emit_dynamic_array_slice(codegen: 'LLVMCodegen', element_llvm_type: ir.Type,
     """A FRESH `T[]` holding `source[start .. start + count)` (#462).
 
     The allocation is the one `from([0; n])` uses, which is why it is a named helper. The
-    range is CLAMPED to what the source can answer, the way the string twins clamp.
+    range is CLAMPED to what the source can answer (`clamp_range`).
     """
     from sushi_lang.backend.types.arrays.copy import clamp_range, emit_range_copy
     from sushi_lang.backend.types.arrays.utils import emit_dynamic_array_of_length

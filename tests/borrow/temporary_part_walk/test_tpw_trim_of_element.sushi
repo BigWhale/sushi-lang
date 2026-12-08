@@ -1,0 +1,16 @@
+# A view method on an element that `get(0).or_err(...)??` reads out of a live array is a
+# view of the array (#1407).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_NO_LEAKS
+
+error E:
+    Fail()
+
+fn pick(string[] xs) string | E:
+    let string v = xs.get(0).or_err(nom E.Fail())??.trim()
+    return Result.Ok(v.clone())
+
+fn main() i32:
+    let string[] xs = from(["  Mostly Harmless  ".clone()])
+    println(pick(xs).realise("fail"))
+    return 0

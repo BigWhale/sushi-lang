@@ -1,0 +1,22 @@
+# A struct with a `char` field is a HashMap key: its derived hash and its derived equality
+# read the char.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\n1\n0\n2\n"
+# EXPECT_NO_LEAKS
+
+use <collections/hashmap>
+
+struct Key:
+    char c
+    i32 n
+
+fn main() i32:
+    let HashMap@(Key, i32) seen = HashMap.new()
+    let Key[] keys = from([Key('é', 1), Key('a', 1), Key('é', 1)])
+    foreach(k in keys.iter()):
+        seen.insert(k, seen.get(k).realise(0) + 1)
+    println(seen.get(Key('é', 1)).realise(0))
+    println(seen.get(Key('a', 1)).realise(0))
+    println(seen.get(Key('é', 2)).realise(0))
+    println(seen.len())
+    return 0

@@ -1,0 +1,9 @@
+# `StringBuilder` is opaque: a unit other than <collections/strings> cannot construct it
+# with its fields. `StringBuilder.new()` is the way in.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder(from([a'\xff']))
+    println(sb.size())
+    return 0

@@ -1,0 +1,26 @@
+# A generic extension of `Iterator@(T)` binds `T` to the value type of the item, in each
+# item mode: it counts a lent `Iterator@(peek string)`, an adapter with owned items over
+# it, a range, and an owned iterator of strings.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n3\n4\n2\nc\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@(T) count_all(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn words() string[]:
+    return from(["x", "y"])
+
+fn main() i32:
+    let string[] names = from(["a", "b", "c"])
+    println(names.iter().count_all())
+    println(names.iter().map(nom |string s| "{s}!").count_all())
+    let Iterator@(i32) r = 0..4
+    println(r.count_all())
+    println(words().iter().count_all())
+    println(names[2])
+    return 0

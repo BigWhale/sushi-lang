@@ -3,12 +3,14 @@ methods of a `ptr` (docs/design/ir.md 8.4, 8.6).
 
 A null is a state of the C boundary and never a Sushi value. A nullable pointer is a
 `Maybe`: a null pointer is `None`. A plain `ptr` or `string` that is null ends the program
-with RE2025. A `char*` becomes an owned copy. A C global is declared under its link name
-in each module (`codegen.external_vars`), and a read loads it at the moment of the read.
+with RE2025. A `char*` becomes an owned copy, repaired to valid UTF-8 (`string_repair.py`).
+A C global is declared under its link name in each module (`codegen.external_vars`), and a
+read loads it at the moment of the read.
 
 A method of a `ptr` is a `gep` of the byte offset on the `i8*`, then the access, each one
 `align 1`: a byte offset says nothing about the alignment. `offset` answers the address,
-`to_string` an owned copy of the C string there, and `load_ptr` a `Maybe@(ptr)`.
+`to_string` a checked copy of the C string there (`string | Utf8Error`), `to_bytes` the exact
+bytes of the C string there, and `load_ptr` a `Maybe@(ptr)`.
 """
 from __future__ import annotations
 
@@ -17,8 +19,13 @@ from typing import Optional
 from llvmlite import ir
 
 from sushi_lang.backend.generics.container_table import blank
+from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
 from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
+from sushi_lang.backend.memory.heap import emit_malloc
 from sushi_lang.backend.slir.state import FunctionState
+from sushi_lang.backend.string_repair import emit_utf8_repair
+from sushi_lang.backend.types.arrays.methods.utf8_validate import emit_checked_text
+from sushi_lang.backend.types.arrays.utils import emit_dynamic_array_of_length
 from sushi_lang.semantics.ffi_boundary import is_pointer_value, nullable_payload
 from sushi_lang.semantics.foreign_memory import FOREIGN_PTR_WIDTHS
 from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType, Type
@@ -58,8 +65,9 @@ def read_extern_variable(state: FunctionState, symbol: str, ty: Type) -> ir.Valu
 
 
 def emit_foreign_ptr_method(state: FunctionState, name: str, receiver: ir.Value,
-                            args: list[ir.Value]) -> ir.Value:
-    """The value of `p.<name>(args)`, from the value of each operand."""
+                            args: list[ir.Value], result_type: Optional[Type]) -> ir.Value:
+    """The value of `p.<name>(args)`, from the value of each operand. `result_type` is the
+    type of the destination."""
     builder = state.builder
     if not args:
         state.fault(f"the call of 'ptr.{name}' has no offset")
@@ -67,7 +75,12 @@ def emit_foreign_ptr_method(state: FunctionState, name: str, receiver: ir.Value,
     if name == "offset":
         return address
     if name == "to_string":
-        return state.codegen.runtime.strings.emit_cstr_to_owned_fat_pointer(address)
+        if result_type is None:
+            state.fault("the call of 'ptr.to_string' has no destination type")
+        data, size = _c_string_copy(state, address)
+        return emit_checked_text(state, result_type, data, size)
+    if name == "to_bytes":
+        return _c_string_bytes(state, address)
     kind, _, suffix = name.partition("_")
     if suffix == "ptr":
         ll_type: ir.Type = ir.PointerType(ir.IntType(8))
@@ -85,10 +98,31 @@ def emit_foreign_ptr_method(state: FunctionState, name: str, receiver: ir.Value,
     return loaded
 
 
+def _c_string_copy(state: FunctionState, text: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """An owned copy of the bytes of the C string at `text`, without its 0 byte, and their
+    count."""
+    codegen = state.codegen
+    size = state.call(codegen.runtime.libc_strings.strlen, [text])
+    copy = emit_malloc(codegen, state.builder, size)
+    emit_memcpy_bytes(codegen, copy, text, size)
+    return copy, size
+
+
+def _c_string_bytes(state: FunctionState, text: ir.Value) -> ir.Value:
+    """A `u8[]` of the exact bytes of the C string at `text`, without its 0 byte."""
+    codegen = state.codegen
+    size = state.call(codegen.runtime.libc_strings.strlen, [text])
+    array, data = emit_dynamic_array_of_length(codegen, codegen.types.i8, size)
+    emit_memcpy_bytes(codegen, data, text, size)
+    return array
+
+
 def _pointer_value(state: FunctionState, raw: ir.Value, ty: Optional[Type]) -> ir.Value:
-    """A `char*` is an owned copy; a `ptr` is the pointer itself."""
+    """A `char*` is an owned copy, repaired to valid UTF-8; a `ptr` is the pointer itself."""
     if ty == BuiltinType.STRING:
-        return state.codegen.runtime.strings.emit_cstr_to_owned_fat_pointer(raw)
+        codegen = state.codegen
+        size = state.call(codegen.runtime.libc_strings.strlen, [raw])
+        return emit_utf8_repair(codegen, raw, size)
     return raw
 
 

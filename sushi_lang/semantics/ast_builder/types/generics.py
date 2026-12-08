@@ -120,6 +120,35 @@ def _bounded_generic_target(node: Tree, ast_builder: 'ASTBuilder'
     return _read_generic(node, read_arg)
 
 
+def parse_method_target(node: Tree, ast_builder: 'ASTBuilder'
+                        ) -> Tuple[Optional[Type], TargetParams]:
+    """The target of an extension method: `parse_extension_target`, and `Iterator@(...)`.
+
+    An iterator target keeps its item, with its mode, as in a type position. A bare name
+    or a bounded name as the item declares a type parameter, as it does in the element
+    of an array target. A perk implementation reads its target with
+    `parse_extension_target` alone, so an iterator is no target of one.
+    """
+    from sushi_lang.semantics.ast_builder.types.iterators import (
+        is_iterator_node, parse_iterator_type)
+    if node.data not in ("generic_type_t", "qualified_generic_type_t") \
+            or not is_iterator_node(node):
+        return parse_extension_target(node, ast_builder)
+    from sushi_lang.semantics.generics.iterators import ITERATOR_BASE, iterator_of
+    type_list = first_tree(node.children, "type_list")
+    if type_list is None:
+        ice(node, "a generic type without a type list")
+    args = [child for child in type_list.children if _is_type_arg(child)]
+    if len(args) == 1 and args[0].data == "bounded_type_arg":
+        param = _target_param(args[0])
+        names = name_tokens(node.children)
+        namespace = str(names[0]) if len(names) > 1 else None
+        return (iterator_of(UnknownType(name=param.name), base_name=ITERATOR_BASE,
+                            namespace=namespace), (param,))
+    target = parse_iterator_type(node, args, ast_builder)
+    return target, (_target_param(args[0]) if args[0].data == "name_t" else None,)
+
+
 def _target_param(node: Tree) -> BoundedTypeParam:
     """A bare name or a bounded name at the top level of a target, with its span."""
     name = first_name(node.children)

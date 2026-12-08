@@ -1,0 +1,26 @@
+# A `peek` function may not answer an iterator with an owned source in its adapter tree:
+# the caller reads the answer as a view of the sources only, and an item would outlive
+# the owned storage (#1439).
+# EXPECT_ERROR_CODES_EXACT: CE2443
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Harmless".repeat(4)])
+
+fn mixed(string[] xs) peek Iterator@(peek string):
+    return xs.iter().chain(nom make_vec().iter())
+
+fn drain(nom Iterator@(peek string) it) ~:
+    foreach(t in it):
+        println(t)
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone()])
+    let Iterator@(peek string) it = mixed(xs)
+    println(it.next().realise("-"))
+    let Maybe@(string) second = it.next()
+    drain(nom it)
+    let string noise = "X".repeat(32)
+    println(second.realise("-"))
+    println(noise)
+    return 0

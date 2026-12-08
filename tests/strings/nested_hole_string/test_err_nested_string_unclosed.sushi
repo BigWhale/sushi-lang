@@ -1,0 +1,10 @@
+# A nested string in a hole that has no closing quote leaves the hole open. The help says
+# which string to close.
+# EXPECT_ERROR_CODE: CE6001
+# EXPECT_STDERR_CONTAINS: test_err_nested_string_unclosed.sushi:9:27
+# EXPECT_STDERR_CONTAINS: an interpolation hole in a string on this line has no closing '}'
+
+fn main() i32:
+    let string[] parts = from(["a", "b"])
+    println("{parts.join(", )}")
+    return 0

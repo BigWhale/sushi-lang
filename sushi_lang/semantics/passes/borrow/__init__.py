@@ -50,7 +50,7 @@ from .flow import FlowFacts, LoopFrame, record_exit, terminates
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
 from .regions import write_regions
-from .state import BorrowState
+from .state import BorrowState, OwnerChange
 from .statements import check_block
 from .types import TypeQueries
 from .writes import READONLY_RECEIVERS
@@ -129,6 +129,9 @@ class BorrowChecker:
         # The operand of each `??` that the walk entered: a read-through `or_err` stands
         # there and nowhere else (CE2522).
         self.try_operands: Set[ShirId] = set()
+        # Each change of an owner while an interpolation is open, with its span and what
+        # it was (`calls.check_interp`); None when no interpolation is open.
+        self.owner_changes: Optional[list[OwnerChange]] = None
         # True when the walk of the body in typecheck reported an error.
         self.typecheck_failed = False
 
@@ -204,6 +207,7 @@ class BorrowChecker:
         self.lent_calls = {}
         self.leaving_calls = set()
         self.try_operands = set()
+        self.owner_changes = None
 
     def _leave(self) -> None:
         self.body = self.typeck = self.ownership = None
@@ -281,7 +285,10 @@ class BorrowChecker:
         caller = (param.convention is Convention.GUARANTEED
                   and self.types.type_class(ty) is TypeClass.MOVE)
         state.holds_caller_value = state.holds_caller_value_on_every_path = caller
-        if holds_lent_iterator(self.locals[param.local].declared, consumes=not is_borrow):
+        # The receiver of an iterator extension has the written target as its type: no
+        # other target gives `self` an iterator type.
+        written = ty if receiver else self.locals[param.local].declared
+        if holds_lent_iterator(written, consumes=not is_borrow):
             declare_lent_iterator_param(state)
         self.declare(state)
 

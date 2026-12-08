@@ -1,8 +1,9 @@
-# EXPECT_ERROR_CODE: CE2009
+# EXPECT_ERROR_CODE: CE2008
+# EXPECT_STDERR_CONTAINS: "undefined function 'string.char_at'"
 use <collections/strings>
 
 fn main() i32:
     let string s = "test"
-    # Error: char_at() requires exactly 1 argument (index)
-    let string c = s.char_at(0, 1)
+    # Error: char_at() is removed; use get
+    let string c = s.char_at(0)
     return 0

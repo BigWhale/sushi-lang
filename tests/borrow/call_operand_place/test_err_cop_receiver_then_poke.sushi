@@ -1,0 +1,17 @@
+# A call reads a receiver that owns where it is, when the call runs. A later argument
+# that changes the receiver is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'x' while 'x.find(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_cop_receiver_then_poke.sushi:15:39: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `x.find(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_cop_receiver_then_poke.sushi:15:25
+
+fn modify(poke string x) string:
+    x := "new".clone()
+    return "o"
+
+fn main() i32:
+    let string x = "old".clone()
+    let Maybe@(i64) r = x.find(modify(poke x))
+    println("{r.is_some()}")
+    return 0

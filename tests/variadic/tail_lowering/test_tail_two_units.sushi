@@ -13,6 +13,6 @@ fn main() i32:
     println(local_total(nom from([4, 5])))
     println(joined("+", "Mostly", "Harmless"))
     println(joined("+"))
-    let string s = "Mostly {'Harmless'}"
+    let string s = "Mostly {"Harmless"}"
     println(joined(" ", s.clone(), s))
     return 0

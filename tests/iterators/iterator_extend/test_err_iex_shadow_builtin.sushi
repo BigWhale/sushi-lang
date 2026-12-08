@@ -1,0 +1,13 @@
+# `map` is a built-in adapter of every iterator, and a built-in answers each call first,
+# so an extension of that name could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+use <collections/iter>
+
+extend Iterator@(T) map(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn main() i32:
+    return 0

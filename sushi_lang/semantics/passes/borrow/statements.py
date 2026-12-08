@@ -52,11 +52,12 @@ from .bindings import (
 from .pattern_takes import (
     declare_taken_binders, owns_scrutinee, reject_partial_take, reject_take_from_a_borrow,
     taken_binders)
-from .borrowed_returns import check_borrowed_return
+from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
 from .consume import (
-    bind, binds_a_bare_literal_string, consume, decide, settle_function_value,
-    settle_rebound_function_value, source_provenance, value_owners, view_owners)
+    bind, binds_a_bare_literal_string, consume, decide, reject_part_of_temporary,
+    settle_function_value, settle_rebound_function_value, source_provenance, value_owners,
+    view_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -276,12 +277,22 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
     a borrow region. A `let` declares each binder as a local of its own, at any nesting
     level. A rebind form then rebinds each place from left to right, through the gates of
     a rebind of a local or of a write of a field, at the span of the place; from a borrowed
-    value, each place of an owning element is the consuming use of a borrow (CE2411).
+    value, each place of an owning element is the consuming use of a borrow (CE2411). A
+    `let` of the parts of a temporary string is CE2437 (`reject_part_of_temporary`), and of
+    the answer of a borrowed return over a temporary CE2444 (`reject_view_of_temporary`).
     """
     arms.check(checker, node.value)
     targets = _targets(node.targets)
     owns = checker.types.type_class(read_type(checker, node.value)) is TypeClass.MOVE
     borrowed = owns and source_provenance(checker, node.value) is Provenance.BORROWED
+    if (borrowed and not any(isinstance(target, s.Place) for _path, target in targets)
+            and (reject_part_of_temporary(checker, node.value)
+                 or reject_view_of_temporary(checker, node.value))):
+        for _path, target in targets:
+            if not isinstance(target, s.Place):
+                _declare_binder(checker, target, node, None)
+        clear_borrows(checker)
+        return
     if borrowed:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
     else:

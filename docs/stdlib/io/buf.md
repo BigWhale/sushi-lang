@@ -72,9 +72,12 @@ line longer than the window spans as many refills as it needs.
 
 What the window still has, up to `max`, refilling it if it is spent.
 
-The answer never crosses a refill, so a short answer is not an end of input. An EMPTY answer
-is -- that is what lets a caller loop until the answer is empty. `read`'s bound counts
-BYTES, so a multi-byte character can be split across two calls.
+The answer of `read_bytes` never crosses a refill, so a short answer is not an end of input.
+An EMPTY answer is -- that is what lets a caller loop until the answer is empty. `read`'s
+bound counts BYTES, and `read` never cuts a character: when the last bytes start a
+character, it reads the missing bytes too, also from the next refill, so the text can be up
+to 3 bytes longer than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8`.
+`read_line()` gives `IoError.InvalidUtf8` for a line that is not UTF-8.
 
 ### `read_all() string | IoError`
 

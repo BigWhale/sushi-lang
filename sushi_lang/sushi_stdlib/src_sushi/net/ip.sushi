@@ -200,7 +200,7 @@ fn parse_octet(string piece) u32 | NetError:
     let i32 width = piece.len() as i32
     if (width == 0 or width > 3):
         return Result.Err(NetError.InvalidAddress)
-    if (width > 1 and piece.char_at(0) == "0"):
+    if (width > 1 and piece[0] == '0'):
         return Result.Err(NetError.InvalidAddress)
     let u32 value = piece.parse_u32(10).or_err(nom NetError.InvalidAddress)??
     if (value > 255):
@@ -215,13 +215,16 @@ Packs a dotted quad into one u32, most significant octet first.
 - Errors: NetError.InvalidAddress, when the text is not four octets.
 :##
 fn parse_v4_bits(string text) u32 | NetError:
-    let string[] parts = text.split(".")
-    if (parts.len() != 4):
-        return Result.Err(NetError.InvalidAddress)
     let u32 value = 0
-    foreach(part in parts.iter()):
+    let i32 count = 0
+    foreach(part in text.split(".")):
+        count := count + 1
+        if (count > 4):
+            return Result.Err(NetError.InvalidAddress)
         let u32 octet = parse_octet(part)??
         value := (value << 8) | octet
+    if (count != 4):
+        return Result.Err(NetError.InvalidAddress)
     return Result.Ok(value)
 
 ##:
@@ -248,31 +251,31 @@ fn parse_v6_groups(string text) u16[] | NetError:
     if (text.contains(":::")):
         return Result.Err(NetError.InvalidAddress)
 
-    if (not text.contains("::")):
-        let u16[] whole = parse_group_run(text)??
-        if (whole.len() != 8):
-            return Result.Err(NetError.InvalidAddress)
-        return Result.Ok(whole)
+    match text.split_once("::"):
+        Maybe.Some((head, tail)) ->
+            if (tail.contains("::")):
+                return Result.Err(NetError.InvalidAddress)
 
-    let (string head, string tail) = text.split_once("::").realise(("", ""))
-    if (tail.contains("::")):
-        return Result.Err(NetError.InvalidAddress)
+            let u16[] left = parse_group_run(head)??
+            let u16[] right = parse_group_run(tail)??
 
-    let u16[] left = parse_group_run(head)??
-    let u16[] right = parse_group_run(tail)??
+            # `::` has to stand for at least one group, so a compressed address
+            # that already spells eight of them is not an address.
+            let i32 total = (left.len() as i32) + (right.len() as i32)
+            if (total >= 8):
+                return Result.Err(NetError.InvalidAddress)
 
-    # `::` has to stand for at least one group, so a compressed address that
-    # already spells eight of them is not an address.
-    let i32 total = (left.len() as i32) + (right.len() as i32)
-    if (total >= 8):
-        return Result.Err(NetError.InvalidAddress)
-
-    let u16[] groups = from([])
-    groups.extend(left)
-    foreach(_ in total..8):
-        groups.push(0)
-    groups.extend(right)
-    return Result.Ok(groups)
+            let u16[] groups = from([])
+            groups.extend(left)
+            foreach(_ in total..8):
+                groups.push(0)
+            groups.extend(right)
+            return Result.Ok(groups)
+        Maybe.None() ->
+            let u16[] whole = parse_group_run(text)??
+            if (whole.len() != 8):
+                return Result.Err(NetError.InvalidAddress)
+            return Result.Ok(whole)
 
 ##:
 The groups on one side of a `::`.
@@ -291,15 +294,14 @@ fn parse_group_run(string run) u16[] | NetError:
     if (run.starts_with(":") or run.ends_with(":")):
         return Result.Err(NetError.InvalidAddress)
 
-    let string[] pieces = run.split(":")
-    let i32 count = pieces.len() as i32
-    foreach(i in 0..count):
-        let string piece = pieces[i]
+    # A dotted quad is only ever the LAST piece, and it fills two groups: this
+    # is the mixed ::ffff:a.b.c.d form. A piece after a quad is a refusal.
+    let bool after_quad = false
+    foreach(piece in run.split(":")):
+        if (after_quad):
+            return Result.Err(NetError.InvalidAddress)
         if (piece.contains(".")):
-            # A dotted quad is only ever the LAST piece, and it fills two
-            # groups: this is the mixed ::ffff:a.b.c.d form.
-            if (i != count - 1):
-                return Result.Err(NetError.InvalidAddress)
+            after_quad := true
             let u32 quad = parse_v4_bits(piece)??
             groups.push((quad >> 16) as u16)
             groups.push((quad & 65_535) as u16)

@@ -246,7 +246,9 @@ fn read_exact(i64 count) u8[] | IoError:
 
 fn main() i32:
     match read_exact(16):
-        Result.Ok(header) -> println("Header: {header.to_string()}")
+        Result.Ok(nom header) ->
+            let string text = string.from_bytes(nom header).realise("")
+            println("Header: {text}")
         Result.Err(_) -> println("short header")
 
     return 0

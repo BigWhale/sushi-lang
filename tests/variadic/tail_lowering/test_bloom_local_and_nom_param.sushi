@@ -20,9 +20,9 @@ fn forward(nom string[] parts) i32:
     return count(parts...)
 
 fn main() i32:
-    let string[] words = from(["Mostly", "{'Harmless'}"])
+    let string[] words = from(["Mostly", "{"Harmless"}"])
     println(joined(words...))
-    println(forward(nom from(["a", "{'b'}"])))
+    println(forward(nom from(["a", "{"b"}"])))
     let string[] more = from(["x", "y", "z"])
     println(forward(nom more))
     return 0

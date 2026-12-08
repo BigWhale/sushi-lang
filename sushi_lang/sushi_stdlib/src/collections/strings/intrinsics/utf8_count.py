@@ -13,6 +13,21 @@ _WORD_BYTES = 8
 _LOW_BIT_OF_EACH_BYTE = 0x0101010101010101
 
 
+def emit_lead_bits(builder: ir.IRBuilder, word: ir.Value) -> ir.Value:
+    """The low bit of each byte of `word` is 1 when that byte is not a continuation byte."""
+    i64 = ir.IntType(64)
+    not_high = builder.lshr(builder.not_(word), ir.Constant(i64, 7))
+    lead_bit = builder.lshr(word, ir.Constant(i64, 6))
+    return builder.and_(builder.or_(not_high, lead_bit),
+                        ir.Constant(i64, _LOW_BIT_OF_EACH_BYTE), name="lead")
+
+
+def load_word(builder: ir.IRBuilder, data: ir.Value, index: ir.Value) -> ir.Value:
+    """The 8 bytes at `data + index`, as one unaligned `i64`."""
+    word_ptr = builder.bitcast(builder.gep(data, [index]), ir.IntType(64).as_pointer())
+    return builder.load(word_ptr, name="word", align=1)
+
+
 def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
     """Emit `i64 llvm_utf8_count(i8* data, i64 size)`."""
     func = module.globals.get(UTF8_COUNT)
@@ -48,12 +63,7 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
     builder.cbranch(builder.icmp_signed("<", word_index, words_end), word_body, tail_header)
 
     builder.position_at_end(word_body)
-    word_ptr = builder.bitcast(builder.gep(data, [word_index]), i64.as_pointer())
-    word = builder.load(word_ptr, name="word", align=1)
-    not_high = builder.lshr(builder.not_(word), ir.Constant(i64, 7))
-    lead_bit = builder.lshr(word, ir.Constant(i64, 6))
-    lead = builder.and_(builder.or_(not_high, lead_bit),
-                        ir.Constant(i64, _LOW_BIT_OF_EACH_BYTE), name="lead")
+    lead = emit_lead_bits(builder, load_word(builder, data, word_index))
     word_count_next = builder.add(word_count, builder.call(ctpop, [lead]))
     word_index_next = builder.add(word_index, ir.Constant(i64, _WORD_BYTES))
     word_index.add_incoming(word_index_next, word_body)

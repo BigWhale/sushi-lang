@@ -41,7 +41,7 @@ The consequence that motivates the error: because every layer resolves a built-i
 extension method whose name collides with one is *compiled and then never called*. It is not
 lower-priority; it is unreachable.
 
-A public method that a Sushi-source stdlib module declares on a built-in type (`s.lines()`,
+A public method that a Sushi-source stdlib module declares on a built-in type (`s.ieq(t)`,
 `xs.map(f)`, `b.is_ascii_digit()`) is in row 1 for this rule: it is visible in every unit
 (R1 of `extension-visibility.md`), so an extension of its name is [`CE2097`](../error-catalog.md#ce2097) too.
 
@@ -208,6 +208,17 @@ It keys on whether a built-in genuinely exists for that pair, never on the bare 
 so a type that carries no such built-in (a struct the compiler could not derive `hash` for, say)
 can still be extended with a `hash()` of its own.
 
+An `extend T[]` template and an `extend Iterator@(T)` template are judged where they are
+written, on the receiver `T[]` or `Iterator@(T)`, with no call: every iterator has `next()`,
+`clone()` and the adapters, so `extend Iterator@(T) map(...)` is CE2097 at the template. An
+iterator is no target of a perk implementation, so the help of that CE2097 names only the
+rename (`docs/design/iteration.md`, ruling 13).
+
+A method-generic extension on a concrete target (`extend i32[] len@(U)`, `extend string
+len@(U)`, `extend Iterator@(i32) next@(U)`) is judged on that target, with no call, as the
+same extension with no method parameter is: the built-in answers each call first, whatever
+the method arguments are (#1431).
+
 ## Which types an extension applies TO
 
 A separate question from precedence, and settled by the same principle. Status: **decided**.
@@ -224,11 +235,17 @@ A separate question from precedence, and settled by the same principle. Status: 
 | `extend Pair@(i32, U) f()` -- partially concrete | **rejected** -- [`CE2098`](../error-catalog.md#ce2098) |
 | `extend T[] f()` -- an array template | every dynamic array |
 | `extend T[] f()` **and** `extend i32[] f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
+| `extend Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
+| `extend Iterator@(peek T) f()` -- a lent-item iterator template | every iterator that lends its items (an item that owns nothing: each mode); `T` is the value type of the item |
+| `extend Iterator@(i64) f()` -- a concrete iterator | `Iterator@(i64)` only; `Iterator@(peek string)` and `Iterator@(string)` are two targets |
+| `extend Iterator@(peek i64) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101): an item that owns nothing makes one type in each mode, so the two are one target |
+| `extend Iterator@((i64, i32)) f()`, `extend Iterator@(Maybe@(i32)) f()` | the iterator of that tuple or instance (`enumerate()` over an `i32` iterator gives the first) |
+| `extend Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
 | `extend Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 | `extend T[] with P` **and** `extend i32[] with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 
-The overlap rule has three positions: a generic extension, an array extension and a perk
-implementation (a generic target or an array target). In each position the SECOND
+The overlap rule has three positions: a generic extension, an array or an iterator extension,
+and a perk implementation (a generic target or an array target). In each position the SECOND
 declaration is refused, and a note points at the first. Two templates of one perk on one
 base are the same fault. A library's implementation is the one exception: a consumer may
 replace it (decision 11 of `docs/design/visibility.md`), so the consumer's concrete
@@ -402,7 +419,9 @@ stamped, so the stamp alone could not solve `match`, `.realise` or `??` over it.
 An ARRAY target is **[CE2104](../error-catalog.md#ce2104)**. An array type has no spelling in an expression position
 -- `i32[].two()` is a parse error, and no form reaches it -- so the declaration would
 compile and never be callable. That is [CE2097](../error-catalog.md#ce2097)'s hazard, and the answer is the same one:
-if the situation cannot possibly do what the user wrote, it is an error.
+if the situation cannot possibly do what the user wrote, it is an error. An ITERATOR target
+(`extend Iterator@(T) static make()`) is CE2104 too: `Iterator.name()` reaches only the
+built-in statics of the iterator (`Iterator.new`), so no form reaches the declaration.
 
 A type parameter that NEITHER step reaches is **[CE2060](../error-catalog.md#ce2060)**, and the text names both
 sources: no argument names it, and this position declares no type. `Cage.empty()` in a

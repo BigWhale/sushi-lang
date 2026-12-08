@@ -1,0 +1,60 @@
+# `flat_map` is one link of a chain: the adapters of S5.4 before it and after it, a consumer
+# at the end, `zip` with it as the second side, a `flat_map` in the function of a
+# `flat_map`, and a chain that leaves its function through a `peek` return or that a `nom`
+# parameter adapts.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0 0 1 0\n1 0 1 2 3\n0 0 0 3\n0 0 1 7 8\n0 0 1 0 1\n10\nw10 w20 w21\na0 b0 c1\n0 0 0 1\n2 2 3\n1 101 2 102\n5 105 6 106\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{n}{k}")
+    return out
+
+fn upto(i32 n) Iterator@(i32):
+    return 0..n
+
+fn show_numbers(nom Iterator@(i32) it) ~:
+    let bool first = true
+    foreach(x in it):
+        if (not first):
+            print(" ")
+        print("{x}")
+        first := false
+    println("")
+
+fn pairs(i32[] xs) peek Iterator@(i32):
+    return xs.iter().skip(1).flat_map(nom |i32 x| from([x, x]).iter()).take(3)
+
+fn doubled(nom Iterator@(i32) w) peek Iterator@(i32):
+    return w.flat_map(nom |i32 x| from([x, x + 100]).iter())
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3, 4])
+    show_numbers(nom xs.iter().flat_map(nom upto).take(4))
+    show_numbers(nom xs.iter().filter(nom |i32 x| x % 2 == 0).flat_map(nom upto).skip(1))
+    show_numbers(nom xs.iter().flat_map(nom upto).step_by(3))
+    show_numbers(nom xs.iter().take(2).flat_map(nom upto).chain(nom 7..9))
+    show_numbers(nom xs.iter().flat_map(nom upto).take_while(nom |i32 x| x < 2))
+    println(xs.iter().flat_map(nom upto).fold(nom 0, nom |i32 a, i32 x| a + x))
+
+    let i32[] counts = from([1, 2])
+    let List@(string) all = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each()).collect()
+    println("{all.get(0).realise("")} {all.get(1).realise("")} {all.get(2).realise("")}")
+
+    let string[] names = from(["a", "b", "c"])
+    let bool first = true
+    foreach(p in names.iter().zip(nom xs.iter().flat_map(nom upto))):
+        if (not first):
+            print(" ")
+        print("{p.0}{p.1}")
+        first := false
+    println("")
+
+    show_numbers(nom xs.iter().take(2).flat_map(nom |i32 x| upto(x + 1).flat_map(nom upto)))
+    show_numbers(nom pairs(xs))
+    show_numbers(nom doubled(nom xs.iter().take(2)))
+    show_numbers(nom doubled(nom 5..7))
+    return 0

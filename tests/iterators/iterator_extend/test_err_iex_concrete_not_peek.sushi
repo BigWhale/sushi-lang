@@ -1,0 +1,16 @@
+# A concrete target names one iterator type, its item mode included: `Iterator@(string)`
+# and `Iterator@(peek string)` are two types, so the method of the first is not a method
+# of the lent iterator that `names.iter()` answers.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+use <collections/iter>
+
+extend Iterator@(string) count_owned(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string[] names = from(["a", "b"])
+    println(names.iter().count_owned())
+    return 0

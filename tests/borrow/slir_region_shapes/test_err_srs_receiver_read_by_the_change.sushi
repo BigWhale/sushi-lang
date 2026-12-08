@@ -1,0 +1,13 @@
+# The receiver of a call is read while the call runs: an argument that changes the owner
+# of a view receiver frees the bytes the receiver reads (#1426).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn mutate(poke string s) string:
+    s := "".clone()
+    return "Mostly"
+
+fn main() i32:
+    let string s = " Mostly Harmless ".clone()
+    let string v = s.trim()
+    println(v.contains(mutate(poke s)))
+    return 0

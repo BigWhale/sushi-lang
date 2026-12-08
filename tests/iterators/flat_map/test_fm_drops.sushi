@@ -1,0 +1,43 @@
+# A `flat_map` that never runs (its walk is on a path that the program does not take) is
+# dropped with no inner iterator. One that is dropped after one `next()` frees the inner
+# iterator of the moment, which still holds owned strings. Over a borrowed and over an owned
+# outer iterator, with a function that captures a string.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "made\nw30\nw30!\ndone\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{n}{k}")
+    return out
+
+fn tagged(i32 n, string mark) string[]:
+    let string[] out = from([])
+    foreach(w in words(n).iter()):
+        out.push("{w}{mark}")
+    return out
+
+fn marked(i32 n, string mark) Iterator@(string):
+    return tagged(n, mark).iter().clone_each()
+
+fn main() i32:
+    let i32[] counts = from([3, 2])
+    let Iterator@(string) idle = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    let Iterator@(string) owned_idle = from([3]).iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    if (counts.len() > 5):
+        foreach(w in idle):
+            println(w)
+        foreach(w in owned_idle):
+            println(w)
+    println("made")
+
+    let Iterator@(string) once = counts.iter().flat_map(nom |i32 n| words(n).iter().clone_each())
+    println(once.next().realise("end"))
+
+    let string mark = "!"
+    let Iterator@(string) loud = from([3, 1]).iter().flat_map(nom |i32 n| marked(n, mark))
+    println(loud.next().realise("end"))
+    println("done")
+    return 0

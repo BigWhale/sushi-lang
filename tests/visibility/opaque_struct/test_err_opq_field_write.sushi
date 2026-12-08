@@ -1,0 +1,11 @@
+# A unit other than <collections/strings> cannot change a field of the opaque
+# `StringBuilder`, through a method of the field or with a rebind of the field.
+# EXPECT_ERROR_CODES_EXACT: CE3025, CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    sb.bytes.push(a'\xfe')
+    sb.bytes := from([a'\xff'])
+    println(sb.finish())
+    return 0

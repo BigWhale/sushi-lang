@@ -1,0 +1,16 @@
+# A hole that reads a 'var', and a later hole of the same interpolation that changes the
+# 'var', is refused: the interpolation reads each hole when it joins the holes (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_vop_hole_then_poke.sushi:15:33: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_vop_hole_then_poke.sushi:15:15
+
+var string greeting = "old"
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn main() i32:
+    println("{greeting} {modify(poke greeting)}")
+    return 0

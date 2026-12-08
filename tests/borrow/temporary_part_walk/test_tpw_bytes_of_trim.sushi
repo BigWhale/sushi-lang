@@ -1,0 +1,10 @@
+# The bytes of a view method answer are a view of the live receiver (#1407).
+# EXPECT_STDOUT_EXACT: "15\n77\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let u8[] b = s.trim().as_bytes()
+    println(b.len())
+    println(b[0])
+    return 0

@@ -1,8 +1,9 @@
 """The optimizer pipelines are one table (#882).
 
-`_PIPELINES` in `backend/llvm_optimization.py` maps each `--opt` level to its speed level
-and its pass lists, and one builder reads it. O3 extends O2: every O2 pass is in O3, in the
-O2 order. A mode with no row is an internal error, never an empty pipeline.
+`_PIPELINES` in `backend/llvm_optimization.py` maps each `--opt` level to its one pipeline,
+and one builder reads it. O1 is a pass list of our own. O2 and O3 are the LLVM default
+pipelines of their speed level. A mode with no row is an internal error, never an empty
+pipeline.
 """
 import ast
 from pathlib import Path
@@ -11,13 +12,10 @@ import pytest
 from llvmlite import binding as llvm
 
 from sushi_lang.backend import llvm_optimization
-from sushi_lang.backend.llvm_optimization import _PIPELINES, LLVMOptimizer
+from sushi_lang.backend.llvm_optimization import (
+    _PIPELINES, LLVMOptimizer, _DefaultPipeline, _PassList,
+)
 from sushi_lang.internals.diagnostics import InternalCompilerError
-
-
-def _is_subsequence(small, big) -> bool:
-    remaining = iter(big)
-    return all(any(item is other for other in remaining) for item in small)
 
 
 def test_the_table_covers_every_standard_level():
@@ -25,13 +23,13 @@ def test_the_table_covers_every_standard_level():
     assert [_PIPELINES[k].speed_level for k in ("o1", "o2", "o3")] == [1, 2, 3]
 
 
-def test_o3_holds_o2_in_its_order():
-    o2, o3 = _PIPELINES["o2"], _PIPELINES["o3"]
-    assert _is_subsequence(o2.function_passes, o3.function_passes)
-    assert _is_subsequence(o2.module_passes, o3.module_passes)
+def test_o2_and_o3_are_the_llvm_default_pipelines():
+    assert type(_PIPELINES["o1"]) is _PassList
+    assert _PIPELINES["o2"] == _DefaultPipeline(2)
+    assert _PIPELINES["o3"] == _DefaultPipeline(3)
 
 
-@pytest.mark.parametrize("level", sorted(_PIPELINES))
+@pytest.mark.parametrize("level", sorted(k for k, v in _PIPELINES.items() if isinstance(v, _PassList)))
 def test_no_module_pass_is_repeated(level):
     passes = _PIPELINES[level].module_passes
     assert len(set(passes)) == len(passes)

@@ -62,6 +62,10 @@ def check_cast(validator: 'TypeValidator', node: 'e.Cast',
         if is_error_type(source) and is_error_type(resolved):
             diag.help(conversion_help(source, resolved, at_try=False,
                                       visibility=validator.visibility))
+        elif source == BuiltinType.CHAR:
+            diag.help("a char casts to its code point: write `c as u32`")
+        elif resolved == BuiltinType.CHAR:
+            diag.help("write `char.from_u32(v)`, which answers a Maybe@(char)")
         note_opaque(diag, source, resolved).emit()
         validator.body_answers().record_conversion(node.shir_id, NoConversion())
         return resolved

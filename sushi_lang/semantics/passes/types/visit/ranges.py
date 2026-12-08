@@ -120,10 +120,9 @@ def _is_integer(ty: Optional[Type]) -> bool:
     return ty is not None and is_integer_type(ty)
 
 
-def check_slice_bounds(validator: TypeValidator,
-                       bounds: tuple[e.ShirExpr, e.ShirExpr]) -> None:
+def check_slice_bounds(validator: TypeValidator, bounds: tuple[e.ShirExpr, ...]) -> None:
     """Each bound of a slice is an index position, the start first; the bounds are checked
-    before either reports."""
+    before either reports. An open slice has one bound."""
     walked = [(bound, check_index_operand(validator, bound)) for bound in bounds]
     for bound, ty in walked:
         reject_non_index(validator, bound, ty, position=SLICE_BOUND)

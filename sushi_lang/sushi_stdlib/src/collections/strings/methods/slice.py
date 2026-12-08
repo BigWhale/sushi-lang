@@ -1,370 +1,88 @@
 """String Slice Operations"""
 
+from typing import Callable
+
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
-from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count
-from ..common import declare_malloc, declare_memcpy, allocate_substring, build_string_struct
-from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
-from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
+from sushi_lang.backend.string_layout import string_size_i64, string_view
+from sushi_lang.backend.string_chars import emit_byte_offset, emit_char_count, emit_char_range
+from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
+from sushi_lang.sushi_stdlib.src.type_definitions import get_maybe_type, get_string_types
 
 
-def emit_string_ss(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_ss({i8*, i64, i8} str, i64 start, i64 length)`."""
-    func_name = "string_ss"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "start"
-    func.args[2].name = "length"
-
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-    start, length = func.args[1], func.args[2]
-
-    char_count = emit_char_count(builder, func.args[0])
-
-    zero = ir.Constant(i64, 0)
-    start_clamped = builder.select(
-        builder.icmp_signed("<", start, zero),
-        zero,
-        start,
-        name="start_clamped"
-    )
-    start_final = builder.select(
-        builder.icmp_signed(">", start_clamped, char_count),
-        char_count,
-        start_clamped,
-        name="start_final"
-    )
-
-    remaining_chars = builder.sub(char_count, start_final, name="remaining_chars")
-
-    length_clamped = builder.select(
-        builder.icmp_signed("<", length, zero),
-        zero,
-        length,
-        name="length_clamped"
-    )
-    length_final = builder.select(
-        builder.icmp_signed(">", length_clamped, remaining_chars),
-        remaining_chars,
-        length_clamped,
-        name="length_final"
-    )
-
-    end_char = builder.add(start_final, length_final, name="end_char")
-
-    start_byte = emit_byte_offset(builder, func.args[0], start_final)
-    end_byte = emit_byte_offset(builder, func.args[0], end_char)
-
-    start_byte_final = builder.select(
-        builder.icmp_signed("<", start_byte, zero),
-        zero,
-        start_byte,
-        name="start_byte_final"
-    )
-
-    end_byte_final = builder.select(
-        builder.icmp_signed("<", end_byte, zero),
-        size,
-        end_byte,
-        name="end_byte_final"
-    )
-
-    byte_length = builder.sub(end_byte_final, start_byte_final, name="byte_length")
-
-    byte_length_final = builder.select(
-        builder.icmp_signed("<", byte_length, zero),
-        zero,
-        byte_length,
-        name="byte_length_final"
-    )
-
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
-    builder.ret(result)
-    return func
-
-
-def emit_string_sleft(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_sleft({i8*, i64, i8} str, i64 n)`."""
-    func_name = "string_sleft"
+def emit_string_get(module: ir.Module) -> ir.Function:
+    """Emit `Maybe<string> string_get(string str, i64 start, i64 end)`: a view of the
+    characters `start..end`, or None when `0 <= start <= end <= count` is false. One
+    character-range scan (`emit_char_range`) finds both byte offsets."""
+    func_name = "string_get"
 
     if func_name in module.globals:
         func = module.globals[func_name]
         if not func.is_declaration:
             return func
 
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
+    _i8, _i8_ptr, _i32, i64, string_type = get_string_types()
+    maybe_type = get_maybe_type(string_type)
 
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "n"
-
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-    n = func.args[1]
-
-    char_count = emit_char_count(builder, func.args[0])
-
-    zero = ir.Constant(i64, 0)
-    n_clamped = builder.select(
-        builder.icmp_signed("<", n, zero),
-        zero,
-        n,
-        name="n_clamped"
-    )
-    n_final = builder.select(
-        builder.icmp_signed(">", n_clamped, char_count),
-        char_count,
-        n_clamped,
-        name="n_final"
-    )
-
-    byte_offset = emit_byte_offset(builder, func.args[0], n_final)
-
-    byte_length = builder.select(
-        builder.icmp_signed("<", byte_offset, zero),
-        size,
-        byte_offset,
-        name="byte_length"
-    )
-
-    result = allocate_substring(builder, malloc, memcpy, data, zero, byte_length, i64)
-    builder.ret(result)
-    return func
-
-
-def emit_string_sright(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_sright({i8*, i64, i8} str, i64 n)`."""
-    func_name = "string_sright"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "n"
-
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-    n = func.args[1]
-
-    char_count = emit_char_count(builder, func.args[0])
-
-    zero = ir.Constant(i64, 0)
-    n_clamped = builder.select(
-        builder.icmp_signed("<", n, zero),
-        zero,
-        n,
-        name="n_clamped"
-    )
-    n_final = builder.select(
-        builder.icmp_signed(">", n_clamped, char_count),
-        char_count,
-        n_clamped,
-        name="n_final"
-    )
-
-    start_char = builder.sub(char_count, n_final, name="start_char")
-
-    start_byte = emit_byte_offset(builder, func.args[0], start_char)
-
-    start_byte_final = builder.select(
-        builder.icmp_signed("<", start_byte, zero),
-        zero,
-        start_byte,
-        name="start_byte_final"
-    )
-
-    byte_length = builder.sub(size, start_byte_final, name="byte_length")
-
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length, i64)
-    builder.ret(result)
-    return func
-
-
-def emit_string_char_at(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_char_at({i8*, i64, i8} str, i64 index)`."""
-    func_name = "string_char_at"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "index"
-
-    entry_block = func.append_basic_block("entry")
-    valid_index_block = func.append_basic_block("valid_index")
-    invalid_index_block = func.append_basic_block("invalid_index")
-    merge_block = func.append_basic_block("merge")
-
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-    index = func.args[1]
-
-    start_byte = emit_byte_offset(builder, func.args[0], index)
-
-    zero = ir.Constant(i64, 0)
-    is_valid = builder.icmp_signed(">=", start_byte, zero, name="is_valid")
-    builder.cbranch(is_valid, valid_index_block, invalid_index_block)
-
-    builder.position_at_end(valid_index_block)
-    next_index = builder.add(index, ir.Constant(i64, 1), name="next_index")
-    end_byte = emit_byte_offset(builder, func.args[0], next_index)
-
-    end_byte_final = builder.select(
-        builder.icmp_signed("<", end_byte, zero),
-        size,
-        end_byte,
-        name="end_byte_final"
-    )
-
-    char_length = builder.sub(end_byte_final, start_byte, name="char_length")
-
-    result_valid = allocate_substring(builder, malloc, memcpy, data, start_byte, char_length, i64)
-    valid_end = builder.block
-    builder.branch(merge_block)
-
-    builder.position_at_end(invalid_index_block)
-    empty_data = emit_checked_malloc(builder, malloc, ir.Constant(i64, 1), name="empty_data")
-    result_invalid = build_string_struct(builder, empty_data, zero, owned=1)
-    invalid_end = builder.block
-    builder.branch(merge_block)
-
-    builder.position_at_end(merge_block)
-    result = builder.phi(string_type, name="result")
-    result.add_incoming(result_valid, valid_end)
-    result.add_incoming(result_invalid, invalid_end)
-    builder.ret(result)
-
-    return func
-
-
-def emit_string_s(module: ir.Module) -> ir.Function:
-    """Emit `{i8*, i64, i8} string_s({i8*, i64, i8} str, i64 start, i64 end)`."""
-    func_name = "string_s"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, i32, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, i64, i64])
-    func = ir.Function(module, fn_ty, name=func_name)
+    func = ir.Function(module, ir.FunctionType(maybe_type, [string_type, i64, i64]),
+                       name=func_name)
     func.args[0].name = "str"
     func.args[1].name = "start"
     func.args[2].name = "end"
 
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
+    first, last, ok = emit_char_range(builder, func.args[0], func.args[1], func.args[2])
+    in_range = func.append_basic_block("in_range")
+    out_of_range = func.append_basic_block("out_of_range")
+    builder.cbranch(ok, in_range, out_of_range)
 
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-    start, end = func.args[1], func.args[2]
+    builder.position_at_end(in_range)
+    view = string_view(builder, func.args[0], first, builder.sub(last, first, name="size"))
+    builder.ret(emit_some(builder, maybe_type, view))
 
-    char_count = emit_char_count(builder, func.args[0])
-
-    zero = ir.Constant(i64, 0)
-    start_clamped = builder.select(
-        builder.icmp_signed("<", start, zero),
-        zero,
-        start,
-        name="start_clamped"
-    )
-    start_final = builder.select(
-        builder.icmp_signed(">", start_clamped, char_count),
-        char_count,
-        start_clamped,
-        name="start_final"
-    )
-
-    end_clamped = builder.select(
-        builder.icmp_signed("<", end, start_final),
-        start_final,
-        end,
-        name="end_clamped"
-    )
-    end_final = builder.select(
-        builder.icmp_signed(">", end_clamped, char_count),
-        char_count,
-        end_clamped,
-        name="end_final"
-    )
-
-    start_byte = emit_byte_offset(builder, func.args[0], start_final)
-    end_byte = emit_byte_offset(builder, func.args[0], end_final)
-
-    start_byte_final = builder.select(
-        builder.icmp_signed("<", start_byte, zero),
-        zero,
-        start_byte,
-        name="start_byte_final"
-    )
-
-    end_byte_final = builder.select(
-        builder.icmp_signed("<", end_byte, zero),
-        size,
-        end_byte,
-        name="end_byte_final"
-    )
-
-    byte_length = builder.sub(end_byte_final, start_byte_final, name="byte_length")
-
-    byte_length_final = builder.select(
-        builder.icmp_signed("<", byte_length, zero),
-        zero,
-        byte_length,
-        name="byte_length_final"
-    )
-
-    result = allocate_substring(builder, malloc, memcpy, data, start_byte_final, byte_length_final, i64)
-    builder.ret(result)
+    builder.position_at_end(out_of_range)
+    builder.ret(emit_none(builder, maybe_type))
     return func
+
+
+_View = Callable[[ir.IRBuilder, ir.Value, ir.Value, ir.Value], ir.Value]
+
+
+def _emit_take(module: ir.Module, func_name: str, view: _View) -> ir.Function:
+    """Emit `{i8*, i64, i8} func_name({i8*, i64, i8} str, i64 n)`: the view that `view`
+    makes of `str` from its size and `n`, with a negative `n` as 0."""
+    func = module.globals.get(func_name)
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
+    _i8, _i8_ptr, _i32, i64, string_type = get_string_types()
+    func = ir.Function(module, ir.FunctionType(string_type, [string_type, i64]), name=func_name)
+    func.args[0].name, func.args[1].name = "str", "n"
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
+    zero = ir.Constant(i64, 0)
+    n = builder.select(builder.icmp_signed("<", func.args[1], zero), zero, func.args[1],
+                       name="n_clamped")
+    size = string_size_i64(builder, func.args[0], name="size")
+    builder.ret(view(builder, func.args[0], size, n))
+    return func
+
+
+def emit_string_sleft(module: ir.Module) -> ir.Function:
+    """Emit `string_sleft`: the first `n` characters. One scan: an `n` past the count gives
+    -1 from `emit_byte_offset`, and so the whole string."""
+    def left(builder: ir.IRBuilder, string: ir.Value, size: ir.Value, n: ir.Value) -> ir.Value:
+        end = emit_byte_offset(builder, string, n)
+        zero = ir.Constant(end.type, 0)
+        end = builder.select(builder.icmp_signed("<", end, zero), size, end, name="byte_length")
+        return string_view(builder, string, zero, end)
+
+    return _emit_take(module, "string_sleft", left)
+
+
+def emit_string_sright(module: ir.Module) -> ir.Function:
+    """Emit `string_sright`: the last `n` characters, at most the count."""
+    def right(builder: ir.IRBuilder, string: ir.Value, size: ir.Value, n: ir.Value) -> ir.Value:
+        count = emit_char_count(builder, string)
+        n = builder.select(builder.icmp_signed(">", n, count), count, n, name="n_final")
+        start = emit_byte_offset(builder, string, builder.sub(count, n, name="start_char"))
+        return string_view(builder, string, start, builder.sub(size, start, name="byte_length"))
+
+    return _emit_take(module, "string_sright", right)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from lark import Tree
-from sushi_lang.semantics.ast import Expr, MemberAccess, IndexAccess
+from sushi_lang.semantics.ast import Expr, MemberAccess, IndexAccess, RangeExpr
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import read_method_name, ice, expect
 from sushi_lang.internals.report import Span, span_of
@@ -26,8 +26,17 @@ def member_access_from_parts(receiver: Expr, member_access_node: Tree,
 
 def index_access_from_parts(array_expr: Expr, index_node: Tree, ast_builder: 'ASTBuilder',
                             loc: Span | None) -> IndexAccess:
-    """Parse index: \"[\" expr \"]\". `loc` spans the chain through the closing bracket."""
+    """Parse index: \"[\" expr \"]\", or the open slice \"[\" shift \"..\" \"]\". `loc`
+    spans the chain through the closing bracket."""
     index_node = expect(index_node, "index")
+    if len(index_node.children) == 2:
+        start_node, dots = index_node.children
+        first, last = span_of(start_node), span_of(dots)
+        span = None if first is None or last is None else \
+            Span(first.line, first.col, last.end_line, last.end_col)
+        return IndexAccess(array=array_expr, loc=loc,
+                           index=RangeExpr(start=ast_builder._expr(start_node), end=None,
+                                           inclusive=False, loc=span))
 
     index_expr_node = None
     for child in index_node.children:

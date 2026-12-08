@@ -1,0 +1,12 @@
+# S2: an inclusive end at the i64 maximum has no exclusive end in range, so it stops the
+# program. The message gives the end as written.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2028"
+# EXPECT_STDERR_CONTAINS: "slice 0..=9223372036854775807 is out of bounds for a length of 3"
+
+fn main() i32:
+    let i32[] data = from([1, 2, 3])
+    let i64 end = 9223372036854775807
+    println(data[0..=end].len())
+    return 0

@@ -1,0 +1,28 @@
+# A hole reads a nested double-quoted string. A brace in the nested string does not open or
+# close the hole, its escapes are decoded once, and it may have holes of its own.
+# EXPECT_STDOUT_EXACT: "a, b, c\n[}]\n[{]\n[a"b]\n[\]\n[{x}]\n['] [it's]\n[n=4]\n[<[4]>]\n[x]\n[p] [q]\n6\n"
+# EXPECT_NO_LEAKS
+
+fn wrap(string a) string:
+    return "[{a}]"
+
+fn pair(string a, string b) string:
+    return "{a} {b}"
+
+fn main() i32:
+    let string[] parts = from(["a", "b", "c"])
+    let i32 n = 4
+    println("{", ".join(parts)}")
+    println("{wrap("}")}")
+    println("{wrap("\{")}")
+    println("{wrap("a\"b")}")
+    println("{wrap("\\")}")
+    println("{wrap("\{x\}")}")
+    println("{wrap("'")} {wrap("it's")}")
+    println("{wrap("n={n}")}")
+    println("{wrap("<{wrap("{n}")}>")}")
+    println("{wrap(
+        "x")}")
+    println(pair("{wrap("p")}", "{wrap("q")}"))
+    println("{"Mostly".len()}")
+    return 0

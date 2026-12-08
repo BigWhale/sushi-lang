@@ -1,0 +1,38 @@
+# `s[i]` finds the byte offset of character i. The strings have 0, 1, 7, 8, 9, 15, 16 and
+# 17 bytes, and a 2-, 3- and 4-byte character crosses byte 8 and byte 16. Each line gives
+# every character of a string, and the next line the length of the empty view at its end.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "\n0\na|\n0\na|b|c|d|e|f|g|\n0\na|b|c|d|e|f|g|h|\n0\na|b|c|d|e|f|g|h|i|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|n|o|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|\n0\na|b|c|d|e|f|g|é|\n0\na|b|c|d|e|f|g|é|x|\n0\na|b|c|d|e|f|€|\n0\na|b|c|d|e|f|g|€|\n0\na|b|c|d|e|f|€|x|x|\n0\na|b|c|d|e|𝄞|\n0\na|b|c|d|e|f|g|𝄞|\n0\na|b|c|d|e|f|g|h|𝄞|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|n|o|é|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|n|€|\n0\na|b|c|d|e|f|g|h|i|j|k|l|m|𝄞|\n0\né|€|𝄞|é|€|𝄞|x|\n0\na|b|c|d|e|f|g|h|é|€|\n0\né|é|é|é|é|é|é|é|\n0\na|€|€|€|€|€|\n0\n"
+# EXPECT_NO_LEAKS
+
+fn show(string s) ~:
+    foreach(i in 0..s.len()):
+        print("{s[i]}|")
+    println("")
+    println(s[s.len()..s.len()].len())
+
+fn main() i32:
+    show("")
+    show("a")
+    show("abcdefg")
+    show("abcdefgh")
+    show("abcdefghi")
+    show("abcdefghijklmno")
+    show("abcdefghijklmnop")
+    show("abcdefghijklmnopq")
+    show("abcdefgé")
+    show("abcdefgéx")
+    show("abcdef€")
+    show("abcdefg€")
+    show("abcdef€xx")
+    show("abcde𝄞")
+    show("abcdefg𝄞")
+    show("abcdefgh𝄞")
+    show("abcdefghijklmnoé")
+    show("abcdefghijklmn€")
+    show("abcdefghijklm𝄞")
+    show("é€𝄞é€𝄞x")
+    show("abcdefghé€")
+    show("éééééééé")
+    show("a€€€€€")
+    return 0

@@ -42,7 +42,7 @@ fn main() i32:
 
     # Test 6: Empty string conversion
     let u8[] empty2 = new()
-    let string empty_str = empty2.to_string()
+    let string empty_str = string.from_bytes(nom empty2).realise("")
     println("Empty string length: {empty_str.len()}")  # Should be 0
 
     # Test 7: Zero byte in array (null terminator edge case)

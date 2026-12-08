@@ -1,0 +1,47 @@
+# Three walks of the same 10 million i64 give the same sum: a direct walk of xs.iter(),
+# a value walk of xs.iter() through a let, and a value walk through map and filter.
+# The argument "time" also prints the time of each walk in nanoseconds.
+use <collections/iter>
+use <time>
+
+fn walk_direct(List@(i64) xs) i64:
+    let i64 sum = 0
+    foreach(x in xs.iter()):
+        let i64 y = x * 3 + 1
+        if (y % 5 != 0):
+            sum := sum + y
+    return sum
+
+fn walk_value(List@(i64) xs) i64:
+    let Iterator@(i64) it = xs.iter()
+    let i64 sum = 0
+    foreach(x in it):
+        let i64 y = x * 3 + 1
+        if (y % 5 != 0):
+            sum := sum + y
+    return sum
+
+fn walk_adapters(List@(i64) xs) i64:
+    let i64 sum = 0
+    foreach(y in xs.iter().map(nom |i64 x| x * 3 + 1).filter(nom |i64 y| y % 5 != 0)):
+        sum := sum + y
+    return sum
+
+fn main(string[] args) i32:
+    let List@(i64) xs = List.new()
+    foreach(i in 0..10000000):
+        xs.push(((i as i64) * 7919) % 1000003)
+    let i64 t0 = monotonic_ns()
+    let i64 direct = walk_direct(xs)
+    let i64 t1 = monotonic_ns()
+    let i64 value = walk_value(xs)
+    let i64 t2 = monotonic_ns()
+    let i64 adapters = walk_adapters(xs)
+    let i64 t3 = monotonic_ns()
+    if (direct != value or direct != adapters):
+        println("mismatch {direct} {value} {adapters}")
+        return 1
+    println(direct)
+    if (args.len() > 1 and args[1] == "time"):
+        println("direct {t1 - t0} value {t2 - t1} adapters {t3 - t2}")
+    return 0

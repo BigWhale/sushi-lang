@@ -56,7 +56,6 @@ ALLOWED = {
     ("functions/helpers.py", "declare_stdlib_function"): "the declaration of a stdlib "
                                                          "extern, with its fixed C types",
     ("runtime/string_builder.py", "_push_func"): "the push takes a pointer and scalars",
-    ("runtime/strings.py", "_declare_and_define_utf8_char_count"): "takes a pointer",
     ("types/arrays/methods/utf8_validate.py", "get_or_emit_utf8_validate"): "takes a pointer "
                                                                            "and a length",
 }

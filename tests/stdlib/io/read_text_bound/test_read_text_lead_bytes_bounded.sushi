@@ -1,0 +1,30 @@
+# A run of lead bytes that is not UTF-8 stops the completion read after at most 3 more
+# bytes: read(1) gives `IoError.InvalidUtf8(0)` and the position is 4 or less.
+# EXPECT_STDOUT_EXACT: "invalid 0\nbounded\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+
+fn run() ~ | IoError:
+    let File w = open("lead.bin", FileMode.WriteB())??
+    w.write_bytes(from([0xf0 as u8; 100]))??
+    w.close()??
+    let File f = open("lead.bin", FileMode.ReadB())??
+    match f.read(1):
+        Result.Ok(s) -> println("ok {s}")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("invalid {at}")
+        Result.Err(_) -> println("other")
+    let i64 pos = f.tell()??
+    if (pos <= 4):
+        println("bounded")
+    else:
+        println("read to {pos}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) ->
+            println("io failed")
+            return 1

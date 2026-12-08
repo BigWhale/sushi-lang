@@ -124,11 +124,14 @@ def _iterator_source(source: r.IterSource) -> str:
         return "elements lent" if source.lent else "elements owned"
     if isinstance(source, r.IterMapView):
         return f"{source.view} {'lent' if source.lent else 'owned'}"
+    if isinstance(source, r.IterText):
+        held = f" delimiter {source.delimiter}" if source.delimiter is not None else ""
+        return f"{source.method} {'lent' if source.lent else 'owned'}{held}"
     if isinstance(source, r.IterRange):
         return f"range step {source.step}"
     if isinstance(source, r.IterNew):
         return f"new {source.next_symbol}"
-    if isinstance(source, (r.IterMap, r.IterFilter)):
+    if isinstance(source, (r.IterMap, r.IterFilter, r.IterTakeWhile, r.IterFlatMap)):
         return f"{_ADAPTERS[type(source)]} {_type(source.source)} by {_type(source.function)}"
     if isinstance(source, r.IterZip):
         return f"zip {_type(source.source)} with {_type(source.other)}"
@@ -136,7 +139,9 @@ def _iterator_source(source: r.IterSource) -> str:
 
 
 _ADAPTERS = {r.IterMap: "map", r.IterFilter: "filter", r.IterEnumerate: "enumerate",
-             r.IterZip: "zip", r.IterCloneEach: "clone_each"}
+             r.IterZip: "zip", r.IterCloneEach: "clone_each", r.IterTake: "take",
+             r.IterSkip: "skip", r.IterStepBy: "step_by", r.IterChain: "chain",
+             r.IterTakeWhile: "take_while", r.IterFlatMap: "flat_map"}
 
 
 def _constant_aggregate(c: k.Aggregate) -> str:
@@ -223,6 +228,9 @@ PRINTERS: dict[type, Render] = {
     r.Clone: lambda n: f"clone({show(n.operand)})",
     r.Len: lambda n: f"{'chars' if n.chars else 'len'}({show(n.place)})",
     r.Slice: lambda n: f"slice({show(n.place)}, {show(n.start)}, {show(n.end)})",
+    r.CharRange: lambda n: f"char_range({show(n.place)}, {show(n.start)}"
+                           f"{'' if n.end is None else f', {show(n.end)}'})",
+    r.CharDecode: lambda n: f"char_decode({show(n.place)}, {show(n.start)}, {show(n.end)})",
     r.Ref: lambda n: f"ref {_MODES[n.mode]} {show(n.place)}",
     # callees (ir.md 8.6)
     st.Direct: lambda c: f"@{c.name}",

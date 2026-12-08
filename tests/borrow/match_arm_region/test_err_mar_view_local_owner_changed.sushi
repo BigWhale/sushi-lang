@@ -1,0 +1,14 @@
+# A part of the payload of a `match` over a view local is a view of the owner of that local.
+# The owner is frozen in the arm while the part lives: a rebind frees the bytes that the
+# part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "key".concat(":value")
+    let Maybe@((string, string)) m = s.split_once(":")
+    match m:
+        Maybe.Some((k, _)) ->
+            s := "x"
+            println(k)
+        Maybe.None() -> println("none")
+    return 0

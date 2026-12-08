@@ -1,0 +1,18 @@
+# The escape of #1408 for a 'var': the change is on its own line before the
+# interpolation, and the old value is kept in a 'let' first. Two holes that only read
+# the 'var' stay legal. The 'var' holds a literal at the exit, so it holds no heap there.
+# EXPECT_STDOUT_EXACT: "old new 0 new\n"
+# EXPECT_NO_LEAKS: true
+
+var string greeting = "old"
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn main() i32:
+    let string old = greeting.clone()
+    let i32 r = modify(poke greeting)
+    println("{old} {greeting} {r} {greeting}")
+    greeting := "done"
+    return 0

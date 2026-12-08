@@ -1,0 +1,29 @@
+# The string methods of `<collections/strings>` that cut a string keep valid text: each
+# cut falls on a character boundary, so `len()` counts characters and a slice of the cut
+# gives whole characters.
+# EXPECT_STDOUT_EXACT: "čaj 3 4 aj\nčaj 3 4 aj\nčaj 3 4 aj\nžaba 4 5 aba\nžab 3 4 ab\naž 2 3 ž\nšal 3 4 al\ndež 3 4 ež\nčrka 4 5 rka\nšum 3 4 um\nčrka 4 5 rka\nšum 3 4 um\nč 1 2\nž 1 2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <collections/strings>
+
+fn show(string s) ~:
+    println("{s} {s.len()} {s.size()} {s[1..s.len()]}")
+    return ~
+
+fn main() i32:
+    show("ééčaj".trim_start_matches("é"))
+    show("čajéé".trim_end_matches("é"))
+    show("éčajé".trim_matches("é"))
+    show("ččžaba".trim_start_chars("č"))
+    show("žabčč".trim_end_chars("č"))
+    show("čažč".trim_chars("č"))
+    foreach(line in "šal\ndež".lines()):
+        show(line)
+    foreach(word in "  črka   šum ".split_whitespace()):
+        show(word)
+    foreach(word in "črka\tšum".split_whitespace()):
+        show(word)
+    foreach(c in "čž".chars()):
+        let string one = "{c}"
+        println("{c} {one.len()} {one.size()}")
+    return 0

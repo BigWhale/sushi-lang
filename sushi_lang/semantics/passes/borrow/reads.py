@@ -10,8 +10,8 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.places import Step, walk_place
-from sushi_lang.semantics.method_effects import answers_view, is_string_byte_view
+from sushi_lang.semantics.places import Step, Walked, walk_place
+from sushi_lang.semantics.method_effects import STRING_FAMILY, answers_view, is_string_byte_view
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.shir import exprs as e
@@ -33,11 +33,11 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
     """The owner that a borrow of the SHIR place `node` is counted on, and that a binding
     into `node` freezes: the root local, or the symbol of the global of the root `var`,
     under each field step, each element and slice step, each `??` that reads it, and each
-    call whose answer is a view of its receiver (`view_receiver`) or that reads its
-    receiver through (`read_through_call`). None for a temporary.
+    call whose answer is a view of its receiver (`view_receiver`) or that reads a borrowed
+    receiver through (`owner_walk`). None for a temporary.
     The pass tracks whole owners, not the places in them. A `Take` that is no field take
     is its place."""
-    walked = _owner_walk(checker, node)
+    walked = owner_walk(checker, node)
     if isinstance(walked.node, e.StorageRef):
         return storage_state(checker, walked.node).local
     return walked.local
@@ -45,16 +45,24 @@ def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
 
 def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:
     """Whether the walk of `borrow_owner` ends at a name: a local, a constant or a `var`."""
-    return isinstance(_owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))
+    return isinstance(owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))
 
 
-def _owner_walk(checker: 'BorrowChecker', node: object):
+def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
+    """The one walk from a value to what it reads out of. It crosses each field, element
+    and slice step, each `??`, each call whose answer is a view of its receiver
+    (`view_receiver`: a container get-out, a string view method) and each read-through
+    `or_err` (`consume.read_through_receiver`: an owned receiver goes into the call). It
+    ends at a name, at a call with a `peek` return (`it.next()` included, whose owners
+    `call_owners` gives), or at a temporary. SLIR walks the same steps
+    (`slir/lower_views._root_of_view`)."""
+    from .consume import read_through_receiver
     if isinstance(node, e.Take):
         node = node.place
-    return walk_place(node, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-                      crosses_call=lambda call: (view_receiver(checker, call) is not None
-                                                 or read_through_call(checker, call)
-                                                 is not None))
+    return walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
+        checker.answers().sources_of(call.shir_id) is None
+        and (view_receiver(checker, call) is not None
+             or read_through_receiver(checker, call) is not None)))
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
@@ -76,6 +84,19 @@ def string_byte_view_receiver(checker: 'BorrowChecker', node: object) -> Optiona
     resolved = checker.answers().callee_of(node.shir_id)
     callee = resolved.callee if resolved is not None else None
     if isinstance(callee, Builtin) and is_string_byte_view(callee.method):
+        return callee.recv
+    return None
+
+
+def string_view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
+    """The receiver of a call of a string method whose answer is a view of the receiver
+    (`answers_view`: `split_once`, `rsplit_once`, `as_bytes`), or None."""
+    if not isinstance(node, e.Call):
+        return None
+    resolved = checker.answers().callee_of(node.shir_id)
+    callee = resolved.callee if resolved is not None else None
+    if (isinstance(callee, Builtin) and callee.method.family == STRING_FAMILY
+            and answers_view(callee.method)):
         return callee.recv
     return None
 

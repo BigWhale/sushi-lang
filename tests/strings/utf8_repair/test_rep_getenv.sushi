@@ -1,0 +1,29 @@
+# A value of the environment that is not UTF-8 comes from `getenv` repaired: each maximal
+# bad subsequence becomes one U+FFFD. `getenv_bytes` gives the exact bytes.
+# TEST_ENV: SUSHI_REP_VALUE=a\xffb\xf0\x9f
+# TEST_ENV: SUSHI_REP_PLAIN=Mostly Harmless
+# EXPECT_STDOUT_EXACT: "a�b� 4 8 b�\n[97, 255, 98, 240, 159]\nMostly Harmless 15\n[77, 111, 115, 116, 108, 121, 32, 72, 97, 114, 109, 108, 101, 115, 115]\nnot set\nnot set\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/env>
+
+fn main() i32:
+    match getenv("SUSHI_REP_VALUE"):
+        Maybe.Some(v) -> println("{v} {v.len()} {v.size()} {v[2..4]}")
+        Maybe.None -> println("not set")
+    match getenv_bytes("SUSHI_REP_VALUE"):
+        Maybe.Some(b) -> println("{b}")
+        Maybe.None -> println("not set")
+    match getenv("SUSHI_REP_PLAIN"):
+        Maybe.Some(v) -> println("{v} {v.len()}")
+        Maybe.None -> println("not set")
+    match getenv_bytes("SUSHI_REP_PLAIN"):
+        Maybe.Some(b) -> println("{b}")
+        Maybe.None -> println("not set")
+    match getenv("SUSHI_REP_NO_SUCH_KEY"):
+        Maybe.Some(v) -> println("{v}")
+        Maybe.None -> println("not set")
+    match getenv_bytes("SUSHI_REP_NO_SUCH_KEY"):
+        Maybe.Some(b) -> println("{b}")
+        Maybe.None -> println("not set")
+    return 0

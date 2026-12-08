@@ -6,6 +6,92 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`char.is_alphabetic()` is now `char.is_ascii_alphabetic()` (#1414).** The method reads
+  ASCII only, and the name now says so, as `to_ascii_lower` and `to_ascii_upper` do. The old
+  name is CE2008. The new section "Two Sets of White Space" of the string docs puts the
+  ASCII set of `trim()` and `split_whitespace()` next to the Unicode set of
+  `char.is_whitespace()`. BREAKING.
+- **A later part of a call or an interpolation cannot change or move a place that an
+  earlier part reads (#1408).** `"{x} {modify(poke x)}"`, `s := s.concat(swap_in(poke s))`,
+  `a.contains(grow(poke a))` and `xs[reset(poke xs)]` are CE2412; a move of that place is
+  CE2401. Each error has a note at the earlier read. Before, the interpolation printed the
+  new value, and the built-in receiver of a call read the new value (the D6 rule, now
+  retired). A plain operand that is copied at its position stays legal:
+  `add(x, bump(poke x))`. Read the old value first, or put the change on its own line.
+  BREAKING.
+- **An argument cannot change or move the owner of an element or field receiver (#1406).**
+  `rows[0].push(wipe(poke rows))` is CE2412, and `rows[0].push(give(nom rows))` is CE2401.
+  Before, the first program read freed memory and the second stopped the compiler with
+  CE0158. A change of a bare receiver (`xs.push(wipe(poke xs))`) stays legal. BREAKING.
+- **RE2028 gives the bounds of a slice as written.** `data[1..=3]` on a length of 3 prints
+  `slice 1..=3 is out of bounds for a length of 3`; before, it printed `1..4`.
+
+- **`--opt O2` and `--opt O3` run the LLVM default pipeline.** `O2` runs `default<O2>` and
+  `O3` runs `default<O3>`, the pipelines of `clang -O2` and `clang -O3`. Before, each ran a
+  pass list of its own, with no inliner. The default pipeline adds the inliner, loop
+  vectorization and loop invariant code motion (LICM). The inliner also inlines a call
+  through a function pointer when the optimizer can find the function, so a walk of an
+  iterator through `map` and `filter` becomes one loop with no call. On the new benchmark
+  `25_iterator_walks` at `--opt O2`, the walk through `map` and `filter` took 8.3 times the
+  time of the direct walk; now it takes 1.27 times. `O1` and the default `mem2reg` do not
+  change.
+  - At `O2` and `O3`, the optimizer can remove an allocation that the program never reads
+    or writes, and it removes the failure path of that allocation too. Then a request that
+    is too large does not stop the program with RE2021. C and Rust have the same rule. An
+    allocation that the program uses keeps its RE2021, and the optimizer keeps each bounds
+    check and each overflow check.
+- **CE2104 now says `a static method cannot be declared on an array or an iterator
+  target`.** A static on an `Iterator@(...)` target is CE2104 too (see `extend
+  Iterator@(T)` under Added). For an iterator target, the help names a struct that holds
+  the iterator.
+- **Every `string` holds valid UTF-8.** A program cannot make a string that is not UTF-8,
+  and the rule is the same for each source of text. BREAKING.
+  - **Bytes from outside the program are repaired.** The arguments of `main`, `getenv` of
+    `<sys/env>`, the names that `read_dir` of `<io/files>` gives, and each answer of an
+    extern that answers `string` (or `Maybe@(string)`) now replace each maximal bad byte
+    sequence with one U+FFFD, as Rust `from_utf8_lossy` does. Valid text does not change.
+    Each has a twin that gives the exact bytes: `args_bytes() List@(u8[])` and
+    `getenv_bytes(string key) Maybe@(u8[])` of `<sys/env>`, and
+    `read_dir_bytes(string path) List@(u8[]) | FileError` of `<io/files>`.
+  - **`u8[].to_string()` and `u8[].to_string_checked()` are removed** (CE2008). Use
+    `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`.
+    Take its value with `??`, `.realise(default)` or a `match`.
+  - **`ptr.to_string(offset)` checks the bytes and answers `string | Utf8Error`.** The new
+    `ptr.to_bytes(offset)` gives the exact bytes of the C string as a `u8[]`.
+  - **`read()` of a `Reader` never cuts a character.** When a read ends inside a character,
+    `read()` of `File`, `TcpStream` and `BufReader` reads the missing bytes too, so the text
+    can be up to 3 bytes longer than the bound. Bytes that are not UTF-8 give the new
+    `IoError.InvalidUtf8(i64)`, with the byte offset of the first bad byte. The variant is
+    the last of `IoError`, and a `match` that names each variant must add the arm.
+    `read_all()` gives the same error. `<io/contracts>` has the new public function
+    `read_text(poke R r, i64 max) string | IoError`, which each stdlib `read()` calls, and
+    `<io/error>` has the new conversion `Utf8Error as IoError`. `FileError.InvalidUtf8`
+    becomes `IoError.InvalidUtf8` with the same offset (before, `IoError.Other`).
+    `read_bytes()` gives the exact bytes, and it can cut a character.
+  - **CE6016 refuses a `\x` escape above `\x7f` and a surrogate `\u` escape in a string
+    literal.** Before, `"\xe9"` was the character U+00E9 (two bytes), but `a'\xe9'` is the
+    one byte 233: one spelling had two meanings. Write `"é"` for the character, or use
+    a `u8[]` for the byte. A `\u` escape from `\ud800` to `\udfff` has no UTF-8 form; before,
+    it stopped the compiler with an internal error. A byte literal keeps `\x80` to `\xff`.
+  - **The C `main` always keeps `argc` and `argv`** in two globals, for `args_bytes()`.
+    CE5013 refuses the names `sushi_saved_argc` and `sushi_saved_argv` in an extern of a
+    program; only a bundled stdlib unit may name them.
+- **Every string literal is written with double quotes.** Single quotes no longer write a
+  string: `'x'` is now the char literal (the `char` type, under Added). An empty
+  single-quoted literal and a single-quoted literal of two or more characters are CE6018,
+  and the help gives the string: `'ab'` gives `write "ab" for a string`. A char arm on a
+  `string` scrutinee is CE2076, and the help gives the arm in double quotes. A string in
+  an interpolation hole is written with double quotes too (under Added). To migrate, write
+  `"a"` for a string and `'a'` for a char. BREAKING.
+- **CE6017 refuses an unknown escape in a string literal.** Before, `"\q"` was the two
+  characters `\q`, so a typo in an escape gave wrong text with no signal. A `\x` without
+  two hex digits and a `\u` without four are CE6017 too. The help lists the escapes; write
+  `\\` for a backslash. A byte literal already refused them (CE6014). BREAKING.
+- **The test runner can give a fixture bytes that are not UTF-8, and can run a fixture on
+  one platform only.** In a `CMD_ARGS` argument and a `TEST_ENV` value, `\xNN` is the byte
+  NN and `\\` is one backslash; a bad `\x` and `\x00` fail the fixture. The new directive
+  `ONLY_ON: linux|macos` reports the fixture as not applicable on the other platform. A run
+  that selects only such fixtures fails, as a run that selects no fixture does.
 - **A string slice is a borrowed `string`, and a view local can take a smaller view.**
   `s[a..b]` on a `string` gives a borrowed `string` view with no copy, under the rules of an
   array slice: it is read-only, it does not escape, and a `let` of a slice of a temporary
@@ -20,22 +106,24 @@ All notable changes to Sushi Lang will be documented in this file.
   value that is no view stays CE2426. RE2028 now says
   `slice %lld..%lld is out of bounds for a length of %lld`, also for a string, where the
   bounds and the length are character counts.
-- **`s[i]` on a string gives a one-character `string` view, and the byte is
-  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. The view
-  copies no byte and follows the rules of a string slice: it is `s[i..i+1]`. An index at or
-  past `len()` stops the program with RE2020, and the numbers in the message are
-  characters. Before, `s[i]` gave the `u8` at byte offset `i`. A program that reads a byte
-  must now write `s.as_bytes()[i]`, and a compare of `s[i]` with a byte literal is CE2513.
-  The stdlib byte reads in `<collections/strings>`, `<encoding/hex>`, `<encoding/base64>`
-  and `<net/url>` use `as_bytes()`. A unit with an index links the UTF-8 scans of
-  `<collections/strings>` with no `use`. BREAKING.
+- **`s[i]` on a string gives the `char` at character index `i`, and the byte is
+  `s.as_bytes()[i]`.** The index counts characters, as `len()` and `s[a..b]` do. An index
+  at or past `len()` stops the program with RE2020, and the numbers in the message are
+  characters. A `char` is a plain value, so a function can return `s[i]`, and
+  `let char c = make()[0]` is legal. Before, `s[i]` gave the `u8` at byte offset `i`. To
+  migrate, write `let char c = s[i]` and compare with a char literal: `s[i] == 'a'`. Write
+  `s[i].to_str()` where a string is necessary, and `s.as_bytes()[i]` for the byte. A
+  compare of `s[i]` with a string literal or a byte literal is CE2513, and
+  `let string t = s[i]` is CE2002. The stdlib byte reads in `<collections/strings>`,
+  `<encoding/hex>`, `<encoding/base64>` and `<net/url>` use `as_bytes()`. BREAKING.
 - **`string.from_bytes(nom b)` checks that the bytes are UTF-8, and answers
   `string | Utf8Error`.** `Utf8Error` is a new predefined error enum with one variant,
   `Invalid(i64)`: the byte offset where the first bad sequence starts. It needs no `use`,
   as `StdError` does. Bad bytes are freed. The same scan sets the ASCII bit of a good
-  string. `u8[].to_string_checked()` uses the same validator. A call site must now take
+  string. A call site must now take
   the value with `??`, `.realise(default)` or a `match`. In the stdlib:
-  `StringBuilder.finish` answers `string | Utf8Error`; the line reads of `<io/files>` give
+  `StringBuilder.finish` answers `string` (see the `StringBuilder` entry); the line reads
+  of `<io/files>` give
   the new `FileError.InvalidUtf8(i64)` (through the new conversion
   `Utf8Error as FileError`); `run` of `<sys/process>` gives the new
   `ProcessError.InvalidUtf8(i64)` when the output is not UTF-8. A `match` that names each
@@ -338,8 +426,108 @@ All notable changes to Sushi Lang will be documented in this file.
   bits, so a negative index and an index of 2^32 both stop the program with `RE2020`, which
   prints the 64-bit index. A range bound is still `i32`, and `len()` still answers `i32`
   (docs/adr/0001-index-width-i64.md, #1298).
+- **`trim()`, `tleft()` and `tright()` also remove `\v` (11) and `\f` (12).** White space
+  is now the bytes 9 to 13 and 32, the same set as `split_whitespace()` (the C `isspace`
+  set). A byte of 0x80 or more is never white space, so the non-breaking space U+00A0
+  stays. Before, these methods removed only 9, 10, 13 and 32.
+- **The string engine is faster, and each string keeps its ASCII bit.** The answers do not
+  change. On the benchmark `24_string_utf8` (64 KiB of text that is not ASCII, `--opt O2`)
+  the time went from 2429 ms to 262 ms, with the program of the benchmark unchanged. The
+  program changed after that measurement: it now collects the parts of `split` and parses
+  with an open-ended slice. The current program takes about 175 ms.
+  - `s[a..b]` and `s[i]` find the two byte offsets in ONE forward scan that stops at the
+    end character. With the ASCII bit set, no scan runs. The count of characters for the
+    RE2028 or RE2020 message is made only when the check fails.
+  - The scan for a byte offset steps 8 bytes at a time.
+  - `reverse()` reads the receiver one time. Before, it scanned from the start for each
+    character, so on text that is not ASCII it took quadratic time.
+  - `contains`, `find`, `find_last`, `find_from`, `count`, `split`, `split_once`,
+    `rsplit_once` and `replace` find a match with `memchr` and `memcmp`. `starts_with` and
+    `ends_with` are one `memcmp`.
+  - `upper()`, `lower()`, `cap()`, `trim()`, `tleft()` and `tright()` test each byte inline,
+    with no call of the C `toupper`, `tolower` or `isspace`.
+  - An empty answer of a string method is one static empty string, with no allocation.
+  - Each method that makes a string sets its ASCII bit: a copy of a part of one string keeps
+    the bit of that string, `upper()`, `lower()` and `cap()` keep it, and `replace`,
+    `pad_left`, `pad_right` and `join` set it only when all their inputs have it. So a
+    later `len()`, slice or index of the answer needs no scan.
+- **A string method that answers a part of its receiver answers a view.** `split_once`,
+  `rsplit_once`, `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and
+  `sright` answer a borrowed `string` view of the receiver, with no copy and no allocation.
+  Each part of the answer of `split_once` and `rsplit_once` is a view. A view follows the
+  rules of a string slice: it does not escape (a return as an owned `string`, a store and a
+  `nom` argument are CE2411), the receiver cannot change while the view lives (CE2412), and
+  a `let` of a view of a temporary string is CE2437. `.clone()` of a view gives a string
+  that owns a copy, and `.realise(default)` of the answer of `split_once` gives two owned
+  parts. A view keeps the ASCII bit of the receiver. A miss of `strip_prefix` or
+  `strip_suffix` answers a view of all of the receiver, and `sleft(n)` and `sright(n)`
+  clamp `n` to `0..len()`. The six trims of `<collections/strings>` (`trim_matches`,
+  `trim_start_matches`, `trim_end_matches`, `trim_chars`, `trim_start_chars` and
+  `trim_end_chars`) answer `peek string`, a view of the receiver. Their answer also
+  borrows the `t` or the `set` argument, so neither can change while the answer lives. To
+  migrate, write `.clone()` where the program returns, stores or gives the answer with
+  `nom`. BREAKING.
+- **`chars()`, `split(d)`, `lines()` and `split_whitespace()` answer lazy iterators.**
+  Before, each answered a `string[]` of new strings. Now `split`, `lines` and
+  `split_whitespace` answer an `Iterator@(peek string)`, and each item is a view of the
+  text. `chars()` answers an `Iterator@(char)`. The methods copy nothing and need no
+  import. Walk the iterator with `foreach`, read one item with `next()`, or use an
+  adapter.
+  - Over a place (a `let`, a parameter, a field), the iterator borrows the text, and
+    `split` also borrows a delimiter that is a place. A change of the text or of the
+    delimiter while the iterator lives is CE2412, and an item cannot leave the function as
+    an owned string (CE2411): return `part.clone()`.
+  - Over a temporary string, the iterator takes the text and frees it when the iterator
+    ends, so the iterator can leave its function. A lazy iterator over a view of a
+    temporary string (`make().trim_chars("x").lines()`) is CE2411, and the help gives the
+    `.clone()`.
+  - `lines()` cuts the text as in 0.17.0: at each `\n`, with one `\r` immediately before
+    the `\n` removed. A `\r` at a different position stays, and a final `\n` does not
+    start an empty last line.
+  - To migrate, write `s.split(",").clone_each().collect()` where the program needs a list
+    of owned copies (a `List@(string)`), and count the parts with a `foreach`. BREAKING.
+- **`<net/url>`, `<net/ip>` and `<io/path>` parse with views.** The answers do not change,
+  and a public answer is still an owned string. The parsers cut the text with the views of
+  the string methods and walk the lazy `split`, so they make fewer copies. The count of
+  allocations for one parse: `parse_url` goes from 14 to 6, `parse_ip` of an IPv4 address
+  from 7 to 0, and of an IPv6 address from 28 to 8.
+- **`StringBuilder` builds only valid UTF-8.** The builder takes only text: a `string`
+  with `push(s)` or a `char` with the new `push_char(c)`. So its bytes are always valid
+  UTF-8, and it knows if every byte is ASCII. `finish()` answers `string` again, as in
+  0.17.0. It gives the buffer to the string in O(1), with no copy and no UTF-8 scan, and
+  the string keeps the ASCII bit.
+  - `push_byte(b)` is removed (CE2008), because a byte can make bytes that are not UTF-8.
+    To migrate, write `sb.push_char(c)` (a `char` literal such as `'!'` for a byte literal
+    such as `a'!'`). To build bytes that are not text, use a `u8[]` and
+    `string.from_bytes(nom b)`. BREAKING.
+  - `StringBuilder` is `opaque`: outside `<collections/strings>`, a program cannot
+    construct it with its fields (`StringBuilder(bytes)`), and cannot read, write or
+    destructure a field (`sb.bytes`). Each is CE3025. Use `StringBuilder.new()` and the
+    methods. `==`, `hash`, `Display`, `clone` and the drop still work. BREAKING.
+  - `opaque` is a contextual word: it is a marker only in `public opaque struct`, and a
+    plain name in every other position. Only a bundled stdlib module may mark a struct
+    `opaque` (CE3024).
+  - A call of `__sushi_string_repaired` in user code is now CE0165, not CE2008. CE0165
+    refuses each intrinsic that only the stdlib may call.
+  - Code written for the unreleased `string | Utf8Error` form of `finish()` writes
+    `sb.finish()` for `sb.finish()??` or `sb.finish().realise(...)`.
+- **An interpolated string is built in one buffer, and keeps the ASCII bit.** The
+  compiler adds the most bytes that each hole can write (the size of a string, 4 for a
+  `char` and a fixed bound for a number or a `bool`), allocates the buffer one time before
+  the first hole, and copies each hole into it. A hole through `Display` (a struct, an
+  enum, a container) has no bound, so then the buffer can grow.
+  The answer has the ASCII bit when each hole has it. A hole through `Display` gives no
+  ASCII bit, so then the answer has none. When the answer has the bit, a later `len()`,
+  slice or index of the answer needs no scan. The text of the answer does not change.
 
 ### Removed
+
+- **`s()`, `ss()` and `char_at()` of a string are removed** (CE2008). Use `s.get(a, b)`
+  (under Added) when the range can go out of range, `sleft(n)` or `sright(n)` when one end
+  can go out of range (they clamp), and the slice `s[a..b]` when the range is always
+  valid (a range out of range stops the program with RE2028). `s(a, b)` with a start of 0
+  or less is `s.sleft(b)`, `s(a, s.len())` is `s.sright(s.len() - a)`, and `char_at(i)` is
+  `s.get(i, i + 1).realise("")`. An array keeps its `s()` and `ss()`. BREAKING.
 
 - **The binary `.slib` kind and `--lib-kind`.** A `.slib` is now always a source library:
   it holds the source text of the library and a manifest index, and the consumer compiles
@@ -361,13 +549,112 @@ All notable changes to Sushi Lang will be documented in this file.
   backend emits `to_str()` of a primitive at the call, with no import. `use
   <core/primitives>` is now `CE3006`, an unknown stdlib module. BREAKING.
 
+- **The runtime function `utf8_char_count` (#1415).** The backend put it into each module
+  and no code called it. It counted the characters of a NUL-terminated text, a second
+  count rule next to the one count of a string value. An `unsafe external` that names it
+  is no longer CE5013.
+
 ### Fixed
 
+- **An empty string never has a NULL data pointer (#1428).** `StringBuilder.finish()`,
+  `string.from_bytes`, `ptr.to_string`, an interpolation and the UTF-8 repair give the static
+  empty string for an empty answer, and `==`, `starts_with`, `ends_with` and a copy skip
+  `memcmp`/`memcpy` for size 0. Before, a C library function got a NULL pointer with size 0.
+- **CE6016 and CE6017 name the kind of the literal (#1413).** `'\xe9'` says "in a char
+  literal". A short `\x` or `\u` escape shows only the digits that are there, the CE2123
+  help escapes the quotes of a nested string, and an error on a later line of a hole has the
+  correct column (#1433).
+- **Four places obey the `opaque` seal (#1430).** A call of a field of an opaque struct
+  outside its unit is CE3025; a constant that constructs an opaque struct gives CE3025, not
+  CE0108; the cache fingerprint includes the marker. A template in a bundled stdlib unit gets
+  the marker gate of its unit (#1436).
+- **`sleft`, a negative character index and `find_last` scan the text one time (#1412,
+  #1435).** `find_last` and `rsplit_once` search from the end.
+- **The optimizer gets the target machine of the module triple and the level (#1434).**
+
+- **Five shapes that stopped the compiler with CE0158 (#1426).** A change by a call that
+  reads its receiver is CE2412; a move before an argument that borrows the same value is
+  CE2401 in both orders; a destructure of a borrowed return over a temporary is CE2444; a
+  concat of a borrowed return over its receiver and a view of a view local
+  (`v := w[0..7][1..5]`) compile and run. `step(poke it, wipe(poke xs))` read freed memory
+  and is now CE2412.
+- **A view of a temporary under a slice or a part compiles (#1407).** `s.trim()[1..]`,
+  `s.trim().as_bytes()`, `first(peek s)[0..6]` and `xs.get(0).or_err(..)??.trim()` gave a
+  false CE2437.
+- **The binders of a `match` over a view keep the owner borrowed in the arm (#1437).**
+  `match s.split_once(":")` kept only the temporary view borrowed, so a part of the payload
+  could live after a change of `s`.
+- **A read of a disjoint part in the statement of a part move compiles (#1409).**
+  `take(nom x.bytes, x.n)` stopped the compiler with CE0158 in the SLIR verifier.
+- **`x[a..=-1]` and `x[a..=i64 max]` stop the program with RE2028 (#1427).** Before, the
+  first gave an empty view and the second printed a wrong bound.
+- **A concrete iterator extension target settles its item mode (#1431).**
+  `extend Iterator@(peek i32)` takes `xs.iter()`, as do tuple and `Maybe` items; the two
+  spellings of a plain item are one key (CE0101 for a second method of the same name). A
+  method-generic extension that hides a built-in method on a concrete target is CE2097.
+- **`char` in `match` and constants (#1432).** A dead arm in the surrogate gap is CE2118; a
+  string bound of a `char` range arm asks for a char literal; `const char C = 'a' as char`
+  compiles; a character above U+FFFF that does not print is written `U+10FFFF` in a
+  diagnostic.
+
+- **A binding through `or_err` and `??` borrows the owners of its value (#1416).**
+  `let string s = it.next().or_err(nom E.Fail())??` and the same form over a user `peek`
+  function now borrow the iterator or the source. A move or a change of that owner while
+  `s` lives is CE2412, and a view of a temporary is CE2444. Before, these programs
+  compiled and read freed memory. The borrow pass and SLIR use one owner walk.
+- **A refill from a string view of its own slot is CE2430 (#1418).** `xs.fill(xs[0].trim())`
+  and the same form with `.sleft(2)` or a slice compiled and read freed memory.
+- **An item of an iterator that owns storage borrows the iterator (#1417).** An item of
+  `next()` on a `chain` or a `zip` of a lent and an owned iterator now keeps the iterator
+  borrowed. A move of the iterator, or a second `next()`, while the item lives is CE2412.
+- **A `peek` function cannot answer an iterator that owns storage (#1439).** A `peek`
+  return of `xs.iter().chain(nom ys.iter())` with an owned `ys` is now CE2443. Before,
+  an item of that iterator could live after its storage was freed. Answer an owned
+  iterator without `peek`.
+- **A `peek` or `poke` binder from a let-borrow borrows its real owners (#1424).** A
+  change of the owner of a let-borrow while its binder lives is CE2412, and a `poke`
+  binder of a read-only borrow is CE2426.
+- **A temporary view as an index, slice or repeat base checks the change log (#1425).**
+  `s[0..5][i]`, `s.trim()[0..2]` and `[s.trim(); n]` with a change of `s` in the same
+  statement are CE2412. Before, the slice forms read freed memory and the `trim()` forms
+  stopped the compiler with CE0158.
+- **`read_text` reads at most 3 more bytes to complete a character (#1419).** Before, a
+  stream of lead bytes made it read to the end of the stream.
+- **The scanner of string holes runs in linear time (#1420).** A string with many unclosed
+  nested holes took exponential time before the CE6002 error.
+- **`extend Iterator@(peek T)` keeps the item mode (#1421).** The extension takes only an
+  iterator that lends its items; on owned items the call is CE2008.
+
+- **A view that a statement reads after a change of its owner is CE2412 (#1404).** An
+  interpolation reads each hole when it joins the holes, after every hole ran. A view that
+  no `let` names (an element `ys[0]`, a field, the answer of a get-out) lives until the end
+  of the call or the join that consumes it. A change of an owner of the view before that
+  end is now CE2412, with a note at the read. Before, `"{v} {bump(poke ys)}"` with
+  `let string v = ys[0]` stopped the compiler with the internal error CE0158, and
+  `"{ys[0]} {wipe(poke ys)}"` compiled and read freed memory. A statement that consumes
+  the view before the change compiles and runs: `xs.push(xs.get(0).realise("-"))` and
+  `names.push("{names[0]}!")`.
+- **A borrowed destructure of a call or of a `??` compiles.**
+  `let (string k, string v) = xs.get(0).or_err(nom StdError.Error)??` over a
+  `List@((string, string))` stopped the compiler with the internal error CE0000. Now each
+  binder is a view of the list, under the rules of CE2411 and CE2412.
+- **A program that cuts no string does not link the UTF-8 scans (#1395).** The scans of
+  `s[a..b]` and `s[i]` are in the stdlib unit `collections/strings`. Before, the compiler
+  linked that unit for each index and each slice, also of an array, because it made the
+  choice before the typecheck. A program that indexed only an array linked
+  `collections/strings`: about 40 ms more compile time and about 2.2 KB more binary. Now
+  the choice reads the types: only a slice or an index of a `string`, or a `len()` that
+  counts characters, links the unit.
 - **`trim()`, `tleft()` and `tright()` read only inside the string (#1396).** The loop of each
   method loaded the next byte before it tested the bounds. On an empty string or a string of
   whitespace only, it read one byte after the end (or before the start) of the buffer, and a
   program could crash when the buffer ended at the end of a page. Now the bounds test comes
   first. The answers do not change.
+- **The stdlib doc-block gate and the dead-code gate see a diagnostic in a stdlib module
+  (#1400).** The compiler prints the location of a bundled stdlib module as `<name>`, so
+  the two gates of the test runner found no diagnostic there and passed with a fault. The
+  gates now read the `<name>` location. The two external variables of `<sys/env>` that the
+  gates did not see get a doc block.
 
 - **`accept` on a listener with a receive timeout gives `NetError.TimedOut` on macOS.**
   `sock_tcp_accept` of `<net/socket>` (and so `TcpListener.accept()` of `<net/tcp>`) reads
@@ -412,6 +699,123 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`s.is_ascii()` of a `string`.** It answers `true` when every byte of the string is below
+  0x80, and `true` for the empty string. When the ASCII bit of the string is set, the answer
+  comes with no scan. Else the method reads 8 bytes at a time and stops at the first byte
+  at or above 0x80. It needs no `use`.
+- **`StringBuilder.push_char(c)`** appends one `char` as its 1 to 4 UTF-8 bytes. See the
+  `StringBuilder` entry under Changed.
+- **The error codes CE3024, CE3025 and CE0165.** CE3024: an `opaque` marker on a struct
+  outside a bundled stdlib module. CE3025: a construction with fields, or a field read,
+  write or destructure, of an `opaque` struct outside its unit. CE0165: a call of a
+  stdlib-only intrinsic (`__sushi_string_repaired`, `__sushi_string_from_valid_bytes`)
+  outside a bundled stdlib module.
+- **`it.next()` reads one item of an `Iterator@(T)`.** It answers `Maybe@(T)`: the next
+  item, or `None` at the end and at each call after the end. It moves the cursor, so the
+  receiver is a `let` or a `poke` parameter. A plain parameter is CE2422 and a `peek`
+  parameter is CE2408, because each is read-only. A call on a temporary
+  (`a.iter().next()`) is CE2429; before, it was CE2008. Over a `peek` item the answer is a
+  borrow, as the item of a walk is.
+  - Over an iterator that borrows a container (`xs.iter()`), the answer borrows the
+    container. A change of the container while the answer lives is CE2412. Two calls in
+    one statement are legal.
+  - Over an iterator that owns what it walks (for example, the iterator that a function
+    answers), the answer borrows the iterator. A second `next()` while the first answer
+    lives is CE2412, and two calls in one statement are CE2403.
+  - When a `foreach` walks a `let` or a `poke` parameter that holds an iterator, the body
+    can call `next()` on that iterator, and the walk and the body take turns. The call
+    ends the item of the round: a use of the item after the call is CE2412.
+  - An item that lends one part and owns a resource in another part (a `zip` of
+    `xs.iter()` and a `map`) is CE2419. Call `.clone_each()` first, and call `next()` on
+    that iterator.
+- **`extend Iterator@(T)` is a legal extension target.** After `use <collections/iter>`, a
+  program can write an extension method on an iterator: `extend Iterator@(i64) sum(nom
+  self) i64:`. Before, the target was CE2001. A bare or a bounded name as the item
+  (`Iterator@(T)`, `Iterator@(T: Display)`) is a template: it applies to every iterator,
+  in each item mode, and `T` is the value type of the item. A call makes the copy of the
+  template. Any other item names one iterator type, its item mode included:
+  `extend Iterator@(peek string)` does not apply to `Iterator@(string)`. A template and a
+  concrete target of one name in one unit are CE0101.
+  - A `nom self` receiver takes a lent iterator, as a `nom Iterator@(T)` parameter does.
+    The call holds the owners of the iterator, so an argument of the same call that
+    changes an owner is CE2407. The body can walk `self`, adapt it and give it on. Every
+    other escape of `self` (a store, an owned return, a push, a capture) is CE2411.
+  - A `poke self` receiver can call `self.next()`, and the caller walks on from where the
+    method stopped.
+  - A static method on an iterator target is CE2104: `Iterator.name()` reaches only the
+    built-in statics, so no call can reach it.
+  - A built-in method is always chosen first, so an extension of an iterator named
+    `next`, `clone` or the name of an adapter (the six new adapters below included) is
+    CE2097.
+- **Six lazy adapters: `take`, `skip`, `step_by`, `chain`, `take_while` and `flat_map`.**
+  An iterator now has fourteen built-in adapters, and they need no import. Each new
+  adapter answers a new iterator and does no work until a walk asks for an item.
+  - `it.take(n)` gives the first `n` items, and `it.skip(n)` gives the items after the
+    first `n`. `it.step_by(n)` gives the first item, then each n-th item. The count takes
+    each integer type. No adapter stops the program: `take(n)` with `n` of 0 or less
+    gives no item, and `skip(n)` with `n` of 0 or less skips none. A step of `step_by`
+    that the compiler can read (a literal, a constant, or an expression of them) and that
+    is 0 or less is the new CE2131. A step below one that the compiler cannot read takes
+    a step of 1.
+  - `it.chain(nom other)` gives the items of `it`, then the items of `other`. The two
+    iterators give items in one mode: `Iterator@(peek string)` chained with
+    `Iterator@(string)` is CE2006. A `chain` of two borrowed iterators borrows the owners
+    of both.
+  - `it.take_while(nom pred)` gives the items up to the first item for which `pred`
+    answers `false`.
+  - `it.flat_map(nom f)` gives the items of each iterator that `f` answers, one iterator
+    after the other. The items are owned, because `flat_map` drops each inner iterator
+    when it ends. `f` must answer an owned iterator: an iterator that borrows (`xs.iter()`
+    of a captured list) is CE2411. An inner iterator with `peek` items of an owning type
+    is CE2129: write `.clone_each()` at the end of the function.
+  - `take`, `skip`, `step_by`, `chain` and `take_while` keep the item mode of the
+    receiver. An adapter over a borrowed iterator borrows the same owners.
+
+- **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
+  `'a'`, `'é'`, `'\n'`, `'\u00e9'`. A char literal takes the escapes of a string. An empty
+  literal and a literal of two or more characters are CE6018. A char compares by code
+  point (`== != < > <= >=`), is a `match` scrutinee with char arms and ranges
+  (`'a'..='z'`), is a HashMap key, and prints as the character. A char in a struct or a
+  container prints in single quotes. It is no number: `c + 1` is CE2518. `c as u32` gives
+  the code point, and `char.from_u32(v)` answers a `Maybe@(char)`: `None` for a surrogate
+  and for a value above `0x10FFFF`. The methods are `is_ascii`, `is_whitespace`,
+  `is_digit(base)`, `is_ascii_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
+  `to_str`. A char does not cross the C boundary (CE5003), and the help gives `c as u32`
+  and `char.from_u32(v)`. `char` is now a type name, so a function or a local with the name
+  `char` is CE6001. BREAKING.
+
+- **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
+  `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
+  CE2123 now gives this form.
+
+- **A string literal can stand in an interpolation hole.** `"{parts.join(", ")}"` is
+  legal. The lexer reads each hole, so the quote that opens a string in a hole does not end
+  the outer literal, and a brace or a quote in that string does not close the hole.
+  Strings in holes go three deep. A fourth string is a parse error, and the help says
+  that strings in holes go only three deep. When a string in a hole has no closing quote,
+  the help says that the hole has no closing `}`. A diagnostic in a hole points at its own
+  line and column in the file. Before, a double-quoted string in a hole ended the outer
+  literal, and the help said to use single quotes in the hole.
+
+- **`s.get(i)` reads the char at character index `i` and never stops the program.** It
+  answers a `Maybe@(char)`: `Some` of the char, or `None` when `i` is outside
+  `0 <= i < len()`. It is the twin of `s[i]`, and its index takes each integer type, as
+  the index of `s[i]` does.
+
+- **`s.get(a, b)` reads the characters `a..b` of a string and never stops the program.**
+  It answers a `Maybe@(string)`: `Some` of a view of the string, or `None` when
+  `0 <= a <= b <= len()` is false. `a == b` gives an empty view. The bounds are character
+  indexes, and each takes each integer type. The payload follows the rules of the other
+  string views (under Changed), and `.realise("")` gives an owned copy. It is the twin of
+  the slice `s[a..b]`. The count of the arguments selects `get(i)` or `get(a, b)`, and
+  CE2009 gives both counts.
+
+- **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
+  an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
+  a start outside `0 <= a <= len()` stops the program with RE2028. On a string the start
+  is a character index, and the end is the end of the bytes, so no scan finds the end.
+  `rest := rest[n..]` replaces `rest := rest[n..rest.len()]`. A range with no end is legal
+  only in the index of `[]`: `x[a..=]` and `foreach(i in 5..)` are CE6001.
 - **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
   `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
   at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of
@@ -431,11 +835,13 @@ All notable changes to Sushi Lang will be documented in this file.
   a push into a container and a capture are CE2411, with a help that names the parameter.
   A `peek` return can give back the parameter or a lazy adapter over it, and the answer
   borrows the owner of the caller's argument (`evens(nom xs.iter())` freezes `xs`); an owned
-  argument gives no owner. Only a `nom` parameter whose WRITTEN type is `Iterator@(...)`
-  takes a borrowed iterator: a generic `nom T` does not, also at `T = Iterator@(...)`
-  (CE2411 at the call), and such a generic cannot become a function value of type
-  `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function refused a
-  borrowed iterator with CE2411.
+  argument gives no owner. The call holds the owners of the argument, because the callee
+  walks their storage: an argument of the same call that changes an owner is CE2407
+  (`sum_into(nom xs.iter(), poke xs)`). Only a `nom` parameter whose WRITTEN type is
+  `Iterator@(...)` takes a borrowed iterator: a generic `nom T` does not, also at
+  `T = Iterator@(...)` (CE2411 at the call), and such a generic cannot become a function
+  value of type `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function
+  refused a borrowed iterator with CE2411.
 
 - **A program can link a C library.** A `link` clause on an `unsafe external` block names
   the C libraries that the block needs: `unsafe external "C" link "z" as zlib because

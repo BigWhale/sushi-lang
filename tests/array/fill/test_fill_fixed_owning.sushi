@@ -9,7 +9,7 @@ use <collections/strings>
 fn run_test() i32:
     let string src = "abcdefghij"
     let string[3] arr = ["x", "y", "z"]
-    arr.fill(src.s(2, 5))
+    arr.fill(src[2..5].clone())
 
     println("{arr[0]} {arr[1]} {arr[2]}")
     return 0

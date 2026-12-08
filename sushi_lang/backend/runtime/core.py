@@ -5,7 +5,6 @@ import typing
 
 
 from sushi_lang.backend.runtime.externs.libc_strings import LibCStrings
-from sushi_lang.backend.runtime.externs.libc_ctype import LibCCType
 from sushi_lang.backend.runtime.externs.libc_process import LibCProcess
 from sushi_lang.backend.runtime.externs.libc_stdio import LibCStdio
 from sushi_lang.backend.runtime.strings import StringOperations
@@ -24,7 +23,6 @@ class LLVMRuntime:
         self.codegen = codegen
 
         self.libc_strings = LibCStrings(codegen)
-        self.libc_ctype = LibCCType(codegen)
         self.libc_process = LibCProcess(codegen)
         self.libc_stdio = LibCStdio(codegen)
         self.strings = StringOperations(codegen)
@@ -34,10 +32,7 @@ class LLVMRuntime:
     def declare_externs(self) -> None:
         """Declare all external runtime functions and global constants."""
         self.libc_strings.declare_all()
-        self.libc_ctype.declare_all()
         self.libc_process.declare_all()
         self.libc_stdio.declare_all()
-
-        self.strings.declare_utf8_functions()
 
         self.formatting.declare_format_strings()

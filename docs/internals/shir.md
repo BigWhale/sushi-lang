@@ -422,6 +422,7 @@ parameter from the function type.
 | iterator state | call id | `bool` (lent or owned) | `lent_of` |
 | lent on heap | call id | `bool` | `lent_on_heap` |
 | walk in place | loop id | `bool` | `in_place_of` |
+| item view | `it.next()` call id | `bool` (the item views the iterator) | `item_views_iterator` |
 | borrow region | view `LocalId` | `Region` | `region_of`, `regions` |
 
 `Ownership` is in `sushi_lang/semantics/ownership.py`. Its values are MOVE, ADOPT and

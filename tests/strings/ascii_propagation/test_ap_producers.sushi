@@ -1,0 +1,52 @@
+# Each string producer gives the same character count and the same slice for an ASCII text
+# and for a text that is not ASCII. The ASCII bit of an answer is a speed hint: a bit that
+# is set on a text that is not ASCII gives a wrong count and a wrong slice.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6\nea \n6\n in\n6\nea \n6\na c\n1\ne\n12\nea \n14\nea \n14\n te\n12\nEA \n12\nea \n12\nea \n12\nea \n12\nea \n12\nuc \n16\n---\n16\nea \n12\nea \n8\nn a\n12\nea \n8\nea \n12\nea \n4\nea \n6\na c\n11\nea \n4\nea \n6\na c\n6\nea \n4\ncup\n24\nea \n6\naj \n6\n in\n6\naj \n6\na c\n1\na\n12\naj \n14\naj \n14\n ča\n12\nAJ \n12\naj \n12\naj \n12\naj \n12\naj \n12\nuc \n16\n---\n16\naj \n12\naj \n8\nn a\n12\naj \n8\naj \n12\naj \n4\naj \n6\na c\n11\naj \n4\naj \n6\na c\n6\naj \n4\ncup\n24\naj \n"
+# EXPECT_NO_LEAKS
+use <collections/strings>
+
+fn show(string x) ~:
+    println(x.len())
+    println(x[1..4])
+
+fn producers(string t) ~:
+    show(t.get(0, 6).realise(""))
+    show(t.get(2, 8).realise(""))
+    show(t.sleft(6))
+    show(t.sright(6))
+    let string c = t.get(1, 2).realise("")
+    println(c.len())
+    println(c)
+    let string padded = "  ".concat(t).concat("  ")
+    show(padded.trim())
+    show(padded.tleft())
+    show(padded.tright())
+    show(t.upper())
+    show(t.lower())
+    show(t.cap())
+    show(t.replace("cup", "mug"))
+    show(t.replace("zzz", "x"))
+    show(t.reverse())
+    show(t.pad_left(16, "-"))
+    show(t.pad_right(16, "-"))
+    show(t.pad_left(3, "-"))
+    show(t.strip_prefix(t.sleft(4)))
+    show(t.strip_prefix("zzz"))
+    show(t.strip_suffix(" cup"))
+    show(t.strip_suffix("zzz"))
+    foreach(part in t.split("in")):
+        show(part)
+    show("+".join(t.split("in").clone_each().collect()))
+    let (h, r) = t.split_once("in").realise(("", ""))
+    show(h)
+    show(r)
+    let (rh, rr) = t.rsplit_once(" a").realise(("", ""))
+    show(rh)
+    show(rr)
+    show(t.repeat(2))
+
+fn main() i32:
+    producers("tea in a cup")
+    producers("čaj in a cup")
+    return 0

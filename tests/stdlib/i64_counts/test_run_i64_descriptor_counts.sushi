@@ -13,7 +13,7 @@ fn main() i32:
         return 1
 
     let i64 five = 5
-    let u8[] payload = 'Hello'.to_bytes()
+    let u8[] payload = "Hello".to_bytes()
     let i64 pw = fd_pwrite(fd, 0 as i64, payload).realise(-1)
     println("pwrite {pw}")
     let i64 sw = fd_write(fd, payload).realise(-1)
@@ -21,12 +21,14 @@ fn main() i32:
 
     let u8[] empty = from([])
     let u8[] at0 = fd_pread(fd, 0 as i64, five).realise(empty)
-    println("pread {at0.to_string()}")
+    let string at0_text = string.from_bytes(nom at0).realise("")
+    println("pread {at0_text}")
 
     fd_seek(fd, 0 as i64, 0).realise(-1 as i64)
     let u8[] empty2 = from([])
     let u8[] seq = fd_read(fd, five).realise(empty2)
-    println("read {seq.to_string()}")
+    let string seq_text = string.from_bytes(nom seq).realise("")
+    println("read {seq_text}")
 
     fd_close(fd).realise(-1)
     remove("i64_descriptor_counts.txt").realise(0)

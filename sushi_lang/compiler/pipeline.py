@@ -518,21 +518,18 @@ def _load_units(main_ast: Program, src_path: Path, reporter: Reporter) -> UnitMa
     return unit_manager
 
 
-def _stdlib_units(compilation_order: list[Unit],
-                  reporter: Reporter) -> set[str] | None:
-    """Every stdlib module the program links, built and resolved (CE3006 when unknown)."""
+def _stdlib_units(compilation_order: list[Unit], reporter: Reporter,
+                  char_scans: bool) -> set[str] | None:
+    """Every stdlib module the program links, built and resolved (CE3006 when unknown).
+    `char_scans` adds the module of the UTF-8 scans: the analysis found a unit that calls
+    one (`SemanticAnalyzer.char_scan_units`), so the first call, before the analysis,
+    gives False."""
     from sushi_lang.backend.stdlib_linker import linked_stdlib_paths
     from sushi_lang.semantics.stdlib_registry import named_methods, stdlib_imports
     programs = [unit.ast for unit in compilation_order if unit.ast]
     stdlib_units = set(linked_stdlib_paths(
         [path for program in programs for path in stdlib_imports(program)],
-        frozenset().union(*(named_methods(program) for program in programs))))
-
-    if len(compilation_order) > 1:
-        print(f"Found {len(compilation_order)} units:")
-        for unit in compilation_order:
-            print(f"  - {unit.name} ({len(unit.public_symbols)} public symbols)")
-        print()
+        frozenset().union(*(named_methods(program) for program in programs)), char_scans))
 
     if stdlib_units:
         build_stdlib()
@@ -549,13 +546,22 @@ def _stdlib_units(compilation_order: list[Unit],
             from sushi_lang.internals import errors as er
             er.emit(reporter, er.ERR.CE3006, None, module=unit_path)
             return None
+    return stdlib_units
 
+
+def _print_units(compilation_order: list[Unit], stdlib_units: set[str]) -> None:
+    """The units of the program and the stdlib modules that it links."""
+    if len(compilation_order) > 1:
+        print(f"Found {len(compilation_order)} units:")
+        for unit in compilation_order:
+            print(f"  - {unit.name} ({len(unit.public_symbols)} public symbols)")
+        print()
+    if stdlib_units:
         print(f"Linking {len(stdlib_units)} stdlib units:")
         for unit_path in sorted(stdlib_units):
             formatted_path = "stdlib / " + " / ".join(unit_path.split('/'))
             print(f"  - {formatted_path}")
         print()
-    return stdlib_units
 
 
 def _generated_symbols(compilation_order: list[Unit]):
@@ -684,8 +690,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if compilation_order is None:
         return 2
 
-    stdlib_units = _stdlib_units(compilation_order, reporter)
-    if stdlib_units is None:
+    if _stdlib_units(compilation_order, reporter, char_scans=False) is None:
         return 2
 
     use_incremental = (len(compilation_order) > 1 and not options.lib
@@ -700,16 +705,23 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if reporter.has_errors:
         return 2
     analyzer.check_error_holes()
+    char_scans = analyzer.char_scan_units()
+    stdlib_units = _stdlib_units(compilation_order, reporter, char_scans=bool(char_scans))
+    if stdlib_units is None:
+        return 2
+    _print_units(compilation_order, stdlib_units)
     out_path = _resolve_out_path(options, src_path)
     if use_incremental:
         return _compile_incremental(
             compilation_order, analyzer, out_path, reporter, options,
-            stdlib_units, unit_manager, cache,
+            stdlib_units, unit_manager, cache, char_scans,
         )
-    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options)
+    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options,
+                               char_scans)
 
 
-def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit]) -> 'LLVMCodegen':
+def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
+                char_scans: frozenset[str]) -> 'LLVMCodegen':
     """One `LLVMCodegen` over the analyzer's program tables.
 
     The ONE hand-off from the front end to the back end. Both build paths need the same
@@ -732,7 +744,7 @@ def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit]) -> 'LLVMCodegen':
     cg.external_table = tables.externals
     cg.overflow = analyzer.overflow
     cg.decls = declarations(units, tables, analyzer.shir,
-                            copies=analyzer.monomorphized_extensions)
+                            copies=analyzer.monomorphized_extensions, char_scans=char_scans)
     cg.slir_bodies = SlirBodies(analyzer.slir)
     return cg
 
@@ -778,10 +790,11 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 
 
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
-                        reporter: Reporter, options: BuildOptions) -> int:
+                        reporter: Reporter, options: BuildOptions,
+                        char_scans: frozenset[str]) -> int:
     """One module for the whole program: a native binary, or a `.slib`."""
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order)
+    cg = codegen_for(analyzer, compilation_order, char_scans)
     driver = LLVMDriver(cg)
 
     if options.lib:
@@ -806,7 +819,7 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
 
 def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: Reporter,
                          options: BuildOptions, stdlib_units, unit_manager,
-                         cache: CacheManager) -> int:
+                         cache: CacheManager, char_scans: frozenset[str]) -> int:
     """Incremental compilation path: per-unit .o caching.
 
     The module of every unit that the cache does not hold is built before the first
@@ -826,7 +839,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     monomorphized_extensions = analyzer.monomorphized_extensions
 
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order)
+    cg = codegen_for(analyzer, compilation_order, char_scans)
     driver = LLVMDriver(cg)
     cg.main_expects_args = analyzer.main_expects_args
 
@@ -892,7 +905,8 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             print(f"  {unit.name:<30s} [rebuilt]")
         obj_paths.append(obj_path)
         key = stored.get(unit.name)
-        record = reuse.record_text(unit) if key is not None else None
+        record = (reuse.record_text(unit, unit.name in char_scans) if key is not None
+                  else None)
         if record is not None and not reuse.record_path(unit, key).is_file():
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
 

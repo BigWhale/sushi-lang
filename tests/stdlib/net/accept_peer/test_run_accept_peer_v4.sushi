@@ -27,7 +27,8 @@ fn exchange() ~ | NetError:
     served.set_timeouts(5000, 5000)??
     client.send_all("Mostly Harmless".to_bytes())??
     let u8[] heard = served.recv_exact(15)??
-    println("server got {heard.to_string()}")
+    let string heard_text = string.from_bytes(nom heard).realise("")
+    println("server got {heard_text}")
     return Result.Ok(~)
 
 fn main() i32:

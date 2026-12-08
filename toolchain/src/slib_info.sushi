@@ -193,7 +193,7 @@ fn last_index_of(string text, string mark) i32:
     let i32 found = -1
     let i32 cursor = 0
     while (cursor < text.len() as i32):
-        match text.s(cursor, text.len()).find(mark):
+        match text[cursor..].find(mark):
             Maybe.Some(at) ->
                 found := cursor + (at as i32)
                 cursor := cursor + (at as i32) + 1
@@ -214,15 +214,15 @@ fn tuples_to_surface(string name) string:
         let i32 i = start + 7
         let i32 depth = 1
         while (depth > 0 and i < out.len() as i32):
-            let string c = out.char_at(i)
-            if (c == "<"):
+            let char c = out[i]
+            if (c == '<'):
                 depth := depth + 1
-            elif (c == ">" and out.char_at(i - 1) != "-"):
+            elif (c == '>' and out[i - 1] != '-'):
                 depth := depth - 1
             i := i + 1
         if (depth != 0):
             return out
-        out := "{out.s(0, start)}({out.s(start + 7, i - 1)}){out.s(i, out.len())}"
+        out := "{out[0..start]}({out[start + 7..i - 1]}){out[i..]}"
         start := last_index_of(out, "$Tuple<")
     return out
 
@@ -267,11 +267,11 @@ Finds the Markdown mark that opens at `i`. The longest mark is tried first.
 - Returns: The mark, or `""`.
 :##
 fn mark_at(string line, i32 i) string:
-    let string one = line.char_at(i)
-    if (one == "`"):
+    let char one = line[i]
+    if (one == '`'):
         return "`"
-    if (one == "*"):
-        if (i + 1 < line.len() as i32 and line.char_at(i + 1) == "*"):
+    if (one == '*'):
+        if (i + 1 < line.len() as i32 and line[i + 1] == '*'):
             return "**"
         return "*"
     return ""
@@ -299,7 +299,7 @@ Finds the next position of `mark`, at `start` or after it.
 - Returns: The position, or `Maybe.None()` when the rest of the line has no such mark.
 :##
 fn close_at(string line, i32 start, string mark) Maybe@(i32):
-    match line.s(start, line.len()).find(mark):
+    match line.sright(line.len() - (start as i64)).find(mark):
         Maybe.Some(at) -> return Maybe.Some(start + (at as i32))
         Maybe.None() -> return Maybe.None()
 
@@ -318,7 +318,7 @@ fn is_span(string mark, string inner) bool:
     if (mark == "`"):
         return true
     let i32 last = (inner.len() as i32) - 1
-    if (inner.char_at(0) == " " or inner.char_at(last) == " "):
+    if (inner[0] == ' ' or inner[last] == ' '):
         return false
     return true
 
@@ -338,14 +338,14 @@ fn render_inline(string line, Opts o) string:
     while (i < n):
         let string mark = mark_at(line, i)
         if (mark == ""):
-            pieces.push(line.char_at(i))
+            pieces.push(line[i..i + 1].clone())
             i := i + 1
             continue
         let i32 mlen = mark.len() as i32
         let i32 next = i + mlen
         match close_at(line, next, mark):
             Maybe.Some(close) ->
-                let string inner = line.s(next, close)
+                let string inner = line[next..close].clone()
                 if (is_span(mark, inner)):
                     pieces.push(style_of(mark, o))
                     pieces.push(inner)
@@ -373,9 +373,7 @@ fn print_lines(string indent, string text, string opener, i32 opener_width,
                Opts o) ~:
     let string pad = " ".repeat(opener_width)
     let string hang = "{indent}{pad}"
-    let string[] lines = text.split("\n")
-    foreach(i in 0..lines.len()):
-        let string raw = lines[i]
+    foreach((i, raw) in text.split("\n").enumerate()):
         if (raw == ""):
             println("")
         else:
@@ -548,8 +546,7 @@ Prints the code of an example, dim and indented four spaces past its tag.
 - Parameter o: The options of the run.
 :##
 fn print_code(string indent, string code, Opts o) ~:
-    let string[] lines = code.split("\n")
-    foreach(line in lines.iter()):
+    foreach(line in code.split("\n")):
         if (line == ""):
             println("")
         else:
@@ -1151,7 +1148,7 @@ fn render_extension_target(MsgValue e) string:
     if (target.ends_with("[]")):
         return "({bounded})[]"
     match target.find("@("):
-        Maybe.Some(at) -> return "{target.s(0, at)}@({bounded})"
+        Maybe.Some(at) -> return "{target[0..at]}@({bounded})"
         Maybe.None() -> return target
 
 ##:
@@ -1778,7 +1775,7 @@ fn run_tool(peek string[] args) i32:
         if (a == "--docs"):
             show_docs := true
         elif (a.starts_with("--color=")):
-            colour := a.s(8, a.len())
+            colour := a[8..].clone()
             if (colour != "always" and colour != "never" and colour != "auto"):
                 print_usage_error("--color takes always, never or auto: {a}")
                 return 2

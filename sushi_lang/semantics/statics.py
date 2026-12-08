@@ -53,6 +53,7 @@ BUILTIN_STATICS: dict[str, frozenset[str]] = {
     "f64": frozenset({"from_bits"}),
     "f32": frozenset({"from_bits"}),
     "string": frozenset({"from_bytes"}),
+    "char": frozenset({"from_u32"}),
 }
 
 

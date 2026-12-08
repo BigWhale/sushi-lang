@@ -1,0 +1,13 @@
+# The argument of `push` is the owned copy that `realise` answers. `realise` consumes the
+# view 'xs.get(0)' before `push` changes 'xs'.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\na a\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let List@(string) xs = List.new()
+    xs.push("a")
+    xs.push(xs.get(0).realise("-"))
+    println(xs.len())
+    println("{xs.get(0).realise("-")} {xs.get(1).realise("-")}")
+    return 0

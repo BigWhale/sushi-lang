@@ -5,30 +5,35 @@
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
 
+fn text(u8[] b) string:
+    match string.from_bytes(nom b.clone()):
+        Result.Ok(nom s) -> return s
+        Result.Err(Utf8Error.Invalid(at)) -> return "bad {at}"
+
 fn main() i32:
     let u8[] a = from([])
     a.extend_str("abc")
-    println("[{a.to_string()}] {a.len()}")
+    println("[{text(a)}] {a.len()}")
 
     let u8[] b = from([])
     b.extend_str("")
-    println("[{b.to_string()}] {b.len()}")
+    println("[{text(b)}] {b.len()}")
     a.extend_str("")
-    println("[{a.to_string()}] {a.len()}")
+    println("[{text(a)}] {a.len()}")
 
     let u8[] c = from([])
     c.extend_str("café")
-    println("[{c.to_string()}] {c.len()}")
+    println("[{text(c)}] {c.len()}")
     let u8[] d = from([])
     d.extend_str("ca")
     d.extend_str("fé")
-    println("[{d.to_string()}] {d.len()}")
+    println("[{text(d)}] {d.len()}")
 
     let u8[] e = from([])
     e.push(a'x')
     e.extend_str("yz")
     e.push(a'!')
-    println("[{e.to_string()}] {e.len()}")
+    println("[{text(e)}] {e.len()}")
 
     let u8[] many = from([])
     let i32 i = 0

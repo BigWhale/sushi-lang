@@ -208,6 +208,41 @@ deriving it in several.
   the statement. A bloom `arr...` lends the source array itself: the caller keeps it, and no
   array is made (Go `f(s...)` passes the slice and the caller keeps it; Rust lends a `&[T]`).
   A consuming variadic spelling is deferred and rejected.
+- **An interpolation borrows each hole until the join.** The interpolation reads the value
+  of each hole when it joins the holes, after every hole ran. Thus a hole that reads a
+  place (a local, a `var`, or a field or an element under one, of any type), and a later
+  hole of the same interpolation that changes that place, is
+  [CE2412](../error-catalog.md#ce2412); a later hole that moves it is
+  [CE2401](../error-catalog.md#ce2401). Each has a note at the early hole (#1408). A hole
+  that only reads the place is legal. The escape is to put the change on its own line, or
+  to keep the old value in a `let` first. This is the rule of a view in a hole (#1404), and
+  Rust gives the same answer: `format!` borrows each argument at once (E0502, E0505).
+- **A call borrows each operand that it reads in place until it runs.** A call runs its
+  receiver and its arguments from left to right, and then reads each operand that it does
+  not copy where it is: a `Guaranteed` operand that owns, and the receiver of a built-in
+  method that is no contract call (`slir/lower_calls.receiver`). A later operand that
+  changes that place is CE2412, and one that moves it is CE2401, with a note at the early
+  operand (#1408). This retires the old rule of the concat peephole, where
+  `s := s.concat(swap_in(poke s))` appended to the new value of `s`, and the rule of the
+  search methods of an array and a `List`, which read the change of a later argument. A
+  `Guaranteed` operand of a plain type is copied at its position
+  (`slir/lower_aggregate.settled`), so `add(x, bump(poke x))` stays legal and reads the old
+  `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
+  an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
+  the bounds or the count, and follow the same rule. The one check of each case is
+  `reject_change_before_the_end` (`passes/borrow/calls.py`).
+- **A call holds its written receiver until it runs.** SLIR gives an `Inout` receiver (of
+  a built-in method, or a `poke self` of an extension method) as a place, which it
+  calculates at the position of the receiver, before the arguments run: the bounds check
+  of an element is there (`slir/lower_calls.receiver`). Thus the receiver keeps its owner
+  until the call ends. A later argument that moves that owner is CE2401
+  (`rows[0].push(give(nom rows))`, `xs.push(take(nom xs))`). A later argument that changes
+  that owner is CE2412 when the receiver is an element or a field
+  (`rows[0].push(wipe(poke rows))`, `b.items.push(reset(poke b))`), because the address of
+  the receiver goes with the owner (#1406). A bare local or `var` receiver keeps its
+  address, so `xs.push(wipe(poke xs))` stays legal and pushes onto the changed `xs`. Each
+  has a note at the receiver. Rust refuses all of these (E0499, E0505). The check is
+  `reject_change_before_the_end`, with the receiver as one more operand of the call.
 
 ## 8. `.clone()`
 
@@ -567,7 +602,8 @@ payload is [CE2442](../error-catalog.md#ce2442). A type parameter as `E` counts 
 owner (the root of the place, `walk_place`) is a member of the source set:
 `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source, and the
 answer of another borrowed return over the sources. A borrow of a local, of a parameter that
-is not a member, or of a temporary, and an owned value (`from([1])`), are
+is not a member, or of a temporary, an owned value (`from([1])`), and a lent iterator with
+an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439), are
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the
 caller as it is. `Result.Err(...)` is an ordinary return.
 
@@ -610,6 +646,50 @@ from the source text, which it compiles.
 
 **Not in this design.** A source set by flow: the set is computed from the parameters,
 so a member that no return reaches still freezes its owner at the call.
+
+## 10i. A view from a built-in method: a `Maybe` of a view or of a tuple of views
+
+A built-in method in `VIEW_ANSWERS` (`semantics/method_effects.py`) answers a view of what its
+receiver holds. A container get-out (`xs.get(0)`, `own.get()`) is one, and so are the string
+methods `split_once`, `rsplit_once`, `trim`, `tleft`, `tright`, `strip_prefix`,
+`strip_suffix`, `sleft`, `sright` and `get(a, b)`. The answer can be a view (`s.trim()`
+answers a `string` view of `s`), or `Maybe@(T)`, where `T` is a view or a tuple of views:
+`s.get(0, 3)` answers `Maybe@(string)`, and `s.split_once(":")` answers
+`Maybe@((string, string))`. Each payload or part is a view of `s`. A row of the table is a
+name, or a name and an argument count: `get(i)` of a string answers a `char`, which is no
+view.
+
+The payload, and each tuple part of it, is a view of the OWNERS OF THE RECEIVER. This holds
+for each way that binds it:
+
+| binding | example |
+|---|---|
+| a `match` payload, and each element of a tuple pattern in it | `Maybe.Some((k, v)) ->` |
+| a destructure of the payload of `??` | `let (k, v) = s.split_once(":").or_err(nom e)??` |
+| a `let` of the whole answer | `let Maybe@((string, string)) m = s.split_once(":")` |
+
+The rules of every borrowed binding apply (section 10f):
+
+- a part does not escape: a return as an owned value, a store, a `nom` argument is
+  [CE2411](../error-catalog.md#ce2411);
+- a change of an owner while a part lives is [CE2412](../error-catalog.md#ce2412);
+- a `nom` binding is [CE2432](../error-catalog.md#ce2432): the match only borrows the payload,
+  also when the `Maybe` is a temporary;
+- a `let` of a part of a string method on a TEMPORARY string is
+  [CE2437](../error-catalog.md#ce2437), as a slice of one is (`reject_part_of_temporary`,
+  `passes/borrow/consume.py`). A `match` of the temporary is legal: the temporary lives for
+  the whole statement.
+
+`.realise(default)` over a borrowed `Maybe` answers an owned copy, so a `let` of it owns its
+parts. A temporary view that no `let` names ends at the call or the interpolation join that
+consumes it (#1404).
+
+In SLIR a borrowed destructure of a call or a `??` puts the view in a view temporary of the
+statement, and each binder of an owning part is a view local in a region over the owners of
+its region row (`_views`, `semantics/slir/lower_takes.py`).
+
+A Sushi function cannot answer `peek Maybe@(...)`: that is
+[CE2443](../error-catalog.md#ce2443), and this section does not change it.
 
 ## 11. Not designed
 

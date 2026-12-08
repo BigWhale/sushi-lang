@@ -24,6 +24,10 @@ SEMANTICS = PACKAGE / "semantics"
 # prefix, and an environment type has its name from its layout.
 ALLOWED = {
     ("slir/lower_closures.py", "__closure_env"): "an environment struct name, from its layout",
+    ("ffi_boundary.py", "__sushi_string_repaired"):
+        "a stdlib-only intrinsic that a bundled stdlib unit calls by name, not a local",
+    ("ffi_boundary.py", "__sushi_string_from_valid_bytes"):
+        "a stdlib-only intrinsic that a bundled stdlib unit calls by name, not a local",
 }
 
 MONOMORPHIZE = SEMANTICS / "generics" / "monomorphize"

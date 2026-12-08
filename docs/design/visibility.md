@@ -582,8 +582,40 @@ not fenced, and a library unit's own bodies are not fenced at the consumer at al
 **Struct field privacy.** A struct is public or private as a whole. A private field would
 make a struct unconstructible from outside, because Sushi has positional and named
 construction and no user-defined constructor. Rust survives this only because you write
-`Point::new()`. If an opaque type is wanted later, the cheaper route is a marker that hides
-*all* fields — the C header idiom — and not a marker per field.
+`Point::new()`. The cheaper route is a marker that hides *all* fields — the C header
+idiom — and not a marker per field.
+
+That marker exists, for the stdlib only: `public opaque struct StringBuilder:` (David,
+2026-12-07). Outside the unit that declares it, an `opaque` struct cannot be constructed
+with its fields (positional or named), and no field can be read, written or destructured:
+[CE3025](../error-catalog.md#ce3025). Inside its unit, nothing changes. The derived
+contracts (`Eq`, `Hash`, `Display`, `clone`, the drop) still work, because they are
+compiler code and not a field access of the program. The reason is a rule that the fields
+must keep: the bytes of `StringBuilder` are valid UTF-8 because only its methods write
+them.
+
+- The marker stands after `public` and before `struct`. `sealed` was not used, because
+  section 4 already uses that word for a perk.
+- Only a bundled stdlib unit may write it: [CE3024](../error-catalog.md#ce3024) in any
+  other unit. No flag lifts this. The one predicate is `Unit.may_use_stdlib_internals`
+  (`semantics/units.py`); `MarkerGate.stdlib` (`passes/collect/dont_panic.py`) carries it
+  to the struct collector, which judges the marker, and to the stdlib-only intrinsics.
+- The rule is `fields_sealed` (`semantics/visibility.py`), read from the `is_opaque` bit
+  of the struct's `DeclOrigin`. The typecheck adapter is `reject_sealed_fields`
+  (`passes/types/visibility.py`), and it has three callers: the construction arm
+  (`_constructed_struct`, `passes/types/visit/expressions.py`), the field arm
+  (`check_field`, `passes/types/visit/fields.py`) and the call through a field of a
+  function type (`check_field_call`, `passes/types/visit/function_values.py`). A field
+  read, a field write, a method call on a field and a destructure all go through the
+  field arm. Sushi has no struct pattern, so a `match` cannot reach a field.
+- The constant evaluator builds no constant of a sealed struct (`_sealed`,
+  `semantics/const_eval.py`): it does not compare the arguments with the fields, and the
+  construction arm gives CE3025. Thus no diagnostic tells the count or the names of the
+  fields.
+- The marker is part of the shape of the struct in the cache key (`_struct_signature`,
+  `compiler/fingerprint.py`), and the quick test of a stdlib module for its methods
+  (`_DECLARED_TYPE`, `semantics/stdlib_registry.py`) reads `public opaque struct`.
+- A public form of the marker, for a program or a library, is a later decision.
 
 **Per-unit namespacing.** Nominal identity forbids it for a TYPE (section 1), and two
 units cannot each declare a private `Node`. That is a change to type identity, not

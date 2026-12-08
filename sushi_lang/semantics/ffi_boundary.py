@@ -95,6 +95,16 @@ def intern_boundary_type(ty: Optional[Type], enums: Any) -> Optional[Type]:
 #: same name wins over it, as a declaration wins over every stdlib row.
 ERRNO_FUNCTION = "errno"
 
+#: The stdlib-only built-in that repairs bytes from outside the program into a `string`
+#: through the one repair seam (Ruling R7). Only a bundled stdlib unit may call it
+#: (`MarkerGate.stdlib`); in any other unit the call is CE0165.
+STRING_REPAIRED_FUNCTION = "__sushi_string_repaired"
+
+#: The stdlib-only built-in that gives the buffer of a `u8[]` of valid UTF-8 to a `string`
+#: with no check. Only a bundled stdlib unit may call it (`MarkerGate.stdlib`); in any other
+#: unit the call is CE0165.
+STRING_FROM_VALID_BYTES_FUNCTION = "__sushi_string_from_valid_bytes"
+
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:
     """Does this unit declare an `unsafe external` block? The confinement of CE5009."""

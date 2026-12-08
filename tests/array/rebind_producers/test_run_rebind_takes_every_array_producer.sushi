@@ -1,5 +1,5 @@
 # A rebind (`x := ...`) takes the descriptor BY VALUE from every producer of a `T[]`: a
-# string's `to_bytes()` and `split()`, a `clone()`, a `from([...])`, a field read, a
+# string's `to_bytes()`, a `clone()`, a `from([...])`, a field read, a
 # function's return, a slice. The load-if-pointer branch the rebind used to carry was
 # reached by none of these (#553); this pins that none of them needs it.
 # EXPECT_RUNTIME_EXIT: 0
@@ -17,8 +17,8 @@ fn main() i32:
     let string text = "hello"
     let u8[] bytes = from([1])
     bytes := text.to_bytes()
-    let string[] words = from(["a"])
-    words := "x y".split(" ")
+    let List@(string) words = List.new()
+    words := "x y".split(" ").clone_each().collect()
     let i32[] nums = from([1])
     let i32[] src = from([4, 5, 6])
     nums := src.clone()

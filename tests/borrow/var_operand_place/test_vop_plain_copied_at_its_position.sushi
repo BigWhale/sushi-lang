@@ -1,0 +1,18 @@
+# A call copies a 'var' of a plain type at its position, so a later argument that
+# changes the 'var' does not change the copy. This stays legal (#1408).
+# EXPECT_STDOUT_EXACT: "3 2\n"
+# EXPECT_NO_LEAKS: true
+
+var i32 counter = 1
+
+fn bump(poke i32 x) i32:
+    x := x + 1
+    return 2
+
+fn add(i32 a, i32 b) i32:
+    return a + b
+
+fn main() i32:
+    let i32 y = add(counter, bump(poke counter))
+    println("{y} {counter}")
+    return 0

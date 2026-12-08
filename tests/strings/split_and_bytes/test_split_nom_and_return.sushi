@@ -4,14 +4,19 @@
 # EXPECT_STDOUT_EXACT: "2\nx\n"
 # EXPECT_NO_LEAKS
 
-fn count(nom string[] xs) i32:
-    return xs.len() as i32
+use <collections/iter>
 
-fn pieces(string s) string[]:
+fn count(nom Iterator@(peek string) xs) i32:
+    let i32 n = 0
+    foreach(_ in xs):
+        n := n + 1
+    return n
+
+fn pieces(string s) peek Iterator@(peek string):
     return s.split("-")
 
 fn main() i32:
     println(count(nom "p,q".split(",")))
-    let string[] got = pieces("x-y-z")
-    println(got[0])
+    let Iterator@(peek string) got = pieces("x-y-z")
+    println(got.next().realise("-"))
     return 0

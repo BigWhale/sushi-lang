@@ -1,0 +1,22 @@
+# A match on a `char`: literal arms, `|` alternatives, an inclusive and an exclusive
+# range, and a `_` arm. A range reads code points.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "lower\nupper\ndigit below nine\nnine\nblank\nblank\nnamed\nnamed\nparty\nother\n"
+# EXPECT_NO_LEAKS
+
+fn kind(char c) string:
+    match c:
+        'a'..='z' -> return "lower"
+        'A'..='Z' -> return "upper"
+        '0'..'9' -> return "digit below nine"
+        '9' -> return "nine"
+        ' ' | '\t' -> return "blank"
+        'é' | '漢' -> return "named"
+        '🎉' -> return "party"
+        _ -> return "other"
+
+fn main() i32:
+    let char[] cs = from(['q', 'Q', '3', '9', ' ', '\t', 'é', '漢', '🎉', '#'])
+    foreach(c in cs.iter()):
+        println(kind(c))
+    return 0

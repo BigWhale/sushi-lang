@@ -42,14 +42,18 @@ fn main() i32:
     if (not client.send_all(greeting).is_ok()):
         println("client send_all failed")
     match served.recv_exact(15):
-        Result.Ok(heard) -> println("server got {heard.to_string()}")
+        Result.Ok(heard) ->
+            let string heard_text = string.from_bytes(nom heard.clone()).realise("")
+            println("server got {heard_text}")
         Result.Err(_) -> println("server recv_exact failed")
 
     let u8[] answer = "42".to_bytes()
     if (not served.send_all(answer).is_ok()):
         println("served send_all failed")
     match client.recv_exact(2):
-        Result.Ok(back) -> println("client got {back.to_string()}")
+        Result.Ok(back) ->
+            let string back_text = string.from_bytes(nom back.clone()).realise("")
+            println("client got {back_text}")
         Result.Err(_) -> println("client recv_exact failed")
 
     if (not client.close().is_ok()):

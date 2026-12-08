@@ -1,0 +1,14 @@
+# The iterator owns the array that it walks, so its item borrows the iterator: a second
+# `next()` while the first item lives is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn letters() Iterator@(peek string):
+    return from(["x", "y"]).iter()
+
+fn main() i32:
+    let Iterator@(peek string) it = letters()
+    let Maybe@(string) first = it.next()
+    let Maybe@(string) second = it.next()
+    println("{first.realise("-")} {second.realise("-")}")
+    return 0

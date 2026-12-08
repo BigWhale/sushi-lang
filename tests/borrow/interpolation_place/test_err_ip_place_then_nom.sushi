@@ -1,0 +1,16 @@
+# A hole that reads a place, and a later hole of the same interpolation that moves the
+# place, is refused: the interpolation reads each hole when it joins the holes, after
+# the move (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_ip_place_then_nom.sushi:15:30: error [CE2401]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the move
+# EXPECT_STDERR_CONTAINS: test_err_ip_place_then_nom.sushi:15:15
+# EXPECT_STDERR_LACKS: this is a bug in the Sushi compiler
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    println("{s} {take_s(nom s)}")
+    return 0

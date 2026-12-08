@@ -1,0 +1,22 @@
+# An argument that is not UTF-8 reaches `main` repaired: each maximal bad subsequence
+# becomes one U+FFFD. `args_bytes()` of <sys/env> gives the exact bytes of each argument.
+# CMD_ARGS: a\xffb \xf0\x9f m\xc3\xa9
+# EXPECT_STDOUT_EXACT: "a�b 3 5 [�b]\n� 1 3 []\nmé 2 3 [é]\n[97, 255, 98]\n[240, 159]\n[109, 195, 169]\n4\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/env>
+
+fn show(string s) ~:
+    println("{s} {s.len()} {s.size()} [{s[1..s.len()]}]")
+    return ~
+
+fn main(string[] args) i32:
+    show(args[1])
+    show(args[2])
+    show(args[3])
+    let List@(u8[]) raw = args_bytes()
+    println("{raw.get(1).realise(from([]))}")
+    println("{raw.get(2).realise(from([]))}")
+    println("{raw.get(3).realise(from([]))}")
+    println("{raw.len()}")
+    return 0

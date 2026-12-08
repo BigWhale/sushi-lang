@@ -102,10 +102,11 @@ def test_byte_literal_is_one_token(literal):
 
 
 def test_spaced_byte_literal_is_not_one_token():
-    """`a '/'` is a name and a string, not a byte literal: the `a` touches the quote."""
+    """`a '/'` is a name and a char literal, not a byte literal: the `a` touches the quote."""
     toks = _significant("a '/'")
     assert toks[0] == (Name, "a"), f"'a '/'' lexed as {toks}"
-    assert all(t is not String.Char for t, _ in toks), f"'a '/'' lexed as {toks}"
+    assert "".join(v for _, v in toks[1:]) == "'/'", f"'a '/'' lexed as {toks}"
+    assert all(t is String.Char for t, _ in toks[1:]), f"'a '/'' lexed as {toks}"
 
 
 @pytest.mark.parametrize("source", ["a", "data", "let u8 a = data"])

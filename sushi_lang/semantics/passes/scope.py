@@ -9,7 +9,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.semantics.error_reporter import PassErrorReporter
 from sushi_lang.semantics.ast import (
     Program, FuncDef, ConstDef, ExtendDef, ExtendWithDef, Block, Stmt, Let, ExprStmt, Return, Print, PrintLn, Assert, While, Foreach, Expand, Match, MatchArm, Break,
-    If, Expr, Name, IntLit, FloatLit, BoolLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall,
+    If, Expr, Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall,
     DynamicArrayNew, DynamicArrayFrom, Rebind, Continue, CastExpr, MemberAccess, EnumConstructor, TryExpr, Borrow, RangeExpr, Spread, Lambda, TupleLiteral, destructure_binders, pattern_bindings,
 )
 from sushi_lang.semantics.passes.collect import ConstantTable, StructTable, EnumTable, GenericEnumTable, GenericStructTable, ExternalTable
@@ -960,7 +960,8 @@ class ScopeAnalyzer:
 
     def _check_range(self, expr: RangeExpr) -> None:
         self._check_expression(expr.start)
-        self._check_expression(expr.end)
+        if expr.end is not None:
+            self._check_expression(expr.end)
 
     def _check_spread(self, expr: Spread) -> None:
         self._check_expression(expr.value)
@@ -991,7 +992,7 @@ _STATEMENT_HANDLERS: Dict[type, Callable[[ScopeAnalyzer, Any], None]] = {
 # pass resolves. They share one arm, and the gate holds each of them to being a leaf --
 # a field added to one that can hold an expression is a subtree this walk would skip.
 _LEAF_EXPRS: frozenset[type] = frozenset({
-    IntLit, FloatLit, BoolLit, StringLit, BlankLit, DynamicArrayNew,
+    IntLit, FloatLit, BoolLit, CharLit, StringLit, BlankLit, DynamicArrayNew,
 })
 
 # The expression dispatch, the statement table's shape. One row per member of the `Expr`

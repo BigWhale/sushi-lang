@@ -1,0 +1,11 @@
+# Every `string` holds valid UTF-8, and `\x` in a string goes up to `\x7f`. In a byte
+# literal `a'\xe9'` is the one byte 233; in a string the same spelling would be the
+# character U+00E9, two bytes. The string refuses it, and the caret is on the escape.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: test_err_u8v_high_escape.sushi:9:24
+# EXPECT_STDERR_CONTAINS: U+00E9, or use a u8[] for the byte 233
+fn main() i32:
+    let u8 b = a'\xe9'
+    let string s = "caf\xe9"
+    println("{s} {b}")
+    return 0

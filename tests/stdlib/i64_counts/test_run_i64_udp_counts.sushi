@@ -25,13 +25,17 @@ fn main() i32:
     let i64 sent = a.send_to(greeting, "127.0.0.1", port_b).realise(-1)
     println("sent {sent}")
     match b.recv_from(max):
-        Result.Ok(dg) -> println("got {dg.data.to_string()}")
+        Result.Ok(dg) ->
+            let string dg_data_text2 = string.from_bytes(nom dg.data.clone()).realise("")
+            println("got {dg_data_text2}")
         Result.Err(_) -> println("recv_from failed")
 
     let u8[] answer = "42".to_bytes()
     let i64 raw_sent = sock_udp_send_to(a.fd, answer, "127.0.0.1", port_b).realise(-1)
     println("raw sent {raw_sent}")
     match sock_udp_recv_from(b.fd, max):
-        Result.Ok(dg) -> println("raw {dg.data.to_string()}")
+        Result.Ok(dg) ->
+            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("raw {dg_data_text}")
         Result.Err(_) -> println("raw recv_from failed")
     return 0

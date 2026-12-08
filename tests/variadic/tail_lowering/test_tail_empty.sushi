@@ -16,5 +16,5 @@ fn main() i32:
     println(count())
     let i32[] none = from([])
     println((none.len() as i32) + count())
-    println(label("Mostly {'Harmless'}"))
+    println(label("Mostly {"Harmless"}"))
     return 0

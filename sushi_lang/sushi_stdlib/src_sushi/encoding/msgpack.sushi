@@ -167,7 +167,7 @@ Reads a string payload and validates it as UTF-8.
 :##
 fn take_str(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
     let u8[] raw = take_bytes(peek buf, poke cur, count)??
-    match raw.to_string_checked():
+    match string.from_bytes(nom raw.clone()):
         Result.Ok(nom s) ->
             return Result.Ok(MsgValue.Str(s))
         Result.Err(_) ->
@@ -483,8 +483,8 @@ public fn show(MsgValue v) string:
             let string arr_body = ",".join(arr_parts)
             return "[{arr_body}]"
         MsgValue.Map(pairs) ->
-            let string open_brace = '{'
-            let string close_brace = '}'
+            let string open_brace = "\{"
+            let string close_brace = "\}"
             let string[] map_parts = from([])
             foreach((k, v) in pairs.iter()):
                 let string ks = show(k)

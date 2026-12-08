@@ -19,6 +19,6 @@ fn main() i32:
     println("".ieq("a"))
     println("abc".ieq("abd"))
     println("@".ieq("`"))
-    println('['.ieq('{'))
+    println("[".ieq("\{"))
     println("hello".ieq("HELLO!"))
     return 0

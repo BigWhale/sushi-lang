@@ -1,0 +1,28 @@
+# `string.is_ascii()` is exact. A set ASCII bit answers true at once. Else a scan reads 8
+# bytes at a time, then the tail, and stops at the first byte at or above 0x80. A view of
+# the ASCII part of a text that is not ASCII has a clear bit, and answers true. Sizes 0
+# and 15, and a high byte at offset 8 (the first byte of the second word), are edges.
+# EXPECT_STDOUT_EXACT: "true\nfalse\ntrue\ntrue\ntrue\n7 true false false\n8 true false false\n9 true false false\n15 true false false\n16 true false false\n17 true false false\n16 false true\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+fn sizes(string base, i64 n) ~:
+    let string head = base[0..n]
+    let string tail_last = "{base[0..n - 2]}é"
+    let string first = "é{base[0..n - 2]}"
+    println("{n} {head.is_ascii()} {tail_last.is_ascii()} {first.is_ascii()}")
+
+fn main() i32:
+    println("Mostly Harmless".is_ascii())
+    println("héllo".is_ascii())
+    println("".is_ascii())
+    let string text = "abcé"
+    println(text[0..3].is_ascii())
+    println(text[0..0].is_ascii())
+
+    let string base = "0123456789abcdefgh€"
+    let i64[6] all = [7, 8, 9, 15, 16, 17]
+    foreach(n in all.iter()):
+        sizes(base, n)
+    let string second_word = "{base[0..8]}é{base[0..6]}"
+    println("{second_word.size()} {second_word.is_ascii()} {second_word[0..8].is_ascii()}")
+    return 0

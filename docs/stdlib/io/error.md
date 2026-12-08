@@ -43,7 +43,12 @@ public error IoError:
     InvalidInput        # EINVAL; FileError.InvalidPath
     Os(i32)             # reserved for an errno that no other variant names
     Other               # all other failures
+    InvalidUtf8(i64)    # a text read of bytes that are not UTF-8: the byte offset of the first bad byte
 ```
+
+`InvalidUtf8` is the last variant, because the order of the variants is the ABI. A text
+read (`read()`, `read_all()`, `read_line()`, `readch()`) answers it when the bytes are not
+UTF-8, also when the input ends inside a character. `read_bytes()` gives the exact bytes.
 
 `IoError` is the ONE channel every io contract method answers -- a read, a write, a
 seek, `open()` and `close()`, on a `File`, a `TcpStream` or a buffered handle alike. A
@@ -122,7 +127,7 @@ Turns a file-system error into the one channel the io contracts answer. Every `F
 variant with no twin in `IoError` belongs to an open rather than to a read or a write, so
 nothing a contract method can answer is lost; `InvalidPath` becomes `InvalidInput`, and
 `IOError` has already thrown its `errno` away and collapses to `Other`. `InvalidUtf8`
-belongs to a line read of `<io/files>`, which answers `FileError`; it becomes `Other`.
+keeps its offset: it becomes `IoError.InvalidUtf8`.
 
 ### `Utf8Error as FileError`
 
@@ -132,6 +137,15 @@ extend Utf8Error as FileError
 
 Turns the error of `string.from_bytes` into `FileError.InvalidUtf8`, with the same byte
 offset. The line reads of `<io/files>` take it with `??`.
+
+### `Utf8Error as IoError`
+
+```sushi
+extend Utf8Error as IoError
+```
+
+Turns the error of `string.from_bytes` into `IoError.InvalidUtf8`, with the same byte
+offset. The text reads of the io contracts take it with `??`.
 
 ### `NetError as IoError`
 

@@ -92,6 +92,7 @@ class TypeMapper:
             BuiltinType.F32: self.f32,
             BuiltinType.F64: self.f64,
             BuiltinType.BOOL: self.i8,
+            BuiltinType.CHAR: self.i32,
             BuiltinType.STRING: self.string_struct,
             BuiltinType.BLANK: self.i32,
         }

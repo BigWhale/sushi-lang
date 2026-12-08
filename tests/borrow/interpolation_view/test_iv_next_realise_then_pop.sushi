@@ -1,0 +1,13 @@
+# The item of `it.next()` over a lent iterator is a view of 'xs'. `realise` consumes it
+# and answers an owned copy, so the view ends before the second hole changes 'xs'.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b\n1\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a", "b"])
+    let Iterator@(peek string) it = xs.iter()
+    println("{it.next().realise("-")} {xs.pop().realise("-")}")
+    println(xs.len())
+    return 0

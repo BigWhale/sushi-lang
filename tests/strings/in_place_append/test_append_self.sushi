@@ -1,5 +1,6 @@
-# The argument may be the receiver itself, or a part of it: the bytes are read after the
-# buffer grows.
+# The argument may be the receiver itself, or a part of it. With the receiver itself, the
+# bytes are read after the buffer grows. A slice of the receiver is a view of it, so that
+# call makes a new string.
 # EXPECT_STDOUT_EXACT: "abababab\nabababababab\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS
@@ -11,6 +12,6 @@ fn main() i32:
     s := s.concat(s)
     s := s.concat(s)
     println(s)
-    s := s.concat(s.s(0, 4))
+    s := s.concat(s[0..4])
     println(s)
     return 0

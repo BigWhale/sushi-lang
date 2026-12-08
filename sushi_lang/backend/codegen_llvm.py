@@ -453,7 +453,8 @@ class LLVMCodegen:
             raise_internal_error("CE0000", span=span, filename=filename,
                                  detail=f"the constant {value}: {detail}")
 
-        if value.semantic_type not in (BuiltinType.BOOL, *BUILTIN_NUMERIC_TYPES):
+        if value.semantic_type not in (BuiltinType.BOOL, BuiltinType.CHAR,
+                                       *BUILTIN_NUMERIC_TYPES):
             fault(f"a constant of {value.semantic_type} has no LLVM constant")
         return scalar_initializer(of_scalar(value), self.types, fault)
 

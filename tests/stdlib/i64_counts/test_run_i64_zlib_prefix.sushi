@@ -10,7 +10,8 @@ fn run() ~ | ZError:
     let u8[] padded = fixed.clone()
     padded.push(0xff)
     let (u8[] out, i64 used) = inflate_raw_prefix(padded)??
-    println("[{out.to_string()}] used all {used == fixed.len()}")
+    let string out_text = string.from_bytes(nom out).realise("")
+    println("[{out_text}] used all {used == fixed.len()}")
     return Result.Ok(~)
 
 fn main() i32:

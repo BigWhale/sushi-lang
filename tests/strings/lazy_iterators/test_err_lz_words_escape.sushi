@@ -1,0 +1,12 @@
+# An item of a lazy `split_whitespace` is a view of the text. It cannot leave the function
+# as an owned string.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn first_word(string s) string:
+    foreach(word in s.split_whitespace()):
+        return word
+    return ""
+
+fn main() i32:
+    println(first_word("Mostly Harmless"))
+    return 0

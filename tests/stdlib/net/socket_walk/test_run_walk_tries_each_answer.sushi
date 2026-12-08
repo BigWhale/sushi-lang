@@ -16,7 +16,7 @@ fn main() i32:
     let i32 cfd = sock_tcp_connect("localhost", port).realise(-1)
     println("connected {cfd >= 0}")
     let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
-    println("peer {sock_peer_ip(afd).realise('none')}")
+    println("peer {sock_peer_ip(afd).realise("none")}")
     sock_close(cfd).realise(-1)
     sock_close(afd).realise(-1)
     sock_close(lfd).realise(-1)

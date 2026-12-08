@@ -1,0 +1,21 @@
+# A part of the payload of a `match` over a temporary view is a view of the owner of the
+# view. The region of each binder is over that owner, so it stays open in the arm while the
+# part lives, after the region of the temporary ends at the top of the arm.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "key\nvalue\nnone\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: mar_temporary_scrutinee.slir
+
+fn main() i32:
+    let string s = "key".concat(":value")
+    match s.split_once(":"):
+        Maybe.Some((k, v)) ->
+            println(k)
+            println(v)
+        Maybe.None() -> println("none")
+    match s.split_once("#"):
+        Maybe.Some((k, v)) ->
+            println(k)
+            println(v)
+        Maybe.None() -> println("none")
+    return 0

@@ -385,6 +385,22 @@ Provide command-line arguments to the compiled binary.
 # CMD_ARGS: --verbose input.txt
 ```
 
+- The runner splits the value on white space. Each part is one argument
+- In an argument, `\xNN` (two hexadecimal digits) is the byte NN, and `\\` is one
+  backslash. The runner gives the binary the exact bytes, also a byte that is not UTF-8.
+  Every other backslash stays as written
+- A `\x` that two hexadecimal digits do not follow (`\x4`, `\xg0`) fails the fixture. Write
+  `\\x` for the text `\x`. `\x00` also fails the fixture, because argv and the environment
+  cannot hold a NUL byte
+- The runner splits the value before it reads an escape, so `\x20` is a space inside one
+  argument
+
+```sushi
+# CMD_ARGS: a\x20b c\xffd
+```
+
+The binary gets two arguments: `a b`, and the three bytes `63 ff 64`.
+
 #### STDIN_INPUT
 
 Provide standard input to the compiled binary.
@@ -406,6 +422,9 @@ Set environment variables for the compiled binary.
 ```
 
 - One `KEY=VALUE` per directive; repeat the directive to set several variables
+- In the value, `\xNN` is the byte NN and `\\` is one backslash, as in `CMD_ARGS`
+  (`# TEST_ENV: NAME=x\xfey` gives the bytes `78 fe 79`). A bad `\x` and `\x00` fail the
+  fixture, as in `CMD_ARGS`
 - Merged over the runner's own environment (the test's values win)
 - Also applied to the `EXPECT_NO_LEAKS` re-run, so both runs see the same environment
 - Use it instead of baking the developer's host environment into an expected-stdout
@@ -426,6 +445,28 @@ Run the compiled binary in a specific working directory.
   that reads files of the checkout
 - Makes `getcwd()`-style output host-independent
 - Also applied to the `EXPECT_NO_LEAKS` re-run
+
+#### ONLY_ON
+
+Run the fixture on one platform only: `linux` or `macos`.
+
+```sushi
+# ONLY_ON: linux
+```
+
+- Use it only for a behaviour that one platform cannot have. For example, macOS (APFS)
+  refuses a file name that is not UTF-8, so a fixture about such a directory entry can
+  run on Linux only
+- On another platform the runner does not compile or run the fixture. It reports the
+  fixture as NOT APPLICABLE: not a pass and not a fail. The summary line
+  `Not applicable: N` and the JSON fields `not_applicable` and `not_applicable_tests`
+  give the count and the names
+- On its own platform the directive changes no check of the fixture
+- A run whose selected fixtures are ALL not applicable fails, as a run that selects no
+  fixture fails
+- A fixture that is not applicable runs no leak check, so it adds nothing to the count of
+  the leak checks and nothing to the skipped leak checks. The golden seed gate steps over it
+- A different value (for example `windows`) fails the fixture
 
 #### COMPILER_FLAGS
 

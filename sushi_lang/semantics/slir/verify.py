@@ -16,7 +16,10 @@ variant (an rvalue or a constant) that its enum declares with each value of its 
 struct or a tuple (an rvalue or a constant) with each field of its type, each part of the
 type of its payload value or of its field, an array (an rvalue or a constant) whose parts
 fit its runs and its element type, a `Len` of an array or a string (a `Len` that counts
-characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a view (a local that a `Slice` writes) that nothing else writes,
+characters only of a string), a `Slice` of an array or a string with two `i64` bounds, a
+`CharRange` of a string with one or two `i64` bounds into a `CHAR_RANGE` local, a
+`CharDecode` of a string with two `i64` bounds into a `char` local, a view (a local
+that a `Slice` writes) that nothing else writes,
 moves or drops, a typed place for each `BeginBorrow`, no `Move` of an element, a `Drop` of an
 element only of an owning type, no `Move` of the value of a repeat run, the
 conventions of a `Direct` callee, a
@@ -49,6 +52,8 @@ from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.chars import is_char_cast
+from sushi_lang.semantics.integer_patterns import pattern_domain
 from sushi_lang.semantics.integer_width import fits_integer_type, integer_range
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
@@ -63,7 +68,7 @@ from sushi_lang.semantics.slir.verify_calls import (
     DeclaredLookup, DeclaredParams as DeclaredParams, check_call, declared_params,
 )
 from sushi_lang.semantics.slir.verify_arrays import (
-    array_value, length_or_slice, part_drop,
+    array_value, char_range_target, length_or_slice, part_drop,
 )
 from sushi_lang.semantics.slir.verify_flow import Flow, successors
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
@@ -280,10 +285,10 @@ class Check:
                                 f"{term.code} takes {display_type(wanted)}", term.span)
 
     def switch(self, term: tm.SwitchInt) -> None:
-        """The operand is an integer or a `bool`, and its type holds each case value, which
-        comes one time. A match on an i8 gives `0xff` as the case -1."""
+        """The operand is an integer, a `char` or a `bool`, and its type holds each case
+        value, which comes one time. A match on an i8 gives `0xff` as the case -1."""
         ty = self.operand_type(term.operand, term.span)
-        bounds = (0, 1) if ty == BuiltinType.BOOL else integer_range(ty)
+        bounds = (0, 1) if ty == BuiltinType.BOOL else pattern_domain(ty)
         if ty is None or bounds is None:
             shown = "no type" if ty is None else f"the type {display_type(ty)}"
             self.fail(INTEGER_SWITCH, f"{show(term.operand)} has {shown}, and a switch reads "
@@ -412,14 +417,14 @@ class Check:
             closure_value(self, value.kind, value.parts, span)
         if isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator):
             iterator_value(self, value.kind, value.parts, span)
-        if isinstance(value, (r.Len, r.Slice)):
+        if isinstance(value, (r.Len, r.Slice, r.CharRange, r.CharDecode)):
             length_or_slice(self, value, span)
 
     def cast(self, value: r.Cast, span: Span) -> None:
-        """A cast joins two numeric types, or keeps one type. Its operand has a known type
-        in SLIR except behind a `Downcast`."""
+        """A cast joins two numeric types, or keeps one type, or is the cast of a `char` to
+        its code point. Its operand has a known type in SLIR except behind a `Downcast`."""
         source = self.operand_type(value.operand, span)
-        if source is None or source == value.target:
+        if source is None or source == value.target or is_char_cast(source, value.target):
             return
         if source not in BUILTIN_NUMERIC_TYPES or value.target not in BUILTIN_NUMERIC_TYPES:
             self.fail(NUMERIC_CAST, f"{show(value)} casts {display_type(source)} to "
@@ -443,6 +448,8 @@ class Check:
             self.not_a_view(stmt.place, stmt.span)
             self.no_view_copy(stmt)
             self.no_copy_into_return_slot(stmt)
+        if isinstance(stmt.rvalue, (r.CharRange, r.CharDecode)):
+            char_range_target(self, stmt)
 
     def no_view_copy(self, stmt: st.Assign) -> None:
         """A view goes into no owning local: that local would drop storage it does not own."""

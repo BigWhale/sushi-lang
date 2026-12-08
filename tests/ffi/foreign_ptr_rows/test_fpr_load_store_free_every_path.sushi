@@ -19,7 +19,7 @@ fn fill(i32 first, bool early) i32:
         libc.free(block)
         return sum
     let ptr copied = libc.strcpy(block.offset(8), "Mostly Harmless")
-    let string text = copied.to_string(0)
+    let string text = copied.to_string(0).realise("")
     println("text: {text}")
     libc.free(block)
     return sum

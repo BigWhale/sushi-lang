@@ -1,0 +1,21 @@
+# One call moves an owning field of a `nom` parameter and then reads the whole parameter.
+# The whole parameter holds the moved field, so the read stays a compile error.
+# EXPECT_ERROR_CODE: CE2401
+
+struct Box:
+    u8[] bytes
+    bool flag
+
+fn look(Box x) i64:
+    return x.bytes.len()
+
+fn take(nom u8[] b, i64 n) i64:
+    return b.len() + n
+
+fn done(nom Box x) i64:
+    return take(nom x.bytes, look(x))
+
+fn main() i32:
+    let Box b = Box(from([1, 2]), true)
+    println(done(nom b))
+    return 0

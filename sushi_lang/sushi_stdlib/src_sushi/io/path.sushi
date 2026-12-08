@@ -38,9 +38,7 @@ A path with a trailing separator has an empty basename.
 - Returns: The last component, or an empty string.
 :##
 public fn basename(string path) string:
-    match path.find_last("/"):
-        Maybe.Some(i) -> return path.s(i + 1, path.len())
-        Maybe.None() -> return path.clone()
+    return last_component(path).clone()
 
 ##:
 Returns the part before the last separator.
@@ -54,11 +52,11 @@ of separators only. A path with no separator has an empty dirname.
 public fn dirname(string path) string:
     match path.find_last("/"):
         Maybe.Some(i) ->
-            let string head = path.s(0, i + 1)
+            let string head = path[0..i + 1]
             let string trimmed = head.trim_end_matches("/")
             if (trimmed.is_empty()):
-                return head
-            return trimmed
+                return head.clone()
+            return trimmed.clone()
         Maybe.None() -> return ""
 
 ##:
@@ -70,14 +68,14 @@ The leading dots of a hidden file do not count: `.bashrc` has no extension.
 - Returns: The extension, or an empty string.
 :##
 public fn extension(string path) string:
-    let string name = basename(path)
+    let string name = last_component(path)
     match name.find_last("."):
         Maybe.Some(d) ->
             if (d == 0):
                 return ""
             if (leading_dots_reach(name, d)):
                 return ""
-            return name.s(d + 1, name.len())
+            return name[d + 1..].clone()
         Maybe.None() -> return ""
 
 ##:
@@ -114,7 +112,7 @@ public fn split_extension(string path) (string, string):
     let string ext = extension(path)
     if (ext.is_empty()):
         return (path.clone(), ext)
-    return (path.s(0, path.len() - ext.len() - 1), ext)
+    return (path[0..path.len() - ext.len() - 1].clone(), ext)
 
 ##:
 Normalizes a path lexically.
@@ -133,8 +131,7 @@ public fn normalize(string path) string:
     let bool rooted = path.starts_with("/")
     let string root = root_prefix(path)
     let List@(string) kept = List.new()
-    let string[] parts = path.split("/")
-    foreach(part in parts.iter()):
+    foreach(part in path.split("/")):
         if (part.is_empty() or part == "."):
             ~
         elif (part == ".."):
@@ -164,6 +161,17 @@ fn root_prefix(string path) string:
     return "/"
 
 ##:
+The part after the last separator, as a view of the path.
+
+- Parameter path: The path to split.
+- Returns: The last component, or an empty view.
+:##
+fn last_component(string path) peek string:
+    match path.find_last("/"):
+        Maybe.Some(i) -> return path[i + 1..]
+        Maybe.None() -> return path
+
+##:
 True when every character before index `d` is a dot, which makes `d` part of
 a hidden-file prefix and not an extension mark.
 
@@ -172,7 +180,7 @@ a hidden-file prefix and not an extension mark.
 - Returns: Whether the dot belongs to the hidden-file prefix.
 :##
 fn leading_dots_reach(string name, i64 d) bool:
-    return name.s(0, d).trim_start_matches(".").is_empty()
+    return name[0..d].trim_start_matches(".").is_empty()
 
 ##:
 Applies one `..` to the kept components: it removes the component before it;

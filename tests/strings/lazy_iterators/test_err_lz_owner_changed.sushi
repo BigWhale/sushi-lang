@@ -1,0 +1,25 @@
+# A lazy `split` over a place borrows the receiver AND the place of the delimiter, so a
+# change of either while the iterator lives is CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+use <collections/iter>
+
+fn receiver_changed() ~:
+    let string s = "a,b".concat("")
+    let Iterator@(peek string) it = s.split(",")
+    s := "x"
+    foreach(p in it):
+        println(p)
+
+fn delimiter_changed() ~:
+    let string s = "a,b".concat("")
+    let string sep = ",".concat("")
+    let Iterator@(peek string) it = s.split(sep)
+    sep := ";"
+    foreach(p in it):
+        println(p)
+
+fn main() i32:
+    receiver_changed()
+    delimiter_changed()
+    return 0

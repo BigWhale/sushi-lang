@@ -47,5 +47,5 @@ fn main() i32:
     write_dynamic(poke xs, 1)
     write_dynamic_checked(poke ys, 1)
     println("{xs[1]} {ys[1]}")
-    println("{read_byte('mostly', 0)} {read_byte_checked('mostly', 0)}")
+    println("{read_byte("mostly", 0)} {read_byte_checked("mostly", 0)}")
     return 0

@@ -35,12 +35,18 @@ RESERVED_EXTERNS: dict[str, tuple] = {
 INLINE_RUNTIME_SYMBOLS: frozenset[str] = frozenset({
     "llvm_strlen",
     "llvm_strcmp",
-    "utf8_char_count",
 })
 
 # The body of the program's `main`: the C `main` is a wrapper that calls it
 # (`backend/functions/main_wrapper.py`). It stays internal, so it is not a runtime
 # symbol, but the build defines it (#1098).
 USER_MAIN_SYMBOL = "user_main"
+
+# The C `main` keeps argc and argv in these two globals. `<sys/env>` declares them as C
+# variables in its `unsafe external` block (`args_bytes()`). CE5013 refuses them in every
+# other unit; a bundled stdlib unit may declare them.
+SAVED_ARGC_SYMBOL = "sushi_saved_argc"
+SAVED_ARGV_SYMBOL = "sushi_saved_argv"
+STDLIB_ONLY_SYMBOLS: frozenset[str] = frozenset({SAVED_ARGC_SYMBOL, SAVED_ARGV_SYMBOL})
 
 GENERATED_INLINE_SYMBOLS: frozenset[str] = INLINE_RUNTIME_SYMBOLS | {USER_MAIN_SYMBOL}

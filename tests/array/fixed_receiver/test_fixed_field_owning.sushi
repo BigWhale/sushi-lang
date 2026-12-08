@@ -12,7 +12,7 @@ struct Names:
 
 fn run_test() i32:
     let Names n = Names(slots: ["towel", "guide", "vogon"])
-    let string word = "babelfish".s(0, 5)
+    let string word = "babelfish".sleft(5).clone()
     n.slots.fill(word)
     println("{n.slots[0]} {n.slots[1]} {n.slots[2]}")
     println(word)

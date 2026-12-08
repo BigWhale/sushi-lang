@@ -29,7 +29,7 @@ from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
-from sushi_lang.semantics.slir.lower_values import Value
+from sushi_lang.semantics.slir.lower_values import Value, ViewValue
 from sushi_lang.semantics.typesys import StructType, Type
 
 if TYPE_CHECKING:
@@ -174,22 +174,37 @@ def _rebind(low: Lowering, place: p.Place, read: p.Copy | p.Move, span: Span) ->
 
 
 def _views(low: Lowering, stmt: s.Destructure, targets: list[_Target]) -> None:
-    """A destructure of a borrowed value: the value is read where it is, a view of a
-    temporary keeps the temporary in a hidden owner local of the block, and each binder of
-    an owning part is a view local in its region; a plain part is a `Copy`."""
+    """A destructure of a borrowed value: a place is read where it is, and a view that a
+    call or a `??` answers goes into a view temporary of the statement. A view of a temporary
+    keeps the temporary in a hidden owner local of the block. Each binder of an owning part
+    is a view local in its region; a plain part is a `Copy`."""
     value = stmt.value.place if isinstance(stmt.value, e.Take) else stmt.value
-    root = walk_place(value, Step.MEMBER | Step.INDEX).node
-    if not isinstance(root, (e.LocalRef, e.StorageRef, e.ConstRef)):
-        low.holder = views.held_root(low, value)
-    try:
-        source = agg.place_of(low, cast(_Place, value))
-    finally:
-        low.holder = None
+    roots: tuple[p.Place, ...]
+    if isinstance(value, (e.Call, e.Try)):
+        low.holder = views.temporary_root(low, value)
+        try:
+            lowered = low.value(value)
+        finally:
+            low.holder = None
+        if not isinstance(lowered, ViewValue):
+            er.raise_internal_error("CE0000", span=value.loc,
+                                    detail="a borrowed destructure of a value that is no view")
+        source: p.Place = p.Local(low.temporary(lowered, low.type_of(value), value.loc))
+        roots = lowered.owners
+    else:
+        root = walk_place(value, Step.MEMBER | Step.INDEX).node
+        if not isinstance(root, (e.LocalRef, e.StorageRef, e.ConstRef)):
+            low.holder = views.held_root(low, value)
+        try:
+            source = agg.place_of(low, cast(_Place, value))
+        finally:
+            low.holder = None
+        roots = (p.root_of(source),)
     for path, target, element in targets:
         read = p.Copy(_part(source, path))
         if isinstance(target, s.Place):
             low.write(agg.place_of(low, cast(_Place, target.target)), r.Use(read), stmt.loc)
         elif target is not None and low.owns(element):
-            views.bind_part_view(low, target, read, p.root_of(source), stmt.loc)
+            views.bind_part_view(low, target, read, roots, stmt.loc)
         elif target is not None:
             _binder(low, target, read, stmt.loc)

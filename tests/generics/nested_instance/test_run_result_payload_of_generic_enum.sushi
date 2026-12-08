@@ -12,7 +12,7 @@ fn main() i32:
     let Outcome@(string) o = Outcome.Done(Result.Ok("towel"))
     match o:
         Outcome.Done(r) ->
-            let string got = r.realise('?')
+            let string got = r.realise("?")
             println("ok {got}")
         Outcome.Pending -> println("pending")
     return 0

@@ -1,0 +1,33 @@
+# A destructure of the payload of `??` over a get-out of a `List@((string, string))`: each
+# binder is a view of the list. The list is a parameter, a local and a temporary.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ab cd\n4\nab cd\n4\n"
+# EXPECT_NO_LEAKS
+
+fn make() List@((string, string)):
+    let List@((string, string)) xs = List.new()
+    xs.push(("a".concat("b"), "c".concat("d")))
+    return xs
+
+fn sizes(List@((string, string)) xs) i64 | StdError:
+    let (string k, string v) = xs.get(0).or_err(nom StdError.Error)??
+    println("{k} {v}")
+    return Result.Ok(k.len() + v.len())
+
+fn local_sizes() i64 | StdError:
+    let List@((string, string)) xs = make()
+    let (string k, string v) = xs.get(0).or_err(nom StdError.Error)??
+    println("{k} {v}")
+    return Result.Ok(k.len() + v.len())
+
+fn temporary_sizes() i64 | StdError:
+    let (string k, string v) = make().get(0).or_err(nom StdError.Error)??
+    return Result.Ok(k.len() + v.len())
+
+fn main() i32:
+    let List@((string, string)) xs = make()
+    println(sizes(xs).realise(-1))
+    println(local_sizes().realise(-1))
+    if (temporary_sizes().realise(-1) != 4):
+        return 1
+    return 0

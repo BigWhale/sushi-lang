@@ -1,0 +1,8 @@
+# A range with no end is legal only as the index of `[]`: `foreach(i in 5..)` is a parse
+# error.
+# EXPECT_ERROR_CODES_EXACT: CE6001
+
+fn main() i32:
+    foreach(i in 5..):
+        println(i)
+    return 0

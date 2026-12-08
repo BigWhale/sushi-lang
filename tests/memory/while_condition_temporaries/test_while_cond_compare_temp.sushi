@@ -10,7 +10,7 @@ fn look(string s) i32:
 fn main() i32:
     let string a = "manifest x"
     let i32 i = 0
-    while (a.s(0, 8) == "manifest" and i < 3):
+    while (a.sleft(8).clone() == "manifest" and i < 3):
         i := i + 1
     println(i)
     return 0

@@ -126,7 +126,9 @@ fn exchange() ~ | NetError:
     let u8[] greeting = "Mostly Harmless".to_bytes()
     client.send_all(greeting)??
     match served.recv_exact(15):
-        Result.Ok(heard) -> println("the server heard {heard.to_string()}")
+        Result.Ok(nom heard) ->
+            let string text = string.from_bytes(nom heard).realise("")
+            println("the server heard {text}")
         Result.Err(_) -> println("the server heard nothing")
 
     client.close()??

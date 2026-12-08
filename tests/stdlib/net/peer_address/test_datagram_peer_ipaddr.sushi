@@ -22,7 +22,8 @@ fn main() i32:
     a.send_to(greeting, "127.0.0.1", port_b).realise(-1)
     match b.recv_from(64):
         Result.Ok(dg) ->
-            println("got {dg.data.to_string()}")
+            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("got {dg_data_text}")
             match dg.peer():
                 Result.Ok(sender) ->
                     let IpAddr s = sender

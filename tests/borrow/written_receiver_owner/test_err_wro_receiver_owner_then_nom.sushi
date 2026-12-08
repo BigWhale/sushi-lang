@@ -1,0 +1,35 @@
+# A call writes its receiver where it is, when the call runs. A later argument that
+# moves the owner of the receiver is refused (#1406).
+# EXPECT_ERROR_CODES_EXACT: CE2401, CE2401, CE2401, CE2401
+# EXPECT_STDERR_CONTAINS: test_err_wro_receiver_owner_then_nom.sushi:31:27: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_wro_receiver_owner_then_nom.sushi:32:30: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_wro_receiver_owner_then_nom.sushi:33:23: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_wro_receiver_owner_then_nom.sushi:34:22: error [CE2401]
+# EXPECT_STDERR_CONTAINS: cannot move 'rows' while it is borrowed
+# EXPECT_STDERR_CONTAINS: is written here, by `rows[0].push(...)`, after the move
+
+struct Box:
+    i32[] items
+
+extend i32[] tag(poke self, i32 n) ~:
+    self.push(n)
+
+fn give(nom string[][] rows) string:
+    return "q{rows.len()}"
+
+fn keep(nom Box[] bs) i32:
+    return bs[0].items[0]
+
+fn count(nom i32[] xs) i32:
+    return xs[0]
+
+fn main() i32:
+    let string[][] rows = from([from(["a"])])
+    let Box[] bs = from([Box(items: from([1]))])
+    let i32[] xs = from([1])
+    let i32[] ys = from([1])
+    rows[0].push(give(nom rows))
+    bs[0].items.tag(keep(nom bs))
+    xs.push(count(nom xs))
+    ys.tag(count(nom ys))
+    return 0

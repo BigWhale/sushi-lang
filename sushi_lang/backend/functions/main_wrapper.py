@@ -3,7 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from llvmlite import ir
-from sushi_lang.semantics.externs_manifest import USER_MAIN_SYMBOL
+from sushi_lang.semantics.externs_manifest import (
+    SAVED_ARGC_SYMBOL, SAVED_ARGV_SYMBOL, USER_MAIN_SYMBOL,
+)
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type as Ty
 from sushi_lang.backend import enum_utils
 from sushi_lang.backend.destructors import emit_value_destructor
@@ -91,12 +93,14 @@ class MainFunctionWrapper:
         self.codegen.builder, self.codegen.func = ir.IRBuilder(start), c_main
         self._unbuffer_libc_stdio()
 
+        argc, argv = c_main.args[0], c_main.args[1]
+        self._save_argv(argc, argv)
+
         # The entrypoint pass admits `string[] args` or nothing (CE0138), so argv is the
         # one possible argument.
         args_slot = None
         user_main_args: list[ir.Value] = []
         if self.codegen.main_expects_args:
-            argc, argv = c_main.args[0], c_main.args[1]
             args_slot = self.codegen._generate_argc_argv_conversion(argc, argv)
             user_main_args.append(self.codegen.builder.load(args_slot, name="args_struct"))
 
@@ -105,13 +109,26 @@ class MainFunctionWrapper:
         self.codegen.builder, self.codegen.func = saved
         return c_main
 
+    def _save_argv(self, argc: ir.Value, argv: ir.Value) -> None:
+        """Keep argc and argv in the globals `SAVED_ARGC_SYMBOL` and `SAVED_ARGV_SYMBOL`.
+        `args_bytes()` of `<sys/env>` reads them as C globals, for the exact bytes of each
+        argument."""
+        builder = self.codegen.builder
+        for symbol, value in ((SAVED_ARGC_SYMBOL, argc), (SAVED_ARGV_SYMBOL, argv)):
+            # `<sys/env>` declared the global already when the program reads it.
+            saved = self.codegen.module.globals.get(symbol)
+            if saved is None:
+                saved = ir.GlobalVariable(self.codegen.module, value.type, name=symbol)
+            saved.initializer = ir.Constant(saved.value_type, None)
+            builder.store(value, builder.bitcast(saved, value.type.as_pointer()))
+
     def _return_exit_code(self, user_main: ir.Function, user_main_args: list[ir.Value],
                           args_slot: Optional[ir.Value]) -> None:
         """Call the user's main and return its value as an i32.
 
         The user's main is bare (CE0106 refuses a channel), so its value IS the exit
         code, widened or cut to the C `int`. The `string[]` of argv is freed after the
-        call: each element is a borrowed view of argv, so only the buffer goes.
+        call, and each element with it: each is an owned copy, repaired to valid UTF-8.
         """
         value = self.codegen.builder.call(user_main, user_main_args, name="user_main_result")
 

@@ -11,10 +11,10 @@
 # of its block.
 
 fn main() i32:
-    let string name = "Ford".s(0, 4)
-    let string[] xs = from([name, "Arthur".s(0, 6)])
+    let string name = "Ford".clone()
+    let string[] xs = from([name, "Arthur".clone()])
     let string[3] row = [xs[0]; 3]
-    xs[1] := "Zaphod".s(0, 6)
+    xs[1] := "Zaphod".clone()
     let string first = row[0]
     xs.push(first.clone())
     println("{first} {row[1]} {xs[2]} {xs.len()}")

@@ -36,7 +36,7 @@ from sushi_lang.semantics.passes.types.resolution import resolve_variable_type
 from sushi_lang.semantics.passes.types.utils import reject_named_argument
 from sushi_lang.semantics.passes.types.visibility import (
     name_was_refused, reject_ambiguous_name, reject_private_name,
-    reject_private_type, type_name_is_contested)
+    reject_private_type, reject_sealed_fields, type_name_is_contested)
 from sushi_lang.semantics.passes.types.visit.calls import reject_undefined_function
 from sushi_lang.semantics.passes.types.visit.constructions import (
     Constructed, generic_struct_instance)
@@ -61,6 +61,8 @@ def check_lit(validator: TypeValidator, node: e.Lit, expected: Optional[Type]) -
             return type_float_literal(validator, value, expected, node.loc)
         case e.BoolConst():
             return BuiltinType.BOOL
+        case e.CharConst():
+            return BuiltinType.CHAR
         case e.StrConst():
             return BuiltinType.STRING
         case e.BlankConst():
@@ -244,6 +246,10 @@ def _constructed_struct(validator: TypeValidator, node: e.StructInit,
         if node.named:
             declared = struct or validator.generic_struct_table.by_name[name]
             reject_named_argument(validator, _first_written_name(node, declared), node.loc)
+        return Constructed(None)
+    if reject_sealed_fields(validator, name, "construct", node.decl_loc):
+        for arg in node.fields:
+            visit.check_expr(validator, arg.value)
         return Constructed(None)
     if generic:
         return generic_struct_instance(validator, node, name, written, expected)

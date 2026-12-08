@@ -1,0 +1,10 @@
+# A char literal that holds braces is CE6018. The help gives the string with each brace
+# escaped, so the string it names does not interpolate and is not an empty hole.
+# EXPECT_ERROR_CODES_EXACT: CE6018, CE6018
+# EXPECT_STDERR_CONTAINS: "write "\{x\}" for a string"
+# EXPECT_STDERR_CONTAINS: "write "\{\}" for a string"
+
+fn main() i32:
+    println('{x}')
+    println('{}')
+    return 0

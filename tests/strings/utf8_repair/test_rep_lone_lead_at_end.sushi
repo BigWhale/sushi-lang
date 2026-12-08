@@ -1,0 +1,20 @@
+# A lone lead byte as the last byte of the bytes of a C answer becomes one U+FFFD, and the
+# repair reads no byte past the end of the text. Each line gives the text, `len()`,
+# `size()` and the slice after `x`.
+# EXPECT_STDOUT_EXACT: "x� 2 4 �\nx� 2 4 �\nx� 2 4 �\nxy� 3 5 y�\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "a C answer that ends with a lone lead byte":
+    fn strchr(u8[] s, i32 c) string = "strchr"
+
+fn show(u8[] bytes) ~:
+    let string s = libc.strchr(bytes, 120)
+    println("{s} {s.len()} {s.size()} {s[1..s.len()]}")
+    return ~
+
+fn main() i32:
+    show(from([a'x', 0xf0, 0]))
+    show(from([a'x', 0xe2, 0]))
+    show(from([a'x', 0xc3, 0]))
+    show(from([a'x', a'y', 0xf0, 0]))
+    return 0

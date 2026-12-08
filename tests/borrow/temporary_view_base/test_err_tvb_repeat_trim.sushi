@@ -1,0 +1,13 @@
+# The view of `trim()` that is the value of a repeat: a count that changes the string
+# frees the bytes the view reads (#1425).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn count(poke string s) i32:
+    s := "".clone()
+    return 2
+
+fn main() i32:
+    let string s = " Mostly Harmless ".clone()
+    let string[] xs = from([s.trim(); count(poke s)])
+    println("{xs.len()}")
+    return 0

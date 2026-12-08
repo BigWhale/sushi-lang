@@ -1,0 +1,13 @@
+# A part of the answer of `rsplit_once` is a view of the receiver. It cannot leave the
+# function as an owned string: the caller keeps the bytes that the part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+fn file_of(string path) string | StdError:
+    let (string dir, string file) = path.rsplit_once("/").or_err(nom StdError.Error)??
+    println(dir)
+    return Result.Ok(file)
+
+fn main() i32:
+    let string path = "a/b".concat("/c")
+    println(file_of(path).realise("-"))
+    return 0

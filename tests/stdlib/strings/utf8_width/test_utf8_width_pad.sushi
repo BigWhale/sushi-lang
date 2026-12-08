@@ -2,15 +2,15 @@
 # EXPECT_RUNTIME_EXIT: 0
 
 fn main() i32:
-    println("[{'Mostly'.pad_left(9, ' ')}]")
-    println("[{'Mostly'.pad_right(9, ' ')}]")
-    println("[{'Mostly'.pad_left(6, ' ')}]")
-    println("[{'Mostly'.pad_right(3, ' ')}]")
-    println("[{'Café'.pad_left(6, '.')}]")
-    println("[{'Café'.pad_right(6, '.')}]")
-    println("[{'Привет'.pad_left(8, 'é')}]")
-    println("[{'Привет'.pad_right(8, 'é')}]")
-    println("[{'42'.pad_left(4, '🌍')}]")
-    println("[{'42'.pad_right(4, '🌍')}]")
-    println("[{'Привет'.pad_left(2, 'é')}]")
+    println("[{"Mostly".pad_left(9, " ")}]")
+    println("[{"Mostly".pad_right(9, " ")}]")
+    println("[{"Mostly".pad_left(6, " ")}]")
+    println("[{"Mostly".pad_right(3, " ")}]")
+    println("[{"Café".pad_left(6, ".")}]")
+    println("[{"Café".pad_right(6, ".")}]")
+    println("[{"Привет".pad_left(8, "é")}]")
+    println("[{"Привет".pad_right(8, "é")}]")
+    println("[{"42".pad_left(4, "🌍")}]")
+    println("[{"42".pad_right(4, "🌍")}]")
+    println("[{"Привет".pad_left(2, "é")}]")
     return 0

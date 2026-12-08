@@ -953,6 +953,8 @@ def test_every_rvalue_class_has_its_operands():
         r.Aggregate: r.Aggregate(r.AggStruct(PAIR), (operand, operand)),
         r.Discriminant: r.Discriminant(place), r.Len: r.Len(place),
         r.Ref: r.Ref(place, BorrowMode.PEEK), r.Slice: r.Slice(place, operand, operand),
+        r.CharRange: r.CharRange(place, operand, operand),
+        r.CharDecode: r.CharDecode(place, operand, operand),
     }
     assert set(values) == set(get_args(r.Rvalue))
     assert r.operands_of(values[r.Slice]) == (place, operand, operand)

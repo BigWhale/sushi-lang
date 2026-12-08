@@ -973,6 +973,14 @@ A function marked `!` never returns. Its value would need the function type `fn(
 
 A call of a function marked `!` never gives a value, so the call is legal only as a statement of its own, where it ends the path. Every other position refuses it: an argument (also of another `!` call), a `let` initializer, an operand, a `return` value, the value of a `match` arm, a hole of an interpolation and the body of an expression lambda. The position gives no second diagnostic. Write the call as a statement on its own line. See [the never-return design](design/never-return.md).
 
+### CE0165 {#ce0165}
+
+**Error** · function
+
+**Message:** `'{name}' is an intrinsic for the standard library only`
+
+Two intrinsics are for the bundled stdlib only: `__sushi_string_repaired(nom u8[] b)`, the stdlib call of the one repair seam, and `__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii)`. The second one gives the buffer of the array to a `string` with no UTF-8 check. `StringBuilder` uses it, because each of its methods keeps its bytes valid UTF-8. A call in any other code could make a string that is not valid UTF-8, so only a bundled stdlib unit may call it. No flag lifts this. Use `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`, or build the text with `StringBuilder`. See [String representation](design/string-representation.md).
+
 ## CE1xxx: Scope and variable errors {#ce1xxx}
 
 These errors are about names, scopes and variables.
@@ -1113,10 +1121,12 @@ Variable declaration with 'let' requires an explicit type annotation.
 - `` '{unit}' declares it; add `use "{unit}"` above to name it here ``
 - `` '{module}' declares it; add `use <{module}>` above to name it here ``
 - `` library '{library}' declares it; add `use <lib/{library}>` above to name it here ``
-- `an iterator has the methods 'clone' and the adapters 'map', 'filter', 'enumerate', 'zip', 'clone_each', 'fold', 'partition' and 'collect': walk it with 'foreach', or call the method on the collection it comes from`
+- `add a constraint that provides '{method}': {choices}`
+- `no perk declares '{method}'; a type parameter has the methods of its constraints and nothing more`
+- `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
 - `did you mean '{namespace}.{closest}'?`
 
-Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, and the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `fold`, `partition` and `collect`; every other method on an iterator is this error. `foreach` walks an iterator, and `next()` is the protocol of a user type, not a method of an iterator. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 ### CE2009 {#ce2009}
 
@@ -1509,7 +1519,7 @@ Leading zero octals (like 077) are ambiguous and error-prone. Use explicit 0o pr
 
 **Message:** `range expression requires integer types for start and end bounds. Got {got}, expected {expected}`
 
-A range bound is an integer, and the range has the type of its bounds. This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is [CE2121](#ce2121). A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`"a".."z" ->`) is this error at that bound: a string has no order that a pattern can read.
+A range bound is an integer, and the range has the type of its bounds. This code is for a bound that is not a number at all (a string, a bool). A float, and an integer of another type than the range, is [CE2121](#ce2121). A range in a match PATTERN (`0x80..=0x8f ->`) takes an integer literal as each bound, and a string bound there (`"a".."z" ->`) is this error at that bound: a string has no order that a pattern can read. On a `char` scrutinee the bound is a char literal, and the `{expected}` slot says so.
 
 ### CE2073 {#ce2073}
 
@@ -1533,7 +1543,7 @@ A match must have an arm for every value of its scrutinee. The arms of an intege
 
 **Message:** `duplicate literal match arm: value {value} is already matched by arm '{first}'`
 
-Two literal arms match the same VALUE. For an integer, the radix does not change the value: 0x2a and 42 are the same arm. For a string, the quotes do not change the value, and the value is read after escape processing: "a" and 'a' are the same arm, and "\t" and a literal tab are the same arm. The `{value}` slot prints a string value with its quotes. The second arm is unreachable. An alternative is an arm for this rule: `"a" | 'a'` in one arm, and `2 | 0x1` after an arm `1`, are this error at the second alternative, in a nested list of alternatives too (`Maybe.Some(1 | 1)`). A non-decimal literal is a bit pattern of the scrutinee type, so on an i8 `0xff` and `-1` are one value and one arm. A RANGE arm (`0x80..=0x8f`) matches each value from its start to its end, and a range or a literal that shares a value with an arm above is this error: the `{value}` slot names the FIRST value in both, in decimal and in the written base (`143 (0x8f)`), and `{first}` names the arm above. One fault gives one diagnostic, so the code depends on what the pattern adds. A literal whose value an arm above matches is this error, because it is a repeated value. A range that shares some values with the arms above and has values of its own is this error. A range whose every value the arms above match adds nothing: it is a dead arm, [CE2118](#ce2118), and not this error.
+Two literal arms match the same VALUE. For an integer, the radix does not change the value: 0x2a and 42 are the same arm. For a string, the value is read after escape processing: "\t" and a literal tab are the same arm. For a char, the value is its code point: 'é' and '\u00e9' are the same arm. The `{value}` slot prints a string value with its quotes. The second arm is unreachable. An alternative is an arm for this rule: `"a" | "a"` in one arm, and `2 | 0x1` after an arm `1`, are this error at the second alternative, in a nested list of alternatives too (`Maybe.Some(1 | 1)`). A non-decimal literal is a bit pattern of the scrutinee type, so on an i8 `0xff` and `-1` are one value and one arm. A RANGE arm (`0x80..=0x8f`) matches each value from its start to its end, and a range or a literal that shares a value with an arm above is this error: the `{value}` slot names the FIRST value in both, in decimal and in the written base (`143 (0x8f)`), and `{first}` names the arm above. One fault gives one diagnostic, so the code depends on what the pattern adds. A literal whose value an arm above matches is this error, because it is a repeated value. A range that shares some values with the arms above and has values of its own is this error. A range whose every value the arms above match adds nothing: it is a dead arm, [CE2118](#ce2118), and not this error.
 
 ### CE2076 {#ce2076}
 
@@ -1541,7 +1551,13 @@ Two literal arms match the same VALUE. For an integer, the radix does not change
 
 **Message:** `match arm does not fit the scrutinee: {arm_kind} arm on a '{scrutinee_type}' scrutinee`
 
-An integer literal arm needs an integer scrutinee, a string literal arm needs a string scrutinee, and an enum pattern arm needs an enum scrutinee. One match cannot mix these arm kinds: a string arm on an integer match, an integer arm on a string match, and a literal arm on an enum match are all this error. A literal NESTED in a pattern that reads a value of the wrong kind is [CE2119](#ce2119).
+**Help:**
+
+- `` write `"{text}"` for a string arm ``
+- `` write `'{text}'` for a char arm ``
+- `` write `a'{text}'` for the byte ``
+
+An integer literal arm (also a byte literal `a'x'`) needs an integer scrutinee, a string literal arm needs a string scrutinee, a char literal arm `'x'` needs a `char` scrutinee, and an enum pattern arm needs an enum scrutinee. A range arm on a `string` scrutinee is this error too; the text names it an integer range or a char range (`'a'..='z'`), by its bounds. One match cannot mix these arm kinds: a string arm on an integer match, an integer arm on a string match, a char arm on a string match, and a literal arm on an enum match are all this error. When the arm holds one character and the other quote form writes the same character, the help gives the arm in that form: a char arm or a byte arm on a `string` scrutinee gives the string arm, a byte arm or a string arm of one character on a `char` scrutinee gives the char arm, and a char arm or a string arm of one ASCII character on an integer scrutinee gives the byte. A literal NESTED in a pattern that reads a value of the wrong kind is [CE2119](#ce2119).
 
 ### CE2077 {#ce2077}
 
@@ -1746,11 +1762,11 @@ One namespace sits behind a type's dot: a name there is a variant or a static me
 
 **Error** · type
 
-**Message:** `a static method cannot be declared on an array target`
+**Message:** `a static method cannot be declared on an array or an iterator target`
 
-**Help:** `write a free function, or a static on a struct that holds the array`
+**Help:** `write a free function, or a static on a struct that holds the array` (for an iterator target: `... that holds the iterator`)
 
-A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array.
+A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. An iterator has a spelling, but `Iterator.name()` reaches only the built-in statics of the iterator (`Iterator.new`), so no form reaches `extend Iterator@(T) static two()` or `extend Iterator@(i64) static two()` ([iteration.md](design/iteration.md), ruling 13). The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array or the iterator.
 
 ### CE2105 {#ce2105}
 
@@ -1839,7 +1855,7 @@ A generic enum constructor takes its instance from the position that holds it: a
 
 **Message:** `` a string is immutable: `s[i]` reads a character and cannot be written ``
 
-A string gives its characters in place for a read: `s[i]` answers the one-character `string` view at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`).
+A string gives its characters in place for a read: `s[i]` answers the `char` at character index `i`, bounds-checked like an array index (RE2020), and `s.as_bytes()[i]` answers the `u8` at byte offset `i`. A write through either is refused. A string bound from a literal lives in `.rodata`, so a store there is undefined behaviour, and a string is immutable by design in every other position too. Build a new string instead: copy the bytes with `s.to_bytes()`, change the `u8[]`, and hand it over with `string.from_bytes(nom b)`, which checks that the bytes are UTF-8 and takes the buffer with no second copy (it answers `string | Utf8Error`).
 
 ### CE2114 {#ce2114}
 
@@ -1847,7 +1863,7 @@ A string gives its characters in place for a read: `s[i]` answers the one-charac
 
 **Message:** `` a value of type {type} is not indexable: only an array or a string takes `[i]` ``
 
-An index reads an element of an array (`T[N]`, `T[]`) or a one-character view of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
+An index reads an element of an array (`T[N]`, `T[]`) or a `char` of a string, and nothing else. A `List@(T)` answers `.get(i)` (a `Maybe@(T)`), a `HashMap@(K, V)` answers `.get(key)`.
 
 ### CE2115 {#ce2115}
 
@@ -1923,9 +1939,9 @@ A range (`a..b`, `a..=b`) has four positions. It is the iterable of a `foreach` 
 
 **Message:** `a string pattern cannot hold an interpolation hole`
 
-**Help:** `write '{text}' with single quotes to match the braces as text`
+**Help:** `write "{text}" to match the braces as text`
 
-A match arm compares the value with a FIXED value, and the compiler must know that value. A hole (`"{x}" ->`) is a run-time value, so a double-quoted pattern with a hole is refused. The compiler does not read the hole as a value to compare with, and it does not fold it. A single-quoted literal does not interpolate: write `'{x}' ->` to match the braces as text. To compare with a run-time value, use a `_` arm and test the value in the arm body (`_ -> if (s == x): ...`), or bind it in a nested position.
+A match arm compares the value with a FIXED value, and the compiler must know that value. A hole (`"{x}" ->`) is a run-time value, so a double-quoted pattern with a hole is refused. The compiler does not read the hole as a value to compare with, and it does not fold it. The escapes `\{` and `\}` are literal braces: write `"\{x\}" ->` to match the braces as text. To compare with a run-time value, use a `_` arm and test the value in the arm body (`_ -> if (s == x): ...`), or bind it in a nested position.
 
 ### CE2124 {#ce2124}
 
@@ -1972,8 +1988,9 @@ The array reductions `.min()`, `.max()` and `.add_up()` read each element as a n
 **Help:**
 
 - `` there is no `List@(peek T)`, and the compiler makes no copy: clone each item first, `.clone_each().{call}` ``
+- `` 'flat_map' drops each inner iterator when it ends, and an item can live after that: give owned items, with `.clone_each()` at the end of the function ``
 
-`collect` and `partition` keep each item in a `List@(T)`. An item of `Iterator@(peek T)` is a borrow of a value that the source keeps, and there is no `List@(peek T)`: a list of borrows has no owner for its elements ([CE2419](#ce2419)). The compiler inserts no deep copy. So `collect` and `partition` over a `peek` item of an owning type (a `string`, a `List`, a struct that holds one) are this error. An item whose tuple element is a `peek` of an owning type (`Iterator@((i32, peek string))`) is this error too. Clone each item first: `.clone_each().collect()` gives `Iterator@(T)`, with owned items and one `.clone()` for each item. Over a plain item (an `i32`, a struct of numbers) the two modes are one type, and `collect` is legal. In a generic body a type parameter can own, so `collect` over `Iterator@(peek T)` is this error where the template is written; write `.clone_each()` with `T: Clone`.
+`collect` and `partition` keep each item in a `List@(T)`. An item of `Iterator@(peek T)` is a borrow of a value that the source keeps, and there is no `List@(peek T)`: a list of borrows has no owner for its elements ([CE2419](#ce2419)). The compiler inserts no deep copy. So `collect` and `partition` over a `peek` item of an owning type (a `string`, a `List`, a struct that holds one) are this error. An item whose tuple element is a `peek` of an owning type (`Iterator@((i32, peek string))`) is this error too. Clone each item first: `.clone_each().collect()` gives `Iterator@(T)`, with owned items and one `.clone()` for each item. Over a plain item (an `i32`, a struct of numbers) the two modes are one type, and `collect` is legal. In a generic body a type parameter can own, so `collect` over `Iterator@(peek T)` is this error where the template is written; write `.clone_each()` with `T: Clone`. `flat_map` gives owned items too: it drops each inner iterator when it ends, and an item can live after that. So a function that answers an iterator with a `peek` item of an owning type (`words(n).iter()` over a `string[]`) is this error. Write `.clone_each()` at the end of the function.
 
 ### CE2130 {#ce2130}
 
@@ -1982,6 +1999,14 @@ The array reductions `.min()`, `.max()` and `.add_up()` read each element as a n
 **Message:** `the left side of ':=' is not a place`
 
 The target of a rebind (`x := v`), and each target of a tuple rebind (`(a, b) := v`) that is not a new binder, is a place: a local, a unit-level `var`, a C global, or a field or an element of a place (`p.x`, `a[0]`, `t.0`, `a[i].x`). A rebind writes a value into the storage of its target. Any other expression has no storage to write: a literal, the result of a function call or of a method call (`a.len()`, `m.realise(0)`, `o.get()`), the value of an operator (`y + 1`) and a slice. A slice (`a[0..1]`) is a borrowed view of its array, not a place of its own: write each element (`a[0] := v`), or rebind the whole array (`a := b`). A field of a temporary (`h().x := 3`) is a place, and the borrow pass refuses its write with [CE2429](#ce2429). The caret is at the target.
+
+### CE2131 {#ce2131}
+
+**Error** · type
+
+**Message:** `the step of 'step_by' is {step}, and a step must be 1 or more`
+
+`it.step_by(n)` gives the first item of `it`, and then each n-th item. A step below one gives no next item, so a step that the compiler can read and that is 0 or less is this error. The compiler reads the step through the constant evaluator: a literal, a named constant and an expression of them. A step that the compiler cannot read (a local, a parameter, the answer of a call) is not an error: below one it takes a step of 1, and the program does not stop. The step is an index position, so it takes any integer type. `take(n)` and `skip(n)` have no such error: a count below one takes no item, and skips none.
 
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
@@ -2010,8 +2035,10 @@ This is a WRITE rule. A constant is read-only STORAGE: it is one object in `.rod
 
 - `the new owner frees this value while the borrow still points at it; borrow it twice: '{name}' owns a resource and cannot be cloned`
 - `` the new owner frees this value while the borrow still points at it; borrow it twice, or clone what the owning position needs: `{name}.clone()` ``
+- `move '{name}' on its own line after the interpolation`
+- `move '{name}' on its own line after the statement`
 
-One statement borrowed a value and also handed it to a position that takes ownership -- `both(peek s, s)`. The new owner frees the buffer while the borrow still points at it, so `both(poke a, a)` is a double free plus a read of released memory, whichever order the arguments are written in. Borrow it twice (`peek` is shareable), or clone the value the owning position needs: `both(peek s, s.clone())`. A borrow lasts only for the statement that creates it, so the same two lines written as two statements are unaffected.
+One statement borrowed a value and also handed it to a position that takes ownership -- `both(peek s, s)`. The new owner frees the buffer while the borrow still points at it, so `both(poke a, a)` is a double free plus a read of released memory, whichever order the arguments are written in. Borrow it twice (`peek` is shareable), or clone the value the owning position needs: `both(peek s, s.clone())`. A borrow lasts only for the statement that creates it, so the same two lines written as two statements are unaffected. An interpolation reads each hole when it joins the holes, so a hole that reads a local and a later hole that moves it (`"{s} {take(nom s)}"`) is the same fault, with a note at the early hole: move the value on its own line after the interpolation. A call reads an operand that owns, and the receiver of a built-in method, where it is, after every argument ran, so a later argument that moves it (`show(s, take(nom s))`, `s.find(take(nom s))`) is the same fault too. A call writes its `Inout` receiver where it is, after every argument ran, so a later argument that moves the owner of the receiver (`rows[0].push(give(nom rows))`, `xs.push(take(nom xs))`) is the same fault, with a note at the receiver.
 
 ### CE2403 {#ce2403}
 
@@ -2105,8 +2132,12 @@ A borrow names storage something else owns and still frees, so a position that t
 - `` {change} after the last use of '{name}', or bind an independent value with `.clone()` ``
 - `{change} after the loop: '{receiver}' owns a resource and cannot be cloned`
 - `` {change} after the loop, or walk an independent value: `{receiver}.clone().{method}()` ``
+- `put the change on its own line before the interpolation`
+- `` put the change on its own line before the interpolation, or keep the old value first: `let {type} old = {copy}` ``
+- `put the change on its own line before the statement`
+- `` put the change on its own line before the statement, or keep the old value first: `let {type} old = {copy}` ``
 
-A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. Mutating, freeing, rebinding or moving that owner while the binding is live would leave the binding pointing at storage the owner no longer holds. A bare `match` payload binding of an owning payload views the owner's storage the same way, for the arm. A `foreach` over a container iterator (`.iter()`, `.keys()`, `.values()`, `.entries()`) views the container's storage from the loop entry to the loop exit, so a change that can move or free that storage -- a `push`, `insert`, `remove`, `pop`, `clear`, `truncate`, `extend` or `reserve`, a rebind, a `nom` or a `poke` of the container -- is refused in the body; an in-place write (`fill`, `reverse`, an indexed assignment) keeps the storage and stays legal. A borrowed argument is read DURING its call, so a binding passed to a call that changes its owner (`a.fill(first)`) is a use while the owner changes. The borrow lasts to the end of the block that declares it, so move the mutation after that block, or take an independent value with `.clone()`. This is Rust's E0502.
+A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees. Mutating, freeing, rebinding or moving that owner while the binding is live would leave the binding pointing at storage the owner no longer holds. A bare `match` payload binding of an owning payload views the owner's storage the same way, for the arm. A `foreach` over a container iterator (`.iter()`, `.keys()`, `.values()`, `.entries()`) views the container's storage from the loop entry to the loop exit, so a change that can move or free that storage -- a `push`, `insert`, `remove`, `pop`, `clear`, `truncate`, `extend` or `reserve`, a rebind, a `nom` or a `poke` of the container -- is refused in the body; an in-place write (`fill`, `reverse`, an indexed assignment) keeps the storage and stays legal. A borrowed argument is read DURING its call, so a binding passed to a call that changes its owner (`a.fill(first)`) is a use while the owner changes. An interpolation reads each hole when it joins the holes, so a binding in a hole and a change of its owner in a later hole of the same interpolation (`"{v} {bump(poke ys)}"`) is a use after the change. A view that no `let` names (an element `ys[0]`, a field, a get-out) lives until the call or the join that consumes it ends, so `"{ys[0]} {wipe(poke ys)}"` is refused the same way. A hole that is a local or a `var`, or a field or an element under one of any type, is read at the join too, so `"{x} {modify(poke x)}"` is refused, with a note at the early hole: put the change on its own line, or keep the old value in a `let` first. A call reads an operand that owns, and the receiver of a built-in method, where it is, after every argument ran, so a later argument that changes it (`x.find(modify(poke x))`, `s := s.concat(swap_in(poke s))`) is refused the same way; an unmarked operand of a plain type is copied at its position and stays legal (`add(n, bump(poke n))`). The array of an index or a slice, and the value of a repeat, are read after the index, the bounds or the count, so `xs[reset(poke xs)]` is refused too. A call writes an `Inout` receiver that is an element or a field where it is, after every argument ran, and the address of that receiver goes with its owner, so a later argument that changes the owner (`rows[0].push(wipe(poke rows))`, `b.items.push(reset(poke b))`) is refused the same way; a bare local or `var` receiver keeps its address, so `xs.push(wipe(poke xs))` stays legal. The borrow lasts to the end of the block that declares it, so move the mutation after that block, or take an independent value with `.clone()`. This is Rust's E0502.
 
 ### CE2414 {#ce2414}
 
@@ -2161,6 +2192,8 @@ Both grammar rules for a borrow are recursive, so `peek peek i32` parses -- in a
 A container of borrows -- `List@(peek T)`, `HashMap@(peek K, V)`, `Maybe@(peek T)` -- has no defined semantics: nothing relates the stored borrows to the values they point at, and the backend cannot lay one out. Store owned values, or indices into a container that outlives the uses. There is NO `Maybe` / `Result` exemption: those two are how a returned borrow would escape ([CE2417](#ce2417)). Foreign `ptr` carries the same restriction, as [CE5012](#ce5012).
 
 The one exception is the item of an iterator: `Iterator@(peek T)` gives borrowed items, and `Iterator@((i32, peek string))` borrows one element of a tuple item. Only `peek`, and only at the top of the item or of one tuple element. `Iterator@(poke T)`, `Iterator@(peek (i32, string))` and `Iterator@(List@(peek T))` are this error ([Iteration](design/iteration.md), ruling 9).
+
+`it.next()` answers `Maybe@(T)` of a lent item as a borrow. An item that lends one part and owns a resource in another would need `Maybe@((peek string, string))`, so that call is this error. Clone each item first with `.clone_each()`, and call `next()` on that iterator ([Iteration](design/iteration.md), ruling 12).
 
 ### CE2420 {#ce2420}
 
@@ -2334,7 +2367,7 @@ This is the rule for UNIT-LEVEL STORAGE, and both kinds read it. A `var` declara
 
 **Help:** `` bind the array first, or copy the part with `.ss(start, count)` ``
 
-A slice `data[a..b]` is a borrowed view of a part of an array, and it never copies (see [the slice design](design/slices.md), rule S8). A temporary array (a call result, a `from([...])`, a `.clone()`) lives until the end of the statement that makes it. Inside that statement a slice of it is legal: `send(make()[0..4])` reads the bytes while the call runs, and the array is freed after it. A `let` keeps the slice after the statement, so it would view storage that is freed already. Bind the array first (`let u8[] all = make()`, then `all[0..4]`), or copy the part with `.ss(start, count)` or `.s(start, end)`, which make a new array that the binding owns. An index of a temporary is different: `let string s = make()[1]` reads one element out, and that stays legal.
+A slice `data[a..b]` is a borrowed view of a part of an array, and it never copies (see [the slice design](design/slices.md), rule S8). A temporary array (a call result, a `from([...])`, a `.clone()`) lives until the end of the statement that makes it. Inside that statement a slice of it is legal: `send(make()[0..4])` reads the bytes while the call runs, and the array is freed after it. A `let` keeps the slice after the statement, so it would view storage that is freed already. Bind the array first (`let u8[] all = make()`, then `all[0..4]`), or copy the part with `.ss(start, count)` or `.s(start, end)`, which make a new array that the binding owns. The same rule holds for a part of the answer of `split_once` or `rsplit_once` on a temporary string, also under `.or_err(nom e)??` (see [the borrow model](design/borrow-model.md), S10i): bind the string first, or copy the part with `.clone()`. An index of a temporary is different: `let string s = make()[1]` reads one element out, and that stays legal.
 
 ### CE2438 {#ce2438}
 
@@ -2394,7 +2427,7 @@ In `peek T | E` the mode applies to the `Ok` payload, and the whole `Result` is 
 
 **Help:** `` return a view of 'xs', or drop `peek` and return an owned value ``
 
-Each value that a `peek T` function returns must be a borrow whose owner is a source of the function (see [the borrow model](design/borrow-model.md), S10h). `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source and the answer of another borrowed return over the sources are legal. A borrow of a local, a borrow of a parameter that is not a source, a borrow of a temporary and an owned value are refused. In `peek T | E` the rule holds for the payload of `Result.Ok(...)`.
+Each value that a `peek T` function returns must be a borrow whose owner is a source of the function (see [the borrow model](design/borrow-model.md), S10h). `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source and the answer of another borrowed return over the sources are legal. A borrow of a local, a borrow of a parameter that is not a source, a borrow of a temporary and an owned value are refused. A lent iterator with an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`) is refused too: the caller reads the answer as a view of the sources only, so an item of `it.next()` would outlive the owned storage (see [iteration](design/iteration.md), ruling 12). Give the owned source as a source parameter, or drop `peek` and answer an owned iterator (`xs.clone().iter()`). In `peek T | E` the rule holds for the payload of `Result.Ok(...)`.
 
 ### CE2444 {#ce2444}
 
@@ -2793,6 +2826,22 @@ A public extension on a type that its unit does not declare (a built-in type, an
 
 This unit imports two or more units that each declare a public extension of this name on this type, and this unit declares none itself. A note points at each declaration. Sushi has no qualified method call, so the call cannot say which unit it means. The error stands at the call: an import that brings two such methods and no call of them is no fault. Move the code that needs each method into a unit of its own, or rename one of the methods. An extension that this unit declares itself always wins, and that is the warning [CW3007](#cw3007) instead.
 
+### CE3024 {#ce3024}
+
+**Error** · unit
+
+**Message:** `only a bundled stdlib module may mark a struct 'opaque'`
+
+The `opaque` marker seals the fields of a struct: outside the unit that declares it, the struct cannot be constructed with its fields, and no field can be read or written. The stdlib uses it for a type whose fields hold a rule that its methods keep, for example the UTF-8 bytes of `StringBuilder`. The marker is not yet a feature of the language for a program or a library: a public form is a later decision ([Visibility](design/visibility.md), section 8). No flag lifts this. Remove the marker.
+
+### CE3025 {#ce3025}
+
+**Error** · unit
+
+**Message:** `cannot {verb} the opaque struct '{name}' outside its unit '{owner}'`
+
+The struct is marked `opaque` in its unit, so its fields are sealed: another unit cannot construct it with its fields (positional or named), and cannot read, write or destructure a field. Only the methods of the struct can touch its fields, and so its methods keep the rule of its value. Use the static and the methods of the struct instead: `StringBuilder.new()`, `push` and `size()`, not `StringBuilder(bytes)` or `sb.bytes`. The derived contracts (`==`, `hash`, `Display`, `clone` and the drop) still work, because the compiler writes them and not the program.
+
 ## CE35xx: Library errors {#ce35xx}
 
 These errors are about libraries and the `.slib` format.
@@ -3117,7 +3166,9 @@ FFI is a private implementation detail of a unit. Externals and any public funct
 
 **Message:** `external signature uses non-C-ABI type '{type}'`
 
-External (FFI) signatures are limited to C-representable types: i8..i64, u8..u64, f32, f64, bool, string (auto-marshalled), ptr, and ~ (void), plus `Maybe@(string)` and `Maybe@(ptr)` at the top level of a parameter or a return, which say that the pointer may be NULL: a NULL return answers `Maybe.None`, and a `Maybe.None` argument crosses as NULL. A PARAMETER may also be a byte buffer, `u8[]`, `peek u8[]` or `poke u8[]`, which crosses as the pointer to its first byte; a `u8[]` return is refused, because C cannot answer a Sushi array. Every other Maybe (`Maybe@(i32)`, a nested one), a Result, a struct, any other array (`i32[]`, a fixed `u8[N]`), a reference and a user type cannot cross the C ABI boundary.
+**Help:** `` give C the code point: write `c as u32` for a `u32` parameter, and read a `u32` back with `char.from_u32(v)` ``
+
+External (FFI) signatures are limited to C-representable types: i8..i64, u8..u64, f32, f64, bool, string (auto-marshalled), ptr, and ~ (void), plus `Maybe@(string)` and `Maybe@(ptr)` at the top level of a parameter or a return, which say that the pointer may be NULL: a NULL return answers `Maybe.None`, and a `Maybe.None` argument crosses as NULL. A PARAMETER may also be a byte buffer, `u8[]`, `peek u8[]` or `poke u8[]`, which crosses as the pointer to its first byte; a `u8[]` return is refused, because C cannot answer a Sushi array. Every other Maybe (`Maybe@(i32)`, a nested one), a Result, a struct, any other array (`i32[]`, a fixed `u8[N]`), a reference and a user type cannot cross the C ABI boundary. A `char` cannot cross either: C has no type for one Unicode scalar value. The help gives the way across: the code point as a `u32` (`c as u32`), and `char.from_u32(v)` for a `u32` that C answers.
 
 ### CE5004 {#ce5004}
 
@@ -3181,7 +3232,7 @@ Only Result@(ptr, E) and Maybe@(ptr) support carrying a foreign `ptr`. Other gen
 
 **Message:** `external link-name '{symbol}' names a symbol this program defines`
 
-An `unsafe external` reaches OUT of the program: it may name a foreign symbol, never one this build defines. A program's units share one LLVM module and a linked library's module is merged into it, so a declaration and a definition of one name would UNIFY -- the declaration would then enter the program's own body with no ABI check, and code that may not call a library-PRIVATE body could run it. Rename the link-name, or call the Sushi function directly. The rule reads every symbol this build defines: the function and constant tables, the linked libraries, and the symbols the standard library GENERATES -- those last are in no semantic table, so the compiler reads the manifest the stdlib build writes beside its bitcode, plus a small reserved set for the ones the backend emits inline. A generated name is refused whether this program links the unit or not. A function or a constant is compared by the SYMBOL it emits, not by its Sushi name: `<unit>$<name>` (`main` alone has no prefix). A wrapper can have the name of the C function it calls, and a link name that spells an emitted symbol is refused. [CE5001](#ce5001) is the neighbouring rule for a built-in extern DECLARATION, which LLVM deduplicates when the signatures match.
+An `unsafe external` reaches OUT of the program: it may name a foreign symbol, never one this build defines. A program's units share one LLVM module and a linked library's module is merged into it, so a declaration and a definition of one name would UNIFY -- the declaration would then enter the program's own body with no ABI check, and code that may not call a library-PRIVATE body could run it. Rename the link-name, or call the Sushi function directly. The rule reads every symbol this build defines: the function and constant tables, the linked libraries, and the symbols the standard library GENERATES -- those last are in no semantic table, so the compiler reads the manifest the stdlib build writes beside its bitcode, plus a small reserved set for the ones the backend emits inline. The C `main` also defines two globals that keep argc and argv for `args_bytes()` of `<sys/env>` (`sushi_saved_argc`, `sushi_saved_argv`); only a bundled standard library unit may name them. A generated name is refused whether this program links the unit or not. A function or a constant is compared by the SYMBOL it emits, not by its Sushi name: `<unit>$<name>` (`main` alone has no prefix). A wrapper can have the name of the C function it calls, and a link name that spells an emitted symbol is refused. [CE5001](#ce5001) is the neighbouring rule for a built-in extern DECLARATION, which LLVM deduplicates when the signatures match.
 
 ### CE5014 {#ce5014}
 
@@ -3249,7 +3300,8 @@ The parser gives these errors.
 - `use 'elif (condition):' instead of 'elif condition:'`
 - `use 'while (condition):' instead of 'while condition:'`
 - `a perk method declares no type parameters; a generic method is a plain extension method ('extend T name@(U)(...)')`
-- `a double-quoted string cannot stand inside an interpolation hole; use single quotes inside the hole, or bind the expression to a local first`
+- `an interpolation hole in a string on this line has no closing '}'; make sure that each string in the hole has its closing quote`
+- `strings in interpolation holes go only three deep; bind the innermost string to a local first`
 
 The parser reached a token that cannot appear here.
 
@@ -3259,7 +3311,10 @@ The parser reached a token that cannot appear here.
 
 **Message:** `unexpected character '{char}'`
 
-**Help:** `a double-quoted string cannot stand inside an interpolation hole; use single quotes inside the hole, or bind the expression to a local first`
+**Help:**
+
+- `an interpolation hole in a string on this line has no closing '}'; make sure that each string in the hole has its closing quote`
+- `strings in interpolation holes go only three deep; bind the innermost string to a local first`
 
 The character is not part of any Sushi token.
 
@@ -3346,6 +3401,36 @@ A byte literal `a'x'` holds exactly one character from 0 to 127, or exactly one 
 **Help:** `'{char}' is {count} bytes in UTF-8 ({bytes}); write a'\xNN' for the byte {value}, or compare with the string "{char}"` (the escape is left out when the character is above 255)
 
 A Sushi string is UTF-8, so a character above 127 is two to four bytes, and one byte literal cannot hold it. The help gives the UTF-8 bytes and the escape for a byte from 128 to 255. No character set is assumed.
+
+### CE6016 {#ce6016}
+
+**Error** · syntax
+
+**Message:** `the escape '{escape}' is not legal in a {literal_kind} literal: {reason}`
+
+**Help:** `write '\uNNNN' for the character U+NNNN, or use a u8[] for the byte {value}` (for a `\x` escape above `\x7f`); `write the character itself, or use a u8[] for bytes` (for a surrogate)
+
+Every string holds valid UTF-8 text. In a string, `\x` goes up to `\x7f`. In a byte literal, `a'\xe9'` is the one byte 233. In a string, the same spelling would be the character U+00E9, which is two bytes. The help gives the `\u` escape of the character and the byte for a `u8[]`. A `\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 form and is refused too. A char literal `'x'` uses the escapes of a string through the same decoder, so it refuses the same escapes, and the message names the kind of the literal: string or char. Rust refuses the same escapes in a `str`.
+
+### CE6017 {#ce6017}
+
+**Error** · syntax
+
+**Message:** `unknown escape '{escape}' in a {literal_kind} literal: {reason}`
+
+**Help:** `the escapes are \n \t \r \0 \\ \" \' \{ \} \xNN \uNNNN; write \\ for a backslash`
+
+A string literal takes only the escapes in the table: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}`, `\xNN` with two hex digits and `\uNNNN` with four. Any other backslash is refused: the compiler kept `"\q"` as the two characters `\q` before, so a typo in an escape gave wrong text with no signal. Write `\\` for a backslash. A char literal takes the same table and refuses the same escapes; the message names the kind of the literal: string or char. A byte literal refuses an unknown escape too (CE6014). Rust refuses the same escapes in a `str`.
+
+### CE6018 {#ce6018}
+
+**Error** · syntax
+
+**Message:** `malformed char literal '{literal}': {reason}`
+
+**Help:** `write "ab" for a string`
+
+A char literal `'x'` holds exactly one Unicode scalar value: one character, or one escape of the string table. An empty literal is refused, and so is a literal of two or more characters: single quotes write a `char`, and double quotes write a string, so the help gives the string. In that string a double quote and a brace take a backslash, so `'{x}'` gives `"\{x\}"`, which does not interpolate `x`. A character that the eye reads as one can be two scalar values (a letter and a combining mark); it is a string too. A refused escape is CE6016 or CE6017, as in a string.
 
 ### CE6101 {#ce6101}
 
@@ -3784,9 +3869,9 @@ An `assert(cond)` or `assert(cond, message)` found its condition false. The text
 
 **Error** · runtime
 
-**Message:** `slice %lld..%lld is out of bounds for a length of %lld`
+**Message:** `slice %lld%.*s%lld is out of bounds for a length of %lld`
 
-A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). On a string, the bounds and the length are character counts, not byte counts. The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the end as an exclusive end, so `data[1..=3]` on an array of size 3 prints `1..4`. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
+A slice `data[a..b]` views the elements a to b-1 of an array, and `data[a..=b]` the elements a to b (see [the slice design](design/slices.md)). On a string, the bounds and the length are character counts, not byte counts. The range must hold `0 <= a <= b <= len()`, and a range outside that stops the program, as an index out of range does ([RE2020](#re2020)). This is not the clamp rule of `.s()` and `.ss()`, which are the copies. The text gives the bounds as written, so `data[1..=3]` on an array of size 3 prints `1..=3`, and `data[0..=-1]` prints `0..=-1`. An inclusive end below 0 or at the i64 maximum has no exclusive end, so it stops the program before the add of one. The open slice `data[a..]` gives the length as its end. `a == b` is an empty view and is legal. Readable bounds that go down are the compile error [CE2125](#ce2125); computed bounds that go down are this error, and not an empty view. The `dont_panic` marker does not remove this check: a bad slice is a descriptor with a wrong length that leaves the marked body, and every callee checks against that length. The check runs once, when the slice is made.
 
 ### RE2029 {#re2029}
 

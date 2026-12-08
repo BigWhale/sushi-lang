@@ -1,0 +1,15 @@
+# `or_err` takes an owned wrapper, so a view method on its payload is a view of a
+# temporary (#1407).
+# EXPECT_ERROR_CODES_EXACT: CE2437
+
+error E:
+    Fail()
+
+fn pick() string | E:
+    let Maybe@(string) m = Maybe.Some("  Mostly Harmless  ".clone())
+    let string v = m.or_err(nom E.Fail())??.trim()
+    return Result.Ok(v.clone())
+
+fn main() i32:
+    println(pick().realise("fail"))
+    return 0

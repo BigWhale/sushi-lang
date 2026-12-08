@@ -172,8 +172,8 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   functions: every free function of the stdlib is Sushi source.
 - **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
-  holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, `lines`,
-  `split_whitespace`, `chars`, the `trim_*_matches` pair, `StringBuilder`). A new string method
+  holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, the
+  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`, `StringBuilder`). A new string method
   goes in the Sushi half; `TWO_HALF_MODULES` in `tests/unit/test_stdlib_build_is_one_table.py`
   names it. `to_fixed` calls libc `snprintf` through a private `unsafe external` block.
 - Sushi-source modules go in `src_sushi/` + one `SOURCE_STDLIB_MODULES` entry + one

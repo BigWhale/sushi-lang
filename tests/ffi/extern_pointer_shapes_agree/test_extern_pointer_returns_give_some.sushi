@@ -15,6 +15,6 @@ fn main() i32:
         Maybe.Some(value) -> println(value)
         Maybe.None -> println("none")
     match raw.getenv("SUSHI_POINTER_SHAPES_PROBE"):
-        Maybe.Some(address) -> println(address.to_string(0))
+        Maybe.Some(address) -> println(address.to_string(0).realise(""))
         Maybe.None -> println("none")
     return 0

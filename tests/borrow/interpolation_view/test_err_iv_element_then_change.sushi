@@ -1,0 +1,13 @@
+# The element 'ys[0]' in the first hole is a view of the storage of 'ys'. The interpolation
+# reads it when it joins the holes, and the second hole clears 'ys' before that.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: 'ys[0]' is read here, when the interpolation joins its holes, after the change
+
+fn wipe(poke string[] ys) i32:
+    ys.clear()
+    return 0
+
+fn main() i32:
+    let string[] ys = from(["a", "b"])
+    println("{ys[0]} {wipe(poke ys)}")
+    return 0

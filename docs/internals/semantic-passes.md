@@ -995,6 +995,13 @@ Placement is load-bearing at BOTH ends: after `derive`, which registers the stru
 `hash`/`clone`, and after the generic-extension table merge, which is where a monomorphized
 `extend Box@(i32) hash()` enters the extension table.
 
+The pass first files each concrete `Iterator@(...)` extension under its settled key
+(`_file_iterator_extensions`): the item interned and resolved, and its item mode in its one
+form, so `extend Iterator@(peek i32)` is keyed on `Iterator@(i32)` (`docs/design/iteration.md`,
+ruling 13). The collect pass reads the target and keeps the declaration until then, because a
+tuple or a generic instance in the item exists only after `monomorphize`. A method-generic
+extension on a concrete target is judged on that target, with no call.
+
 A perk implementation is unaffected by construction — an `ExtendWithDef` never enters the
 extension table. It is the sanctioned way to replace a built-in. See
 `docs/design/method-resolution.md`.
@@ -1067,6 +1074,9 @@ diagnostic to show.
   can answer gives no record, so the unit is never reused: a call that an extension
   template can answer (`resolve_extension_method`, `_queue_extension_instantiation`), and a
   lookup of the perk-implementation table that a perk template can answer (`on_question`).
+  The record also says whether the object calls a UTF-8 scan (`char_scans`, the
+  `needs_char_scans` rule over the SLIR of the unit), so a build that reuses the unit still
+  links `<collections/strings>` for it.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`).
   So the home unit of an instance gets the same copy as in a full build: the body of

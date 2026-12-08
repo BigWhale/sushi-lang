@@ -1,6 +1,7 @@
 """The arms of the `iterator` family in the typecheck pass over SHIR (docs/design/ir.md 7.6).
 
-`it.clone()` yields the type of its receiver. An adapter has a signature row: an argument with
+`it.clone()` yields the type of its receiver, and `it.next()` the item in a `Maybe@(T)`
+(`next_answer`). An adapter has a signature row: an argument with
 a type parameter in its position is typed first, and the solver reads those types
 (`settle_builtin_instance`). A bare lambda solves nothing. Then the one argument check compares
 each argument with the parameter of the instance, and `adapter_result` gives the answer.
@@ -15,7 +16,8 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
-from sushi_lang.semantics.generics.iterators import ITERATOR_BASE, ITERATOR_METHOD_SIGNATURES
+from sushi_lang.semantics.generics.iterators import (
+    COUNTED_ADAPTERS, ITERATOR_BASE, ITERATOR_METHOD_SIGNATURES, NEXT)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import substitute_type_params
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY
@@ -25,7 +27,10 @@ from sushi_lang.semantics.passes.types.arguments import (
     Parameters, check_arguments, marked_type, record_conventions, reject_misplaced_spread)
 from sushi_lang.semantics.passes.types.calls.builtin_signature import settle_builtin_instance
 from sushi_lang.semantics.passes.types.calls.methods import resolve_extension_method
-from sushi_lang.semantics.passes.types.iterator_adapters import adapter_result, zip_instance
+from sushi_lang.semantics.passes.types.arrays import index_arguments
+from sushi_lang.semantics.passes.types.iterator_adapters import (
+    adapter_result, chain_instance, flat_map_instance, next_answer, reject_constant_step,
+    zip_instance)
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily)
 from sushi_lang.semantics.passes.types.statements import protocol_item_type
@@ -48,15 +53,23 @@ if TYPE_CHECKING:
 
 def check_iterator_method(validator: TypeValidator, node: e.Call, receiver: Type, name: str,
                           family: MethodFamily) -> Optional[Type]:
-    """`it.clone()` or an adapter: the type of the receiver, or the answer of the adapter."""
+    """`it.clone()`, `it.next()` or an adapter: the type of the receiver, the item in a
+    `Maybe@(T)`, or the answer of the adapter."""
     callee_name = f"{display_type(receiver)}.{name}"
     if reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args), callee_name,
                                family.arity):
         return receiver if name == "clone" else None
     if name == "clone":
         return receiver
+    if name == NEXT:
+        return next_answer(validator, node, receiver) if isinstance(receiver, IteratorType) else None
     signature = ITERATOR_METHOD_SIGNATURES[name]
     typed = _typed_arguments(validator, node, signature, receiver)
+    if name in COUNTED_ADAPTERS:
+        typed = {**typed, **index_arguments(validator, node, {0},
+                                            [param.ty for param in signature.params])}
+        if name == "step_by" and typed[0] is not None:
+            reject_constant_step(validator, node.args[0].value)
     written = [typed.get(index) for index in range(len(node.args))]
     instance = settle_builtin_instance(validator, signature, receiver, written, node.loc, name,
                                        unsolved_help)
@@ -65,6 +78,10 @@ def check_iterator_method(validator: TypeValidator, node: e.Call, receiver: Type
         return None
     if name == "zip":
         instance = zip_instance(validator, instance, written[0])
+    elif name == "chain":
+        instance = chain_instance(validator, instance, receiver)
+    elif name == "flat_map":
+        instance = flat_map_instance(validator, instance, written[0])
     check_arguments(validator, callee_name, [param.ty for param in instance.params], node.args,
                     node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
                     declared=Parameters(node.shir_id,

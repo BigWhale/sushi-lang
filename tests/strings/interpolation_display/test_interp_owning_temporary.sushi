@@ -10,5 +10,5 @@ fn make(string t) Tag:
     return Tag(t.clone())
 
 fn main() i32:
-    println("[{make('a')}] {make('b')}")
+    println("[{make("a")}] {make("b")}")
     return 0

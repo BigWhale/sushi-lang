@@ -39,16 +39,40 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
 | `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
+| `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
+| a copy of one string: `reverse` and `repeat` (`modify/reverse.py`, `modify/pad.py`) | kept from the source |
+| `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
+| `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
+| `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
+| `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
+| `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
+| `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
+| `StringBuilder.finish()` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
+| an interpolation `"{a}-{n}"` (`emit_interpolation`, `backend/types/display.py`) | the AND of the parts: the bit of a string part, set for a `char` below 0x80, set for a number and a `bool`, clear for a part through `Display` |
+| an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
-### The character count and the character offset
+`string.is_ascii()` (`emit_string_is_ascii`, `basic.py` of the string generators) gives
+the exact answer to the user. It reads the bit through `ascii_of`: a set bit answers true
+at once. A clear bit means "not known", so the method then reads the bytes, 8 at a time
+(`load_word`, `intrinsics/utf8_count.py`), then the tail, and stops at the first byte at or
+above 0x80. A view of the ASCII part of a text that is not ASCII thus answers true.
+
+### The character count, the character offset and the character range
 
 `backend/string_chars.py` holds the ONE entry for each:
 
 - `emit_char_count(b, s)`: the size when the ASCII bit is set, else `llvm_utf8_count`.
 - `emit_byte_offset(b, s, i)`: when the ASCII bit is set, `i` for `0 <= i <= size` and -1
   for an index out of that range, else `llvm_utf8_byte_offset`, which gives the same answers.
+- `emit_char_range(b, s, a, e)`: the byte offsets of the characters `a` and `e`, and the
+  check `0 <= a <= e <= count`. When the ASCII bit is set, the offsets are `a` and `e`,
+  else `llvm_utf8_char_range` finds the offset of `a` and goes on from it to `e`: ONE
+  forward scan. A string slice and a string index call it (`CharRange`, docs/design/ir.md).
+  With no `e` (the open slice `s[a..]`) the end offset is the size, the check is
+  `0 <= a <= count`, and only `emit_byte_offset` finds the offset of `a`.
 
 Every string method that counts characters or finds the byte of a character calls them.
 They live in the backend, so the backend and the stdlib generators can both call them (the
@@ -67,6 +91,13 @@ Bit 0 of each byte of `lead` is set when bit 7 of that byte is 0 (ASCII) or bit 
 lead byte). A byte loop counts the tail of fewer than eight bytes. A character can cross
 the edge of a word: the count reads each byte alone, so the edge has no effect.
 
+`llvm_utf8_byte_offset` uses the same `lead`. While eight bytes remain and
+`count + ctpop(lead) <= target`, the start of the target character is not in the word, so it
+adds the word and steps eight bytes. Then a byte loop finds the lead byte of the target in
+at most eight bytes. `reverse` reads the receiver once
+from the end: an ASCII text reverses its bytes; another text steps back over the
+continuation bytes of each character and copies the character forward.
+
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
 Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop
@@ -75,7 +106,7 @@ the size to `i32`. A byte size that is a product or a sum (`repeat`, `pad_left`,
 `pad_right`, `replace`, `join`) saturates at the `u64` maximum, so the allocation answers
 NULL (RE2021) and never gives a buffer that is too small. A print writes the bytes in parts
 of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
-`s`, `ss`, `sleft`, `sright` and `char_at` is an `i64`, with no narrowing. So are the count of
+`sleft`, `sright` and `get` is an `i64`, with no narrowing. So are the count of
 `repeat` and the width of `pad_left` and `pad_right` (`count_as_length`): only the `i64`
 maximum stops the program with RE2033, and a byte size that no `u64` holds is RE2021. One
 narrowing to `i32` stays, in `backend/llvm_utils.py`: the `%.*s` precision of a trap text
@@ -106,10 +137,116 @@ The gate `tests/unit/test_string_size_is_one_seam.py` refuses a raw access to fi
 outside this module, and a second spelling of the type. The gate
 `tests/unit/test_string_flags_have_one_reader.py` refuses a raw access to field 2.
 
+### The valid-UTF-8 rule
+
+Every `string` holds valid UTF-8 (Ruling R7 a2). Code may trust it: a character index and a
+decoder never meet a bad byte. The bytes that the program did not make come in at a
+boundary, and each boundary repairs them in ONE place, `emit_utf8_repair`
+(`backend/string_repair.py`):
+
+| Boundary | The repaired `string` | The exact bytes |
+|---|---|---|
+| the arguments of the program | `main(string[] args)` | `args_bytes()` of `<sys/env>` |
+| the environment | `getenv` of `<sys/env>` | `getenv_bytes` of `<sys/env>` |
+| a directory entry | `read_dir` of `<io/files>` | `read_dir_bytes` of `<io/files>` |
+| a C function that answers `string` or `Maybe@(string)` | the answer | declare a `ptr` return, then `ptr.to_bytes(0)` |
+
+The repair copies valid bytes as they are. Each maximal bad subsequence becomes ONE U+FFFD
+(`EF BF BD`): a lead byte and the continuation bytes that can still follow it are one
+subsequence, and a byte that cannot start a sequence is a subsequence alone. This is
+Unicode 3.9, "U+FFFD Substitution of Maximal Subparts", the rule of WHATWG and of Rust
+`String::from_utf8_lossy`. Examples: `a FF b` gives `a U+FFFD b`; `F0 9F` at the end gives
+one U+FFFD; `F0 9F 41` gives U+FFFD then `A`; `ED A0 80` (a surrogate) gives three U+FFFD,
+because `ED A0` is not the start of a valid sequence.
+
+The repair scans one time with the one validator (`emit_utf8_check`). When all bytes are
+valid, the answer is an owned copy with the ASCII bit of the scan. Else the answer holds at
+least one U+FFFD, so its ASCII bit is clear. The repair reads no byte past the size.
+
+`string.from_bytes` does not repair: it answers `Utf8Error` (Q4e). The repair is only at the
+boundary of the program, where no error can go back (argv), or where an error would stop a
+program for bytes that it only prints.
+
+The other conversions check and do not repair: `string.from_bytes(nom b)` and
+`ptr.to_string(off)` answer `string | Utf8Error` through one emitter, `emit_checked_text`
+(`backend/types/arrays/methods/utf8_validate.py`). The text reads of the io contracts
+(`read`, `read_all`, `read_line`, `readch`) answer `IoError.InvalidUtf8(offset)`. No form
+converts bytes to a string with no check, except one stdlib-only intrinsic:
+`__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii) string`. It gives the buffer of
+the array to an owned string with no copy and no scan, and sets the ASCII bit from
+`is_ascii`. `StringBuilder` keeps its bytes valid UTF-8 in each method, so its `finish()`
+uses it. Only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`); a call in
+other code is CE0165, in the typecheck pass where the call resolves.
+
+The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
+`semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
+`args_bytes()` works also when `main` takes no arguments. Only a bundled stdlib unit may
+declare the two globals (CE5013 refuses them in another unit).
+
+## How the design differs from Rust, and why
+
+Rust is the nearest model: UTF-8 text, a `char` that is a Unicode scalar value, and views
+that are checked at compile time. Sushi makes six different choices. "Planned" marks a part
+that is not in the compiler yet.
+
+**1. One string type.** Rust has `String`, `&str`, `Box<str>`, `Cow<str>`, `OsString` /
+`OsStr` and `CString` / `CStr`. Sushi has one `string`. A view is a `string` with the owned
+bit clear. Thus a user learns no conversions between types, and each method works on an
+owned value and on a view. Rust keeps a view safe with a lifetime in its type; Sushi keeps
+it safe with the borrow checker, which follows the owner of each view and refuses a view
+that lives longer than its owner (CE2411, CE2412). The cost: a flags byte in each value,
+and a test of the owned bit before each `free`.
+
+**2. Facts about the text are in the value.** The ASCII bit is set when a string is made,
+and every producer keeps it (the table in "The ASCII bit"). Rust has no such bit, because
+its indexes are byte offsets. Sushi counts characters (point 3), so it needs a fast path:
+with the bit, a character index is a byte offset, and `s[i]` and `s[a..b]` cost O(1). The
+cost: a set bit on text that is not ASCII gives a wrong answer, not a crash. Thus the flags
+have one reader and one writer, and a gate for each ("The one seam").
+
+**3. An index counts characters.** `len()` and `[]` count characters; `size()` counts bytes.
+No index can cut a character in two, so Sushi has no equivalent of the Rust panic "byte
+index is not a char boundary" (`&s[a..b]`, `split_at`, `truncate`, `insert`, `drain`).
+The cost: a scan on text that is not ASCII. Thus the scans have one entry each
+(`backend/string_chars.py`), read eight bytes at a time, and make one pass for a range.
+
+**4. The compiler knows a string range.** In Rust, a slice of a `str` is library code (the
+`Index` trait), and LLVM optimizes it. In Sushi a cut is the SLIR value `CharRange`
+(docs/design/ir.md). Thus the compiler makes one scan, not three; it counts the full length
+for the trap text only in the trap block; it takes the end of `s[a..]` as the size with no
+scan; and it links the scan code only into a program whose SLIR cuts or counts a string
+(#1395). The cost: a row in the SLIR verifier and in each totality gate.
+
+**5. Validity is guarded at one place, not by a type.** Rust keeps the bytes of the OS in
+`OsString`, and the user converts them when needed; `env::args()` stops the program on an
+argument that is not Unicode. Sushi converts at one repair seam: each run of bad bytes
+becomes U+FFFD, and a byte twin gives the exact bytes (`args_bytes()`, `getenv_bytes()`,
+`read_dir_bytes()`, `ptr.to_bytes()`). Every other conversion checks: `string.from_bytes`
+and `ptr.to_string` answer `string | Utf8Error`, and the text reads of the io contracts
+answer `IoError.InvalidUtf8`. A text read never cuts a character: it reads the missing
+bytes of the last character (at most 3) after the bound. Thus every `string` is valid UTF-8, and no decoder needs a
+defensive path. The cost: the repair changes bytes without a message, unless the user
+reads the twin.
+
+**6. A privilege belongs to a unit, not to `unsafe`.** Rust's `String` uses `unsafe`
+(`from_utf8_unchecked`) in its own code. Sushi has no `unsafe`. The fast path of the
+string builder is an intrinsic that only a bundled stdlib unit can call (CE0165). The
+`dont_panic` marker reads the same predicate, `Unit.may_use_stdlib_internals`. Thus no user
+code can make a string that is not valid UTF-8.
+
+The same as Rust: `char` is a Unicode scalar value of 32 bits; `trim` and the
+methods like it answer views (as Rust answers `&str`); an iterator is lazy. The
+iterator adapters (`take`, `skip`, `chain`, `step_by`, `take_while`, `flat_map`) are
+compiler built-ins, not generic library code (docs/design/iteration.md).
+
+A trap stays where the user asks for it: `s[a..b]` and `s[i]` stop the program with RE2028
+and RE2020 when the range is not in the text. Each has a twin that cannot fail: `sleft` and
+`sright` clamp, and `s.get(i)` answers a `Maybe@(char)`.
+
 ## Why a runtime ownership bit at all
 
 String-value RAII has to free heap strings (interpolation, string methods,
-`to_string*`, int/float formatting) but must never free a global-backed literal. The
+`from_bytes`, int/float formatting) but must never free a global-backed literal. The
 two are the **same `string` type** and flow indistinguishably through generics,
 containers, `Result`/`Maybe` payloads, and `nom` parameters. Ownership therefore
 cannot be recovered from the static type.
@@ -215,7 +352,10 @@ the operator once, so all four operators share a single path:
 
 1. `n` is the smaller of the two sizes.
 2. When `n` is zero, no call is made and the byte difference is zero. `memcmp` requires two
-   valid pointers even for a length of zero, and an empty string may carry a null `data`.
+   valid pointers even for a length of zero. Each empty answer is the static empty string
+   (`empty_string`, `backend/string_layout.py`; an owned buffer of size 0 goes through
+   `owned_or_empty`, which frees it), so `data` is never NULL. `==`, `!=`, `starts_with`,
+   `ends_with` and the byte search also skip `memcmp` for zero bytes (#1428).
 3. Otherwise the byte difference is `memcmp(lhs.data, rhs.data, n)`, with `n` zero-extended
    from `i32` to `i64` — the standing rule of this document.
 4. The answer is the byte difference when it is non-zero, and `lhs.size - rhs.size` otherwise.
@@ -247,9 +387,94 @@ answers `string | Utf8Error`; the same scan sets the ASCII bit, and bad bytes ar
 
 A string made this way has no NUL after its last byte, and that is correct for the
 representation: every string operation reads `size`, and a C boundary copies through
-`emit_to_cstr`, which writes its own NUL. `u8[].to_string()` still copies and still
-writes a NUL, which nothing needs. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
+`emit_to_cstr`, which writes its own NUL. `s[i] := v` is refused ([`CE2113`](../error-catalog.md#ce2113)): a literal's `data`
 is in `.rodata`, and a string is immutable in every other position too.
+
+## The `char` type
+
+A `char` is one Unicode scalar value: a code point from U+0000 to U+10FFFF that is not a
+surrogate. It is the code point in an `i32` (4 bytes, aligned to 4), and a plain value. The
+literal is `'x'`. Its escapes go through the one decoder of a string literal
+(`process_string_escapes`), so a char refuses the escapes that a string refuses, with the
+same codes. The facts that every layer reads are in one module, `semantics/chars.py`: the
+largest scalar value, the surrogates, the one cast (`c as u32`) and the spelling of a char
+in a diagnostic.
+
+These rules bind:
+
+- **A char is no number.** It has no arithmetic, and a number literal does not take the
+  type `char`. The code point is `c as u32`. The way back can fail, so it is
+  `char.from_u32(v)`, which answers `Maybe@(char)` (safe by default: no form of the
+  conversion stops the program).
+- **The order is the order of the code points**, unsigned. UTF-8 keeps that order, so two
+  chars order as their one-character strings order.
+- **The UTF-8 bytes of a char** come from one emitter, `emit_char_utf8`, in
+  `backend/string_chars.py`. `to_str`, `print`, a hole, the held string form and the hash
+  read it. The hash of a char is the hash of its bytes, so `c.hash()` is
+  `c.to_str().hash()`.
+- **`to_str` sets the ASCII bit only below 0x80** (the table in "The ASCII bit"). A char
+  above 0x7F is two to four bytes, and a set bit would give a wrong count and a wrong
+  slice after a concat with ASCII text.
+- **A held char prints in single quotes**, as a held string prints in double quotes. A
+  hole, `print` and `to_str` write the character alone.
+- **A match on a char** reads the integer pattern machinery: an arm is an interval of code
+  points (`semantics/integer_patterns.py`). The column of the one checker has a gap at the
+  surrogates, so a match needs no arm for them. The gap takes part in each question of
+  the checker: the arms cover a column, an arm is dead, and a range shares values with
+  the arms above (`_split` in `exhaustiveness.py` removes it).
+- **A diagnostic spells a char** as a char literal: the character itself when it prints,
+  else an escape (`'\x1f'`, `'\uffff'`). A character above U+FFFF that does not print
+  has no escape, so a diagnostic writes its code point: `U+10FFFF` (upper-case hex, at
+  least 4 digits, no quotes). Ruling of 2026-12-08 (#1432); a `\u{...}` escape is a
+  language change and is not part of it.
+- **A char does not cross the C boundary** (CE5003). C gets the code point as a `u32`.
+
+`is_ascii_alphabetic` and the case methods read ASCII only. A Unicode table for them is later
+work.
+
+## Update (2026-12-06): `s.get(a, b)`, and no `s`, `ss` and `char_at`
+
+Ruling R3 removes the three clamp methods `s(start, end)`, `ss(start, length)` and
+`char_at(i)` (BREAKING), and adds `s.get(a, b) Maybe@(string)`. `get(a, b)` answers a view
+of the characters `a..b` of the receiver: `{data + first, last - first, flags}` with the
+owned bit clear and the ASCII bit of the receiver (`string_view`). It answers `None` when
+`0 <= a <= b <= len()` is false, and it never traps. One character-range scan
+(`emit_char_range`) finds the two byte offsets and the check: O(1) with the ASCII bit, one
+scan without it. The generated function is `string_get`; it calls no `malloc`.
+
+`get` has two rows of the string method table: `get(i)` is an inline row (`INLINE_SPECS`)
+and `get(a, b)` a generated row (`METHOD_SPECS`). Each lookup takes the name and the
+argument count (`string_method_spec`, `STRING_METHOD_ARITY`), and the callee of SHIR keeps
+the count for a name with two rows (`BuiltinMethod.arity`). `VIEW_ANSWERS` holds
+`("get", 2)`, so the rules of the views of `split_once` below apply to the payload, and
+`get(i)` stays a `char` read.
+
+A moved call takes the form that keeps its safety: `sleft` / `sright` when one end can go
+out of range (`s(a, end)` with a clamped `a` is `s.sright(s.len() - a)`, `s(start, b)` with
+a clamped `start` is `s.sleft(b)`), `get(a, b)` with its `Maybe` handled when the range can
+go out of range (`char_at(i)` is `s.get(i, i + 1).realise("")`), and the slice `s[a..b]`
+only when the range is always valid.
+
+## Update (2026-12-06): `s[i]` is a `char`, and `s.get(i)`
+
+`s[i]` answers the `char` at character index `i`, not a view (BREAKING). The SLIR is one
+`CharRange` of `i..i+1` (the two byte offsets and the check, RE2020 as before), then one
+`CharDecode` of the two offsets, which answers the code point as an `i32`. The one decode
+is `emit_char_decode` in `backend/string_chars.py`. With the ASCII bit it is the one byte,
+zero-extended. Else the count of bytes is the difference of the two offsets, and the decode
+reads no byte at or past the end offset. The cost does not change: O(1) with the ASCII bit,
+one scan without it.
+
+A `char` is a plain value, so `s[i]` is no borrow: a function can return it, the owner can
+change while a `let` holds it, and a `let` of an index of a temporary string is legal. An
+index in a `dont_panic` body drops only the check; it still decodes.
+
+`s.get(i)` is the twin of `s[i]` that never traps: `Some` of the `char`, or `None` when `i`
+is negative or at or past the count. It is an inline row of the string method table
+(`INLINE_SPECS`), and the index is an index position. SLIR lowers it to the same
+`CharRange` and `CharDecode`: the check picks the path, and no path traps.
+
+The update of 2026-12-05 below is the view form that this update replaces.
 
 ## Update (2026-12-05): `s[i]` reads a character
 
@@ -277,6 +502,44 @@ S8):
   `let u8[] b = "Mostly Harmless".as_bytes()` is legal.
 - Passing `s.as_bytes()` beside `poke s` in one call is refused ([`CE2407`](../error-catalog.md#ce2407)).
 - Slicing the view (`s.as_bytes()[a..b]`) views the same string buffer with no copy.
+
+## Update (2026-12-06): the trim, strip and side-slice methods answer views
+
+`trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and `sright` answer a
+view of the receiver: `{data + off, size, flags}` with the owned bit clear and the ASCII
+bit of the receiver (`string_view`, `common.py` of the string generators). They make no
+copy and call no `malloc`. A miss of `strip_prefix` / `strip_suffix` answers a view of all
+of the receiver (ruling R4). `sleft(n)` / `sright(n)` clamp `n` to `0..len()` (ruling R3).
+The seven methods are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules
+of the views of `split_once` below apply to them.
+
+The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
+`trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
+that answer `peek string`: each returns the slice `self[a..b]` (a borrowed return,
+[borrow-model.md](borrow-model.md) section 10h). The source set of each holds `self` and
+the text argument, so a call freezes both while the answer lives. `trim_*_chars` reads
+the receiver one `char` at a time (`self[i]`, the one decode) and compares it with each
+`char` of `set`.
+
+## Update (2026-12-06): `split_once` and `rsplit_once` answer views
+
+`s.split_once(sep)` and `s.rsplit_once(sep)` answer `Maybe@((string, string))`, and each
+part is a view of `s`: `{data, at, flags}` and `{data + at + size(sep), size(s) - at -
+size(sep), flags}`, with the owned bit clear and the ASCII bit of `s`. They make no copy and
+call no `malloc`. The two methods are rows of `VIEW_ANSWERS`
+(`semantics/method_effects.py`), so the borrow pass reads the receiver as the owner of the
+answer. The rules are the rules of a container get-out
+([borrow-model.md](borrow-model.md) section 10i):
+
+- A part bound by `match`, by a destructure of `??` or by a `let` does not escape
+  ([`CE2411`](../error-catalog.md#ce2411)), and it freezes the receiver while it lives
+  ([`CE2412`](../error-catalog.md#ce2412)).
+- A `let` of a part of a temporary string (`make().split_once(":")`, also under
+  `.or_err(nom e)??`) is [`CE2437`](../error-catalog.md#ce2437). A `match` of it is legal:
+  the temporary lives for the whole statement.
+- `.realise(default)` answers an owned copy, so
+  `let (k, v) = s.split_once("=").realise(("", ""))` gives two owned strings.
+- `.clone()` of a part is a string that owns a copy of the bytes.
 
 ## Update (2026-12-05): `s[a..b]` gives a borrowed `string` view
 

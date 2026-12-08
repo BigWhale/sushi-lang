@@ -69,7 +69,7 @@ Reads Base64 text as bytes.
 - Example:
 ```sushi
 match decode("TW9zdGx5IEhhcm1sZXNz"):
-    Result.Ok(bytes) -> println(bytes.to_string())
+    Result.Ok(nom bytes) -> println(string.from_bytes(nom bytes).realise(""))
     Result.Err(_) -> println("not base64")
 ```
 :##

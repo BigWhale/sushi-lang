@@ -7,9 +7,8 @@ from llvmlite import ir
 from sushi_lang.backend.string_layout import string_constant, string_size_i64, string_value
 from sushi_lang.backend.constants import INT32_BIT_WIDTH
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.expressions.memory import emit_memcpy_bytes
+from sushi_lang.backend.expressions.memory import emit_byte_size_sum, emit_memcpy_bytes
 from sushi_lang.internals.errors import raise_internal_error
-from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.semantics.operators import EQ_OP, NE_OP
 
 if typing.TYPE_CHECKING:
@@ -33,10 +32,6 @@ class StringOperations:
         """Initialize with reference to main codegen instance."""
         self.codegen = codegen
 
-    def declare_utf8_functions(self) -> None:
-        """Declare UTF-8 support functions."""
-        self._declare_and_define_utf8_char_count()
-
     def emit_string_literal(self, string_value: str) -> ir.Value:
         """The fat pointer of a string literal, over the deduplicated global of its bytes."""
         return self.string_literal_constant(string_value)
@@ -57,13 +52,16 @@ class StringOperations:
         rhs_size = string_size_i64(self.codegen.builder, rhs)
 
         sizes_equal = self.codegen.builder.icmp_signed('==', lhs_size, rhs_size)
+        has_bytes = self.codegen.builder.icmp_unsigned('!=', lhs_size,
+                                                       ir.Constant(lhs_size.type, 0))
 
         check_data_block = self.codegen.builder.append_basic_block(name="check_data")
         merge_block = self.codegen.builder.append_basic_block(name="merge")
 
         entry_block = self.codegen.builder.block
 
-        self.codegen.builder.cbranch(sizes_equal, check_data_block, merge_block)
+        self.codegen.builder.cbranch(self.codegen.builder.and_(sizes_equal, has_bytes),
+                                     check_data_block, merge_block)
 
         self.codegen.builder.position_at_end(check_data_block)
         memcmp_result = self.codegen.builder.call(self.codegen.runtime.libc_strings.memcmp, [lhs_data, rhs_data, lhs_size])
@@ -72,7 +70,7 @@ class StringOperations:
 
         self.codegen.builder.position_at_end(merge_block)
         phi = self.codegen.builder.phi(self.codegen.i1)
-        phi.add_incoming(ir.Constant(self.codegen.i1, 0), entry_block)  # Different sizes = not equal
+        phi.add_incoming(sizes_equal, entry_block)
         phi.add_incoming(data_equal, check_data_block)  # Same size, check data result
 
         if op == EQ_OP:
@@ -147,7 +145,7 @@ class StringOperations:
         data2 = self.codegen.builder.extract_value(str2, 0)
         size2 = string_size_i64(self.codegen.builder, str2)
 
-        total_size = self.codegen.builder.add(size1, size2)
+        total_size = emit_byte_size_sum(self.codegen.builder, size1, size2, name="concat_size")
         new_data = emit_malloc(self.codegen, self.codegen.builder, total_size)
 
         emit_memcpy_bytes(self.codegen, new_data, data1, size1)
@@ -164,7 +162,9 @@ class StringOperations:
         data_ptr = self.codegen.builder.extract_value(string_struct, 0)
         size = string_size_i64(self.codegen.builder, string_struct)
 
-        size_plus_one = self.codegen.builder.add(size, ir.Constant(self.codegen.types.i64, 1))
+        size_plus_one = emit_byte_size_sum(self.codegen.builder, size,
+                                           ir.Constant(self.codegen.types.i64, 1),
+                                           name="cstr_size")
         c_str = emit_malloc(self.codegen, self.codegen.builder, size_plus_one)
 
         emit_memcpy_bytes(self.codegen, c_str, data_ptr, size)
@@ -183,84 +183,3 @@ class StringOperations:
         size = self.codegen.builder.call(self.codegen.runtime.libc_strings.strlen, [c_str])
 
         return string_value(self.codegen.builder, c_str, size, owned, ascii=ascii)
-
-    def emit_cstr_to_owned_fat_pointer(self, c_str: ir.Value) -> ir.Value:
-        """Copy a foreign C `char*` into a fresh Sushi-owned buffer (owned=1)."""
-        if self.codegen.builder is None:
-            raise_internal_error("CE0009")
-        b = self.codegen.builder
-
-        size = b.call(self.codegen.runtime.libc_strings.strlen, [c_str])
-        new_data = emit_malloc(self.codegen, b, size)
-        emit_memcpy_bytes(self.codegen, new_data, c_str, size)
-        return string_value(b, new_data, size, owned=1)
-
-    def _declare_and_define_utf8_char_count(self) -> None:
-        """Declare and define the utf8_char_count function for Unicode-aware string length."""
-        existing = self.codegen.module.globals.get("utf8_char_count")
-        if isinstance(existing, ir.Function):
-            return
-
-        fn_ty = ir.FunctionType(self.codegen.i32, [self.codegen.i8.as_pointer()])
-        func = ir.Function(self.codegen.module, fn_ty, name="utf8_char_count")
-
-        entry_block = func.append_basic_block("entry")
-        loop_head = func.append_basic_block("loop_head")
-        loop_body = func.append_basic_block("loop_body")
-        loop_exit = func.append_basic_block("loop_exit")
-
-        saved_builder = self.codegen.builder
-        saved_block = saved_builder.block if saved_builder else None
-
-        builder = ir.IRBuilder(entry_block)
-
-        str_param = func.args[0]
-        str_param.name = "str"
-
-        count_ptr = entry_alloca(builder, self.codegen.i32, name="count")
-        index_ptr = entry_alloca(builder, self.codegen.i32, name="index")
-
-        builder.store(ir.Constant(self.codegen.i32, 0), count_ptr)
-        builder.store(ir.Constant(self.codegen.i32, 0), index_ptr)
-        builder.branch(loop_head)
-
-        builder.position_at_end(loop_head)
-        current_index = builder.load(index_ptr)
-        char_ptr = builder.gep(str_param, [current_index])
-        current_byte = builder.load(char_ptr)
-
-        zero_i8 = ir.Constant(self.codegen.i8, 0)
-        is_not_null = builder.icmp_signed('!=', current_byte, zero_i8)
-        builder.cbranch(is_not_null, loop_body, loop_exit)
-
-        builder.position_at_end(loop_body)
-        current_byte_loaded = builder.load(char_ptr)
-        byte_as_u8 = builder.zext(current_byte_loaded, self.codegen.i32)
-
-        # Check if this is NOT a continuation byte (10xxxxxx)
-        # Continuation bytes have pattern 10xxxxxx (0x80-0xBF)
-        # We check if (byte & 0xC0) != 0x80
-        mask = ir.Constant(self.codegen.i32, 0xC0)  # 11000000
-        continuation_pattern = ir.Constant(self.codegen.i32, 0x80)  # 10000000
-
-        masked_byte = builder.and_(byte_as_u8, mask)
-        is_not_continuation = builder.icmp_signed('!=', masked_byte, continuation_pattern)
-
-        current_count = builder.load(count_ptr)
-        new_count = builder.select(
-            is_not_continuation,
-            builder.add(current_count, ir.Constant(self.codegen.i32, 1)),
-            current_count
-        )
-        builder.store(new_count, count_ptr)
-
-        next_index = builder.add(current_index, ir.Constant(self.codegen.i32, 1))
-        builder.store(next_index, index_ptr)
-        builder.branch(loop_head)
-
-        builder.position_at_end(loop_exit)
-        final_count = builder.load(count_ptr)
-        builder.ret(final_count)
-
-        if saved_builder and saved_block:
-            saved_builder.position_at_end(saved_block)

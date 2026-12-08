@@ -106,8 +106,7 @@ to. External variables follow the same rule.
 
 `malloc`, `free` and `exit` are the compiler's own: each is the first declaration of its
 name, so `fn malloc(i32 n) ptr = "malloc"` is [`CE5001`](error-catalog.md#ce5001) too. Every other libc symbol that
-the compiler declares (`write`, `fwrite`, `fprintf`, `setvbuf`, the ctype functions, the
-stdio handles, and the rest) is independent of a user declaration of the same name. Each
+the compiler declares (`write`, `fprintf`, `setvbuf`, the stdio handles, and the rest) is independent of a user declaration of the same name. Each
 call goes through the type of its own declaration, so a user `write` with a wrong count
 type does not change what `println` calls. As in C, a user declaration that does not match
 the C library is the user's fault.
@@ -213,7 +212,12 @@ A Sushi `string` is a UTF-8 fat pointer with three fields,
   function returns, so the copy lives for the call alone. It is freed exactly once.
   **No leak.**
 - A `string` **return** is converted from the C `char*` back into a Sushi fat
-  pointer.
+  pointer: an owned copy of the bytes up to the 0 byte. A `string` holds valid UTF-8, so
+  the copy replaces each maximal bad byte sequence with one U+FFFD (the rule of Rust
+  `String::from_utf8_lossy`; see
+  [The valid-UTF-8 rule](design/string-representation.md#the-valid-utf-8-rule)). Valid
+  bytes do not change. For the exact bytes, declare the return as a `ptr` and copy the
+  bytes with `ptr.to_bytes(0)`. A `Maybe@(string)` return follows the same rule.
 - The `errno` of the C call is kept across the frees of the arguments and across the
   conversion of the answer: an `errno()` directly after the call reads the errno of the
   C call, not the errno of a `free` or of the `malloc` of the answer.
@@ -254,7 +258,7 @@ fn main() i32:
     let i64 got = libc.read(fd, poke buf, buf.len() as i64)
     let i32 rc = libc.close(fd)
     buf.truncate(got as i32)
-    println(buf.to_string())
+    println(string.from_bytes(nom buf).realise(""))
     return Result.Ok(rc)
 ```
 
@@ -538,7 +542,8 @@ before the access (a signed type is sign-extended, an unsigned type is zero-exte
 | `p.load_ptr(off)` | `Maybe@(ptr)` | a pointer read; a NULL is `Maybe.None` |
 | `p.store_ptr(off, q)` | `~` | a pointer store |
 | `p.offset(n)` | `ptr` | the address `p + n`, for a walk over an array of records |
-| `p.to_string(off)` | `string` | an owned copy of the NUL-terminated C string at `off` |
+| `p.to_string(off)` | `string \| Utf8Error` | an owned copy of the NUL-terminated C string at `off`; bytes that are not UTF-8 give `Utf8Error.Invalid` with the offset of the first bad byte from `off` |
+| `p.to_bytes(off)` | `u8[]` | the exact bytes of the NUL-terminated C string at `off`, without the NUL |
 
 ```sushi
 unsafe external "C" as libc because "reading the wall clock":
@@ -587,7 +592,8 @@ fn main() i32:
 
 - **The type** is a number, `bool`, `ptr` or `Maybe@(ptr)`, and anything else is
   [`CE5003`](error-catalog.md#ce5003). A `char*` global is a `ptr` (or a `Maybe@(ptr)`), not a `string`: copy it out
-  with `to_string(0)` when you want the text.
+  with `to_string(0)` when you want the text (it checks the bytes), or `to_bytes(0)` for
+  the exact bytes.
 - **A read is namespaced** like a call, `libc.environ`, and it loads the global at the
   moment of the read. A `Maybe@(ptr)` read tests the pointer, and NULL is
   `Maybe.None`; a plain `ptr` read asserts non-null ([`RE2025`](error-catalog.md#re2025)), as a return does.

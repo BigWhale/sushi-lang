@@ -76,6 +76,42 @@ _add(ErrorMessage("CE6015", Severity.ERROR,
                      "bytes and the escape for a byte from 128 to 255. No character set is "
                      "assumed."))
 
+_add(ErrorMessage("CE6016", Severity.ERROR,
+    "the escape '{escape}' is not legal in a {literal_kind} literal: {reason}",
+    Category.SYNTAX, "Every string holds valid UTF-8 text. In a string, `\\x` goes up to "
+                     "`\\x7f`. In a byte literal, `a'\\xe9'` is the one byte 233. In a string, "
+                     "the same spelling would be the character U+00E9, which is two bytes. "
+                     "The help gives the `\\u` escape of the character and the byte for a "
+                     "`u8[]`. A `\\u` escape of a surrogate (U+D800 to U+DFFF) has no UTF-8 "
+                     "form and is refused too. A char literal `'x'` uses the escapes of a "
+                     "string through the same decoder, so it refuses the same escapes, and "
+                     "the message names the kind of the literal: string or char. Rust "
+                     "refuses the same escapes in a `str`."))
+
+_add(ErrorMessage("CE6017", Severity.ERROR,
+    "unknown escape '{escape}' in a {literal_kind} literal: {reason}",
+    Category.SYNTAX, "A string literal takes only the escapes in the table: `\\n`, `\\t`, "
+                     "`\\r`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\{`, `\\}`, `\\xNN` with two hex "
+                     "digits and `\\uNNNN` with four. Any other backslash is refused: the "
+                     "compiler kept `\"\\q\"` as the two characters `\\q` before, so a typo in "
+                     "an escape gave wrong text with no signal. Write `\\\\` for a backslash. "
+                     "A char literal takes the same table and refuses the same escapes; the "
+                     "message names the kind of the literal: string or char. A byte literal "
+                     "refuses an unknown escape too (CE6014). Rust refuses the same escapes "
+                     "in a `str`."))
+
+_add(ErrorMessage("CE6018", Severity.ERROR,
+    "malformed char literal '{literal}': {reason}",
+    Category.SYNTAX, "A char literal `'x'` holds exactly one Unicode scalar value: one "
+                     "character, or one escape of the string table. An empty literal is "
+                     "refused, and so is a literal of two or more characters: single "
+                     "quotes write a `char`, and double quotes write a string, so the help "
+                     "gives the string. In that string a double quote and a brace take a "
+                     "backslash, so `'{x}'` gives `\"\\{x\\}\"`, which does not "
+                     "interpolate `x`. A character that the eye reads as one can be two "
+                     "scalar values (a letter and a combining mark); it is a string too. A "
+                     "refused escape is CE6016 or CE6017, as in a string."))
+
 _add(ErrorMessage("CE6101", Severity.ERROR,
     "nested function definitions are not supported",
     Category.SYNTAX, "A function may only be defined at the top level. Use a lambda for a "

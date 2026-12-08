@@ -46,10 +46,11 @@ from sushi_lang.backend.expressions.operators import (
 from sushi_lang.backend.slir.foreign import extern_variable, read_extern_variable
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.types.arrays.indexing import (
-    array_length, char_length, element_address, slice_value)
+    array_length, char_decode, char_length, char_range, element_address, slice_value)
 from sushi_lang.backend.types.arrays.runs import (
     emit_array_value, emit_aggregate_copy, emit_fixed_array_into, moves_by_address)
 from sushi_lang.backend.types.structs import emit_struct_into, emit_struct_value
+from sushi_lang.semantics.chars import is_char_cast
 from sushi_lang.semantics.operators import (
     ARITHMETIC_OPS, BITWISE_OPS, COMPARISON_OPS, SHIFT_OPS, XOR_OP)
 from sushi_lang.semantics.slir import constants as k
@@ -328,6 +329,11 @@ def _binary(state: FunctionState, rvalue: r.Binary) -> ir.Value:
                                         by_address_or_value(state, rvalue.right),
                                         type_of_operand(state, rvalue.left))
         return state.builder.zext(answer, codegen.types.ll_type(BuiltinType.BOOL))
+    if _is_char_relation(state, rvalue):
+        # A char orders by its code point, an unsigned 32-bit value.
+        answer = emit_number_comparison(codegen, rvalue.op, operand_value(state, rvalue.left),
+                                        operand_value(state, rvalue.right), BuiltinType.U32)
+        return state.builder.zext(answer, codegen.types.ll_type(BuiltinType.BOOL))
     ty = _scalar_type(state, rvalue, type_of_operand(state, rvalue.left))
     right_type = _scalar_type(state, rvalue, type_of_operand(state, rvalue.right))
     left = operand_value(state, rvalue.left)
@@ -353,6 +359,13 @@ def _is_string_relation(state: FunctionState, rvalue: r.Binary) -> bool:
             and type_of_operand(state, rvalue.right) == BuiltinType.STRING)
 
 
+def _is_char_relation(state: FunctionState, rvalue: r.Binary) -> bool:
+    """A comparison of two chars."""
+    return (rvalue.op in COMPARISON_OPS
+            and type_of_operand(state, rvalue.left) == BuiltinType.CHAR
+            and type_of_operand(state, rvalue.right) == BuiltinType.CHAR)
+
+
 def _is_contract_relation(state: FunctionState, rvalue: r.Binary) -> bool:
     """A comparison of two enums or two structs of one type (a tuple is a struct), which
     reads the derived or implemented contract."""
@@ -368,10 +381,12 @@ def _unary(state: FunctionState, rvalue: r.Unary) -> ir.Value:
 
 
 def _cast(state: FunctionState, rvalue: r.Cast) -> ir.Value:
-    """A numeric cast, or the identity cast of a value of any type, which is the value."""
-    if type_of_operand(state, rvalue.operand) == rvalue.target:
+    """A numeric cast, or the identity cast of a value of any type, which is the value. A
+    `char` is its code point, an i32 that a `u32` reads as it is."""
+    source = type_of_operand(state, rvalue.operand)
+    if source == rvalue.target or is_char_cast(source, rvalue.target):
         return operand_value(state, rvalue.operand)
-    source = _scalar_type(state, rvalue, type_of_operand(state, rvalue.operand))
+    _scalar_type(state, rvalue, source)
     _scalar_type(state, rvalue, rvalue.target)
     return emit_value_cast(state.codegen, operand_value(state, rvalue.operand), source,
                            rvalue.target)
@@ -459,6 +474,17 @@ def _slice(state: FunctionState, rvalue: r.Slice) -> ir.Value:
                        operand_value(state, rvalue.end))
 
 
+def _char_range(state: FunctionState, rvalue: r.CharRange) -> ir.Value:
+    return char_range(state.codegen, place_address(state, rvalue.place),
+                      operand_value(state, rvalue.start),
+                      None if rvalue.end is None else operand_value(state, rvalue.end))
+
+
+def _char_decode(state: FunctionState, rvalue: r.CharDecode) -> ir.Value:
+    return char_decode(state.codegen, place_address(state, rvalue.place),
+                       operand_value(state, rvalue.start), operand_value(state, rvalue.end))
+
+
 _RVALUES: dict[type, Callable[[FunctionState, Any], ir.Value]] = {
     r.Use: _use,
     r.Binary: _binary,
@@ -469,4 +495,6 @@ _RVALUES: dict[type, Callable[[FunctionState, Any], ir.Value]] = {
     r.Clone: _clone,
     r.Len: _len,
     r.Slice: _slice,
+    r.CharRange: _char_range,
+    r.CharDecode: _char_decode,
 }

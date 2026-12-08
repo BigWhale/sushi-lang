@@ -1,0 +1,36 @@
+# `split_once` and `rsplit_once` answer two views of the receiver, with no copy. The
+# separator is in neither part. A part keeps the character count of non-ASCII text. An
+# empty separator matches at the start (`split_once`) or at the end (`rsplit_once`).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[a]-[b:c]\n[a:b]-[c]\nnone\nnone\n[]-[ab]\n[ab]-[]\n[ab]-[]\n[]-[ab]\n[čaj]-[žep] 3 3\n[čaj]-[žep] 3 3\n[]-[ab]\n[ab]-[]\n"
+# EXPECT_NO_LEAKS
+
+fn show(Maybe@((string, string)) m) ~:
+    match m:
+        Maybe.Some((head, tail)) -> println("[{head}]-[{tail}]")
+        Maybe.None() -> println("none")
+
+fn main() i32:
+    let string s = "a:b:c".concat("")
+    show(s.split_once(":"))
+    show(s.rsplit_once(":"))
+    let string miss = "abc".concat("")
+    show(miss.split_once(":"))
+    show(miss.rsplit_once(":"))
+    let string first = ":ab".concat("")
+    show(first.split_once(":"))
+    let string last = "ab:".concat("")
+    show(last.rsplit_once(":"))
+    show(last.split_once(":"))
+    show(first.rsplit_once(":"))
+    let string wide = "čaj→žep".concat("")
+    match wide.split_once("→"):
+        Maybe.Some((head, tail)) -> println("[{head}]-[{tail}] {head.len()} {tail.len()}")
+        Maybe.None() -> println("none")
+    match wide.rsplit_once("→"):
+        Maybe.Some((head, tail)) -> println("[{head}]-[{tail}] {head.len()} {tail.len()}")
+        Maybe.None() -> println("none")
+    let string plain = "ab".concat("")
+    show(plain.split_once(""))
+    show(plain.rsplit_once(""))
+    return 0

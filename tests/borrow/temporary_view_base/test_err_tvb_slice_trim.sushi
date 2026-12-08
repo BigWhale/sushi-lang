@@ -1,0 +1,13 @@
+# The view of `trim()` that is the base of a slice: a bound that changes the string frees
+# the bytes the view reads (#1425).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn bound(poke string s) i32:
+    s := "".clone()
+    return 2
+
+fn main() i32:
+    let string s = " Mostly Harmless ".clone()
+    let string t = s.trim()[0..bound(poke s)].clone()
+    println("{t}")
+    return 0

@@ -1,0 +1,9 @@
+# A slice of a view method answer is a view of the live receiver (#1407).
+# EXPECT_STDOUT_EXACT: "ostly Harmless\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let string v = s.trim()[1..]
+    println(v)
+    return 0

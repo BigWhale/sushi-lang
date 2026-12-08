@@ -11,5 +11,5 @@ fn main() i32:
     let i32 n = 0
     let string[2] words = ["mostly{n}", "harmless{n}"]
     foreach(w in words.iter()):
-        println(w.s(0, w.len() - 1))
+        println(w.sleft(w.len() - 1))
     return 0

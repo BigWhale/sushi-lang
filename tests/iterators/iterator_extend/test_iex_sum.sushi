@@ -1,0 +1,29 @@
+# An extension of `Iterator@(i64)` walks its `nom self` receiver. The call takes a lent
+# iterator (a temporary, a `let`, and an adapter over a lent iterator) and an owned one (a
+# range, and an iterator over a temporary array). The array is free again after the call.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6\n6\n12\n10\n60\n4\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+extend Iterator@(i64) sum(nom self) i64:
+    let i64 total = 0
+    foreach(x in self):
+        total := total + x
+    return total
+
+fn tens() i64[]:
+    return from([10, 20, 30])
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    println(xs.iter().sum())
+    let Iterator@(i64) it = xs.iter()
+    println(it.sum())
+    println(xs.iter().map(nom |i64 x| x * 2).sum())
+    let Iterator@(i64) r = 0..5
+    println(r.sum())
+    println(tens().iter().sum())
+    xs.push(4)
+    println(xs.len())
+    return 0

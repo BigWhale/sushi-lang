@@ -5,7 +5,7 @@
 use <collections/strings>
 
 fn word(string s) string:
-    return s.s(0, 8)
+    return s.sleft(8).clone()
 
 fn look(bool b) i32:
     if (b):

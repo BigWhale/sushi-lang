@@ -1,0 +1,28 @@
+# S6: a string slice and a string index are one forward scan of the characters. Each
+# s[a..b] and s[a..=b] in range, and each s[i], on a text that is not ASCII (the scan) and
+# on an ASCII text (the bounds are the byte offsets).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "|č|ča|čaj|čaj:|čaj: |čaj: x|čaj: x |čaj: x 🙂|čaj: x 🙂 |čaj: x 🙂 y|\n|a|aj|aj:|aj: |aj: x|aj: x |aj: x 🙂|aj: x 🙂 |aj: x 🙂 y|\n|j|j:|j: |j: x|j: x |j: x 🙂|j: x 🙂 |j: x 🙂 y|\n|:|: |: x|: x |: x 🙂|: x 🙂 |: x 🙂 y|\n| | x| x | x 🙂| x 🙂 | x 🙂 y|\n|x|x |x 🙂|x 🙂 |x 🙂 y|\n| | 🙂| 🙂 | 🙂 y|\n|🙂|🙂 |🙂 y|\n| | y|\n|y|\n|\nč|ča|čaj|čaj:|čaj: |čaj: x|čaj: x |čaj: x 🙂|čaj: x 🙂 |čaj: x 🙂 y|\na|aj|aj:|aj: |aj: x|aj: x |aj: x 🙂|aj: x 🙂 |aj: x 🙂 y|\nj|j:|j: |j: x|j: x |j: x 🙂|j: x 🙂 |j: x 🙂 y|\n:|: |: x|: x |: x 🙂|: x 🙂 |: x 🙂 y|\n | x| x | x 🙂| x 🙂 | x 🙂 y|\nx|x |x 🙂|x 🙂 |x 🙂 y|\n | 🙂| 🙂 | 🙂 y|\n🙂|🙂 |🙂 y|\n | y|\ny|\nč|a|j|:| |x| |🙂| |y|\n|t|to|tow|towe|towel|\n|o|ow|owe|owel|\n|w|we|wel|\n|e|el|\n|l|\n|\nt|to|tow|towe|towel|\no|ow|owe|owel|\nw|we|wel|\ne|el|\nl|\nt|o|w|e|l|\n"
+# EXPECT_NO_LEAKS
+
+fn cuts(string s) ~:
+    let i64 n = s.len()
+    foreach(a in 0..=n):
+        foreach(b in a..=n):
+            let string v = s[a..b]
+            print("{v}|")
+        println("")
+    foreach(a in 0..n):
+        foreach(b in a..n):
+            let string v = s[a..=b]
+            print("{v}|")
+        println("")
+    foreach(i in 0..n):
+        let char c = s[i]
+        print("{c}|")
+    println("")
+
+fn main() i32:
+    cuts("čaj: x 🙂 y")
+    cuts("towel")
+    return 0

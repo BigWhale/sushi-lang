@@ -1,0 +1,16 @@
+# A `nom self` receiver of an iterator extension can hold a lent iterator, which borrows
+# the storage of the caller: a return of it as an owned value is refused. A `nom self`
+# method has no `peek` return (CE2440), so the help names no return.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: "cannot leave the method or be kept: walk it or adapt it here"
+# EXPECT_STDERR_LACKS: "peek` return"
+use <collections/iter>
+
+extend Iterator@(i64) again(nom self) Iterator@(i64):
+    return self
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    foreach(x in xs.iter().again()):
+        println(x)
+    return 0

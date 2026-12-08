@@ -40,7 +40,9 @@ fn main() i32:
         Result.Ok(n) -> println("sent {n}")
         Result.Err(_) -> println("send failed")
     match served.recv_exact(2):
-        Result.Ok(heard) -> println("server got {heard.to_string()}")
+        Result.Ok(heard) ->
+            let string heard_text = string.from_bytes(nom heard.clone()).realise("")
+            println("server got {heard_text}")
         Result.Err(_) -> println("server recv_exact failed")
 
     match client.peer_ip():

@@ -22,11 +22,11 @@ and the body. An item that the walk owns moves into the binder, and the `None` e
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Sequence, cast
+from typing import TYPE_CHECKING, Optional, Sequence, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.generics.iterators import item_parts, lends_a_part
+from sushi_lang.semantics.generics.iterators import item_parts, lends_a_part, produces_from_a_text
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import CURSOR_NEXT
@@ -184,13 +184,16 @@ def _maybe_of(low: Lowering, payload: Type, span: Span) -> tuple[EnumType, int]:
 
 def producer_value(low: Lowering, node: e.Call, callee: Builtin) -> r.Aggregate:
     """A producer as a value. A lent one reads the place of its container, and an owned one
-    moves the temporary into its state."""
+    moves the temporary into its state. A producer over a text reads its text where it is
+    (`text_value`)."""
     ownership = low.answers.ownership
     lent = ownership.lent_of(node.shir_id)
     if lent is None:
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail="an iterator producer with no state reached SLIR")
     heap = not lent or bool(ownership.lent_on_heap(node.shir_id))
+    if produces_from_a_text(callee.method.family, callee.method.name, len(node.args)):
+        return _text_value(low, node, callee, lent, heap)
     part = (p.Copy(views.reference_place(low, callee.recv)) if lent
             else low.operand(callee.recv))
     container = cast(Type, deref_type(low.type_of(callee.recv)))
@@ -198,6 +201,26 @@ def producer_value(low: Lowering, node: e.Call, callee: Builtin) -> r.Aggregate:
     source: r.IterSource = (r.IterElements(container, lent) if view is None
                             else r.IterMapView(container, view.name, lent))
     return r.Aggregate(r.AggIterator(low.type_of(node), source, heap), (part,))
+
+
+def _text_value(low: Lowering, node: e.Call, callee: Builtin, lent: bool,
+                heap: bool) -> r.Aggregate:
+    """A producer over a text: a lent one reads its text, as a method of the string family
+    reads its receiver, and an owned one moves the temporary into its state. The delimiter of
+    `split` is moved when `borrow` took it (a temporary), and read when it is a place: the
+    state of a lent iterator holds a view of it, and an owned one its own copy."""
+    parts = [low.operand(callee.recv, in_place=True) if lent else low.operand(callee.recv)]
+    delimiter: Optional[r.Delimiter] = None
+    if node.args:
+        held = node.args[0].value
+        if low.answers.ownership.ownership_of(held.shir_id) is not None:
+            delimiter = "taken"
+            parts.append(low.operand(held))
+        else:
+            delimiter = "view" if lent else "copied"
+            parts.append(low.operand(held, in_place=True))
+    source = r.IterText(callee.method.name, lent, delimiter)
+    return r.Aggregate(r.AggIterator(low.type_of(node), source, heap), tuple(parts))
 
 
 def adapter_value(low: Lowering, node: e.Call, callee: Builtin) -> r.Aggregate:
@@ -226,6 +249,10 @@ def _iterator_type(low: Lowering, value: e.ShirExpr) -> IteratorType:
     return ty
 
 
+_COUNTED: dict[str, type[r.IterTake | r.IterSkip | r.IterStepBy]] = {
+    "take": r.IterTake, "skip": r.IterSkip, "step_by": r.IterStepBy}
+
+
 def _adapter_row(name: str, source: IteratorType, argument: Type | None,
                  span: Span) -> r.IterAdapter:
     """The row of the source table of a lazy adapter (ir.md 8.7)."""
@@ -237,6 +264,14 @@ def _adapter_row(name: str, source: IteratorType, argument: Type | None,
         return r.IterEnumerate(source)
     if name == "clone_each" and argument is None:
         return r.IterCloneEach(source)
+    if name in _COUNTED and argument is not None:
+        return _COUNTED[name](source)
+    if name == "chain" and isinstance(argument, IteratorType):
+        return r.IterChain(source)
+    if name == "take_while" and isinstance(argument, FunctionType):
+        return r.IterTakeWhile(source, argument)
+    if name == "flat_map" and isinstance(argument, FunctionType):
+        return r.IterFlatMap(source, argument)
     er.raise_internal_error("CE0000", span=span,
                             detail=f"the adapter '{name}' with no row reached SLIR")
 

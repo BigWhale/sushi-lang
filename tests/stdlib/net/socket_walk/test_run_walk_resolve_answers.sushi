@@ -18,8 +18,8 @@ fn joined(string host) string:
         Result.Err(e) -> return "{e}"
 
 fn main() i32:
-    println("v4 {joined('127.0.0.1')}")
-    println("v6 {joined('::1')}")
+    println("v4 {joined("127.0.0.1")}")
+    println("v6 {joined("::1")}")
     match sock_dns_resolve("localhost"):
         Result.Ok(answers) ->
             println("localhost answers {answers.len() > 0}")

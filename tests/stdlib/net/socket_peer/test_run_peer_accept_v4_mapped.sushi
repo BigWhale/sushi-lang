@@ -18,7 +18,7 @@ fn main() i32:
     println("version {version} high {high} low {low}")
     let (i32 pv, u64 ph, u64 pl, _) = sock_peer(afd).realise((0, 0, 0, -1))
     println("peer {pv} {ph} {pl}")
-    println("ip {sock_peer_ip(afd).realise('none')}")
+    println("ip {sock_peer_ip(afd).realise("none")}")
     sock_close(afd).realise(-1)
     sock_close(cfd).realise(-1)
     sock_close(lfd).realise(-1)

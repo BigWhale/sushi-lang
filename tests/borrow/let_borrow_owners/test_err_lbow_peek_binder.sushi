@@ -1,0 +1,13 @@
+# A `peek` binder of a match on a `let`-borrow freezes the owner of the borrow too: a
+# change of the list before the last use of the binder frees the bytes it reads (#1424).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string[] xs = from(["Mostly Harmless".clone()])
+    let Maybe@(string) m = xs.get(0)
+    match m:
+        Maybe.Some(peek a) ->
+            xs.clear()
+            println("{a}")
+        Maybe.None() -> ~
+    return 0

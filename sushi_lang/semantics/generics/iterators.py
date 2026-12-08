@@ -27,11 +27,33 @@ CONTAINER_ITERATORS = frozenset({"iter", "keys", "values", "entries", "pairs"})
 # The built-in families whose iterator methods are producers over a container.
 _PRODUCER_FAMILIES = frozenset({"array", "list", "hashmap"})
 
+# The built-in producers over the text of a string, with the count of their arguments:
+# `chars()` answers `Iterator@(char)`, and `split(d)`, `lines()` and `split_whitespace()`
+# answer `Iterator@(peek string)`, each item a view of the text.
+TEXT_ITERATORS: Mapping[str, int] = MappingProxyType({
+    "chars": 0, "split": 1, "lines": 0, "split_whitespace": 0})
+
+# The text producer that takes a delimiter: its state holds the delimiter too.
+SPLIT = "split"
+
 
 def produces_from_a_container(family: Optional[str], method: str, arity: int) -> bool:
     """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
     producer over a container? Each stage that walks SHIR asks this one rule."""
     return arity == 0 and method in CONTAINER_ITERATORS and family in _PRODUCER_FAMILIES
+
+
+def produces_from_a_text(family: Optional[str], method: str, arity: int) -> bool:
+    """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
+    producer over the text of a string? Its walk is a walk of a value, never a direct
+    walk."""
+    return family == "string" and TEXT_ITERATORS.get(method) == arity
+
+
+def produces_an_iterator(family: Optional[str], method: str, arity: int) -> bool:
+    """Is the call a built-in producer: over a container or over a text?"""
+    return (produces_from_a_container(family, method, arity)
+            or produces_from_a_text(family, method, arity))
 
 
 def is_lazy_adapter(family: Optional[str], method: str) -> bool:
@@ -42,25 +64,41 @@ def is_lazy_adapter(family: Optional[str], method: str) -> bool:
 # The adapters of an iterator (#1228, docs/design/iteration.md): compiler code, no import.
 # A LAZY adapter answers a new iterator over its receiver; a CONSUMER walks its receiver
 # to the end at the call. Each takes its receiver with `nom self`.
-LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each"})
+LAZY_ADAPTERS = frozenset({"map", "filter", "enumerate", "zip", "clone_each", "take", "skip",
+                           "step_by", "chain", "take_while", "flat_map"})
 CONSUMERS = frozenset({"fold", "partition", "collect"})
 ADAPTERS = LAZY_ADAPTERS | CONSUMERS
 
-# The built-in methods of the `Iterator` family: `it.clone()` on a value, the adapters,
-# and the static `Iterator.new(nom x)` on the type name. `new` takes its argument with
-# `nom`.
+# The lazy adapters that take a count: an index position of any integer type (docs/adr/0001).
+COUNTED_ADAPTERS = frozenset({"take", "skip", "step_by"})
+
+# The lazy adapters that take a second iterator: its owners join the owners of the result.
+TWO_SOURCE_ADAPTERS = frozenset({"zip", "chain"})
+
+# The lazy adapters that pass each item through in the mode of the receiver.
+PASSING_ADAPTERS = frozenset({"filter", "take", "skip", "step_by", "chain", "take_while"})
+
+# `it.next()` reads one item: it moves the cursor of its receiver (`poke self`).
+NEXT = "next"
+
+# The built-in methods of the `Iterator` family: `it.clone()` and `it.next()` on a value,
+# the adapters, and the static `Iterator.new(nom x)` on the type name. `new` takes its
+# argument with `nom`.
 ITERATOR_METHOD_ARITY: Mapping[str, int] = MappingProxyType({
-    "clone": 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
-    "clone_each": 0, "fold": 2, "partition": 1, "collect": 0})
+    "clone": 0, NEXT: 0, "new": 1, "map": 1, "filter": 1, "enumerate": 0, "zip": 1,
+    "clone_each": 0, "fold": 2, "partition": 1, "collect": 0, "take": 1, "skip": 1,
+    "step_by": 1, "chain": 1, "take_while": 1, "flat_map": 1})
 
 
 def _signatures() -> Mapping[str, Any]:
-    """The adapters, each written as a generic extension of `Iterator@(T)` would be.
+    """`next` and the adapters, each written as a generic extension of `Iterator@(T)` would
+    be.
 
     `T` is the VALUE type of the item, with no `peek`: a function reads the item as a
     borrow, whatever its mode. Every function and every iterator argument is taken with
-    `nom`. The return type is not read from the row: the item mode of the result follows
-    the item mode of the receiver (`adapter_result`).
+    `nom`. Each adapter takes its receiver with `nom self`, and `next` with `poke self`.
+    The return type is not read from the row: the item mode of the answer follows the item
+    mode of the receiver (`adapter_result`, `next_lends`).
     """
     from sushi_lang.semantics.generics.builtin_signatures import BuiltinParam, BuiltinSignature
     from sushi_lang.semantics.generics.types import TypeParameter
@@ -74,12 +112,15 @@ def _signatures() -> Mapping[str, Any]:
         return FunctionType(param_types=params, ok_type=ret, err_type=None,
                             param_modes=(ParamMode.BORROW,) * len(params))
 
-    def row(params: Tuple[Any, ...] = (), type_params: Tuple[str, ...] = ()) -> Any:
+    def row(params: Tuple[Any, ...] = (), type_params: Tuple[str, ...] = (),
+            self_mode: str = "nom") -> Any:
         return BuiltinSignature(receiver_params=("T",), type_params=type_params,
-                                params=params, ret_type=BuiltinType.BLANK, self_mode="nom")
+                                params=params, ret_type=BuiltinType.BLANK, self_mode=self_mode)
 
     predicate = BuiltinParam("pred", fn((item,), BuiltinType.BOOL), is_nom=True)
+    count = BuiltinParam("n", BuiltinType.I64)
     return MappingProxyType({
+        NEXT: row(self_mode="poke"),
         "map": row((BuiltinParam("f", fn((item,), out), is_nom=True),), ("U",)),
         "filter": row((predicate,)),
         "enumerate": row(),
@@ -90,6 +131,13 @@ def _signatures() -> Mapping[str, Any]:
                      BuiltinParam("f", fn((acc, item), acc), is_nom=True)), ("A",)),
         "partition": row((predicate,)),
         "collect": row(),
+        "take": row((count,)),
+        "skip": row((count,)),
+        "step_by": row((count,)),
+        "chain": row((BuiltinParam("other", IteratorType(element_type=item), is_nom=True),)),
+        "take_while": row((predicate,)),
+        "flat_map": row((BuiltinParam("f", fn((item,), IteratorType(element_type=out)),
+                                      is_nom=True),), ("U",)),
     })
 
 
@@ -122,6 +170,17 @@ def lent_whole(iterator: IteratorType) -> Optional[bool]:
     if all(iterator.peeks):
         return True
     return None
+
+
+def next_lends(iterator: IteratorType, owns: Callable[[Type], bool]) -> Optional[bool]:
+    """Does `next()` answer a view? True when the item lends a part and no owned part owns
+    a resource: the answer borrows what the iterator walks. False for an owned item. None
+    when an owned part owns beside a lent part: one `Maybe@(T)` cannot both own and lend."""
+    if not lends_a_part(iterator):
+        return False
+    owned = (part for part, lent in zip(item_parts(iterator), iterator.peeks, strict=True)
+             if not lent)
+    return None if any(owns(part) for part in owned) else True
 
 
 def lends_a_part(iterator: IteratorType) -> bool:

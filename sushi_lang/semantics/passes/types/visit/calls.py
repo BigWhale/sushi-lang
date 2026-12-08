@@ -62,7 +62,8 @@ from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
-from sushi_lang.semantics.generics.primitives import primitive_method_return_type
+from sushi_lang.semantics.generics.primitives import (
+    PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.maybe import (
@@ -78,10 +79,8 @@ from sushi_lang.semantics.param_modes import (
     CalleeKind, Convention, ParamMode, declared_modes, modes_for, param_mode, receiver_mode)
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import (
-    NOTHING_TYPED, Parameters, argument_span, check_arguments, marked_type,
-    reject_misplaced_spread)
-from sushi_lang.semantics.passes.types.arrays import (
-    check_array_method, check_index_operand, reject_non_index)
+    NOTHING_TYPED, Parameters, check_arguments, reject_misplaced_spread)
+from sushi_lang.semantics.passes.types.arrays import check_array_method, index_arguments
 from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
@@ -112,7 +111,8 @@ from sushi_lang.semantics.passes.types.visit.container_statics import (
 from sushi_lang.semantics.passes.types.visit.contract_calls import (
     check_contract_method, promised_contract_family)
 from sushi_lang.semantics.passes.types.visit.extern_calls import (
-    ERRNO, ErrnoFunction, check_errno_call, check_extern_call, check_foreign_ptr_call)
+    ERRNO, STDLIB_INTRINSICS, ErrnoFunction, StdlibIntrinsic, check_errno_call,
+    check_extern_call, check_foreign_ptr_call)
 from sushi_lang.semantics.passes.types.visit.function_values import (
     check_field_call, check_function_clone, check_value_call, function_behind_local)
 from sushi_lang.semantics.passes.types.visit.generic_calls import resolve_generic_call
@@ -214,6 +214,8 @@ def _check_free_call(validator: TypeValidator, node: e.Call,
         return None
     if isinstance(sig, ErrnoFunction):
         return check_errno_call(validator, node, ref)
+    if isinstance(sig, StdlibIntrinsic):
+        return STDLIB_INTRINSICS[sig.name](validator, node, ref)
     if isinstance(sig, ExternalSig):
         return check_extern_call(validator, node, ref, sig)
     if reject_private_call(validator, "function", sig, ref.loc):
@@ -295,7 +297,7 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
         if arm is None:
             raise_internal_error("CE0000", span=node.loc,
                                  detail=f"the method family '{family.name}' has no arm")
-        callee = Builtin(target.recv, family.callee(target.name))
+        callee = Builtin(target.recv, family.callee(target.name, len(node.args)))
         validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
         return arm(validator, node, receiver, target.name, family)
     if answer.rung is not MethodRung.PERK and _rejects_a_chain(validator, node, target,
@@ -355,10 +357,11 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
 
 def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.Static,
                             static: PrimitiveStatic) -> Type:
-    """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`: the one
-    argument through the one argument check, with the mode of the row. A wrong count is
-    CE2009 and skips the argument. The call yields the type of the row after either fault:
-    with an error enum, the `Result` of the two, through the intern seam."""
+    """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`,
+    `char.from_u32(v)`: the one argument through the one argument check, with the mode of
+    the row. A wrong count is CE2009 and skips the argument. The call yields the type of the
+    row after either fault: with an error enum, the `Result` of the two, and with `maybe`,
+    the `Maybe` of it, through the intern seam."""
     family = STRING_FAMILY if target.ty == BuiltinType.STRING else PRIMITIVE_FAMILY
     callee = BuiltinStatic(target.ty, METHOD_TYPE_REGISTRY.family(family).callee(target.name))
     validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
@@ -367,6 +370,10 @@ def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.St
                     node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
                     declared=Parameters(node.shir_id, (mode,), [static.param_name]),
                     stop_on_arity=True)
+    if static.maybe:
+        from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
+        return ensure_maybe_type_in_table(validator.enum_table, static.returns,
+                                          struct_table=validator.struct_table.by_name)
     if static.error is None:
         return static.returns
     from sushi_lang.semantics.generics.results import ensure_result_type_in_table
@@ -505,46 +512,37 @@ def check_method_arguments(validator: TypeValidator, node: e.Call, owner: Type, 
 
 def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Type,
                             name: str, family: MethodFamily) -> Optional[Type]:
-    """A primitive method takes no argument and yields the type of its row. A wrong count
-    is CE2009, and the call still yields that type."""
-    reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
-                            f"{display_type(receiver)}.{name}", family.arity)
+    """A primitive method takes the arguments of its row (most take none) and yields the
+    type of its row. A wrong count is CE2009 and skips the argument types; a wrong argument
+    type is CE2006 at the argument. The call still yields that type."""
+    if not reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
+                                   f"{display_type(receiver)}.{name}", family.arity):
+        params = PRIMITIVE_METHOD_PARAMS.get(name, ())
+        if params:
+            _check_builtin_arguments(validator, node, name, family, params, er.ERR.CE2006,
+                                     callee_name=f"{display_type(receiver)}.{name}")
     return primitive_method_return_type(receiver, name)
 
 
 def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Type,
                          name: str, family: MethodFamily) -> Optional[Type]:
-    """A string method takes the arguments of its row and yields the type of its row.
+    """A string method takes the arguments of its row and yields the type of its row. The
+    row is the one of the name and the argument count (`get(i)` and `get(a, b)`).
 
     A wrong count is CE2009 and skips the argument types; a wrong argument type is
-    CE2006 at the argument. The call yields its type after either fault.
+    CE2006 at the argument. The call yields its type after either fault, when one row
+    answers the name.
     """
-    from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS
-    spec = METHOD_SPECS.get(name)
+    from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
+    spec = string_method_spec(name, len(node.args))
     miscount = reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                        f"{display_type(receiver)}.{name}", family.arity)
     if not miscount and spec is not None:
         _check_builtin_arguments(validator, node, name, family, spec.arg_types,
                                  er.ERR.CE2006, callee_name=spec.name,
-                                 typed=_index_arguments(validator, node, spec.indexes,
-                                                        spec.arg_types))
-    yielded = string_method_return_type(validator, name)
-    return yielded
-
-
-def _index_arguments(validator: TypeValidator, node: e.Call, indexes: frozenset,
-                     params: Sequence[Type]) -> Mapping[int, Optional[Type]]:
-    """Each argument in an index position through the index seam (`arrays.py`). One that it
-    takes answers the type of its row, so the argument check compares it as a fit; one that
-    it refuses answers None, and the argument check reports nothing more."""
-    typed: dict[int, Optional[Type]] = {}
-    for at in sorted(indexes):
-        arg = node.args[at]
-        got = marked_type(arg, check_index_operand(validator, arg.value))
-        refused = got is None or reject_non_index(validator, arg.value, got, argument=at + 1,
-                                                  span=argument_span(arg))
-        typed[at] = None if refused else params[at]
-    return typed
+                                 typed=index_arguments(validator, node, spec.indexes,
+                                                       spec.arg_types))
+    return string_method_return_type(validator, name, len(node.args))
 
 
 def _check_builtin_arguments(validator: TypeValidator, node: e.Call, name: str,
@@ -638,11 +636,14 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 
 
 def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
-                       name: str) -> Optional[FuncSig | GenericFuncDef | ErrnoFunction]:
+                       name: str) -> Optional[FuncSig | GenericFuncDef | ErrnoFunction
+                                          | StdlibIntrinsic]:
     """The function that a bare name calls in this unit, or None after its error.
 
     The own concrete function of the unit wins over a generic function of the scope. A call
-    of `errno` with no function of that name answers the name of the intrinsic. A bare call that constructs a struct is a
+    of `errno` with no function of that name answers the name of the intrinsic. A call of a
+    stdlib-only intrinsic answers its row in a unit that may use the stdlib internals; in
+    another unit it is CE0165. A bare call that constructs a struct is a
     `StructInit` (lowering, #1076), never a call.
     """
     own = own_concrete_function(validator.func_table, name, validator.current_unit_name)
@@ -655,6 +656,12 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
     if sig is None:
         if name == ERRNO_FUNCTION:
             return ERRNO
+        if name in STDLIB_INTRINSICS:
+            gate = validator.marker_gate
+            if gate is not None and gate.stdlib:
+                return StdlibIntrinsic(name)
+            er.emit(validator.reporter, er.ERR.CE0165, ref.loc, name=name)
+            return None
         reject_undefined_function(validator, name, ref.loc)
         return None
     if reject_ambiguous_name(validator, "function", name, ref.loc):

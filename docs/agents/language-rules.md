@@ -266,10 +266,20 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   slice bound, count) it takes `i64`, as every bare literal there; in a range bound it
   takes the type of the range. It is legal in an expression, a `const` and a `match`
   arm; not as an array size or a negative arm. The `a` touches the quote (`a '/'` is CE6001).
+- **Char literal** `'x'` (docs/design/string-representation.md, "The `char` type"): one
+  Unicode scalar value, `BuiltinType.CHAR`, an `i32` in the backend. Single quotes are a
+  `char` ONLY; a string is always `"..."`. The escapes are the string escapes, through the
+  one decoder `process_string_escapes` (CE6016, CE6017). `''` and `'ab'` are CE6018 (the
+  help of `'ab'` names the string, and the literal recovers to that string). A char is no
+  number: `c + 1` is CE2518, `c == 97` is CE2513, and the one cast is `c as u32` (any other
+  is CE2014). The way back is `char.from_u32(v)`, a `Maybe@(char)`. A match on a char needs
+  a `_` arm (CE2074). A char does not cross the C boundary (CE5003). A held char prints as
+  `'x'`; a hole and `print` write the character alone.
 - **An index position takes any integer type** (docs/adr/0001-index-width-i64.md, the Go
-  rule): `arr[i]`, `s[i]` (a one-character `string` view at a CHARACTER index; the byte is
-  `s.as_bytes()[i]`), a slice bound, a repeat count, and the position or count
-  argument of a built-in method of `T[]`, `List@(T)` and `string`. A bare literal there takes
+  rule): `arr[i]`, `s[i]` (the `char` at a CHARACTER index, a plain value; `s.get(i)` is
+  its `Maybe@(char)` twin that never traps; the byte is `s.as_bytes()[i]`), a slice bound,
+  a repeat count, and the position or count argument of a built-in method of `T[]`,
+  `List@(T)` and `string`. A bare literal there takes
   `i64`. A float is CE2121 (CE2006 as a method argument). The bounds check compares the
   index and the length at 64 bits, so a negative index and an index of 2^32 both trap
   (RE2020). A range bound (`a..b`) is no index position (the range has the type of its
@@ -296,8 +306,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   body as in a constant; a computed divisor is not checked (#709).
 - **Comparison operands** (`reject_uncomparable_operands`, `passes/types/expressions.py`):
   `== !=` read `Eq`, `< <= > >=` read `Ord`. A primitive keeps its closed set: `== !=` take a
-  number, a `bool` or a `string`; `< <= > >=` a number or a `string` (a bare `bool` has no
-  order, by choice). A struct or an enum, `Maybe`/`Result` included, compares by its derived
+  number, a `bool`, a `char` or a `string`; `< <= > >=` a number, a `char` (by code point)
+  or a `string` (a bare `bool` has no order, by choice). A struct or an enum, `Maybe`/`Result` included, compares by its derived
   or implemented contract. A mixed pair is one error; a type with no such comparison is
   another, with a note that names the field that stops it. A **string order reads bytes**:
   `memcmp` over the common prefix, then the length (a prefix is less); never a collation.

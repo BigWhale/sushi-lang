@@ -1,0 +1,14 @@
+# The body of a walk in place calls `next()` on the walked iterator. The item of the round
+# borrows the walked iterator, so a use of the item after the call is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn pairs(poke Iterator@(peek string) it) ~:
+    foreach(s in it):
+        let Maybe@(string) next = it.next()
+        println("{s} {next.realise("-")}")
+
+fn main() i32:
+    let Iterator@(peek string) w = from(["a", "b"]).iter()
+    pairs(poke w)
+    return 0

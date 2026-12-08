@@ -280,7 +280,7 @@ elements hash alike, at each level, so `[[1, 2], [3, 4]]` as an `i32[2][2]` and 
 An array goes into an interpolation hole and into `print` / `println` when its element has
 a string form. It prints its elements in brackets, in the form a struct that holds it
 prints: a string element in quotes, a nested array in its own brackets, and `[]` when it
-is empty. A `u8[]` prints as numbers; `.to_string()` gives the text.
+is empty. A `u8[]` prints as numbers; `string.from_bytes(nom b)` gives the text.
 
 ```sushi
 fn main() i32:
@@ -625,7 +625,7 @@ the last `dist` elements. This is the back-reference copy of LZ77 (DEFLATE, zlib
 fn main() i32:
     let u8[] out = from([a'a', a'b', a'c'])
     out.extend_back(3, 6)
-    println(out.to_string())      # abcabcabc
+    println(string.from_bytes(nom out.clone()).realise(""))      # abcabcabc
     let i32[] run = from([1, 2, 3])
     run.extend_back(2, 5)
     println("{run}")              # [1, 2, 3, 2, 3, 2, 3, 2]
@@ -670,7 +670,8 @@ fn main() i32:
     let u8[] buf = from([])
     buf.extend_str("Mostly ")
     buf.extend_str("Harmless")
-    println("{buf.to_string()} {buf.len()}")
+    let string text = string.from_bytes(nom buf.clone()).realise("")
+    println("{text} {buf.len()}")
     return 0
 ```
 
@@ -688,8 +689,8 @@ Only a dynamic `u8[]` takes `.extend_str()`. Another element type and a fixed `u
 
 A **fresh** array holding a range of the source. The two spell the range differently and
 do nothing else differently: `.s()` takes an exclusive END index, and `.ss()` takes a
-LENGTH. They are named for `string.s(start, end)` and `string.ss(start, length)`, which
-mean the same for text.
+LENGTH. A string has no `s()` and no `ss()`: `sleft`, `sright` and `get(start, end)` take a
+part of a string.
 
 ```sushi
 let i32[] src = from([10, 20, 30, 40, 50, 60])
@@ -704,7 +705,7 @@ better with `.ss()`.
 Both work on a fixed array too, and both always answer a `T[]`, because the length is a
 run-time value.
 
-**A range outside the source is CLAMPED**, exactly as it is for the string twins. Nothing
+**A range outside the source is CLAMPED**, as `sleft` and `sright` of a string are. Nothing
 traps and nothing is refused: a start before the beginning becomes 0, a start past the end
 gives an empty array, a run past the end stops at the end, and an end before the start
 gives an empty array.
@@ -784,29 +785,18 @@ arr.destroy()
 # arr.len()  # ERROR CE2406 (use of destroyed variable)
 ```
 
-## Byte Array Only (u8[])
+## Bytes to text
 
-### `.to_string() -> string`
-
-Zero-cost UTF-8 conversion.
-
-```sushi
-let u8[] bytes = from([72 as u8, 105 as u8])
-let string text = bytes.to_string()  # "Hi"
-```
-
-`.to_string()` does not check the bytes. The bytes must be valid UTF-8.
-
-### `.to_string_checked() -> Result@(string, StdError)`
-
-The checked conversion: it validates the bytes as UTF-8 first, and answers
-`Result.Err(StdError.Error)` when they are not valid.
+A `u8[]` has no method that gives a `string`: every `string` holds valid UTF-8. The
+conversion is the static `string.from_bytes(nom b)`, which checks the bytes and answers
+`string | Utf8Error`. Bad bytes give `Utf8Error.Invalid(offset)`, the offset of the first
+bad byte.
 
 ```sushi
 let u8[] bad = from([0xff as u8, 0x61 as u8])
-match bad.to_string_checked():
+match string.from_bytes(nom bad):
     Result.Ok(s) -> println(s)
-    Result.Err(_) -> println("bad utf8")
+    Result.Err(Utf8Error.Invalid(at)) -> println("bad utf8 at {at}")
 ```
 
 ## Memory Management

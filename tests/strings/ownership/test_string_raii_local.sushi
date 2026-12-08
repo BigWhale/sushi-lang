@@ -5,10 +5,10 @@
 use <collections/strings>
 
 fn main() i32:
-    let string[] parts = from(['p', 'q', 'r'])
-    let string j = ','.join(parts)
+    let string[] parts = from(["p", "q", "r"])
+    let string j = ",".join(parts)
 
-    let string s = 'hello world'
+    let string s = "hello world"
     let string u = s.upper()
 
     let i32 x = 60

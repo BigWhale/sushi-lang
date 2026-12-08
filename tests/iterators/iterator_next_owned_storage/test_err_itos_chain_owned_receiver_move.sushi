@@ -1,0 +1,16 @@
+# A chain of an owned iterator and a lent iterator owns storage, so its item borrows the
+# iterator too. A move of the iterator while the item lives is refused (#1417).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn make_vec() string[]:
+    return from(["Mostly".clone()])
+
+fn main() i32:
+    let string[] xs = from(["Harmless".clone()])
+    let Iterator@(peek string) it = make_vec().iter().chain(nom xs.iter())
+    let Maybe@(string) first = it.next()
+    foreach(t in it.take(1)):
+        println(t)
+    println("{first.realise("-")}")
+    return 0

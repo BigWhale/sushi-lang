@@ -101,7 +101,8 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
         "InvalidInput",      # EINVAL, ENAMETOOLONG
         "Os",                # the raw errno
         "Other",             # anything else
-    ), payloads={"Os": (BuiltinType.I32,)}, is_error=True),
+        "InvalidUtf8",       # a text read of bytes that are not UTF-8: the offset
+    ), payloads={"Os": (BuiltinType.I32,), "InvalidUtf8": (BuiltinType.I64,)}, is_error=True),
 )
 
 

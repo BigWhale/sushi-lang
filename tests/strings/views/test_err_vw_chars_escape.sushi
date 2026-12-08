@@ -1,0 +1,12 @@
+# A view from `trim_chars` of `<collections/strings>` cannot be returned as an owned string.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+
+use <collections/strings>
+
+fn clean(string s) string:
+    return s.trim_chars("/")
+
+fn main() i32:
+    let string s = "/Mostly Harmless/".concat("")
+    println(clean(s))
+    return 0

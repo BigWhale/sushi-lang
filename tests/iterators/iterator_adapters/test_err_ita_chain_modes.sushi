@@ -1,0 +1,11 @@
+# `chain` takes an iterator with the item of its receiver, in the same mode. A `peek string`
+# item and an owned `string` item are two types, so the argument is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a"])
+    let Iterator@(string) loud = xs.iter().map(nom |string s| "{s}!")
+    foreach(s in xs.iter().chain(nom loud)):
+        println(s)
+    return 0

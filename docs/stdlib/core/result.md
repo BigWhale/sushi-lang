@@ -123,8 +123,7 @@ Generic fallback for simple errors.
 
 ### Utf8Error
 
-The error of `string.from_bytes` and of `StringBuilder.finish`, when the bytes are not
-UTF-8.
+The error of `string.from_bytes` and of `ptr.to_string`, when the bytes are not UTF-8.
 
 - `Utf8Error.Invalid(i64)` - The byte offset where the first bad sequence starts
 

@@ -14,7 +14,7 @@ fn odd_tens() Iterator@(i32):
 
 fn main() i32:
     foreach(s in long_words()):
-        println(s.s(1, s.len()))
+        println(s.sright(s.len() - 1))
     foreach(x in odd_tens()):
         println(x)
     return 0

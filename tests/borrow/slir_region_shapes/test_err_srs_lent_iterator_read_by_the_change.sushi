@@ -1,0 +1,19 @@
+# A `poke` of a lent iterator reads the storage of its owners while the call runs: an
+# argument that changes an owner frees the items the iterator walks (#1426).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+use <collections/iter>
+
+fn step(poke Iterator@(peek string) it, i32 n) i32:
+    println(it.next().realise("none"))
+    return n
+
+fn wipe(poke string[] xs) i32:
+    xs.clear()
+    return 1
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    let Iterator@(peek string) it = xs.iter()
+    println(step(poke it, wipe(poke xs)))
+    return 0

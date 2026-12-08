@@ -33,7 +33,7 @@ fn main() i32:
     println(walk_list(many))
     let i32 k = 0
     let List@(string) words = List.new()
-    words.push("six{k}".s(0, 3))
-    words.push("seven{k}".s(0, 5))
+    words.push("six{k}".sleft(3).clone())
+    words.push("seven{k}".sleft(5).clone())
     println(walk_words(words))
     return 0

@@ -13,6 +13,6 @@ fn main() i32:
     let (a, b) = s.name
     println("{a} {b}")
     let (string w, _) = s.name
-    println(w.s(0, 5))
+    println(w.sleft(5))
     println(s.name.0.len() - 8)
     return 0

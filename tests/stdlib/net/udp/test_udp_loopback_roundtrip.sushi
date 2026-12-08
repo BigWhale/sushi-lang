@@ -25,14 +25,17 @@ fn main() i32:
     a.send_to(greeting, "127.0.0.1", port_b).realise(-1)
     match b.recv_from(64):
         Result.Ok(dg) ->
-            println("b got {dg.data.to_string()}")
+            let string dg_data_text2 = string.from_bytes(nom dg.data.clone()).realise("")
+            println("b got {dg_data_text2}")
             println("from {dg.peer_ip}")
         Result.Err(_) -> println("b recv_from failed")
 
     let u8[] answer = "42".to_bytes()
     b.send_to(answer, "127.0.0.1", port_a).realise(-1)
     match a.recv_from(64):
-        Result.Ok(dg) -> println("a got {dg.data.to_string()}")
+        Result.Ok(dg) ->
+            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            println("a got {dg_data_text}")
         Result.Err(_) -> println("a recv_from failed")
 
     if (not a.close().is_ok()):

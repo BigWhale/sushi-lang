@@ -1,0 +1,9 @@
+# `u8[].to_string_checked()` merged into `string.from_bytes(nom b)`, so the method is
+# not defined.
+# EXPECT_ERROR_CODE: CE2008
+fn main() i32:
+    let u8[] b = from([77, 111])
+    match b.to_string_checked():
+        Result.Ok(s) -> println(s)
+        Result.Err(_) -> println("bad")
+    return 0

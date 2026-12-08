@@ -1,0 +1,19 @@
+# The items of `flat_map` are OWNED. An inner iterator that lends items of an owning type
+# walks storage that it owns, and `flat_map` frees that storage when the inner iterator
+# ends, while an item of it can still live. So that function is an error, and the escape
+# is an owned copy of each item: `.clone_each()` at the end of the function.
+# EXPECT_ERROR_CODES_EXACT: CE2129
+# EXPECT_STDERR_CONTAINS: ".clone_each()"
+use <collections/iter>
+
+fn words(i32 n) string[]:
+    let string[] out = from([])
+    foreach(k in 0..n):
+        out.push("w{k}")
+    return out
+
+fn main() i32:
+    let i32[] counts = from([1, 2])
+    foreach(w in counts.iter().flat_map(nom |i32 n| words(n).iter())):
+        println(w)
+    return 0

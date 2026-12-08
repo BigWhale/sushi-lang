@@ -1,0 +1,44 @@
+# The argument of an array search method changes the array. Each method reads the array
+# where it is, after its arguments, so each call is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_array_search_argument_writes_receiver.sushi:27:38: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `a.contains(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_array_search_argument_writes_receiver.sushi:27:22
+# EXPECT_STDERR_CONTAINS: is read here, by `b.index_of(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `c.index_of_from(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `d.starts_with(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `e.eq_range(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `names.contains(...)`, after the change
+
+fn grow(poke i32[] all) i32:
+    all.push(42)
+    return 42
+
+fn grow_to(poke i32[] all) i32[]:
+    all.push(42)
+    return from([1, 2, 42])
+
+fn add_name(poke string[] all) string:
+    all.push("Marvin".clone())
+    return "Marvin"
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    let bool found = a.contains(grow(poke a))
+    println("contains: {found}")
+    let i32[] b = from([1, 2])
+    let i32 at = b.index_of(grow(poke b)).realise(-1) as i32
+    println("index_of: {at}")
+    let i32[] c = from([1, 2])
+    let i32 from_at = c.index_of_from(grow(poke c), 0).realise(-1) as i32
+    println("index_of_from: {from_at}")
+    let i32[] d = from([1, 2])
+    let bool starts = d.starts_with(grow_to(poke d))
+    println("starts_with: {starts}")
+    let i32[] e = from([1, 2])
+    let bool same = e.eq_range(grow(poke e) - 40, from([42]))
+    println("eq_range: {same}")
+    let string[] names = from(["Arthur".clone()])
+    let bool has = names.contains(add_name(poke names))
+    println("names: {has}")
+    return 0

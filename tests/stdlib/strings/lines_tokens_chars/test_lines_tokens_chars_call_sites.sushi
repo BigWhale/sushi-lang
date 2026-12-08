@@ -5,39 +5,39 @@
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
 use <collections/strings>
+use <collections/iter>
 
 fn count_lines(string text) i32:
-    return text.lines().len() as i32
+    return text.lines().clone_each().collect().len() as i32
 
-fn take(nom string[] parts) string:
+fn take(nom Iterator@(peek string) parts) string:
     let string out = ""
-    foreach(p in parts.iter()):
+    foreach(p in parts):
         out := "{out}[{p}]"
     return out
 
-fn words_of(string text) string[]:
-    let string owned = "{text} c".clone()
-    return owned.split_whitespace()
+fn words_of(string text) Iterator@(peek string):
+    return "{text} c".split_whitespace()
 
 fn main() i32:
     let string src = "one\r\ntwo".clone()
-    println(src.lines().len())
+    println(src.lines().clone_each().collect().len())
     println(count_lines("a\nb\nc\n"))
     let string x = "left"
     let string y = "right"
     let string joined = ""
-    foreach(line in "{x}\n{y}".lines().iter()):
+    foreach(line in "{x}\n{y}".lines()):
         joined := "{joined}[{line}] "
     println(joined.trim())
     let string marked = ""
-    foreach(c in "héy".chars().iter()):
+    foreach(c in "héy".chars()):
         marked := "{marked}<{c}>"
     println(marked)
     let string abc = "a b c"
-    println("words {abc.split_whitespace().len()}")
+    println("words {abc.split_whitespace().clone_each().collect().len()}")
     println(take(nom words_of("a b")))
-    println("Mostly\nHarmless\n".lines().len())
+    println("Mostly\nHarmless\n".lines().clone_each().collect().len())
     println(take(nom "Mostly \t Harmless///".trim_end_matches("/").split_whitespace()))
-    let string[] kept = "x y z".clone().split_whitespace()
-    println("first={kept[0]} last={kept[2]}")
+    let List@(string) kept = "x y z".clone().split_whitespace().clone_each().collect()
+    println("first={kept.first().realise("-")} last={kept.last().realise("-")}")
     return 0

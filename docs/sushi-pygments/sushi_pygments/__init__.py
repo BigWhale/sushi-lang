@@ -41,13 +41,13 @@ _KEYWORD_CONSTANTS = ("true", "false", "self")
 # Built-in primitive and scalar types.
 _TYPES = (
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64",
-    "f32", "f64", "bool", "string", "file", "ptr",
+    "f32", "f64", "bool", "char", "string", "file", "ptr",
 )
 
 # Built-in generic types, collections, and error enums.
 _BUILTIN_TYPES = (
     "Result", "Maybe", "Option", "Own", "List", "HashMap", "Iterator", "Entry",
-    "StdError", "FileError", "IoError", "ProcessError", "EnvError",
+    "StdError", "FileError", "IoError", "ProcessError", "EnvError", "Utf8Error",
 )
 
 # Built-in free functions / constructors.
@@ -79,13 +79,13 @@ class SushiLexer(RegexLexer):
             (r"##:", String.Doc, "docblock"),
             (r"#.*$", Comment.Single),
 
-            # A byte literal `a'x'`, before the single-quote string and the name rule.
-            # The `a` touches the quote; `a '/'` is a name and a string.
+            # A byte literal `a'x'`, before the char literal and the name rule.
+            # The `a` touches the quote; `a '/'` is a name and a char.
             (r"\ba'(?:[^'\\\n]|\\.)*'", String.Char),
 
-            # Strings.
+            # Strings, and the char literal `'x'` in single quotes.
             (r'"', String.Double, "dqs"),
-            (r"'", String.Single, "sqs"),
+            (r"'", String.Char, "char"),
 
             # `fn name` -> highlight the function name.
             (r"(fn)(\s+)([a-zA-Z_]\w*)",
@@ -162,11 +162,11 @@ class SushiLexer(RegexLexer):
             (r".", String.Doc),
         ],
 
-        # Single-quoted strings are literal (no interpolation).
-        "sqs": [
+        # A char literal `'x'`: one character or one escape, with no interpolation.
+        "char": [
             (r"\\.", String.Escape),
-            (r"'", String.Single, "#pop"),
-            (r"[^'\\]+", String.Single),
-            (r".", String.Single),
+            (r"'", String.Char, "#pop"),
+            (r"[^'\\]+", String.Char),
+            (r".", String.Char),
         ],
     }

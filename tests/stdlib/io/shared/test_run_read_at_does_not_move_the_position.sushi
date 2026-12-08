@@ -11,9 +11,11 @@ use <io/fs>
 fn probe(string path) ~ | IoError:
     let File f = open(path, FileMode.Read())??
     let u8[] tail = f.read_at(7 as i64, 8)??
-    println("at 7: {tail.to_string()}")
+    let string tail_text = string.from_bytes(nom tail).realise("")
+    println("at 7: {tail_text}")
     let u8[] head = f.read_at(0 as i64, 6)??
-    println("at 0: {head.to_string()}")
+    let string head_text = string.from_bytes(nom head).realise("")
+    println("at 0: {head_text}")
     let i64 at = f.tell()??
     println("position {at}")
     let string all = f.read_all()??

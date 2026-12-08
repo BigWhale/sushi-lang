@@ -22,7 +22,7 @@ fn read_split@(R: Reader)(poke R src) string | IoError:
     let u8[] second = src.read_bytes(2)??
     println("second: {second.len()}")
     all.extend(second)
-    return Result.Ok(all.to_string())
+    return Result.Ok(string.from_bytes(nom all)??)
 
 fn main() i32:
     match write_probe("split_sequence_probe.txt"):

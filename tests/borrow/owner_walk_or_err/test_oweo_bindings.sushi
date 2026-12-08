@@ -1,0 +1,47 @@
+# The bindings through `or_err(...)??` of an item of `it.next()` and of the answer of a
+# user `peek` function are legal while no change of the owner comes before their last use
+# (#1416).
+# EXPECT_STDOUT_EXACT: "Mostly\nHarmless\nMostly\nHarmless\nMostly\nHarmless\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+error E:
+    Fail
+
+fn make() string:
+    return "Mostly\nHarmless".clone()
+
+fn first_of(string[] xs) peek Maybe@(string):
+    return xs.get(0)
+
+fn lent() i32 | E:
+    let string s = make()
+    let Iterator@(peek string) it = s.lines()
+    let string line = it.next().or_err(nom E.Fail())??
+    println("{line}")
+    s := "Harmless".clone()
+    println("{s}")
+    return Result.Ok(0)
+
+fn owned() i32 | E:
+    let Iterator@(peek string) it = make().lines()
+    let string line = it.next().or_err(nom E.Fail())??
+    println("{line}")
+    let Iterator@(peek string) other = it
+    println("{other.next().realise("-")}")
+    return Result.Ok(0)
+
+fn peeked() i32 | E:
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    let string head = first_of(xs).or_err(nom E.Fail())??
+    println("{head}")
+    xs.clear()
+    xs.push("Harmless".clone())
+    println("{xs[0]}")
+    return Result.Ok(0)
+
+fn main() i32:
+    let i32 a = lent().realise(1)
+    let i32 b = owned().realise(1)
+    let i32 c = peeked().realise(1)
+    return a + b + c

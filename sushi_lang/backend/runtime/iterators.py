@@ -502,3 +502,274 @@ def _holds_a_resource(codegen: 'LLVMCodegen', value_type: 'Type') -> bool:
     from sushi_lang.semantics.typesys import holds_declared_resource
     return holds_declared_resource(resolve_named_type(codegen, value_type), drops_of(codegen),
                                    resolve=lambda t: resolve_named_type(codegen, t))
+
+
+# ---------------------------------------------------------------------------------------
+# A cursor over the text of a string: `chars`, `split`, `lines` and `split_whitespace`
+
+# The state of a text cursor, `{string text, i64 pos, string delimiter}`. `pos` is the byte
+# offset where the next item starts; `split` puts it past the size after its last piece.
+# Only `split` reads the delimiter, and the other three hold a string with no bytes there.
+_TEXT, _POS, _DELIMITER = 0, 1, 2
+
+_SPACE, _TAB, _CR, _NEWLINE = 32, 9, 13, 10
+
+
+def _text_state_type(codegen: 'LLVMCodegen') -> ir.LiteralStructType:
+    from sushi_lang.backend.string_layout import string_type
+    return ir.LiteralStructType([string_type(), codegen.types.i64, string_type()])
+
+
+def emit_text_iterator(codegen: 'LLVMCodegen', method: str, item_type: 'Type',
+                       text: ir.Value, delimiter: Optional[ir.Value], heap: bool) -> ir.Value:
+    """A cursor over `text` for the producer `method`. The state holds `text` and the
+    delimiter of `split` as the caller gives them: a view, which the state never frees, or
+    a value that the state owns. The state is a stack slot when `heap` is false, and its
+    `drop_fn` then destroys only what the state holds."""
+    b = codegen.builder
+    state_type = _text_state_type(codegen)
+    if heap:
+        raw, state = _heap_state(codegen, state_type)
+    else:
+        raw = state = entry_alloca(b, state_type, name="text_cursor")
+    held = delimiter if delimiter is not None else ir.Constant(state_type.elements[0], None)
+    for field, value in ((_TEXT, text), (_POS, ir.Constant(codegen.types.i64, 0)),
+                         (_DELIMITER, held)):
+        b.store(value, gep_utils.gep_struct_field(codegen, state, field, "text_field"))
+    if heap:
+        drop: Optional[ir.Function] = _text_drop(codegen, True)
+    else:
+        drop = _text_drop(codegen, False) if delimiter is not None else None
+    return iterator_value(codegen, _text_next(codegen, method, item_type), raw, drop,
+                          _text_clone(codegen, method, item_type))
+
+
+def _text_drop(codegen: 'LLVMCodegen', heap: bool) -> ir.Function:
+    """`drop_fn` of a text cursor: destroy the text and the delimiter (a view destroys
+    nothing), then free the state when it is on the heap."""
+    from sushi_lang.backend.destructors import emit_value_destructor
+    from sushi_lang.semantics.typesys import BuiltinType
+
+    def body(fn: ir.Function) -> None:
+        b = codegen.builder
+        state = b.bitcast(fn.args[0], ir.PointerType(_text_state_type(codegen)))
+        for field in (_TEXT, _DELIMITER):
+            emit_value_destructor(codegen, gep_utils.gep_struct_field(
+                codegen, state, field, "text_field"), BuiltinType.STRING)
+        if heap:
+            emit_free(b, codegen, fn.args[0])
+        b.ret_void()
+
+    name = "__sushi_iter_drop_text_heap" if heap else "__sushi_iter_drop_text_stack"
+    return _function(codegen, name, _drop_type(codegen), body)
+
+
+def _text_clone(codegen: 'LLVMCodegen', method: str, item_type: 'Type') -> ir.Function:
+    """`clone_fn` of a text cursor: a heap state at the same position. A view stays a view,
+    because the clone borrows what the original borrows, and an owned string is copied."""
+    def body(fn: ir.Function) -> None:
+        b = codegen.builder
+        state_type = _text_state_type(codegen)
+        old = b.bitcast(fn.args[0], ir.PointerType(state_type), name="old_state")
+        raw, state = _heap_state(codegen, state_type)
+        for field in (_TEXT, _POS, _DELIMITER):
+            value = b.load(gep_utils.gep_struct_field(codegen, old, field, "old_field"))
+            if field != _POS:
+                value = _keep(codegen, value)
+            b.store(value, gep_utils.gep_struct_field(codegen, state, field, "text_field"))
+        b.ret(iterator_value(codegen, _text_next(codegen, method, item_type), raw,
+                             _text_drop(codegen, True), fn))
+
+    return _function(codegen, f"__sushi_iter_clone_text_{method}", _clone_type(codegen), body)
+
+
+def _keep(codegen: 'LLVMCodegen', value: ir.Value) -> ir.Value:
+    """`value` itself when it owns nothing, else its own copy (`copy_out`)."""
+    from sushi_lang.backend.ownership import copy_out
+    from sushi_lang.backend.string_layout import owned_of
+    from sushi_lang.semantics.typesys import BuiltinType
+    b = codegen.builder
+    start = b.block
+    copy_block = b.append_basic_block("keep.copy")
+    join = b.append_basic_block("keep.join")
+    b.cbranch(owned_of(b, value), copy_block, join)
+    b.position_at_end(copy_block)
+    copy = copy_out(codegen, value, BuiltinType.STRING)
+    copied = b.block
+    b.branch(join)
+    b.position_at_end(join)
+    kept = b.phi(value.type, name="kept")
+    kept.add_incoming(value, start)
+    kept.add_incoming(copy, copied)
+    return kept
+
+
+@dataclass(frozen=True)
+class _TextStep:
+    """What one step of a text cursor reads: the state, the text, its data and size, the
+    position of the next item and its address, and the block of the end of the walk."""
+    state: ir.Value
+    text: ir.Value
+    data: ir.Value
+    size: ir.Value
+    pos: ir.Value
+    pos_ptr: ir.Value
+    done: ir.Block
+
+
+def _text_next(codegen: 'LLVMCodegen', method: str, item_type: 'Type') -> ir.Function:
+    """`next_fn` of a text cursor: the step of `method`, which answers the next item or
+    goes to the end of the walk."""
+    from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
+    from sushi_lang.backend.string_layout import string_size_i64
+
+    def body(fn: ir.Function) -> None:
+        b = codegen.builder
+        state = b.bitcast(fn.args[0], ir.PointerType(_text_state_type(codegen)),
+                          name="text_state")
+        text = b.load(gep_utils.gep_struct_field(codegen, state, _TEXT, "text_ptr"),
+                      name="text")
+        pos_ptr = gep_utils.gep_struct_field(codegen, state, _POS, "pos_ptr")
+        done = fn.append_basic_block("next.done")
+        step = _TextStep(state, text, b.extract_value(text, 0, name="text_data"),
+                         string_size_i64(b, text, name="text_size"),
+                         b.load(pos_ptr, name="pos"), pos_ptr, done)
+        item = _TEXT_STEPS[method](codegen, step)
+        emit_return(codegen, fn, emit_maybe_some(codegen, item_type, item))
+        b.position_at_end(done)
+        emit_return(codegen, fn, emit_maybe_none(codegen, item_type))
+
+    return _function(codegen, f"__sushi_iter_next_text_{method}",
+                     _next_type(codegen, item_type), body)
+
+
+def _go_on(codegen: 'LLVMCodegen', step: _TextStep, more: ir.Value, name: str) -> None:
+    """Go on in a new block when `more` holds, else to the end of the walk."""
+    b = codegen.builder
+    go = b.append_basic_block(name)
+    b.cbranch(more, go, step.done)
+    b.position_at_end(go)
+
+
+def _piece(codegen: 'LLVMCodegen', step: _TextStep, start: ir.Value,
+           end: ir.Value) -> ir.Value:
+    """The view of the bytes `start..end` of the text."""
+    from sushi_lang.backend.string_layout import string_view
+    b = codegen.builder
+    return string_view(b, step.text, start, b.sub(end, start, name="piece_size"), name="piece")
+
+
+def _byte_at(codegen: 'LLVMCodegen', step: _TextStep, at: ir.Value) -> ir.Value:
+    b = codegen.builder
+    return b.load(b.gep(step.data, [at], name="byte_ptr"), name="byte")
+
+
+def _split_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
+    """`split`: the bytes up to the next match of the delimiter, or up to the end. After the
+    last piece the position is past the size. An empty delimiter matches nowhere, so the
+    piece is the whole text."""
+    from sushi_lang.backend.string_layout import string_size_i64
+    from sushi_lang.sushi_stdlib.src.collections.strings.methods.search import emit_find_bytes
+    b = codegen.builder
+    i64 = codegen.types.i64
+    _go_on(codegen, step, b.icmp_signed("<=", step.pos, step.size), "split.piece")
+    delimiter = b.load(gep_utils.gep_struct_field(codegen, step.state, _DELIMITER,
+                                                  "delimiter_ptr"), name="delimiter")
+    width = string_size_i64(b, delimiter, name="delimiter_size")
+    found = emit_find_bytes(b, step.data, step.size, b.extract_value(delimiter, 0), width,
+                            step.pos)
+    hit = b.and_(b.icmp_signed("!=", width, ir.Constant(i64, 0)),
+                 b.icmp_signed(">=", found, ir.Constant(i64, 0)), name="hit")
+    end = b.select(hit, found, step.size, name="end")
+    b.store(b.select(hit, b.add(found, width), b.add(step.size, ir.Constant(i64, 1))),
+            step.pos_ptr)
+    return _piece(codegen, step, step.pos, end)
+
+
+def _lines_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
+    """`lines`: the bytes up to the next `\\n`, without one `\\r` before it, or up to the
+    end. A final `\\n` starts no line."""
+    from sushi_lang.sushi_stdlib.src.collections.strings.methods.search import emit_find_bytes
+    b = codegen.builder
+    i64, i8 = codegen.types.i64, ir.IntType(8)
+    one = ir.Constant(i64, 1)
+    _go_on(codegen, step, b.icmp_signed("<", step.pos, step.size), "lines.line")
+    newline = entry_alloca(b, i8, name="newline")
+    b.store(ir.Constant(i8, _NEWLINE), newline)
+    found = emit_find_bytes(b, step.data, step.size, newline, one, step.pos)
+    hit = b.icmp_signed(">=", found, ir.Constant(i64, 0), name="hit")
+    cut = b.select(hit, found, step.size, name="cut")
+    b.store(b.select(hit, b.add(found, one), step.size), step.pos_ptr)
+    filled = b.icmp_signed(">", cut, step.pos, name="filled")
+    last = _byte_at(codegen, step, b.select(filled, b.sub(cut, one), step.pos))
+    carriage = b.and_(b.and_(hit, filled), b.icmp_unsigned("==", last, ir.Constant(i8, _CR)))
+    return _piece(codegen, step, step.pos, b.select(carriage, b.sub(cut, one), cut))
+
+
+def _is_space(codegen: 'LLVMCodegen', byte: ir.Value) -> ir.Value:
+    """White space, the set of `trim()`: the bytes 9 to 13 and 32."""
+    b = codegen.builder
+    i8 = ir.IntType(8)
+    control = b.icmp_unsigned("<=", b.sub(byte, ir.Constant(i8, _TAB)),
+                              ir.Constant(i8, _CR - _TAB))
+    return b.or_(control, b.icmp_unsigned("==", byte, ir.Constant(i8, _SPACE)), name="space")
+
+
+def _scan_while(codegen: 'LLVMCodegen', step: _TextStep, start: ir.Value, space: bool,
+                name: str) -> ir.Value:
+    """The first offset at or after `start` whose byte is not white space (`space`), or is
+    white space (not `space`), or the size."""
+    b = codegen.builder
+    entry = b.block
+    head = b.append_basic_block(f"{name}.head")
+    read = b.append_basic_block(f"{name}.read")
+    exit_block = b.append_basic_block(f"{name}.exit")
+    b.branch(head)
+    b.position_at_end(head)
+    at = b.phi(step.pos.type, name=f"{name}_at")
+    at.add_incoming(start, entry)
+    b.cbranch(b.icmp_signed("<", at, step.size), read, exit_block)
+    b.position_at_end(read)
+    is_space = _is_space(codegen, _byte_at(codegen, step, at))
+    at.add_incoming(b.add(at, ir.Constant(at.type, 1)), read)
+    b.cbranch(is_space if space else b.not_(is_space), head, exit_block)
+    b.position_at_end(exit_block)
+    return at
+
+
+def _split_whitespace_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
+    """`split_whitespace`: the next run of bytes that are not white space. No item is
+    empty."""
+    b = codegen.builder
+    start = _scan_while(codegen, step, step.pos, True, "skip")
+    _go_on(codegen, step, b.icmp_signed("<", start, step.size), "words.word")
+    end = _scan_while(codegen, step, start, False, "word")
+    b.store(end, step.pos_ptr)
+    return _piece(codegen, step, start, end)
+
+
+def _chars_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
+    """`chars`: the `char` whose UTF-8 bytes start at the position. The lead byte gives the
+    count of bytes, and `emit_char_decode` reads them."""
+    from sushi_lang.backend.string_chars import emit_char_decode
+    from sushi_lang.backend.types.arrays.methods.utf8_validate import lead_bounds
+    b = codegen.builder
+    i64, i8 = codegen.types.i64, ir.IntType(8)
+    _go_on(codegen, step, b.icmp_signed("<", step.pos, step.size), "chars.char")
+    lead = _byte_at(codegen, step, step.pos)
+    following, _low, _high = lead_bounds(b, lead)
+    width = b.select(b.icmp_unsigned("<", lead, ir.Constant(i8, 0x80)), ir.Constant(i64, 1),
+                     b.add(following, ir.Constant(i64, 1)), name="width")
+    end = b.add(step.pos, width, name="char_end")
+    end = b.select(b.icmp_signed("<=", end, step.size), end, step.size, name="char_end")
+    b.store(end, step.pos_ptr)
+    return emit_char_decode(b, step.text, step.pos, end)
+
+
+#: One step for each producer over a text.
+_TEXT_STEPS: dict[str, Callable[['LLVMCodegen', _TextStep], ir.Value]] = {
+    "split": _split_step,
+    "lines": _lines_step,
+    "split_whitespace": _split_whitespace_step,
+    "chars": _chars_step,
+}

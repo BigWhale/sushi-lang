@@ -38,7 +38,7 @@ fn main() i32:
             println("Read line 1: {line1}")
 
             # Test readch
-            let string ch1 = f.readch().realise('')
+            let string ch1 = f.readch().realise("")
             println("Read char: {ch1}")
 
             f.close()

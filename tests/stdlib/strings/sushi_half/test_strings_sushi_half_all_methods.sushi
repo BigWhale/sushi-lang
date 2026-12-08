@@ -9,7 +9,7 @@ use <encoding/base64> as b64
 
 fn main() i32:
     let string text = "port=8080\r\nmode=fast\npath=/a/b///\n"
-    let string[] rows = text.lines()
+    let List@(string) rows = text.lines().clone_each().collect()
     println("{rows.len()} lines")
     let List@(string) keys = List.new()
     foreach(row in rows.iter()):
@@ -18,12 +18,12 @@ fn main() i32:
                 keys.push(key.clone())
                 match value.parse_u32(10):
                     Maybe.Some(n) -> println("{key}={n} (0x{n.to_hex()}, 0b{n.to_bin()})")
-                    Maybe.None -> println("{key}={value.trim_end_matches('/')}")
+                    Maybe.None -> println("{key}={value.trim_end_matches("/")}")
             Maybe.None -> println("bad row")
     let f64 ratio = 0.75
     println("ratio {ratio.to_fixed(2)}")
-    println("tokens {'  a b\tc\n d '.split_whitespace().len()}")
-    println("chars {'café'.chars().len()}")
+    println("tokens {"  a b\tc\n d ".split_whitespace().clone_each().collect().len()}")
+    println("chars {"café".chars().collect().len()}")
     let List@(string) sorted = List.new()
     sorted.push("mode")
     sorted.push("path")
@@ -36,7 +36,7 @@ fn main() i32:
     let StringBuilder sb = StringBuilder.new()
     sb.push("report: ")
     sb.push("{keys.len()}")
-    sb.push_byte(a' ')
+    sb.push_char(' ')
     sb.push("keys")
-    println(sb.finish().realise(""))
+    println(sb.finish())
     return 0

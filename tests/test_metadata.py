@@ -1,6 +1,7 @@
 """Test metadata parsing for the Sushi language test framework."""
 
 import hashlib
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -53,10 +54,12 @@ class TestMetadata:
     requires_runtime: bool = False
     timeout_seconds: int = 10
     compile_timeout_seconds: int = 30
-    cmd_args: Optional[str] = None  # Command-line arguments for runtime test
+    cmd_args: Optional[List[str]] = None  # Command-line arguments for runtime test
     stdin_input: Optional[str] = None  # Standard input to provide to the test
     test_env: Optional[Dict[str, str]] = None  # Env vars to set for the runtime binary
     test_cwd: Optional[str] = None  # Working directory to run the runtime binary in
+    # `ONLY_ON`: the one platform the fixture runs on (a value of PLATFORMS), or None.
+    only_on: Optional[str] = None
 
     # Extra flags appended to the ./sushic command line. A diagnostic behind a compiler
     # flag has no other way to be exercised by a .sushi fixture.
@@ -192,6 +195,11 @@ class TestMetadata:
                     or self.output_path is not None)
 
     @property
+    def not_applicable(self) -> bool:
+        """`ONLY_ON` names another platform, so the fixture does not run here."""
+        return self.only_on is not None and self.only_on != this_platform()
+
+    @property
     def reads_the_ir(self) -> bool:
         """A directive that reads the emitted IR, so the compilation must write it."""
         return bool(self.ir_expectations or self.ir_function_expectations)
@@ -268,6 +276,49 @@ def _text(value: str) -> str:
 def _split(value: str) -> List[str]:
     """A comma/space separated list."""
     return [token for token in re.split(r'[,\s]+', value) if token]
+
+
+_BYTE_ESCAPE = re.compile(r'\\(?:\\|x([0-9A-Fa-f]{2})?)')
+
+
+class ByteEscapeError(ValueError):
+    """A `\\x` with no two hex digits after it, or the byte `\\x00`."""
+
+
+def _bytes_value(value: str) -> str:
+    """A `CMD_ARGS` argument or a `TEST_ENV` value: `\\xNN` is the byte NN, `\\\\` is one
+    backslash, and every other character stays as written.
+
+    The result is the `str` that `os.fsencode` turns into those exact bytes, so
+    `subprocess` gives them to the binary unchanged. A `\\x` with no two hex digits, and
+    `\\x00` (argv and the environment cannot hold a NUL byte), raise ByteEscapeError.
+    """
+    out = bytearray()
+    at = 0
+    for match in _BYTE_ESCAPE.finditer(value):
+        out += os.fsencode(value[at:match.start()])
+        if match.group() == '\\\\':
+            out += b'\\'
+        elif match.group(1) is None:
+            raise ByteEscapeError(
+                f"`\\x` in {value!r} takes two hex digits (`\\x41`); write `\\\\x` for the "
+                f"text")
+        elif (byte := int(match.group(1), 16)) == 0:
+            raise ByteEscapeError(f"`\\x00` in {value!r}: argv and the environment cannot "
+                                  f"hold a NUL byte")
+        else:
+            out.append(byte)
+        at = match.end()
+    out += os.fsencode(value[at:])
+    return os.fsdecode(bytes(out))
+
+
+def _cmd_args(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    # Split on white space first, then each argument reads its escapes.
+    try:
+        metadata.cmd_args = [_bytes_value(arg) for arg in value.split()]
+    except ByteEscapeError as e:
+        metadata.directive_errors.append(f"CMD_ARGS: {e}")
 
 
 def _flag_value(rest: str) -> Optional[bool]:
@@ -387,9 +438,31 @@ def _test_env(metadata: TestMetadata, value: str, test_file: Path) -> None:
     # environment into an expected-stdout snapshot.
     if '=' in value:
         key, val = value.split('=', 1)
-        metadata.test_env[key.strip()] = val.strip()
+        try:
+            metadata.test_env[key.strip()] = _bytes_value(val.strip())
+        except ByteEscapeError as e:
+            metadata.directive_errors.append(f"TEST_ENV: {e}")
     else:
         _warn(f"Invalid TEST_ENV value in {test_file}: {value}")
+
+
+# The platforms `ONLY_ON` can name, by `sys.platform`.
+PLATFORMS = {'linux': 'linux', 'darwin': 'macos'}
+
+
+def this_platform() -> str:
+    """The name `ONLY_ON` gives to the platform of this run."""
+    return PLATFORMS.get(sys.platform, sys.platform)
+
+
+def _only_on(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    platform = _unquote(value).strip()
+    if platform in PLATFORMS.values():
+        metadata.only_on = platform
+    else:
+        metadata.directive_errors.append(
+            f"ONLY_ON takes one of {', '.join(sorted(PLATFORMS.values()))}, "
+            f"not {value!r}")
 
 
 def _stdlib_module(metadata: TestMetadata, value: str, test_file: Path) -> None:
@@ -576,13 +649,13 @@ VALUED_DIRECTIVES = {
     'COMPILER_FLAGS': _compiler_flags,
     'TIMEOUT_SECONDS': _int_into('timeout_seconds', 'TIMEOUT_SECONDS'),
     'COMPILE_TIMEOUT_SECONDS': _int_into('compile_timeout_seconds', 'COMPILE_TIMEOUT_SECONDS'),
-    # Stored as-is; the runner splits it on whitespace.
-    'CMD_ARGS': _set('cmd_args', str),
+    'CMD_ARGS': _cmd_args,
     'STDIN_INPUT': _set('stdin_input', _text),
     'TEST_ENV': _test_env,
     # Working directory to run the binary in, so getcwd()-style output is
     # host-independent (e.g. TEST_CWD: / yields a deterministic "/").
     'TEST_CWD': _set('test_cwd', str),
+    'ONLY_ON': _only_on,
     'EXPECT_REBUILT': _extend('expect_rebuilt', lambda v: _split(_unquote(v))),
     'EXPECT_CACHED': _extend('expect_cached', lambda v: _split(_unquote(v))),
     'EXPECT_STDOUT_EXACT_BEFORE_REBUILD': _set('expect_stdout_exact_before_rebuild', _text),

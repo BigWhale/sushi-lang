@@ -29,7 +29,7 @@ fn copy_out(peek Holder h, peek string s, peek List@(i32) l, peek Maybe@(i32[]) 
 
 fn run_test() i32:
     let Holder holder = Holder(from([1, 2]))
-    let string text = "hi {'there'}"
+    let string text = "hi {"there"}"
     let List@(i32) numbers = List.new()
     numbers.push(7)
     numbers.push(8)

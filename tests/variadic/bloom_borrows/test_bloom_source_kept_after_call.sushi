@@ -8,7 +8,7 @@ fn count(...string args) i32:
     return args.len() as i32
 
 fn main() i32:
-    let string[] argv = from(["mostly", "{'harmless'}"])
+    let string[] argv = from(["mostly", "{"harmless"}"])
     let i32 n = count(argv...)
     println("count = {n}")
     println("argv[0] after bloom = {argv[0]}")

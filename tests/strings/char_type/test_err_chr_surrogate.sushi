@@ -1,0 +1,9 @@
+# A `\u` escape of a surrogate has no UTF-8 form, so a char refuses it as a string does:
+# CE6016.
+# EXPECT_ERROR_CODES_EXACT: CE6016
+# EXPECT_STDERR_CONTAINS: "U+D800 is a surrogate, and UTF-8 cannot encode it"
+
+fn main() i32:
+    let char c = '\ud800'
+    println(c)
+    return 0

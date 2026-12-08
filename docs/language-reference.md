@@ -46,6 +46,8 @@ fn main() i32:
 parameter at all. The type and the name are both part of the rule: `fn main(string[] argv)`,
 `fn main(i32 x)` and `fn main(string[] args, i32 x)` are [`CE0138`](error-catalog.md#ce0138). `args` holds the program
 name and then each command-line argument, and it is a borrowed view ([`CE2410`](error-catalog.md#ce2410) refuses a move).
+Each argument is valid UTF-8: each bad byte sequence becomes U+FFFD, and `args_bytes()` of
+`<sys/env>` gives the exact bytes ([the valid-UTF-8 rule](design/string-representation.md#the-valid-utf-8-rule)).
 
 ### Lines and Continuation
 
@@ -96,6 +98,7 @@ fails with [CE6001](error-catalog.md#ce6001).
 
 **Other:**
 - `bool` - Boolean (`true` or `false`)
+- `char` - one Unicode scalar value, in single quotes (`'a'`). See [Chars](#chars)
 - `string` - a sized UTF-8 string: a data pointer, a byte count and an ownership flag. It
   has no terminator, so an embedded `\0` is one more byte of the length (`"a\0b".len()` is
   3). The layout is in [String Representation](design/string-representation.md)
@@ -204,10 +207,11 @@ A byte literal is not an array size, and `-a'x'` is not a match arm. In an expre
 `-a'/'` follows the number-literal rules: with no context it is CE2073 (-47 does not fit
 `u8`), and in an `i32` position it is -47.
 
-A byte literal is not a string. In a string, `\xNN` gives a character: `"\xe9"` is the
+A byte literal is not a string. In a string, `\xNN` goes up to `\x7f` and gives that
+ASCII character. `"\xe9"` is **[CE6016](error-catalog.md#ce6016)**: write `"\u00e9"` for the
 character U+00E9, which is two bytes in UTF-8. `a'\xe9'` is the one byte 233. A string
-also keeps an unknown escape as text (`"\q"` is the two characters `\q`), but a byte
-literal refuses it (CE6014).
+refuses an unknown escape (`"\q"` is **[CE6017](error-catalog.md#ce6017)**), and a byte
+literal refuses it too (CE6014).
 
 **Decimal literals** (base 10, no prefix):
 ```sushi
@@ -258,6 +262,73 @@ println(40000000000)              # CE2070: context-free, defaults to i32 and ov
 let i64 x = 40000000000 as i64    # exempt: materializes at i64 width
 ```
 
+### Chars
+
+A `char` is one Unicode scalar value: a code point from U+0000 to U+10FFFF that is not a
+surrogate (U+D800 to U+DFFF). A char literal is in single quotes, and it holds one
+character or one escape: `'a'`, `'é'`, `'漢'`, `'𝄞'`, `'\n'`, `'\''`, `'\u00e9'`. The
+escapes are the escapes of a string (see [Escape Sequences](#escape-sequences)). A `\u`
+escape has four hex digits, so you write a character above U+FFFF as itself.
+
+A `char` is a plain value. It owns no heap, and a copy is the value. In memory it is the
+code point in 32 bits.
+
+```sushi
+const char SEPARATOR = ','
+
+fn main() i32:
+    let char letter = 'é'
+    let char clef = '𝄞'
+    println("{letter} {letter as u32} {letter.utf8_len()}")   # é 233 2
+    println(clef > letter)                                     # true
+    println(SEPARATOR == ',')                                  # true
+    return 0
+```
+
+**The literal.** An empty literal (`''`) and a literal of two or more characters (`'ab'`)
+are **[CE6018](error-catalog.md#ce6018)**. The help of `'ab'` gives the string `"ab"`. A
+letter with a combining mark is two scalar values, so it is a string too. A char refuses
+the escapes that a string refuses, with the same code: `'\xe9'` and `'\ud800'` are
+[CE6016](error-catalog.md#ce6016), and `'\q'` is [CE6017](error-catalog.md#ce6017).
+
+**The operators.** `== != < > <= >=` compare two chars by code point. A char is not a
+number: `c + 1` is [CE2518](error-catalog.md#ce2518), and `c == 97` is
+[CE2513](error-catalog.md#ce2513). A bare number literal does not take the type `char`.
+
+**The conversions.** `c as u32` gives the code point, with no loss. It is the one cast of a
+`char`; every other cast to or from `char` is [CE2014](error-catalog.md#ce2014). The way
+back can fail, so it is a static method that answers a `Maybe`:
+
+| Static | Answers |
+|---|---|
+| `char.from_u32(u32 v) Maybe@(char)` | `Maybe.Some` of the char when `v` is a scalar value; `Maybe.None` for a surrogate and for a value above `0x10FFFF` |
+
+**The methods.**
+
+| Method | Answers |
+|---|---|
+| `is_ascii() bool` | true below U+0080 |
+| `is_whitespace() bool` | true for a character of the Unicode `White_Space` property: tab to carriage return, space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. The string methods `trim()` and `split_whitespace()` use the smaller ASCII set: see [Two Sets of White Space](stdlib/collections/strings.md#two-sets-of-white-space) |
+| `is_digit(i32 base) bool` | true when the char is a digit of `base`: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35. The base is 2 to 36; any other base answers false |
+| `is_ascii_alphabetic() bool` | true for an ASCII letter, `a`-`z` and `A`-`Z`; false for every other char: `'é'.is_ascii_alphabetic()` is false |
+| `to_ascii_lower() char` | the lower-case letter for `A`-`Z`; every other char as it is |
+| `to_ascii_upper() char` | the upper-case letter for `a`-`z`; every other char as it is |
+| `utf8_len() i64` | the count of bytes of the char in UTF-8, 1 to 4 |
+| `to_str() string` | a new string of the one character |
+| `hash() u64` | the hash of its UTF-8 bytes, so `c.hash()` is `c.to_str().hash()` |
+| `clone() char` | the value |
+
+**Printing.** `print`, `println` and a hole write the character itself. A char in a struct,
+a tuple, an array or a `List` prints in single quotes, as a string there prints in double
+quotes: `Pair(c: 'x', s: "y")`. `debug()` of a `List@(char)` also writes `'x'`.
+
+**A match.** A char arm is a char literal or an inclusive or exclusive range of two char
+literals (see [Char Arms](#char-arms)).
+
+**C.** A `char` does not cross the C boundary: a `char` parameter or return in an
+`unsafe external` block is [CE5003](error-catalog.md#ce5003). Give C the code point,
+`c as u32`, through a `u32` parameter.
+
 ### Type Conversion
 
 All type conversions must be explicit using the `as` keyword:
@@ -272,6 +343,8 @@ let u32 unsigned = x as u32 # signed to unsigned
 **Rules:**
 - A cast is between two numeric types, or between two error types that have a declared
   conversion (`e as AppError`, see [Error Types and Conversions](#error-types-and-conversions))
+- A `char` casts to its code point, `c as u32`, and to nothing else. The way back is
+  `char.from_u32(v)`, which answers a `Maybe@(char)` (see [Chars](#chars))
 - Float-to-integer truncates toward zero
 - No implicit conversions
 - No casting to/from strings or arrays
@@ -662,6 +735,38 @@ fn increment(poke i32 counter) ~:
 
 fn read_value(peek i32 x) i32:
     return x
+```
+
+**A later argument cannot change what an earlier one reads.** A call runs its receiver and
+its arguments from left to right, and then reads each one that it does not copy where it
+is: a value that owns (a `string`, an array, a `List@(T)`), and the receiver of a built-in
+method. Thus a later argument must not change or move that place. A change is
+[CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). A
+value of a plain type passed unmarked is copied at its position, so it stays legal. The
+same rule covers the array of an index or a slice, which is read after the index, and the
+value of a repeat `[v; n]`, which is read after the count:
+
+```sushi
+fn modify(poke string x) string:
+    x := "new"
+    return "o"
+
+fn bump(poke i32 x) i32:
+    x := x + 1
+    return 2
+
+fn add(i32 a, i32 b) i32:
+    return a + b
+
+fn main() i32:
+    let string x = "old wow"
+    # let Maybe@(i64) r = x.find(modify(poke x))   # CE2412: the call reads 'x' after the change
+    let string needle = modify(poke x)
+    let Maybe@(i64) r = x.find(needle)
+    let i32 n = 1
+    let i32 y = add(n, bump(poke n))                 # legal: 'n' is copied first; y is 3
+    println("{r.is_some()} {y} {n}")                 # false 3 2
+    return 0
 ```
 
 The rule and its reasoning are [docs/design/borrow-model.md](design/borrow-model.md).
@@ -1114,14 +1219,16 @@ let string combined = "{a}{b}"   # "foobar"
 An index of a string reads a CHARACTER, and two primitives give a string's bytes in place,
 with no copy (#1091):
 
-- **`s[i]`** answers a borrowed one-character `string` view of the character at index `i`.
-  The index counts characters, not bytes, as `len()` does. It is of any integer type, and
-  it is bounds-checked like `arr[i]`: an index at or past `len()` is
-  [`RE2020`](error-catalog.md#re2020), with the count of characters in the message. The
-  view copies no byte, and it follows the rules of a string slice below: `s[i]` is
-  `s[i..i+1]`. It is a read and never a write: `s[i] := v` is
-  [`CE2113`](error-catalog.md#ce2113), because a string is immutable. `.clone()` gives a
-  string that owns a copy.
+- **`s[i]`** answers the `char` at character index `i`. The index counts characters, not
+  bytes, as `len()` does. It is of any integer type, and it is bounds-checked like
+  `arr[i]`: an index at or past `len()` is [`RE2020`](error-catalog.md#re2020), with the
+  count of characters in the message. A `char` is a plain value, so `s[i]` reads it out:
+  a function can return it, and a `let` can hold it after the string is gone. It is a read
+  and never a write: `s[i] := v` is [`CE2113`](error-catalog.md#ce2113), because a string
+  is immutable. `c.to_str()` gives a one-character `string`, and `s[i..i+1]` a view.
+- **`s.get(i)`** answers a `Maybe@(char)`: `Some` of the `char` at character index `i`,
+  or `None` when `i` is negative or at or past `len()`. It never stops the program. The
+  index is of any integer type.
 - **`s.as_bytes()[i]`** answers the `u8` at byte offset `i`, bounds-checked against
   `size()`. `s.as_bytes()` is a borrowed read-only `u8[]` view of the bytes.
 - **`string.from_bytes(nom b)`** is a static that TAKES a `u8[]`: the array's buffer
@@ -1134,7 +1241,7 @@ with no copy (#1091):
 ```sushi
 fn main() i32:
     let string s = "čaj"
-    let string c = s[0]                       # č
+    let char c = s[0]                         # č
     let u8 first = s.as_bytes()[0]            # 196
     let u8[] b = from([77, 111, 115, 116, 108, 121])
     let string word = string.from_bytes(nom b).realise("")
@@ -1142,11 +1249,12 @@ fn main() i32:
     return 0
 ```
 
-An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` and
-`u8[].to_string()` stay for the cases that want a copy.
+An index on anything else than an array or a string is [`CE2114`](error-catalog.md#ce2114). `s.to_bytes()` stays for
+the case that wants a copy of the bytes.
 
 A range in the index of a string is a SLICE: `s[a..b]` is a borrowed `string` view of the
-characters a to b-1, and `s[a..=b]` of the characters a to b. The bounds are CHARACTER
+characters a to b-1, `s[a..=b]` of the characters a to b, and `s[a..]` of the characters
+from a to the end. The bounds are CHARACTER
 indexes, not byte offsets, and the view copies no byte. The rules are the rules of an
 array slice (see [Slices](#slices)): a range outside `0 <= a <= b <= s.len()` is
 [RE2028](error-catalog.md#re2028), a view is read-only, it does not escape, and a `let` of
@@ -1446,16 +1554,30 @@ needs `use <collections/iter>`. There is no implicit conversion from a type with
 A `foreach` over `xs.iter()`, `m.keys()` or a range written as the iterable walks the
 source directly, with no call per item and no allocation.
 
-**Adapters.** An iterator has eight built-in adapters, and they need no import. `map`,
-`filter`, `enumerate`, `zip` and `clone_each` answer a new iterator and are lazy; `fold`,
-`partition` and `collect` walk the iterator to its end. Each takes its receiver and its
-arguments with `nom`: `xs.iter().filter(nom |i32 x| x > 0).map(nom |i32 x| x * 2).collect()`.
-`filter` keeps the item mode, `map` answers the owned result of its function, `enumerate`
-and `zip` keep the mode of each side, and `clone_each` clones each borrowed item. An
-adapter over a borrowed iterator borrows the same owners. `collect` and `partition` over a
-`peek` item of an owning type are [CE2129](error-catalog.md#ce2129): write
-`.clone_each().collect()`. The table is in [Iter combinators](stdlib/collections/iter.md),
+**Adapters.** An iterator has fourteen built-in adapters, and they need no import. `map`,
+`filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`,
+`take_while` and `flat_map` answer a new iterator and are lazy; `fold`, `partition` and
+`collect` walk the iterator to its end. Each takes its receiver, its function and its
+second iterator with
+`nom`: `xs.iter().filter(nom |i32 x| x > 0).map(nom |i32 x| x * 2).collect()`. The count
+of `take`, `skip` and `step_by` takes any integer type, and no adapter stops the program; a
+step of `step_by` that the compiler can read and that is below one is
+[CE2131](error-catalog.md#ce2131). `filter`, `take`, `skip`, `step_by`, `chain` and
+`take_while` keep the item mode, `map` answers the owned result of its function,
+`flat_map` answers the items of each inner iterator that its function answers, owned,
+`enumerate` and `zip` keep the mode of each side, and `clone_each` clones each borrowed
+item. An adapter over a borrowed iterator borrows the same owners. `collect` and
+`partition` over a `peek` item of an owning type are [CE2129](error-catalog.md#ce2129):
+write `.clone_each().collect()`. The function of `flat_map` answers an owned iterator, and
+an inner iterator with `peek` items of an owning type is CE2129 too: write `.clone_each()`
+at the end of the function. The table is in [Iter combinators](stdlib/collections/iter.md),
 and the design is ruling 11 of `docs/design/iteration.md`.
+
+**`next()`.** `it.next()` reads one item and answers `Maybe@(T)`: the item, or `None` at
+the end. It moves the cursor, so the receiver is a `let` or a `poke` parameter; a temporary
+is [CE2429](error-catalog.md#ce2429). Over a `peek` item the answer is a borrow, as a walk
+item is: a change of the container while it lives is [CE2412](error-catalog.md#ce2412).
+The design is ruling 12 of `docs/design/iteration.md`.
 
 ### Assertions
 
@@ -1512,7 +1634,7 @@ See [Standard Library](standard-library.md) for complete array API.
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
 `remove`, `truncate`, `swap`, `resize`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
 `remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
-`sright`, `char_at`, `repeat`, `s`, `ss`, `pad_left`, `pad_right` on a string. A value of any
+`sright`, `get`, `repeat`, `pad_left`, `pad_right` on a string. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
 of another type is [`CE2121`](error-catalog.md#ce2121), which names the position (`an array index is an integer, got f64`;
 [`CE2006`](error-catalog.md#ce2006) as a method argument).
@@ -1803,6 +1925,22 @@ fn main() i32:
     return 0
 ```
 
+**The open slice.** `data[a..]` is a view of the elements from a to the end: the end is
+`len()`. Only the start is checked, `0 <= a <= len()`, and a start outside that is
+[RE2028](error-catalog.md#re2028). `data[data.len()..]` is an empty view. On a string the
+start is a character index, and the end is the end of the bytes: the compiler does not
+scan for it. A range with no end is legal only in the index of `[]`: `data[a..=]` and
+`foreach(i in 5..)` are [CE6001](error-catalog.md#ce6001).
+
+```sushi
+fn main() i32:
+    let i32[] data = from([10, 20, 30, 40])
+    println(data[2..].len())       # 2: a view of 30 and 40
+    let string rest = "key: value"[5..]
+    println(rest)                  # value
+    return 0
+```
+
 - **Bounds.** The range must hold `0 <= a <= b <= len()`. A range outside that stops the
   program with [RE2028](error-catalog.md#re2028), as an index out of range does. `a == b` is
   an empty view. Readable bounds that go down are [CE2125](error-catalog.md#ce2125). This is
@@ -1864,7 +2002,8 @@ The design record is [Slices](design/slices.md).
 A function header may carry the marker `dont_panic because "<reason>"`. It follows the
 return type and the error channel, and it comes before the colon. In the body, `a[i]` on an
 array and `s[i]` on a string emit no bounds check, for a read and for a write. For a
-string that is not ASCII, `s[i]` still counts the characters to find the byte offset.
+string that is not ASCII, `s[i]` still counts the characters to find the byte offset, and
+it still decodes the `char`.
 Nothing else changes: `get(i)` still answers a `Maybe`, `insert(i, v)` still checks its position,
 the range of a slice `a[i..j]` is still checked, `assert` still traps, and every diagnostic
 stays.
@@ -2772,18 +2911,42 @@ fn main() i32:
     return 0
 ```
 
-The quotes tell the arm kind. `'/' ->` is a string arm, and `a'/' ->` is a byte arm. The
+The literal tells the arm kind. `"/" ->` is a string arm, and `a'/' ->` is a byte arm. The
 wrong form is **[CE2076](error-catalog.md#ce2076)**, and the help gives the correct form:
-for `'/' ->` on a `u8` scrutinee, the help is to write `a'/'` for the byte; for `a'/' ->`
-on a `string` scrutinee, the help is to write `'/'` for a string arm.
+for `"/" ->` on a `u8` scrutinee, the help is to write `a'/'` for the byte; for `a'/' ->`
+on a `string` scrutinee, the help is to write `"/"` for a string arm.
+
+#### Char Arms
+
+A match on a `char` takes char literal arms (`'a'`) and range arms of two char literals
+(`'a'..='z'`, `'0'..'9'`). A range reads code points. A match on a char has more values
+than the arms can list, so it needs a `_` arm, as a match on an integer does
+([CE2074](error-catalog.md#ce2074) names the first char that no arm matches). A string
+arm or a byte arm on a char scrutinee is [CE2076](error-catalog.md#ce2076), and the help
+gives the char form.
+
+```sushi
+fn kind(char c) string:
+    match c:
+        'a'..='z' | 'A'..='Z' -> return "letter"
+        '0'..='9' -> return "digit"
+        ' ' | '\t' -> return "blank"
+        _ -> return "other"
+
+fn main() i32:
+    println(kind('q'))                  # letter
+    println(kind('7'))                  # digit
+    println(kind('é'))                  # other
+    return 0
+```
 
 #### String Arms
 
-A string literal arm takes a double-quoted literal (`"get"`) or a single-quoted literal
-(`'get'`). The scrutinee can be any `string`: a local, a parameter (`peek` too), a field,
-an element, a `var`, a literal or a temporary. The match borrows a place. It owns a
-temporary (`s.lower()`, `a.concat(b)`, an interpolation) and frees it on every path out of
-the match. `match nom s:` hands the local to the match, and the match frees it at its end.
+A string literal arm takes a string literal (`"get"`). The scrutinee can be any `string`:
+a local, a parameter (`peek` too), a field, an element, a `var`, a literal or a temporary.
+The match borrows a place. It owns a temporary (`s.lower()`, `a.concat(b)`, an
+interpolation) and frees it on every path out of the match. `match nom s:` hands the
+local to the match, and the match frees it at its end.
 
 ```sushi
 fn run(string cmd, string key) i32:
@@ -2792,7 +2955,7 @@ fn run(string cmd, string key) i32:
             println("get {key}")
         "put" ->
             println("put {key}")
-        'del' ->
+        "del" ->
             println("del {key}")
         _ ->
             println("unknown command: {cmd}")
@@ -2816,8 +2979,8 @@ value, and `"\t"` and a literal tab are one value. Two arms with one value are *
 matches runs. There is no jump table for a string match.
 
 **A pattern holds no interpolation hole.** A pattern is a fixed value, and `"{x}" ->` is
-**[CE2123](error-catalog.md#ce2123)**. To match the braces as text, write `'{x}' ->` with single quotes, which do not
-interpolate. To compare with a run-time value, bind the value and test it in the arm body
+**[CE2123](error-catalog.md#ce2123)**. To match the braces as text, write `"\{x\}" ->`: the
+escapes `\{` and `\}` are literal braces. To compare with a run-time value, bind the value and test it in the arm body
 (`s -> if (s == x): ...`).
 
 <!-- docs-sweep: error CE2123 -->
@@ -2930,7 +3093,7 @@ enum Shape:
 fn default_port(string scheme) i32:
     match scheme:
         "http" | "ws" -> return 80
-        "https" | 'wss' -> return 443
+        "https" | "wss" -> return 443
         _ -> return 0
 
 fn is_space(u8 c) bool:
@@ -3929,36 +4092,27 @@ its name ([`CE6001`](error-catalog.md#ce6001)):
 - Parameter and binding modes: `nom`, `peek`, `poke`
 - Foreign functions: `unsafe`, `external`, `because`
 - Built-in forms: `new`, `from`, `print`, `println`
-- Built-in type names: `bool`, `string`
+- Built-in type names: `bool`, `char`, `string`
 
 `self` is not reserved. It names the receiver inside an extension method, and elsewhere it
 is an ordinary name.
 
 ## String Literals
 
-Sushi supports two string literal syntaxes:
-
-**Double-quote strings** (`"..."`):
-- Support interpolation with `{expr}` syntax
-- All escape sequences supported
-- Use for: string constants, interpolated strings
-
-**Single-quote strings** (`'...'`):
-- Plain string literals, no interpolation
-- Same escape sequences as double-quote strings
-- Use for: string arguments in interpolation, literal strings
+A string literal is in double quotes (`"..."`). It is the one string syntax: single quotes
+write a `char` (see [Chars](#chars)). A string literal supports interpolation with
+`{expr}` syntax, and a literal with no hole is a plain constant, with no run-time cost.
+The escapes `\{` and `\}` give a literal brace.
 
 ```sushi
-let string s1 = "double quotes"    # Supports interpolation
-let string s2 = 'single quotes'    # No interpolation
-let string s3 = 'can\'t'           # Escape sequences work
+let string s1 = "double quotes"    # A plain constant
+let string s2 = "\{no hole\}"      # The text {no hole}
+let string s3 = "can't"            # A single quote needs no escape
 ```
-
-**Both quote styles are equivalent** except for interpolation support. Use whichever is more convenient.
 
 ### Escape Sequences
 
-Both quote styles support the same escape sequences:
+A string literal and a char literal take these escape sequences:
 
 - `\\` - Backslash
 - `\"` - Double quote
@@ -3967,8 +4121,19 @@ Both quote styles support the same escape sequences:
 - `\t` - Tab
 - `\r` - Carriage return
 - `\0` - Null character
-- `\xNN` - Hexadecimal escape (e.g., `\x41` = 'A')
-- `\uNNNN` - Unicode escape (e.g., `\u0041` = 'A')
+- `\{` - Left brace: a literal `{`, which does not open a hole
+- `\}` - Right brace: a literal `}`
+- `\xNN` - Hexadecimal escape, `\x00` to `\x7f` (e.g., `\x41` = 'A')
+- `\uNNNN` - Unicode escape, exactly four hex digits (e.g., `\u010d` = 'č')
+
+A string holds valid UTF-8 text, so two escapes are
+**[CE6016](error-catalog.md#ce6016)**: a `\x` escape above `\x7f` (write `\uNNNN` for the
+character, or use a `u8[]` for the bytes) and a `\u` escape of a surrogate, `\ud800` to
+`\udfff`.
+
+Any other escape is **[CE6017](error-catalog.md#ce6017)**: a backslash before a character
+that is not in the table (`"\q"`), a `\x` without two hex digits and a `\u` without four.
+For a backslash, write `\\`.
 
 ## String Interpolation
 
@@ -3982,6 +4147,31 @@ println("Hello {name}")
 println("Answer: {x}")
 println("Next: {x + 1}")
 println("Squared: {x * x}")
+```
+
+A `{` in a double-quoted string opens a hole. For a literal brace, write the escape `\{`,
+and `\}` for the closing brace: `"\{x\}"` is the text `{x}`, and `"\{{x}\}"` is `{42}`. A
+`}` with no hole before it is also a literal brace, but `\}` keeps the pair clear.
+
+**The holes are read at the join.** The interpolation runs each hole from left to right,
+and then reads the value of each hole when it joins the text. Thus a later hole must not
+change or move a place (a local, a `var`, or a field or an element under one, of any type)
+that an earlier hole reads. A change is
+[CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). Two
+holes that only read one place are legal:
+
+```sushi
+fn modify(poke string x) i32:
+    x := "new"
+    return 0
+
+fn main() i32:
+    let string x = "old"
+    # println("{x} {modify(poke x)}")    # CE2412: the change of 'x' is in a later hole
+    let string old = x.clone()
+    let i32 r = modify(poke x)
+    println("{old} {x} {r}")             # old new 0
+    return 0
 ```
 
 **Supported types:** the integers, the floats, `bool`, `string`, every struct and enum, and
@@ -4030,8 +4220,8 @@ fn main() i32:
   no escaping. A string in a hole of its own prints bare.
 - An array and a `List@(T)` print as `[1, 2, 3]` and `["a", "b"]`. An empty one prints `[]`.
   The form is the same at the top level and when a type holds the array. A nested array
-  prints `[[1], [2, 3]]`, and a `u8[]` prints as numbers (`[72, 105]`); `.to_string()`
-  gives the text.
+  prints `[[1], [2, 3]]`, and a `u8[]` prints as numbers (`[72, 105]`);
+  `string.from_bytes(nom b)` gives the text.
 - An `Own@(T)` prints its payload. A float prints as `%g`, as a float hole does. A `bool`
   prints `true` or `false`, and `~` prints `~`.
 
@@ -4051,36 +4241,30 @@ fn main() i32:
 
 ### String Arguments in Interpolation
 
-Use single-quote strings for string arguments inside interpolation expressions:
+A hole can hold a string literal. The lexer reads each hole, so the quote that opens a
+string in a hole does not end the outer literal:
 
 ```sushi
 let string text = "hello"
 let string[] parts = from(["a", "b"])
-println("{text.pad_left(10, '*')}")       # Padding character
-println("{text.find('world').realise(-1)}")   # Search string; find answers Maybe@(i64)
-println("{text.replace('old', 'new')}")   # Multiple string args
-println("{','.join(parts)}")              # Separator string
+println("{text.pad_left(10, "*")} {text.find("world").realise(-1)}")
+println("{text.replace("l", "L")} {", ".join(parts)}")
 ```
 
-Single-quote strings work naturally in nested contexts where double quotes would require escaping.
+A string in a hole is a string literal with its own rules. A `{` in it opens a hole of its
+own, its escapes are its own, and a `}` in it is text: `"{wrap("}")}"` and
+`"{wrap("\{")}"` give a brace to `wrap`. The lexer reads strings three deep (a string in a
+hole of a string in a hole), and a string in a hole does not go across lines. A fourth
+string ends the outer literal early: the error is [CE6001](error-catalog.md#ce6001) or
+[CE6002](error-catalog.md#ce6002), and its help says that strings in holes go only three
+deep. Bind the innermost string to a local first. A byte literal
+in a hole can hold a brace: `"{a'{'} {a'}'}"` prints `123 125`.
 
-A double-quoted string cannot stand inside an interpolation hole at all: the lexer knows
-nothing about holes, so the inner quote closes the outer literal and the parse fails. The
-error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help names the two escapes -- single quotes inside the
-hole, or bind the expression to a local first. When the literal starts with the hole
-(`"{t.pad_left(3, "*")}"`), the error is [CE2026](error-catalog.md#ce2026) (unterminated interpolation), with no
-help line.
-
-A brace in a quoted literal inside a hole is a limit. The scanner that finds a hole counts
-the braces and does not read the quotes. Thus `"{a'{'}"` and `"{a'}'}"` are
-[CE6010](error-catalog.md#ce6010), and a single-quoted string with a brace (`"{'}'.len()}"`)
-is CE6010 too. Write the byte as an escape: `a'\x7b'` for `{` and `a'\x7d'` for `}`.
-
-```sushi
-fn main() i32:
-    println("{a'\x7b'} {a'\x7d'}")      # 123 125
-    return 0
-```
+A string in a hole that has no closing quote leaves the hole open. The outer literal then
+ends at the quote that opens the inner one, and the parser stops on the text after it. The
+error is [CE6001](error-catalog.md#ce6001) or [CE6002](error-catalog.md#ce6002), and its help
+says that a hole on the line has no closing `}`. A `{` that opens no closed hole is
+[CE2026](error-catalog.md#ce2026) (unterminated interpolation).
 
 ## Constants
 

@@ -5,7 +5,11 @@ values in the written order (ruling R1), the value of a repeat before its count 
 A range is a sequence: two constant bounds give its first value and its count as constants
 (`plan_range`), and a computed bound gives them as locals of the statement. An element is
 the place `Index(place, i)`, and a slice is a `Slice` in a VIEW local, which owns nothing.
-An index of a string is the slice of one character, and its check goes to RE2020.
+A slice and an index of a string are ONE `CharRange`, which gives the byte offsets and the
+check. A slice is a `Slice` of the byte offsets; an index is the `CharDecode` of the one
+character, and its check goes to RE2020. `s.get(i)` is the same `CharRange` and
+`CharDecode`, and its check picks `Some` or `None`. Only the failing block counts the
+characters, for the message.
 A value of an owning element: a `Single` value moves into its slot, and a repeated value is
 a borrow that the emitter copies into each slot. A write of an owning element drops the old
 element after the new value and the check of the index (`lower_aggregate.part_write`).
@@ -31,19 +35,20 @@ from sushi_lang.semantics.operators import BinOp
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.lower_control import (
-    i64, index_operand, int_of, range_operands, widen_index)
+    I64_MAX, i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
 )
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.slir.lower import Lowering
+    from sushi_lang.semantics.slir.lower import Block, Lowering
 
 I64, U64, BOOL = BuiltinType.I64, BuiltinType.U64, BuiltinType.BOOL
 
@@ -82,10 +87,13 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
-    index of a string is the view of the characters `i..i+1` (`char_view`)."""
-    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
-        return char_view(low, base, node)
+    index of a string is the `char` of the characters `i..i+1`, and its check goes to
+    RE2020 as an array index does."""
     index = index_operand(low, node.index)
+    if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
+        found = _char_range(low, base, index, _add(low, index, True, node.loc),
+                            None if node.unchecked else ("RE2020", (index,)), node.loc)
+        return p.Local(low.temporary(_decode(base, found), BuiltinType.CHAR, node.loc))
     if not node.unchecked:
         length = length_of(low, base, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
@@ -97,35 +105,116 @@ def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
 
 def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     """A view local that a `Slice` writes, after the check `0 <= start <= end <= len`. An
-    inclusive end is one more, so the `Slice` and the trap read an exclusive end. The
-    length of a string is its count of characters."""
+    inclusive end is one more, so the `Slice` and the compares read an exclusive end
+    (`_exclusive_end`). RE2028 prints the bounds as written, `a..b` or `a..=b`. The open
+    slice `a[i..]` ends at the length, so its check is `0 <= start <= len`, and its message
+    gives the length as the end. A string is a `_char_view`: its bounds and its length are
+    counts of characters."""
     span = node.loc
     start = index_operand(low, node.start)
-    end = _add(low, index_operand(low, node.end), node.inclusive, span)
     ty = low.type_of(node.base)
-    length = (_char_count(low, base, span) if deref_type(ty) == BuiltinType.STRING
-              else length_of(low, base, ty, span))
-    first, last, size = int_of(start), int_of(end), int_of(length)
+    written = None if node.end is None else index_operand(low, node.end)
+    dots = p.Const(k.text("..=" if node.inclusive else ".."))
+    end = written
+    if written is not None and node.inclusive:
+        end = _exclusive_end(low, base, ty, (start, dots, written), written, span)
+    if deref_type(ty) == BuiltinType.STRING:
+        bounds = (start, dots) if written is None else (start, dots, written)
+        return _char_view(low, base, start, end, ("RE2028", bounds), span)
+    length = length_of(low, base, ty, span)
+    stop = length if end is None else end
+    first, last, size = int_of(start), int_of(stop), int_of(length)
     if first is None or last is None or size is None or not 0 <= first <= last <= size:
-        end_ok = _compare(low, "<=", end, length, span)
-        start_ok = _compare(low, "<=", start, end, span)
-        ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
-        _guard(low, ok, tm.Trap("RE2028", (start, end, length), span), span)
-    return _view_local(low, base, start, end, low.type_of(node), span)
+        if end is None:
+            ok = _compare(low, "<=", start, length, span)
+        else:
+            end_ok = _compare(low, "<=", end, length, span)
+            start_ok = _compare(low, "<=", start, end, span)
+            ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
+        shown = length if written is None else written
+        _guard(low, ok, tm.Trap("RE2028", (start, dots, shown, length), span), span)
+    return _view_local(low, base, start, stop, low.type_of(node), span)
 
 
-def char_view(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
-    """`s[i]` of a string: the view local of the one character `i..i+1`, after the check
-    `0 <= i < len` against the count of characters, which goes to RE2020 as an array index
-    does."""
-    span = node.loc
-    index = index_operand(low, node.index)
-    if not node.unchecked:
-        length = _char_count(low, base, span)
-        ok = _compare(low, "<", index, length, span)
-        _guard(low, ok, tm.Trap("RE2020", (index, length), span), span)
-    return _view_local(low, base, index, _add(low, index, True, span), BuiltinType.STRING,
-                       span)
+def _exclusive_end(low: Lowering, base: p.Place, ty: Type, bounds: tuple[p.Operand, ...],
+                   end: p.Operand, span: Span) -> p.Operand:
+    """`end + 1` of an inclusive end. An end below 0 or at the `i64` maximum has no
+    exclusive end, so it goes to RE2028 with `bounds` before the add."""
+    value = int_of(end)
+    if value is not None and 0 <= value < I64_MAX:
+        return i64(value + 1)
+    ok = _compare(low, "<", end, i64(I64_MAX), span)
+    fail = _guard(low, ok, None, span)
+    low.block, after = fail, low.block
+    fail.terminator = tm.Trap("RE2028", (*bounds, _length_of_view(low, base, ty, span)), span)
+    low.block = after
+    return end if value is not None else _add(low, end, True, span)
+
+
+def _length_of_view(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
+    """The length that a failing block prints: a constant of a `T[N]`, else a `Len` in a
+    local of the block, which counts the characters of a string."""
+    held = deref_type(ty)
+    if isinstance(held, ArrayType):
+        return i64(held.size)
+    return _check_local(low, r.Len(base, chars=held == BuiltinType.STRING), I64, span)
+
+
+def _char_range(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
+                trap: Optional[tuple[str, tuple[p.Operand, ...]]], span: Span) -> p.Place:
+    """ONE `CharRange` of the characters `start..end` into a local of the statement: the
+    two byte offsets and the check. `trap` is the code and the first values of the trap;
+    the failing block counts the characters for the length of the message, and gives the
+    end too when `end` is None (the open slice ends at the count). With no `trap` there is
+    no check."""
+    found = p.Local(low.temporary(r.CharRange(base, start, end), r.CHAR_RANGE, span))
+    if trap is not None:
+        code, values = trap
+        fail = _guard(low, _range_part(found, r.CHAR_RANGE_OK), None, span)
+        low.block, after = fail, low.block
+        length = _length_of_view(low, base, BuiltinType.STRING, span)
+        ends = (length,) if end is None else ()
+        fail.terminator = tm.Trap(code, (*values, *ends, length), span)
+        low.block = after
+    return found
+
+
+def _range_part(found: p.Place, part: int) -> p.Operand:
+    return p.Copy(p.Index(found, i64(part)))
+
+
+def _decode(base: p.Place, found: p.Place) -> r.CharDecode:
+    """The `char` at the byte offsets of the `CharRange` in `found`."""
+    return r.CharDecode(base, _range_part(found, r.CHAR_RANGE_START),
+                        _range_part(found, r.CHAR_RANGE_END))
+
+
+def _char_view(low: Lowering, base: p.Place, start: p.Operand, end: Optional[p.Operand],
+               trap: tuple[str, tuple[p.Operand, ...]], span: Span) -> p.Place:
+    """The string view of the characters `start..end`: the `Slice` reads the byte offsets
+    of the `CharRange`."""
+    found = _char_range(low, base, start, end, trap, span)
+    return _view_local(low, base, _range_part(found, r.CHAR_RANGE_START),
+                       _range_part(found, r.CHAR_RANGE_END), BuiltinType.STRING, span)
+
+
+def string_get(low: Lowering, node: e.Call, base: p.Place) -> Value:
+    """`s.get(i)` of the string in `base`, the twin of `s[i]` that never traps: the check of
+    the `CharRange` picks the path. The path in range writes `Some` of the decode, and the
+    other path keeps `None`."""
+    span, answer = node.loc, low.type_of(node)
+    index = index_operand(low, node.args[0].value)
+    found = _char_range(low, base, index, _add(low, index, True, span), None, span)
+    result = p.Local(low.temporary(r.Aggregate(r.AggVariant(answer, "None"), ()), answer,
+                                   span))
+    outside = _guard(low, _range_part(found, r.CHAR_RANGE_OK), None, span)
+    char = _check_local(low, _decode(base, found), BuiltinType.CHAR, span)
+    low.write(result, r.Aggregate(r.AggVariant(answer, "Some"), (char,)), span)
+    join = low.new_block()
+    low.jump(tm.Goto(join.id, span))
+    outside.terminator = tm.Goto(join.id, span)
+    low.block = join
+    return r.Use(p.Copy(result))
 
 
 def lent(low: Lowering, value: e.ShirExpr) -> Optional[p.Operand]:
@@ -169,11 +258,16 @@ def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
 
 def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
                 span: Span) -> p.Place:
-    """A view local of the type `ty` that `Slice(base, start, end)` writes."""
-    ident = low.new_local(ty, None, None)
+    """A view local of the type `ty` that `Slice(base, start, end)` writes, in a region over
+    the owners of `base` (`lower_views.owners_of`). The region ends with the storage of the
+    temporary, or before a change of an owner (`DropPlacement.end_before_change`)."""
+    ident = low.new_local(ty, None, None, view=True)
     low.placement.temporary(ident, False)
-    low.emit([st.StorageLive(ident, span), st.Assign(p.Local(ident),
-                                                      r.Slice(base, start, end), span)])
+    low.emit([st.StorageLive(ident, span)])
+    owners = views.owners_of(low, base)
+    if owners:
+        low.emit(low.placement.begin_region(ident, owners, frozenset(), span))
+    low.emit([st.Assign(p.Local(ident), r.Slice(base, start, end), span)])
     return p.Local(ident)
 
 
@@ -184,11 +278,6 @@ def length_of(low: Lowering, base: p.Place, ty: Type, span: Span) -> p.Operand:
     if isinstance(held, ArrayType):
         return i64(held.size)
     return p.Copy(p.Local(low.temporary(r.Len(base), I64, span)))
-
-
-def _char_count(low: Lowering, base: p.Place, span: Span) -> p.Operand:
-    """The count of characters of a string, as an `i64`, into a local of the statement."""
-    return p.Copy(p.Local(low.temporary(r.Len(base, chars=True), I64, span)))
 
 
 def _compare(low: Lowering, op: BinOp, left: p.Operand, right: p.Operand,
@@ -214,13 +303,16 @@ def _check_local(low: Lowering, value: r.Rvalue, ty: Type, span: Span) -> p.Oper
     return p.Copy(p.Local(ident))
 
 
-def _guard(low: Lowering, ok: p.Operand, trap: tm.Trap, span: Span) -> None:
+def _guard(low: Lowering, ok: p.Operand, trap: Optional[tm.Trap], span: Span) -> Block:
     """`switchInt(ok, [(0, fail)], otherwise: next)`; the failing block ends in `trap`,
-    which drops nothing. The blocks are made in the order fail, next."""
+    which drops nothing, and lowering goes on in `next`. The blocks are made in the order
+    fail, next. With no `trap` the caller ends the failing block, which this answers."""
     fail, next_ = low.new_block(), low.new_block()
     low.jump(tm.SwitchInt(ok, ((0, fail.id),), next_.id, span))
-    fail.terminator = trap
+    if trap is not None:
+        fail.terminator = trap
     low.block = next_
+    return fail
 
 
 def _add(low: Lowering, operand: p.Operand, one: bool, span: Span) -> p.Operand:

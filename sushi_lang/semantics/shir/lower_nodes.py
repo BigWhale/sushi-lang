@@ -325,6 +325,10 @@ def _bool(lw: BodyLowerer, node: a.BoolLit) -> e.Lit:
     return e.Lit(lw.ident(), lw.span(node), e.BoolConst(node.value))
 
 
+def _char(lw: BodyLowerer, node: a.CharLit) -> e.Lit:
+    return e.Lit(lw.ident(), lw.span(node), e.CharConst(node.value))
+
+
 def _string(lw: BodyLowerer, node: a.StringLit) -> e.Lit:
     return e.Lit(lw.ident(), lw.span(node), e.StrConst(node.value))
 
@@ -760,6 +764,7 @@ LOWERING: dict[type, Lower] = {
     a.IntLit: _int,
     a.FloatLit: _float,
     a.BoolLit: _bool,
+    a.CharLit: _char,
     a.StringLit: _string,
     a.BlankLit: _blank,
     a.Name: _name,

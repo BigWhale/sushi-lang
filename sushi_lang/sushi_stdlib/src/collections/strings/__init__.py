@@ -5,27 +5,23 @@ from dataclasses import dataclass
 import llvmlite.ir as ir
 from llvmlite import binding as llvm
 
+from sushi_lang.semantics.generics.iterators import lent_iterator
 from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
-from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType
+from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType, IteratorType
 
 from .intrinsics.utf8_count import emit_utf8_count_intrinsic
-from .intrinsics.utf8_byte_offset import emit_utf8_byte_offset_intrinsic
-from .intrinsics.char_ops import (
-    emit_toupper_intrinsic,
-    emit_tolower_intrinsic,
-    emit_isspace_intrinsic,
-)
+from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
 
 from .methods.basic import (
     emit_string_size,
     emit_string_len,
+    emit_string_is_ascii,
     emit_string_concat,
     emit_string_append,
 )
 from .methods.convert import (
     emit_string_to_bytes,
-    emit_string_split,
     emit_string_join,
 )
 from .methods.case import (
@@ -49,11 +45,9 @@ from .methods.trim import (
     emit_string_tright,
 )
 from .methods.slice import (
-    emit_string_ss,
+    emit_string_get,
     emit_string_sleft,
     emit_string_sright,
-    emit_string_char_at,
-    emit_string_s,
 )
 from .methods.modify import (
     emit_string_replace,
@@ -113,10 +107,10 @@ def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
 
 
 # The ONE spelling of every string method's signature.
-# Note: is_empty, clone and as_bytes are NOT here: they are inline intrinsics, not stdlib methods.
 METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
+    ("is_ascii", (), _BOOL),
     ("upper", (), _S),
     ("lower", (), _S),
     ("cap", (), _S),
@@ -138,13 +132,10 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
     ("sleft", (_IDX,), _S),
     ("sright", (_IDX,), _S),
-    ("char_at", (_IDX,), _S),
     ("repeat", (_COUNT,), _S),
 
-    ("s", (_IDX, _IDX), _S),
-    ("ss", (_IDX, _IDX), _S),
+    ("get", (_IDX, _IDX), _maybe(_S)),
 
-    ("split", (_S,), DynamicArrayType(_S)),
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("join", (DynamicArrayType(_S),), _S),
@@ -158,36 +149,51 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("to_f64", (), _maybe(BuiltinType.F64)),
 )}
 
-# The inline intrinsics answer here, beside the rows.
-_INLINE_RETURNS: dict[str, Type] = {
-    "is_empty": _BOOL,
-    "clone": _S,
-    "as_bytes": DynamicArrayType(BuiltinType.U8),
-}
+# The inline rows: no generated function. SLIR lowers `get` and the four producers of an
+# iterator over the text (`TEXT_ITERATORS`); the back end emits the rest. `get` has a row in
+# both tables: `get(i)` here, `get(a, b)` in `METHOD_SPECS`. A lookup takes the name and the
+# argument count.
+INLINE_SPECS = {row[0]: _spec(*row) for row in (
+    ("is_empty", (), _BOOL),
+    ("clone", (), _S),
+    ("as_bytes", (), DynamicArrayType(BuiltinType.U8)),
+    ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
+    ("chars", (), IteratorType(element_type=BuiltinType.CHAR)),
+    ("split", (_S,), lent_iterator(_S)),
+    ("lines", (), lent_iterator(_S)),
+    ("split_whitespace", (), lent_iterator(_S)),
+)}
 
-#: The argument count of each string method, from its row. An inline intrinsic takes none.
-STRING_METHOD_ARITY: dict[str, int] = {
-    **{name: spec.arg_count for name, spec in METHOD_SPECS.items()},
-    **dict.fromkeys(_INLINE_RETURNS, 0),
-}
 
+def _rows_of(method_name: str) -> tuple[MethodSpec, ...]:
+    return tuple(spec for spec in (INLINE_SPECS.get(method_name), METHOD_SPECS.get(method_name))
+                 if spec is not None)
+
+
+def _arity_of(method_name: str) -> int | tuple[int, ...]:
+    counts = tuple(spec.arg_count for spec in _rows_of(method_name))
+    return counts[0] if len(counts) == 1 else counts
+
+
+#: The argument count of each string method, from its rows. A name with two rows (`get`)
+#: holds the two counts.
+STRING_METHOD_ARITY = {name: _arity_of(name) for name in {**METHOD_SPECS, **INLINE_SPECS}}
+
+
+def string_method_spec(method_name: str, arg_count: int) -> MethodSpec | None:
+    """The row of a built-in string method called with `arg_count` arguments; None for
+    another name. A name with one row answers it for any count (a miscount is CE2009, and
+    the call keeps the type of the row). A name with two rows answers the row of the count,
+    or None."""
+    rows = _rows_of(method_name)
+    if len(rows) == 1:
+        return rows[0]
+    return next((spec for spec in rows if spec.arg_count == arg_count), None)
 
 
 def is_builtin_string_method(method_name: str) -> bool:
     """Check if a method name is a built-in string method."""
-    return method_name in METHOD_SPECS or method_name in _INLINE_RETURNS
-
-
-def get_builtin_string_method_return_type(method_name: str, string_type: BuiltinType) -> Type | None:
-    """Get the return type of a built-in string method, from its row.
-
-    Total over every string method: a Maybe-returning one answers a GenericTypeRef
-    spelling, which a caller with an enum table interns (the table has none) (#269).
-    """
-    spec = METHOD_SPECS.get(method_name)
-    if spec is not None:
-        return spec.returns
-    return _INLINE_RETURNS.get(method_name)
+    return bool(_rows_of(method_name))
 
 
 def generate_module_ir() -> ir.Module:
@@ -196,19 +202,16 @@ def generate_module_ir() -> ir.Module:
     module = create_stdlib_module("collections.strings")
 
     emit_utf8_count_intrinsic(module)
-    emit_utf8_byte_offset_intrinsic(module)
-    emit_toupper_intrinsic(module)
-    emit_tolower_intrinsic(module)
-    emit_isspace_intrinsic(module)
+    emit_utf8_char_range_intrinsic(module)
 
     emit_string_size(module)
     emit_string_len(module)
+    emit_string_is_ascii(module)
     # Note: is_empty is NOT included - it's an inline intrinsic in compiler/is_empty.py
     emit_string_concat(module)
     emit_string_append(module)
 
     emit_string_to_bytes(module)
-    emit_string_split(module)
     emit_string_join(module)
 
     emit_string_upper(module)
@@ -228,11 +231,9 @@ def generate_module_ir() -> ir.Module:
     emit_string_tleft(module)
     emit_string_tright(module)
 
-    emit_string_ss(module)
+    emit_string_get(module)
     emit_string_sleft(module)
     emit_string_sright(module)
-    emit_string_char_at(module)
-    emit_string_s(module)
 
     emit_string_replace(module)
     emit_string_reverse(module)

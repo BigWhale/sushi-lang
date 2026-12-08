@@ -1,0 +1,13 @@
+# S6: an index past the count of characters stops the program with RE2020, as an array
+# index does. The size in the message is the count of characters: "čaj" has 3 characters
+# and 4 bytes.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2020"
+# EXPECT_STDERR_CONTAINS: "array index 9 out of bounds for array of size 3"
+
+fn main(string[] args) i32:
+    let string s = "čaj"
+    let i64 i = args.len() + 8
+    println(s[i])
+    return 0

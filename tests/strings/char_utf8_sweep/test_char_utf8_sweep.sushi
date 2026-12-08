@@ -1,0 +1,47 @@
+# The UTF-8 encoding of a `char` has two homes: `StringBuilder.push_char` (Sushi, in the
+# stdlib) and `emit_char_utf8` (compiler IR, under `to_str()` and a `{c}` hole). This sweep
+# holds them equal over every scalar value, U+0000 to U+10FFFF less the surrogates: each
+# width (1, 2, 3 and 4 bytes) and each edge (U+007F, U+0080, U+07FF, U+0800, U+FFFF,
+# U+10000, U+10FFFF). It counts the code points where the bytes differ, and the code points
+# of each width.
+# EXPECT_STDOUT_EXACT: "U+7F 1 U+80 2 U+7FF 2 U+800 3 U+FFFF 3 U+10000 4 U+10FFFF 4\nscalars 1112064 differ 0\nwidths 128 1920 61440 1048576\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn built(u32 v) string:
+    let StringBuilder sb = StringBuilder.new()
+    sb.push_char(char.from_u32(v).realise('?'))
+    return sb.finish()
+
+fn differs(u32 v) bool:
+    let char c = char.from_u32(v).realise('?')
+    let string pushed = built(v)
+    let string shown = c.to_str()
+    let string held = "{c}"
+    return pushed != shown or pushed != held or pushed.size() != shown.size()
+
+fn main() i32:
+    let u32[7] edges = [0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF]
+    let StringBuilder line = StringBuilder.new()
+    foreach(e in edges.iter()):
+        if (line.size() > 0):
+            line.push(" ")
+        line.push("U+{e.to_hex().upper()} {built(e).size()}")
+    println(line.finish())
+
+    let i64[5] widths = [0, 0, 0, 0, 0]
+    let i32 count = 0
+    let i32 bad = 0
+    let u32 v = 0
+    while (v <= 0x10FFFF):
+        if (v < 0xD800 or v > 0xDFFF):
+            count := count + 1
+            if (differs(v)):
+                bad := bad + 1
+            let i64 n = built(v).size()
+            widths[n] := widths[n] + 1
+        v := v + 1
+    println("scalars {count} differ {bad}")
+    println("widths {widths[1]} {widths[2]} {widths[3]} {widths[4]}")
+    return 0

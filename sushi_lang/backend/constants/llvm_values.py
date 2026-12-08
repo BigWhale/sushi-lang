@@ -8,8 +8,6 @@ from sushi_lang.backend.constants.bit_widths import (
     INT64_BIT_WIDTH,
 )
 
-ZERO_I8 = ir.Constant(ir.IntType(INT8_BIT_WIDTH), 0)
-
 ZERO_I32 = ir.Constant(ir.IntType(INT32_BIT_WIDTH), 0)
 ONE_I32 = ir.Constant(ir.IntType(INT32_BIT_WIDTH), 1)
 TWO_I32 = ir.Constant(ir.IntType(INT32_BIT_WIDTH), 2)

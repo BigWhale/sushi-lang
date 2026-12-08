@@ -6,7 +6,7 @@ fn f(string s) string:
     match s:
         "a" ->
             return "double"
-        'a' ->
+        "a" ->
             return "single"
         _ ->
             return "other"

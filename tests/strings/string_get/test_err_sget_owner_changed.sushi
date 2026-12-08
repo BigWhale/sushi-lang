@@ -1,0 +1,9 @@
+# The payload of `s.get(a, b)` is a view of `s`, so `s` cannot change while the view lives.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "Mostly Harmless".concat("")
+    let Maybe@(string) m = s.get(0, 6)
+    s := "x"
+    println(m.realise(""))
+    return 0

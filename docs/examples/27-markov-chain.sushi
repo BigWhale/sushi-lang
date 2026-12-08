@@ -12,7 +12,7 @@
 # Key concepts covered:
 # - HashMap@(string, string) for transition storage
 # - Random number generation with rand(), rand_range(), rand_f64()
-# - String manipulation with split() and array indexing
+# - String manipulation with split() and list indexing
 # - Seeding RNG with srand() for reproducibility
 # - Pattern matching for safe HashMap/array access
 # - References (poke) for mutable HashMap parameter passing
@@ -28,9 +28,9 @@ fn random_word(peek string[] vocab) string:
 
 # Pick word from pipe-delimited options
 fn pick_from_options(string options) string:
-    let string[] choices = options.split("|")
+    let List@(string) choices = options.split("|").clone_each().collect()
     let i32 idx = rand_range(0, choices.len() as i32)
-    return choices[idx].clone()
+    return choices.get(idx).realise("").clone()
 
 # Build the Markov chain from word pairs (mutates the chain)
 fn build_chain(poke HashMap@(string, string) chain, string[] words) ~:
@@ -80,7 +80,7 @@ fn main() i32:
 
     # Build transition map: word -> pipe-separated list of possible next words
     let HashMap@(string, string) chain = HashMap.new()
-    let string[] all_words = corpus.split(" ")
+    let List@(string) all_words = corpus.split(" ").clone_each().collect()
 
     # Build the chain by learning word pairs
     build_chain(poke chain, all_words)

@@ -87,6 +87,7 @@ def _every_expression() -> dict[type, sushi_ast.Expr]:
         a.IntLit: a.IntLit(None, 0),
         a.FloatLit: a.FloatLit(None, 1.5),
         a.BoolLit: a.BoolLit(None, True),
+        a.CharLit: a.CharLit(None, 0x61),
         a.StringLit: a.StringLit(None, "s"),
         a.BlankLit: a.BlankLit(None),
         a.InterpolatedString: a.InterpolatedString(None, ["n=", a.Name(None, "x")]),

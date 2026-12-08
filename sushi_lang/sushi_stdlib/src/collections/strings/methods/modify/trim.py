@@ -1,165 +1,42 @@
-"""String Strip/Trim Operations"""
+"""String Strip Operations"""
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64
+from sushi_lang.backend.string_layout import string_size_i64, string_view
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
-from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declare_memcpy
-from ...common import build_string_struct, clone_string_to_owned
-from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
+from ..search import emit_string_ends_with, emit_string_starts_with
+
+
+def _emit_strip(module: ir.Module, func_name: str, at_end: bool) -> ir.Function:
+    """Emit `{i8*, i64, i8} func_name({i8*, i64, i8} str, {i8*, i64, i8} affix)`: a view of
+    `str` without `affix` at its start, or at its end when `at_end`. A miss answers a view of
+    all of `str`."""
+    func = module.globals.get(func_name)
+    if isinstance(func, ir.Function) and not func.is_declaration:
+        return func
+
+    i8, _, _, i64, string_type = get_string_types()
+    check = (emit_string_ends_with if at_end else emit_string_starts_with)(module)
+    func = ir.Function(module, ir.FunctionType(string_type, [string_type, string_type]),
+                       name=func_name)
+    func.args[0].name = "str"
+    func.args[1].name = "affix"
+
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
+    found = builder.icmp_unsigned("!=", builder.call(check, [func.args[0], func.args[1]]),
+                                  ir.Constant(i8, 0), name="found")
+    zero = ir.Constant(i64, 0)
+    cut = builder.select(found, string_size_i64(builder, func.args[1], name="affix_size"), zero,
+                         name="cut")
+    size = builder.sub(string_size_i64(builder, func.args[0], name="str_size"), cut, name="size")
+    builder.ret(string_view(builder, func.args[0], zero if at_end else cut, size))
+    return func
 
 
 def emit_string_strip_prefix(module: ir.Module) -> ir.Function:
     """Emit `{i8*, i64, i8} string_strip_prefix({i8*, i64, i8} str, {i8*, i64, i8} prefix)`."""
-    func_name = "string_strip_prefix"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "prefix"
-
-    entry_block = func.append_basic_block("entry")
-    size_check_block = func.append_basic_block("size_check")
-    compare_loop_cond = func.append_basic_block("compare_loop_cond")
-    compare_loop_body = func.append_basic_block("compare_loop_body")
-    mismatch_block = func.append_basic_block("mismatch")
-    match_block = func.append_basic_block("match")
-    return_original = func.append_basic_block("return_original")
-
-    builder = ir.IRBuilder(entry_block)
-    str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size_i64(builder, func.args[0], name="str_size")
-    prefix_data = builder.extract_value(func.args[1], 0, name="prefix_data")
-    prefix_size = string_size_i64(builder, func.args[1], name="prefix_size")
-    builder.branch(size_check_block)
-
-    builder = ir.IRBuilder(size_check_block)
-    size_ok = builder.icmp_unsigned("<=", prefix_size, str_size, name="size_ok")
-    builder.cbranch(size_ok, compare_loop_cond, return_original)
-
-    builder = ir.IRBuilder(compare_loop_cond)
-    i_phi = builder.phi(i64, name="i")
-    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
-    cond = builder.icmp_unsigned("<", i_phi, prefix_size, name="cond")
-    builder.cbranch(cond, compare_loop_body, match_block)
-
-    builder = ir.IRBuilder(compare_loop_body)
-    str_ptr = builder.gep(str_data, [i_phi], name="str_ptr")
-    prefix_ptr = builder.gep(prefix_data, [i_phi], name="prefix_ptr")
-    str_ch = builder.load(str_ptr, name="str_ch")
-    prefix_ch = builder.load(prefix_ptr, name="prefix_ch")
-    chars_equal = builder.icmp_unsigned("==", str_ch, prefix_ch, name="chars_equal")
-
-    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
-    i_phi.add_incoming(i_next, compare_loop_body)
-
-    builder.cbranch(chars_equal, compare_loop_cond, mismatch_block)
-
-    builder = ir.IRBuilder(mismatch_block)
-    builder.branch(return_original)
-
-    builder = ir.IRBuilder(match_block)
-    new_size = builder.sub(str_size, prefix_size, name="new_size")
-    result_data = emit_checked_malloc(builder, malloc, new_size, name="result_data")
-
-    new_data_ptr = builder.gep(str_data, [prefix_size], name="new_data_ptr")
-    is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [result_data, new_data_ptr, new_size, is_volatile])
-
-    result = build_string_struct(builder, result_data, new_size, owned=1)
-    builder.ret(result)
-
-    builder = ir.IRBuilder(return_original)
-    # Clone rather than alias the input: an aliased owned=1 buffer would double-free under
-    # string RAII (issue #145). Every string method returns a fresh, independently owned string.
-    builder.ret(clone_string_to_owned(builder, module, func.args[0]))
-
-    return func
+    return _emit_strip(module, "string_strip_prefix", at_end=False)
 
 
 def emit_string_strip_suffix(module: ir.Module) -> ir.Function:
     """Emit `{i8*, i64, i8} string_strip_suffix({i8*, i64, i8} str, {i8*, i64, i8} suffix)`."""
-    func_name = "string_strip_suffix"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(string_type, [string_type, string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-    func.args[1].name = "suffix"
-
-    entry_block = func.append_basic_block("entry")
-    size_check_block = func.append_basic_block("size_check")
-    compare_loop_cond = func.append_basic_block("compare_loop_cond")
-    compare_loop_body = func.append_basic_block("compare_loop_body")
-    mismatch_block = func.append_basic_block("mismatch")
-    match_block = func.append_basic_block("match")
-    return_original = func.append_basic_block("return_original")
-
-    builder = ir.IRBuilder(entry_block)
-    str_data = builder.extract_value(func.args[0], 0, name="str_data")
-    str_size = string_size_i64(builder, func.args[0], name="str_size")
-    suffix_data = builder.extract_value(func.args[1], 0, name="suffix_data")
-    suffix_size = string_size_i64(builder, func.args[1], name="suffix_size")
-    builder.branch(size_check_block)
-
-    builder = ir.IRBuilder(size_check_block)
-    size_ok = builder.icmp_unsigned("<=", suffix_size, str_size, name="size_ok")
-    offset = builder.sub(str_size, suffix_size, name="offset")
-    builder.cbranch(size_ok, compare_loop_cond, return_original)
-
-    builder = ir.IRBuilder(compare_loop_cond)
-    i_phi = builder.phi(i64, name="i")
-    i_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
-    cond = builder.icmp_unsigned("<", i_phi, suffix_size, name="cond")
-    builder.cbranch(cond, compare_loop_body, match_block)
-
-    builder = ir.IRBuilder(compare_loop_body)
-    str_index = builder.add(offset, i_phi, name="str_index")
-    str_ptr = builder.gep(str_data, [str_index], name="str_ptr")
-    suffix_ptr = builder.gep(suffix_data, [i_phi], name="suffix_ptr")
-    str_ch = builder.load(str_ptr, name="str_ch")
-    suffix_ch = builder.load(suffix_ptr, name="suffix_ch")
-    chars_equal = builder.icmp_unsigned("==", str_ch, suffix_ch, name="chars_equal")
-
-    i_next = builder.add(i_phi, ir.Constant(i64, 1), name="i_next")
-    i_phi.add_incoming(i_next, compare_loop_body)
-
-    builder.cbranch(chars_equal, compare_loop_cond, mismatch_block)
-
-    builder = ir.IRBuilder(mismatch_block)
-    builder.branch(return_original)
-
-    builder = ir.IRBuilder(match_block)
-    new_size = builder.sub(str_size, suffix_size, name="new_size")
-    result_data = emit_checked_malloc(builder, malloc, new_size, name="result_data")
-
-    is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [result_data, str_data, new_size, is_volatile])
-
-    result = build_string_struct(builder, result_data, new_size, owned=1)
-    builder.ret(result)
-
-    builder = ir.IRBuilder(return_original)
-    # Clone rather than alias the input: an aliased owned=1 buffer would double-free under
-    # string RAII (issue #145). Every string method returns a fresh, independently owned string.
-    builder.ret(clone_string_to_owned(builder, module, func.args[0]))
-
-    return func
+    return _emit_strip(module, "string_strip_suffix", at_end=True)

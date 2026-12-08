@@ -1,0 +1,12 @@
+# S6: the largest i64 as the index of a string that is not ASCII stops the program with
+# RE2020. The end of its range, i + 1, goes past the largest i64; the check still fails.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2020"
+# EXPECT_STDERR_CONTAINS: "array index 9223372036854775807 out of bounds for array of size 3"
+
+fn main(string[] args) i32:
+    let string s = "čaj"
+    let i64 i = 9223372036854775806 + args.len()
+    println(s[i])
+    return 0

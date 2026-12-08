@@ -23,11 +23,11 @@ fn main() i32:
             println("Reading character by character:")
             let i32 count = 0
 
-            let string ch = f.readch().realise('')
+            let string ch = f.readch().realise("")
             while (ch != ""):
                 println(ch)
                 count := count + 1
-                ch := f.readch().realise('')
+                ch := f.readch().realise("")
 
             f.close()
 

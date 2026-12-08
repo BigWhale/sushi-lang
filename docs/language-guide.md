@@ -174,7 +174,8 @@ fn main() i32:
 ```
 
 `as` also converts between two error types when the program declares the conversion
-(see [Error Types and Conversion](#error-types-and-conversion)). Every other cast is
+(see [Error Types and Conversion](#error-types-and-conversion)), and a `char` casts to its
+code point (`c as u32`, see [Chars](#chars)). Every other cast is
 [`CE2014`](error-catalog.md#ce2014).
 
 ### Strings
@@ -198,7 +199,7 @@ fn main() i32:
 - `.size() -> i64` - Byte count
 - `.is_empty() -> bool` - Check if string is empty
 - `.find(string) -> Maybe@(i64)` - Find substring position
-- `.split(string) -> string[]` - Split into array by delimiter
+- `.split(string) -> Iterator@(peek string)` - The parts between the delimiters, one at a time
 - `.trim() -> string` - Remove leading/trailing whitespace
 - `.upper() -> string` - Convert to uppercase (ASCII only)
 - `.lower() -> string` - Convert to lowercase (ASCII only)
@@ -207,6 +208,34 @@ A string method needs no import: every stdlib method on a built-in type is avail
 every unit. `use <collections/strings>` brings the `StringBuilder` type, not the methods.
 
 See [Standard Library: String Methods](standard-library.md) for detailed documentation.
+
+### Chars
+
+A `char` is one Unicode character (a Unicode scalar value), in single quotes. Double
+quotes write a string, so `'a'` is a `char` and `"a"` is a `string`:
+
+```sushi
+fn main() i32:
+    let char initial = 'A'
+    let char clef = '𝄞'
+
+    println("{initial} {clef}")                # A 𝄞
+    println(initial as u32)                    # 65: the code point
+    println(clef.utf8_len())                   # 4 bytes in UTF-8
+    println(initial.to_ascii_lower())          # a
+    println('7'.is_digit(10))                  # true
+
+    match char.from_u32(0x10D):
+        Maybe.Some(c) -> println("found {c}")  # found č
+        Maybe.None -> println("no char")
+    return 0
+```
+
+A `char` compares with `==` and `<` (by code point), and it is a `match` scrutinee with
+char arms and ranges (`'a'..='z'`). It is not a number: `c + 1` is an error. The code point
+is `c as u32`, and `char.from_u32(v)` goes back; it answers a `Maybe`, because a surrogate
+and a value above `0x10FFFF` are no char. The full rules are in the
+[Language Reference](language-reference.md#chars).
 
 ### String Interpolation
 
@@ -279,7 +308,7 @@ fn fail(string msg) !:
 fn first_char(string s) string:
     if (s.is_empty()):
         fail("empty string")
-    return s.ss(0, 1)
+    return s.sleft(1).clone()
 
 fn checked_len(string s) i64:
     if (not s.is_empty()):
@@ -864,7 +893,7 @@ the flag.
 
 **What changes.** In the marked body, `a[i]` and `s[i]` emit no bounds check, for a read
 and for a write (`a[i] := v`). For a string that is not ASCII, `s[i]` still counts the
-characters to find the byte offset. Nothing else changes: `.get(i)` still answers a `Maybe`,
+characters to find the byte offset, and it still decodes the `char`. Nothing else changes: `.get(i)` still answers a `Maybe`,
 `.insert(i, v)` still checks its position, and `assert` still traps.
 
 **What you promise.** An index out of range in a marked body is undefined behaviour, not
@@ -1238,14 +1267,14 @@ fn main() i32:
     return 0
 ```
 
-**String patterns**: a `match` on a `string` takes string literal arms, in double quotes or in single quotes. A trailing `_` arm is required ([`CE2074`](error-catalog.md#ce2074)). The match compares bytes: the case counts, and a prefix does not match. The arms are tested in source order, and the first arm that matches runs:
+**String patterns**: a `match` on a `string` takes string literal arms. A trailing `_` arm is required ([`CE2074`](error-catalog.md#ce2074)). The match compares bytes: the case counts, and a prefix does not match. The arms are tested in source order, and the first arm that matches runs:
 
 ```sushi
 fn command(string cmd) string:
     match cmd:
         "start" -> return "starting"
         "stop" -> return "stopping"
-        'status' -> return "all systems go"
+        "status" -> return "all systems go"
         _ -> return "unknown command: {cmd}"
 
 fn main() i32:
@@ -1267,7 +1296,7 @@ enum Shape:
 fn kind(string cmd) string:
     match cmd:
         "start" | "run" -> return "go"
-        "stop" | 'halt' -> return "stop"
+        "stop" | "halt" -> return "stop"
         _ -> return "unknown"
 
 fn radius(Shape s) i32:
@@ -1410,7 +1439,7 @@ fn largest@(T: Ord)(nom T a, nom T b) T:
     return b
 
 fn main() i32:
-    println("{largest(nom 3, nom 9)} {largest(nom 'Arthur', nom 'Ford')}")
+    println("{largest(nom 3, nom 9)} {largest(nom "Arthur", nom "Ford")}")
     return 0
 ```
 
@@ -1684,7 +1713,7 @@ extend i32 hash() u64:      # error [CE2097]: extension method 'hash()' conflict
     return 1 as u64         #                 with the built-in 'i32.hash()'
 ```
 
-This covers every built-in family: the `hash()` and `clone()` the compiler derives for every struct and enum, the primitive and string methods (`to_str`, `to_bits`, `len`, `trim`, ...), the array methods, the methods of `Result`, `Maybe`, `Own`, `List` and `HashMap`, and the methods that a stdlib module written in Sushi declares on a built-in type (`lines`, `map`, `sort`, `is_ascii_digit`, ...). Pick a different name, or use a perk. When a new release adds a stdlib method on a built-in type, an extension of that name in your program becomes this error.
+This covers every built-in family: the `hash()` and `clone()` the compiler derives for every struct and enum, the primitive and string methods (`to_str`, `to_bits`, `len`, `trim`, ...), the array methods, the methods of `Result`, `Maybe`, `Own`, `List` and `HashMap`, and the methods that a stdlib module written in Sushi declares on a built-in type (`find_from`, `map`, `sort`, `is_ascii_digit`, ...). Pick a different name, or use a perk. When a new release adds a stdlib method on a built-in type, an extension of that name in your program becomes this error.
 
 **Perks are the way to replace a built-in**: a perk implementation takes precedence at every layer, by design. `Hashable` is predefined -- it is the contract of the derived `hash()`, and every type with a derived hash satisfies it -- so the implementation below is the override and nothing is declared.
 
@@ -1749,8 +1778,8 @@ fn main() i32:
 ```
 
 An interpolation hole cannot hold a string literal, and a `{` in a double-quoted string always
-opens a hole. Put the value in a `let` first, as above. For a literal brace, use a
-single-quoted string, which does not interpolate.
+opens a hole. Put the value in a `let` first, as above. For a literal brace, write the
+escape `\{` (and `\}` for the closing brace): `"\{x\}"` is the text `{x}`.
 
 One place refuses it: a fixed array's size. `i32[geo.SIZE]` is an error, because the
 size is read while your file is being parsed and an alias is bound long after that.

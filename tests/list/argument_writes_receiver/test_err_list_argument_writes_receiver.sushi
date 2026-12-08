@@ -1,0 +1,31 @@
+# The argument of a List method changes the List. A method that only reads its receiver
+# reads the List where it is, after its arguments, so each call is refused (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_list_argument_writes_receiver.sushi:20:29: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `b.get(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_list_argument_writes_receiver.sushi:20:23
+# EXPECT_STDERR_CONTAINS: is read here, by `d.contains(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `e.index_of(...)`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `f.index_of_from(...)`, after the change
+
+fn three() List@(i32):
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    return xs
+
+fn main() i32:
+    let List@(i32) b = three()
+    let bool b_some = b.get(b.pop().realise(0) - 1).is_some()
+    println("get: some {b_some}")
+    let List@(i32) d = three()
+    let bool found = d.contains(d.pop().realise(0))
+    println("contains: {found}")
+    let List@(i32) e = three()
+    let i32 at = e.index_of(e.pop().realise(0)).realise(-1) as i32
+    println("index_of: {at}")
+    let List@(i32) f = three()
+    let i32 from_at = f.index_of_from(f.pop().realise(0), 0).realise(-1) as i32
+    println("index_of_from: {from_at}")
+    return 0

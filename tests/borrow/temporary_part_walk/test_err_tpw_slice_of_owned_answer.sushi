@@ -1,0 +1,12 @@
+# A slice of the answer of a function that returns an owned string is a slice of a
+# temporary (#1407).
+# EXPECT_ERROR_CODES_EXACT: CE2437
+
+fn copy(peek string s) string:
+    return s.clone()
+
+fn main() i32:
+    let string s = "Mostly Harmless".clone()
+    let string v = copy(peek s)[0..6]
+    println(v)
+    return 0

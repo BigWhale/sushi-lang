@@ -1,0 +1,28 @@
+# `read_dir_bytes` gives the exact bytes of each entry name, beside the names of
+# `read_dir`. An ASCII name and a multi-byte name give the same bytes as the string.
+# EXPECT_STDOUT_EXACT: "Ok [109, 111, 115, 116, 108, 121] 1\nOk [195, 169] 1\nnot listed\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <io/files>
+
+unsafe external "C" as libc because "a file made from its name bytes":
+    fn creat(u8[] path, i32 mode) i32 = "creat"
+    fn close(i32 fd) i32 = "close"
+    fn unlink(u8[] path) i32 = "unlink"
+
+fn show_one(u8[] name) ~:
+    libc.close(libc.creat(name, 420))
+    match read_dir_bytes("."):
+        Result.Ok(names) ->
+            println("Ok {names.get(0).realise(from([]))} {names.len()}")
+        Result.Err(_) -> println("not listed")
+    libc.unlink(name)
+    return ~
+
+fn main() i32:
+    show_one(from([a'm', a'o', a's', a't', a'l', a'y', 0]))
+    show_one(from([0xc3 as u8, 0xa9, 0]))
+    match read_dir_bytes("/no/such/dir"):
+        Result.Ok(_) -> println("listed")
+        Result.Err(_) -> println("not listed")
+    return 0

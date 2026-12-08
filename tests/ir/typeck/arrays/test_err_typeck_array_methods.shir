@@ -15,7 +15,7 @@ ShirBody main
     Assign(LocalRef(_6), Call(Builtin(LocalRef(_0), "s"), [(Lit(0), Guaranteed), (Lit(2), Guaranteed)]), is_init: true)
     Assign(LocalRef(_7), Call(Builtin(LocalRef(_1), "ss"), [(Lit(1), Guaranteed), (Lit(2), Guaranteed)]), is_init: true)
     Assign(LocalRef(_8), Binary(and, Call(Builtin(LocalRef(_1), "contains"), [(Lit(6), Guaranteed)]), Call(Builtin(LocalRef(_0), "starts_with"), [(LocalRef(_6), Guaranteed)])), is_init: true)
-    Assign(LocalRef(_9), Call(Builtin(LocalRef(_0), "to_string"), []), is_init: true)
+    Assign(LocalRef(_9), Call(Builtin(Call(BuiltinStatic(string, "from_bytes"), [(LocalRef(_0), Owned)]), "realise"), [(Lit(""), Guaranteed)]), is_init: true)
     If(Binary(and, LocalRef(_2), LocalRef(_8)), then: [ExprStmt(Call(Intrinsic("println"), [(LocalRef(_9), Guaranteed)]))])
     ExprStmt(Call(Builtin(LocalRef(_1), "push"), [Lit(7)]))
     Return(Binary(+, Binary(+, Binary(+, LocalRef(_5), Cast(Call(Builtin(LocalRef(_7), "len"), []), i32)), Cast(LocalRef(_3), i32)), Cast(LocalRef(_4), i32)))

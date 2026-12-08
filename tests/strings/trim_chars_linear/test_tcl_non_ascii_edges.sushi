@@ -1,0 +1,41 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[] 0\n[] 0\n[] 0\n--\n[] 0\n[] 0\n[] 0\n--\n[čaž] 3\n[čaž] 3\n[čaž] 3\n--\n[a𝄞b] 3\n[a𝄞b日ž] 5\n[𝄞日ža𝄞b] 6\n--\n[è] 1\n[ìè] 2\n[èì] 2\n--\n[a] 1 a\n[b] 1 2001\n"
+# EXPECT_NO_LEAKS: true
+# The three char trims walk the text one time, by byte, and answer a view of it. The
+# answers on text that is not ASCII: the empty text, every character removed, no
+# character removed, characters of 2, 3 and 4 bytes at both ends, and a set character
+# that shares its first byte with a text character. The last two lines trim a long run.
+use <collections/strings>
+
+fn show(string s) string:
+    return "[{s}] {s.len()}"
+
+fn main() i32:
+    println(show("".trim_start_chars("ž")))
+    println(show("".trim_end_chars("ž")))
+    println(show("".trim_chars("ž")))
+    println("--")
+    println(show("žčž".trim_start_chars("žč")))
+    println(show("𝄞日ž".trim_end_chars("ž日𝄞")))
+    println(show("日𝄞日".trim_chars("𝄞日")))
+    println("--")
+    println(show("čaž".trim_start_chars("日𝄞")))
+    println(show("čaž".trim_end_chars("")))
+    println(show("čaž".trim_chars("é")))
+    println("--")
+    println(show("𝄞日ža𝄞b日ž".trim_chars("ž日𝄞")))
+    println(show("ž日𝄞a𝄞b日ž".trim_start_chars("ž日𝄞")))
+    println(show("𝄞日ža𝄞b日ž".trim_end_chars("ž日𝄞")))
+    println("--")
+    println(show("éèé".trim_chars("é")))
+    println(show("ìè".trim_start_chars("é")))
+    println(show("èìé".trim_end_chars("é")))
+    println("--")
+    let string run = "{"ž".repeat(2000)}a{"č".repeat(2000)}"
+    let string mid = run.trim_chars("čž")
+    println("{show(mid)} {mid[0]}")
+    let string longer = "{run}b"
+    let string tail = longer.trim_start_chars("žač")
+    let string head = longer.trim_end_chars("čb")
+    println("{show(tail)} {head.len()}")
+    return 0

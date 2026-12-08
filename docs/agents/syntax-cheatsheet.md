@@ -10,7 +10,9 @@ semantics are in `docs/language-reference.md` and `docs/language-guide.md`. Use
 
 <!-- docs-sweep: skip (a cheatsheet of fragments, not one program) -->
 ```sushi
-# Strings: double quotes interpolate ("Hello, {name}!"), single quotes do not ('can\'t')
+# Strings: one syntax, double quotes; a hole interpolates ("Hello, {name}!") and may hold a string ("{xs.join(", ")}"); "\{" and "\}" give a brace
+# Chars: single quotes, one Unicode scalar value ('a', '\n', '𝄞'); `c as u32` is the code point, `char.from_u32(v)` a Maybe@(char)
+# A string index reads a char: `s[i]` (RE2020 out of range), `s.get(i)` a Maybe@(char) that never traps
 
 # Doc blocks are part of the declaration: above it, first in a body, or first in a file
 # (the unit block). A blank line or a `#` comment breaks the attachment.
@@ -184,6 +186,7 @@ foreach(line?? in r.lines()):
     println(line)
 foreach(i in 0..10):                        # ranges: .. exclusive, ..= inclusive
     println(i)
+let i32[] tail = arr[1..]                   # an open slice: from 1 to the end (only in [])
 let i32 v = arr.get(0).or_err(nom StdError.Error)??   # safe (in a `| StdError` body); arr[0] traps
 arr[1] := 42                                # indexed assignment (consuming position)
 

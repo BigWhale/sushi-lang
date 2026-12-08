@@ -1,0 +1,12 @@
+# A part of the answer of `split_once` is a view of the receiver. The receiver is frozen
+# while the part lives: a rebind frees the bytes that the part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "key".concat(":value")
+    match s.split_once(":"):
+        Maybe.Some((k, _)) ->
+            s := "x"
+            println(k)
+        Maybe.None() -> println("none")
+    return 0

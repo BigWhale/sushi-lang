@@ -35,10 +35,10 @@ fn main() -> i32 {
     let _9: u64
     let _10: bool
     let _11: bool
-    let _12: i32[]
+    let _12: i32[] view
     let _13: i32
     let _14: ~
-    let _15: i32[]
+    let _15: i32[] view
     let _16: i32
     let _17: ~
     let _18: i64
@@ -46,7 +46,7 @@ fn main() -> i32 {
     let _20: bool
     let _21: bool
     let _22: bool
-    let _23: i32[]
+    let _23: i32[] view
     let _24: i64
     let _25: u64
     let _26: bool
@@ -73,15 +73,17 @@ fn main() -> i32 {
     switchInt(copy _11) -> [0: bb1, otherwise: bb2]
 
   bb1:
-    trap RE2028(copy _5, const 4_i64, copy _6)
+    trap RE2028(copy _5, const "..", const 4_i64, copy _6)
 
   bb2:
     StorageLive(_12)
+    BeginBorrow(b0, _1, peek, for _12)
     _12 = slice(_1, copy _5, const 4_i64)
     StorageLive(_13)
     _13 = call @first(copy _12 @guaranteed)
     StorageLive(_14)
     _14 = call builtin println@(i32)(copy _13 @guaranteed)
+    EndBorrow(b0)
     StorageDead(_14)
     StorageDead(_13)
     StorageDead(_12)
@@ -89,11 +91,13 @@ fn main() -> i32 {
     StorageDead(_5)
     StorageDead(_4)
     StorageLive(_15)
+    BeginBorrow(b1, _2, peek, for _15)
     _15 = slice(_2, const 2_i64, const 4_i64)
     StorageLive(_16)
     _16 = call @first(copy _15 @guaranteed)
     StorageLive(_17)
     _17 = call builtin println@(i32)(copy _16 @guaranteed)
+    EndBorrow(b1)
     StorageDead(_17)
     StorageDead(_16)
     StorageDead(_15)
@@ -106,10 +110,11 @@ fn main() -> i32 {
     switchInt(copy _22) -> [0: bb3, otherwise: bb4]
 
   bb3:
-    trap RE2028(const 1_i64, const 4_i64, copy _18)
+    trap RE2028(const 1_i64, const "..=", const 3_i64, copy _18)
 
   bb4:
     StorageLive(_23)
+    BeginBorrow(b2, _1, peek, for _23)
     _23 = slice(_1, const 1_i64, const 4_i64)
     StorageLive(_24)
     _24 = len(_23)
@@ -123,6 +128,7 @@ fn main() -> i32 {
   bb6:
     StorageLive(_27)
     _27 = call builtin println@(i32)(copy (_23[const 2_i64]) @guaranteed)
+    EndBorrow(b2)
     StorageDead(_27)
     StorageDead(_24)
     StorageDead(_23)

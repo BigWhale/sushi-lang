@@ -8,18 +8,18 @@ use <io/files>
 use <io/fs>
 
 fn main() i32:
-    match open('/tmp/sushi_leak_query.txt', FileMode.Write()):
+    match open("/tmp/sushi_leak_query.txt", FileMode.Write()):
         Result.Ok(nom f) ->
             f.write("Mostly Harmless")
             f.close()
         Result.Err(_) ->
             return 1
 
-    let bool e = exists('/tmp/sushi_leak_query.txt')
-    let bool f = is_file('/tmp/sushi_leak_query.txt')
-    let bool d = is_dir('/tmp')
-    let i64 size = file_size('/tmp/sushi_leak_query.txt').realise(-1 as i64)
+    let bool e = exists("/tmp/sushi_leak_query.txt")
+    let bool f = is_file("/tmp/sushi_leak_query.txt")
+    let bool d = is_dir("/tmp")
+    let i64 size = file_size("/tmp/sushi_leak_query.txt").realise(-1 as i64)
     println("e={e} f={f} d={d} size={size}")
 
-    remove('/tmp/sushi_leak_query.txt').realise(-1)
+    remove("/tmp/sushi_leak_query.txt").realise(-1)
     return 0

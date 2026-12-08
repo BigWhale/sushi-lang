@@ -134,13 +134,6 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             from sushi_lang.backend.ownership import copy_out
             return copy_out(codegen, receiver, array_type)
 
-        case "to_string" | "to_string_checked":
-            from .methods import transforms
-            descriptor = _descriptor(receiver, array_type, name)
-            if name == "to_string":
-                return transforms.emit_byte_array_to_string(codegen, descriptor)
-            return transforms.emit_byte_array_to_string_checked(codegen, descriptor)
-
         case "fill":
             # A borrow: each slot takes its own copy.
             data, count = state()

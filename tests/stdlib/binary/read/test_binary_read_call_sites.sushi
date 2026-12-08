@@ -33,7 +33,7 @@ fn main() i32:
     let Header h = Header(from([0x01, 0x02, 0x03, 0x04]))
     println("field={h.data.read_u32_le(0).realise(0)}")
 
-    println("temp={'AB'.to_bytes().read_u16_be(0).realise(0)}")
+    println("temp={"AB".to_bytes().read_u16_be(0).realise(0)}")
 
     match buf.read_u16_be(0):
         Maybe.Some(v) -> println("match={v}")

@@ -1,9 +1,11 @@
-# A place operand is read before a later operand of the same statement calls a function
-# that writes the place through a `poke`: a binary operator, a call argument, an enum
-# payload and an interpolation all read the old value.
+# A place operand of a plain type is read before a later operand of the same statement
+# calls a function that writes the place through a `poke`: a binary operator, a call
+# argument and an enum payload all read the old value. An interpolation reads each hole
+# at the join, so the same shape there is refused (#1408,
+# test_err_place_hole_before_a_poke_call.sushi).
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS
-# EXPECT_STDOUT_EXACT: 3\n13\n22 1 32\n32 1\n5\n
+# EXPECT_STDOUT_EXACT: 3\n13\n22 1\n5\n
 struct Wrap:
     string out
     i32 n
@@ -23,7 +25,6 @@ fn main() i32:
     let Wrap v = Wrap("{base}e", 2)
     println(v.n + bump(poke v))
     println(add(v.n, bump(poke v)))
-    println("{v.n} {bump(poke v)} {v.n}")
     let Two t = Two.Pair(v.n, bump(poke v))
     match t:
         Two.Pair(a, b) -> println("{a} {b}")

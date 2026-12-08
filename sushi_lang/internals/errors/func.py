@@ -185,3 +185,8 @@ _add(ErrorMessage("CE0163", Severity.ERROR,
 _add(ErrorMessage("CE0164", Severity.ERROR,
     "'{name}' is marked `!`, so its call stands only as a statement",
     Category.FUNC, "A call of a function marked `!` never gives a value, so the call is legal only as a statement of its own, where it ends the path. Every other position refuses it: an argument (also of another `!` call), a `let` initializer, an operand, a `return` value, the value of a `match` arm, a hole of an interpolation and the body of an expression lambda. The call reports nothing more, so the position gives no second diagnostic. Write the call as a statement on its own line (docs/design/never-return.md)."))
+
+# The stdlib-only intrinsics (docs/design/string-representation.md)
+_add(ErrorMessage("CE0165", Severity.ERROR,
+    "'{name}' is an intrinsic for the standard library only",
+    Category.FUNC, "Two intrinsics are for the bundled stdlib only: `__sushi_string_repaired(nom u8[] b)`, the stdlib call of the one repair seam, and `__sushi_string_from_valid_bytes(nom u8[] b, bool is_ascii)`. The second one gives the buffer of the array to a `string` with no UTF-8 check. The caller must know that the bytes are valid UTF-8, and that they are all ASCII when `is_ascii` is true. `StringBuilder` keeps this rule in each of its methods, so its `finish()` gives a string with no second scan. A call in any other code would let a string hold bytes that are not UTF-8, and every string must be valid UTF-8. So only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`), and no flag lifts this. The gate is in the typecheck pass, where the call resolves. Use `string.from_bytes(nom b)`, which checks the bytes and answers `string | Utf8Error`, or build the text with `StringBuilder`."))

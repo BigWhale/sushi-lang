@@ -8,7 +8,7 @@ enum Msg:
     Num(i32)
 
 fn mk() Msg | StdError:
-    return Result.Ok(Msg.Text("xxxxxxxxxxxx{'abcd'}"))
+    return Result.Ok(Msg.Text("xxxxxxxxxxxx{"abcd"}"))
 
 fn main() i32:
     let Result@(Msg, StdError) r = mk()

@@ -30,7 +30,7 @@ fn text() string:
     return "Mostly Harmless"
 
 fn quoted() string:
-    return 'can\'t'
+    return "can't"
 
 fn nothing() ~:
     return ~

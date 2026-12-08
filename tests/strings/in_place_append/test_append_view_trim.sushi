@@ -1,0 +1,16 @@
+# The argument of `s := s.concat(x)` can be a view of `s` from `trim`, `strip_prefix` or a
+# chain of view methods. The rebind takes the general path, and the text is right.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[ Mostly Mostly]\n[ Mostly MostlyMostly Mostly]\n[ab ab]\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = " Mostly ".concat("")
+    s := s.concat(s.trim())
+    println("[{s}]")
+    s := s.concat(s.strip_prefix(" "))
+    println("[{s}]")
+    let string t = "ab ".concat("")
+    t := t.concat(t.trim().sleft(2))
+    println("[{t}]")
+    return 0

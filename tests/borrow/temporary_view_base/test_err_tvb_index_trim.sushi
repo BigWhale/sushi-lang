@@ -1,0 +1,13 @@
+# The view of `trim()` that is the base of an index ends with the index: an index that
+# changes the string frees the bytes the view reads (#1425).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn idx(poke string s) i32:
+    s := "".clone()
+    return 0
+
+fn main() i32:
+    let string s = " Mostly Harmless ".clone()
+    let char c = s.trim()[idx(poke s)]
+    println("{c}")
+    return 0

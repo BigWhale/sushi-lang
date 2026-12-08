@@ -28,6 +28,9 @@ class BuiltinType(Enum):
     F32 = "f32"
     F64 = "f64"
     BOOL = "bool"
+    # One Unicode scalar value (docs/design/string-representation.md): a plain value, an
+    # i32 in the backend. It is no number: no arithmetic, and `as u32` is its code point.
+    CHAR = "char"
     STRING = "string"
     BLANK = "~"
     # The `!` return marker (docs/design/never-return.md). It stands only in the return
@@ -438,7 +441,7 @@ Type = Union[
 # behind an alias. `is_type_node` (`ast_builder/utils/tree_navigation.py`) is the reader.
 TYPE_NODE_NAMES = {
     "i8_t", "i16_t", "i32_t", "i64_t", "u8_t", "u16_t", "u32_t", "u64_t",
-    "f32_t", "f64_t", "bool_t", "string_t", "blank_t",
+    "f32_t", "f64_t", "bool_t", "char_t", "string_t", "blank_t",
     # The `!` marker: a type node of the grammar, so the return readers find it. Only
     # `read_return_type` reads it as `!`; every other position refuses it (CE0161).
     "never_t",
@@ -465,6 +468,7 @@ NODE_TO_TYPE: Mapping[str, BuiltinType] = {
     "f32_t": BuiltinType.F32,
     "f64_t": BuiltinType.F64,
     "bool_t": BuiltinType.BOOL,
+    "char_t": BuiltinType.CHAR,
     "string_t": BuiltinType.STRING,
     "blank_t": BuiltinType.BLANK,
 }

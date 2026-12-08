@@ -36,7 +36,8 @@ from sushi_lang.semantics.passes.types.lent_iterators import record_value_lent_p
 from sushi_lang.semantics.passes.types.method_registry import MethodFamily
 from sushi_lang.semantics.passes.types.resolution import call_yield, resolve_variable_type
 from sushi_lang.semantics.passes.types.visibility import (
-    name_was_refused, reject_ambiguous_name, reject_private_name, reject_undefined_function)
+    name_was_refused, reject_ambiguous_name, reject_private_name, reject_sealed_fields,
+    reject_undefined_function)
 from sushi_lang.semantics.passes.types.visit.extern_calls import check_extern_variable
 from sushi_lang.semantics.passes.types.visit.generic_calls import declared_or_late_instance
 from sushi_lang.semantics.passes.types.visit.helpers import function_type_of_sig
@@ -207,7 +208,11 @@ def check_value_call(validator: TypeValidator, node: e.Call, value: e.ShirExpr) 
 
 def check_field_call(validator: TypeValidator, node: e.Call, target: e.Dotted, receiver: Type,
                      called: FunctionType) -> Optional[Type]:
-    """`x.f(args)` through the field `f` of the function type `called`."""
+    """`x.f(args)` through the field `f` of the function type `called`. The field of an
+    `opaque` struct outside its unit is sealed (CE3025)."""
+    if reject_sealed_fields(validator, receiver.generic_base or receiver.name,
+                            f"call the field '{target.name}' of", node.loc):
+        return None
     index = [name for name, _ in receiver.fields].index(target.name)
     answers = validator.body_answers()
     answers.record_callee(node.shir_id, ResolvedCall(Indirect(target.recv, target.name)))

@@ -6,7 +6,7 @@
 # EXPECT_NO_LEAKS: true
 
 fn mk() string | StdError:
-    return Result.Ok("xxxxxxxxxxxx{'abcd'}")
+    return Result.Ok("xxxxxxxxxxxx{"abcd"}")
 
 fn main() i32:
     match mk():

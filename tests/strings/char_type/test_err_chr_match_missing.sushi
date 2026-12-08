@@ -1,0 +1,15 @@
+# A match on a `char` with no `_` arm, whose arms leave a char out, is CE2074. The
+# diagnostic names the first char that no arm matches, as a char literal.
+# EXPECT_ERROR_CODES_EXACT: CE2074
+# EXPECT_STDERR_CONTAINS: "non-exhaustive char match: no arm matches the char 'a'"
+
+fn kind(char c) string:
+    match c:
+        '\0'..='`' -> return "below"
+        'b'..='z' -> return "letter"
+        '{'..='퟿' -> return "above"
+        ''..='￿' -> return "private and more"
+
+fn main() i32:
+    println(kind('q'))
+    return 0

@@ -1,0 +1,110 @@
+# After the end, each later `next()` answers `None` again. The iterators are an owned
+# iterator from a function, `map`, `filter` and `zip` over owned and over lent sources,
+# `Iterator.new` and the `keys()` and `values()` of a HashMap. Each one walks to its end,
+# then answers three `None` values, with no leak and no double free.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "owned x y - - -\nmap owned a! b! - - -\nmap lent a! b! - - -\nfilter owned bb - - -\nfilter lent bb - - -\nzip owned a1 b2 - - -\nzip lent a1 b2 - - -\nnew 2 1 - - -\nkeys k - - -\nvalues 7 - - -\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+use <collections/hashmap>
+
+struct Countdown:
+    i32 left
+
+extend Countdown next(poke self) Maybe@(i32):
+    if (self.left == 0):
+        return Maybe.None
+    self.left := self.left - 1
+    return Maybe.Some(self.left + 1)
+
+fn letters() Iterator@(peek string):
+    return from(["x", "y"]).iter()
+
+fn ends(poke Iterator@(peek string) it) string:
+    let bool a = it.next().is_none()
+    let bool b = it.next().is_none()
+    let bool c = it.next().is_none()
+    if (a and b and c):
+        return "- - -"
+    return "more"
+
+fn ends_owned(poke Iterator@(string) it) string:
+    let bool a = it.next().is_none()
+    let bool b = it.next().is_none()
+    let bool c = it.next().is_none()
+    if (a and b and c):
+        return "- - -"
+    return "more"
+
+fn pair_text(Maybe@((string, i32)) p) string:
+    match p:
+        Maybe.Some(t) -> return "{t.0}{t.1}"
+        Maybe.None -> return "-"
+
+fn main() i32:
+    let string[] xs = from(["a", "b"])
+    let string[] words = from(["a", "bb"])
+    let i32[] ns = from([1, 2])
+
+    let Iterator@(peek string) owned = letters()
+    let string o1 = owned.next().realise("-")
+    let string o2 = owned.next().realise("-")
+    println("owned {o1} {o2} {ends(poke owned)}")
+
+    let Iterator@(string) mo = from(["a", "b"]).iter().map(nom |string s| "{s}!")
+    let string m1 = mo.next().realise("-")
+    let string m2 = mo.next().realise("-")
+    println("map owned {m1} {m2} {ends_owned(poke mo)}")
+
+    let Iterator@(string) ml = xs.iter().map(nom |string s| "{s}!")
+    let string l1 = ml.next().realise("-")
+    let string l2 = ml.next().realise("-")
+    println("map lent {l1} {l2} {ends_owned(poke ml)}")
+
+    let Iterator@(peek string) fo = from(["a", "bb"]).iter().filter(nom |string s| s.len() > 1)
+    let string f1 = fo.next().realise("-")
+    println("filter owned {f1} {ends(poke fo)}")
+
+    let Iterator@(peek string) fl = words.iter().filter(nom |string s| s.len() > 1)
+    let string g1 = fl.next().realise("-")
+    println("filter lent {g1} {ends(poke fl)}")
+
+    let Iterator@((string, i32)) zo = from(["a", "b"]).iter().clone_each().zip(nom from([1, 2]).iter())
+    let string z1 = pair_text(zo.next())
+    let string z2 = pair_text(zo.next())
+    let string z3 = pair_text(zo.next())
+    let string z4 = pair_text(zo.next())
+    let string z5 = pair_text(zo.next())
+    println("zip owned {z1} {z2} {z3} {z4} {z5}")
+
+    let Iterator@((peek string, i32)) zl = xs.iter().zip(nom ns.iter())
+    let string y1 = pair_text(zl.next())
+    let string y2 = pair_text(zl.next())
+    let string y3 = pair_text(zl.next())
+    let string y4 = pair_text(zl.next())
+    let string y5 = pair_text(zl.next())
+    println("zip lent {y1} {y2} {y3} {y4} {y5}")
+
+    let Iterator@(i32) c = Iterator.new(nom Countdown(2))
+    let i32 c1 = c.next().realise(-1)
+    let i32 c2 = c.next().realise(-1)
+    let bool c3 = c.next().is_none()
+    let bool c4 = c.next().is_none()
+    let bool c5 = c.next().is_none()
+    if (c3 and c4 and c5):
+        println("new {c1} {c2} - - -")
+
+    let HashMap@(string, i32) m = HashMap.new()
+    m.insert("k", 7)
+    let Iterator@(peek string) keys = m.keys()
+    let string k1 = keys.next().realise("-")
+    println("keys {k1} {ends(poke keys)}")
+    let Iterator@(i32) values = m.values()
+    let i32 v1 = values.next().realise(-1)
+    let bool v2 = values.next().is_none()
+    let bool v3 = values.next().is_none()
+    let bool v4 = values.next().is_none()
+    if (v2 and v3 and v4):
+        println("values {v1} - - -")
+    m.free()
+    return 0

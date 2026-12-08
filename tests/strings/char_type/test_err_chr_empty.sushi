@@ -1,0 +1,7 @@
+# A char literal holds one character: `''` is CE6018.
+# EXPECT_ERROR_CODES_EXACT: CE6018
+
+fn main() i32:
+    let char c = ''
+    println(c)
+    return 0

@@ -162,7 +162,7 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `seek` | `(poke self, i64 offset, SeekFrom origin) i64 \| IoError` -- answers the NEW position | `Seek` |
 | `read_all` | `(poke self) string \| IoError` -- the whole file, from the current position | `File` |
 | `readln` | `() Maybe@(string) \| IoError` -- one line, newline stripped; `None` at the end | `File` |
-| `readch` | `(poke self) string \| IoError` -- one byte, as text | `File` |
+| `readch` | `(poke self) string \| IoError` -- one character, as text | `File` |
 | `writeln` | `(poke self, string data) ~ \| IoError` | `File` |
 | `tell` | `(poke self) i64 \| IoError` | `File` |
 | `read_at` | `(i64 offset, i64 count) u8[] \| IoError` -- one read at an offset; the position does not move | `File` |
@@ -193,9 +193,10 @@ fn File.read(i64 max) string | IoError
 fn File.read_all() string | IoError
 ```
 
-`read()`'s bound counts BYTES, so a multi-byte character can be split across two calls --
-a caller that must not cut one reads bytes with `read_bytes()`, accumulates them, and
-converts once. An EMPTY answer is the end of input -- a SHORT answer is not, because a
+`read()`'s bound counts BYTES, and `read()` never cuts a character: when the last bytes
+start a character, it reads the missing bytes too, so the text can be up to 3 bytes longer
+than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8` with the offset of the first
+bad byte; `read_bytes()` gives the exact bytes. An EMPTY answer is the end of input -- a SHORT answer is not, because a
 pipe hands over whatever has arrived so far. `read_all()` holds the whole answer in memory
 at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). The method
 forwards to the generic [`read_all`](contracts.md#read_all) of `<io/contracts>`, which takes
@@ -225,9 +226,7 @@ use <io/fs>
 fn report(string path) ~ | IoError:
     let File f = open(path, FileMode.Read())??
     let string content = f.read_all()??
-    let string[] lines = content.split("\n")
-
-    foreach(line in lines.iter()):
+    foreach(line in content.lines()):
         if (not line.is_empty()):
             println("Line: {line}")
 
@@ -416,7 +415,7 @@ use <io/fs>
 fn magic(string path) string | IoError:
     let File f = open(path, FileMode.Read())??
     let u8[] head = f.read_at(0 as i64, 4)??
-    return Result.Ok(head.to_string())
+    return Result.Ok(string.from_bytes(nom head)??)
 
 fn main() i32:
     match magic("archive.bin"):
@@ -833,6 +832,9 @@ fn main() i32:
 
 **Notes:**
 - The result holds entry NAMES, not paths. Join with the directory yourself.
+- A `string` holds valid UTF-8, so each bad byte sequence of a name becomes U+FFFD (see
+  [The valid-UTF-8 rule](../../design/string-representation.md#the-valid-utf-8-rule)).
+  A repaired name does not open the file again: use `read_dir_bytes` for the exact bytes.
 - The order is the order the OS returns; it is unspecified. Do not depend on it.
 - Every kind of entry is listed: files, directories, symlinks.
 - The function closes the directory on each path.
@@ -840,6 +842,41 @@ fn main() i32:
   end and on an error, and it sets `errno` only on an error. So `read_dir` sets `errno` to 0
   before each `readdir()` call, and a NULL with an `errno` that is not 0 is
   `Result.Err(FileError.from_errno(errno))`.
+
+### read_dir_bytes
+
+List the exact bytes of the entry names of a directory: the twin of `read_dir`.
+
+```sushi
+fn read_dir_bytes(string path) List@(u8[]) | FileError
+```
+
+**Parameters:**
+- `path` - Directory path to list
+
+**Returns:**
+- `Result.Ok(List@(u8[]))` - The bytes of each entry name, without a change, also when
+  they are not UTF-8. `.` and `..` are not included.
+- `Result.Err(FileError)` - The same errors as `read_dir`
+
+**Example:**
+```sushi
+use <io/files>
+
+fn main() i32:
+    match read_dir_bytes("/tmp"):
+        Result.Ok(names) ->
+            foreach(b in names.iter()):
+                println("{b.len()} bytes")
+        Result.Err(_) -> println("Cannot list /tmp")
+
+    return 0
+```
+
+**Notes:**
+- A C function that takes the bytes as a path can open the file again. Add a 0 byte to the
+  end of the bytes first, because C reads a path up to its 0 byte.
+- The order and the errors are the same as for `read_dir`.
 
 ### mkdir
 
@@ -1159,13 +1196,9 @@ use <io/fs>
 fn show_csv(string path) ~ | IoError:
     let File f = open(path, FileMode.Read())??
     let string content = f.read_all()??
-    let string[] lines = content.split("\n")
-
-    foreach(line in lines.iter()):
+    foreach(line in content.lines()):
         if (not line.is_empty()):
-            let string[] fields = line.split(",")
-
-            foreach(field in fields.iter()):
+            foreach(field in line.split(",")):
                 print("{field}\t")
 
             println("")

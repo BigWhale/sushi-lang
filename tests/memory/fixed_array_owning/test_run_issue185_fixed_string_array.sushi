@@ -6,6 +6,6 @@
 # EXPECT_NO_LEAKS: true
 
 fn main() i32:
-    let string[3] a = ["xxxxxxxxxxxx{'abcd'}", "xxxxxxxxxxxx{'efgh'}", "xxxxxxxxxxxx{'ijkl'}"]
+    let string[3] a = ["xxxxxxxxxxxx{"abcd"}", "xxxxxxxxxxxx{"efgh"}", "xxxxxxxxxxxx{"ijkl"}"]
     println("first = {a[0]}")
     return 0

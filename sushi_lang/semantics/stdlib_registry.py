@@ -9,6 +9,7 @@ from sushi_lang.internals.host import host_key
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.ast import Program
+    from sushi_lang.semantics.slir.function import SlirFunction
     from sushi_lang.semantics.visibility import StdlibReach
 
 
@@ -91,21 +92,26 @@ def stdlib_imports(program: 'Program') -> tuple[str, ...]:
 
 
 #: The need of the UTF-8 scans of `<collections/strings>` (`llvm_utf8_count`,
-#: `llvm_utf8_byte_offset`), which the compiler calls outside a string method. It is no
+#: `llvm_utf8_char_range`), which the compiler calls outside a string method. It is no
 #: identifier, so no method has this name.
 CHAR_SCANS = "<char scans>"
 
 
-def needs_char_scans(node: object) -> bool:
-    """Whether the compiler can call a UTF-8 scan for this node: an index or a slice,
-    because its base can be a string (the AST has no type)."""
-    from sushi_lang.semantics.ast import IndexAccess
-    return isinstance(node, IndexAccess)
+def needs_char_scans(function: 'SlirFunction') -> bool:
+    """Whether the backend calls a UTF-8 scan for this function or a function cut from it:
+    a `CharRange` (a slice or an index of a string), or a `Len` that counts characters.
+    SLIR comes after the typecheck, so a slice of an array needs no scan (#1395)."""
+    from sushi_lang.semantics.slir import rvalues as r
+    from sushi_lang.semantics.slir.statements import Assign
+    return any(isinstance(stmt, Assign) and (isinstance(stmt.rvalue, r.CharRange)
+                                             or (isinstance(stmt.rvalue, r.Len)
+                                                 and stmt.rvalue.chars))
+               for block in function.blocks for stmt in block.statements) \
+        or any(needs_char_scans(lifted) for lifted in function.lifted)
 
 
 def named_methods(program: 'Program') -> frozenset:
-    """Every method name that one unit calls, or declares as an extension, and
-    `CHAR_SCANS` when a node needs the UTF-8 scans (`needs_char_scans`).
+    """Every method name that one unit calls, or declares as an extension.
 
     A declaration counts, so that an extension which takes the name of a stdlib method
     on a built-in type meets that method and its refusal (C2).
@@ -120,8 +126,6 @@ def named_methods(program: 'Program') -> frozenset:
             names.add(node.method)
         elif isinstance(node, ExtendDef):
             names.add(node.name)
-        elif needs_char_scans(node):
-            names.add(CHAR_SCANS)
         return True
 
     walk_nodes(program, visit)
@@ -143,7 +147,8 @@ _DECLARED_METHOD = re.compile(
     r"public extend\s+((?:[^\s(]*\([^)]*\)|[^\s(]+)(?:\[\w*\])*)"
     r"\s+(?:static\s+)?([A-Za-z_]\w*)\s*[@(]")
 # A type that a module declares.
-_DECLARED_TYPE = re.compile(r"^(?:public )?(?:struct|enum|error) ([A-Za-z_]\w*)", re.M)
+_DECLARED_TYPE = re.compile(
+    r"^(?:public (?:opaque )?)?(?:struct|enum|error) ([A-Za-z_]\w*)", re.M)
 
 
 def may_declare_methods(source: str, names: AbstractSet[str]) -> bool:

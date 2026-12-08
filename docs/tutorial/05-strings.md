@@ -2,20 +2,18 @@
 
 Text is everywhere, so a language lives or dies by how pleasant its strings are to work
 with. Sushi strings are UTF-8 by default (a full Unicode galaxy, not just ASCII), they are
-immutable (every operation returns a *new* string), and they come with two literal styles
+immutable (every operation returns a *new* string), and they come with one literal syntax
 and a tidy interpolation syntax. If you know Python's f-strings or Java's
 `String.format`, you'll feel at home quickly — and you'll find Sushi a little stricter
 about which quotes do what.
 
-## Two kinds of quotes
+## String literals
 
-Sushi has two string literal syntaxes, and the difference is meaningful:
+A string literal is in double quotes: `"..."`. It supports **interpolation** (embedding
+`{expr}`). A literal with no `{...}` is a plain constant, with no run-time cost.
 
-- **Double quotes** `"..."` — support **interpolation** (embedding `{expr}`).
-- **Single quotes** `'...'` — plain literals, **no** interpolation.
-
-Both support the same escape sequences: `\n` (newline), `\t` (tab), `\\` (backslash),
-`\'` (single quote), `\"` (double quote), and the numeric forms `\xNN` / `\uNNNN`.
+The escape sequences are `\n` (newline), `\t` (tab), `\\` (backslash), `\"` (double
+quote), `\{` and `\}` (a literal brace), and the numeric forms `\xNN` / `\uNNNN`.
 
 ```sushi
 --8<-- "docs/tutorial/examples/05-strings/literals.sushi"
@@ -29,13 +27,12 @@ no {interpolation} happens here
 tab	here
 and a new line
 a backslash: \
-a quote inside singles: can't
+a single quote needs no escape: can't
 a quote inside doubles: "quoted"
 ```
 
-Notice that the single-quoted string printed its braces verbatim — `{interpolation}` is
-just text there. Single quotes are perfect when you want a literal that happens to contain
-braces, or simply to signal "this is a plain constant, nothing clever happening."
+Notice that `\{interpolation\}` printed its braces verbatim: an escaped brace does not
+open a hole, so `{interpolation}` is just text there.
 
 !!! note "There is no `+` for strings"
     Unlike Python or Java, Sushi does not overload `+` to glue strings together. The one
@@ -61,9 +58,9 @@ Padded: 00042
 Ford Prefect
 ```
 
-This is also how you concatenate: `"{first} {last}"` produces a brand-new string. Note the
-neat trick of using **single quotes inside the braces** — `'42'.pad_left(5, '0')` — so the
-literal argument never collides with the surrounding double quotes.
+This is also how you concatenate: `"{first} {last}"` produces a brand-new string. A string
+literal can stand inside the braces, as in `"42".pad_left(5, "0")`: the quote that opens it
+does not close the outer literal.
 
 ## Inspecting strings
 
@@ -129,27 +126,30 @@ Highlights:
 - `.trim()` strips leading and trailing whitespace; `.upper()` / `.lower()` change ASCII
   case. They chain freely: `padded.trim().upper()`.
 - `.pad_left(width, char)` and `.pad_right(width, char)` pad to a width using the given
-  single-character string — handy for lining up columns or zero-padding numbers.
-- `.split(delimiter)` returns a `string[]` (a dynamic array), which you iterate with
-  `.iter()` in a `foreach`. Arrays get their own chapter soon.
-- `.join(parts)` is the inverse: it's called on the **separator**, so `' | '.join(planets)`
+  one-character string — handy for lining up columns or zero-padding numbers.
+- `.split(delimiter)` gives the parts one at a time, as an iterator: walk it with a
+  `foreach`. `.clone_each().collect()` keeps a copy of each part in a `List@(string)`.
+  Arrays and lists get their own chapter soon.
+- `.join(parts)` is the inverse: it's called on the **separator**, so `" | ".join(planets)`
   reads almost like English.
 
 !!! note "What's in `<collections/strings>`?"
-    The bare essentials — interpolation, escapes, the literal syntaxes — are built into the
+    The bare essentials — interpolation, escapes, the literal syntax — are built into the
     language. The richer methods (`contains`, `find`, `count`, `upper`, `lower`, `trim`,
-    `pad_left`, `pad_right`, `split`, `join`, `replace`, `reverse`, `repeat`, the slices
-    `s` and `ss`, and more) need no import either: every method of a built-in type is
+    `pad_left`, `pad_right`, `split`, `join`, `replace`, `reverse`, `repeat`, `sleft`,
+    `sright`, `get`, and more) need no import either: every method of a built-in type is
     available in every unit. `use <collections/strings>` brings one name, the
     `StringBuilder` type.
 
 ## Slices and comparison
 
-Two methods cut a part out of a string. `.s(start, end)` takes the characters from `start`
-up to, but not including, `end`. `.ss(start, count)` takes `count` characters from
-`start`. Both count in characters, not bytes. A range that goes past the end of the string
-is clamped to the end, and a range that selects nothing gives an empty string. A slice
-never stops the program.
+Three forms cut a part out of a string. Each counts in characters, not bytes, and each
+gives a view of the string, with no copy. The slice `s[start..end]` takes the characters
+from `start` up to, but not including, `end`. A range outside the string stops the program
+(RE2028), so use the slice when the range is always valid. `.get(start, end)` takes the
+same characters in a `Maybe@(string)`: it answers `None` for a range outside the string,
+and it never stops the program. `.realise("")` of it gives an owned copy. `.sleft(n)` and
+`.sright(n)` take the first and the last `n` characters, and clamp `n` to the length.
 
 Strings compare with the usual operators. `==` and `!=` compare the contents. `<`, `<=`,
 `>` and `>=` compare the bytes one by one; when one string is a prefix of the other, the
@@ -163,9 +163,10 @@ ASCII letter comes before every lower-case letter.
 Output:
 
 ```
-s(0, 5):   Heart
-ss(9, 4):  Gold
-s(9, 99):  Gold
+[0..5]:     Heart
+get(9, 13): Gold
+get(9, 99): none
+sright(4):  Gold
 equal:     true
 Arthur < Ford: true
 Zaphod < arthur: true
@@ -174,14 +175,14 @@ Ford < Fordo: true
 
 ## What you learned
 
-- Sushi strings are immutable and UTF-8; double quotes interpolate, single quotes don't.
+- Sushi strings are immutable and UTF-8; a string literal is in double quotes, and `{expr}` interpolates.
 - Interpolation `"{expr}"` is the one way to build and concatenate strings — there's no
   string `+`.
-- Escape sequences (`\n`, `\t`, `\\`, `\'`, `\"`) work in both quote styles.
+- Escape sequences: `\n`, `\t`, `\\`, `\"`, and `\{` / `\}` for a literal brace.
 - The string methods need no import: `len`/`size`, `contains`,
   `starts_with`/`ends_with`, `find` (returns `Maybe@(i32)`), `count`, `trim`, `upper`/`lower`,
-  `pad_left`/`pad_right`, `split`, `join`, and the slices `.s(start, end)` and
-  `.ss(start, count)`.
+  `pad_left`/`pad_right`, `split`, `join`, the slice `s[start..end]`, `.get(start, end)`,
+  `.sleft(n)` and `.sright(n)`.
 - `==`, `!=` and the order operators compare strings byte by byte.
 
 We kept bumping into `Maybe` and `Result`. It's time to meet them head-on. On to

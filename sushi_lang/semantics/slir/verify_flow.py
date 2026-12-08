@@ -15,11 +15,12 @@ the caller, which it reads and never drops or moves; a write gives it a value of
 and from there it is an owning local (rule 5). A `Trap` ends the program, so it needs no drop. The `Drop` of an element reads
 its root local, which must hold a value, and does not change its state. A `Move` of a part
 moves its root; a later `Move` of a disjoint part of that root in the same block is the same
-take (`parts`), and a write, the storage or a drop of the root, or the end of the block, ends
-it. A take spends the whole root: at its end, each owning part of the root that the take does
-not move has a `Drop` in the block, of the part or of a part that holds it (`_missing_part`).
-A lent part of the answer of a step (the `peeks` of the iterator) owns nothing of its own,
-so it needs no `Drop`. The rule is read after each other rule of the dataflow.
+take (`parts`), and so is a read of a disjoint part in the statement of the take (`step`); a
+write, the storage or a drop of the root, or the end of the block, ends it. A take spends the
+whole root: at its end, each owning part of the root that the take does not move has a
+`Drop` in the block, of the part or of a part that holds it (`_missing_part`). A lent part
+of the answer of a step (the `peeks` of the iterator) owns nothing of its own, so it needs
+no `Drop`. The rule is read after each other rule of the dataflow.
 
 The structure check of `verify.py` runs first and gives the dataflow its facts (`Check`).
 
@@ -81,6 +82,8 @@ class Flow:
     report: bool = False
     parts: dict[LocalId, list[p.Place]] = field(default_factory=dict)
     taken_at: dict[LocalId, Span] = field(default_factory=dict)
+    taken_in: dict[LocalId, int] = field(default_factory=dict)
+    step: int = 0
     dropped_parts: dict[LocalId, list[p.Place]] = field(default_factory=dict)
     left_parts: list[tuple[str, Span]] = field(default_factory=list)
     lent: dict[LocalId, list[p.Place]] = field(default_factory=dict)
@@ -128,7 +131,9 @@ class Flow:
         self.parts.clear()
         self.dropped_parts.clear()
         for stmt in block.statements:
+            self.step += 1
             self.statement(configs, stmt)
+        self.step += 1
         self.terminator(configs, block.terminator)
         for local in list(self.parts):
             self.end_take(local)
@@ -214,7 +219,8 @@ class Flow:
 
     def read(self, configs: _State, place: p.Place, span: Span) -> None:
         local = self.root(configs, place, span)
-        if local is not None:
+        if local is not None and not (self.taken_in.get(local) == self.step
+                                      and self.another_part(configs, local, place)):
             self.spent(configs, local, f"reads {show(place)}", span)
 
     def spent(self, configs: _State, local: LocalId, what: str,
@@ -244,15 +250,17 @@ class Flow:
         if place != p.Local(local):
             self.parts[local] = [place]
             self.taken_at[local] = span
+            self.taken_in[local] = self.step
 
     def another_part(self, configs: _State, local: LocalId,
                      place: p.Place) -> bool:
-        """Whether `place` is a part of `local` that one take moves after another part of
-        it, earlier in this block: the parts are disjoint (ir.md 8.13)."""
+        """Whether `place` is a part of `local` that one take moves or reads after another
+        part of it, earlier in this block: the parts are disjoint (ir.md 8.13). A part that the
+        take drops is not disjoint."""
         taken = self.parts.get(local)
         return (taken is not None and all(s == _MOVED for s, _ in configs[local.index])
                 and all(not _within(one, place) and not _within(place, one)
-                        for one in taken))
+                        for one in (*taken, *self.dropped_parts.get(local, ()))))
 
     def write(self, configs: _State, place: p.Place, span: Span,
               value: Optional[r.Rvalue]) -> None:
@@ -341,6 +349,7 @@ class Flow:
         taken = self.parts.pop(local, None)
         dropped = self.dropped_parts.pop(local, [])
         span = self.taken_at.pop(local, None)
+        self.taken_in.pop(local, None)
         if taken is None or local not in self.check.owning or span is None:
             return
         ends = [*taken, *dropped, *self.lent.get(local, ())]

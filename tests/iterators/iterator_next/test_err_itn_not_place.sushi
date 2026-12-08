@@ -1,0 +1,10 @@
+# `next()` moves the cursor of its receiver, so the receiver is a place. The iterator of
+# `make().iter()` is a temporary: the statement drops it after the call.
+# EXPECT_ERROR_CODES_EXACT: CE2429
+fn make() string[]:
+    return from(["a", "b"])
+
+fn main() i32:
+    let Maybe@(string) first = make().iter().next()
+    println(first.realise("none"))
+    return 0

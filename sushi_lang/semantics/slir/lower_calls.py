@@ -2,7 +2,8 @@
 
 A call is ONE `Call` of its callee: the receiver of a method first, then each argument with
 the convention of its typecheck row. `clone`, and `expect`, `realise` and `err` of a
-`Result` or a `Maybe`, are no call (`lower_copies.py`). A get-out whose answer owns (`answers_view`) answers a
+`Result` or a `Maybe`, are no call (`lower_copies.py`), and `string.get` is no call either
+(`lower_arrays.string_get`). A get-out whose answer owns (`answers_view`) answers a
 view of its receiver, and a call with a `peek` return whose answer owns answers a view of its
 source arguments (`lower_views.py`). Each arm is a free function that takes the `Lowering`
 of `lower.py` first; the tables of `lower.py` name them. This module reads `lower.py` for
@@ -17,9 +18,9 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.iterators import (
-    ITERATOR_BASE, answers_an_iterator, is_lazy_adapter, produces_from_a_container)
+    ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
-    CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, receiver_convention)
+    CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
@@ -56,9 +57,11 @@ def call(low: Lowering, node: e.Call) -> Value:
                                 detail="a call with no callee reached SLIR")
     if isinstance(resolved.callee, Builtin) and copies.lowers_inline(resolved.callee.method):
         return copies.lower(low, node, resolved.callee)
+    if isinstance(resolved.callee, Builtin) and is_string_get(resolved.callee.method):
+        return arrays.string_get(low, node, views.borrowed_wrapper(low, resolved.callee.recv)[0])
     if isinstance(resolved.callee, Builtin):
         method = resolved.callee.method
-        if produces_from_a_container(method.family, method.name, len(node.args)):
+        if produces_an_iterator(method.family, method.name, len(node.args)):
             return iters.producer_value(low, node, resolved.callee)
         if is_lazy_adapter(method.family, method.name):
             return iters.adapter_value(low, node, resolved.callee)
@@ -72,12 +75,20 @@ def call(low: Lowering, node: e.Call) -> Value:
     value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved))
     if (isinstance(resolved.callee, Builtin) and answers_view(resolved.callee.method)
             and low.owns(low.type_of(node))):
-        return views.view_of(value, value.args[0][0])
+        return views.view_of(low, value, value.args[0][0])
     sources = low.typeck.sources_of(node.shir_id)
+    if (sources is not None and low.owns(low.type_of(node))
+            and isinstance(resolved.callee, Builtin) and reads_an_item(resolved.callee)):
+        return views.view_of_item(low, node, value, resolved.callee.recv, node.loc)
     if (sources is not None and low.owns(low.type_of(node))
             and not answers_an_iterator(low.type_of(node))):
         return views.view_of_sources(value, sources, isinstance(resolved.callee, Method))
     return value
+
+
+def reads_an_item(callee: Builtin) -> bool:
+    """Whether `callee` is `it.next()` of the iterator family."""
+    return callee.method.family == ITERATOR_FAMILY and callee.method.name == NEXT
 
 
 def is_iterator_static(callee: BuiltinStatic) -> bool:

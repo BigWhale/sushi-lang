@@ -1,0 +1,16 @@
+# A string view of a slot (`[1..]`) reads the storage of the slot. `fill` frees each slot
+# before it stores the copy, so the view is a source that the refill frees (#1418).
+# EXPECT_ERROR_CODES_EXACT: CE2430
+
+error E:
+    Fail
+
+fn f() i32 | E:
+    let string[] xs = from([" Mostly Harmless ".clone(), "b".clone()])
+    xs.fill(xs.get(0).or_err(nom E.Fail())??[1..])
+    println(xs[0])
+    println(xs[1])
+    return Result.Ok(0)
+
+fn main() i32:
+    return f().realise(1)

@@ -341,7 +341,7 @@ def signature_types(program: 'Program') -> Iterator[TypeSite]:
 # gate can tell a deliberate leaf from a forgotten arm.
 TERMINAL_NODES = frozenset({
     "Break", "Continue",
-    "Name", "IntLit", "FloatLit", "BoolLit", "BlankLit", "StringLit",
+    "Name", "IntLit", "FloatLit", "BoolLit", "CharLit", "BlankLit", "StringLit",
     "DynamicArrayNew",
 })
 
@@ -379,8 +379,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
     if expr is None:
         return
     match expr:
-        case a.Name() | a.IntLit() | a.FloatLit() | a.BoolLit() | a.BlankLit() \
-                | a.StringLit() | a.DynamicArrayNew():
+        case a.Name() | a.IntLit() | a.FloatLit() | a.BoolLit() | a.CharLit() \
+                | a.BlankLit() | a.StringLit() | a.DynamicArrayNew():
             return
         case a.InterpolatedString():
             for part in expr.parts:
@@ -400,7 +400,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
             yield from _expr_types(expr.right)
         case a.RangeExpr():
             yield from _expr_types(expr.start)
-            yield from _expr_types(expr.end)
+            if expr.end is not None:
+                yield from _expr_types(expr.end)
         case a.Call():
             yield from _call_type_args(expr)
             yield from _expr_types(expr.callee)

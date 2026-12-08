@@ -1,0 +1,17 @@
+# A `nom self` receiver of an iterator extension can hold a lent iterator, which borrows
+# the storage of the caller: a store of it in a struct is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+struct Holder:
+    Iterator@(i64) inner
+    i64 tag
+
+extend Iterator@(i64) keep(nom self) i64:
+    let Holder h = Holder(self, 7)
+    return h.tag
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    println(xs.iter().keep())
+    return 0

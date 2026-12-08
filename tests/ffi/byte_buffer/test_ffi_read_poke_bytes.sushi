@@ -15,5 +15,6 @@ fn main() i32:
     let i64 got = libc.read(fd, poke buf, buf.len() as i64)
     let i32 rc = libc.close(fd)
     buf.truncate(got as i32)
-    println("{got}: {buf.to_string()}")
+    let string buf_text = string.from_bytes(nom buf).realise("")
+    println("{got}: {buf_text}")
     return rc

@@ -1,0 +1,16 @@
+# `get` of a string has two rows: `get(i)` and `get(a, b)`. A call with another count is
+# CE2009, and the text states the two counts. A call with a fitting count and an argument
+# that is not an integer is CE2006.
+# EXPECT_ERROR_CODES_EXACT: CE2009, CE2009, CE2006
+# EXPECT_STDERR_CONTAINS: "wrong number of arguments: 'string.get' expects 1 or 2, got 0"
+# EXPECT_STDERR_CONTAINS: "wrong number of arguments: 'string.get' expects 1 or 2, got 3"
+
+fn main() i32:
+    let string s = "Mostly Harmless"
+    let Maybe@(char) none = s.get()
+    let Maybe@(string) three = s.get(0, 1, 2)
+    let Maybe@(string) word = s.get(0, "6")
+    println(none.is_some())
+    println(three.is_some())
+    println(word.is_some())
+    return 0

@@ -15,7 +15,7 @@ extend Log static of_three(nom string tail) Log:
 fn main() i32:
     let string bang = "!"
     let Log l = Log.of_three(nom bang)
-    let string first = l.lines.get(0).realise('?')
-    let string second = l.lines.get(1).realise('?')
+    let string first = l.lines.get(0).realise("?")
+    let string second = l.lines.get(1).realise("?")
     println("{l.lines.len()} {first} {second}")
     return 0

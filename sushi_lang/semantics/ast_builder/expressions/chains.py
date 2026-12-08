@@ -49,6 +49,10 @@ def expr_atom(atom: Tree | Token, ast_builder: 'ASTBuilder') -> Expr:
     if isinstance(atom, Tree) and atom.data == "string_name":
         return Name(id="string", loc=span_of(atom))
 
+    # `char.from_u32(v)`: the same device for the char type name.
+    if isinstance(atom, Tree) and atom.data == "char_name":
+        return Name(id="char", loc=span_of(atom))
+
     # Expression-body lambda literal (closure). Block-body lambdas are not atoms;
     # they are built from the `let` statement (see statements/variables.py).
     if isinstance(atom, Tree) and atom.data == "lambda_expr":

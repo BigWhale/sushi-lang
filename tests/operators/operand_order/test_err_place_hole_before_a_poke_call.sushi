@@ -1,0 +1,19 @@
+# An interpolation reads each hole at the join. A hole that reads a field of a plain
+# type, and a later hole that writes the owner of the field through a `poke`, is refused
+# as a hole of a local is (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_place_hole_before_a_poke_call.sushi:18:26: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_place_hole_before_a_poke_call.sushi:18:15
+
+struct Wrap:
+    i32 n
+
+fn bump(poke Wrap w) i32:
+    w.n := w.n + 10
+    return 1
+
+fn main() i32:
+    let Wrap v = Wrap(2)
+    println("{v.n} {bump(poke v)} {v.n}")
+    return 0
