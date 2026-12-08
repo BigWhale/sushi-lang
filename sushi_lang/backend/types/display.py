@@ -74,55 +74,53 @@ def emit_interpolation(codegen: 'LLVMCodegen',
     A string part goes in as its bytes, and every other part as its string form. The
     parts are only read, so the caller keeps each one.
 
-    The capacity is the sum of the bounds of the parts (`_hole_bound`), and the buffer is
-    allocated once before the first push. A part through `Display` has no bound: then each
-    push can grow the buffer. The ASCII bit of the answer is the AND of the bits of the
-    parts, and a part through `Display` gives a clear bit.
+    Each part that does not go through `Display` is formatted first (`_hole_text`), and
+    the buffer is allocated once with the exact sum of their sizes. A part through
+    `Display` has no known size: then each push can grow the buffer. The ASCII bit of the
+    answer is the AND of the bits of the parts, and a part through `Display` gives a
+    clear bit.
     """
-    bounds = [_hole_bound(codegen, value, ty) for value, ty in parts]
-    grows = any(bound is None for bound in bounds)
-    buffer = sb.emit_new(codegen, _capacity(codegen, bounds))
+    texts = [None if _through_display(codegen, ty) else _hole_text(codegen, value, ty)
+             for value, ty in parts]
+    grows = any(text is None for text in texts)
+    buffer = sb.emit_new(codegen, _capacity(codegen, texts))
     push = sb.emit_push if grows else sb.emit_put
     ascii: Flag = 1
-    for (value, ty), bound in zip(parts, bounds, strict=True):
-        if bound is None:
+    for (value, ty), text in zip(parts, texts, strict=True):
+        if text is None:
             emit_value_fmt(codegen, value, ty, buffer)
             ascii = 0
             continue
-        data, size, part_ascii = _hole_text(codegen, value, ty)
+        data, size, part_ascii = text
         push(codegen, buffer, data, size)
         ascii = _and_flags(codegen.builder, ascii, part_ascii)
     return sb.emit_finish(codegen, buffer, ascii=ascii)
 
 
-def _hole_bound(codegen: 'LLVMCodegen', value: ir.Value, ty: Type) -> ir.Value | int | None:
-    """The most bytes that the hole `value` writes, or None for a part through `Display`."""
-    if ty == BuiltinType.STRING:
-        return string_size_i64(codegen.builder, value, name="hole_size")
-    if ty == BuiltinType.CHAR:
-        return 4
-    if not isinstance(ty, BuiltinType) or contract_override(codegen, ty, DISPLAY) is not None:
-        return None
-    if ty == BuiltinType.BOOL:
-        return 5
-    return _NUMBER_SLOT if ty in _NUMBER_FORMATS else None
-
-
-def _capacity(codegen: 'LLVMCodegen', bounds: list[ir.Value | int | None]) -> ir.Value:
-    """The sum of the bounds, an i64 that saturates; a constant when every bound is a
-    constant."""
-    i64 = codegen.types.i64
-    known = sum(bound for bound in bounds if isinstance(bound, int))
-    total: ir.Value = ir.Constant(i64, known)
-    for bound in bounds:
-        if isinstance(bound, ir.Value):
-            total = emit_byte_size_sum(codegen.builder, total, bound, name="capacity")
+def _capacity(codegen: 'LLVMCodegen',
+              texts: list[tuple[ir.Value, ir.Value, Flag] | None]) -> ir.Value:
+    """The exact sum of the sizes of the formatted parts, an i64 that saturates."""
+    sizes = [text[1] for text in texts if text is not None]
+    if not sizes:
+        return ir.Constant(codegen.types.i64, 0)
+    total = sizes[0]
+    for size in sizes[1:]:
+        total = emit_byte_size_sum(codegen.builder, total, size, name="capacity")
     return total
+
+
+def _through_display(codegen: 'LLVMCodegen', ty: Type) -> bool:
+    """True when the hole of type `ty` goes through `Display`, not `_hole_text`."""
+    if ty in (BuiltinType.STRING, BuiltinType.CHAR):
+        return False
+    if not isinstance(ty, BuiltinType) or contract_override(codegen, ty, DISPLAY) is not None:
+        return True
+    return ty != BuiltinType.BOOL and ty not in _NUMBER_FORMATS
 
 
 def _hole_text(codegen: 'LLVMCodegen', value: ir.Value,
                ty: Type) -> tuple[ir.Value, ir.Value, Flag]:
-    """The bytes of a hole with a bound: the address, the size (an i64) and the ASCII bit."""
+    """The bytes of a hole that does not go through `Display`: the address, the size (an i64) and the ASCII bit."""
     builder = codegen.builder
     if ty == BuiltinType.STRING:
         return (builder.extract_value(value, 0, name="hole_data"),
@@ -209,7 +207,7 @@ def _number_text(codegen: 'LLVMCodegen', value: ir.Value,
     written = builder.call(codegen.runtime.libc_strings.sprintf,
                            [text, codegen.runtime.formatting._get_format_string(name), value],
                            name="number_len")
-    return text, builder.sext(written, codegen.types.i64)
+    return text, builder.sext(written, codegen.types.i64, name="number_size")
 
 
 def _display_name(ty: Type) -> str:
