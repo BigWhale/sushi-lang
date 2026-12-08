@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import (
-    RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, sources_in)
+    RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, call_sources, sources_in)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
-from sushi_lang.semantics.shir.callee import Builtin, Method
+from sushi_lang.semantics.shir.callee import Builtin
 
 from . import arms
 from .diagnostics import read_spelled, spelled
@@ -77,23 +77,6 @@ def borrowed_call(checker: 'BorrowChecker', node: object) -> Optional[e.Call]:
     return None
 
 
-def call_sources(checker: 'BorrowChecker',
-                 call: e.Call) -> tuple[tuple[int, e.ShirExpr], ...]:
-    """The arguments of a borrowed call at the positions of its source row, each with its
-    position: the receiver of a method (`it.next()` of a built-in included), and each
-    source argument."""
-    answers = checker.answers()
-    resolved = answers.callee_of(call.shir_id)
-    out: list[tuple[int, e.ShirExpr]] = []
-    for position in answers.sources_of(call.shir_id) or ():
-        if position == RECEIVER_POSITION:
-            if resolved is not None and isinstance(resolved.callee, (Method, Builtin)):
-                out.append((position, resolved.callee.recv))
-        elif position < len(call.args):
-            out.append((position, call.args[position].value))
-    return tuple(out)
-
-
 def call_owners(checker: 'BorrowChecker',
                 call: e.Call) -> tuple[tuple[Owner, ...], Optional[e.ShirExpr]]:
     """The owners that the answer of a borrowed call views, and its first temporary source.
@@ -112,7 +95,7 @@ def call_owners(checker: 'BorrowChecker',
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple[Owner, ...] = ()
     temporary: Optional[e.ShirExpr] = None
-    for position, source in call_sources(checker, call):
+    for position, source in call_sources(checker.answers(), call):
         inner = borrowed_call(checker, source)
         found: tuple[Owner, ...] = ()
         walked = (lent_owners(checker, source) if position == RECEIVER_POSITION

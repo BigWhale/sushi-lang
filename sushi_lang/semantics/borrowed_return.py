@@ -15,10 +15,14 @@ a call borrows), and the backend (a call whose answer is a view gets no owner).
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Callable, FrozenSet, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, FrozenSet, Optional, Sequence, Tuple
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.typesys import BuiltinType, ReferenceType, Type, UnknownType
+
+if TYPE_CHECKING:
+    from sushi_lang.semantics.shir import exprs as e
+    from sushi_lang.semantics.shir.typeck import TypeckResults
 
 # The name of the receiver in a source set, and its position in a call (`sources_of`).
 RECEIVER = "self"
@@ -125,3 +129,20 @@ def source_positions(record: Optional[BorrowedReturn], param_names: Sequence[str
 def borrowed_return_of(decl: Any) -> Optional[BorrowedReturn]:
     """The record a declaration, a signature or a lifted lambda carries, or None."""
     return getattr(decl, "borrowed_return", None)
+
+
+def call_sources(typeck: 'TypeckResults',
+                 call: 'e.Call') -> Tuple[Tuple[int, 'e.ShirExpr'], ...]:
+    """The arguments of a borrowed call at the positions of its source row, each with its
+    position: the receiver of a method (`it.next()` of a built-in included), and each
+    source argument. The borrow pass and SLIR read the sources of a call here."""
+    from sushi_lang.semantics.shir.callee import Builtin, Method
+    resolved = typeck.callee_of(call.shir_id)
+    out: list[Tuple[int, 'e.ShirExpr']] = []
+    for position in typeck.sources_of(call.shir_id) or ():
+        if position == RECEIVER_POSITION:
+            if resolved is not None and isinstance(resolved.callee, (Method, Builtin)):
+                out.append((position, resolved.callee.recv))
+        elif position < len(call.args):
+            out.append((position, call.args[position].value))
+    return tuple(out)

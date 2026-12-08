@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal, Optional, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION
+from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
 from sushi_lang.semantics.method_effects import answers_view
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.places import Step, is_get_call, walk_place
@@ -134,11 +134,22 @@ def _is_view_call(low: Lowering, call: e.ShirExpr) -> bool:
 
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
     """Whether `value` is a view in a region of its own, a call of a built-in method that
-    answers a view (`answers_view`) or a slice (`lower_arrays._view_local`), whose root,
-    through each view call and each place step, is the local `local`."""
-    if not (isinstance(value, e.Slice) or _is_view_call(low, value)):
+    answers a view (`answers_view`), a slice (`lower_arrays._view_local`) or the answer of
+    a call with a `peek` return, whose root, through each view call and each place step, is
+    the local `local`, or is a call with a `peek` return with a source that views it."""
+    if not (isinstance(value, e.Slice) or _is_view_call(low, value)
+            or low.typeck.sources_of(value.shir_id) is not None):
         return False
+    return _root_is(low, value, local)
+
+
+def _root_is(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
+    """Whether the root of `value` is the local `local`, or a call with a `peek` return with
+    a source whose root is."""
     root = _root_of_view(low, value)
+    if isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
+        return any(_root_is(low, source, local)
+                   for _, source in call_sources(low.typeck, root))
     return isinstance(root, e.LocalRef) and root.local == local
 
 
