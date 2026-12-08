@@ -210,7 +210,8 @@ deriving it in several.
   A consuming variadic spelling is deferred and rejected.
 - **An interpolation borrows each hole until the join.** The interpolation reads the value
   of each hole when it joins the holes, after every hole ran. Thus a hole that reads a
-  place, and a later hole of the same interpolation that changes that place, is
+  place (a local or a `var`), and a later hole of the same interpolation that changes that
+  place, is
   [CE2412](../error-catalog.md#ce2412); a later hole that moves it is
   [CE2401](../error-catalog.md#ce2401). Each has a note at the early hole (#1408). A hole
   that only reads the place is legal. The escape is to put the change on its own line, or

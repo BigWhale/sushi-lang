@@ -4123,7 +4123,7 @@ and `\}` for the closing brace: `"\{x\}"` is the text `{x}`, and `"\{{x}\}"` is 
 
 **The holes are read at the join.** The interpolation runs each hole from left to right,
 and then reads the value of each hole when it joins the text. Thus a later hole must not
-change or move a place that an earlier hole reads. A change is
+change or move a place (a local or a `var`) that an earlier hole reads. A change is
 [CE2412](error-catalog.md#ce2412), and a move is [CE2401](error-catalog.md#ce2401). Two
 holes that only read one place are legal:
 

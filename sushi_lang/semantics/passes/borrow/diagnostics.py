@@ -155,8 +155,9 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
 
 def emit_change_of_read_place(checker: 'BorrowChecker', place: e.ShirExpr,
                               change: OwnerChange) -> None:
-    """Report a change of a local that an earlier hole of the interpolation reads (#1408):
-    CE2412 for a change and CE2401 for a move, at the change, with a note at the hole."""
+    """Report a change of a local or of a `var` that an earlier hole of the interpolation
+    reads (#1408): CE2412 for a change and CE2401 for a move, at the change, with a note
+    at the hole."""
     name = spelled(checker, place)
     if change.is_move:
         diag = checker.err.emit_with(er.ERR.CE2401, change.span, name=name)

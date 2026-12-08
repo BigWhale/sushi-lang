@@ -485,11 +485,11 @@ def reject_change_before_the_end(checker: 'BorrowChecker', value: e.ShirExpr,
     `later` are the changes before that end (docs/design/ir.md 7.9). The one check of the
     change log. A binding has its own check (`reject_borrow_read_by_the_change`).
 
-    A hole of an interpolation that is a local is read at the join too, so a later hole
-    that changes the local is CE2412, and one that moves it is CE2401 (#1408)."""
+    A hole of an interpolation that is a local or a `var` is read at the join too, so a
+    later hole that changes it is CE2412, and one that moves it is CE2401 (#1408)."""
     if not later:
         return
-    if at_the_join and isinstance(value, e.LocalRef):
+    if at_the_join and isinstance(value, (e.LocalRef, e.StorageRef)):
         owner = borrow_owner(checker, value)
         change = next((change for change in later if change.owner == owner), None)
         if change is not None:

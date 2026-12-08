@@ -1,0 +1,16 @@
+# A hole that reads a 'var' of a plain type, and a later hole that changes the 'var', is
+# refused as a hole of a local is (#1408).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_vop_plain_hole_then_poke.sushi:15:30: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_vop_plain_hole_then_poke.sushi:15:15
+
+var i32 counter = 1
+
+fn bump(poke i32 x) i32:
+    x := x + 1
+    return 0
+
+fn main() i32:
+    println("{counter} {bump(poke counter)}")
+    return 0
