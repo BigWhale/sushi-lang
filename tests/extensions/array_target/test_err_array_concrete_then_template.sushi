@@ -5,7 +5,7 @@
 extend i32[] two() i32:
     return 3
 
-extend T[] two() i32:
+extend@(T) T[] two() i32:
     return 2
 
 fn main() i32:

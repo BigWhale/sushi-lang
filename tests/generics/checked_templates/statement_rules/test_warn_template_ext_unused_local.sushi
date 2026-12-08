@@ -6,7 +6,7 @@
 struct Box@(T):
     T item
 
-extend Box@(T) size() i32:
+extend@(T) Box@(T) size() i32:
     let i32 spare = 1
     return 1
 

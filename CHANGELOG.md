@@ -6,6 +6,16 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **An extension declares the type parameters of its target (#1442).** Write
+  `extend@(T) Box@(T) f()`, `extend@(T: Clone) T[] g()`, `extend@(T) Iterator@(peek T) h()`
+  and `extend@(K, V) HashMap@(K, V) with P:`. Before, a bare name that the program did not
+  declare was a type parameter, so a misspelled type name (`extend Iterator@(peek Strnig)`)
+  made a template over every iterator. Now a bare name in a target is a type or a parameter
+  of the list, and any other name is CE2001. A bound goes in the list: a bound in the target
+  (`extend List@(T: Clone)`, `extend (T: Clone)[]`) is CE6110. A declared parameter that the
+  target does not hold is the new CE2132, a name written twice in the list is the new
+  CE2133, and a declared parameter that names a type is CE2124. A misspelled name inside an
+  argument of a concrete target (`extend Box@(Strnig[])`) is CE2001 too. A conversion (`extend A as B:`) takes no list. BREAKING.
 - **`char.is_alphabetic()` is now `char.is_ascii_alphabetic()` (#1414).** The method reads
   ASCII only, and the name now says so, as `to_ascii_lower` and `to_ascii_upper` do. The old
   name is CE2008. The new section "Two Sets of White Space" of the string docs puts the

@@ -8,7 +8,7 @@ perk A:
 perk B:
     fn f() i32
 
-extend T[] with A:
+extend@(T) T[] with A:
     fn f() i32:
         return 1
 

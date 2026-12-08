@@ -16,7 +16,7 @@ language before this work.
 - A call, a written type and a constructor in a template pass `T` on only when the
   constraints of `T` satisfy the constraints of the callee (entailment).
 - An extension or a perk implementation on `Box@(T)` inherits the bounds that `Box`
-  declares, and its target can add a bound: `extend List@(T: Clone) filter(...)`.
+  declares, and its target can add a bound: `extend@(T: Clone) List@(T) filter(...)`.
 - An element of a pack is opaque too, and the body of an `expand` is checked one time.
 - An opaque `T` always moves. A template that returns or stores a borrowed `T` is refused:
   a pass-through generic takes `nom T`, or `T: Clone` and hands on `x.clone()`.
@@ -32,7 +32,7 @@ language before this work.
 | # | Ruling | Section |
 |---|---|---|
 | **(b)** | A template is checked once, where it is written, with each type parameter opaque. An operation on `T` is legal only when a constraint promises it (2026-09-28) | 2 |
-| **R1** | An extension or a perk implementation on `Box@(T)` INHERITS every bound that `Box` declares. It may ADD bounds in its target: `extend List@(T: Clone) filter(...)` | 5 |
+| **R1** | An extension or a perk implementation on `Box@(T)` INHERITS every bound that `Box` declares. It may ADD bounds in its target: `extend@(T: Clone) List@(T) filter(...)` | 5 |
 | **R2** | `==`/`!=` need `Eq`, and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
 | **R3** | There are no perk bundles. `Ord` does not give `Eq` | 3.4 |
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
@@ -112,9 +112,9 @@ A template whose body is correct gives no diagnostic, also when nothing calls it
 ### 2.3 Where the check runs
 
 - **Every template kind**: a generic function, a generic-target extension (`extend
-  Box@(T)`), an array extension (`extend T[]`), an extension with a method-level type
+  Box@(T)`), an array extension (`extend@(T) T[]`), an extension with a method-level type
   parameter (`extend i32 pick@(U)`), a perk implementation on a generic target (`extend
-  Box@(T) with P`) and on every array (`extend T[] with P`), and a pack template.
+  Box@(T) with P`) and on every array (`extend@(T) T[] with P`), and a pack template.
 - **Every unit of the program**, the units of a library at its own `--lib` build
   included, and every bundled stdlib unit.
 - **Not a consumed library unit.** Its own `--lib` build checked it. The consumer does
@@ -281,11 +281,12 @@ of the template is read again.
 | Target | Meaning |
 |---|---|
 | `Box@(Point)`, `Box@(Show)` | a bare DECLARED name: a constraint to one instance. A perk name then fails as a type ([CE2001](../error-catalog.md#ce2001)) |
-| `Box@(T)` | a bare UNDECLARED name: a type parameter. It inherits the bounds of `Box` |
-| `Box@(T: Show)` | always a type parameter, with a bound that the target ADDS |
+| `extend@(T) Box@(T)` | a name that `extend@(...)` declares: a type parameter. It inherits the bounds of `Box` |
+| `extend@(T: Show) Box@(T)` | a declared type parameter, with a bound that the declaration ADDS |
 
-- The array form is `(T: Clone)[]`.
-- A bound on a name that a unit declares as a type is [CE2124](../error-catalog.md#ce2124).
+- The array form is `extend@(T: Clone) T[]`.
+- A bare name that is neither a type nor declared in `extend@(...)` is [CE2001](../error-catalog.md#ce2001) (#1442).
+- A declared type parameter that names a type is [CE2124](../error-catalog.md#ce2124).
 - A bound is legal only at the top level of an `extend` target. In every other position
   (a `let` type, a parameter, a return, a field, an explicit type argument, a conversion
   source, inside a target argument) it is [CE6110](../error-catalog.md#ce6110). A function, a struct and an enum
@@ -305,13 +306,13 @@ then the bounds that the target adds. The check of the body reads both:
 struct Keyed@(K: Hashable):
     K key
 
-extend Keyed@(K) code() u64:
+extend@(K) Keyed@(K) code() u64:
     return self.key.hash()                   # K: Hashable is inherited
 
 struct Box@(T):
     T value
 
-extend Box@(T: Display) describe() string:
+extend@(T: Display) Box@(T) describe() string:
     return "Box holding {self.value}"        # T: Display is added
 
 fn main() i32:
@@ -322,7 +323,7 @@ fn main() i32:
 ```
 
 **The `HashMap` key rule is the implied bound of `K`.** `HashMap@(K, V)` needs a key with
-a hash and an equality, so `extend HashMap@(K, V)` inherits `K: Hashable + Eq`. The rule
+a hash and an equality, so `extend@(K, V) HashMap@(K, V)` inherits `K: Hashable + Eq`. The rule
 stays a rule of the written type ([CE2054](../error-catalog.md#ce2054), [CE2055](../error-catalog.md#ce2055)), and it is not put on the type
 parameter, so a bad key gives one diagnostic and not two.
 
@@ -339,7 +340,7 @@ use <io/fs>
 struct Box@(T):
     T value
 
-extend Box@(T: Clone) dup() Box@(T):
+extend@(T: Clone) Box@(T) dup() Box@(T):
     return Box(value: self.value.clone())
 
 fn copy_of(Box@(File) b) Box@(File):
@@ -363,14 +364,14 @@ method with no copy.
 
 ### 5.4 `Drop` adds no bound
 
-`extend Guard@(T: Clone) with Drop` is [CE4019](../error-catalog.md#ce4019). A bound in the target of `Drop` gives
+`extend@(T: Clone) Guard@(T) with Drop` is [CE4019](../error-catalog.md#ce4019). A bound in the target of `Drop` gives
 `drop()` to some instances and not to others. An instance that the bound excludes then
 releases nothing, with no diagnostic. A `Drop` implementation inherits the bounds of its
 type and adds none. Put the bound on the type, or remove it.
 
 ### 5.5 Method-level type parameters (R9, #1191)
 
-`extend Box@(T) pair_with@(U: Weigh)(U other)` keeps the constraint of `U`. A call whose
+`extend@(T) Box@(T) pair_with@(U: Weigh)(U other)` keeps the constraint of `U`. A call whose
 argument does not satisfy it is [CE4006](../error-catalog.md#ce4006) at the call, as for a free function. In the
 check of the body, `U` is opaque with its constraints, beside the receiver parameters, and
 both are parameters of one template.
@@ -378,7 +379,7 @@ both are parameters of one template.
 ### 5.6 The stdlib
 
 The combinators of `<collections/iter>` clone their elements, so their targets state the
-bound: `extend List@(T: Clone) filter(...)`, `extend (T: Clone)[] enumerate()`,
+bound: `extend@(T: Clone) List@(T) filter(...)`, `extend@(T: Clone) T[] enumerate()`,
 `fold@(U: Clone)`, `unzip@(T: Clone, U: Clone)`. A `List@(File)` then gets no copy of
 `filter`, and a call of it is [CE4006](../error-catalog.md#ce4006). `<io/buf>` needs no change: `BufReader@(R:
 Reader)` gives every extension on `BufReader@(R)` the bound `R: Reader`.
@@ -546,7 +547,7 @@ fn copy_of@(T: Clone)(T x) T:
 struct Box@(T):
     T value
 
-extend Box@(T) take(nom self) T:
+extend@(T) Box@(T) take(nom self) T:
     return nom self.value   # nom self: the method takes the box
 
 fn main() i32:
@@ -741,7 +742,7 @@ it.
 | the same, called with an `i32` | [CE2008](../error-catalog.md#ce2008) in the copy for `i32` | [CE2008](../error-catalog.md#ce2008) at the template, one time |
 | `fn h@(T)(T v) u64: return v.hash()` | compiles | [CE2008](../error-catalog.md#ce2008); write `@(T: Hashable)` |
 | `fn d@(T)(T v) T: return v.clone()` | compiles; [CE2431](../error-catalog.md#ce2431) in the copy for a `File` | [CE4018](../error-catalog.md#ce4018); write `@(T: Clone)` |
-| `extend Box@(T) show() string: return "{self.value}"` | compiles | [CE2035](../error-catalog.md#ce2035); write `extend Box@(T: Display)` |
+| `extend@(T) Box@(T) show() string: return "{self.value}"` | compiles | [CE2035](../error-catalog.md#ce2035); write `extend@(T: Display) Box@(T)` |
 | a template that nothing calls, with a fault | compiles | the fault, at the template |
 | a `--lib` build of such a template | compiles | the fault, at the author's build |
 | `fn same@(T)(T x) T: return x` | compiles; [CE2411](../error-catalog.md#ce2411) in the copy for an owning `T` | [CE2411](../error-catalog.md#ce2411) at the template; write `nom T x`, or `T: Clone` and `x.clone()` |

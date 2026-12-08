@@ -8,7 +8,7 @@ struct Secret:
 public struct Box@(T):
     T held
 
-public extend Box@(T) peel() Secret:
+public extend@(T) Box@(T) peel() Secret:
     return Secret(1)
 
 fn main() i32:

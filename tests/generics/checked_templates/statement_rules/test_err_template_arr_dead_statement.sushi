@@ -2,7 +2,7 @@
 # template, also when no call instantiates it (#1070).
 # EXPECT_ERROR_CODES_EXACT: CE0140
 
-extend T[] size() i32:
+extend@(T) T[] size() i32:
     return self.len() as i32
     println("dead")
 

@@ -7,7 +7,7 @@
 
 use "helpers/loud_public" as h
 
-public extend List@(T: h.Loud) count_loud() i32:
+public extend@(T: h.Loud) List@(T) count_loud() i32:
     return self.len() as i32
 
 fn main() i32:

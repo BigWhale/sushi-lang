@@ -327,7 +327,7 @@ fn first(i32[] xs) i32 | AppError:
 
 `or_err` is a built-in method of `Maybe@(T)`, beside `.realise()`, so it needs no import.
 Its signature, written as an extension, is
-`extend Maybe@(T) or_err@(E)(nom self, nom E e) Result@(T, E)`. `E` is judged by E3 at
+`extend@(T) Maybe@(T) or_err@(E)(nom self, nom E e) Result@(T, E)`. `E` is judged by E3 at
 each instance.
 
 - The parameter is `nom`, because the value moves into the `Err` and a pass-through
@@ -368,7 +368,7 @@ let File f = open(path, FileMode.Read()).map_err(|nom IoError e| AppError.Config
 
 `map_err` is a built-in method of `Result@(T, E)`, beside `.realise()` and `.err()`, so it
 needs no import. Its signature, written as an extension, is
-`extend Result@(T, E) map_err@(F)(nom self, fn(nom E) -> F f) Result@(T, F)`. The
+`extend@(T, E) Result@(T, E) map_err@(F)(nom self, fn(nom E) -> F f) Result@(T, F)`. The
 method-level type parameter `F` is solved from the function argument, as for the
 combinators of `ufcs-combinators.md`.
 

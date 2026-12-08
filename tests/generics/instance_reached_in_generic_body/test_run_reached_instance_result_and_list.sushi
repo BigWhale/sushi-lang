@@ -12,18 +12,18 @@ struct Feed@(T):
     T[] items
     i32 at
 
-extend Feed@(T: Clone) first() Result@(T, Bad):
+extend@(T: Clone) Feed@(T) first() Result@(T, Bad):
     match self.items.get(0):
         Maybe.Some(v) -> return Result.Ok(v.clone())
         Maybe.None -> return Result.Err(Bad.Oops)
 
-extend Feed@(T: Clone) all() List@(T):
+extend@(T: Clone) Feed@(T) all() List@(T):
     let List@(T) out = List.new()
     foreach(v in self.items.iter()):
         out.push(v.clone())
     return out
 
-extend Feed@(T) never_called() Maybe@(Result@(T, Bad)):
+extend@(T) Feed@(T) never_called() Maybe@(Result@(T, Bad)):
     return Maybe.None
 
 fn feed_of@(T)(nom T[] items) Feed@(T):

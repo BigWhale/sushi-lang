@@ -1114,7 +1114,7 @@ channel of the method, or its bare return value, also after an error of an argum
 lowering. An array of a plain element that owns nothing (`i32[]`, `u8[3]`) takes the
 extension methods of a concrete target (`extend i32[] total()`) as a plain type does
 (`_takes_user_methods`). A method of a `T[]` that no concrete target declares is the copy
-of a template (`extend T[]`), and so is a method of a generic target and a method with a
+of a template (`extend@(T) T[]`), and so is a method of a generic target and a method with a
 method-level type parameter: `resolve_user_method` (`visit/method_templates.py`) asks the
 extension rungs, then solves a method-level parameter from the arguments with the one leading
 solver. The copy is cut for the call, and it is one body of the copy fixpoint. A copy with

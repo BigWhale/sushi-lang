@@ -14,7 +14,7 @@ extend Heavy with Weigh:
 struct Box@(T):
     T value
 
-extend Box@(T) pair_with@(U: Weigh)(U other) i32:
+extend@(T) Box@(T) pair_with@(U: Weigh)(U other) i32:
     return other.weight()
 
 extend i32 pick@(U: Weigh)(U other) i32:

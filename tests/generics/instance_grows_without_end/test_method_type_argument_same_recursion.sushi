@@ -4,7 +4,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) count_down@(U)(nom U x, i32 n) i32:
+extend@(T) Box@(T) count_down@(U)(nom U x, i32 n) i32:
     if (n == 0):
         return 0
     return self.count_down(nom x, n - 1) + 1

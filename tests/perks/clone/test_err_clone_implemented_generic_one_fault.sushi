@@ -5,7 +5,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) with Clone:
+extend@(T) Box@(T) with Clone:
     fn clone() Box@(T):
         return Box(self.v)
 

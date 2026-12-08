@@ -11,7 +11,7 @@ struct Wrap@(T):
     T inner
     string label
 
-extend Wrap@(T) into_inner(nom self) T:
+extend@(T) Wrap@(T) into_inner(nom self) T:
     return nom self.inner
 
 fn run() ~ | IoError:

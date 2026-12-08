@@ -5,7 +5,7 @@
 struct Cage@(T):
     T item
 
-extend Cage@(T) static holding(T item) Cage@(T):
+extend@(T) Cage@(T) static holding(T item) Cage@(T):
     return Cage(item)
 
 fn main() i32:

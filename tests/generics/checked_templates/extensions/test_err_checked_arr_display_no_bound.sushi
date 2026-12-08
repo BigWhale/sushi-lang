@@ -2,7 +2,7 @@
 # the element.
 # EXPECT_ERROR_CODES_EXACT: CE2035
 
-extend T[] show_all() ~:
+extend@(T) T[] show_all() ~:
     foreach(x in self.iter()):
         println("{x}")
 

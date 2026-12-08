@@ -4,7 +4,7 @@
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "(3 items)\n(3 items)\n(2 items)\nBag(xs: (3 items))\n"
 
-extend T[] with Display:
+extend@(T) T[] with Display:
     fn to_str() string:
         return "({self.len()} items)"
 

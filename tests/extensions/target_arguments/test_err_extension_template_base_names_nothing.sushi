@@ -6,7 +6,7 @@
 struct Box@(T):
     T v
 
-extend NoSuchBase@(T) g() i32:
+extend@(T) NoSuchBase@(T) g() i32:
     return 1
 
 fn main() i32:

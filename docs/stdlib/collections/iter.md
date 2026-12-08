@@ -166,7 +166,7 @@ fn main() i32:
 
 ### `xs.filter(fn(T) -> bool pred) -> List@(T)`
 
-On `(T: Clone)[]`, and on a `List@(T: Clone)` through the lend. Keeps the elements for which `pred` answers
+On `T[]` with `T: Clone`, and on a `List@(T)` with `T: Clone` through the lend. Keeps the elements for which `pred` answers
 true, cloning each kept element. The element type must be `Clone`: a value that holds no
 resource. A list of handles has no `filter`, and a call on one is CE4006.
 

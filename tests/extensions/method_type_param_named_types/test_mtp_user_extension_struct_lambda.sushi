@@ -8,7 +8,7 @@ struct P:
 struct Q:
     i32 y
 
-extend List@(T) mapv@(U)(fn(T) -> U f) List@(U):
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U):
     let List@(U) out = List.new()
     foreach(x in self.iter()):
         out.push(f(x))

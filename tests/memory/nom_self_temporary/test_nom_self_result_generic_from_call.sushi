@@ -11,7 +11,7 @@ fn tokenize(i32 n) i32 | TokenError:
         return Result.Err(TokenError.Bad("bad {n}"))
     return Result.Ok(n)
 
-extend Result@(T, E) spend(nom self) i32:
+extend@(T, E) Result@(T, E) spend(nom self) i32:
     match nom self:
         Result.Ok(_) -> return 1
         Result.Err(_) -> return 2

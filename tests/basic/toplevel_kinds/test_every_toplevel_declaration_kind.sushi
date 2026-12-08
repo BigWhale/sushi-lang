@@ -34,7 +34,7 @@ extend Crate heavy(peek self) bool:
 extend Crate static empty() Crate:
     return Crate(0)
 
-extend Pair@(T: Clone, U) left(peek self) T:
+extend@(T: Clone, U) Pair@(T, U) left(peek self) T:
     return self.first.clone()
 
 extend Crate with Weighable:

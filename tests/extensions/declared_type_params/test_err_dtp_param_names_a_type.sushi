@@ -1,0 +1,17 @@
+# A type parameter that `extend@(...)` declares must not name a type: `Point` is a
+# struct (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2124
+
+struct Point:
+    i32 x
+
+struct Box@(T):
+    T value
+
+extend@(Point) Box@(Point) tag() i32:
+    return 1
+
+fn main() i32:
+    let Box@(Point) b = Box(Point(3))
+    println(b.tag())
+    return 0

@@ -6,7 +6,7 @@
 struct P:
     i32 x
 
-extend (T: Display)[] firsts() string:
+extend@(T: Display) T[] firsts() string:
     return "{self[0]}"
 
 fn k@(T: Hashable)(T x) i32:

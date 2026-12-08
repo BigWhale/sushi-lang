@@ -7,7 +7,7 @@
 # EXPECT_NO_LEAKS: true
 use "helpers/ev_c3_tpl_labels"
 
-extend T[] stamp() i32:
+extend@(T) T[] stamp() i32:
     return 2
 
 fn main() i32:

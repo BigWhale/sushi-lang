@@ -1,10 +1,10 @@
 public struct Crate@(T):
     T held
 
-public extend Crate@(T: Display) shown() string:
+public extend@(T: Display) Crate@(T) shown() string:
     return "{self.held}"
 
-public extend Crate@(T) static of(nom T value) Crate@(T):
+public extend@(T) Crate@(T) static of(nom T value) Crate@(T):
     return Crate(value)
 
 public fn crate_text(Crate@(i32) c) string:

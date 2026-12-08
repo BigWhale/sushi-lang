@@ -5,7 +5,7 @@
 # EXPECT_STDERR_CONTAINS: "ev_c2_vaults.sushi"
 use "helpers/ev_c2_vaults"
 
-extend Vault@(T) seal() i32:
+extend@(T) Vault@(T) seal() i32:
     return 2
 
 fn main() i32:

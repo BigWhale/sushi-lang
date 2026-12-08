@@ -906,14 +906,16 @@ class PerkCollector:
         """
         from sushi_lang.semantics.generics.extension_targets import (
             classify_extension_target, reject_bound_on_type, reject_mixed_target,
-            reject_unwritable_target)
+            reject_undeclared_target_names, reject_unwritable_target)
         from sushi_lang.semantics.generics.types import GenericTypeRef
 
         if not isinstance(target_type, GenericTypeRef):
             return False
         span = impl.target_type_span or impl.perk_name_span
-        if reject_bound_on_type(self.r, target_type, impl.target_params,
-                                self.is_declared_type, span):
+        if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
+                                           self.is_declared_type, span)
+                or reject_bound_on_type(self.r, target_type, impl.target_params,
+                                        self.is_declared_type, span)):
             self._refuse_methods(target_type.base_name, impl)
             return True
         shape = classify_extension_target(target_type, self.is_declared_type,
@@ -959,22 +961,24 @@ class PerkCollector:
                                  target_type: Optional[Type]) -> bool:
         """Register an `extend T[] with P` implementation as a template. True when it is one.
 
-        The element position reads as an array extension's does: a bare undeclared name
+        The element position reads as an array extension's does: a declared parameter name
         is the type parameter, a declared or built-in name is ONE array type and
         registers as it stands, and anything else is CE2101. True also when the target
         was refused.
         """
         from sushi_lang.semantics.generics.extension_targets import (
             ARRAY_BASE_KEY, classify_array_extension_target, reject_array_target,
-            reject_bound_on_type)
+            reject_bound_on_type, reject_undeclared_target_names)
         from sushi_lang.semantics.typesys import DynamicArrayType
 
         if not isinstance(target_type, DynamicArrayType):
             return False
         element = target_type.base_type
         span = impl.target_type_span or impl.perk_name_span
-        if reject_bound_on_type(self.r, target_type, impl.target_params,
-                                self.is_declared_type, span):
+        if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
+                                           self.is_declared_type, span)
+                or reject_bound_on_type(self.r, target_type, impl.target_params,
+                                        self.is_declared_type, span)):
             self._refuse_methods(ARRAY_BASE_KEY, impl)
             return True
         shape = classify_array_extension_target(element, self.is_declared_type,

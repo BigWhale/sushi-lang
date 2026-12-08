@@ -5,7 +5,7 @@
 perk Probe:
     fn probe() i32
 
-extend T[] with Probe:
+extend@(T) T[] with Probe:
     fn probe() i32:
         let i32 n = self[0]
         return n

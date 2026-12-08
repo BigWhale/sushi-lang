@@ -4,7 +4,7 @@
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "true false\ntrue\ntrue false\n"
 
-extend T[] with Eq:
+extend@(T) T[] with Eq:
     fn eq(T[] other) bool:
         return self.len() == other.len()
 

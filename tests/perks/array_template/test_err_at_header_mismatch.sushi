@@ -5,7 +5,7 @@
 perk Takes:
     fn take(i32 x) i32
 
-extend T[] with Takes:
+extend@(T) T[] with Takes:
     fn take(T x) i32:
         return 1
 

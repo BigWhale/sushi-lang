@@ -1,0 +1,16 @@
+# A misspelled item type in an `Iterator@(...)` target with no item mode is CE2001
+# (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+use <collections/iter>
+
+extend Iterator@(Strnig) count_all(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string[] xs = from(["Mostly", "Harmless"])
+    println(xs.iter().count_all())
+    return 0

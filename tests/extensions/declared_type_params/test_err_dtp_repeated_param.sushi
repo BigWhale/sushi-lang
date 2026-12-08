@@ -1,0 +1,14 @@
+# A name that `extend@(...)` declares twice is CE2133 (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2133
+# EXPECT_STDERR_CONTAINS: declares the type parameter 'T' twice
+
+struct Box@(T):
+    T value
+
+extend@(T, T) Box@(T) tag() i32:
+    return 1
+
+fn main() i32:
+    let Box@(string) b = Box("Mostly Harmless")
+    println(b.tag())
+    return 0

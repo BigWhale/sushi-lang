@@ -2,7 +2,7 @@ struct Guard@(T):
     T value
     string name
 
-extend Guard@(T) with Drop:
+extend@(T) Guard@(T) with Drop:
     fn drop(poke self) ~:
         println("releasing {self.name}")
 

@@ -3,7 +3,7 @@
 # (annotate the lambda's parameter).
 # EXPECT_ERROR_CODE: CE2063
 # EXPECT_STDERR_CONTAINS: "annotate"
-extend List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:
     let List@(U) out = List.new()
     foreach(x in self.iter()):
         out.push(f(x))

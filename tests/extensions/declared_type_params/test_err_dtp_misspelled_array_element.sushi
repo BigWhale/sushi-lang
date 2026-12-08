@@ -1,0 +1,11 @@
+# A misspelled element type in an array target is CE2001 (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+
+extend Strnig[] first_len() i32:
+    return 1
+
+fn main() i32:
+    let string[] xs = from(["Mostly", "Harmless"])
+    println(xs.first_len())
+    return 0

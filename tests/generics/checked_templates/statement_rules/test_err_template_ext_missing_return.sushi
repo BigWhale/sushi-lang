@@ -5,7 +5,7 @@
 struct Box@(T):
     T item
 
-extend Box@(T) size() i32:
+extend@(T) Box@(T) size() i32:
     println("no return")
 
 fn main() i32:

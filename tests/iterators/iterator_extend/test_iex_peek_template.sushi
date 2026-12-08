@@ -6,13 +6,13 @@
 # EXPECT_NO_LEAKS
 use <collections/iter>
 
-extend Iterator@(peek T) count_lent(nom self) i64:
+extend@(T) Iterator@(peek T) count_lent(nom self) i64:
     let i64 n = 0
     foreach(_ in self):
         n := n + 1
     return n
 
-extend Iterator@(T) count_any(nom self) i64:
+extend@(T) Iterator@(T) count_any(nom self) i64:
     let i64 n = 0
     foreach(_ in self):
         n := n + 1

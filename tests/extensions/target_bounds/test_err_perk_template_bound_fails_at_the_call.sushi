@@ -11,7 +11,7 @@ struct Box@(T):
 struct Fnv:
     fn(i32) -> i32 f
 
-extend Box@(T: Hashable) with Show:
+extend@(T: Hashable) Box@(T) with Show:
     fn show() string:
         return "box"
 

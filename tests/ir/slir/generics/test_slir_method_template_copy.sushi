@@ -7,7 +7,7 @@
 struct Box@(T):
     i32 n
 
-extend Box@(T) keep@(U)(nom U x) U:
+extend@(T) Box@(T) keep@(U)(nom U x) U:
     return x
 
 fn main() i32:

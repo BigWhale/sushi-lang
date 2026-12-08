@@ -10,7 +10,7 @@ struct Box@(T):
 extend Box@(i32) tag() i32:
     return 2
 
-extend Box@(T) tag() i32:
+extend@(T) Box@(T) tag() i32:
     return 1
 
 fn main() i32:

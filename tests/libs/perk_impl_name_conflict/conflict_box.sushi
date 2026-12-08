@@ -4,6 +4,6 @@ public perk Show:
 public struct Box@(T):
     T v
 
-extend Box@(T) with Show:
+extend@(T) Box@(T) with Show:
     fn show() string:
         return "lib"

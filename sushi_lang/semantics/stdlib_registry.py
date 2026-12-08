@@ -144,7 +144,7 @@ def builtin_type_method_bitcode(names: AbstractSet[str]) -> frozenset:
 
 # One `public extend` line: the target as written, then the method name, after `static`.
 _DECLARED_METHOD = re.compile(
-    r"public extend\s+((?:[^\s(]*\([^)]*\)|[^\s(]+)(?:\[\w*\])*)"
+    r"public extend(?:@\([^)]*\))?\s+((?:[^\s(]*\([^)]*\)|[^\s(]+)(?:\[\w*\])*)"
     r"\s+(?:static\s+)?([A-Za-z_]\w*)\s*[@(]")
 # A type that a module declares.
 _DECLARED_TYPE = re.compile(
@@ -157,7 +157,8 @@ def may_declare_methods(source: str, names: AbstractSet[str]) -> bool:
     parses a module only when the answer can be "yes". `builtin_type_method_names`
     gives the exact answer.
 
-    A public extension starts its line with `public extend`. A line whose method name
+    A public extension starts its line with `public extend`, and a template goes on with
+    its `@(...)` list (`public extend@(T) T[] map...`, #1442). A line whose method name
     this does not find answers "yes". A line whose target is a type that the module
     declares, with no type argument and no array suffix, is not on a built-in type.
     """

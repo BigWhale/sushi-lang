@@ -6,7 +6,7 @@ struct Pair@(T, U):
     T first
     U second
 
-extend Pair@(i32, U) with Drop:
+extend@(U) Pair@(i32, U) with Drop:
     fn drop(poke self) ~:
         println("releasing")
 

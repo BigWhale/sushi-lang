@@ -6,7 +6,7 @@ public fn head(i32[] xs, i32 n) peek i32[]:
 public struct Box@(T):
     T value
 
-public extend Box@(T) get() peek T:
+public extend@(T) Box@(T) get() peek T:
     return self.value
 
 public struct Store:

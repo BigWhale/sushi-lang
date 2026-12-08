@@ -3,13 +3,13 @@
 # EXPECT_STDOUT_EXACT: "true false\nfalse true\nfalse\n"
 use <collections/hashmap>
 
-extend HashMap@(K, V) empty_now() bool:
+extend@(K, V) HashMap@(K, V) empty_now() bool:
     return self.is_empty()
 
-extend HashMap@(K, V) holds(K key) bool:
+extend@(K, V) HashMap@(K, V) holds(K key) bool:
     return self.contains_key(key)
 
-extend HashMap@(K, V) empty_ch() bool | StdError:
+extend@(K, V) HashMap@(K, V) empty_ch() bool | StdError:
     return Result.Ok(self.is_empty())
 
 fn main() i32:

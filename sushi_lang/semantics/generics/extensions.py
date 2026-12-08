@@ -9,8 +9,8 @@ from sushi_lang.semantics.typesys import DynamicArrayType, EnumType, Type, Struc
 from sushi_lang.semantics.generics.types import TemplateId, substitute_type_params
 from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
 from sushi_lang.semantics.generics.extension_targets import (
-    CONCRETE_EXTENSION_TARGETS, extension_template_id, instantiation_key, perk_template_id,
-    written_target)
+    CONCRETE_EXTENSION_TARGETS, extend_header, extension_template_id, instantiation_key,
+    perk_template_id, written_target)
 from sushi_lang.semantics.passes.collect import GenericExtensionMethod
 from sushi_lang.internals.errors import raise_internal_error
 
@@ -128,7 +128,8 @@ def monomorphize_extension_method(
     # An instance names its target in full; the bounds belong to the template.
     concrete.target_params = ()
     # A copy of a template whose check refused it reports nothing (#1070).
-    concrete.template_id, concrete.template_target = copy_identity(generic_method)
+    (concrete.template_id, concrete.template_target,
+     concrete.template_header) = copy_identity(generic_method)
     # Where the source wrote no name or no return, the collected record points a
     # diagnostic at the declaration instead.
     concrete.name_span = concrete.name_span or generic_method.name_span
@@ -163,16 +164,19 @@ def bounds_hold_for(template, type_args: Tuple[Type, ...], tables) -> bool:
     return target_bounds_hold(template.target_bounds, type_args, tables.holds_bound)
 
 
-def copy_identity(template: GenericExtensionMethod) -> Tuple[TemplateId, str]:
-    """The template identity and the written target that each copy of `template` carries.
+def copy_identity(template: GenericExtensionMethod) -> Tuple[TemplateId, str, str]:
+    """The template identity, the written target and the written header
+    (`extend@(T) Box@(T)`, #1442) that each copy of `template` carries.
 
-    One written declaration is one fault, so a diagnostic groups the copies by these two.
+    One written declaration is one fault, so a diagnostic groups the copies by the first
+    two; a help names the declaration with the third.
     """
     decl = template.decl
     written = (written_target(decl.target_type, decl.target_params)
                if decl is not None and decl.target_type is not None
                else template.base_type_name)
-    return extension_template_id(template), written
+    return (extension_template_id(template), written,
+            extend_header(written, template.target_bounds))
 
 
 def target_copy_args(template: GenericExtensionMethod, instance) -> Optional[Tuple[Type, ...]]:

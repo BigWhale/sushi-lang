@@ -4,7 +4,7 @@ public struct Pair@(T):
     T left
     T right
 
-public extend Pair@(T) count() i32:
+public extend@(T) Pair@(T) count() i32:
     return 2
 
 public fn pair_of@(T)(nom T a, nom T b) Pair@(T):

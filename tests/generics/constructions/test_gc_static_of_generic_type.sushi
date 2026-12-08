@@ -17,13 +17,13 @@ struct Pair@(A, B):
     A first
     B[] rest
 
-extend Box@(T) static holding(nom T x) Box@(T):
+extend@(T) Box@(T) static holding(nom T x) Box@(T):
     return Box(nom x)
 
-extend Cage@(T) static empty() Cage@(T):
+extend@(T) Cage@(T) static empty() Cage@(T):
     return Cage(from([]))
 
-extend Pair@(A, B) static of_first(nom A a) Pair@(A, B):
+extend@(A, B) Pair@(A, B) static of_first(nom A a) Pair@(A, B):
     return Pair(a, from([]))
 
 fn main() i32:

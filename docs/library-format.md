@@ -387,7 +387,7 @@ section. `--lib-info` reads the other keys.
             }
         ],
 
-        # Generic-target perk IMPLEMENTATIONS: `extend Box@(T) with Show`
+        # Generic-target perk IMPLEMENTATIONS: `extend@(T) Box@(T) with Show`
         # is a TEMPLATE. It names no instantiation, and the consumer cuts one copy per
         # instantiation of `Box` it names, exactly as for its own template. The
         # library's monomorphized copies are NOT in `perk_impls`.

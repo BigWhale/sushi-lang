@@ -6,7 +6,7 @@
 use "helpers/ev_c5_crates"
 use "helpers/ev_c5_tpl_other"
 
-extend Crate@(T) tag() i32:
+extend@(T) Crate@(T) tag() i32:
     return self.size
 
 fn main() i32:

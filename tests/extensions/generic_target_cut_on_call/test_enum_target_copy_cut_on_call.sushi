@@ -8,12 +8,12 @@ enum Slot@(T):
     Full(T)
     Empty
 
-extend Slot@(T) count() i32:
+extend@(T) Slot@(T) count() i32:
     match self:
         Slot.Full(_) -> return 1
         Slot.Empty -> return 0
 
-extend Slot@(T) grow(nom self) Slot@(Slot@(T)):
+extend@(T) Slot@(T) grow(nom self) Slot@(Slot@(T)):
     return Slot.Full(self)
 
 fn main() i32:

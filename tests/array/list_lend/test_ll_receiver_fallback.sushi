@@ -4,10 +4,10 @@
 # EXPECT_STDOUT_EXACT: "3\ntrue\n3\n3\n"
 # EXPECT_NO_LEAKS
 
-extend (T: Clone)[] second() T:
+extend@(T: Clone) T[] second() T:
     return self[1].clone()
 
-extend T[] size(peek self) i64:
+extend@(T) T[] size(peek self) i64:
     return self.len()
 
 fn main() i32:

@@ -11,7 +11,7 @@ public struct Box@(T):
 perk Releaser:
     fn release_with(ptr p) i32
 
-extend Box@(T) with Releaser:
+extend@(T) Box@(T) with Releaser:
     fn release_with(ptr p) i32:
         libc.free(p)
         return 1

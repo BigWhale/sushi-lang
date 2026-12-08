@@ -2,7 +2,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "42\n"
-extend List@(T) fallback_of@(U)(nom U fallback) U:
+extend@(T) List@(T) fallback_of@(U)(nom U fallback) U:
     return fallback
 
 fn main() i32:

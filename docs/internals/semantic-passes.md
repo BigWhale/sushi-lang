@@ -631,8 +631,8 @@ not published.
 ### A call cuts an extension copy
 
 A copy of an extension method is cut where a call reaches it, for all three kinds of
-template: an array target (`extend T[] m()`), a method-generic (`extend List@(T) m@(U)()`)
-and a generic target (`extend Box@(T) m()`, a static, and a concrete-argument target
+template: an array target (`extend@(T) T[] m()`), a method-generic (`extend@(T) List@(T) m@(U)()`)
+and a generic target (`extend@(T) Box@(T) m()`, a static, and a concrete-argument target
 `extend Box@(i32) m()`). It is one mechanism. The `typecheck` pass resolves the call, cuts
 ONE copy for the instance, the method and the declaring unit, and queues it. After the
 per-unit loop, `_check_array_extensions` puts the copy in its home unit and checks it
@@ -752,7 +752,7 @@ struct Pair@(T, U):
     T first
     U second
 
-extend Pair@(T: Clone, U: Clone) swapped() Pair@(U, T):
+extend@(T: Clone, U: Clone) Pair@(T, U) swapped() Pair@(U, T):
     return Pair(self.second.clone(), self.first.clone())
 
 fn first_of@(T: Clone, U)(Pair@(T, U) p) T:

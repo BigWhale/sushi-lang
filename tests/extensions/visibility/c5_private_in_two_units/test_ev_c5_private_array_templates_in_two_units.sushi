@@ -4,7 +4,7 @@
 # EXPECT_NO_LEAKS: true
 use "helpers/ev_c5_tpl_other"
 
-extend T[] tally() i32:
+extend@(T) T[] tally() i32:
     return self.len() as i32
 
 fn main() i32:

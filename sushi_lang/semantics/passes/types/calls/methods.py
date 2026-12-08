@@ -177,7 +177,8 @@ def target_copy_signature(validator: 'TypeValidator', template, instance):
         copy_identity, target_copy_substitution)
     concrete = substituted_extension_signature(
         validator, template, instance, target_copy_substitution(template, instance))
-    concrete.template_id, concrete.template_target = copy_identity(template)
+    (concrete.template_id, concrete.template_target,
+     concrete.template_header) = copy_identity(template)
     return concrete
 
 
@@ -823,11 +824,15 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
     """The collect pass refused this method's declaration, and said so there.
 
     An extension (#808) and a perk implementation (#860, #864) keep one record each,
-    by the same key.
+    by the same key. A refused `T[]` or `Iterator@(T)` template is recorded under its
+    element base key, which every array or iterator receiver can reach (#1442).
     """
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
     from sushi_lang.semantics.type_predicates import generic_base_of
-    base = generic_base_of(receiver_type) or display_type(receiver_type)
+    bases = {generic_base_of(receiver_type) or display_type(receiver_type),
+             element_base_key(receiver_type)} - {None}
     return any(record.was_refused(base, method_name)
+               for base in bases
                for record in (validator.generic_extension_table,
                               validator.tables.generic_perk_impls))
 

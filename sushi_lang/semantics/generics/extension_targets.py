@@ -1,10 +1,10 @@
 """What the `@(...)` arguments of an extension target MEAN (#393).
 
-`extend Box@(T)` and `extend Box@(Point)` are spelled the same way -- both arguments parse as
-an `UnknownType` -- and they mean opposite things. The first names a type PARAMETER and
-applies to every instantiation of `Box`; the second is a CONSTRAINT and applies to
-`Box<Point>` and to nothing else, exactly as a perk implementation on the same target
-already did.
+`extend@(T) Box@(T)` and `extend Box@(Point)` read their argument the same way -- both
+parse as an `UnknownType` -- and they mean opposite things. The first names a type
+PARAMETER that the `extend@(...)` list declares (#1442) and applies to every instantiation
+of `Box`; the second is a CONSTRAINT and applies to `Box<Point>` and to nothing else,
+exactly as a perk implementation on the same target already did.
 
 The question is answered ONCE, in the collect pass, and `DeclaredTypeNamer` is the one
 predicate that says which bare names are declared (#653): the four type tables through
@@ -187,9 +187,9 @@ def classify_extension_target(
 ) -> ExtensionTarget:
     """Read a target's arguments as constraints, as parameter names, or as a mix.
 
-    `params` is what the AST builder read at each argument (`ExtendDef.target_params`).
-    An argument with a written bound is a type PARAMETER whatever its name (#1070);
-    `reject_bound_on_type` refuses a bound on a declared name before this answer is read.
+    `params` is the declared type parameter at each argument (`ExtendDef.target_params`).
+    `reject_undeclared_target_names` and `reject_bound_on_type` ran first (#1442), so a
+    bare name that names no type is a parameter that `extend@(...)` declares.
     """
     args = tuple(target.type_args)
     bounds = tuple(
@@ -219,41 +219,100 @@ def _bound_of(arg: Type, params: TargetParams, index: int) -> BoundedTypeParam:
 
 
 def written_target(target: Type, params: TargetParams) -> str:
-    """A target as the source wrote it, bounds included: `List@(T: Clone)`, `(T: Clone)[]`,
-    `Iterator@(T: Clone)`."""
+    """A target as the source writes it: `List@(T)`, `T[]`, `Iterator@(peek T)`.
+
+    A bound stands in the `extend@(...)` list and not in the target (#1442);
+    `written_header` gives the list too.
+    """
     from sushi_lang.semantics.generics.type_display import display_type
-    if isinstance(target, DynamicArrayType) and params and params[0] is not None:
-        bound = params[0]
-        return f"({bound})[]" if bound.constraints else f"{bound.name}[]"
-    if isinstance(target, IteratorType) and params and params[0] is not None:
-        return f"Iterator@({params[0]})"
     if not isinstance(target, GenericTypeRef):
         return display_type(target)
-    args = [str(params[i]) if i < len(params) and params[i] is not None
+    args = [params[i].name if i < len(params) and params[i] is not None
             else display_type(arg) for i, arg in enumerate(target.type_args)]
     base = (f"{target.namespace}.{target.base_name}" if target.namespace
             else target.base_name)
     return f"{base}@({', '.join(args)})"
 
 
+def extend_header(written: str, declared: Sequence[BoundedTypeParam]) -> str:
+    """`extend@(T: Clone) Box@(T)`, or `extend Box@(i32)` with no declared parameter.
+
+    `declared` holds each parameter one time, in written order; its bounds are those the
+    source writes. The ONE spelling of a declaration header in a diagnostic (#1442).
+    """
+    if not declared:
+        return f"extend {written}"
+    return f"extend@({', '.join(str(param) for param in declared)}) {written}"
+
+
+def declared_params(params: TargetParams) -> Tuple[BoundedTypeParam, ...]:
+    """The declared parameters of a target, each one time, in the order of the target."""
+    seen: dict = {}
+    for param in params:
+        if param is not None and param.name not in seen:
+            seen[param.name] = param
+    return tuple(seen.values())
+
+
+def written_header(target: Type, params: TargetParams) -> str:
+    """The header of an extension as the source writes it: `extend@(T: Clone) T[]`."""
+    return extend_header(written_target(target, params), declared_params(params))
+
+
+def _top_level_args(target: Type) -> Tuple[Type, ...]:
+    """The arguments at the top level of a target, index-aligned with its `TargetParams`:
+    the `@(...)` arguments, the element of an array, or the item of an iterator."""
+    if isinstance(target, (DynamicArrayType, IteratorType)):
+        return (target_element(target),)
+    if isinstance(target, GenericTypeRef):
+        return tuple(target.type_args)
+    return ()
+
+
+def reject_undeclared_target_names(reporter, target: Type, params: TargetParams,
+                                   namer: Callable[[str], bool], span) -> bool:
+    """CE2001 for a bare name in a target that is neither a type nor a declared parameter.
+
+    The `extend@(...)` list declares the type parameters of a target (#1442), and the
+    AST builder put each one at its argument in `params`. Any other bare name names a
+    type, so a name that no table holds is a misspelling, and the declaration is refused
+    -- it never becomes a template. The extension collector and the perk collector ask
+    here FIRST, through the one predicate `DeclaredTypeNamer`. The classifiers then read
+    a bare name that names no type as a declared parameter, and nothing else can be one.
+    """
+    from sushi_lang.internals import errors as er
+    refused = False
+    for index, arg in enumerate(_top_level_args(target)):
+        declared = params[index] if index < len(params) else None
+        if not isinstance(arg, UnknownType) or declared is not None or namer(arg.name):
+            continue
+        er.emit_with(reporter, er.ERR.CE2001, span, name=arg.name) \
+            .help("a bare name in an extension target names a type, or a type parameter "
+                  "that the 'extend@(...)' list of the declaration declares").emit()
+        refused = True
+    return refused
+
+
 def reject_bound_on_type(reporter, target: Type, params: TargetParams,
                          namer: Callable[[str], bool], span) -> bool:
-    """CE2124 for a bounded target argument whose name is a declared type (#1070).
+    """CE2124 for a declared type parameter of a target whose name is a declared type.
 
-    A bare declared name constrains a target to one instance (`extend Box@(Point)`), and
-    a bound on a type has no meaning: the type satisfies the perk or it does not. The
-    extension collector and the perk collector ask here FIRST, through the one predicate
-    `DeclaredTypeNamer`. The caller records the refusal, so a call adds no CE2008.
+    `extend@(Point) Box@(Point)` would give `Point` two meanings in one declaration, with
+    a bound (#1070) or without one (#1442): a bare declared name in a target constrains
+    it to one instance (`extend Box@(Point)`). The extension collector and the perk
+    collector ask here, through the one predicate `DeclaredTypeNamer`. The caller records
+    the refusal, so a call adds no CE2008.
     """
     from sushi_lang.internals import errors as er
     refused = False
     for param in params:
-        if param is None or not param.constraints or not namer(param.name):
+        if param is None or not namer(param.name):
             continue
         er.emit_with(reporter, er.ERR.CE2124, param.loc or span,
                      target=written_target(target, params), name=param.name) \
-            .help("rename the type parameter so that it names no type, or remove the "
-                  "bound; a concrete target argument already names one instance").emit()
+            .help("rename the type parameter so that it names no type, or remove it from "
+                  "the 'extend@(...)' list; a concrete target argument already names one "
+                  "instance").emit()
         refused = True
     return refused
 
@@ -273,9 +332,11 @@ def reject_unwritable_target(
 
     The BASE is asked of every target, template and concrete alike (#728): a template
     on a base that names no generic is as dead as a concrete one, because nothing can
-    write the target either way. The ARGUMENTS are asked of a concrete target only,
-    because a bare undeclared argument in a template IS the parameter it binds, which
-    is the whole of #393. The COUNT is asked of every target too (CE2062, #796).
+    write the target either way. The ARGUMENTS are asked of a concrete target only: an
+    argument of a template is a parameter that `extend@(...)` declares, and a bare name
+    that is neither a type nor a declared parameter was CE2001 in
+    `reject_undeclared_target_names` already (#1442). The COUNT is asked of every target
+    too (CE2062, #796).
 
     What this does NOT ask is whether the instantiation the target names was ever
     written. A target is a CONSTRAINT and not a use: an implementation nothing reaches
@@ -293,7 +354,7 @@ def reject_unwritable_target(
     if not shape.is_concrete:
         return False
 
-    refused = False
+    refused = _reject_nested_unknown_names(reporter, shape, namer, span)
     for arg in shape.args:
         if not isinstance(arg, UnknownType) or namer.names_a_whole_type(arg.name):
             continue
@@ -301,10 +362,35 @@ def reject_unwritable_target(
                      if namer.names_a_generic(arg.name)
                      else f"'{arg.name}' is a perk, and a target argument names a type; "
                           f"to constrain a type parameter, write "
-                          f"'{shape.base_name}@(T: {arg.name})'")
+                          f"'extend@(T: {arg.name}) {shape.base_name}@(T)'")
         er.emit_with(reporter, er.ERR.CE2001, span, name=arg.name) \
             .help(help_line).emit()
         refused = True
+    return refused
+
+
+def _reject_nested_unknown_names(reporter, shape: ExtensionTarget,
+                                 namer: DeclaredTypeNamer, span) -> bool:
+    """CE2001 for a name inside an argument of a concrete target that names no type.
+
+    `extend Box@(Strnig[])` and `extend@(T) Box@(T[])` name an instance that cannot
+    exist, and no call ever checks it (#1442). A type parameter is a whole argument of
+    the target, so a name inside an argument names a type.
+    """
+    from sushi_lang.internals import errors as er
+    from sushi_lang.semantics.type_walk import walk_named_types
+    refused = False
+    for arg in shape.args:
+        if isinstance(arg, UnknownType):
+            continue
+        for held in walk_named_types(arg, through_declarations=False):
+            if not isinstance(held, UnknownType) or namer(held.name):
+                continue
+            er.emit_with(reporter, er.ERR.CE2001, span, name=held.name) \
+                .help("a type parameter is a whole argument of the target "
+                      f"('extend@(T) {shape.base_name}@(T)'); a name inside an argument "
+                      "names a type").emit()
+            refused = True
     return refused
 
 
@@ -393,8 +479,9 @@ def classify_array_extension_target(
 ) -> Optional[ExtensionTarget]:
     """Read a dynamic-array target's ELEMENT position (ruling 3 of the UFCS epic).
 
-    A bare undeclared name binds a type parameter (`extend T[]` applies to every
-    element type); a declared or built-in name is concrete (`extend i32[]`). Anything
+    A name that `extend@(...)` declares binds a type parameter (`extend@(T) T[]` applies
+    to every element type, #1442); a declared or built-in name is concrete
+    (`extend i32[]`). Anything
     else -- a generic instantiation, an array -- returns None, which the collect pass
     reports as CE2101.
     """
@@ -424,9 +511,9 @@ def classify_iterator_extension_target(
 ) -> ExtensionTarget:
     """Read the item of an `Iterator@(...)` target (docs/design/iteration.md, ruling 13).
 
-    A bare undeclared name or a bounded name binds a type parameter: `extend Iterator@(T)`
-    applies to every iterator, in each item mode, and `extend Iterator@(peek T)` to every
-    iterator that lends its items. Any other item is a type, and the target names that
+    A name that `extend@(...)` declares binds a type parameter (#1442):
+    `extend@(T) Iterator@(T)` applies to every iterator, in each item mode, and
+    `extend@(T) Iterator@(peek T)` to every iterator that lends its items. Any other item is a type, and the target names that
     one iterator type, its item mode included.
     """
     element = target_element(target)
@@ -453,8 +540,8 @@ def reject_array_target(reporter, shape: Optional[ExtensionTarget], element: Typ
     from sushi_lang.internals import errors as er
     from sushi_lang.semantics.generics.type_display import display_type
     er.emit_with(reporter, er.ERR.CE2101, span, element=display_type(element)) \
-        .help("write a bare type-parameter name ('extend T[]') or a plain "
-              "declared type ('extend i32[]'); 'extend T[]' also applies to a "
+        .help("write a declared type parameter ('extend@(T) T[]') or a plain "
+              "declared type ('extend i32[]'); 'extend@(T) T[]' also applies to a "
               "nested array, with T the inner array type").emit()
     return True
 
@@ -542,15 +629,19 @@ def implied_bound_note(base: str, param: str, perk: str) -> str:
 def target_bound_forms(base: str, bounds: Sequence[BoundedTypeParam]) -> dict:
     """How the help of a refusal spells a bound on each receiver parameter (#1070).
 
-    In the target's own form: `Box@(T: {perk})`, `Pair@(A, B: {perk})`, `(T: {perk})[]`.
-    `{perk}` is the place of the perk name.
+    In the header form (#1442): `extend@(T: {perk}) Box@(T)`,
+    `extend@(A, B: {perk}) Pair@(A, B)`, `extend@(T: {perk}) T[]`. `{perk}` is the place
+    of the perk name.
     """
     names = [bound.name for bound in bounds]
     if base == ARRAY_BASE_KEY:
-        return {names[0]: f"({names[0]}: {{perk}})[]"}
-    if base == ITERATOR_BASE_KEY:
-        return {names[0]: f"Iterator@({names[0]}: {{perk}})"}
-    return {name: f"{base}@({', '.join(f'{n}: {{perk}}' if n == name else n for n in names)})"
+        target = f"{names[0]}[]"
+    elif base == ITERATOR_BASE_KEY:
+        target = f"Iterator@({names[0]})"
+    else:
+        target = f"{base}@({', '.join(names)})"
+    return {name: "extend@({0}) {1}".format(
+                ", ".join(f"{n}: {{perk}}" if n == name else n for n in names), target)
             for name in names}
 
 

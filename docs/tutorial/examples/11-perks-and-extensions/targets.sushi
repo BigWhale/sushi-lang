@@ -1,7 +1,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T: Clone) get() T:
+extend@(T: Clone) Box@(T) get() T:
     return self.value.clone()
 
 extend i32[] total() i32:
@@ -10,10 +10,10 @@ extend i32[] total() i32:
         sum := sum + x
     return sum
 
-extend T[] count() i32:
+extend@(T) T[] count() i32:
     return self.len() as i32
 
-extend Box@(T: Display) paired@(U: Display)(U other) string:
+extend@(T: Display) Box@(T) paired@(U: Display)(U other) string:
     return "{self.value} and {other}"
 
 fn main() i32:

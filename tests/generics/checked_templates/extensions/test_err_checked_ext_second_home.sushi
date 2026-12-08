@@ -11,7 +11,7 @@ perk B:
 struct Box@(T: A):
     T value
 
-extend Box@(T: B) f() i32:
+extend@(T: B) Box@(T) f() i32:
     return 1
 
 fn main() i32:

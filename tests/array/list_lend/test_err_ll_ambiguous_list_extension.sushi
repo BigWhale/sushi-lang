@@ -4,7 +4,7 @@
 use "helpers/ll_amb_red"
 use "helpers/ll_amb_blue"
 
-extend T[] total() i64:
+extend@(T) T[] total() i64:
     return 3
 
 fn main() i32:

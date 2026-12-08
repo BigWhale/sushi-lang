@@ -7,10 +7,10 @@ public struct Pt:
 fn five() i32:
     return 5
 
-public extend Box@(T) tag() i32:
+public extend@(T) Box@(T) tag() i32:
     return five()
 
-public extend Box@(T) echo(nom T x) T:
+public extend@(T) Box@(T) echo(nom T x) T:
     return x
 
 public extend Box@(i32) doubled() i32:
@@ -22,7 +22,7 @@ public extend Pt pick@(U: Clone)(U a) U:
 public error BoxError:
     Empty
 
-public extend Box@(T) static wrap(nom T x) Box@(T):
+public extend@(T) Box@(T) static wrap(nom T x) Box@(T):
     return Box(x)
 
 public extend Box@(i32) checked() i32 | BoxError:
@@ -30,5 +30,5 @@ public extend Box@(i32) checked() i32 | BoxError:
         return Result.Err(BoxError.Empty)
     return Result.Ok(self.item)
 
-public extend Box@(T) put(poke self, nom T x) ~:
+public extend@(T) Box@(T) put(poke self, nom T x) ~:
     self.item := x

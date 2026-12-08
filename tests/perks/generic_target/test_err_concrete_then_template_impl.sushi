@@ -12,7 +12,7 @@ extend Box@(i32) with Named:
     fn name() string:
         return "intbox"
 
-extend Box@(T) with Named:
+extend@(T) Box@(T) with Named:
     fn name() string:
         return "box"
 

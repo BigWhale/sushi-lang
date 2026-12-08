@@ -862,7 +862,7 @@ A use-after-move error ([CE2405](#ce2405), [CE2435](#ce2435)) is relational: it 
 
 **Message:** `the copies of the {kind} '{name}' grow without end: this call names the copy '{instance}', which has a larger type argument`
 
-A generic function, or an extension method that the compiler copies at the call site (an `extend T[]` method, or a method with a method-level type parameter), gets one copy for each list of type arguments. When the body of a copy calls the same template, directly or through other templates, with a type argument that holds the earlier one (`grow(nom Box(x), n)` in `grow@(U)`), each copy names a new and larger copy, and the chain has no end. The value of a run-time argument has no effect, because the copies are made at compile time. The diagnostic is at the call in the template body that names the larger copy, and a note shows the first call that started the chain. A chain of different templates, and a template that calls itself with the same type argument, make no new copy and are not refused. [CE0122](#ce0122) is the same fault for a generic type. Call the template with a type argument that does not grow.
+A generic function, or an extension method that the compiler copies at the call site (an `extend@(T) T[]` method, or a method with a method-level type parameter), gets one copy for each list of type arguments. When the body of a copy calls the same template, directly or through other templates, with a type argument that holds the earlier one (`grow(nom Box(x), n)` in `grow@(U)`), each copy names a new and larger copy, and the chain has no end. The value of a run-time argument has no effect, because the copies are made at compile time. The diagnostic is at the call in the template body that names the larger copy, and a note shows the first call that started the chain. A chain of different templates, and a template that calls itself with the same type argument, make no new copy and are not refused. [CE0122](#ce0122) is the same fault for a generic type. Call the template with a type argument that does not grow.
 
 ### CE0152 {#ce0152}
 
@@ -1464,7 +1464,7 @@ Internal compiler error: monomorphized function missing from function table.
 
 **Message:** `generic '{name}' expects {expected} type argument(s), got {got}`
 
-A `@(...)` type-argument list does not give the generic the count it declares. One rule for every position: an explicit call-site list (`id@(i32, i32)(1)`; explicit type arguments are all-or-nothing), a written type (`let Box@(i32, i32) b`, a parameter, a field, a payload), and an extension or perk-implementation target (`extend Box@(T, U)`).
+A `@(...)` type-argument list does not give the generic the count it declares. One rule for every position: an explicit call-site list (`id@(i32, i32)(1)`; explicit type arguments are all-or-nothing), a written type (`let Box@(i32, i32) b`, a parameter, a field, a payload), and an extension or perk-implementation target (`extend@(T, U) Box@(T, U)`).
 
 ### CE2063 {#ce2063}
 
@@ -1477,7 +1477,7 @@ A `@(...)` type-argument list does not give the generic the count it declares. O
 - `annotate the lambda's parameter types ('|i32 x| ...'), or pass a named function -- a bare-param lambda has no type of its own to infer from`
 - `no argument of this call has a type that holds {it_or_them}; a method call has no '@(...)' slot, so write the type parameter in a parameter type`
 
-A method-level type parameter (`extend List@(T) mapv@(U)(...)`) is inference-only: there is no call-site `@(...)` slot on a method call, so every parameter must be solvable from the arguments. Two shapes cannot be solved, and the help names the one that applies. The bare-param lambda: `xs.mapv(|x| x * 2)` gives the lambda no type of its own, so nothing unifies against `fn(T) -> U`; the escape is to annotate the lambda's parameter -- `xs.mapv(|i32 x| x * 2)` -- or to pass a named function. And a type parameter that no parameter type holds: no argument can solve it, so the help says to write it in a parameter type. A written parameter type is resolved before the solve, so `|P p|` over a struct or an enum `P` solves as `|i32 x|` does.
+A method-level type parameter (`extend@(T) List@(T) mapv@(U)(...)`) is inference-only: there is no call-site `@(...)` slot on a method call, so every parameter must be solvable from the arguments. Two shapes cannot be solved, and the help names the one that applies. The bare-param lambda: `xs.mapv(|x| x * 2)` gives the lambda no type of its own, so nothing unifies against `fn(T) -> U`; the escape is to annotate the lambda's parameter -- `xs.mapv(|i32 x| x * 2)` -- or to pass a named function. And a type parameter that no parameter type holds: no argument can solve it, so the help says to write it in a parameter type. A written parameter type is resolved before the solve, so `|P p|` over a struct or an enum `P` solves as `|i32 x|` does.
 
 ### CE2064 {#ce2064}
 
@@ -1485,7 +1485,7 @@ A method-level type parameter (`extend List@(T) mapv@(U)(...)`) is inference-onl
 
 **Message:** `method type parameter '{name}' shadows a type parameter of the extension target`
 
-The receiver target's bare names (`extend Box@(T)`, `extend T[]`) and the method's own `@(...)` list share one namespace inside the body, so a repeated name would make `T` mean two types in one signature. Rename the method-level parameter. The rule mirrors [CE2097](#ce2097)'s spirit: a declaration that could only ever mislead is refused where it is written.
+The receiver target's bare names (`extend@(T) Box@(T)`, `extend@(T) T[]`) and the method's own `@(...)` list share one namespace inside the body, so a repeated name would make `T` mean two types in one signature. Rename the method-level parameter. The rule mirrors [CE2097](#ce2097)'s spirit: a declaration that could only ever mislead is refused where it is written.
 
 ### CE2065 {#ce2065}
 
@@ -1700,7 +1700,7 @@ Method resolution always considers built-in methods before extension methods -- 
 
 **Help:** `name every type parameter, or make every argument concrete -- there is no partial specialization`
 
-An extension target names either every type parameter -- `extend Box@(T)`, which applies to every instantiation -- or a concrete type for every argument -- `extend Box@(i32)`, which applies to that instantiation alone. A partial form such as `extend Pair@(i32, U)` is partial specialization, and Sushi has none. Name every parameter, make every argument concrete, or implement a perk on the concrete target. A perk implementation's target reads the same rule and the same code.
+An extension target names either every type parameter -- `extend@(T) Box@(T)`, which applies to every instantiation -- or a concrete type for every argument -- `extend Box@(i32)`, which applies to that instantiation alone. A partial form such as `extend@(U) Pair@(i32, U)` is partial specialization, and Sushi has none. Name every parameter, make every argument concrete, or implement a perk on the concrete target. A perk implementation's target reads the same rule and the same code.
 
 ### CE2099 {#ce2099}
 
@@ -1733,7 +1733,7 @@ contains() and index\_of() compare the needle against each element with '==', an
 
 **Help:** `write a bare type-parameter name ('extend T[]') or a plain declared type ('extend i32[]'); 'extend T[]' also applies to a nested array, with T the inner array type`
 
-An array extension target's element position takes exactly two spellings: a bare undeclared name, which binds a type parameter (`extend T[]` applies to every element type), and the name of a plain declared type (`extend i32[]`, `extend Crate[]`), which applies to that array type alone. A generic instantiation (`extend Maybe@(T)[]`) has no meaning here -- the parameter would bind through two layers. A nested array element (`extend T[][]`, `extend i32[][]`, `extend i32[3][]`) is refused for the same reason, and it is not necessary: `extend T[]` binds `T = i32[]` and applies to an `i32[][]` receiver, and to an `i32[3][]` one with `T = i32[3]`.
+An array extension target's element position takes exactly two spellings: a bare undeclared name, which binds a type parameter (`extend@(T) T[]` applies to every element type), and the name of a plain declared type (`extend i32[]`, `extend Crate[]`), which applies to that array type alone. A generic instantiation (`extend Maybe@(T)[]`) has no meaning here -- the parameter would bind through two layers. A nested array element (`extend T[][]`, `extend i32[][]`, `extend i32[3][]`) is refused for the same reason, and it is not necessary: `extend@(T) T[]` binds `T = i32[]` and applies to an `i32[][]` receiver, and to an `i32[3][]` one with `T = i32[3]`.
 
 ### CE2102 {#ce2102}
 
@@ -1766,7 +1766,7 @@ One namespace sits behind a type's dot: a name there is a variant or a static me
 
 **Help:** `write a free function, or a static on a struct that holds the array` (for an iterator target: `... that holds the iterator`)
 
-A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend T[] static two()`. An iterator has a spelling, but `Iterator.name()` reaches only the built-in statics of the iterator (`Iterator.new`), so no form reaches `extend Iterator@(T) static two()` or `extend Iterator@(i64) static two()` ([iteration.md](design/iteration.md), ruling 13). The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array or the iterator.
+A static is called on the TYPE name, and an array type has no spelling in an expression position: `i32[].two()` is a parse error, and there is no form that would reach `extend i32[] static two()` or `extend@(T) T[] static two()`. An iterator has a spelling, but `Iterator.name()` reaches only the built-in statics of the iterator (`Iterator.new`), so no form reaches `extend@(T) Iterator@(T) static two()` or `extend Iterator@(i64) static two()` ([iteration.md](design/iteration.md), ruling 13). The declaration would compile and never be callable, which is the hazard [CE2097](#ce2097) refuses for a colliding built-in. Write a free function, or a static on a struct that holds the array or the iterator.
 
 ### CE2105 {#ce2105}
 
@@ -1947,11 +1947,11 @@ A match arm compares the value with a FIXED value, and the compiler must know th
 
 **Error** · type
 
-**Message:** `the target '{target}' puts a bound on '{name}', which is a type: a bound constrains a type parameter`
+**Message:** `the extension declares '{name}' as a type parameter of the target '{target}', and '{name}' is a type`
 
-**Help:** `rename the type parameter so that it names no type, or remove the bound; a concrete target argument already names one instance`
+**Help:** `rename the type parameter so that it names no type, or remove it from the 'extend@(...)' list; a concrete target argument already names one instance`
 
-An extension target and a perk-implementation target can put a bound on a type parameter: `extend List@(T: Clone) filter(...)`, `extend (T: Clone)[] filter(...)`, `extend Box@(T: Eq) with Show:`. A bare name that a unit declares is a type, and a target argument that names a type is a constraint on one instance (`extend Box@(Point)`). A bound on a type has no meaning: the type satisfies the perk or it does not. The declaration is refused, and a call of its method gives no second error.
+An extension declares the type parameters of its target in the `extend@(...)` list, with their bounds: `extend@(T: Clone) List@(T) filter(...)`, `extend@(T: Clone) T[] filter(...)`, `extend@(T: Eq) Box@(T) with Show:`. A name that a unit declares is a type, and a target argument that names a type is a constraint on one instance (`extend Box@(Point)`). A declared type parameter that names a type gives one name two meanings in one declaration, so the compiler refuses it, with a bound or without one. The declaration is refused, and a call of its method gives no second error.
 
 ### CE2125 {#ce2125}
 
@@ -2007,6 +2007,26 @@ The target of a rebind (`x := v`), and each target of a tuple rebind (`(a, b) :=
 **Message:** `the step of 'step_by' is {step}, and a step must be 1 or more`
 
 `it.step_by(n)` gives the first item of `it`, and then each n-th item. A step below one gives no next item, so a step that the compiler can read and that is 0 or less is this error. The compiler reads the step through the constant evaluator: a literal, a named constant and an expression of them. A step that the compiler cannot read (a local, a parameter, the answer of a call) is not an error: below one it takes a step of 1, and the program does not stop. The step is an index position, so it takes any integer type. `take(n)` and `skip(n)` have no such error: a count below one takes no item, and skips none.
+
+### CE2132 {#ce2132}
+
+**Error** · type
+
+**Message:** `the extension declares the type parameter '{name}', and its target does not hold it`
+
+**Help:** `write '{name}' as an argument of the target, or remove it from the 'extend@(...)' list`
+
+An extension declares the type parameters of its target in the `extend@(...)` list: `extend@(T) Box@(T) f()`, `extend@(T: Clone) T[] g()`, `extend@(K, V) HashMap@(K, V) h()`. The receiver of a call is the one source of the value of each parameter. So each declared parameter must be a whole argument of the target: a top-level `@(...)` argument, the element of an array target, or the item of an `Iterator@(...)` target. A parameter that the target does not hold can never get a value. A call of a generic function can write its type arguments (`f@(i32)()`), but a call of an extension method has no place for the parameters of the target. Write the parameter in the target, or remove it from the list. A method-level parameter goes in the list of the method: `extend@(T) Box@(T) map@(U)(...)`.
+
+### CE2133 {#ce2133}
+
+**Error** · type
+
+**Message:** `the extension declares the type parameter '{name}' twice`
+
+**Help:** `remove the second '{name}', or give it a name of its own`
+
+The `extend@(...)` list of an extension declares each type parameter of its target one time: `extend@(K, V) HashMap@(K, V) f()`. A name written twice (`extend@(T, T) Box@(T) f()`) declares nothing new, and a target cannot tell the two apart. Remove the second name, or give it a name of its own. The compiler reports the second one.
 
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
@@ -3042,7 +3062,7 @@ The perk implementation is missing a required method. All methods declared in th
 
 **Message:** `type {type} does not implement perk {perk} required by constraint`
 
-A type constraint requires the type to implement a specific perk. Add an implementation with 'extend \{type\} with \{perk\}:'. A call, a written type or a constructor in a generic body passes a type parameter on to another generic. The parameter satisfies a constraint only when a constraint of its own promises it: add the constraint to the type parameter of the caller. An extension or a perk implementation can add a bound in its target (`extend List@(T: Clone)`); a call on a receiver whose type argument does not satisfy it is refused at the call. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+A type constraint requires the type to implement a specific perk. Add an implementation with 'extend \{type\} with \{perk\}:'. A call, a written type or a constructor in a generic body passes a type parameter on to another generic. The parameter satisfies a constraint only when a constraint of its own promises it: add the constraint to the type parameter of the caller. An extension or a perk implementation can add a bound in its target (`extend@(T: Clone) List@(T)`); a call on a receiver whose type argument does not satisfy it is refused at the call. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 ### CE4007 {#ce4007}
 
@@ -3102,7 +3122,7 @@ A name has exactly one home on a type (see [the method-resolution design](design
 
 **Message:** `'Drop' cannot be implemented for '{type}': no unit declares that type`
 
-The orphan rule of [CE4012](#ce4012), at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums `StdError` and `IoError`. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. The compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct. A type that a stdlib source module declares (`FileError`, `NetError`, `EnvError`) has a declaring unit, so it is [CE4012](#ce4012).
+The orphan rule of [CE4012](#ce4012), at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend@(T) T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums `StdError` and `IoError`. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. The compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct. A type that a stdlib source module declares (`FileError`, `NetError`, `EnvError`) has a declaring unit, so it is [CE4012](#ce4012).
 
 ### CE4017 {#ce4017}
 
@@ -3523,11 +3543,11 @@ A destructuring rebind `(a, b) := v` evaluates all of `v` first and then assigns
 
 **Error** · syntax
 
-**Message:** `the bound '{param}: {perks}' can stand only in the target of an 'extend'`
+**Message:** `the bound '{param}: {perks}' can stand only in a type-parameter list`
 
 **Help:** `write the bound in the type-parameter list of the declaration: '@({param}: {perks})'`
 
-The target of an `extend` can put a bound on a type parameter: `extend List@(T: Clone) filter(...)`, `extend (T: Clone)[] filter(...)`. The grammar accepts `NAME: Perk` in every type-argument list, because the parser cannot know the position. The AST builder refuses it in every other position: a `let` type, a parameter type, a return type, a field, an explicit type argument of a call, a conversion source, and a position inside a target argument (`extend Box@(List@(T: Clone))`). A function, a struct and an enum write the bound in their own type-parameter list.
+A bound stands in the type-parameter list of a declaration: `fn f@(T: Clone)`, `struct S@(T: Clone)`, `extend@(T: Clone) List@(T) filter(...)`. The grammar accepts `NAME: Perk` in every type-argument list, because the parser cannot know the position. The AST builder refuses it in every position: a `let` type, a parameter type, a return type, a field, an explicit type argument of a call, a conversion source, and an extension target, at the top level or inside an argument (`extend@(T: Clone) List@(T)`, `extend@(T: Clone) T[]`, `extend Box@(List@(T: Clone))`).
 
 ### CE6111 {#ce6111}
 

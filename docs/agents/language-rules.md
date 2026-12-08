@@ -128,6 +128,12 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 - A static beside an instance method of one name on one type is the duplicate-function
   error; a static that spells a VARIANT is refused; a type whose dot holds no such member has
   its own error (the fault is the position, not the name).
+- An extension DECLARES the type parameters of its target after `extend` (#1442):
+  `extend@(T) Box@(T) f()`, `extend@(T: Clone) T[] g()`, `extend@(T) Iterator@(peek T) h()`,
+  `extend@(K, V) HashMap@(K, V) with P:`. There is no implicit parameter: any other bare
+  name in the target names a type, so a misspelled one is CE2001. A bound goes in the list
+  (CE6110 in the target); an unused declared parameter is CE2132, a repeated one CE2133; a
+  declared one that names a type is CE2124. A target with no list is concrete; a conversion takes no list.
 - A function type is NOT an extension target (#771); the perk path still lets one through
   (#864). A perk method's argument mismatch reads the errors of an extension method's (one
   for a type, one for the arity).

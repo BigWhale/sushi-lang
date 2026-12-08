@@ -2,12 +2,12 @@
 # instances of the target. The compiler reports the declaration once, names the
 # template in the help, and names the colliding instance in the note.
 # EXPECT_ERROR_CODES_EXACT: CE2097
-# EXPECT_STDERR_CONTAINS: extend Box@(T) with <Perk>
+# EXPECT_STDERR_CONTAINS: extend@(T) Box@(T) with <Perk>
 # EXPECT_STDERR_CONTAINS: 'Box@(i32).hash()' is defined by the compiler
 struct Box@(T):
     T v
 
-extend Box@(T) hash() u64:
+extend@(T) Box@(T) hash() u64:
     return 7 as u64
 
 fn main() i32:

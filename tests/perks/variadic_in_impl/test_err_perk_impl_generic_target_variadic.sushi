@@ -8,7 +8,7 @@ perk Adder:
 struct Box@(T):
     T v
 
-extend Box@(T) with Adder:
+extend@(T) Box@(T) with Adder:
     fn add_all(...i32 xs) i32:
         let i32 t = 0
         foreach(x in xs.iter()):

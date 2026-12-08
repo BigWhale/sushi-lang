@@ -2,7 +2,7 @@
 # copy, and the call is CE4006 with the note at the bound. It is not CE2008.
 # EXPECT_ERROR_CODES_EXACT: CE4006
 # EXPECT_STDERR_CONTAINS: "test_err_perk_call_bound_fails_early_instance.sushi:19:13: error [CE4006]"
-# EXPECT_STDERR_CONTAINS: "test_err_perk_call_bound_fails_early_instance.sushi:14:13"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_call_bound_fails_early_instance.sushi:14:9"
 perk Named:
     fn name() string
 perk Show:
@@ -11,7 +11,7 @@ struct Box@(T):
     T v
 struct Pt:
     i32 x
-extend Box@(T: Named) with Show:
+extend@(T: Named) Box@(T) with Show:
     fn show() string:
         return "box"
 fn main() i32:

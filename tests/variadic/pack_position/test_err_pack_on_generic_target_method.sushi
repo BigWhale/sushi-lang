@@ -5,7 +5,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) m@(...Ts)() i32:
+extend@(T) Box@(T) m@(...Ts)() i32:
     return 1
 
 fn main() i32:

@@ -12,7 +12,7 @@ struct Box@(T):
     T value
     i32 size
 
-extend Box@(T) weight() i32:
+extend@(T) Box@(T) weight() i32:
     return self.size * 2
 
 fn main() i32:

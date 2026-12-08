@@ -9,7 +9,7 @@ struct Box@(T):
 perk Coded:
     fn code() i32
 
-extend Box@(T) with Coded:
+extend@(T) Box@(T) with Coded:
     fn code() i32 dont_panic because "the caller fills the codes first":
         return self.codes[0]
 

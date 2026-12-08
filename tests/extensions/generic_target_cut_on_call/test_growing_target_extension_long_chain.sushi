@@ -4,10 +4,10 @@
 struct Box@(T):
     T v
 
-extend Box@(T) wrap(nom self) Box@(Box@(T)):
+extend@(T) Box@(T) wrap(nom self) Box@(Box@(T)):
     return Box(self)
 
-extend Box@(T) peel(nom self) T:
+extend@(T) Box@(T) peel(nom self) T:
     return nom self.v
 
 fn main() i32:

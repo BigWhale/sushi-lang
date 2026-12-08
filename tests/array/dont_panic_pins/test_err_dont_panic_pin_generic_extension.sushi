@@ -6,7 +6,7 @@ struct Box@(T):
     i32[] codes
     T tag
 
-extend Box@(T) first() i32 dont_panic because "the caller fills the codes first":
+extend@(T) Box@(T) first() i32 dont_panic because "the caller fills the codes first":
     return self.codes[0]
 
 fn main() i32:

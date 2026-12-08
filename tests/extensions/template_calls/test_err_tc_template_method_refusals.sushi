@@ -4,7 +4,7 @@
 struct Wrap@(T):
     T v
 
-extend Wrap@(T) add(T other) i32:
+extend@(T) Wrap@(T) add(T other) i32:
     return 1
 
 fn main() i32:

@@ -1,0 +1,14 @@
+# A declared type parameter that the target holds only as its base name is CE2132:
+# the base is no type argument, so a call gives the parameter no value (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2132
+# EXPECT_STDERR_CONTAINS: the type parameter 'Box', and its target does not hold it
+
+struct Box@(T):
+    T value
+
+extend@(Box) Box@(i32) tag() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

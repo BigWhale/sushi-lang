@@ -16,11 +16,11 @@ struct Box@(T: Loud):
     T item
     i32 first
 
-extend Box@(T) static holding(nom T item) Box@(T) | StdError:
+extend@(T) Box@(T) static holding(nom T item) Box@(T) | StdError:
     let i32 f = item.shout()??
     return Result.Ok(Box(nom item, f))
 
-extend Box@(T) louder() i32 | StdError:
+extend@(T) Box@(T) louder() i32 | StdError:
     return Result.Ok(self.first + self.item.shout()??)
 
 fn main() i32:

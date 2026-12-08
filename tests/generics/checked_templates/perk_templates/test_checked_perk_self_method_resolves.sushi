@@ -9,7 +9,7 @@ perk Show:
 struct Box@(T):
     T value
 
-extend Box@(T) with Show:
+extend@(T) Box@(T) with Show:
     fn show() string:
         return "box"
 

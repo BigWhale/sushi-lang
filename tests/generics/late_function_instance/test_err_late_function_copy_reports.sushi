@@ -8,7 +8,7 @@ struct P:
 fn k@(T)(T x) i32:
     return x.nope()
 
-extend T[] firstk() i32:
+extend@(T) T[] firstk() i32:
     return k(self[0])
 
 fn main() i32:

@@ -348,6 +348,25 @@ def _public_extend_hint(e: UnexpectedInput) -> Optional[str]:
     return hint if at > 0 and kinds[at - 1] == "PUBLIC" else None
 
 
+_CONVERSION_LIST_HINT = ("a conversion takes no type-parameter list, because its source "
+                         "is never a template: write 'extend A as B:'")
+
+
+def _conversion_list_hint(e: UnexpectedInput) -> Optional[str]:
+    """The help for `extend@(T) A as B:` (#1442), else None."""
+    if getattr(getattr(e, "token", None), "type", None) != "AS":
+        return None
+    parser = getattr(e, "interactive_parser", None)
+    stack = getattr(getattr(parser, "parser_state", None), "value_stack", None) or []
+    kinds = [getattr(value, "type", None) for value in stack]
+    if "EXTEND" not in kinds:
+        return None
+    at = len(kinds) - 1 - kinds[::-1].index("EXTEND")
+    following = stack[at + 1] if at + 1 < len(stack) else None
+    return (_CONVERSION_LIST_HINT
+            if getattr(following, "data", None) == "type_params" else None)
+
+
 def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
     """Advice for a parse failure the grammar cannot phrase itself. None if none applies."""
     expected = getattr(e, "expected", None)
@@ -361,7 +380,7 @@ def parse_error_hint(e: UnexpectedInput, src: str = "") -> Optional[str]:
             and getattr(token, "type", None) == "OR" and str(token) == "||"):
         return _DOUBLE_BAR_HINT
 
-    hint = _public_extend_hint(e)
+    hint = _public_extend_hint(e) or _conversion_list_hint(e)
     if hint is not None:
         return hint
 

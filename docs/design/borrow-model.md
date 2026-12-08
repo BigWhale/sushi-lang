@@ -372,7 +372,7 @@ OUT of the value that holds it, for example the `File` that a struct owns. `into
 `nom` marks the take, in the two positions a taken value can go to:
 
 ```sushi
-extend BufWriter@(W) into_inner(nom self) W | IoError:
+extend@(W) BufWriter@(W) into_inner(nom self) W | IoError:
     self.flush()??
     return nom self.sink            # a return
 

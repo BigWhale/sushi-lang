@@ -9,7 +9,7 @@ error Bad:
 struct Feed@(T):
     T[] items
 
-extend Feed@(T: Clone) first() Result@(T, Bad):
+extend@(T: Clone) Feed@(T) first() Result@(T, Bad):
     match self.items.get(0):
         Maybe.Some(v) -> return Result.Ok(v.clone())
         Maybe.None -> return Result.Err(Bad.Oops)

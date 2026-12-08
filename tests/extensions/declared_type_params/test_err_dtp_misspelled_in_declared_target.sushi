@@ -1,0 +1,16 @@
+# A target that declares one parameter and misspells the other argument gives CE2001
+# for the misspelled name (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+
+struct Pair@(A, B):
+    A left
+    B right
+
+extend@(A) Pair@(A, Strnig) tag() i32:
+    return 1
+
+fn main() i32:
+    let Pair@(i32, string) p = Pair(1, "Mostly Harmless")
+    println(p.tag())
+    return 0

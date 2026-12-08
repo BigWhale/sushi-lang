@@ -3251,10 +3251,10 @@ fn main() i32:
 ```
 
 **Bounds in an extension target.** An extension or a perk implementation on `Box@(T)`
-inherits the bounds that `Box` declares, and its target can add one:
-`extend Box@(T: Display) show()`, `extend (T: Clone)[] second()`. A receiver whose type
-argument does not satisfy an added bound is [`CE4006`](error-catalog.md#ce4006) at the call. A bound is legal only at
-the top level of an `extend` target ([`CE6110`](error-catalog.md#ce6110) elsewhere), never on a name that is a type
+inherits the bounds that `Box` declares, and its `extend@(...)` list can add one:
+`extend@(T: Display) Box@(T) show()`, `extend@(T: Clone) T[] second()`. A receiver whose type
+argument does not satisfy an added bound is [`CE4006`](error-catalog.md#ce4006) at the call. A bound is legal only in
+a type-parameter list ([`CE6110`](error-catalog.md#ce6110) in the target or in a type), never on a name that is a type
 ([`CE2124`](error-catalog.md#ce2124)), and never in the target of `Drop` ([`CE4019`](error-catalog.md#ce4019)).
 
 The full guide, with every inference rule and limit, is [Generics](generics.md).
@@ -3297,18 +3297,22 @@ as a free function does: `return Result.Ok(x)` and `return Result.Err(e)`. A bar
 channel ([`CE2515`](error-catalog.md#ce2515)); write `??` after the call.
 
 **Method type parameters.** A method may declare its own type parameters after its name:
-`extend List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:`. The compiler finds them from
+`extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:`. The compiler finds them from
 the arguments ([`CE2063`](error-catalog.md#ce2063) when it cannot), and a method call has no slot for explicit type
 arguments.
 
 **The target.** The target is a struct, an enum, a primitive, a built-in generic
-(`List@(T)`) or a generic type of the program:
+(`List@(T)`) or a generic type of the program. The type parameters of a target are declared
+in a list after `extend`, as for a function: `extend@(T) Box@(T)`, `extend@(K, V)
+HashMap@(K, V)`. A bare name in the target names a type or a parameter of that list; any
+other name is [`CE2001`](error-catalog.md#ce2001). A declared parameter that the target does not hold is
+[`CE2132`](error-catalog.md#ce2132), and one that names a type is [`CE2124`](error-catalog.md#ce2124).
 
-- `extend Box@(T)` applies to every instantiation, and `extend Box@(i32)` only to
-  `Box@(i32)`. A target that mixes the two, `extend Pair@(i32, U)`, is [`CE2098`](error-catalog.md#ce2098).
-- An array target binds its element: `extend T[]` applies to every array, and
+- `extend@(T) Box@(T)` applies to every instantiation, and `extend Box@(i32)` only to
+  `Box@(i32)`. A target that mixes the two, `extend@(U) Pair@(i32, U)`, is [`CE2098`](error-catalog.md#ce2098).
+- An array target binds its element: `extend@(T) T[]` applies to every array, and
   `extend i32[]` only to `i32[]`. Anything else in the element position is [`CE2101`](error-catalog.md#ce2101),
-  a nested array (`extend T[][]`, `extend i32[3][]`) included. `extend T[]` covers a nested
+  a nested array (`extend T[][]`, `extend i32[3][]`) included. `extend@(T) T[]` covers a nested
   receiver: `T` is `i32[]` for an `i32[][]`.
 - A function type is not a target ([`CE2110`](error-catalog.md#ce2110)).
 
@@ -3416,10 +3420,10 @@ type of the position:
 struct Cage@(T):
     T[] items
 
-extend Cage@(T) static holding(nom T item) Cage@(T):
+extend@(T) Cage@(T) static holding(nom T item) Cage@(T):
     return Cage(from([item]))
 
-extend Cage@(T) static empty() Cage@(T):
+extend@(T) Cage@(T) static empty() Cage@(T):
     return Cage(from([]))
 
 fn main() i32:
@@ -3481,8 +3485,8 @@ error channel. The rules of the contract:
 - A name has one home on a type: a perk method beside an extension method of the same name
   is [`CE4007`](error-catalog.md#ce4007).
 - A type argument that does not implement a constraint is [`CE4006`](error-catalog.md#ce4006).
-- A target may be a template: `extend Box@(T) with P` covers every `Box@(...)`, and
-  `extend T[] with P` covers every dynamic array (`T` is the element type, and an `i32[][]`
+- A target may be a template: `extend@(T) Box@(T) with P` covers every `Box@(...)`, and
+  `extend@(T) T[] with P` covers every dynamic array (`T` is the element type, and an `i32[][]`
   receiver has `T = i32[]`). There is no specialization: a template and a concrete target
   of the same perk on one base are [`CE4002`](error-catalog.md#ce4002), in either order. `extend T[][] with P` is
   [`CE2101`](error-catalog.md#ce2101).
@@ -3523,7 +3527,7 @@ declaration of any of the six names is [`CE4001`](error-catalog.md#ce4001).
 **`Self` is a placeholder in the contract only.** A user perk still cannot write `Self`. An
 implementation of a predefined perk writes its own type where the contract says `Self`:
 `fn eq(Point other) bool`. A generic target writes its own instantiation:
-`extend Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
+`extend@(T) Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
 help prints the contract with the target filled in.
 
 **`Drop`** says that a type owns a resource that no field shows,
@@ -3533,7 +3537,7 @@ At the end of a scope, the values are destroyed in the reverse order of their de
 Only the unit that declares the type may implement `Drop` for it ([`CE4012`](error-catalog.md#ce4012)). No unit
 declares a primitive, a `string`, an array, `List`, `HashMap`, `Own`, `Maybe`, `Result` or
 a predefined error type, so `Drop` on one of them is [`CE4016`](error-catalog.md#ce4016). A channel on `drop()` is
-[`CE0133`](error-catalog.md#ce0133). A generic target is legal: `extend Sink@(T) with Drop`.
+[`CE0133`](error-catalog.md#ce0133). A generic target is legal: `extend@(T) Sink@(T) with Drop`.
 Only the compiler calls `drop()`: a written call is [`CE4020`](error-catalog.md#ce4020), on a value, through a `Drop`
 constraint and on a field in a destructor.
 

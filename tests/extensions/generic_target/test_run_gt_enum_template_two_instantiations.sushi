@@ -8,12 +8,12 @@ enum Wrap@(T):
     Full(T)
     Empty
 
-extend Wrap@(T) present() bool:
+extend@(T) Wrap@(T) present() bool:
     match self:
         Wrap.Full(_) -> return true
         Wrap.Empty -> return false
 
-extend Wrap@(T: Clone) got(T fallback) T:
+extend@(T: Clone) Wrap@(T) got(T fallback) T:
     match self:
         Wrap.Full(v) -> return v.clone()
         Wrap.Empty -> return fallback.clone()

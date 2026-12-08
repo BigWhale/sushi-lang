@@ -11,7 +11,7 @@ enum Color:
 struct Box@(T):
     T v
 
-extend Box@(T) fail() i32 | T:
+extend@(T) Box@(T) fail() i32 | T:
     return Result.Err(self.v)
 
 fn main() i32:

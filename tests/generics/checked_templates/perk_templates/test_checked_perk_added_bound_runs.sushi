@@ -7,7 +7,7 @@ perk Show:
 struct Box@(T):
     T value
 
-extend Box@(T: Display) with Show:
+extend@(T: Display) Box@(T) with Show:
     fn show() string:
         return "{self.value}"
 

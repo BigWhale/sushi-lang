@@ -56,7 +56,8 @@ from .utils import (extract_type_param_names, param_from_node, reject_reference_
                     reject_type_pack_param, reject_variadic_param)
 from sushi_lang.semantics.generics.extension_targets import (
     CONCRETE_EXTENSION_TARGETS, ITERATOR_BASE_KEY, RefusalRecord, classify_extension_target,
-    element_base_key, reject_bound_on_type, reject_mixed_target, reject_unwritable_target)
+    element_base_key, reject_bound_on_type, reject_mixed_target, reject_undeclared_target_names,
+    reject_unwritable_target)
 from sushi_lang.semantics.type_resolution import resolve_unknown_type
 from sushi_lang.semantics.conversions import ConversionTable
 from .conversions import Filed, collect_conversion
@@ -399,6 +400,7 @@ class ExtensionMethod:
     # written declaration is one fault, so a diagnostic groups the copies by these.
     template_id: Optional[TemplateId] = None
     template_target: Optional[str] = None
+    template_header: Optional[str] = None
     # A `peek T` return (#1229); a copy of a template shares the record of the template.
     borrowed_return: Optional['BorrowedReturn'] = None
     # The solved method-level type arguments of a copy of a method-generic template.
@@ -1185,8 +1187,11 @@ class FunctionCollector:
         tables say which names are declared types -- so the answer is decided here and
         carried.
         """
-        if reject_bound_on_type(self.r, target_type, h.ext.target_params,
-                                self.is_declared_type, h.target_type_span or h.name_span):
+        span = h.target_type_span or h.name_span
+        if (reject_undeclared_target_names(self.r, target_type, h.ext.target_params,
+                                           self.is_declared_type, span)
+                or reject_bound_on_type(self.r, target_type, h.ext.target_params,
+                                        self.is_declared_type, span)):
             self.generic_extensions.refuse(target_type.base_name, h.name)
             return
         shape = classify_extension_target(target_type, self.is_declared_type,
@@ -1242,8 +1247,11 @@ class FunctionCollector:
             er.raise_internal_error("CE0000", detail=(
                 f"'{display_type(target_type)}' is no target with one element"))
         element = target_element(target_type)
-        if reject_bound_on_type(self.r, target_type, h.ext.target_params,
-                                self.is_declared_type, h.target_type_span or h.name_span):
+        span = h.target_type_span or h.name_span
+        if (reject_undeclared_target_names(self.r, target_type, h.ext.target_params,
+                                           self.is_declared_type, span)
+                or reject_bound_on_type(self.r, target_type, h.ext.target_params,
+                                        self.is_declared_type, span)):
             self.generic_extensions.refuse(base, h.name)
             return None
         if base == ARRAY_BASE_KEY:

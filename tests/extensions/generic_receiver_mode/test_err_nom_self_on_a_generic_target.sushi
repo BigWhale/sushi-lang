@@ -6,7 +6,7 @@ struct Wrap@(T):
     T inner
     string label
 
-extend Wrap@(T) eat(nom self) i32:
+extend@(T) Wrap@(T) eat(nom self) i32:
     return 7
 
 fn main() i32:

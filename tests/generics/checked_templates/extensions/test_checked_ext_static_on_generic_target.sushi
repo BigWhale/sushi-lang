@@ -6,10 +6,10 @@
 struct Cell@(T: Clone):
     T value
 
-extend Cell@(T) static of(T v) Cell@(T):
+extend@(T) Cell@(T) static of(T v) Cell@(T):
     return Cell(v.clone())
 
-extend Cell@(T) dup() Cell@(T):
+extend@(T) Cell@(T) dup() Cell@(T):
     return Cell(self.value.clone())
 
 fn main() i32:

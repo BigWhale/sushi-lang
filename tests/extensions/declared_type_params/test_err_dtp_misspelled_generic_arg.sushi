@@ -1,0 +1,14 @@
+# A misspelled type name as an argument of a generic target is CE2001 (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+
+struct Box@(T):
+    T value
+
+extend Box@(Strnig) tag() i32:
+    return 1
+
+fn main() i32:
+    let Box@(string) b = Box("Mostly Harmless")
+    println(b.tag())
+    return 0

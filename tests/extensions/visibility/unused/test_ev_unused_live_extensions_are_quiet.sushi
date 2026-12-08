@@ -25,7 +25,7 @@ extend i32 outer_step() i32:
 extend Crate static light() Crate:
     return Crate(5)
 
-extend List@(T) size_ev() i32:
+extend@(T) List@(T) size_ev() i32:
     return self.len() as i32
 
 fn main() i32:

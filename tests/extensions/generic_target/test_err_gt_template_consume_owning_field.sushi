@@ -7,7 +7,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T) unwrap() T:
+extend@(T) Box@(T) unwrap() T:
     return self.value
 
 fn run_test() i32:

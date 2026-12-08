@@ -10,5 +10,5 @@ extend i32 scaled() i32:
 public fn bag_total@(T)(Bag@(T) b) i32:
     return b.n.scaled()
 
-public extend Bag@(T) weight() i32:
+public extend@(T) Bag@(T) weight() i32:
     return self.n.scaled() + 1

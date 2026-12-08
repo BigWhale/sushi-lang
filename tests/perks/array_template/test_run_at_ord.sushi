@@ -3,7 +3,7 @@
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "-1 0\n1\ntrue false\n"
 
-extend T[] with Ord:
+extend@(T) T[] with Ord:
     fn compare(T[] other) i32:
         return (self.len() as i32) - (other.len() as i32)
 

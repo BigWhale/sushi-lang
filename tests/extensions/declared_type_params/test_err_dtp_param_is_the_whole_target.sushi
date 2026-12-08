@@ -1,0 +1,14 @@
+# A declared type parameter that is the whole target is CE2132: a template target holds
+# its parameters in its arguments, its element or its item (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2132
+# EXPECT_STDERR_CONTAINS: the type parameter 'Point', and its target does not hold it
+
+struct Point:
+    i32 x
+
+extend@(Point) Point tag() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -7,7 +7,7 @@ perk Named:
 struct Box@(T):
     T v
 
-extend Box@(T, U) with Named:
+extend@(T, U) Box@(T, U) with Named:
     fn name() string:
         return "box"
 

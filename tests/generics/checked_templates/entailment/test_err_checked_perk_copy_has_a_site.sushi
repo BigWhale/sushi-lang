@@ -15,7 +15,7 @@ struct Box@(T):
 fn hasher@(U: Hashable)(U x) u64:
     return x.hash()
 
-extend Box@(T) with Hs:
+extend@(T) Box@(T) with Hs:
     fn hh() u64:
         return hasher(self.v)
 

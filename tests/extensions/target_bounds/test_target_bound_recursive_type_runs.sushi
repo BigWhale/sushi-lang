@@ -6,11 +6,11 @@
 struct Bag@(T):
     List@(T) items
 
-extend Bag@(T: Eq) with Eq:
+extend@(T: Eq) Bag@(T) with Eq:
     fn eq(Bag@(T) other) bool:
         return self.items.len() == other.items.len()
 
-extend Bag@(T: Display) with Display:
+extend@(T: Display) Bag@(T) with Display:
     fn to_str() string:
         return "bag"
 

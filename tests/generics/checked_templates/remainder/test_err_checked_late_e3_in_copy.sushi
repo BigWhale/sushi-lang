@@ -10,7 +10,7 @@ fn k@(E: Display)(E x) i32 | E:
     println("{x}")
     return Result.Ok(1)
 
-extend (T: Clone + Display)[] firstk() i32:
+extend@(T: Clone + Display) T[] firstk() i32:
     let Box@(T) b = Box(self[0].clone())
     return k(b.v).realise(0)
 

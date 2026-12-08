@@ -2,7 +2,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE0115
 # EXPECT_STDERR_CONTAINS: extension method
 
-extend T[] m@(...Ts)() i32:
+extend@(T) T[] m@(...Ts)() i32:
     return 1
 
 fn main() i32:

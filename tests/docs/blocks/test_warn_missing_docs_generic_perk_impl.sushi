@@ -21,7 +21,7 @@ perk Show:
     :##
     fn show() i32
 
-extend Box@(T) with Show:
+extend@(T) Box@(T) with Show:
     fn show() i32:
         return 1
 

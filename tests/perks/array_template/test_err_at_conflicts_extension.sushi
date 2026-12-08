@@ -5,10 +5,10 @@
 perk Named:
     fn name() string
 
-extend T[] name() string:
+extend@(T) T[] name() string:
     return "ext"
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "perk"
 

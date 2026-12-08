@@ -1,7 +1,7 @@
 perk Describable:
     fn describe() string
 
-extend (T: Display)[] with Describable:
+extend@(T: Display) T[] with Describable:
     fn describe() string:
         if (self.len() == 0):
             return "nothing at all"

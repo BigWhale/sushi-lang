@@ -58,7 +58,7 @@ let i32 value = opt.expect("Expected a value!")
 
 Turn the `Maybe@(T)` into a `Result@(T, E)`: `Some(v)` becomes `Ok(v)`, and `None` becomes
 `Err(e)`. The signature, written as an extension, is
-`extend Maybe@(T) or_err@(E)(nom self, nom E e) Result@(T, E)`. It is a built-in method
+`extend@(T) Maybe@(T) or_err@(E)(nom self, nom E e) Result@(T, E)`. It is a built-in method
 and needs no import.
 
 ```sushi

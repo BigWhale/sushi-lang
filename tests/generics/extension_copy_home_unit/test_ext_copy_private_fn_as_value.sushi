@@ -9,7 +9,7 @@ fn plain(i32 x) i32:
 struct Box@(T):
     T v
 
-extend Box@(T) run() i32:
+extend@(T) Box@(T) run() i32:
     let fn(i32) -> i32 f = plain
     return f(4)
 

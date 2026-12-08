@@ -6,11 +6,11 @@
 # EXPECT_STDOUT_EXACT: "2 1\ntrue\n42\n"
 use <collections/hashmap>
 
-extend T[] with Hashable:
+extend@(T) T[] with Hashable:
     fn hash() u64:
         return self.len() as u64
 
-extend T[] with Eq:
+extend@(T) T[] with Eq:
     fn eq(T[] other) bool:
         return self.len() == other.len()
 

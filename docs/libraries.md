@@ -81,8 +81,8 @@ its own program. The rules of `docs/design/extension-visibility.md` apply as for
 program: a public extension on a type that the library unit declares travels with the
 type, and one on a type that it does not declare (`i32`, an array) is visible only in a
 unit that imports the library unit. The consumer compiles each method from the source of
-the library. The consumer makes its own copies of a template (`extend Box@(T)`,
-`extend Box@(i32)`, `extend T[]`, `pick@(U)`). A method of an implementation of a
+the library. The consumer makes its own copies of a template (`extend@(T) Box@(T)`,
+`extend Box@(i32)`, `extend@(T) T[]`, `pick@(U)`). A method of an implementation of a
 private perk ships as an ordinary method of the type: the contract stays hidden, and the
 method stays callable. A consumer that declares the same method on a type of the library
 hears [`CE0101`](error-catalog.md#ce0101); one that declares the same
@@ -477,10 +477,10 @@ This is useful for:
 - Checking what functions a library exports, and what each one is for
 - Reading a library's contracts: every public perk prints with its method signatures, and
   `Perk Implementations` lists which types satisfy each one -- a concrete implementation
-  and a generic-target template (`extend Box@(T) with Show`) alike
+  and a generic-target template (`extend@(T) Box@(T) with Show`) alike
 - Reading the methods a library adds to a type: `Extension Methods` prints one line per
   method, as it was declared (`extend Vec static at(i32 x, i32 y) Vec`), a template
-  (`extend Box@(T) tag() i32`) beside the concrete ones
+  (`extend@(T) Box@(T) tag() i32`) beside the concrete ones
 - Seeing the unchecked code before the first build: `Unchecked Indexes` prints one line per
   function marked `dont_panic`, as `  unit: name dont_panic because "reason"`. The unit is
   the unit that declares the function, because two units can each declare a private

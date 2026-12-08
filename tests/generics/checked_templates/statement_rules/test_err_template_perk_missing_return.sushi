@@ -8,7 +8,7 @@ perk Sized:
 struct Box@(T):
     T item
 
-extend Box@(T) with Sized:
+extend@(T) Box@(T) with Sized:
     fn size() i32:
         println("no return")
 

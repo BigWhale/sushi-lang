@@ -4,7 +4,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) static make@(U: Display)(nom T a, U seed) Box@(T):
+extend@(T) Box@(T) static make@(U: Display)(nom T a, U seed) Box@(T):
     println("{seed}")
     return Box(a)
 

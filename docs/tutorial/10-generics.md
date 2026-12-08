@@ -255,7 +255,7 @@ by constraint") when `i32` does not implement `Show`.
 
 ## Methods on generic types
 
-An extension method can target a generic type. `extend Box@(T)` adds the method to each
+An extension method can target a generic type. `extend@(T) Box@(T)` adds the method to each
 instance of `Box`, and the body can use `T`.
 
 ```sushi
@@ -272,7 +272,7 @@ a box of the text 'Mostly Harmless'
 
 - `current()` returns a copy of the item. A field read is a borrow, so the method calls
   `.clone()` to return an independent value. `.clone()` needs the promise `T: Clone`, so
-  the target adds it: `extend Box@(T: Clone)`. A `Box@(File)` gets no `current()`.
+  the target adds it: `extend@(T: Clone) Box@(T)`. A `Box@(File)` gets no `current()`.
 - `replace(poke self, nom T fresh)` changes the box. `poke self` makes the receiver
   writable, and `nom T` takes ownership of the new item.
 - `extend Box@(i32) describe()` and `extend Box@(string) describe()` each apply to **one**
@@ -281,16 +281,16 @@ a box of the text 'Mostly Harmless'
 
 Two rules keep this clear:
 
-- A method name on one type is a template (`extend Box@(T)`) or a set of concrete versions
+- A method name on one type is a template (`extend@(T) Box@(T)`) or a set of concrete versions
   (`extend Box@(i32)`), never both. The two together are [CE0101](../error-catalog.md#ce0101).
-- A target is fully generic or fully concrete. `extend Pair@(i32, B)` mixes the two, and it
+- A target is fully generic or fully concrete. `extend@(B) Pair@(i32, B)` mixes the two, and it
   is [CE2098](../error-catalog.md#ce2098).
 
-An extension can also target a built-in generic type, for example `extend List@(T)`.
+An extension can also target a built-in generic type, for example `extend@(T) List@(T)`.
 
 A bound in a target (`T: Clone`) is legal only at the top level of an `extend` target.
 An extension also gets each bound that its type declares: on a `struct Keyed@(K: Hashable)`,
-the body of `extend Keyed@(K)` can call `.hash()` on a `K`.
+the body of `extend@(K) Keyed@(K)` can call `.hash()` on a `K`.
 
 ## Static constructors on generic types
 
@@ -348,7 +348,7 @@ a name of 6 bytes
 ## Method-level type parameters
 
 A method can have type parameters of its own, after the method name. In
-`extend Stack@(T) mapped@(U)(fn(T) -> U f) Stack@(U) | StdError`, `T` comes from the
+`extend@(T) Stack@(T) mapped@(U)(fn(T) -> U f) Stack@(U) | StdError`, `T` comes from the
 receiver, and `U` comes from the function argument. The call
 `crew.mapped(|string s| s.size())` gets `U = i32` from the return type of the lambda.
 
@@ -364,7 +364,7 @@ The standard library uses this form for `.map`, `.filter` and `.fold` on `List@(
 
 ## Array targets
 
-An extension can target an array type. `extend T[]` applies to arrays of each element type,
+An extension can target an array type. `extend@(T) T[]` applies to arrays of each element type,
 and `extend i32[]` applies to `i32[]` only.
 
 ```sushi
@@ -380,9 +380,9 @@ sum: 42
 ```
 
 `self.get(1)` returns a borrow into the array, so `second()` returns a `.clone()` of it.
-The clone needs the bound `(T: Clone)[]`, the array form of a target bound.
+The clone needs the bound `T: Clone`, which the `extend@(...)` list declares.
 The element position of an array target accepts two forms only: a new name, which is a
-type parameter (`extend T[]`), or the name of a declared type (`extend i32[]`,
+type parameter (`extend@(T) T[]`), or the name of a declared type (`extend i32[]`,
 `extend string[]`). A generic type in that position, for example `extend Maybe@(T)[]`, is
 [CE2101](../error-catalog.md#ce2101). An array target cannot have a static method ([CE2104](../error-catalog.md#ce2104)), because an array type has no
 name that you can write before a dot.
@@ -405,7 +405,7 @@ rendered Box(towel)
 rendered label number 7
 ```
 
-`extend Box@(T: Display) with Show` makes `Box@(i32)` and `Box@(string)` both satisfy
+`extend@(T: Display) Box@(T) with Show` makes `Box@(i32)` and `Box@(string)` both satisfy
 `Show`, so `render@(S: Show)` accepts both. The body puts `self.item` in a hole, so the
 target needs `T: Display`. `extend Label@(i32) with Show` applies to `Label@(i32)`
 only. A `Label@(string)` does not implement `Show`, and `render` refuses it with [CE4006](../error-catalog.md#ce4006).
@@ -609,12 +609,12 @@ These limits are true today. Each one has a diagnostic.
 | A `T` that only the return type contains, with no type arguments | [CE2060](../error-catalog.md#ce2060) | Write them: `empty_list@(i32)()` |
 | A generic static where no position declares the type | [CE2060](../error-catalog.md#ce2060) | Declare the type with a `let`, or pass the value to a typed parameter |
 | Some of the type arguments, `pair@(i32)(1, 2)` | [CE2062](../error-catalog.md#ce2062) | Write all of them |
-| A partly concrete target, `extend Pair@(i32, B)` | [CE2098](../error-catalog.md#ce2098) | Make it fully generic or fully concrete |
+| A partly concrete target, `extend@(B) Pair@(i32, B)` | [CE2098](../error-catalog.md#ce2098) | Make it fully generic or fully concrete |
 | A template and a concrete target for one method name | [CE0101](../error-catalog.md#ce0101) | Use one form |
 | A static on an array target | [CE2104](../error-catalog.md#ce2104) | Use a free function |
 | A variadic `...T` parameter in an extension or perk method | [CE0115](../error-catalog.md#ce0115) | Use a free function |
 | Pack forwarding `inner(xs...)`, pack indexing, tuples | [CE2060](../error-catalog.md#ce2060) and others | Use `expand` in the function that holds the pack |
-| A nested array as an array target, `extend T[][]` | [CE2101](../error-catalog.md#ce2101) | Write `extend T[]`: `T` is then the inner array type |
+| A nested array as an array target, `extend T[][]` | [CE2101](../error-catalog.md#ce2101) | Write `extend@(T) T[]`: `T` is then the inner array type |
 | Arithmetic on a type parameter, `a + b` with `a` of type `T` | [CE2518](../error-catalog.md#ce2518) | Write the function for a numeric type |
 | `==` with only `T: Ord` (a perk does not include another) | [CE2514](../error-catalog.md#ce2514) | Write both: `@(T: Eq + Ord)` |
 | A bound outside an `extend` target, `fn f(Box@(T: Clone) b)` | [CE6110](../error-catalog.md#ce6110) | Put the bound in `@(...)` of the declaration |
@@ -635,7 +635,7 @@ A perk also has no inheritance, no default method bodies and no `Self` type
 - **Explicit type arguments** (`identity@(i32)(nom 5)`) are all or nothing, and only on a
   direct call of a named function.
 - **Constraints** (`@(T: Perk)`, `@(T: A + B)`) apply to functions, structs and enums,
-  and an `extend` target can add one (`extend Box@(T: Clone)`). `Eq`, `Ord`, `Display`,
+  and an `extend` target can add one (`extend@(T: Clone) Box@(T)`). `Eq`, `Ord`, `Display`,
   `Hashable` and `Clone` give the operators, the hole, `.hash()` and `.clone()`.
 - Extension methods, statics, method-level type parameters, array targets, perk
   implementations and `Drop` all work on generic types.

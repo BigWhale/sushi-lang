@@ -1,0 +1,10 @@
+# A nested array as the element of an array target is CE2101, also when its element is a
+# declared type parameter: `extend@(T) T[]` already covers an `i32[][]` (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2101
+
+extend@(T) T[][] rows() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

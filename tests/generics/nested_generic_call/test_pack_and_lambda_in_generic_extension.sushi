@@ -12,10 +12,10 @@ fn apply@(U)(fn(U) -> U f, U v) U:
 struct Box@(T):
     T v
 
-extend Box@(T) counted() i32:
+extend@(T) Box@(T) counted() i32:
     return count(self.v, self.v, 1)
 
-extend Box@(T: Clone) applied() T:
+extend@(T: Clone) Box@(T) applied() T:
     return apply(|T y| y.clone(), self.v)
 
 fn main() i32:

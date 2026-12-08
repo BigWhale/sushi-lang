@@ -10,7 +10,7 @@ struct Sink@(T):
     File out
     T label
 
-extend Sink@(T) with Drop:
+extend@(T) Sink@(T) with Drop:
     fn drop(poke self) ~:
         println("sink closing")
 

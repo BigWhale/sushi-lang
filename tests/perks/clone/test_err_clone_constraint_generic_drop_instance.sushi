@@ -5,7 +5,7 @@
 struct Sink@(T):
     T last
 
-extend Sink@(T) with Drop:
+extend@(T) Sink@(T) with Drop:
     fn drop(poke self) ~:
         println("dropped")
 

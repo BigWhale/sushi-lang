@@ -7,7 +7,7 @@
 struct Cage@(T):
     T item
 
-extend Cage@(T) static describing() i32:
+extend@(T) Cage@(T) static describing() i32:
     return 1
 
 fn main() i32:

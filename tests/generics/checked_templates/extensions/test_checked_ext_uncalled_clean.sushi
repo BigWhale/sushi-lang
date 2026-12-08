@@ -8,23 +8,23 @@
 struct Box@(T):
     T value
 
-extend Box@(T) size() i32:
+extend@(T) Box@(T) size() i32:
     return 1
 
-extend Box@(T) bumped() i32:
+extend@(T) Box@(T) bumped() i32:
     let fn(i32) -> i32 f = |i32 x| x + 1
     return f(self.size())
 
-extend Box@(T) static of(nom T v) Box@(T):
+extend@(T) Box@(T) static of(nom T v) Box@(T):
     return Box(v)
 
-extend Box@(T) pick@(U)(nom U a) U:
+extend@(T) Box@(T) pick@(U)(nom U a) U:
     return a
 
-extend T[] count_all() i32:
+extend@(T) T[] count_all() i32:
     return self.len() as i32
 
-extend List@(T) first_len() i32:
+extend@(T) List@(T) first_len() i32:
     return self.len() as i32
 
 fn main() i32:

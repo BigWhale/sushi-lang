@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE2104
 use <collections/iter>
 
-extend Iterator@(T) static make() i64:
+extend@(T) Iterator@(T) static make() i64:
     return 0
 
 fn main() i32:

@@ -8,10 +8,10 @@ perk Sz:
 struct Box@(T):
     T v
 
-extend Box@(T) sz() i32:
+extend@(T) Box@(T) sz() i32:
     return 1
 
-extend Box@(T) with Sz:
+extend@(T) Box@(T) with Sz:
     fn sz() i32:
         return 2
 

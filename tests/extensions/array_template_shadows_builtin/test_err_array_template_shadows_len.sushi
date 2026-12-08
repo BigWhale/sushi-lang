@@ -3,7 +3,7 @@
 # judged where it is written, with the target shown as `T[]`.
 # EXPECT_ERROR_CODES_EXACT: CE2097
 # EXPECT_STDERR_CONTAINS: 'T[].len()'
-extend T[] len() i32:
+extend@(T) T[] len() i32:
     return 99
 
 fn main() i32:

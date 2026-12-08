@@ -6,7 +6,7 @@
 struct Cell@(T):
     T v
 
-extend Cell@(T) pick@(U)(nom U a) U:
+extend@(T) Cell@(T) pick@(U)(nom U a) U:
     return a
 
 extend i32 either@(U)(nom U a, nom U b) U:

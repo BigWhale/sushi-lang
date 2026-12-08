@@ -7,7 +7,7 @@ use "psu_mid"
 struct Box@(T):
     T v
 
-extend Box@(T) with Named:
+extend@(T) Box@(T) with Named:
     fn name() string:
         return "box"
 

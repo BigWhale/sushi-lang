@@ -1,0 +1,11 @@
+# A built-in type name is a keyword, so it is no type-parameter name: the list does not
+# parse, as in `fn f@(i32)` (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE6001
+# EXPECT_STDERR_CONTAINS: unexpected token 'i32'
+
+extend@(i32) i32 tag() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

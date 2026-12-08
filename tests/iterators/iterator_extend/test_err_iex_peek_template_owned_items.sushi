@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE2008
 use <collections/iter>
 
-extend Iterator@(peek T) cnt(nom self) i64:
+extend@(T) Iterator@(peek T) cnt(nom self) i64:
     let i64 n = 0
     foreach(_ in self):
         n := n + 1

@@ -5,7 +5,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T) twice() Box@(T):
+extend@(T) Box@(T) twice() Box@(T):
     return Box(self.value.clone())
 
 fn main() i32:

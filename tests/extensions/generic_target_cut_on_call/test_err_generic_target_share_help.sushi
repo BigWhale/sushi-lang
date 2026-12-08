@@ -7,11 +7,11 @@
 struct Sock@(T):
     T fd
 
-extend Sock@(T) with Drop:
+extend@(T) Sock@(T) with Drop:
     fn drop(poke self) ~:
         println("drop")
 
-extend Sock@(T: Clone) share() Sock@(T):
+extend@(T: Clone) Sock@(T) share() Sock@(T):
     return Sock(self.fd.clone())
 
 fn take(nom Sock@(i32) s) i32:

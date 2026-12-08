@@ -9,7 +9,7 @@ perk Named:
 perk Counted:
     fn count() i32
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "arr"
 

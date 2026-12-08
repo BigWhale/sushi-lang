@@ -2,7 +2,7 @@
 # a type parameter is refused at the target, and it is the one diagnostic: each
 # call of the perk method adds none (#860).
 # EXPECT_ERROR_CODE: CE2098
-# EXPECT_STDERR_CONTAINS: "test_err_perk_target_mixed_refused.sushi:13:8:"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_target_mixed_refused.sushi:13:12:"
 perk Named:
     fn name() string
 
@@ -10,7 +10,7 @@ struct Pair@(T, U):
     T a
     U b
 
-extend Pair@(i32, U) with Named:
+extend@(U) Pair@(i32, U) with Named:
     fn name() string:
         return "pair"
 

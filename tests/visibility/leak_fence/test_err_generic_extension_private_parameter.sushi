@@ -9,7 +9,7 @@ struct Secret:
 public struct Box@(T):
     T held
 
-public extend Box@(T) weigh(peek Secret s) i32:
+public extend@(T) Box@(T) weigh(peek Secret s) i32:
     return s.code
 
 fn main() i32:

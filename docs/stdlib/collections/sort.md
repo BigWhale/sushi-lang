@@ -24,7 +24,7 @@ The methods move elements only through the built-in [`.swap(i, j)`](arrays.md). 
 is copied, cloned or dropped, so an element type that owns a resource (a `string`, a
 struct that holds a `List@(T)`) works, and nothing leaks.
 
-The receiver is a dynamic array `T[]`. An `extend T[]` method does not reach a fixed
+The receiver is a dynamic array `T[]`. An `extend@(T) T[]` method does not reach a fixed
 array, so a `T[N]` has none of these methods ([CE2008](../../error-catalog.md#ce2008)).
 
 ## `.sort() -> ~`

@@ -5,7 +5,7 @@ use "helpers/ecopy_cst"
 fn plain(i32 x) i32:
     return x
 
-extend T[] firstish() i32:
+extend@(T) T[] firstish() i32:
     return plain(self.len() as i32)
 
 fn main() i32:
