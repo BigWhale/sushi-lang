@@ -194,7 +194,7 @@ def cast_constant(value: ConstantValue, to_type: Type) -> Optional[ScalarConstan
         return ScalarConstant(1 if value.value else 0, to_type)
     if is_float_type(from_type) and is_float_type(to_type):
         return ScalarConstant(value.value, to_type)
-    if from_type == BuiltinType.CHAR and to_type == BuiltinType.U32:
+    if from_type == BuiltinType.CHAR and to_type in (BuiltinType.U32, BuiltinType.CHAR):
         return ScalarConstant(value.value, to_type)
     return None
 
