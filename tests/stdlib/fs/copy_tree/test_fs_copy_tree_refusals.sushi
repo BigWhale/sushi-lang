@@ -1,6 +1,7 @@
 # copy_tree refuses a destination inside the source, a destination that exists, a file source and a missing source.
-# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nabsolute: InvalidPath false\nthrough link: InvalidPath false\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
+# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nabsolute: InvalidPath false\nthrough link: InvalidPath false\ntrailing slash: InvalidPath false\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
 
 use <io/files>
 use <io/fs>
@@ -32,6 +33,8 @@ fn body() i32 | FileError:
     let string g = name_unit(copy_tree("src", "lnk/inner3"))
     println("through link: {g} {exists("src/inner3")}")
     remove("lnk")??
+    let string h = name_unit(copy_tree("src", "src/inner4/"))
+    println("trailing slash: {h} {exists("src/inner4")}")
     let string c = name_unit(copy_tree("src", "dst"))
     println("exists: {c}")
     let string d = name_unit(copy_tree("f.txt", "d2"))

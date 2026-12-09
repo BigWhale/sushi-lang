@@ -177,7 +177,10 @@ Copy a directory tree to a path that does not exist.
   `FileError.NotFound`.
 - `dst` must not exist, else `FileError.AlreadyExists`.
 - A `dst` inside `src` is `FileError.InvalidPath`, because the copy would never end. The
-  function compares the normalized paths and checks this before it copies.
+  function checks this before it copies. It compares the real path of `src` with the real
+  path of the parent of `dst` plus the last name of `dst`, so a link or an absolute spelling
+  is caught. When a path cannot be resolved, the later `mkdir` gives the error.
+- A `src` that is itself a symbolic link is not followed. It gives `FileError.InvalidPath`.
 - Each file keeps its permission bits. Each directory gets the bits of its source directory.
   A symbolic link is made again as a link with the same target.
 - A file of any other type (a FIFO, a device) gives `FileError.Other`.

@@ -494,7 +494,10 @@ false, and the later mkdir gives the error.
 - Parameter dst: The destination path.
 - Returns: true when the destination is the source or is under it.
 :##
-fn copy_tree_inside(string src, string dst) bool:
+fn copy_tree_inside(string src, string dst_path) bool:
+    let string dst = dst_path.trim_end_matches("/").clone()
+    if (dst.is_empty()):
+        dst := dst_path.clone()
     let string parent = dirname(dst)
     if (parent.is_empty()):
         parent := "."
