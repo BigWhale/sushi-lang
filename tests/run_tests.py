@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Set, TextIO, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from sushi_lang.compiler.options import OPT_LEVELS  # noqa: E402
 from sushi_lang.internals.report import SPELLING_GATE_ENV  # noqa: E402
 from sushi_lang.semantics.shir.lower_nodes import STRICT_VARIABLE  # noqa: E402
 from test_metadata import corpus_files  # noqa: E402
@@ -1553,6 +1554,11 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Start a fresh sushic process for every compile, not a child "
                             "of the fork-server. An execution strategy: the answer is "
                             "the same, and every check runs")
+    parser.add_argument("--opt", choices=OPT_LEVELS,
+                       help="Build each fixture at this optimization level, unless it "
+                            "spells --opt or has NO_OPT_FLAG. At a level other than the "
+                            "compiler default, a fixture that checks the IR of a named "
+                            "function is not applicable")
 
     return parser
 
@@ -1600,6 +1606,8 @@ def main():
         sys.argv.append("--compile-only")
     if args.fresh_processes:
         sys.argv.append("--fresh-processes")
+    if args.opt:
+        sys.argv.extend(["--opt", args.opt])
     rc = enhanced_test_runner.main()
 
     # After the run, which builds the stdlib the gate's libraries import. The report

@@ -11,6 +11,10 @@ from sushi_lang.semantics.overflow_mode import OverflowMode
 if TYPE_CHECKING:
     from sushi_lang.semantics.semantic_analyzer import Lints
 
+# The values of `--opt`, and the level of a build that does not spell it.
+OPT_LEVELS = ("none", "mem2reg", "O1", "O2", "O3")
+DEFAULT_OPT_LEVEL = "mem2reg"
+
 
 @dataclass(frozen=True)
 class BuildOptions:
