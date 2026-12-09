@@ -1,0 +1,21 @@
+# A `peek` binder of a named leaf of a nested tuple literal reads that leaf where it is.
+# A bare binder of a named owning leaf is a view of it, and the match does not take it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\npq\npq\npq\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    match ((a, b), 3):
+        ((peek x, 2), 3) -> println(x)
+        _ -> println("other")
+    let string s = "p".concat("q")
+    match ((s, b), 3):
+        ((peek y, 2), 3) -> println(y)
+        _ -> println("other")
+    match ((s, b), 3):
+        ((z, 2), 3) -> println(z)
+        _ -> println("other")
+    println(s)
+    return 0

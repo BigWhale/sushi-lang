@@ -6,6 +6,17 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **A nested tuple literal in a `match` scrutinee builds no tuple either (#1470).** Ruling 3
+  of the tuple design applies at each depth: in `match ((a, b), c):`, each leaf (`a`, `b`,
+  `c`) is a root of its own. A `poke` binder of a named leaf now writes through to it, and
+  a change of the leaf while a `peek` or `poke` binder of it is live is CE2412; before, the
+  binder bound into a hidden temporary tuple, with no diagnostic. A named owning leaf is
+  now borrowed, not moved, so a later use of it is legal; a `nom` binder of it without
+  `match nom` is CE2432, and a `poke` binder of a constant leaf is CE2400, as at the top
+  level. An arm that binds a nested position whole (`(t, 3)`) still makes the match build
+  that position as one temporary tuple, for each arm. The typecheck pass, the borrow pass,
+  the ownership check and SLIR read one rule (`in_place_parts`, `leaf_items`). BREAKING.
+
 - **A tuple literal as a `match` scrutinee builds no tuple, also for Copy parts (#1457).**
   Each part that is a name or a place is borrowed, as a named scrutinee is (ruling 3 of the
   tuple design). In `match (x0, y0): (poke x, 5) -> x0 := 3`, the change of `x0` while `x`

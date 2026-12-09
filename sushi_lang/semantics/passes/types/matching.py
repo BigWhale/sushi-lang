@@ -47,6 +47,7 @@ from sushi_lang.semantics.shir.exprs import CharConst, Constant, IntConst, StrCo
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern, spell_range
 from sushi_lang.semantics.shir.stmts import Ref
+from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts, leaf_items
 from .exhaustiveness import (
     OWN_KEY, TUPLE_KEY, WILD, Ctor, IntegerColumn, IntRange, Or, Pat, Signature, Wild,
     analyze, covers, gaps_of, string_key,
@@ -764,15 +765,17 @@ def reject_poke_binding_into_a_constant(validator: 'TypeValidator', match: 's.Ma
 
 def _scrutinee_positions(match: 's.Match') -> Iterator[Tuple[e.ShirExpr, List[PatternItem]]]:
     """Each scrutinee expression with the pattern items that read it: the scrutinee and
-    each arm, or each element of a tuple literal and the item at its index of each tuple
-    alternative."""
-    if not isinstance(match.scrutinee, e.TupleInit):
+    each arm, or each leaf of an in-place tuple literal and the item at its path of each
+    tuple alternative (`in_place_parts`)."""
+    parts = in_place_parts(match)
+    if not parts:
         yield match.scrutinee, [arm.pattern for arm in match.arms]
         return
-    for index, part in enumerate(match.scrutinee.parts):
-        yield part, [alt.elements[index] for arm in match.arms
-                     for alt in _alternatives(arm.pattern)
-                     if isinstance(alt, p.Tuple) and index < len(alt.elements)]
+    found: dict[int, Tuple[e.ShirExpr, List[PatternItem]]] = {}
+    for arm in match.arms:
+        for leaf, items in leaf_items(parts, arm.pattern):
+            found.setdefault(id(leaf), (leaf, []))[1].extend(item for item, _at in items)
+    yield from found.values()
 
 
 def _poke_bindings(item: p.ShirPattern | p.PatBinding) -> Iterator[p.PatBinding]:

@@ -1,0 +1,14 @@
+# `match nom` over a nested tuple literal takes each leaf, so a `nom` binder of a named
+# leaf is legal. An arm that takes one owning leaf can leave another: the all-or-nothing
+# rule holds for each root, and the match destroys the leaf that no arm takes.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "pq 2\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "p".concat("q")
+    let string w = "w".concat("v")
+    let i32 n = 2
+    match nom ((s, n), w):
+        ((nom x, m), _) -> println("{x} {m}")
+    return 0

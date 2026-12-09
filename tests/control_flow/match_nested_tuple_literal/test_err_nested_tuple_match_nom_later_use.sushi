@@ -1,0 +1,12 @@
+# `match nom` over a nested tuple literal consumes each leaf, so a later use of the owning
+# leaf `s` is CE2405.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+
+fn main() i32:
+    let string s = "p".concat("q")
+    let i32 n = 2
+    match nom ((s, n), 1):
+        ((nom x, 2), 1) -> println(x)
+        _ -> println("other")
+    println(s)
+    return 0

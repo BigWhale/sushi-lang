@@ -1,0 +1,14 @@
+# A `poke` binder of a named owning leaf of a nested tuple literal borrows that leaf. A
+# change of the leaf while the binder is live is CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string s = "p"
+    let i32 n = 2
+    match ((s, n), 1):
+        ((poke x, 2), 1) ->
+            s := "q"
+            x := "r"
+        _ -> println("other")
+    println(s)
+    return 0

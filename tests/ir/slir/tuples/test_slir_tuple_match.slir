@@ -195,22 +195,21 @@ fn main() -> i32 {
     let _45: string
     let _46: ~
     let _47: i32
-    let _48: (i32, i32)
-    let _49: ~
-    let _50: i32                           // z
-    let _51: string
-    let _52: ~
-    let _53: (i32, i32)                    // t
-    let _54: i32                           // l
-    let _55: i32                           // r
-    let _56: string
-    let _57: ~
-    let _58: i32                           // total
-    let _59: i32                           // i
-    let _60: bool
-    let _61: i32
-    let _62: i32                           // n
-    let _63: ~
+    let _48: ~
+    let _49: i32                           // z
+    let _50: string
+    let _51: ~
+    let _52: (i32, i32)                    // t
+    let _53: i32                           // l
+    let _54: i32                           // r
+    let _55: string
+    let _56: ~
+    let _57: i32                           // total
+    let _58: i32                           // i
+    let _59: bool
+    let _60: i32
+    let _61: i32                           // n
+    let _62: ~
 
   bb0:
     StorageLive(_1)
@@ -377,119 +376,116 @@ fn main() -> i32 {
     StorageDead(_39)
     StorageLive(_47)
     _47 = user copy _33 + copy _34
-    StorageLive(_48)
-    _48 = (copy _33, move _47)
     switchInt(copy _34) -> [2: bb7, otherwise: bb10]
 
   bb7:
-    switchInt(copy (_48.0)) -> [1: bb8, otherwise: bb10]
+    switchInt(copy _33) -> [1: bb8, otherwise: bb10]
 
   bb8:
-    switchInt(copy (_48.1)) -> [9: bb9, otherwise: bb10]
+    switchInt(copy _47) -> [9: bb9, otherwise: bb10]
 
   bb9:
-    StorageLive(_49)
-    _49 = call builtin println@(string)(const "nested literal" @guaranteed)
-    StorageDead(_49)
+    StorageLive(_48)
+    _48 = call builtin println@(string)(const "nested literal" @guaranteed)
+    StorageDead(_48)
     goto -> bb11
 
   bb10:
+    StorageLive(_49)
+    _49 = copy _47
     StorageLive(_50)
-    _50 = copy (_48.1)
+    _50 = call builtin interp@(string, i32)(const "z " @guaranteed, copy _49 @guaranteed)
     StorageLive(_51)
-    _51 = call builtin interp@(string, i32)(const "z " @guaranteed, copy _50 @guaranteed)
-    StorageLive(_52)
-    _52 = call builtin println@(string)(copy _51 @guaranteed)
-    StorageDead(_52)
-    Drop(_51)
+    _51 = call builtin println@(string)(copy _50 @guaranteed)
     StorageDead(_51)
+    Drop(_50)
     StorageDead(_50)
+    StorageDead(_49)
     goto -> bb11
 
   bb11:
-    StorageDead(_48)
     StorageDead(_47)
+    StorageLive(_52)
+    _52 = (const 7_i32, const 8_i32)
     StorageLive(_53)
-    _53 = (const 7_i32, const 8_i32)
+    _53 = copy (_52.0)
     StorageLive(_54)
-    _54 = copy (_53.0)
+    _54 = copy (_52.1)
     StorageLive(_55)
-    _55 = copy (_53.1)
+    _55 = call builtin interp@(string, i32, string, i32)(const "all " @guaranteed, copy _53 @guaranteed, const " " @guaranteed, copy _54 @guaranteed)
     StorageLive(_56)
-    _56 = call builtin interp@(string, i32, string, i32)(const "all " @guaranteed, copy _54 @guaranteed, const " " @guaranteed, copy _55 @guaranteed)
-    StorageLive(_57)
-    _57 = call builtin println@(string)(copy _56 @guaranteed)
-    StorageDead(_57)
-    Drop(_56)
+    _56 = call builtin println@(string)(copy _55 @guaranteed)
     StorageDead(_56)
+    Drop(_55)
     StorageDead(_55)
     StorageDead(_54)
+    StorageDead(_53)
     goto -> bb12
 
   bb12:
+    StorageLive(_57)
+    _57 = const 0_i32
     StorageLive(_58)
-    _58 = const 0_i32
-    StorageLive(_59)
-    _59 = const -1_i32
+    _58 = const -1_i32
     goto -> bb13
 
   bb13:
-    StorageLive(_60)
-    _60 = user copy _59 < const 6_i32
-    switchInt(copy _60) -> [0: bb15, otherwise: bb14]
+    StorageLive(_59)
+    _59 = user copy _58 < const 6_i32
+    switchInt(copy _59) -> [0: bb15, otherwise: bb14]
 
   bb14:
-    StorageDead(_60)
-    _59 = user copy _59 + const 1_i32
-    StorageLive(_61)
-    _61 = user copy _59 % const 2_i32
-    switchInt(copy _61) -> [0: bb17, otherwise: bb19]
+    StorageDead(_59)
+    _58 = user copy _58 + const 1_i32
+    StorageLive(_60)
+    _60 = user copy _58 % const 2_i32
+    switchInt(copy _60) -> [0: bb17, otherwise: bb19]
 
   bb15:
-    StorageDead(_60)
+    StorageDead(_59)
     goto -> bb16
 
   bb16:
-    StorageLive(_63)
-    _63 = call builtin println@(i32)(copy _58 @guaranteed)
-    StorageDead(_63)
+    StorageLive(_62)
+    _62 = call builtin println@(i32)(copy _57 @guaranteed)
+    StorageDead(_62)
     _0 = const 0_i32
-    StorageDead(_59)
     StorageDead(_58)
-    StorageDead(_53)
+    StorageDead(_57)
+    StorageDead(_52)
     StorageDead(_34)
     StorageDead(_33)
     return
 
   bb17:
-    switchInt(copy _59) -> [0: bb18, otherwise: bb19]
+    switchInt(copy _58) -> [0: bb18, otherwise: bb19]
 
   bb18:
-    StorageDead(_61)
+    StorageDead(_60)
     goto -> bb13
 
   bb19:
-    switchInt(copy _61) -> [0: bb20, otherwise: bb21]
+    switchInt(copy _60) -> [0: bb20, otherwise: bb21]
 
   bb20:
-    StorageLive(_62)
-    _62 = copy _59
-    _58 = user copy _58 + copy _62
-    StorageDead(_62)
+    StorageLive(_61)
+    _61 = copy _58
+    _57 = user copy _57 + copy _61
+    StorageDead(_61)
     goto -> bb24
 
   bb21:
-    switchInt(copy _59) -> [5: bb22, otherwise: bb23]
+    switchInt(copy _58) -> [5: bb22, otherwise: bb23]
 
   bb22:
-    StorageDead(_61)
+    StorageDead(_60)
     goto -> bb16
 
   bb23:
-    _58 = user copy _58 + const 100_i32
+    _57 = user copy _57 + const 100_i32
     goto -> bb24
 
   bb24:
-    StorageDead(_61)
+    StorageDead(_60)
     goto -> bb13
 }
