@@ -1,0 +1,13 @@
+# Duration arithmetic saturates at the i64 limits of the nanoseconds; it does not wrap.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "9223372036854775807\n-9223372036854775808\n9223372036854775807\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+
+fn main() i32:
+    println(Duration.from_secs(9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_secs(-9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_nanos(9_223_372_036_854_775_807).plus(Duration.from_nanos(1)).as_nanos())
+    println(Duration.from_secs(1).times(-9_223_372_036_854_775_807).is_negative())
+    return 0

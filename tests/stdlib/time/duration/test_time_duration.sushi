@@ -1,0 +1,25 @@
+# A Duration is built through its statics, prints in seconds with the fraction, truncates
+# toward zero in its accessors, and compares with == and <.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1.5s\n0s\n-0.25s\n3600s\n0.000000001s\n2\n-1\n-500000000\n1.5\n2.001s\n-2s\n1s\ntrue\ntrue\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+
+fn main() i32:
+    println("{Duration.from_millis(1500)}")
+    println("{Duration.zero()}")
+    println("{Duration.from_millis(-250)}")
+    println("{Duration.from_secs(3600)}")
+    println("{Duration.from_nanos(1)}")
+    println(Duration.from_micros(2500).as_millis())
+    println(Duration.from_millis(-1500).as_secs())
+    println(Duration.from_millis(-1500).subsec_nanos())
+    println(Duration.from_millis(1500).as_secs_f64())
+    println("{Duration.from_secs(2).plus(Duration.from_millis(1))}")
+    println("{Duration.from_secs(1).minus(Duration.from_secs(3))}")
+    println("{Duration.from_millis(250).times(4)}")
+    println(Duration.from_secs(1) < Duration.from_secs(2))
+    println(Duration.from_millis(1000) == Duration.from_secs(1))
+    println(Duration.from_secs(-1).is_negative())
+    return 0

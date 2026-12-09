@@ -2,7 +2,8 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-Sleep functions that use POSIX `nanosleep()`, and two clock reads.
+Sleep functions that use POSIX `nanosleep()`, three clock reads, the `Duration` type and the
+`Instant` type.
 
 ## Import
 
@@ -21,6 +22,11 @@ The time module provides sleep functions with various granularities and two cloc
 - `nanosleep()` - Sleep with nanosecond precision
 - `now()` - Read the unix clock, in seconds
 - `monotonic_ns()` - Read the monotonic clock, in nanoseconds
+- `now_ns()` - Read the unix clock, in nanoseconds
+
+**Available types:**
+- `Duration` - A signed span of time, in nanoseconds
+- `Instant` - A point on the monotonic clock
 
 The sleep functions have the `StdError` error channel. They return `Result@(i32, StdError)` with 0 on success, or remaining microseconds if interrupted by a signal. A duration that is not valid (a negative value, or nanoseconds of 1,000,000,000 or more) returns `Result.Err(StdError.Error)`. The clock functions are bare and return `i64`. A clock cannot fail for a valid clock id; if `clock_gettime()` fails, the program stops with [RE2026](../../error-catalog.md#re2026).
 
@@ -143,6 +149,7 @@ fn main() i32:
 **Notes:**
 - The wall clock can jump (NTP adjustment, manual change). Do not measure durations with it; use `monotonic_ns()`.
 - The value is UTC. Civil date conversion is a separate concern.
+- `now_ns()` gives the same clock in nanoseconds.
 
 ### `monotonic_ns() -> i64`
 
@@ -162,6 +169,110 @@ fn main() i32:
 **Notes:**
 - An i64 nanosecond count covers about 292 years; overflow is not a practical concern.
 - The resolution is platform dependent; expect at least microsecond granularity.
+
+### `now_ns() -> i64`
+
+Read the wall clock as unix time in nanoseconds: the nanoseconds since 1970-01-01 00:00:00
+UTC.
+
+```sushi
+use <time>
+
+fn main() i32:
+    println("{now_ns() / 1_000_000_000 >= now() - 1}")
+    return 0
+```
+
+This prints `true`.
+
+**Notes:**
+- The wall clock can change, as for `now()`. To measure a duration, use `Instant`.
+
+## Duration
+
+`Duration` is a signed span of time. It holds one `i64`, the nanoseconds, so the range is
+about 292 years in each direction. A negative duration is a span back in time.
+
+The struct is opaque: a program cannot construct it with its field, and cannot read or
+write the field. Use the statics and the methods.
+
+### Rules
+
+- **Construction is through statics only.** `Duration.zero()`, `Duration.from_secs(i64)`,
+  `Duration.from_millis(i64)`, `Duration.from_micros(i64)` and `Duration.from_nanos(i64)`.
+- **The arithmetic saturates.** `from_secs`, `from_millis`, `from_micros`, `plus`, `minus`
+  and `times` give the smallest or the largest value when the result is out of the range
+  of `i64` nanoseconds. They never wrap, and they never stop the program, in each
+  `--overflow` mode.
+- **The accessors truncate toward zero.** `Duration.from_millis(-1500).as_secs()` is `-1`,
+  and its `subsec_nanos()` is `-500000000`: the rest has the sign of the duration.
+- **`Display` gives seconds.** The text is the whole seconds, then a `.` and the fraction
+  when the fraction is not zero, then `s`. The fraction has no trailing zeros: `1.5s`,
+  `0s`, `-0.25s`, `3600s`, `0.000000001s`.
+- **`==` and `<` compare the nanoseconds.** `Duration.from_millis(1000) == Duration.from_secs(1)`
+  is `true`.
+
+```sushi
+use <time>
+
+fn main() i32:
+    let Duration d = Duration.from_secs(2).plus(Duration.from_millis(1))
+    println("{d}")
+    println(d.as_millis())
+    println(Duration.from_millis(250).times(4) == Duration.from_secs(1))
+    return 0
+```
+
+This prints `2.001s`, `2001` and `true`.
+
+### Statics
+
+| Static | Result |
+|---|---|
+| `Duration.zero()` | A duration of zero |
+| `Duration.from_secs(i64 secs)` | `secs` seconds, saturated |
+| `Duration.from_millis(i64 millis)` | `millis` milliseconds, saturated |
+| `Duration.from_micros(i64 micros)` | `micros` microseconds, saturated |
+| `Duration.from_nanos(i64 nanos)` | `nanos` nanoseconds |
+
+### Methods
+
+| Method | Result |
+|---|---|
+| `as_secs() -> i64` | The whole seconds, truncated toward zero |
+| `as_millis() -> i64` | The whole milliseconds, truncated toward zero |
+| `as_micros() -> i64` | The whole microseconds, truncated toward zero |
+| `as_nanos() -> i64` | The nanoseconds |
+| `subsec_nanos() -> i32` | The nanoseconds that are not a whole second, with the sign of the duration |
+| `as_secs_f64() -> f64` | The seconds, with the fraction |
+| `is_negative() -> bool` | `true` when the duration is less than zero |
+| `plus(Duration other) -> Duration` | The sum, saturated |
+| `minus(Duration other) -> Duration` | The difference, saturated |
+| `times(i64 factor) -> Duration` | The product, saturated |
+
+## Instant
+
+`Instant` is a point on the monotonic clock (`CLOCK_MONOTONIC`). The clock never goes
+back. Only the difference between two instants has a meaning. The struct is opaque.
+`==` and `<` compare two instants.
+
+| Member | Result |
+|---|---|
+| `Instant.now()` | The instant of now |
+| `elapsed() -> Duration` | The time from the instant to now; it is not negative |
+| `since(Instant earlier) -> Duration` | The time from `earlier` to the instant; it is negative when `earlier` comes after the instant |
+| `plus(Duration d) -> Instant` | The instant moved by `d`, saturated |
+
+```sushi
+use <time>
+
+fn main() i32:
+    let Instant start = Instant.now()
+    msleep(50).realise(0)
+    let Duration taken = start.elapsed()
+    println("slept for about {taken.as_millis()} ms")
+    return 0
+```
 
 ## Platform Notes
 
@@ -200,8 +311,8 @@ through an `unsafe external` block:
 - The sleep functions call `nanosleep()`. `sleep`, `msleep` and `usleep` divide their
   argument into seconds and nanoseconds, and call `nanosleep`. The division truncates
   toward zero, so a negative argument gives a negative part, and the sleep is not valid.
-- The clocks call `clock_gettime()`: `now()` reads `CLOCK_REALTIME`, and `monotonic_ns()`
-  reads `CLOCK_MONOTONIC`. The clock ids, the size of `struct timespec` and `EINTR` come
+- The clocks call `clock_gettime()`: `now()` and `now_ns()` read `CLOCK_REALTIME`, and
+  `monotonic_ns()` and `Instant.now()` read `CLOCK_MONOTONIC`. The clock ids, the size of `struct timespec` and `EINTR` come
   from `<sys/platform>`.
 - A sleep that a signal stops is not started again. The function gives the remaining time.
 

@@ -4,7 +4,8 @@ time -- the time module.
 The sleep functions call `nanosleep()` of the C library, and the two clocks call
 `clock_gettime()`. A sleep that is not valid gives `StdError.Error`. A sleep that a signal
 stops gives the remaining time. A clock cannot fail for a valid clock id; if
-`clock_gettime()` fails, the program stops with RE2026.
+`clock_gettime()` fails, the program stops with RE2026. `Duration` is a signed span of
+time, and `Instant` is a point on the monotonic clock.
 :##
 
 use <sys/platform>
@@ -164,3 +165,325 @@ between two values has a meaning.
 :##
 public fn monotonic_ns() i64:
     return read_clock(CLOCK_MONOTONIC, true)
+
+##:
+Reads the wall clock in nanoseconds since 1970-01-01 00:00:00 UTC. The wall clock can
+change (for example, an NTP adjustment). To measure a duration, use `Instant`.
+
+- Returns: The unix time in nanoseconds.
+- Example:
+  ```sushi
+  println("{now_ns() / 1_000_000_000 >= now() - 1}")
+  ```
+  This prints `true`.
+:##
+public fn now_ns() i64:
+    return read_clock(CLOCK_REALTIME, true)
+
+##:
+A signed span of time, in nanoseconds. The range is about 292 years in each direction.
+
+The arithmetic saturates: a value out of the range of i64 nanoseconds gives the smallest or
+the largest value, and never wraps or stops the program. The struct is opaque: use the
+statics and the methods.
+:##
+public opaque struct Duration:
+    ##: The span in nanoseconds. A negative value is a span back in time. :##
+    i64 nanos
+
+##:
+Makes a duration of zero.
+
+- Returns: A duration of zero.
+- Example:
+  ```sushi
+  println("{Duration.zero()}")
+  ```
+  This prints `0s`.
+:##
+public extend Duration static zero() Duration:
+    return Duration(0)
+
+##:
+Makes a duration from seconds. The value saturates at the limits.
+
+- Parameter secs: The number of seconds. It can be negative.
+- Returns: The duration.
+- Example:
+  ```sushi
+  println("{Duration.from_secs(3600)}")
+  ```
+  This prints `3600s`.
+:##
+public extend Duration static from_secs(i64 secs) Duration:
+    return Duration(secs.saturating_mul(1_000_000_000))
+
+##:
+Makes a duration from milliseconds. The value saturates at the limits.
+
+- Parameter millis: The number of milliseconds. It can be negative.
+- Returns: The duration.
+- Example:
+  ```sushi
+  println("{Duration.from_millis(1500)}")
+  ```
+  This prints `1.5s`.
+:##
+public extend Duration static from_millis(i64 millis) Duration:
+    return Duration(millis.saturating_mul(1_000_000))
+
+##:
+Makes a duration from microseconds. The value saturates at the limits.
+
+- Parameter micros: The number of microseconds. It can be negative.
+- Returns: The duration.
+- Example:
+  ```sushi
+  println("{Duration.from_micros(2500)}")
+  ```
+  This prints `0.0025s`.
+:##
+public extend Duration static from_micros(i64 micros) Duration:
+    return Duration(micros.saturating_mul(1_000))
+
+##:
+Makes a duration from nanoseconds.
+
+- Parameter nanos: The number of nanoseconds. It can be negative.
+- Returns: The duration.
+- Example:
+  ```sushi
+  println("{Duration.from_nanos(1)}")
+  ```
+  This prints `0.000000001s`.
+:##
+public extend Duration static from_nanos(i64 nanos) Duration:
+    return Duration(nanos)
+
+##:
+Gives the whole seconds of the duration. The division truncates toward zero.
+
+- Returns: The whole seconds.
+- Example:
+  ```sushi
+  println(Duration.from_millis(-1500).as_secs())
+  ```
+  This prints `-1`.
+:##
+public extend Duration as_secs() i64:
+    return self.nanos / 1_000_000_000
+
+##:
+Gives the whole milliseconds of the duration. The division truncates toward zero.
+
+- Returns: The whole milliseconds.
+- Example:
+  ```sushi
+  println(Duration.from_micros(2500).as_millis())
+  ```
+  This prints `2`.
+:##
+public extend Duration as_millis() i64:
+    return self.nanos / 1_000_000
+
+##:
+Gives the whole microseconds of the duration. The division truncates toward zero.
+
+- Returns: The whole microseconds.
+- Example:
+  ```sushi
+  println(Duration.from_nanos(2500).as_micros())
+  ```
+  This prints `2`.
+:##
+public extend Duration as_micros() i64:
+    return self.nanos / 1_000
+
+##:
+Gives the duration in nanoseconds.
+
+- Returns: The nanoseconds.
+- Example:
+  ```sushi
+  println(Duration.from_secs(1).as_nanos())
+  ```
+  This prints `1000000000`.
+:##
+public extend Duration as_nanos() i64:
+    return self.nanos
+
+##:
+Gives the nanoseconds that are not a whole second. The value has the sign of the duration.
+
+- Returns: The rest of the nanoseconds, from -999,999,999 to 999,999,999.
+- Example:
+  ```sushi
+  println(Duration.from_millis(-1500).subsec_nanos())
+  ```
+  This prints `-500000000`.
+:##
+public extend Duration subsec_nanos() i32:
+    return (self.nanos % 1_000_000_000) as i32
+
+##:
+Gives the duration in seconds, as a float.
+
+- Returns: The seconds, with the fraction.
+- Example:
+  ```sushi
+  println(Duration.from_millis(1500).as_secs_f64())
+  ```
+  This prints `1.5`.
+:##
+public extend Duration as_secs_f64() f64:
+    let f64 secs = (self.nanos / 1_000_000_000) as f64
+    let f64 frac = (self.nanos % 1_000_000_000) as f64
+    return secs + frac / 1_000_000_000.0
+
+##:
+Tells if the duration is less than zero.
+
+- Returns: True when the duration is negative.
+- Example:
+  ```sushi
+  println(Duration.from_secs(-1).is_negative())
+  ```
+  This prints `true`.
+:##
+public extend Duration is_negative() bool:
+    return self.nanos < 0
+
+##:
+Adds two durations. The sum saturates at the limits.
+
+- Parameter other: The duration to add.
+- Returns: The sum.
+- Example:
+  ```sushi
+  println("{Duration.from_secs(2).plus(Duration.from_millis(1))}")
+  ```
+  This prints `2.001s`.
+:##
+public extend Duration plus(Duration other) Duration:
+    return Duration(self.nanos.saturating_add(other.nanos))
+
+##:
+Subtracts a duration. The difference saturates at the limits.
+
+- Parameter other: The duration to subtract.
+- Returns: The difference. It can be negative.
+- Example:
+  ```sushi
+  println("{Duration.from_secs(1).minus(Duration.from_secs(3))}")
+  ```
+  This prints `-2s`.
+:##
+public extend Duration minus(Duration other) Duration:
+    return Duration(self.nanos.saturating_sub(other.nanos))
+
+##:
+Multiplies the duration by a number. The product saturates at the limits.
+
+- Parameter factor: The number to multiply by. It can be negative.
+- Returns: The product.
+- Example:
+  ```sushi
+  println("{Duration.from_millis(250).times(4)}")
+  ```
+  This prints `1s`.
+:##
+public extend Duration times(i64 factor) Duration:
+    return Duration(self.nanos.saturating_mul(factor))
+
+##:
+Writes the duration in seconds, with the fraction and an `s`: `1.5s`, `0s`, `-0.25s`.
+The fraction has no trailing zeros.
+:##
+extend Duration with Display:
+    ##:
+    Gives the text of the duration.
+
+    - Returns: The seconds with the fraction and an `s`, for example `1.5s`.
+    :##
+    fn to_str() string:
+        let i64 secs = self.nanos / 1_000_000_000
+        let i64 frac = self.nanos % 1_000_000_000
+        let string sign = ""
+        if (self.nanos < 0):
+            sign := "-"
+            secs := -secs
+            frac := -frac
+        if (frac == 0):
+            return "{sign}{secs}s"
+        let i64 width = 9
+        while (frac % 10 == 0):
+            frac := frac / 10
+            width := width - 1
+        return "{sign}{secs}.{"{frac}".pad_left(width, "0")}s"
+
+##:
+A point on the monotonic clock. The clock never goes back. Only the difference between
+two instants has a meaning. The struct is opaque: use `Instant.now()` and the methods.
+:##
+public opaque struct Instant:
+    ##: The value of the monotonic clock in nanoseconds. :##
+    i64 nanos
+
+##:
+Reads the monotonic clock.
+
+- Returns: The instant of now.
+- Example:
+  ```sushi
+  let Instant start = Instant.now()
+  println(Instant.now() >= start)
+  ```
+  This prints `true`.
+:##
+public extend Instant static now() Instant:
+    return Instant(monotonic_ns())
+
+##:
+Gives the time from this instant to now.
+
+- Returns: The elapsed time. It is not negative.
+- Example:
+  ```sushi
+  let Instant start = Instant.now()
+  println(start.elapsed().is_negative())
+  ```
+  This prints `false`.
+:##
+public extend Instant elapsed() Duration:
+    return Instant.now().since(self)
+
+##:
+Gives the time from an earlier instant to this instant. The value saturates at the limits.
+
+- Parameter earlier: The instant to measure from.
+- Returns: The difference. It is negative when `earlier` comes after this instant.
+- Example:
+  ```sushi
+  let Instant a = Instant.now()
+  let Instant b = Instant.now()
+  println(b.since(a).is_negative())
+  ```
+  This prints `false`.
+:##
+public extend Instant since(Instant earlier) Duration:
+    return Duration(self.nanos.saturating_sub(earlier.nanos))
+
+##:
+Moves the instant by a duration. The value saturates at the limits.
+
+- Parameter d: The duration to add. It can be negative.
+- Returns: The new instant.
+- Example:
+  ```sushi
+  let Instant a = Instant.now()
+  println(a.plus(Duration.from_secs(1)) > a)
+  ```
+  This prints `true`.
+:##
+public extend Instant plus(Duration d) Instant:
+    return Instant(self.nanos.saturating_add(d.nanos))
