@@ -38,6 +38,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 | `read_dir` | `opendir()` or `readdir()` fails. An allocation failure stops the program with `RE2021` |
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
+| `fd_mkstemp`, `mkdtemp` | The `mkstemp()` or `mkdtemp()` call fails (`InvalidPath` for a template that does not end with `XXXXXX`) |
 | `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
 | `fd_write`, `fd_write_str`, `fd_pwrite`, `fd_write_parts`, `fd_pwrite_parts` | The `write()` or `pwrite()` call fails. A call that writes zero bytes is also an error. For `fd_write_parts` and `fd_pwrite_parts`, a part less than 1 stops the program with `RE2026` |
 | `fd_readln` | The `read()` or `pread()` call fails |
@@ -1137,6 +1138,43 @@ program with `RE2026`, and a count above 2147483647 (the largest length of an ar
 at most 2147483647 bytes, so the answer is short. The function fills a new buffer of
 `count` bytes with zeros before the call, so a large read is slower than the read itself
 (issue #1357).
+
+### `fd_mkstemp(string template) (i32, string) | FileError`
+
+Make a new file with a unique name, and open it. The template ends with `XXXXXX`, and the
+function replaces those six characters. The file has the permission bits 0o600 and is open
+for reading and writing. The answer is the descriptor and the path. The caller closes the
+descriptor and removes the file.
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match fd_mkstemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`.
+
+### `mkdtemp(string template) string | FileError`
+
+Make a new directory with a unique name and the permission bits 0o700. The template ends with
+`XXXXXX`. The answer is the path. The caller removes the directory.
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match mkdtemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`. For a directory that removes itself, see `TempDir` in
+[File-System Operations](fs.md).
 
 ### `fd_open(string path, i32 intent, i32 mode) i32 | FileError`
 

@@ -803,6 +803,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **Temporary files in `<io/fs>` and `<io/files>`.** `temp_dir()` gives `$TMPDIR` or `/tmp`.
+  `create_temp(prefix)` makes a file with the bits 0o600 and gives the open `File` and its
+  path; the caller removes it. `create_temp_dir(prefix)` gives a `TempDir`, an opaque struct
+  that removes its tree when it is dropped, or at once with `remove()`. The primitives are
+  `fd_mkstemp` and `mkdtemp` in `<io/files>`. A prefix with a `/` is refused.
 - **One-shot file helpers in `<io/fs>`.** `read_to_string`, `read_bytes`, `write_string`,
   `write_bytes` and `append_string` take a path, do one job, and close the file. All of
   them answer `IoError`, and a close that fails is an error. `read_to_string` gives

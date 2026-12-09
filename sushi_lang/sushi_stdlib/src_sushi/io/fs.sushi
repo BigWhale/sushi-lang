@@ -15,6 +15,7 @@ unvisited and a loop cannot form.
 public use <io/contracts>
 use <io/files>
 use <io/path>
+use <sys/env>
 use <sys/platform>
 
 ##:
@@ -276,6 +277,159 @@ public fn append_string(string path, string text) ~ | IoError:
     f.write(text)??
     f.close()??
     return Result.Ok(~)
+
+##:
+Gives the directory for temporary files.
+
+The function reads the environment variable `TMPDIR`. When it is not set, or it is empty,
+the answer is `/tmp`. The answer has no `/` at the end.
+
+- Returns: The path of the directory.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    println("{temp_dir().len() > 0}")
+    return 0
+```
+  This prints `true`.
+:##
+public fn temp_dir() string:
+    match getenv("TMPDIR"):
+        Maybe.Some(value) ->
+            if (not value.is_empty()):
+                let string trimmed = value.trim_end_matches("/")
+                if (trimmed.is_empty()):
+                    return "/"
+                return trimmed.clone()
+        Maybe.None -> ~
+    return "/tmp"
+
+##:
+Makes a new file in the temporary directory, and opens it.
+
+The name is `prefix`, then six random characters. The file is new and has the permission
+bits 0o600. The caller removes the file: it stays when the handle is dropped.
+
+- Parameter prefix: The start of the file name. It has no `/`. It can be empty.
+- Returns: The open file, for reading and writing, and its path.
+- Errors: IoError.InvalidInput, when the prefix holds a `/`. IoError, when the file cannot
+  be made.
+- Example:
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | IoError:
+    let (File f, string path) = create_temp("mh_")??
+    println("made: {exists(path)}")
+    f.close()??
+    remove(path)??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+  This prints `made: true`.
+:##
+public fn create_temp(string prefix) (File, string) | IoError:
+    if (prefix.contains("/")):
+        return Result.Err(IoError.InvalidInput)
+    let (i32 fd, string path) = fd_mkstemp(temp_dir_template(prefix))??
+    return Result.Ok((File(fd: fd, owned: true), path))
+
+##:
+Gives the template of a temporary path: the temporary directory, the prefix and `XXXXXX`.
+
+- Parameter prefix: The start of the name.
+- Returns: The template.
+:##
+fn temp_dir_template(string prefix) string:
+    return join(temp_dir(), prefix).concat("XXXXXX")
+
+##:
+A directory in the temporary directory that removes itself, and everything under it.
+
+The directory is removed when its owner leaves scope. A destructor has nowhere to put an
+error, so a failed removal is lost there. Call `remove()` to see it. The struct is opaque:
+a program cannot make one over a path of its own, so a TempDir cannot remove a directory
+that it did not make.
+:##
+public opaque struct TempDir:
+    ##: The path of the directory, or an empty string after `remove()`. :##
+    string path
+
+##:
+Makes a new directory in the temporary directory.
+
+The name is `prefix`, then six random characters. The directory is new and has the
+permission bits 0o700. The result removes the directory and its content when it is dropped.
+
+- Parameter prefix: The start of the directory name. It has no `/`. It can be empty.
+- Returns: The new directory.
+- Errors: FileError.InvalidPath, when the prefix holds a `/`. FileError, when the directory
+  cannot be made.
+- Example:
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn main() i32:
+    match create_temp_dir("mh_"):
+        Result.Ok(dir) ->
+            println("made: {is_dir(dir.path())}")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+  This prints `made: true`.
+:##
+public fn create_temp_dir(string prefix) TempDir | FileError:
+    if (prefix.contains("/")):
+        return Result.Err(FileError.InvalidPath)
+    let string path = mkdtemp(temp_dir_template(prefix))??
+    return Result.Ok(TempDir(path: path))
+
+##:
+Gives the path of the directory.
+
+- Returns: A copy of the path. It is empty after `remove()`.
+:##
+public extend TempDir path() string:
+    return self.path.clone()
+
+##:
+Removes the directory and everything under it, and CONSUMES the handle.
+
+Use it when the failure must be seen. Afterwards the drop of the handle does nothing.
+
+- Errors: FileError, when an entry cannot be removed.
+:##
+public extend TempDir remove(nom self) ~ | FileError:
+    let string target = self.path.clone()
+    self.path := ""
+    if (target.is_empty()):
+        return Result.Ok(~)
+    remove_all(target)??
+    return Result.Ok(~)
+
+##:
+Removes the tree of the directory when its owner leaves scope, if `remove()` did not.
+:##
+extend TempDir with Drop:
+    ##:
+    Removes the directory and its content. An error is lost.
+    :##
+    fn drop(poke self) ~:
+        if (not self.path.is_empty()):
+            let string target = self.path.clone()
+            self.path := ""
+            match remove_all(target):
+                Result.Ok(_) -> ~
+                Result.Err(_) -> ~
 
 ##:
 Collects the regular files under one directory into the accumulator.

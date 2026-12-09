@@ -1,0 +1,36 @@
+# TempDir removes its tree on drop, and remove() does it at once; a prefix with a slash is refused.
+# TEST_ENV: TMPDIR=.
+# EXPECT_STDOUT_EXACT: "dropped: true\nremoved: true\nslash: InvalidPath\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/fs>
+use <io/files>
+
+fn fill() string | FileError:
+    let TempDir d = create_temp_dir("mh_")??
+    let string deep = "{d.path()}/a"
+    mkdir_all(deep, 0o755)??
+    match write_string("{deep}/b.txt", "x"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    return Result.Ok(d.path())
+
+fn removed() bool | FileError:
+    let TempDir d = create_temp_dir("mh_")??
+    let string p = d.path()
+    d.remove()??
+    return Result.Ok(not exists(p))
+
+fn body() i32 | FileError:
+    let string p = fill()??
+    println("dropped: {not exists(p)}")
+    println("removed: {removed()??}")
+    match create_temp_dir("a/b"):
+        Result.Ok(_) -> println("slash: Ok")
+        Result.Err(FileError.InvalidPath) -> println("slash: InvalidPath")
+        Result.Err(_) -> println("slash: other")
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

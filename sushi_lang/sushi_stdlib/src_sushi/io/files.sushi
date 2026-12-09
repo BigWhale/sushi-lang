@@ -18,6 +18,8 @@ unsafe external "C" as libc because "the path and descriptor calls of the C libr
     fn symlink(string target, string link) i32 = "symlink"
     fn readlink(string path, poke u8[] buf, i64 size) i64 = "readlink"
     fn chmod(string path, i32 mode) i32 = "chmod"
+    fn mkstemp(poke u8[] template) i32 = "mkstemp"
+    fn mkdtemp(poke u8[] template) Maybe@(ptr) = "mkdtemp"
     fn open(string path, i32 flags, ...) i32 = "open"
     fn lseek(i32 fd, i64 offset, i32 whence) i64 = "lseek"
     fn dup(i32 fd) i32 = "dup"
@@ -253,6 +255,80 @@ public fn chmod(string path, i32 mode) ~ | FileError:
     if (rc == 0):
         return Result.Ok(~)
     return Result.Err(FileError.from_errno(code))
+
+##:
+Gives the bytes of a template and one 0 byte, as the C library reads them.
+
+- Parameter template: The template of the path.
+- Returns: The buffer that `mkstemp()` and `mkdtemp()` write into.
+:##
+fn template_buffer(string template) u8[]:
+    let u8[] buf = template.to_bytes()
+    buf.push(0 as u8)
+    return buf
+
+##:
+Gives the path that the C library wrote into a template buffer.
+
+- Parameter buf: The buffer, with the 0 byte at the end.
+- Returns: The path, repaired.
+:##
+fn template_path(u8[] buf) string:
+    let u8[] raw = buf[0..buf.len() - 1].clone()
+    return __sushi_string_repaired(nom raw)
+
+##:
+Makes a new file with a unique name, and opens it.
+
+The function calls `mkstemp()`. The file is new, has the permission bits 0o600, and is open
+for reading and writing. The caller owns the descriptor and removes the file.
+
+- Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
+- Returns: The descriptor and the path of the new file.
+- Errors: FileError, when the file cannot be made (for example `FileError.InvalidPath` for a
+  template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing directory).
+- Example:
+  ```sushi
+  match fd_mkstemp("/no/such/dir/mhXXXXXX"):
+      Result.Ok(_) -> println("made")
+      Result.Err(_) -> println("not made")
+  ```
+  This prints `not made`.
+:##
+public fn fd_mkstemp(string template) (i32, string) | FileError:
+    let u8[] buf = template_buffer(template)
+    let i32 fd = libc.mkstemp(poke buf)
+    let i32 code = errno()
+    if (fd < 0):
+        return Result.Err(FileError.from_errno(code))
+    return Result.Ok((fd, template_path(buf)))
+
+##:
+Makes a new directory with a unique name.
+
+The function calls `mkdtemp()`. The directory is new and has the permission bits 0o700. The
+caller removes it.
+
+- Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
+- Returns: The path of the new directory.
+- Errors: FileError, when the directory cannot be made (for example `FileError.InvalidPath`
+  for a template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing
+  parent).
+- Example:
+  ```sushi
+  match mkdtemp("/no/such/dir/mhXXXXXX"):
+      Result.Ok(_) -> println("made")
+      Result.Err(_) -> println("not made")
+  ```
+  This prints `not made`.
+:##
+public fn mkdtemp(string template) string | FileError:
+    let u8[] buf = template_buffer(template)
+    let Maybe@(ptr) made = libc.mkdtemp(poke buf)
+    let i32 code = errno()
+    match made:
+        Maybe.Some(_) -> return Result.Ok(template_path(buf))
+        Maybe.None -> return Result.Err(FileError.from_errno(code))
 
 ##:
 Gives the `open()` flags of an intent of `fd_open`.

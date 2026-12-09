@@ -256,6 +256,81 @@ fn main() i32:
     return 0
 ```
 
+## Temporary files
+
+The names are made by the C library (`mkstemp()` and `mkdtemp()`), in the directory of
+`temp_dir()`. Each name is the prefix and six random characters. The prefix has no `/`.
+
+`create_temp` leaves the file: the caller removes it. `TempDir` removes its whole tree when
+its owner leaves scope.
+
+### `temp_dir() string`
+
+The directory for temporary files: `$TMPDIR` when it is set and not empty, else `/tmp`. The
+answer has no `/` at the end. The function cannot fail.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    println("{temp_dir().len() > 0}")
+    return 0
+```
+
+This prints `true`.
+
+### `create_temp(string prefix) (File, string) | IoError`
+
+Make a new file with the permission bits 0o600, and open it for reading and writing. The
+answer is the open handle and the path. A prefix with a `/` gives `IoError.InvalidInput`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | IoError:
+    let (File f, string path) = create_temp("mh_")??
+    println("made: {exists(path)}")
+    f.close()??
+    remove(path)??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+
+This prints `made: true`.
+
+### `TempDir`
+
+A directory that removes itself and everything under it. The struct is `opaque`: a program
+cannot make one over a path of its own, so a `TempDir` cannot remove a directory that it did
+not make.
+
+- `path() string` gives a copy of the path. It is empty after `remove()`.
+- `remove(nom self) ~ | FileError` removes the tree and gives the error. It consumes the
+  handle, so the drop after it does nothing.
+- The drop removes the tree and loses the error.
+
+### `create_temp_dir(string prefix) TempDir | FileError`
+
+Make a new directory with the permission bits 0o700. A prefix with a `/` gives
+`FileError.InvalidPath`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn main() i32:
+    match create_temp_dir("mh_"):
+        Result.Ok(dir) ->
+            println("made: {is_dir(dir.path())}")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `made: true`. The directory is gone after the call.
+
 ## Extension methods
 
 One extension method on a predefined enum is public. This module is the home of
