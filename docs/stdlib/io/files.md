@@ -34,7 +34,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 |---|---|
 | `exists`, `is_file`, `is_dir`, `fd_isatty` | None. A path or a descriptor that cannot be examined gives `false` |
 | `file_size`, `mtime`, `ctime`, `mode`, `path_stat`, `is_symlink` | The `stat()` or `lstat()` call fails (for example `NotFound`) |
-| `remove`, `rmdir`, `mkdir`, `rename` | The `unlink()`, `rmdir()`, `mkdir()` or `rename()` call fails |
+| `remove`, `rmdir`, `mkdir`, `rename`, `symlink`, `readlink`, `readlink_bytes`, `chmod` | The `unlink()`, `rmdir()`, `mkdir()`, `rename()`, `symlink()`, `readlink()` or `chmod()` call fails |
 | `read_dir` | `opendir()` or `readdir()` fails. An allocation failure stops the program with `RE2021` |
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
@@ -702,6 +702,81 @@ fn main() i32:
 ```
 
 **Note:** Atomically replaces destination if it exists.
+
+### symlink
+
+Make a symbolic link. The target is stored as written; it does not have to exist.
+
+```sushi
+fn symlink(string target, string link) ~ | FileError
+```
+
+**Errors:** `FileError.AlreadyExists` when `link` exists, and the other `FileError` values of `symlink()`.
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match symlink("t.txt", "/no/such/dir/l"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`.
+
+### readlink / readlink_bytes
+
+Read the target of a symbolic link. `readlink` repairs each bad byte sequence to U+FFFD.
+`readlink_bytes` gives the exact bytes.
+
+```sushi
+fn readlink(string path) string | FileError
+fn readlink_bytes(string path) u8[] | FileError
+```
+
+**Errors:** `FileError.NotFound` for a missing path. A path that is not a link is also an error.
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match readlink("/no/such/link"):
+        Result.Ok(_) -> println("read")
+        Result.Err(_) -> println("not read")
+    match readlink_bytes("/no/such/link"):
+        Result.Ok(_) -> println("read")
+        Result.Err(_) -> println("not read")
+    return 0
+```
+
+This prints `not read` two times.
+
+### chmod
+
+Set the permission bits of a path. The function follows a symbolic link.
+
+```sushi
+fn chmod(string path, i32 mode) ~ | FileError
+```
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match chmod("/no/such/file", 0o644):
+        Result.Ok(_) -> println("changed")
+        Result.Err(_) -> println("not changed")
+    return 0
+```
+
+This prints `not changed`.
 
 ### mtime / ctime
 

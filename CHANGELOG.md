@@ -807,6 +807,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `write_bytes` and `append_string` take a path, do one job, and close the file. All of
   them answer `IoError`, and a close that fails is an error. `read_to_string` gives
   `IoError.InvalidUtf8` with the offset of the first bad byte.
+- **`symlink`, `readlink`, `readlink_bytes` and `chmod` in `<io/files>`.** `symlink` makes a
+  link, `readlink` gives its target with each bad byte sequence repaired to U+FFFD,
+  `readlink_bytes` gives the exact bytes, and `chmod` sets the permission bits. All of them
+  answer `FileError`.
 - **The test runner can find a read or a write outside a heap block (#1399).** The new
   fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
   guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program
