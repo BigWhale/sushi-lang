@@ -43,6 +43,7 @@ from sushi_lang.semantics.shir.loop_kind import (
     CountedRange, Cursor, HashMapCursor, IteratorValue, Protocol)
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
+from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import ReferenceType
 
@@ -470,13 +471,13 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     before its body: the bare binders, the `peek` and `poke` binders (`references.py`), and
     the `nom` binders, which take their payload out of a scrutinee that the match owns
     (`pattern_takes.py`). The owners that the binders of an arm freeze are released at the
-    end of the arm. A tuple literal that owns, as the scrutinee, builds no tuple, and each
-    part is a root of its own."""
+    end of the arm. A tuple literal as the scrutinee builds no tuple, and each part is a
+    root of its own (`in_place_parts`)."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
     if any(found is None for found in binders):
         arms.unhandled(checker, node)
     references = [reference_binders(arm.pattern) for arm in node.arms]
-    roots = in_place_roots(checker, node)
+    roots = in_place_parts(node)
     for root in roots or (node.scrutinee,):
         arms.check(checker, root)
         if node.consumes:
@@ -523,17 +524,6 @@ def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, .
         elif items:
             positions.append((root, p.Or(pattern.shir_id, pattern.loc, items)))
     return positions
-
-
-def in_place_roots(checker: 'BorrowChecker', node: s.Match) -> tuple[e.ShirExpr, ...]:
-    """The parts of a tuple literal that owns, as the scrutinee: the match builds no tuple,
-    and each part is a root of its own (ruling 3 of docs/design/tuples.md). None for any
-    other scrutinee."""
-    scrutinee = node.scrutinee
-    if isinstance(scrutinee, e.TupleInit) and checker.types.type_class(
-            read_type(checker, scrutinee)) is TypeClass.MOVE:
-        return tuple(scrutinee.parts)
-    return ()
 
 
 def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]

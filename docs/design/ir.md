@@ -2250,8 +2250,8 @@ binders before its body: a bare binder of a plain payload or of a plain tuple pa
 read-only view of it (CE2414 for a write or a rebind, with a note at the name of the
 variant, or at the tuple pattern, that binds it), and a position that takes it takes a
 copy (`ADOPT`). The alternatives of `|` share one local, and the first alternative gives
-the span of the note. A tuple literal as the scrutinee is checked as any `TupleInit`: each
-part of plain values is a copy. A bare binder of a payload or a part that OWNS is a
+the span of the note. A bare binder of a part of a tuple literal of plain values is a
+copy. A bare binder of a payload or a part that OWNS is a
 borrowed view of it: a let-borrow of the owner of the scrutinee, with a region row (see
 the rows above), and SLIR lowering gives it a view local (8.9). A `peek` or a `poke` binder
 is a reference binding: it borrows its payload place with its mode for the whole arm, and
@@ -2277,13 +2277,12 @@ builder ([CE2434](../error-catalog.md#ce2434)). A `peek` or `poke` binder of a v
 payload or of a tuple part is a reference binding of its payload place (see "A reference in
 `borrow`" below). The owners that the binders of an arm freeze are released at the end of
 the arm, so a second match on the same owner is no second borrow. A tuple
-literal that owns, as the scrutinee, builds NO tuple (ruling 3 of `tuples.md`): each part
-is a root of its own, which the match reads; a part is a consuming use only when the match
+literal as the scrutinee builds NO tuple, of plain parts and of owning parts alike (ruling 3
+of `tuples.md`, `in_place_parts`): each part is a root of its own, which the match reads; a part is a consuming use only when the match
 consumes (`match nom (a, b):` takes each part), and a binder of a part views that part, so
 its owners are the owners of the part. A binder of a part of a tuple literal is a view of that
 part, and [CE2411](../error-catalog.md#ce2411) and [CE2412](../error-catalog.md#ce2412) at it carry
-a note at the binder. A tuple literal of plain parts
-is checked as above. A `Loop` with a
+a note at the binder. A `Loop` with a
 `Cond` source reads its condition once, at the entry, and checks its body in two rounds.
 The first round is a DISCOVERY round: it reports no error, writes no row and records no
 exit, and it gives the facts that come round the back edge (the end of the body and each
@@ -3710,7 +3709,7 @@ backstop of the checker.
 | `Match` on an enum | when each arm is `_`, or a variant (or an `Or` of variants) whose items are binders or `_`: ONE `Discriminant` of the scrutinee into a local and ONE `SwitchInt` on it. Each variant of an arm is one case of that arm, at its tag, and `otherwise` is the `_` arm, or `None` when the arms cover the enum. Else a chain of tests in source order (see below). A binder reads its payload value through `Downcast` + `Field`. An `Own(...)` item tests nothing: its pointee is at `Deref(Field(place, 0))`, and a test or a binder inside it reads that place |
 | `Match` on an integer | with only literal arms: ONE `SwitchInt` on the value. Each literal alternative of an arm is one case of that arm, at the value that the type of the scrutinee reads (`semantics/integer_patterns.py`: lowering calls `literal_value` and `pattern_interval` over the written constant and the scrutinee type, and reads no row), and `otherwise` is the `_` arm, or `None` when the arms cover the type. With a range arm: a chain of tests in source order (see below). A literal is a `SwitchInt` on the value with one case; a range is two compares, `>=` its low bound and `<=` its high bound, each into a `bool` local and a `SwitchInt` on it |
 | `Match` on a string | a chain of tests in source order (see below): each a `Call` of the intrinsic `eq` (8.6) into a `bool` local, and a `SwitchInt` on it |
-| `Match` on a tuple | always a chain of tests in source order (see below). The parts of a tuple pattern are at the places `Field(place, index)` of the scrutinee, and each part is tested by the rule of its own kind: a literal, a range, a variant, a nested tuple; a binder and `_` test nothing. A place that owns is read where it is, and a new value is a temporary of the match statement, which drops it at its end. A tuple LITERAL that owns, or whose arms have a `peek` or `poke` binder, builds no tuple (ruling 3 of `tuples.md`), so a `poke` binder writes the place of its part: each part is evaluated once, from left to right, as a scrutinee of its own (a place is read where it is, a new value and a part that the match takes go into a temporary of the statement), and the parts of a tuple pattern are at the operand of each part |
+| `Match` on a tuple | always a chain of tests in source order (see below). The parts of a tuple pattern are at the places `Field(place, index)` of the scrutinee, and each part is tested by the rule of its own kind: a literal, a range, a variant, a nested tuple; a binder and `_` test nothing. A place that owns is read where it is, and a new value is a temporary of the match statement, which drops it at its end. A tuple LITERAL builds no tuple (ruling 3 of `tuples.md`, `in_place_parts`), so a `poke` binder writes the place of its part: each part is evaluated once, from left to right, as a scrutinee of its own (a place is read where it is, a new value and a part that the match takes go into a temporary of the statement), and the parts of a tuple pattern are at the operand of each part |
 | `Loop`, kind `While` | header block, `SwitchInt`, body, `Goto` header. The blocks are made in the order header, the blocks of the condition (an `and` or an `or` in it), body, the zero block (when the condition has a local, see below), exit |
 | `Break`, `Continue` | the drops of each scope of the loop body that it leaves (8.10, rule 2), then `Goto` the exit, or for a `Continue` the next round: the header of a `While`, the step of a `CountedRange` |
 | `Loop`, kind `CountedRange` | in the scope of the loop statement: each bound one time, the start first, into an `i32` local (a constant stays a constant), the count `end - start` into a local (plus one when inclusive), and a counter local at 0. The header compares `counter < count` into a `bool` local and switches; a count below one walks nothing, so the count needs no clamp. The body writes the binder first: `start + counter`, or with `.rev()` `last - counter`, where `last` is `end` (less one, into a local, when exclusive). The step block adds one to the counter and goes to the header; the end of the body and a `Continue` go to the step. Two constant bounds take the count and the first value of `plan_range` (`semantics/ranges.py`) as constants. The zero edge goes to a block of its own as for a `While`. The blocks are made in the order header, body, step, the zero block, exit |

@@ -15,7 +15,7 @@ answers of `typecheck`:
   a borrow, and each slot takes its own copy);
 - the scrutinee of a `Match` that consumes (`match nom r:`); a tuple literal there gives
   each part, and its parts are no consuming use when the match does not consume: a tuple
-  literal that owns builds no tuple, and each part is a root (ruling 3 of tuples.md);
+  literal builds no tuple, and each part is a root (ruling 3 of tuples.md);
 - the operand of a `Try`, and the operand of every `Cast`: a conversion takes it as
   `nom self`, and an identity cast moves it (a plain operand gets ADOPT);
 - the iterable of a `Loop` over an iterator value or a `next()` type that does not walk

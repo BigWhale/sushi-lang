@@ -1,0 +1,15 @@
+# A `poke` binder in the alternatives of `|` over a tuple literal of Copy parts borrows the
+# variable of its part in place. A change of that variable while the binder is live is
+# CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32 x0 = 1
+    let i32 y0 = 5
+    match (x0, y0):
+        (poke x, 5) | (7, poke x) ->
+            x0 := 3
+            x := 10
+        _ -> println("other")
+    println(x0)
+    return 0

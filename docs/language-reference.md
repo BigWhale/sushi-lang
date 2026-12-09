@@ -3097,7 +3097,10 @@ fn main() i32:
   writes through to them. `match nom (a, b):` hands each element to the match, so a `nom`
   binding is legal and a later use of an owning element is **[CE2405](error-catalog.md#ce2405)**. Each element is
   its own scrutinee: an arm can take `a` and leave `b`, and the match destroys `b` at its
-  end.
+  end. The rule is the same for an element of a Copy type (`i32`): a `poke` binding of `a`
+  borrows `a`, so a change of `a` while the binding is live is **[CE2412](error-catalog.md#ce2412)**, and a `nom`
+  binding of `a` without `match nom` is **[CE2432](error-catalog.md#ce2432)**. A bare binding of a Copy element is a
+  copy, and the arm can change `a`.
 
 ```sushi
 fn main() i32:

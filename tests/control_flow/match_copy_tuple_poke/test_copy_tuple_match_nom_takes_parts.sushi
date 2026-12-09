@@ -1,0 +1,11 @@
+# `match nom` over a tuple literal of Copy parts takes its parts, so a `nom` binder of a
+# named part is legal.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1 5\n"
+
+fn main() i32:
+    let i32 x0 = 1
+    let i32 y0 = 5
+    match nom (x0, y0):
+        (x, nom y) -> println("{x} {y}")
+    return 0

@@ -271,12 +271,28 @@ in an enum payload, and in the payload of an enum pattern inside a tuple pattern
 
 **Ruling 3: the tuple-literal scrutinee.** `match (a, b):` builds no tuple. Each element is
 a ROOT of its own: the typecheck pass types the literal as a tuple, so the patterns are
-checked against `(A, B)`, but the borrow pass and the backend read the elements one by one
-(`match_scrutinees`, `passes/borrow/statements.py`). Each element is evaluated once, from
-left to right, and it takes the rules of a named scrutinee: a name or a place is borrowed
-(a `poke` binding writes through to it), a temporary is owned. `match nom (a, b):` consumes
-each element (the `MATCH_SCRUTINEE` position), so a later use of an owning element is
-**[CE2405](../error-catalog.md#ce2405)**. The all-or-nothing rule of [CE2433](../error-catalog.md#ce2433) holds per root, so an arm can take `a` and
+checked against `(A, B)`, but the borrow pass and SLIR read the elements one by one. The
+two read one rule (`in_place_parts`, `semantics/shir/tuple_scrutinee.py`). Each element is
+evaluated once, from left to right, and it takes the rules of a named scrutinee: a name or
+a place is borrowed (a `poke` binding writes through to it), a temporary is owned.
+
+The rule is the same for Copy elements and Move elements, with or without a `peek` or
+`poke` binder (#1457):
+
+- A `peek` or `poke` binder of an element that is a name or a place borrows that place.
+  A change of the place while the binder is live is
+  **[CE2412](../error-catalog.md#ce2412)**, and a write through a `poke` binder changes it.
+- A bare binder of a Copy element is a copy. It freezes nothing, so the arm can change
+  the place, and the binder keeps the old value.
+- A `nom` binder of an element that is a name or a place is
+  **[CE2432](../error-catalog.md#ce2432)**, as for a named scrutinee: the match only
+  borrows the element. `match nom (a, b):` takes the elements, and then a `nom` binder is
+  legal.
+- A `poke` binder of an element that is a temporary (`(a + 1, b)`) writes the temporary.
+  The name that the temporary was computed from does not change.
+
+`match nom (a, b):` consumes each element (the `MATCH_SCRUTINEE` position), so a later use
+of an owning element is **[CE2405](../error-catalog.md#ce2405)**. The all-or-nothing rule of [CE2433](../error-catalog.md#ce2433) holds per root, so an arm can take `a` and
 leave `b`; the match then destroys `b` at its end.
 
 **Lowering.** A `match` over an enum scrutinee is a `SwitchInt` on the `Discriminant` in

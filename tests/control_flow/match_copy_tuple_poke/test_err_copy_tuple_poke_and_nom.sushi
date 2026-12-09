@@ -1,0 +1,11 @@
+# A `nom` binder of a named part of a tuple literal of Copy parts is CE2432, also when a
+# `poke` binder of another part is in the same arm.
+# EXPECT_ERROR_CODES_EXACT: CE2432
+
+fn main() i32:
+    let i32 x0 = 1
+    let i32 y0 = 5
+    match (x0, y0):
+        (poke x, nom y) -> x := y
+    println(x0)
+    return 0

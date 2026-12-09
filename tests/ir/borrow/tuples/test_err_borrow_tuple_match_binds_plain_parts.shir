@@ -16,7 +16,7 @@ ShirBody both
   params : [(_0 "a": i32, Guaranteed), (_1 "b": i32, Guaranteed)]
   locals : [_2 "x": i32, _3 "y": i32]
   block  :
-    Match(TupleInit([adopt LocalRef(_0), adopt LocalRef(_1)]), [Arm(Tuple([Literal(0), Literal(0)]), [Return(adopt Lit(0))]), Arm(Tuple([(_2, Bare), (_3, Bare)]), [Return(adopt Binary(*, LocalRef(_2), LocalRef(_3)))])], consumes: false)
+    Match(TupleInit([LocalRef(_0), LocalRef(_1)]), [Arm(Tuple([Literal(0), Literal(0)]), [Return(adopt Lit(0))]), Arm(Tuple([(_2, Bare), (_3, Bare)]), [Return(adopt Binary(*, LocalRef(_2), LocalRef(_3)))])], consumes: false)
 
 ShirBody inner
   params : [(_0 "m": Maybe@((i32, i32)), Guaranteed)]

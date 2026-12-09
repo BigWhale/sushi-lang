@@ -6,6 +6,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **A tuple literal as a `match` scrutinee builds no tuple, also for Copy parts (#1457).**
+  Each part that is a name or a place is borrowed, as a named scrutinee is (ruling 3 of the
+  tuple design). In `match (x0, y0): (poke x, 5) -> x0 := 3`, the change of `x0` while `x`
+  is live is now CE2412; before, the compiler stopped with the internal error CE0158. A
+  `peek` binder takes the same rule. A `nom` binder of a named Copy part without
+  `match nom` is now CE2432 (`match (x0, y0): (x, nom y)`), as for a named Copy scrutinee;
+  `match nom (x0, y0):` stays legal. A bare binder of a Copy part stays a copy, and a `poke`
+  binder of a temporary part (`(x0 + 1, y0)`) writes the temporary. The borrow pass and SLIR
+  read one rule for this (`in_place_parts`). BREAKING.
 - **An extension declares the type parameters of its target (#1442).** Write
   `extend@(T) Box@(T) f()`, `extend@(T: Clone) T[] g()`, `extend@(T) Iterator@(peek T) h()`
   and `extend@(K, V) HashMap@(K, V) with P:`. Before, a bare name that the program did not

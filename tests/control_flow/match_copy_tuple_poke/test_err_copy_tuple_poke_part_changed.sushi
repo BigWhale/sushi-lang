@@ -1,0 +1,15 @@
+# A `poke` binder of a part of a tuple literal of Copy parts borrows the variable of that
+# part in place (ruling 3 of tuples.md). A change of the variable while the binder is live
+# is CE2412, as for a tuple literal of Move parts.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32 x0 = 1
+    let i32 y0 = 5
+    match (x0, y0):
+        (poke x, 5) ->
+            x0 := 3
+            x := 10
+        _ -> println("other")
+    println(x0)
+    return 0
