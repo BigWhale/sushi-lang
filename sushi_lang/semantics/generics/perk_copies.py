@@ -44,8 +44,8 @@ class PerkCopies:
     def __init__(self, tables: Any, substitutor: Any) -> None:
         self.tables = tables
         self.substitutor = substitutor
-        # (template, type name, copy) of each copy whose body is not placed and checked yet.
-        self.pending: List[Tuple[Any, str, Any]] = []
+        # (template, copy) pairs whose body is not placed and checked yet.
+        self.pending: List[Tuple[Any, Any]] = []
         # The (type, perk) pairs already asked about: a second miss is a real miss.
         self._asked: Set[Tuple[str, str]] = set()
 
@@ -82,11 +82,11 @@ class PerkCopies:
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
             if perk_impls.register(copy, type_name, unit_name=template.unit_name):
-                self.pending.append((template, type_name, copy))
+                self.pending.append((template, copy))
                 cut = True
         return cut
 
-    def take_pending(self) -> List[Tuple[Any, str, Any]]:
+    def take_pending(self) -> List[Tuple[Any, Any]]:
         """Hand over the copies cut since the last call."""
         pending, self.pending = self.pending, []
         return pending

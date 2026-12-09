@@ -899,7 +899,7 @@ class SemanticAnalyzer:
         homes = [units.get(ext.home_unit or "") for ext in batch]
         if self.perk_copies is not None:
             homes += [self._home_unit(template.unit_name, compilation_order)
-                      for template, _type_name, _copy in self.perk_copies.pending]
+                      for template, _copy in self.perk_copies.pending]
         homes += [unit for unit, impl in self._unreached_perk_impls
                   if not self._names_no_instance(impl)]
         homes += [unit for ast, _fn in (monomorphizer.late_bodies or ())
@@ -1131,8 +1131,8 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, type_name, impl in self.perk_copies.take_pending():
-            home = self._adopt_perk_copy(template, type_name, impl, compilation_order,
+        for template, impl in self.perk_copies.take_pending():
+            home = self._adopt_perk_copy(template, impl, compilation_order,
                                          monomorphizer, fn_instantiations)
             if home is not None:
                 placed.append((home, impl))
@@ -1296,11 +1296,10 @@ class SemanticAnalyzer:
             if not self.tables.perk_impls.register(impl, type_name,
                                             unit_name=template.unit_name):
                 continue
-            self._adopt_perk_copy(template, type_name, impl, compilation_order,
-                                  monomorphizer, fn_instantiations)
+            self._adopt_perk_copy(template, impl, compilation_order, monomorphizer,
+                                  fn_instantiations)
 
-    def _adopt_perk_copy(self, template, type_name: str, impl,
-                         compilation_order: list[Unit],
+    def _adopt_perk_copy(self, template, impl, compilation_order: list[Unit],
                          monomorphizer, fn_instantiations: set) -> Optional[Unit]:
         """Put a perk-implementation copy in the home unit of its template.
 
@@ -1310,9 +1309,9 @@ class SemanticAnalyzer:
         home = self._home_unit(template.unit_name, compilation_order)
         if home is not None:
             home.ast.perk_impls.append(impl)
-        for held in self.tables.perk_impls.methods_of(type_name, perk=impl.perk_name):
+        for method in impl.methods:
             fn_instantiations |= monomorphizer.collect_from_perk_method_body(
-                impl.target_type, held.method, template.filename)
+                impl.target_type, method, template.filename)
         return home
 
     def _cut_templates_for_late_instantiations(self, monomorphizer, compilation_order,
