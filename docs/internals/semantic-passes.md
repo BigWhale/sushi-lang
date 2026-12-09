@@ -160,6 +160,28 @@ of another kind holds: [`CE0006`](../error-catalog.md#ce0006) for a struct besid
 pair. A refused declaration enters no table. Two declarations of one kind
 stay with that kind's collector and its own code.
 
+### `Self`: filled in, then refused everywhere else
+
+The parse makes `ReceiverType` from a bare `Self` in a type position. The collect pass then
+applies two rules of `semantics/receiver.py` to each unit:
+
+1. Before the collectors run, a struct, an enum, an error type or a perk named `Self` is
+   [`CE4023`](../error-catalog.md#ce4023), and the declaration enters no table.
+2. `PerkCollector._collect_perk_impl` first puts the target type in the place of `Self` in
+   each method of `extend T with P:`, in its signature and its body (`normalize_method`,
+   over `walk_nodes`). Directly after `collect_implementations`,
+   `reject_misplaced_receivers` reads `signature_types` and the body walk: a `Self` that is
+   left outside a perk definition, and `| Self` in the channel of a perk method, are
+   [`CE4023`](../error-catalog.md#ce4023). An implementation whose target is `Self` gives one
+   CE4023, at the target.
+
+A CE4023 stops the analysis after the `entrypoint` stage, before `instantiate`, as a refused
+pack body does: a `Self` with no implementing type has no type to stand for, and a later
+pass would only read the fault back. So after the collect pass, only a perk contract holds
+`Self`. A constraint reads it as the type parameter (`_as_implementation`), and the contract
+check reads it as the target (`_filled`). An end-of-analysis scan, the declaration table and
+the SLIR verifier check that no `Self` reached them.
+
 ### A unit is collected after the units it depends on
 
 The compilation order (`UnitManager.topological_sort`) yields every unit AFTER the units
@@ -175,10 +197,10 @@ creates. That is why a library unit comes first without being told to.
 The order also serves the two rules that read the perk table when an implementation is
 collected -- the perk exists ([`CE4003`](../error-catalog.md#ce4003)), and its marker lets this unit implement it
 ([`CE4011`](../error-catalog.md#ce4011)). A perk declared next door is in the table when the implementing unit is reached.
-Five perks are in the table before any unit is collected: `Drop`, `Hashable`, `Eq`, `Ord`
-and `Display`, the compiler's own (`register_predefined_perks`). The contracts of `Eq` and
-`Ord` hold a receiver placeholder (`ReceiverType`) where a user perk cannot write `Self`;
-only this function builds it. The constraint check reads `Hashable` through the derive
+Six perks are in the table before any unit is collected: `Drop`, `Hashable`, `Eq`, `Ord`,
+`Display` and `Clone`, the compiler's own (`register_predefined_perks`). The contracts of
+`Eq`, `Ord` and `Clone` write the implementing type as `Self` (`ReceiverType`), as a user
+perk can. The constraint check reads `Hashable` through the derive
 pass's predicate, `hashability_of`, and `Eq`, `Ord` and `Display` through the contract
 walk (`operand_contract`), so no implementation table entry stands for a derived hash or
 a derived contract.

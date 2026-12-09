@@ -3126,7 +3126,7 @@ This is the orphan rule, narrowed to one perk: only the unit that declares a typ
 
 **Help:** `declare it as a plain extension method on the type ('extend T static name(...)'); a perk contracts instance methods only`
 
-A perk has no `Self`, so a contract cannot say 'returns one of me' and a constructor has no signature to declare there. The compiler refuses a `static` in a perk implementation and points at the marker. Declare the static as a plain extension method on the type (`extend Vec static at(...)`) -- it is as visible as the type either way -- and leave the perk to the instance methods it can contract.
+A perk contract holds instance methods only; a static method in a perk is planned ([Perk contracts](design/perk-contracts.md), section 2.3). The compiler refuses a `static` in a perk implementation and points at the marker. Declare the static as a plain extension method on the type (`extend Vec static at(...)`) -- it is as visible as the type either way -- and leave the perk to the instance methods it can contract.
 
 ### CE4015 {#ce4015}
 

@@ -1,0 +1,25 @@
+# A method of a generic-target perk implementation that is not in the contract names a
+# generic instance (`Tag@(T)`). The copy for `Box@(i32)` names `Tag@(i32)`, and no other
+# code names it, so the copy itself must bring it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n"
+
+struct Box@(T):
+    T item
+
+struct Tag@(T):
+    i32 n
+
+perk Wrap:
+    fn maybe() i32
+
+extend@(T: Clone) Box@(T) with Wrap:
+    fn maybe() i32:
+        return 1
+    fn more(Tag@(T) t) i32:
+        return t.n
+
+fn main() i32:
+    let Box@(i32) b = Box(5)
+    println("{b.maybe()}")
+    return 0

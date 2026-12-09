@@ -390,7 +390,7 @@ a method named `static` are not writable.
 | parameters | ordinary, and the modes are the ordinary four | the same, plus the receiver's |
 | return | ordinary; `\| E` opts into the channel exactly as elsewhere | the same |
 | visibility | its own `public` marker, private by default; a public one travels with a type that its unit declares, and comes with an import of its unit otherwise (`extension-visibility.md`) | the same |
-| in a perk | **never** -- a perk has no `Self` ([CE4014](../error-catalog.md#ce4014)) | that is what a perk contracts |
+| in a perk | **not yet** -- a static in a perk is planned (`perk-contracts.md` 2.3); today it is [CE4014](../error-catalog.md#ce4014) | that is what a perk contracts |
 
 Everything in the right column that is not about the receiver is the same for a static. A static's
 parameters BORROW unless marked `nom`; its owning return is the caller's; its `| E`
@@ -539,8 +539,9 @@ outnumbers a static call 22 to 1 (10,469 to 479).
 
 - **No `::`.** A second path operator to disambiguate what a dot already means is a
   bigger change than the feature, and on a struct the dot is not ambiguous at all.
-- **No static in a perk.** A perk has no `Self`, so a contract cannot hold a
-  constructor. [CE4014](../error-catalog.md#ce4014).
+- **No static in a perk, for now.** A perk contract holds instance methods only, so it
+  cannot hold a constructor. [CE4014](../error-catalog.md#ce4014). A static in a perk is planned
+  ([Perk contracts](perk-contracts.md), section 2.3).
 - **No overloading.** A name has one home; both collisions above are refusals.
 
 A static exports through a library, as an instance method does: a `.slib` ships the
@@ -575,9 +576,9 @@ implementation that invents one the contract has not got, and two channels over
 different error types are all the same mismatch. **[CE0133](../error-catalog.md#ce0133)** is the relational
 diagnostic -- the primary at the implementation, a note at the contract method.
 
-A perk method has no `Self` type, so a contract cannot say "returns another one of me".
-That is the one thing a perk cannot express, and it is why `.share()` is written
-on each handle rather than on a contract.
+A perk method can say "returns another one of me" with `Self` (#1473; see
+[Perk contracts](perk-contracts.md), PC1). `.share()` is still written on each handle, and
+not on a contract.
 
 **Where the rule lives.** The classification is decided ONCE, in the collect pass
 (`semantics/generics/extension_targets.py:classify_extension_target`), because that is the

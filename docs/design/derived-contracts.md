@@ -23,13 +23,13 @@ it everywhere.
 
 ### 1. The override is full, through a receiver placeholder
 
-A user perk still has no `Self`. The contracts of `Eq`
-and `Ord` need one, because `eq` takes a value of the implementing type.
-
-The compiler solves it with a placeholder type, `ReceiverType` (`semantics/typesys.py`). It
-stands for the implementing type, and only `register_predefined_perks` builds it. The
-implementation matcher (`passes/types/perks.py`) substitutes the target for the placeholder.
-So an implementation writes its own type: `extend Point with Eq: fn eq(Point other) bool:`.
+The contracts of `Eq` and `Ord` need `Self`, because `eq` takes a value of the implementing
+type. When this ruling was made, a user perk had no `Self`, so the compiler used a
+placeholder type, `ReceiverType` (`semantics/typesys.py`), for the predefined contracts
+alone. Since #1473, `ReceiverType` is the type of `Self` in every perk: the parse makes it,
+and the implementation matcher (`passes/types/perks.py`) substitutes the target for it. So
+an implementation writes its own type or `Self`: `extend Point with Eq: fn eq(Point other)
+bool:`.
 A generic target writes its own instantiation: `extend@(T) Box@(T) with Eq:` with
 `fn eq(Box@(T) other) bool`. A mismatch is [CE4004](../error-catalog.md#ce4004), and its help prints the contract with the
 target filled in.

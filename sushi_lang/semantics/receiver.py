@@ -13,7 +13,6 @@ left outside a perk (CE4023). `tests/unit/test_receiver_substitution_is_one.py` 
 """
 from __future__ import annotations
 
-from dataclasses import fields, is_dataclass
 from typing import TYPE_CHECKING, Callable, List, Optional, get_args
 
 from sushi_lang.internals import errors as er
@@ -93,31 +92,35 @@ def _is_type(value: object) -> bool:
     return isinstance(value, _TYPE_KINDS)
 
 
-def _substituted(value: object, replace: Callable[[Type], Optional[Type]]) -> object:
-    """`value` with each type it holds put through `replace`, in place where it can be.
+def _rewritten(value: object, replace: Callable[[Type], Optional[Type]]) -> object:
+    """One field VALUE of a node with each type it holds put through `replace`.
 
-    A node, a parameter, a destructure target and the other plain records of a body are
-    rewritten in place. A type is rebuilt, and a list or a tuple of types too. A frozen
-    record of the AST (a span, a marker) holds no type, so nothing is set on one.
+    A type is rebuilt. A list is rewritten in place and a tuple is rebuilt, item by
+    item. A node is left alone: `walk_nodes` visits it. The two plain records that a
+    body or a signature holds, a `Param` (a parameter, a lambda parameter) and a
+    `DestructureTarget` (a `let` binder, nested ones included), are rewritten in place.
     """
+    from sushi_lang.semantics.ast import DestructureTarget, Param
+
     if _is_type(value):
         return replace(value)  # type: ignore[arg-type]
     if isinstance(value, list):
         for index, item in enumerate(value):
-            new = _substituted(item, replace)
+            new = _rewritten(item, replace)
             if new is not item:
                 value[index] = new
         return value
     if isinstance(value, tuple):
-        items = tuple(_substituted(item, replace) for item in value)
+        items = tuple(_rewritten(item, replace) for item in value)
         moved = any(new is not old for new, old in zip(items, value, strict=True))
         return items if moved else value
-    if is_dataclass(value) and not isinstance(value, type):
-        for f in fields(value):
-            held = getattr(value, f.name)
-            new = _substituted(held, replace)
-            if new is not held:
-                setattr(value, f.name, new)
+    if isinstance(value, Param):
+        value.ty = replace(value.ty) if value.ty is not None else None
+        if value.written_ty is not None:
+            value.written_ty = replace(value.written_ty)
+    elif isinstance(value, DestructureTarget):
+        value.ty = replace(value.ty) if value.ty is not None else None
+        _rewritten(value.nested, replace)
     return value
 
 
@@ -125,12 +128,27 @@ def normalize_method(method: "FuncDef", target: Optional[Type]) -> None:
     """`Self` is the target type in one method of `extend T with P:`, in its signature
     and its body.
 
+    One pass over the node walk (`ast_walk.walk_nodes`): each field of each node, with
+    the alias fields left out, so a node that two fields name is rewritten one time.
     The written target type stays valid beside it (PC1). A target that is `Self` itself
     is left for `reject_misplaced_receivers`.
     """
+    from sushi_lang.semantics.ast_walk import node_fields, walk_nodes
+
     if target is None or contains_receiver(target):
         return
-    _substituted(method, lambda ty: substitute_receiver(ty, target))
+
+    def replace(ty: Type) -> Optional[Type]:
+        return substitute_receiver(ty, target)
+
+    def visit(node) -> bool:
+        for name, value in node_fields(node, aliases=False):
+            new = _rewritten(value, replace)
+            if new is not value:
+                setattr(node, name, new)
+        return True
+
+    walk_nodes(method, visit)
 
 
 def reject_misplaced_receivers(reporter: "Reporter", program: "Program",

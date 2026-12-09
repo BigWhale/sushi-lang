@@ -1314,10 +1314,27 @@ class SemanticAnalyzer:
         home = self._home_unit(template.unit_name, compilation_order)
         if home is not None:
             home.ast.perk_impls.append(impl)
+        self._intern_perk_copy_signatures(monomorphizer, impl.methods)
         for method in impl.methods:
             fn_instantiations |= monomorphizer.collect_from_perk_method_body(
                 impl.target_type, method, template.filename)
         return home
+
+    def _intern_perk_copy_signatures(self, monomorphizer, methods) -> None:
+        """The generic instances that `methods`, of one perk copy, name, as an extension
+        copy has them: `Maybe@(Box@(i32))` in the copy for `Box@(i32)` of a method that
+        returns `Maybe@(Self)`, or `Tag@(i32)` of a parameter `Tag@(T)`. Nothing else
+        may name them.
+
+        In the `monomorphize` stage, `resolve` and `derive` settle what this interns, and
+        the late-instantiation loop cuts the perk copies of the new instances. From the
+        per-unit loop on, the one late interner settles them.
+        """
+        if monomorphizer.late_bodies is None:
+            from sushi_lang.semantics.generics.late_interning import intern_copy_signatures
+            intern_copy_signatures(self.tables, monomorphizer, methods)
+        else:
+            self._intern_late_type_instantiations(monomorphizer, methods)
 
     def _cut_templates_for_late_instantiations(self, monomorphizer, compilation_order,
                                                struct_instantiations,

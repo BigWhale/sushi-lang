@@ -70,8 +70,8 @@ Two things follow for a caller:
 
 ## Why every contract method answers IoError
 
-A perk contract carries ONE signature, and Sushi has no `Self` type and no associated
-type. So `Reader.read` cannot answer `FileError` on a `File` and `NetError` on a
+A perk contract carries ONE signature. Its channel cannot be `Self`
+([CE4023](../../error-catalog.md#ce4023)), and Sushi has no associated type. So `Reader.read` cannot answer `FileError` on a `File` and `NetError` on a
 `TcpStream`. One channel is also what lets a generic propagate with `??`.
 
 The detailed enums stay where their detail is real: `open()` keeps its own errors on
