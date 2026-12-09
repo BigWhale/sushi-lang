@@ -17,6 +17,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.own import own_payload_type
 from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
+from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -101,11 +102,16 @@ def _scrutinee(low: Lowering, expr: e.ShirExpr, *, place: bool) -> p.Operand:
     `poke` binder writes it. A literal or a constant is read as a constant when no test needs a place. A
     constant where a test needs a place (a constant of an enum), a local that the match
     takes (`match nom r:`), and a new value go into a temporary of the match statement,
-    which drops it at its end."""
+    which drops it at its end. A local of an owning type that the match adopts (its row
+    is `adopt`: it owns no heap, as a `string` bound from a literal) goes into a temporary
+    too, so a `nom` binder moves the copy and the local stays usable."""
     value: Value
     if isinstance(expr, (e.LocalRef, e.Field, e.Index, e.Lit, e.ConstRef, e.StorageRef)):
         operand = low.operand(expr, in_place=place)
-        if isinstance(operand, p.Copy) or (isinstance(operand, p.Const) and not place):
+        adopted = (low.answers.ownership.ownership_of(expr.shir_id) is Ownership.ADOPT
+                   and low.owns(low.type_of(expr)))
+        if (isinstance(operand, p.Copy) and not adopted) or (
+                isinstance(operand, p.Const) and not place):
             return operand
         value = r.Use(operand)
     else:

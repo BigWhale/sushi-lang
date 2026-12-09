@@ -600,6 +600,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **`match nom` copies a `string` part that is bound from a literal (#1471).** Such a
+  binding owns no heap, so the borrow pass does not move it, and it stays usable after the
+  match, as after `take(nom s)`. In `match nom (s, n): (nom x, 2) -> println(x)` followed
+  by `println(s)`, SLIR moved `s` by its type, and the compiler stopped with the internal
+  error CE0158. Now SLIR reads the `adopt` row of the part, which the borrow pass writes,
+  and copies the part into a temporary of the match. This is also correct for a leaf of a
+  nested tuple literal. A `string` that owns heap (`"{base}b"`) is still moved, and a later
+  use of it is still CE2405.
+
 - **A CE2401 or a CE2412 keeps its note at an interpolation when another hole has an error
   (#1463).** In `show(s, "{s} {take_s(nom s)} {nope}")`, the CE2401 for the move has the
   note "'s' is read here, when the interpolation joins its holes, after the move" beside the
