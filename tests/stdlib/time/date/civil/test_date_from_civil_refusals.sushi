@@ -1,0 +1,29 @@
+# from_civil refuses a field outside its range with DateError.OutOfRange: February 29 of a
+# year that is not a leap year, a day that the month does not have, a month, an hour, a
+# minute, a second, a nanosecond and a year outside the range.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ok\nOutOfRange\nOutOfRange\nok\nOutOfRange\nOutOfRange\nOutOfRange\nOutOfRange\nOutOfRange\nOutOfRange\nOutOfRange\nOutOfRange\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn check(i64 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nanosecond) ~:
+    match DateTime.from_civil(year, month, day, hour, minute, second, nanosecond):
+        Result.Ok(_) -> println("ok")
+        Result.Err(DateError.OutOfRange) -> println("OutOfRange")
+        Result.Err(DateError.Syntax(_)) -> println("Syntax")
+
+fn main() i32:
+    check(2000, 2, 29, 0, 0, 0, 0)
+    check(1900, 2, 29, 0, 0, 0, 0)
+    check(2100, 2, 29, 0, 0, 0, 0)
+    check(2024, 2, 29, 0, 0, 0, 0)
+    check(2026, 4, 31, 0, 0, 0, 0)
+    check(2026, 13, 1, 0, 0, 0, 0)
+    check(2026, 0, 1, 0, 0, 0, 0)
+    check(2026, 1, 1, 24, 0, 0, 0)
+    check(2026, 1, 1, 23, 60, 0, 0)
+    check(2026, 1, 1, 23, 59, 60, 0)
+    check(2026, 1, 1, 0, 0, 0, 1_000_000_000)
+    check(1_000_000_000, 1, 1, 0, 0, 0, 0)
+    return 0

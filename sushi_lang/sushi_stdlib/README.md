@@ -81,6 +81,10 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `clock_gettime()` of the C library through an `unsafe external` block. It
   reads the clock ids, the `timespec` size and `EINTR` from `<sys/platform>`. It
   has no `.bc`, so it is in `_virtual_units`.
+- `time/date` (`src_sushi/time/date.sushi`) — all of `<time/date>`: `DateTime`
+  (UTC only), `Weekday` and `DateError`. It imports `<time>` for `Duration` and
+  `now_ns()`, and calls no C function. It has no `.bc`, so it is in
+  `_virtual_units`.
 - `sys/env` (`src_sushi/sys/env.sushi`) — all of `<sys/env>`: `getenv` and
   `setenv`, over `getenv()` and `setenv()` of the C library through an
   `unsafe external` block. It reads `ENOMEM` from `<sys/platform>`. It has no

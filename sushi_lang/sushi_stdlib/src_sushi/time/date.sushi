@@ -1,0 +1,449 @@
+##:
+time/date -- the calendar date and the time of day.
+
+A `DateTime` is an instant: the unix seconds and the nanoseconds since
+1970-01-01 00:00:00 UTC. A `DateTime` is always UTC. Local time zones are not in this
+version. The methods give the civil parts (the year, the month, the day, the hour, the
+minute, the second) in the proleptic Gregorian calendar. The year 0 is the year before
+the year 1. Leap seconds are not counted: each day has 86,400 seconds.
+
+`DateTime.from_civil` makes a `DateTime` from the civil parts, and gives
+`DateError.OutOfRange` when a part is not valid. `plus`, `minus` and `since` saturate: a
+value out of the range gives the smallest or the largest value, and never wraps or stops
+the program.
+:##
+
+use <time>
+
+##: The nanoseconds of one second. :##
+const i64 NANOS_PER_SEC = 1_000_000_000
+
+##: The seconds of one day. Leap seconds are not counted. :##
+const i64 SECS_PER_DAY = 86_400
+
+##: The largest unix seconds of a `DateTime`. :##
+const i64 MAX_SECS = 9_223_372_036_854_775_807
+
+##: The smallest unix seconds of a `DateTime`. :##
+const i64 MIN_SECS = -9_223_372_036_854_775_807 - 1
+
+##: The largest year that `from_civil` accepts. The smallest is its negative. :##
+const i64 MAX_YEAR = 999_999_999
+
+##:
+The error that a function of `<time/date>` gives.
+:##
+public error DateError:
+    ##: The text does not have the form. The payload is the byte offset of the first byte that does not fit, or the length of the text when the text ends too early. :##
+    Syntax(i64)
+    ##: A part of the date or of the time is out of its range. :##
+    OutOfRange
+
+##:
+A day of the week.
+:##
+public enum Weekday:
+    ##: Monday. :##
+    Monday
+    ##: Tuesday. :##
+    Tuesday
+    ##: Wednesday. :##
+    Wednesday
+    ##: Thursday. :##
+    Thursday
+    ##: Friday. :##
+    Friday
+    ##: Saturday. :##
+    Saturday
+    ##: Sunday. :##
+    Sunday
+
+##:
+An instant in UTC: the unix seconds and the nanoseconds of the second.
+
+The nanoseconds are always from 0 to 999,999,999, also before 1970. The struct is opaque:
+use the statics and the methods. `==` and `<` compare two instants.
+:##
+public opaque struct DateTime:
+    ##: The whole seconds since 1970-01-01 00:00:00 UTC. A negative value is before 1970. :##
+    i64 secs
+    ##: The nanoseconds of the second, from 0 to 999,999,999. :##
+    i32 nanos
+
+##:
+Divides and rounds the quotient down (toward negative infinity).
+
+- Parameter a: The dividend.
+- Parameter b: The divisor. It is not zero.
+- Returns: The floor quotient.
+:##
+fn fdiv(i64 a, i64 b) i64:
+    let i64 q = a / b
+    if (a % b != 0 and ((a < 0) != (b < 0))):
+        return q - 1
+    return q
+
+##:
+Gives the rest of the floor division. The rest has the sign of the divisor.
+
+- Parameter a: The dividend.
+- Parameter b: The divisor. It is not zero.
+- Returns: The floor rest.
+:##
+fn fmod(i64 a, i64 b) i64:
+    let i64 r = a % b
+    if (r != 0 and ((r < 0) != (b < 0))):
+        return r + b
+    return r
+
+##:
+Tells if a year is a leap year.
+
+- Parameter year: The year.
+- Returns: True when the year has February 29.
+:##
+fn is_leap(i64 year) bool:
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+##:
+Gives the number of days of a month.
+
+- Parameter year: The year.
+- Parameter month: The month, from 1 to 12.
+- Returns: The number of days.
+:##
+fn days_in_month(i64 year, i32 month) i32:
+    if (month == 2):
+        if (is_leap(year)):
+            return 29
+        return 28
+    if (month == 4 or month == 6 or month == 9 or month == 11):
+        return 30
+    return 31
+
+##:
+Gives the days since 1970-01-01 of a civil date (H. Hinnant, days_from_civil).
+
+- Parameter year: The year.
+- Parameter month: The month, from 1 to 12.
+- Parameter day: The day of the month.
+- Returns: The number of days. It is negative before 1970.
+:##
+fn days_from_civil(i64 year, i32 month, i32 day) i64:
+    let i64 m = month as i64
+    let i64 y = year
+    if (m <= 2):
+        y := y - 1
+    let i64 era = fdiv(y, 400)
+    let i64 yoe = y - era * 400
+    let i64 shift = 9
+    if (m > 2):
+        shift := -3
+    let i64 doy = (153 * (m + shift) + 2) / 5 + (day as i64) - 1
+    let i64 doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146097 + doe - 719468
+
+##:
+Gives the civil date of a number of days since 1970-01-01 (H. Hinnant, civil_from_days).
+
+- Parameter days: The number of days. It can be negative.
+- Returns: The year, the month and the day.
+:##
+fn civil_from_days(i64 days) (i64, i32, i32):
+    let i64 z = days + 719468
+    let i64 era = fdiv(z, 146097)
+    let i64 doe = z - era * 146097
+    let i64 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let i64 doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let i64 mp = (5 * doy + 2) / 153
+    let i64 d = doy - (153 * mp + 2) / 5 + 1
+    let i64 m = mp - 9
+    if (mp < 10):
+        m := mp + 3
+    let i64 y = yoe + era * 400
+    if (m <= 2):
+        y := y + 1
+    return (y, m as i32, d as i32)
+
+##:
+Reads the wall clock.
+
+- Returns: The instant of now, in UTC.
+- Example:
+  ```sushi
+  println(DateTime.now().year() >= 2024)
+  ```
+  This prints `true`.
+:##
+public extend DateTime static now() DateTime:
+    return DateTime.from_unix_nanos(now_ns())
+
+##:
+Makes a `DateTime` from unix seconds.
+
+- Parameter secs: The seconds since 1970-01-01 00:00:00 UTC. It can be negative.
+- Returns: The instant, with 0 nanoseconds.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).year())
+  ```
+  This prints `1969`.
+:##
+public extend DateTime static from_unix(i64 secs) DateTime:
+    return DateTime(secs, 0)
+
+##:
+Makes a `DateTime` from unix nanoseconds. The division rounds down, so `-1` is
+1969-12-31 23:59:59.999999999.
+
+- Parameter nanos: The nanoseconds since 1970-01-01 00:00:00 UTC. It can be negative.
+- Returns: The instant.
+- Example:
+  ```sushi
+  println(DateTime.from_unix_nanos(-1).nanosecond())
+  ```
+  This prints `999999999`.
+:##
+public extend DateTime static from_unix_nanos(i64 nanos) DateTime:
+    return DateTime(fdiv(nanos, NANOS_PER_SEC), fmod(nanos, NANOS_PER_SEC) as i32)
+
+##:
+Makes a `DateTime` from the civil parts of a date and a time in UTC.
+
+- Parameter year: The year, from -999,999,999 to 999,999,999. The year 0 is the year before the year 1.
+- Parameter month: The month, from 1 to 12.
+- Parameter day: The day of the month. February 29 is valid only in a leap year.
+- Parameter hour: The hour, from 0 to 23.
+- Parameter minute: The minute, from 0 to 59.
+- Parameter second: The second, from 0 to 59.
+- Parameter nanosecond: The nanosecond, from 0 to 999,999,999.
+- Returns: The instant.
+- Errors: `DateError.OutOfRange` when a part is out of its range.
+- Example:
+  ```sushi
+  match DateTime.from_civil(2000, 2, 29, 12, 0, 0, 0):
+      Result.Ok(t) -> println(t.unix())
+      Result.Err(_) -> println("not valid")
+  ```
+  This prints `951825600`.
+:##
+public extend DateTime static from_civil(i64 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nanosecond) DateTime | DateError:
+    if (year < -MAX_YEAR or year > MAX_YEAR):
+        return Result.Err(DateError.OutOfRange)
+    if (month < 1 or month > 12):
+        return Result.Err(DateError.OutOfRange)
+    if (day < 1 or day > days_in_month(year, month)):
+        return Result.Err(DateError.OutOfRange)
+    if (hour < 0 or hour > 23 or minute < 0 or minute > 59 or second < 0 or second > 59):
+        return Result.Err(DateError.OutOfRange)
+    if (nanosecond < 0 or nanosecond as i64 >= NANOS_PER_SEC):
+        return Result.Err(DateError.OutOfRange)
+    let i64 days = days_from_civil(year, month, day)
+    let i64 clock = (hour as i64) * 3600 + (minute as i64) * 60 + (second as i64)
+    return Result.Ok(DateTime(days * SECS_PER_DAY + clock, nanosecond))
+
+##:
+Gives the unix seconds.
+
+- Returns: The whole seconds since 1970-01-01 00:00:00 UTC.
+- Example:
+  ```sushi
+  println(DateTime.from_unix_nanos(-1).unix())
+  ```
+  This prints `-1`.
+:##
+public extend DateTime unix() i64:
+    return self.secs
+
+##:
+Gives the nanoseconds of the second.
+
+- Returns: The nanoseconds, from 0 to 999,999,999.
+- Example:
+  ```sushi
+  println(DateTime.from_unix_nanos(1_500_000_000).nanosecond())
+  ```
+  This prints `500000000`.
+:##
+public extend DateTime nanosecond() i32:
+    return self.nanos
+
+##:
+Gives the year.
+
+- Returns: The year. The year 0 is the year before the year 1.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(0).year())
+  ```
+  This prints `1970`.
+:##
+public extend DateTime year() i64:
+    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).0
+
+##:
+Gives the month.
+
+- Returns: The month, from 1 to 12.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).month())
+  ```
+  This prints `12`.
+:##
+public extend DateTime month() i32:
+    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).1
+
+##:
+Gives the day of the month.
+
+- Returns: The day, from 1 to 31.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).day())
+  ```
+  This prints `31`.
+:##
+public extend DateTime day() i32:
+    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).2
+
+##:
+Gives the hour.
+
+- Returns: The hour, from 0 to 23.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).hour())
+  ```
+  This prints `23`.
+:##
+public extend DateTime hour() i32:
+    return (fmod(self.secs, SECS_PER_DAY) / 3600) as i32
+
+##:
+Gives the minute.
+
+- Returns: The minute, from 0 to 59.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).minute())
+  ```
+  This prints `59`.
+:##
+public extend DateTime minute() i32:
+    return (fmod(self.secs, 3600) / 60) as i32
+
+##:
+Gives the second.
+
+- Returns: The second, from 0 to 59.
+- Example:
+  ```sushi
+  println(DateTime.from_unix(-1).second())
+  ```
+  This prints `59`.
+:##
+public extend DateTime second() i32:
+    return fmod(self.secs, 60) as i32
+
+##:
+Gives the day of the week.
+
+- Returns: The weekday.
+- Example:
+  ```sushi
+  println("{DateTime.from_unix(0).weekday()}")
+  ```
+  This prints `Weekday.Thursday`.
+:##
+public extend DateTime weekday() Weekday:
+    let i64 w = fmod(fdiv(self.secs, SECS_PER_DAY) + 4, 7)
+    if (w == 0):
+        return Weekday.Sunday
+    if (w == 1):
+        return Weekday.Monday
+    if (w == 2):
+        return Weekday.Tuesday
+    if (w == 3):
+        return Weekday.Wednesday
+    if (w == 4):
+        return Weekday.Thursday
+    if (w == 5):
+        return Weekday.Friday
+    return Weekday.Saturday
+
+##:
+Moves an instant by whole seconds and nanoseconds. The value saturates at the limits.
+
+- Parameter base: The instant to move.
+- Parameter secs: The whole seconds to add. It can be negative.
+- Parameter nanos: The nanoseconds to add, from 0 to 999,999,999.
+- Returns: The new instant.
+:##
+fn shift(DateTime base, i64 secs, i64 nanos) DateTime:
+    let i64 sum = (base.nanos as i64) + nanos
+    let i64 ds = secs + sum / NANOS_PER_SEC
+    let i64 dn = sum % NANOS_PER_SEC
+    if (ds > 0 and base.secs > MAX_SECS - ds):
+        return DateTime(MAX_SECS, 999_999_999)
+    if (ds < 0 and base.secs < MIN_SECS - ds):
+        return DateTime(MIN_SECS, 0)
+    return DateTime(base.secs + ds, dn as i32)
+
+##:
+Moves the instant forward by a duration. The value saturates at the limits.
+
+- Parameter d: The duration to add. It can be negative.
+- Returns: The new instant.
+- Example:
+  ```sushi
+  use <time>
+
+  println(DateTime.from_unix(0).plus(Duration.from_millis(-1)).nanosecond())
+  ```
+  This prints `999000000`.
+:##
+public extend DateTime plus(Duration d) DateTime:
+    let i64 n = d.as_nanos()
+    return shift(self, fdiv(n, NANOS_PER_SEC), fmod(n, NANOS_PER_SEC))
+
+##:
+Moves the instant back by a duration. The value saturates at the limits.
+
+- Parameter d: The duration to subtract. It can be negative.
+- Returns: The new instant.
+- Example:
+  ```sushi
+  use <time>
+
+  println(DateTime.from_unix(0).minus(Duration.from_secs(1)).unix())
+  ```
+  This prints `-1`.
+:##
+public extend DateTime minus(Duration d) DateTime:
+    let i64 n = d.as_nanos()
+    let i64 secs = fdiv(n, NANOS_PER_SEC)
+    let i64 rest = fmod(n, NANOS_PER_SEC)
+    if (rest == 0):
+        return shift(self, -secs, 0)
+    return shift(self, -secs - 1, NANOS_PER_SEC - rest)
+
+##:
+Gives the time from an earlier instant to this instant. The value saturates at the limits.
+
+- Parameter earlier: The instant to measure from.
+- Returns: The difference. It is negative when `earlier` comes after this instant.
+- Example:
+  ```sushi
+  println("{DateTime.from_unix(10).since(DateTime.from_unix(4))}")
+  ```
+  This prints `6s`.
+:##
+public extend DateTime since(DateTime earlier) Duration:
+    let i64 ds = self.secs.saturating_sub(earlier.secs)
+    let i64 dn = (self.nanos as i64) - (earlier.nanos as i64)
+    if (ds > 0):
+        return Duration.from_nanos((ds - 1).saturating_mul(NANOS_PER_SEC).saturating_add(dn + NANOS_PER_SEC))
+    if (ds < 0):
+        return Duration.from_nanos((ds + 1).saturating_mul(NANOS_PER_SEC).saturating_add(dn - NANOS_PER_SEC))
+    return Duration.from_nanos(dn)

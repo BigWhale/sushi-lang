@@ -54,6 +54,7 @@ Complete reference for Sushi's standard library modules and types.
 - [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, and the `divmod` method)
 - [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand)
 - [Time](stdlib/system/time.md) - Sleep functions, the wall clock and the monotonic clock
+- [Date](stdlib/system/date.md) - `DateTime`, an instant in UTC with its calendar date
 - [Environment](stdlib/system/env.md) - Environment variables and system information
 - [Process Control](stdlib/system/process.md) - Process management (getcwd, chdir, exit, getpid, getuid)
 - [Platform](stdlib/system/platform.md) - Platform detection and OS-specific utilities
@@ -98,6 +99,7 @@ use <toolchain/slib>       # read the header and metadata of a .slib
 use <math>                 # Math functions
 use <random>               # Random number generation
 use <time>                 # Sleep and clock functions
+use <time/date>            # DateTime in UTC
 use <sys/env>              # Environment variables
 use <sys/process>          # Process control
 ```
@@ -347,6 +349,19 @@ Clocks:
 complete, the remaining time when a signal stops it, and `StdError.Error` for a negative
 duration. The clocks answer a bare `i64`. If `clock_gettime()` fails, the program stops
 with `RE2026`.
+
+### Date (`use <time/date>`)
+
+The module is Sushi source (`src_sushi/time/date.sushi`). A `DateTime` is an instant in
+UTC: the unix seconds and the nanoseconds of the second. Local time zones are not in this
+version.
+
+- `DateTime.now()`, `DateTime.from_unix(i64)`, `DateTime.from_unix_nanos(i64)`
+- `DateTime.from_civil(year, month, day, hour, minute, second, nanosecond)` - answers
+  `Result@(DateTime, DateError)`; `DateError.OutOfRange` when a part is out of its range
+- `unix()`, `nanosecond()`, `year()`, `month()`, `day()`, `hour()`, `minute()`,
+  `second()`, `weekday()` - the parts of the instant
+- `plus(Duration)`, `minus(Duration)`, `since(DateTime)` - saturate at the limits
 
 ### Random (`use <random>`)
 
