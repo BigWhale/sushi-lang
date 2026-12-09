@@ -4,6 +4,46 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`Duration`, `Instant` and `now_ns()` in `<time>`.** `Duration` is a signed span of
+  time in `i64` nanoseconds (about 292 years in each direction). Make one with
+  `Duration.zero()`, `from_secs`, `from_millis`, `from_micros` or `from_nanos`. `plus`,
+  `minus`, `times` and the `from_*` statics saturate at the `i64` limits: they never wrap
+  and never stop the program. `as_secs`, `as_millis`, `as_micros` and `subsec_nanos`
+  truncate toward zero; `as_nanos`, `as_secs_f64` and `is_negative` complete the set. A
+  `Duration` prints in seconds with the fraction (`1.5s`, `0s`, `-0.25s`), and `==` and
+  `<` compare two durations. `Instant` is a point on the monotonic clock:
+  `Instant.now()`, `elapsed()`, `since(earlier)` (it can be negative) and `plus(d)`.
+  `now_ns()` reads the wall clock in nanoseconds. Both structs are opaque.
+- **The module `<time/date>` with a UTC `DateTime`.** A `DateTime` is an instant: the unix
+  seconds and the nanoseconds of the second, always UTC. Local time zones are not in this
+  version. Make one with `DateTime.now()`, `from_unix(secs)`, `from_unix_nanos(nanos)`
+  (the division rounds down, so `-1` is 1969-12-31 23:59:59.999999999) or
+  `from_civil(year, month, day, hour, minute, second, nanosecond)`, which gives
+  `DateError.OutOfRange` for a part out of its range (February 29 only in a leap year).
+  `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond()`,
+  `weekday()` and `unix()` give the parts in the proleptic Gregorian calendar. `plus`,
+  `minus` and `since` take or give a `Duration` and saturate. `==` and `<` compare two
+  instants. `public enum Weekday` has `Monday` to `Sunday`. `to_rfc3339()` and `"{t}"`
+  write RFC 3339 text in UTC with `Z` (`2026-12-09T20:55:00.5Z`; the fraction has no
+  trailing zeros). `DateTime.parse_rfc3339(text)` reads `YYYY-MM-DDTHH:MM:SS`, an optional
+  fraction of 1 to 9 digits, and `Z` or an offset `+HH:MM` / `-HH:MM`, and converts to UTC.
+  It gives `DateError.Syntax(at)` with the byte offset of the first byte that does not fit,
+  and `DateError.OutOfRange` for a part out of its range (second 60 included).
+
+### Changed
+
+- **The four sleeps of `<time>` are one `sleep(Duration)`.** `sleep(Duration d)` answers
+  `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is complete, the
+  remaining time when a signal stops it, and `StdError.Error` for a negative duration.
+  `nanosleep`, `msleep`, `usleep` and the old `sleep(i64)` are removed. To change old code:
+  `sleep(n)` becomes `sleep(Duration.from_secs(n))`, `msleep(n)` becomes
+  `sleep(Duration.from_millis(n))`, `usleep(n)` becomes `sleep(Duration.from_micros(n))`,
+  and `nanosleep(s, ns)` becomes `sleep(Duration.from_secs(s).plus(Duration.from_nanos(ns)))`.
+  The remaining time is a `Duration`: compare it with `Duration.zero()`, not with `0`. It
+  no longer stops at the `i32` maximum of microseconds. BREAKING.
+
 ## [0.18.0] - 2026-12-09
 
 Strings are UTF-8 values with views. Every `string` holds valid UTF-8. A slice `s[a..b]`
@@ -243,13 +283,6 @@ marked BREAKING.
   mode is part of the cache key. See `docs/adr/0002-overflow-mode.md` (#1299).
 
 ### Changed
-
-- **The four sleeps of `<time>` are one `sleep(Duration)`.** `sleep(Duration d)` answers
-  `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is complete, the
-  remaining time when a signal stops it, and `StdError.Error` for a negative duration.
-  `nanosleep`, `msleep`, `usleep` and the old `sleep(i64)` are removed; write
-  `sleep(Duration.from_millis(n))` for `msleep(n)`. The remaining time is a `Duration`, so
-  it no longer stops at the `i32` maximum of microseconds. BREAKING.
 
 - **A nested tuple literal in a `match` scrutinee builds no tuple either (#1470).** Ruling 3
   of the tuple design applies at each depth: in `match ((a, b), c):`, each leaf (`a`, `b`,
