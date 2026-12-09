@@ -1,0 +1,27 @@
+# parse_rfc3339 refuses text that is almost right with a named DateError and never stops
+# the program: Syntax with the byte offset of the first byte that does not fit (the length
+# when the text ends too early), and OutOfRange for a field outside its range.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "DateError.Syntax(0)\nDateError.Syntax(6)\nDateError.OutOfRange\nDateError.OutOfRange\nDateError.OutOfRange\nDateError.Syntax(19)\nDateError.Syntax(20)\nDateError.Syntax(20)\nDateError.Syntax(29)\nDateError.OutOfRange\nDateError.Syntax(10)\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn check(string text) ~:
+    match DateTime.parse_rfc3339(text):
+        Result.Ok(t) -> println("{t}")
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    check("")
+    check("2026-1-01T00:00:00Z")
+    check("2026-13-01T00:00:00Z")
+    check("2026-02-29T00:00:00Z")
+    check("2026-12-31T23:59:60Z")
+    check("2026-12-31T23:59:59")
+    check("2026-12-31T23:59:59Z ")
+    check("2026-12-31T23:59:59.Z")
+    check("2026-12-31T23:59:59.1234567890Z")
+    check("2026-12-31T23:59:59+24:00")
+    check("2026-12-31 23:59:59Z")
+    return 0

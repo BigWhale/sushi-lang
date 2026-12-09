@@ -17,14 +17,15 @@ A `DateTime` is an instant: the unix seconds (`i64`) and the nanoseconds of the 
 in this version.
 
 The methods give the civil parts of the instant: the year, the month, the day, the hour,
-the minute, the second and the weekday. The calendar is the proleptic Gregorian calendar:
+the minute, the second and the weekday. `to_rfc3339` writes the instant as RFC 3339 text,
+and `DateTime.parse_rfc3339` reads it. The calendar is the proleptic Gregorian calendar:
 the rules of today apply also before 1582. The year 0 is the year before the year 1.
 Leap seconds are not counted: each day has 86,400 seconds.
 
 **Available types:**
 - `DateTime` - An instant in UTC
 - `Weekday` - A day of the week, `Monday` to `Sunday`
-- `DateError` - The error of `DateTime.from_civil`
+- `DateError` - The error of `DateTime.from_civil` and `DateTime.parse_rfc3339`
 
 `plus`, `minus` and `since` take or give a `Duration` of `<time>`. Write `use <time>` also
 when the program names `Duration`.
@@ -66,6 +67,9 @@ cannot read or write the fields. Use the statics and the methods.
   largest value when the result is out of the range. They never wrap, and they never stop
   the program.
 - **`==` and `<` compare two instants.** The seconds compare first, then the nanoseconds.
+- **The year can be outside the range of `from_civil`.** The year of
+  `DateTime.from_unix(9_223_372_036_854_775_807)` is 292277026596. `year()` gives it, and
+  `to_rfc3339` writes all its digits.
 
 ```sushi
 use <time/date>
@@ -91,6 +95,7 @@ This prints `1969-12-31 23:59:59`, `999999999`, `DateError.OutOfRange` and `true
 | `DateTime.from_unix(i64 secs)` | The instant `secs` seconds after 1970-01-01 00:00:00 UTC, with 0 nanoseconds |
 | `DateTime.from_unix_nanos(i64 nanos)` | The instant `nanos` nanoseconds after 1970-01-01 00:00:00 UTC; the division rounds down |
 | `DateTime.from_civil(i64 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nanosecond) -> Result@(DateTime, DateError)` | The instant of the civil parts, in UTC; `DateError.OutOfRange` when a part is out of its range |
+| `DateTime.parse_rfc3339(string text) -> Result@(DateTime, DateError)` | The instant of RFC 3339 text, converted to UTC; see [RFC 3339 text](#rfc-3339-text) |
 
 ### Methods
 
@@ -108,6 +113,57 @@ This prints `1969-12-31 23:59:59`, `999999999`, `DateError.OutOfRange` and `true
 | `plus(Duration d) -> DateTime` | The instant moved forward by `d`, saturated |
 | `minus(Duration d) -> DateTime` | The instant moved back by `d`, saturated |
 | `since(DateTime earlier) -> Duration` | The time from `earlier` to the instant, saturated; it is negative when `earlier` comes after the instant |
+| `to_rfc3339() -> string` | The RFC 3339 text of the instant, in UTC with `Z`; see [RFC 3339 text](#rfc-3339-text) |
+
+`DateTime` implements `Display`: `"{t}"` gives the same text as `t.to_rfc3339()`.
+
+## RFC 3339 text
+
+**The format.** `to_rfc3339` writes `YYYY-MM-DDTHH:MM:SSZ`. When the nanoseconds are not 0,
+a `.` and the fraction come before the `Z`, with no trailing zeros: `1970-01-01T00:00:01.5Z`.
+The text is always in UTC and always ends with `Z`. The year has at least 4 digits, with
+zeros on the left. A year above 9999 has all its digits (`10000-01-01T00:00:00Z`), and a
+year below 0 has a `-` and at least 4 digits (`-0001-12-31T23:59:59Z`). `parse_rfc3339`
+does not read the text of such a year.
+
+**The parse.** `DateTime.parse_rfc3339` reads exactly this form, with nothing before it and
+nothing after it:
+
+- `YYYY-MM-DD`: a year of 4 digits, a month of 2 digits and a day of 2 digits;
+- `T` or `t`;
+- `HH:MM:SS`: 2 digits each;
+- optional: a `.` and 1 to 9 digits of fraction;
+- `Z`, `z`, `+HH:MM` or `-HH:MM`.
+
+The offset is the difference between the local time of the text and UTC: `+01:00` is one
+hour ahead of UTC, so `2026-01-01T00:30:00+01:00` is `2025-12-31T23:30:00Z`. `-00:00` is
+accepted and is the same as `Z`. The parse gives:
+
+- `DateError.Syntax(at)` when the text does not have the form. `at` is the byte offset of
+  the first byte that does not fit, or the length of the text when the text ends too early.
+- `DateError.OutOfRange` when a part is out of its range. The rules of `from_civil` apply
+  (a second of 60 is not valid), an offset hour is from 0 to 23, and an offset minute is
+  from 0 to 59.
+
+```sushi
+use <time/date>
+
+fn main() i32:
+    println("{DateTime.from_unix_nanos(-1)}")
+    match DateTime.parse_rfc3339("2026-06-30T22:00:00-05:30"):
+        Result.Ok(t) -> println(t.to_rfc3339())
+        Result.Err(e) -> println("{e}")
+    match DateTime.parse_rfc3339("2026-1-01T00:00:00Z"):
+        Result.Ok(t) -> println("{t}")
+        Result.Err(e) -> println("{e}")
+    match DateTime.parse_rfc3339("2026-12-31T23:59:60Z"):
+        Result.Ok(t) -> println("{t}")
+        Result.Err(e) -> println("{e}")
+    return 0
+```
+
+This prints `1969-12-31T23:59:59.999999999Z`, `2026-07-01T03:30:00Z`,
+`DateError.Syntax(6)` and `DateError.OutOfRange`.
 
 ## Weekday
 
@@ -133,10 +189,12 @@ This prints `workday`.
 
 | Variant | Meaning |
 |---|---|
-| `Syntax(i64)` | The text does not have the form. The payload is the byte offset of the first byte that does not fit, or the length of the text when the text ends too early |
+| `Syntax(i64)` | `parse_rfc3339` only: the text does not have the RFC 3339 form. The payload is the byte offset of the first byte that does not fit, or the length of the text when the text ends too early |
 | `OutOfRange` | A part of the date or of the time is out of its range |
 
-`DateTime.from_civil` gives `OutOfRange` only.
+`DateTime.from_civil` gives `OutOfRange` only. `DateTime.parse_rfc3339` gives `Syntax`
+first, when the form is wrong, and `OutOfRange` when the form is correct but a part is out
+of its range.
 
 ## Implementation
 

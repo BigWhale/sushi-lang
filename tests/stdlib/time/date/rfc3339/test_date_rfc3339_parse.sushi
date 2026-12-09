@@ -1,0 +1,24 @@
+# parse_rfc3339 accepts `T` or `t`, `Z` or `z`, and an offset `+hh:mm` or `-hh:mm`, and
+# converts to UTC. An offset can change the day, and `-00:00` is accepted. A fraction has
+# 1 to 9 digits.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1970-01-01T00:00:00Z\n2026-12-09T20:55:00Z\n2025-12-31T23:30:00Z\n2025-12-31T23:30:00Z\n2026-07-01T03:30:00Z\n2026-12-09T20:55:00.5Z\n2026-12-09T20:55:00.123456789Z\n0000-01-01T00:00:00Z\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn check(string text) ~:
+    match DateTime.parse_rfc3339(text):
+        Result.Ok(t) -> println("{t}")
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    check("1970-01-01T00:00:00Z")
+    check("2026-12-09t20:55:00z")
+    check("2026-01-01T00:30:00+01:00")
+    check("2025-12-31T23:30:00-00:00")
+    check("2026-06-30T22:00:00-05:30")
+    check("2026-12-09T20:55:00.5Z")
+    check("2026-12-09T20:55:00.123456789Z")
+    check("0000-01-01T00:00:00Z")
+    return 0
