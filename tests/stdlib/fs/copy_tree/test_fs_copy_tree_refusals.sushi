@@ -1,6 +1,7 @@
 # copy_tree refuses a destination inside the source, a destination that exists, a file source and a missing source.
 # EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nabsolute: InvalidPath false\nthrough link: InvalidPath false\ntrailing slash: InvalidPath false\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # EXPECT_NO_OPEN_FDS: true
 
 use <io/files>

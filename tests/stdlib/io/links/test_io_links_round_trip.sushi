@@ -1,6 +1,7 @@
 # symlink makes a link, readlink and readlink_bytes read its target, and the errors map.
 # EXPECT_STDOUT_EXACT: "target: t.txt\nbytes: 5\nis link: true\nagain: AlreadyExists\nnot a link: Err\nmissing: NotFound\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 
 use <io/files>
 use <io/fs>
