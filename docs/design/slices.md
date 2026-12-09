@@ -107,7 +107,7 @@ A `List@(T)` is lent whole as a `T[]` in two positions:
 The lend has these limits:
 
 - It is never at a `nom` or a `poke` parameter or receiver: the callee could free the
-  `List` or grow it. A parameter is CE2006 and a receiver is CE2008, and the help of each
+  `List` or grow it. A parameter is CE2006 and a receiver is CE2134, and the help of each
   gives this rule.
 - It is never across element types: a `List@(i32)` is not lent as an `i64[]`.
 - A lent `List` is a borrow, as a slice is: CE2411, CE2412 and CE2426 hold.

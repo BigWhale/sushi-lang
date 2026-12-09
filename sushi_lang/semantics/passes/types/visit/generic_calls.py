@@ -134,13 +134,16 @@ def _solved(validator: TypeValidator, node: e.Call, template: GenericFuncDef) ->
     """Each argument has its type with no type from a position, and it unifies with its
     declared parameter: one before the pack parameter through its declared type, and one from
     it on as one element of the pack. An argument with no type, and one that does not unify,
-    solves nothing."""
+    solves nothing. An argument whose parameter names no type parameter is left to the
+    argument check, which types it at its parameter (#1401), as `solve_arguments` does."""
     leading = [param for param in template.params if not param.is_pack]
     names = [tp.name for tp in template.type_params if not tp.is_pack]
+    all_names = [tp.name for tp in template.type_params]
     params = [param.ty for param in leading]
     typed = {index: typed_alone(validator, arg) for index, arg in enumerate(node.args)
              if not is_generic_value(validator, arg.value)
-             and not (isinstance(arg.value, e.Lambda) and index < len(leading))}
+             and not (isinstance(arg.value, e.Lambda) and index < len(leading))
+             and (index >= len(leading) or names_a_parameter(params[index], all_names))}
     known = unify_arguments(validator, names, params, range(len(leading)), typed).solved
     for index, arg in enumerate(node.args[:len(leading)]):
         if not isinstance(arg.value, e.Lambda):

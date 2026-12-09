@@ -1,6 +1,6 @@
 # A List@(T) is lent as a read-only T[]; a `poke` T[] method that List does not have is
 # refused on it.
-# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_ERROR_CODES_EXACT: CE2134
 # EXPECT_STDERR_CONTAINS: "is lent as a"
 
 fn main() i32:

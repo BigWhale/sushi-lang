@@ -1,0 +1,16 @@
+unit test_err_ll_refused_lend_cuts_no_copy
+
+ShirBody main
+  params : []
+  locals : [_0 "xs": List@(i32)]
+  block  :
+    Assign(LocalRef(_0), Call(BuiltinStatic(List@(i32), "new"), []), is_init: true)
+    ExprStmt(Call(Builtin(LocalRef(_0), "push"), [(Lit(1), Owned)]))
+    ExprStmt(Call(Intrinsic("println"), [(Call(Dotted(LocalRef(_0), "zero_first"), []), Guaranteed)]))
+    Return(Lit(0))
+
+ShirBody T[].zero_first (TemplateCheck("test_err_ll_refused_lend_cuts_no_copy.$array.zero_first"))
+  params : [(_0 "self": T[], Inout)]
+  locals : []
+  block  :
+    Return(adopt Lit(0))

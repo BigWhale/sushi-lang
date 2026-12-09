@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.param_modes import receiver_mode
 from sushi_lang.semantics.typesys import EnumType, StructType
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.constraints import target_bounds_hold
@@ -232,6 +233,10 @@ def _queue_extension_instantiation(validator: 'TypeValidator', template, target_
 # the fault): the caller must not add CE2008 on top.
 RESOLUTION_REPORTED = object()
 
+# Answered with no report when two or more visible extensions answer a call (C4): the call
+# goes to the extension rungs, which report CE3023.
+AMBIGUOUS = object()
+
 
 @dataclass(frozen=True)
 class ResolvedMethod:
@@ -242,7 +247,7 @@ class ResolvedMethod:
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
                              method_name: str, report: bool = True,
                              static: bool = False, site: Optional[Span] = None,
-                             ambiguous: object = None):
+                             ambiguous: object = None, lent_receiver: bool = False):
     """The EXTENSION rungs, in the order every caller reads them.
 
     The extension table, then a `T[]` template instantiated at this call site, then a
@@ -257,6 +262,9 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
     Whatever a rung answers, the calling unit must be allowed to call it
     (`docs/design/extension-visibility.md`): `_choose_visible` reads the one predicate.
     A refusal stands at `site`. With no report, two visible extensions answer `ambiguous`.
+    A `lent_receiver` (a `List@(T)` lent as a `T[]`) is not given to a template that writes
+    or takes its `self`: such a template answers with no copy cut, and the lend rung refuses
+    it.
     The method-generic rung does not run here: the arm of the call asks it after this
     answer (`visit/method_templates.py`).
     """
@@ -275,6 +283,8 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
         chosen = _choose_visible(validator, receiver_type, method_name, matching, site,
                                  report, ambiguous)
         if not isinstance(chosen, GenericExtensionMethod):
+            return chosen
+        if lent_receiver and not receiver_mode(chosen.self_mode).convention.read_only:
             return chosen
         if element_base_key(receiver_type) is not None:
             method = instantiate_array_extension(validator, receiver_type, chosen, site)
@@ -518,21 +528,20 @@ def find_method_generic_template(validator: 'TypeValidator', receiver_type,
 
 
 def extension_answering(validator: 'TypeValidator', receiver_type, method_name: str,
-                        site: Optional[Span] = None, ambiguous: object = None):
+                        site: Optional[Span] = None, ambiguous: object = None,
+                        lent_receiver: bool = False):
     """The extension method or the method-generic template that answers `method_name` on a
     receiver, asked with no report: the method, the template, RESOLUTION_REPORTED,
-    `ambiguous` when two or more visible ones answer (C4), or None."""
+    `ambiguous` when two or more visible ones answer (C4), or None. `lent_receiver` is that
+    of `resolve_extension_method`."""
     method = resolve_extension_method(validator, receiver_type, method_name, report=False,
-                                      site=site, ambiguous=ambiguous)
+                                      site=site, ambiguous=ambiguous,
+                                      lent_receiver=lent_receiver)
     if method is not None:
         return method
     return find_method_generic_template(validator, receiver_type, method_name, site, False,
                                         ambiguous)[0]
 
-
-# Answered with no report when two or more visible extensions answer a call (C4): the call
-# goes to the extension rungs, which report CE3023.
-AMBIGUOUS = object()
 
 
 def unsolved_margs_help(bare_lambda: bool, count: int) -> str:

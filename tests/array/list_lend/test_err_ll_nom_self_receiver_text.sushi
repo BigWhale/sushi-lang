@@ -1,0 +1,14 @@
+# A `nom self` T[] method is refused on a List@(i32): the text says why, and it does not
+# say that the function is undefined (#1391).
+# EXPECT_ERROR_CODES_EXACT: CE2134
+# EXPECT_STDERR_CONTAINS: "cannot call 'i32[].drain_all' on 'List@(i32)'"
+# EXPECT_STDERR_CONTAINS: "is lent as a"
+
+extend@(T) T[] drain_all(nom self) i64:
+    return self.len()
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    println(xs.drain_all())
+    return 0

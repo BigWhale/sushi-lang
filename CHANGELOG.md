@@ -600,6 +600,20 @@ All notable changes to Sushi Lang will be documented in this file.
   to the `write_bytes` of the handle and clears it after the write. Before, each flush made
   a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now
   retired, #1456) refused the sibling field.
+||||||| parent of 10121863e (Read a bool from C as the byte != 0)
+||||||| parent of 6d3f518f0 (Let a literal at a parameter that is not generic take the type of that parameter)
+||||||| parent of a1994e75d (Give a refused lend at a receiver the new CE2134)
+- **A refused lend at a receiver is the new CE2134 (#1391).** `xs.fill(0)` on a
+  `List@(i32)` gave CE2008 "undefined function", but the method exists: `i32[].fill`
+  writes its receiver, and a `List@(T)` is lent as a `T[]` only to read it. The new text
+  says that, and the help gives the lend rule.
+- **A literal at a parameter that is not generic does not stop the inference (#1401).**
+  `twice(true, 3)` over `fn twice@(T)(T x, i64 n)` solves `T` from `true` and gives the
+  literal the type `i64`. Before, the call was CE2060. `File.readch` no longer writes its
+  type argument. A literal at a type parameter (`same(big, 1)`) is still CE2060.
+- **A `bool` from C is 0 or 1 (#1402).** The answer of a C function and the read of an
+  external variable of type `bool` are the C byte `!= 0`. Before, a C byte of 2 printed
+  `true` but was not `== true`.
 - **A refused construction of an opaque struct is CE3025 alone (#1446).**
   `StringBuilder(bytes: [], is_ascii: true)` outside `collections/strings`, in a `let` or a
   `const`, no longer gives CE2111 for the empty `[]` after the CE3025. The arguments of a

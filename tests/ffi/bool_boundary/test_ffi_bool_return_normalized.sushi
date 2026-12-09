@@ -1,0 +1,18 @@
+# A `bool` that C answers is 0 or 1 in Sushi (#1402): the boundary reads the byte as
+# `!= 0`. `abs` answers a C `int`, and its low byte crosses as the `bool`.
+# EXPECT_STDOUT_EXACT: "0: false false\n1: true true\n2: true true\n255: true true\n"
+# EXPECT_RUNTIME_EXIT: 0
+unsafe external "C" as c because "a C int read as a bool":
+    fn abs(i32 v) bool = "abs"
+
+fn show(i32 v) ~:
+    let bool b = c.abs(v)
+    let bool same = b == true
+    println("{v}: {b} {same}")
+
+fn main() i32:
+    show(0)
+    show(1)
+    show(2)
+    show(255)
+    return 0

@@ -75,14 +75,24 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
         return MethodAnswer(MethodRung.PERK)
     extension = bool(declaring_units(validator, name))
     lent = lent_array(validator, receiver_type)
-    if extension and (lent is None or extension_answering(validator, receiver_type, name, site,
-                                                          AMBIGUOUS) is not None):
+    if extension and _extension_answers(validator, receiver_type, lent, name, site):
         return MethodAnswer(MethodRung.EXTENSION)
     if lent is not None:
         lend = _lend_rung(validator, lent, name, site)
         if lend is not None:
             return lend
     return MethodAnswer(MethodRung.EXTENSION if extension else MethodRung.UNANSWERED)
+
+
+def _extension_answers(validator: 'TypeValidator', receiver_type: Type,
+                       lent: Optional[DynamicArrayType], name: str, site: Span) -> bool:
+    """Whether the extension rungs answer a receiver that an extension of the name exists
+    for. A receiver that is not lent goes to them. A `List@(T)` goes to them only when an
+    extension of the `List` that the unit can see answers; two such extensions answer, so
+    the extension rungs report CE3023."""
+    if lent is None:
+        return True
+    return extension_answering(validator, receiver_type, name, site, AMBIGUOUS) is not None
 
 
 def _lend_rung(validator: 'TypeValidator', lent: DynamicArrayType, name: str,
@@ -95,7 +105,7 @@ def _lend_rung(validator: 'TypeValidator', lent: DynamicArrayType, name: str,
     if family is not None:
         return _kept(receiver_convention(family.callee(name)),
                      MethodAnswer(MethodRung.FAMILY, family, lent))
-    method = extension_answering(validator, lent, name, site, AMBIGUOUS)
+    method = extension_answering(validator, lent, name, site, AMBIGUOUS, lent_receiver=True)
     if method is None or method is RESOLUTION_REPORTED:
         return None
     if method is AMBIGUOUS:
@@ -116,15 +126,19 @@ def reject_unknown_method(validator: 'TypeValidator', receiver_type: Type, name:
     """CE2008 for a method that no rung answers. When the collect pass refused an extension
     or a perk implementation of this name on this type, it reported that fault: the call
     reports nothing, and the body holds that error (`refused_before`). A `T[]` method that
-    a `List@(T)` is not lent to adds the help of the lend."""
+    a `List@(T)` is not lent to is CE2134, with the help of the lend."""
     if declaration_was_refused(validator, receiver_type, name):
         validator.refused_before = True
+        return
+    lent = lent_array(validator, receiver_type) if lend_refused else None
+    if lent is not None:
+        er.emit_with(validator.reporter, er.ERR.CE2134, loc,
+                     method=f"{display_type(lent)}.{name}",
+                     type=display_type(receiver_type)).help(LEND_HELP).emit()
         return
     diag = er.emit_with(validator.reporter, er.ERR.CE2008, loc,
                         name=f"{display_type(receiver_type)}.{name}")
     explain_unpromised_method(validator, diag, receiver_type, name)
-    if lend_refused:
-        diag.help(LEND_HELP)
     diag.emit()
 
 

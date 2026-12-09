@@ -253,7 +253,11 @@ _add(ErrorMessage("CE2060", Severity.ERROR,
     Category.TYPE,
     "Type inference failed for a generic call. A generic FREE function solves its type "
     "parameters from its arguments, and a parameter named only in the return has no "
-    "source -- spell the type arguments (`f@(i32)()`). A generic STATIC solves them in "
+    "source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that "
+    "names no type parameter solves nothing, and the argument check types it at that "
+    "parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64` "
+    "(#1401). A literal at a type parameter takes no type from its sibling: "
+    "`same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in "
     "two steps, as one resolution (#573): from the arguments, for every target type "
     "parameter a parameter names, then from the declared type at the binding site for "
     "the rest. A parameter neither step reaches is this error, and the text names both "
@@ -535,3 +539,7 @@ _add(ErrorMessage("CE2132", Severity.ERROR,
 _add(ErrorMessage("CE2133", Severity.ERROR,
     "the extension declares the type parameter '{name}' twice",
     Category.TYPE, "The `extend@(...)` list of an extension declares each type parameter of its target one time (#1442): `extend@(K, V) HashMap@(K, V) f()`. A name written twice (`extend@(T, T) Box@(T) f()`) declares nothing new, and a target could not tell the two apart. Remove the second name, or give it a name of its own. The compiler reports the second one."))
+
+_add(ErrorMessage("CE2134", Severity.ERROR,
+    "cannot call '{method}' on '{type}': the method writes or takes its receiver",
+    Category.TYPE, "A `List@(T)` lends its elements as a `T[]` at a receiver that no method of the `List` answers, but only when the `T[]` method reads its receiver: a plain or a `peek self`. A method with a `poke self` or a `nom self` receiver could grow or free the `List` through the view, so the lend is refused, and the help gives the rule. `xs.fill(0)` on a `List@(i32)` is this error, because `i32[].fill` writes its receiver. Write the `List` method that does the work, or make a `T[]` of the elements and call the method on it. The same refusal at a parameter is CE2006, with the same help. Until #1391 this refusal was CE2008 'undefined function', which is false: the method exists."))

@@ -25,7 +25,7 @@ it. Then the built-in methods and the extension methods of `T[]` answer the call
 `List` is lent to the method as a `T[]` view that owns nothing (`semantics/list_lend.py`).
 The method must read its receiver: a plain or a `peek` `self`. A `T[]` method that writes or
 takes `self` (`fill`, a `poke self` or a `nom self` extension) is not reached through the
-lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why. Because the
+lend: the call is [`CE2134`](../error-catalog.md#ce2134), and the help says why. Because the
 `List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
 over an extension of `T[]` with the same name. A user `extend@(T) List@(T)` method that hides a `T[]`
 method reached through the lend compiles with no diagnostic: it wins, and the call calls it.
@@ -65,7 +65,9 @@ what answered and writes its type as a row of `TypeckResults`. Its last rung is 
 `List@(T)` receiver that no extension of its own answers, it asks the claim and the
 extension again on the `T[]`. When that answer reads its receiver, the arm writes the lend
 row of the receiver (`TypeckResults.record_list_lend`) and types the call on the `T[]`, so
-the callee row and the copy of an extension template are keyed on the `T[]`. SLIR lowering
+the callee row and the copy of an extension template are keyed on the `T[]`. A template
+that writes or takes `self` gets no copy: `resolve_extension_method` reads the receiver
+mode of the template before it cuts the copy (`lent_receiver`). SLIR lowering
 reads the row and passes the whole-list view as the receiver (`lower_arrays.lent`). The backend keeps no
 dispatcher of its own: the `Callee` of each SLIR `Call` (`docs/design/ir.md` 7.6) names the
 body that runs.

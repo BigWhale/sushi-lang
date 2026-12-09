@@ -2008,7 +2008,7 @@ copy and no slice syntax:
 A lent `List` is a borrow, as a slice is: CE2411, CE2412 and CE2426 hold. A `nom` or a
 `poke` parameter of the type `T[]` does not take a `List` (the callee could free it or grow
 it): that is [CE2006](error-catalog.md#ce2006) at a parameter and
-[CE2008](error-catalog.md#ce2008) at a receiver, and the help gives the lend rule. The
+[CE2134](error-catalog.md#ce2134) at a receiver, and the help gives the lend rule. The
 element types must be equal: a `List@(i32)` is not lent as an `i64[]`.
 
 ```sushi
