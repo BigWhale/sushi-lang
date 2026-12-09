@@ -26,7 +26,7 @@ from test_metadata import (parse_test_metadata, get_test_category, should_run_ru
                           TestMetadata, fixture_binary_name, fixture_id,
                           select_fixtures, is_rebuild_fixture, LIB_FLAG, REBUILD_DIR,
                           FixtureListError, read_fixture_list, this_platform,
-                          with_corpus_overflow)
+                          with_runner_flags)
 from run_tests import (build_stdlib, build_test_helpers, build_leakcheck,
                        helpers_for_selection, failed_helpers_of,
                        leakcheck_lib_path, leakcheck_platform, COMPILATION_QUARANTINE,
@@ -38,6 +38,7 @@ from run_tests import (build_stdlib, build_test_helpers, build_leakcheck,
                        _edited_slib, _put, _slib_manifest)
 from fork_server import COMPILER_STUB_ENV, ForkServer, wrapper_env
 from golden_dumps import check_dumps, dump_flags, gate_seed
+from sushi_lang.compiler.options import DEFAULT_OPT_LEVEL, OPT_LEVELS
 from sushi_lang.internals.user_cache import SUSHI_HOME_ENV
 
 
@@ -452,7 +453,7 @@ class TestRunner:
                  compile_only: bool = False, project_root: Optional[Path] = None,
                  fresh_processes: bool = True, list_file: Optional[str] = None,
                  bless: bool = False, env_overrides: Optional[Dict[str, str]] = None,
-                 json_out: Optional[Path] = None):
+                 json_out: Optional[Path] = None, opt_level: Optional[str] = None):
         """Initialize the test runner."""
         self.tests_dir = tests_dir
         # `--list FILE`: the fixtures the file names. The caller has read it once already,
@@ -479,6 +480,9 @@ class TestRunner:
         self.leaks_only = leaks_only
         self.allow_leak_skips = allow_leak_skips
         self.compile_only = compile_only
+        # `--opt LEVEL` (#1403): the level of each build that does not spell `--opt`, or
+        # None for the compiler default.
+        self.opt_level = opt_level
         # How a compile starts (#1059): a new `sushic` process for each, or without
         # `fresh_processes` a child of the fork-server. The answer is the same. The
         # command line picks the server unless `--fresh-processes` is given; a caller
@@ -748,6 +752,15 @@ class TestRunner:
                                      f"platform is {this_platform()}"),
                 skipped_runtime=True, not_applicable=True)
 
+        if (self.opt_level not in (None, DEFAULT_OPT_LEVEL) and metadata.level_bound
+                and not metadata.directive_errors):
+            return TestResult(
+                name=test_name, category=category, compilation_success=False,
+                compilation_message=(f"not applicable: an EXPECT_IR_* check reads the IR at "
+                                     f"the fixture's own level, and this run is --opt "
+                                     f"{self.opt_level}"),
+                skipped_runtime=True, not_applicable=True)
+
         workspace, refusal = self._prepare_workspace(test_file, metadata)
         if refusal is not None:
             return TestResult(name=test_name, category=category, compilation_success=False,
@@ -917,7 +930,7 @@ class TestRunner:
             version = ([] if stated and written is None
                        else ["--lib-version", written or "0.0.0"])
             done = self._sushic(
-                ["--lib", *version, *with_corpus_overflow(metadata, metadata.lib_flags),
+                ["--lib", *version, *self._build_flags(metadata, metadata.lib_flags),
                  str(workspace.root / source), "-o", str(target),
                  "--cache-dir", str(workspace.home / "libcache")],
                 cwd=workspace.home, env=env, timeout=60)
@@ -952,6 +965,10 @@ class TestRunner:
                         f"no string field {key!r}")
             target.write_bytes(_edited_slib(raw, _put(value, key)))
         return None
+
+    def _build_flags(self, metadata: TestMetadata, flags: List[str]) -> List[str]:
+        """The flags of one build, with each flag that the runner forces on it."""
+        return with_runner_flags(metadata, flags, self.opt_level)
 
     def _binary_path(self, test_file: Path, metadata: TestMetadata) -> Path:
         """Where the compilation writes: OUTPUT_PATH in the fixture's copy, else the run's directory.
@@ -1017,7 +1034,7 @@ class TestRunner:
             flags = [*metadata.compiler_flags,
                      *(() if before_rebuild else metadata.rebuild_flags)]
             args = [*(["--clean-cache"] if clean else []), source, "-o", output,
-                    *with_corpus_overflow(metadata, flags),
+                    *self._build_flags(metadata, flags),
                     *(IR_FLAGS if metadata.reads_the_ir else ()),
                     *dump_flags(metadata, binary_path), *cache_flags]
         if metadata.stdlib_modules and workspace is not None:
@@ -1688,13 +1705,17 @@ class TestRunner:
             print(f"  Passed: {tint(passed_tests, GREEN) if passed_tests else passed_tests}")
             print(f"  Failed: {tint(failed_tests, RED, BOLD) if failed_tests else tint(0, GREEN)}")
             if not_applicable:
-                # Yellow: a fixture that did not run asserted nothing on this platform.
-                print(f"  Not applicable: {tint(len(not_applicable), YELLOW, BOLD)} "
-                      f"(ONLY_ON another platform than {this_platform()})")
-                shown = ", ".join(not_applicable[:5])
-                if len(not_applicable) > 5:
-                    shown += f", ... (+{len(not_applicable) - 5} more)"
-                print(f"    {tint(shown, YELLOW)}")
+                # Yellow: a fixture that did not run asserted nothing in this run.
+                print(f"  Not applicable: {tint(len(not_applicable), YELLOW, BOLD)}")
+                by_reason: Dict[str, List[str]] = {}
+                for name, reason in away:
+                    by_reason.setdefault(reason.removeprefix("not applicable: "),
+                                         []).append(name)
+                for reason, names in sorted(by_reason.items()):
+                    shown = ", ".join(names[:5])
+                    if len(names) > 5:
+                        shown += f", ... (+{len(names) - 5} more)"
+                    print(f"    {tint(f'{len(names)} x {reason}', YELLOW)}: {shown}")
             if self.leaks_checked:
                 print(f"  Leak checks: {tint(len(self.leaks_checked), GREEN)}")
             if self.leaks_skipped:
@@ -1728,7 +1749,7 @@ class TestRunner:
                 print("\n" + tint("The stdlib Python-line gate failed!", RED, BOLD))
             if self.all_not_applicable:
                 print("\n" + tint(
-                    f"Every selected fixture is not applicable on {this_platform()}. "
+                    "Every selected fixture is not applicable in this run. "
                     "A run that covered nothing is a failure, not a pass. ✗", RED, BOLD))
             elif failed_tests == 0 and not unexcused:
                 if not self.doc_gate_failed() and not self.python_gate_failed():
@@ -1882,6 +1903,14 @@ def build_parser() -> argparse.ArgumentParser:
              "and every check runs"
     )
 
+    parser.add_argument(
+        "--opt",
+        choices=OPT_LEVELS,
+        help="Build each fixture at this optimization level, unless it spells --opt or "
+             "has NO_OPT_FLAG. At a level other than the compiler default, a fixture that "
+             "checks the IR of a named function is not applicable"
+    )
+
     return parser
 
 
@@ -1948,7 +1977,7 @@ def main():
     with TestRunner(tests_dir, args.verbose, args.jobs, args.json,
                     args.leaks_only, args.allow_leak_skips, args.compile_only,
                     fresh_processes=args.fresh_processes, list_file=args.list,
-                    bless=args.bless,
+                    bless=args.bless, opt_level=args.opt,
                     json_out=Path(args.json_out) if args.json_out else None) as runner:
         runner.failed_helpers = failed_helpers
         # Ruling 3 on #953: the doc blocks of the bundled stdlib are a runner step.

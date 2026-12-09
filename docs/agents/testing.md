@@ -28,7 +28,7 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
 - A run that selects NO fixture fails (#765), in every spelling.
 - `ONLY_ON: linux` (or `macos`) runs a fixture on that platform only. On another platform
   the fixture is NOT APPLICABLE: the runner does not compile it, and the summary gives the
-  count apart from the passes and the failures. A run whose selected fixtures are ALL not
+  count apart from the passes and the failures, with one line for each reason. A run whose selected fixtures are ALL not
   applicable fails, as a run that selects no fixture fails. On its own platform the
   directive changes no check.
 - `--enhanced` is accepted and does nothing. Every run is that run. It stays for the CI
@@ -45,6 +45,16 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
   variable. Scaling is sublinear, because every test runs `clang`.
 - The compiler runs as a child of a fork-server by default (`tests/fork_server.py`).
   `--fresh-processes` starts a fresh `sushic` for each compile.
+- `--opt LEVEL` (`none`, `mem2reg`, `O1`, `O2`, `O3`) builds each fixture at that
+  optimization level. The runner adds `--opt=LEVEL` to each build of a fixture (its build,
+  the second build of a rebuild fixture, each library build) whose flags do not spell
+  `--opt`. A fixture that spells `--opt` keeps its level, and `NO_OPT_FLAG` keeps the
+  compiler default. At a level other than the compiler default (`mem2reg`), a fixture with
+  `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is NOT APPLICABLE, unless it
+  spells `--opt` in `COMPILER_FLAGS` or has `NO_OPT_FLAG`: the inliner can remove the
+  function that the directive names. `EXPECT_IR_NO_FUNCTION` still runs. The nightly
+  workflow `.github/workflows/nightly-o2.yml` runs `python tests/run_tests.py --opt O2` on
+  Linux.
 
 ## Runner steps (gates)
 
@@ -122,6 +132,13 @@ Each step has a runner test under `tests/unit/runner/`.
   spelled `--overflow` it fails the fixture. The one helper is `with_corpus_overflow`
   (`tests/test_metadata.py`). This is how the runner checks, so no runner option turns it
   off. The rule and the directive are in `tests/TEST_METADATA_GUIDE.md`.
+- `NO_OPT_FLAG` builds each build of a fixture with no `--opt` flag when the run has
+  `--opt LEVEL`, so the fixture stays at the compiler default; beside a spelled `--opt` it
+  fails the fixture. Use it for a fixture whose result is correct at one level only, for
+  example an allocation of about 2^62 bytes that the program never uses and that must stop
+  with RE2021: at `O2` and `O3` the optimizer removes it. `with_runner_flags`
+  (`tests/test_metadata.py`) is the one helper that adds the flags that the runner forces,
+  the overflow mode and the level.
 - A success test that prints MUST carry an `EXPECT_STDOUT_*` (ratchet:
   `tests/unit/test_stdout_coverage.py`).
 - A fixture's IDENTITY is its path under `tests/`, not its file name. `collect_fixtures` is

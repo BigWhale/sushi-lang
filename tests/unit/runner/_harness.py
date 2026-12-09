@@ -29,9 +29,10 @@ if str(TESTS_DIR) not in sys.path:
 import enhanced_test_runner  # noqa: E402
 
 
-def run_single(path: Path):
-    """Run one fixture through `TestRunner.run_single_test` and give its result."""
-    with enhanced_test_runner.TestRunner(TESTS_DIR) as runner:
+def run_single(path: Path, opt_level: Optional[str] = None):
+    """Run one fixture through `TestRunner.run_single_test` and give its result.
+    `opt_level` is the `--opt` level of the run."""
+    with enhanced_test_runner.TestRunner(TESTS_DIR, opt_level=opt_level) as runner:
         return runner.run_single_test(path)
 
 

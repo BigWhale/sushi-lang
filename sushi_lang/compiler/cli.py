@@ -10,6 +10,7 @@ from sushi_lang.internals.diagnostics import InternalCompilerError, SushiError
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals.styling import COLOUR_CHOICES, set_colour_override
 from sushi_lang.internals.version import print_banner
+from sushi_lang.compiler.options import DEFAULT_OPT_LEVEL, OPT_LEVELS
 from sushi_lang.semantics.overflow_mode import OverflowMode
 
 
@@ -94,8 +95,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                        help="Output binary path (default: source filename without extension)")
     build.add_argument(
         "--opt",
-        choices=["none", "mem2reg", "O1", "O2", "O3"],
-        default="mem2reg",
+        choices=OPT_LEVELS,
+        default=DEFAULT_OPT_LEVEL,
         help="Optimization level. 'mem2reg' promotes locals to SSA without a full pipeline.",
     )
     build.add_argument(

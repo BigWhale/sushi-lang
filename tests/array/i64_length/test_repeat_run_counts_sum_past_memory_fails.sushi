@@ -1,6 +1,7 @@
 # The sum of the run-time counts of three runs is more than the u64 maximum. The sum
 # saturates to the i64 maximum, the allocation answers NULL, and that is RE2021. The sum
 # does not wrap and give a small array.
+# NO_OPT_FLAG
 # EXPECT_RUNTIME_EXIT: 1
 # EXPECT_STDOUT_EXACT: ""
 # EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"

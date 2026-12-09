@@ -509,6 +509,37 @@ sees the compiler default:
   fails: the two directives say different things.
 - Use it only to prove the default (`tests/arithmetic/overflow_mode/test_run_default_mode_wraps.sushi`).
 
+#### The level of a run, and NO_OPT_FLAG
+
+A fixture builds at the compiler default level (`mem2reg`), unless `COMPILER_FLAGS` spells
+`--opt`. The runner option `--opt LEVEL` (`python tests/run_tests.py --opt O2`) adds
+`--opt=LEVEL` to each build of a fixture (the build of the fixture, the second build of a
+rebuild fixture, and each library build of the `BUILD_LIB` family), unless the flags of that
+build spell `--opt` (`COMPILER_FLAGS`, `REBUILD_FLAGS`, `LIB_FLAGS`). A fixture's own
+`--opt` always wins.
+
+At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`,
+`EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is NOT APPLICABLE: the runner does not compile it,
+and the summary gives the reason. These directives read the IR of a named function at the
+level of the fixture, and the inliner can remove that function. A fixture that spells
+`--opt` in `COMPILER_FLAGS`, or has `NO_OPT_FLAG`, still runs. `EXPECT_IR_NO_FUNCTION`
+always runs.
+
+`NO_OPT_FLAG` is the one way to build with no `--opt` flag in such a run, so that the
+fixture stays at the compiler default:
+
+```sushi
+# NO_OPT_FLAG
+```
+
+- It applies to each build of the fixture.
+- A fixture that has `NO_OPT_FLAG` and also spells `--opt` in a flag directive fails: the
+  two directives say different things.
+- Use it for a fixture whose result is correct at the compiler default only. Example: a
+  request of about 2^62 bytes that the program never uses must stop with RE2021, but at
+  `O2` and `O3` the optimizer removes the allocation and its failure path
+  (`tests/array/i64_length/test_list_reserve_past_memory_fails.sushi`).
+
 ### Directory Fixtures: the Rebuild and the Working Directory
 
 A fixture that needs more than one file, a second compilation or its own working

@@ -70,6 +70,9 @@ class TestMetadata:
     # `NO_OVERFLOW_FLAG`: no build of the fixture gets CORPUS_OVERFLOW_FLAG, so the
     # fixture sees the compiler default.
     no_overflow_flag: bool = False
+    # `NO_OPT_FLAG`: no build of the fixture gets the `--opt` level of the run, so the
+    # fixture stays at the compiler default.
+    no_opt_flag: bool = False
 
     # A rebuild fixture (#988): a fixture whose directory holds a `v2/` directory. The
     # units the SECOND compilation reports `[rebuilt]` and `[cached]`, and the stdout of
@@ -208,6 +211,16 @@ class TestMetadata:
         return bool(self.ir_expectations or self.ir_function_expectations)
 
     @property
+    def level_bound(self) -> bool:
+        """A check that a named function holds or lacks a text, or is defined, reads the
+        IR at the level that the fixture builds at, and the run did not set that level.
+        At another level the inliner can remove the function."""
+        if self.no_opt_flag or spells(self.compiler_flags, OPT_FLAG):
+            return False
+        return bool(self.ir_expectations
+                    or any(defined for _, defined in self.ir_function_expectations))
+
+    @property
     def declares_a_rebuild(self) -> bool:
         return (self.expect_rebuilt is not None or self.expect_cached is not None
                 or self.expect_stdout_exact_before_rebuild is not None
@@ -256,6 +269,29 @@ LIB_BUILD_FLAGS = frozenset({'--lib-version'})
 LIB_FLAG = '--lib'
 
 
+def spells(flags: List[str], flag: str) -> bool:
+    """Do the flags of one build spell `flag`, as `flag value` or `flag=value`?"""
+    return any(token == flag or token.startswith(flag + '=') for token in flags)
+
+
+def with_forced_flag(flags: List[str], flag: str, forced: str, opted_out: bool) -> List[str]:
+    """The flags of one build, with `forced` when they do not spell `flag` and the
+    fixture did not opt out."""
+    if opted_out or spells(flags, flag):
+        return list(flags)
+    return [*flags, forced]
+
+
+def _check_opt_out(metadata: "TestMetadata", directive: str, opted_out: bool,
+                   flag: str) -> None:
+    """An opt-out directive beside a spelled `flag` says two things; it fails."""
+    if opted_out and spells(
+            [*metadata.compiler_flags, *metadata.rebuild_flags, *metadata.lib_flags], flag):
+        metadata.directive_errors.append(
+            f"{directive} builds with no {flag} flag; remove the {flag} "
+            f"that a flag directive spells, or remove {directive}")
+
+
 # The overflow mode of the corpus (#1450). The runner adds the flag to each build whose
 # flags do not spell `--overflow`: the build of the fixture, the second build of a
 # rebuild fixture and each library build. `NO_OVERFLOW_FLAG` is the one way out.
@@ -263,25 +299,31 @@ OVERFLOW_FLAG = '--overflow'
 CORPUS_OVERFLOW_FLAG = '--overflow=trap'
 
 
-def spells_overflow(flags: List[str]) -> bool:
-    return any(token == OVERFLOW_FLAG or token.startswith(OVERFLOW_FLAG + '=')
-               for token in flags)
-
-
 def with_corpus_overflow(metadata: "TestMetadata", flags: List[str]) -> List[str]:
     """The flags of one build, with CORPUS_OVERFLOW_FLAG when they name no mode."""
-    if metadata.no_overflow_flag or spells_overflow(flags):
+    return with_forced_flag(flags, OVERFLOW_FLAG, CORPUS_OVERFLOW_FLAG,
+                            metadata.no_overflow_flag)
+
+
+# The optimization level of a run (#1403): `--opt LEVEL` of the runner. The runner adds
+# the flag to the same builds, when their flags do not spell `--opt`. `NO_OPT_FLAG` is the
+# one way out.
+OPT_FLAG = '--opt'
+
+
+def with_run_level(metadata: "TestMetadata", flags: List[str],
+                   level: Optional[str]) -> List[str]:
+    """The flags of one build, with `--opt=level` when the run has a level and the flags
+    name none."""
+    if level is None:
         return list(flags)
-    return [*flags, CORPUS_OVERFLOW_FLAG]
+    return with_forced_flag(flags, OPT_FLAG, f"{OPT_FLAG}={level}", metadata.no_opt_flag)
 
 
-def _check_no_overflow_flag(metadata: "TestMetadata") -> None:
-    """`NO_OVERFLOW_FLAG` beside a spelled `--overflow` says two things; it fails."""
-    if metadata.no_overflow_flag and spells_overflow(
-            [*metadata.compiler_flags, *metadata.rebuild_flags, *metadata.lib_flags]):
-        metadata.directive_errors.append(
-            "NO_OVERFLOW_FLAG builds with no --overflow flag; remove the --overflow "
-            "that a flag directive spells, or remove NO_OVERFLOW_FLAG")
+def with_runner_flags(metadata: "TestMetadata", flags: List[str],
+                      level: Optional[str]) -> List[str]:
+    """The flags of one build, with every flag that the runner forces on it."""
+    return with_run_level(metadata, with_corpus_overflow(metadata, flags), level)
 
 
 # The directory beside a rebuild fixture whose files replace their namesakes before the
@@ -720,6 +762,7 @@ FLAG_DIRECTIVES = {
     'EXPECT_NO_OPEN_FDS': 'expect_no_open_fds',
     'RUN_IN_FIXTURE_DIR': 'run_in_fixture_dir',
     'NO_OVERFLOW_FLAG': 'no_overflow_flag',
+    'NO_OPT_FLAG': 'no_opt_flag',
 }
 
 # A header line that starts with one of these names IS a directive: the parser reads it,
@@ -771,7 +814,8 @@ def parse_test_metadata(test_file: Path) -> TestMetadata:
         metadata.directive_errors.append(f"the directives cannot be read: {e}")
 
     _release_lib_flag(metadata, test_file)
-    _check_no_overflow_flag(metadata)
+    _check_opt_out(metadata, 'NO_OVERFLOW_FLAG', metadata.no_overflow_flag, OVERFLOW_FLAG)
+    _check_opt_out(metadata, 'NO_OPT_FLAG', metadata.no_opt_flag, OPT_FLAG)
 
     _apply_category_defaults(test_file, metadata)
 

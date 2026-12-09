@@ -765,6 +765,7 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The test runner can run the corpus at one optimization level (#1403).** `python tests/run_tests.py --opt O2` builds each fixture at `O2`, unless the fixture spells `--opt` or has the new directive `NO_OPT_FLAG`. At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is not applicable. A nightly workflow runs the corpus at `O2` on Linux.
 - **`fd_write_parts`, `fd_pwrite_parts` (`<io/files>`) and `sock_send_part` (`<net/socket>`) take the part size as an argument (#1386).** `fd_write`, `fd_pwrite` and `sock_send` call them with the 1 GiB limit of one system call. A fixture calls them with a part of a few bytes, so the suite now tests the loop over the parts. A part less than 1 stops the program with RE2026.
 - **Checked, saturating and wrapping methods on each integer type (#1449).**
   `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`

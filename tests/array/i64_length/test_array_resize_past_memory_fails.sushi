@@ -1,5 +1,6 @@
 # A new length above the i32 maximum is a length (docs/adr/0001), not RE2033. A length whose
 # byte size no u64 holds makes `realloc` answer NULL, and that is RE2021.
+# NO_OPT_FLAG
 # EXPECT_RUNTIME_EXIT: 1
 # EXPECT_STDOUT_EXACT: ""
 # EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"

@@ -35,8 +35,12 @@ ESCAPES = {"--allow-leak-skips"}
 # The options that change how a compile STARTS and nothing it asserts: the answer must
 # be the same, and `test_fork_server_gives_the_fresh_answer.py` holds that (#1059).
 STRATEGIES = {"--fresh-processes"}
+# The option that sets the optimization level of each fixture that does not set its own.
+# Every check runs; a check of the IR of a named function holds at one level only, so at
+# another level that fixture is not applicable (`test_run_opt_level.py`, #1403).
+LEVELS = {"--opt"}
 
-KNOWN = SELECTS | REPORTS | PREPARES | NO_EFFECT | ESCAPES | STRATEGIES | BLESSES
+KNOWN = SELECTS | REPORTS | PREPARES | NO_EFFECT | ESCAPES | STRATEGIES | BLESSES | LEVELS
 
 
 def _options(parser) -> set[str]:
