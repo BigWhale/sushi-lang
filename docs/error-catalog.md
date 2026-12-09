@@ -3180,6 +3180,18 @@ A `Drop` implementation says how each value of a type releases what it holds. A 
 
 The compiler runs the `drop()` method of the predefined `Drop` perk at the scope exit of each value, one time. The contract takes `poke self`, so a written call does not end the life of its receiver: the value stays live, and the scope exit runs `drop()` again. Thus a written call of the `drop` method of `Drop` is an error in every position: on a value, through a `Drop` constraint, and on a field inside a destructor (the compiler destroys the owning fields after `drop()`). The rule reads the perk, not the name: a method `drop` of a user perk is an ordinary method. To end a value early, let it leave its scope, give it to a function with `nom`, or declare a `nom self` method on the type (the `close()` pattern of the stdlib handles). Rust refuses the same call (E0040, explicit use of a destructor method).
 
+### CE4023 {#ce4023}
+
+**Error** · perk
+
+**Message:** `'Self' cannot stand in {place}`
+
+**Help:** `'Self' names the implementing type in a perk definition and in a perk implementation ('extend T with P:'); write the type name here`
+
+`Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T`, in the signatures and in the bodies. The written `T` stays valid beside it. With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there.
+
+The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1 and PC2.
+
 ## CE5xxx: Foreign function interface errors {#ce5xxx}
 
 These errors are about `unsafe external` blocks and the `ptr` type.

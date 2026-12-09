@@ -796,6 +796,19 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
+  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
+  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
+  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
+  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
+  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
+  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
+  any other place (a function, a plain extension, a struct field, the target of an
+  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
+  are the new error CE4023. Before, `Self` in a user perk was CE2001, and a declaration
+  named `Self` was legal (BREAKING). A `Self(...)`
+  constructor call is not in the language. `substitute_receiver` and `contains_receiver`
+  (`semantics/receiver.py`) are the one substitution and the one predicate.
 - **The test runner can find a read or a write outside a heap block (#1399).** The new
   fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
   guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program

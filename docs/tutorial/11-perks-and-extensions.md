@@ -327,9 +327,32 @@ satisfies it, so you never implement it (an implementation is [`CE4017`](../erro
 not satisfy it, because a copy of a file handle would close one descriptor two times;
 `.share()` gives a second owner of a handle.
 
-Where the contract says `Self`, an implementation writes its own type: `fn eq(Towel other)
-bool`. `Self` is legal in these predefined contracts only. A perk that you write cannot use
-it.
+Where the contract says `Self`, an implementation writes `Self` or its own type:
+`fn eq(Towel other) bool`. A perk that you write can use `Self` too. In the perk, `Self` is
+the type that implements it; in `extend Towel with P:`, `Self` is `Towel`:
+
+```sushi
+struct Towel:
+    i32 size
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Towel with Merge:
+    fn merge(Self other) Self:
+        return Towel(self.size + other.size)
+
+fn combine@(T: Merge)(T a, T b) T:
+    return a.merge(b)
+
+fn main() i32:
+    let Towel t = combine(Towel(2), Towel(40))
+    println("{t.size}")
+    return 0
+```
+
+`Self` is legal only in a perk and in a perk implementation. In any other place it is
+[`CE4023`](../error-catalog.md#ce4023).
 
 ## What perks cannot do
 
@@ -341,8 +364,7 @@ Perks are simple on purpose. Know these limits:
   `fn f@(T: Hashable + Describe)(T x)`.
 - **No default implementations.** Each type implements every method of the perk. A perk
   cannot give a fallback body.
-- **No static methods** ([`CE4014`](../error-catalog.md#ce4014)). A perk has no `Self` type, so a contract cannot hold a
-  constructor.
+- **No static methods** ([`CE4014`](../error-catalog.md#ce4014)). A contract cannot hold a constructor.
 - **One home for a name.** A perk method and an extension method with the same name on the
   same type is an error ([`CE4007`](../error-catalog.md#ce4007)). A name is a contract method or a convenience method,
   never both.

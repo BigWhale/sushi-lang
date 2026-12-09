@@ -1,0 +1,26 @@
+# An implementation returns a new owning `Self`. No value leaks.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n3\n"
+# EXPECT_NO_LEAKS: true
+
+struct Note:
+    string text
+    i32[] marks
+
+perk Merge:
+    fn merge(peek Self other) Self
+
+extend Note with Merge:
+    fn merge(peek Self other) Self:
+        let i32[] marks = self.marks.clone()
+        foreach(m in other.marks.iter()):
+            marks.push(m)
+        return Note("{self.text} {other.text}", marks)
+
+fn main() i32:
+    let Note a = Note("Mostly", from([1, 2]))
+    let Note b = Note("Harmless", from([3]))
+    let Note c = a.merge(peek b)
+    println(c.text)
+    println("{c.marks.len()}")
+    return 0

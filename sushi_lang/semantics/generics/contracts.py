@@ -73,6 +73,7 @@ REFUSED_KINDS: Dict[str, str] = {
     "GenericStructType": "a generic struct (should be monomorphized first)",
     "GenericEnumType": "a generic enum (should be monomorphized first)",
     "PointerType": "a raw pointer",
+    "ReceiverType": "the `Self` of a perk contract",
 }
 
 # A kind that holds other types, and answers through the walk over what it holds.

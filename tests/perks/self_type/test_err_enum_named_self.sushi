@@ -1,0 +1,8 @@
+# `Self` is a reserved type name. An enum cannot have it.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+enum Self:
+    One()
+
+fn main() i32:
+    return 0

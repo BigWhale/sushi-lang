@@ -414,12 +414,13 @@ class EnumType:
 
 @dataclass(frozen=True)
 class ReceiverType:
-    """The implementing type, in the contract of a PREDEFINED perk.
+    """`Self`: the implementing type, in the contract of a perk (PC1).
 
-    `Eq` and `Ord` compare the receiver with a second value of the same type, and a perk
-    has no `Self`. Only the compiler writes this placeholder (`register_predefined_perks`);
-    the implementation matcher reads it as the target of the implementation. A user
-    perk still cannot name its receiver.
+    The parse makes it from the bare name `Self`, and the predefined `Eq`, `Ord` and
+    `Clone` write it in their contracts. It is valid only in a perk definition and in a
+    perk implementation; the collect pass puts the target type in its place in an
+    implementation, and refuses it everywhere else (CE4023). So after the collect pass
+    it is only in a contract. `semantics/receiver.py` is the one substitution.
     """
 
     def __str__(self) -> str:
@@ -432,7 +433,7 @@ class ReceiverType:
 Type = Union[
     BuiltinType, UnknownType, ArrayType, DynamicArrayType, StructType, EnumType,
     IteratorType, ReferenceType, PointerType, ForeignPtrType,
-    FunctionType, TypeParameter, GenericTypeRef
+    FunctionType, TypeParameter, GenericTypeRef, ReceiverType
 ]
 
 

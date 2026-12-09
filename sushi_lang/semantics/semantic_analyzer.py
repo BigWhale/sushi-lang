@@ -37,6 +37,7 @@ from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.receiver import reject_receiver_in_tables
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.semantics.generics.monomorphize.order import diagnostics_in_site_order
 
@@ -160,6 +161,7 @@ class SemanticAnalyzer:
         self.filename = filename
         self.unit_manager = unit_manager
         self._refused_pack_bodies: list[str] = []
+        self._refused_receivers = 0
         # What the stdlib generators define, read from the manifest their build writes.
         # A NAME list and nothing else: no semantic table holds these symbols, which is
         # why CE5013 could not see them (#472).
@@ -348,8 +350,9 @@ class SemanticAnalyzer:
         # A type pack named as one type (CE0147), a misplaced `expand` or a type pack on a
         # struct, an enum or a method (CE0115) has no copy the monomorphize pass can cut, and each
         # use would only read the fault back, so the analysis stops before the generic
-        # passes.
-        if self._refused_pack_bodies:
+        # passes. A `Self` outside a perk (CE4023) has no type to stand for, so it stops
+        # the analysis for the same reason.
+        if self._refused_pack_bodies or self._refused_receivers:
             return
 
         instantiations = self._collect_instantiations(compilation_order)
@@ -383,6 +386,7 @@ class SemanticAnalyzer:
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
+        reject_receiver_in_tables(self.tables)
 
     def char_scan_units(self) -> frozenset[str]:
         """The units whose object calls a UTF-8 scan outside a string method: from the SLIR
@@ -458,6 +462,7 @@ class SemanticAnalyzer:
                                            if id(i) not in dropped]
 
         self._refused_pack_bodies = collector.refused_pack_bodies
+        self._refused_receivers = collector.refused_receivers
         self.marked.extend(collector.marked)
         self.tables = global_tables
         self._function_collector = collector.function_collector

@@ -1,0 +1,222 @@
+"""`Self` in a perk: the one substitution and the one predicate (PC1, PC2).
+
+`ReceiverType` is the type kind of `Self`. A contract keeps it; every other reader puts
+a type in its place through `substitute_receiver`, and asks for it through
+`contains_receiver`. Both are one call over the type walk of `type_walk.py`, so `Self`
+nested at any depth (`Maybe@(Self)`, `Self[]`, `(Self, Self)`, a function type, a
+reference) is reached the way any other type is.
+
+The collect pass reads the two for its two rules on a unit: `normalize_method` puts the
+target type in the place of `Self` in each method of a perk implementation, in its
+signature and its body, and `reject_misplaced_receivers` refuses each `Self` that is then
+left outside a perk (CE4023). `tests/unit/test_receiver_substitution_is_one.py` is the gate.
+"""
+from __future__ import annotations
+
+from dataclasses import fields, is_dataclass
+from typing import TYPE_CHECKING, Callable, List, Optional, get_args
+
+from sushi_lang.internals import errors as er
+from sushi_lang.semantics.type_walk import map_named_types, walk_named_types
+from sushi_lang.semantics.typesys import ReceiverType, Type
+
+if TYPE_CHECKING:
+    from sushi_lang.internals.report import Reporter
+    from sushi_lang.semantics.ast import FuncDef, Program
+
+# The written name of the kind. A declaration of this name is CE4023.
+RECEIVER_NAME = "Self"
+
+# Every kind of the `Type` union: a value of one of these is a type, and anything else
+# that a node holds is a node, a record or a scalar.
+_TYPE_KINDS = get_args(Type)
+
+
+def contains_receiver(ty: Optional[Type]) -> bool:
+    """Does `ty` name `Self`, at any depth?"""
+    if ty is None:
+        return False
+    return any(isinstance(held, ReceiverType)
+               for held in walk_named_types(ty, through_declarations=False))
+
+
+def substitute_receiver(ty: Optional[Type], replacement: Type) -> Optional[Type]:
+    """`ty` with `replacement` in the place of each `Self` it names.
+
+    A type that names no `Self` comes back as the same object.
+    """
+    if ty is None:
+        return None
+    return map_named_types(
+        ty, lambda held: replacement if isinstance(held, ReceiverType) else held)
+
+
+def _reached(place: str, name: str) -> None:
+    er.raise_internal_error(
+        "CE0000", detail=f"the 'Self' of a perk contract reached {place}: '{name}'")
+
+
+def reject_receiver_in_tables(tables) -> None:
+    """The backstop of the two rules: no `Self` reached a program table (an internal
+    error, beside CE0148).
+
+    One scan at the end of the analysis: each struct and enum entry, the types it holds
+    and its type arguments, and each method of a held perk implementation.
+    """
+    from sushi_lang.semantics.type_walk import DECLARATION_KINDS
+
+    def other_declaration(top):
+        return lambda ty: ty is not top and type(ty).__name__ in DECLARATION_KINDS
+
+    for table in (tables.structs, tables.enums):
+        for entry in map(table.by_name.get, table.order):
+            if entry is None:
+                continue
+            for held in walk_named_types(entry, stop=other_declaration(entry),
+                                         struct_type_args=True):
+                if isinstance(held, ReceiverType):
+                    _reached("a program table", entry.name)
+    for found in tables.perk_impls.methods_of():
+        method = found.method
+        if any(contains_receiver(ty) for ty in (
+                method.ret, method.err_type, *(p.ty for p in method.params))):
+            _reached("a held perk implementation", f"{found.held.type_name}.{method.name}")
+
+
+def reject_receiver_in_signature(place: str, name: str, types) -> None:
+    """An internal error when one of `types`, the types of one declaration, names `Self`."""
+    if any(contains_receiver(ty) for ty in types):
+        _reached(place, name)
+
+
+def _is_type(value: object) -> bool:
+    return isinstance(value, _TYPE_KINDS)
+
+
+def _substituted(value: object, replace: Callable[[Type], Optional[Type]]) -> object:
+    """`value` with each type it holds put through `replace`, in place where it can be.
+
+    A node, a parameter, a destructure target and the other plain records of a body are
+    rewritten in place. A type is rebuilt, and a list or a tuple of types too. A frozen
+    record of the AST (a span, a marker) holds no type, so nothing is set on one.
+    """
+    if _is_type(value):
+        return replace(value)  # type: ignore[arg-type]
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            new = _substituted(item, replace)
+            if new is not item:
+                value[index] = new
+        return value
+    if isinstance(value, tuple):
+        items = tuple(_substituted(item, replace) for item in value)
+        moved = any(new is not old for new, old in zip(items, value, strict=True))
+        return items if moved else value
+    if is_dataclass(value) and not isinstance(value, type):
+        for f in fields(value):
+            held = getattr(value, f.name)
+            new = _substituted(held, replace)
+            if new is not held:
+                setattr(value, f.name, new)
+    return value
+
+
+def normalize_method(method: "FuncDef", target: Optional[Type]) -> None:
+    """`Self` is the target type in one method of `extend T with P:`, in its signature
+    and its body.
+
+    The written target type stays valid beside it (PC1). A target that is `Self` itself
+    is left for `reject_misplaced_receivers`.
+    """
+    if target is None or contains_receiver(target):
+        return
+    _substituted(method, lambda ty: substitute_receiver(ty, target))
+
+
+def reject_misplaced_receivers(reporter: "Reporter", program: "Program",
+                               filename: Optional[str] = None) -> int:
+    """CE4023 for each `Self` outside a perk, and for `| Self` in a perk. Answers the count.
+
+    Runs after `normalize_method`, so a perk implementation holds no `Self` but in its
+    target. A contract may name `Self` in a parameter and in its return; its
+    error channel may not (PC2).
+    """
+    from sushi_lang.semantics.ast import PerkDef
+    from sushi_lang.semantics.ast_walk import is_written, signature_types, types_in_body
+
+    # An implementation on `Self` itself has no target to fill in: its target is the one
+    # fault, and its methods are not judged again.
+    self_targets = {id(impl) for impl in (*program.perk_impls, *program.generic_perk_impls)
+                    if contains_receiver(impl.target_type)}
+    found = 0
+    for site in signature_types(program):
+        if not contains_receiver(site.ty) or not is_written(site.decl):
+            continue
+        if id(site.decl) in self_targets and site.position != "receiver":
+            continue
+        if isinstance(site.decl, PerkDef):
+            if site.position != "error":
+                continue
+            _refuse(reporter, site.span, filename, "the error channel of a perk method",
+                    _CHANNEL_HELP)
+        elif site.position == "receiver":
+            _refuse(reporter, site.span, filename, f"the target of {_a(site.kind)}",
+                    _PLACES_HELP)
+        else:
+            _refuse(reporter, site.span, filename, f"the {site.position} of {_a(site.kind)}",
+                    _PLACES_HELP)
+        found += 1
+    for kind, owner in _bodies(program, self_targets):
+        for ty, span in types_in_body(owner.body):
+            if contains_receiver(ty):
+                _refuse(reporter, span, filename, f"the body of {_a(kind)}", _PLACES_HELP)
+                found += 1
+    return found
+
+
+def reject_receiver_names(reporter: "Reporter", program: "Program",
+                          filename: Optional[str] = None) -> List[object]:
+    """CE4023 for each declaration named `Self`: a struct, an enum, an error, a perk.
+
+    Answers the refused declarations; none of them enters a table.
+    """
+    from sushi_lang.semantics.ast_walk import is_written
+
+    refused: List[object] = []
+    for kind, nodes in (("struct", program.structs), ("enum", program.enums),
+                        ("perk", program.perks)):
+        for node in nodes:
+            if getattr(node, "name", None) != RECEIVER_NAME or not is_written(node):
+                continue
+            word = "error" if getattr(node, "is_error", False) else kind
+            _refuse(reporter, getattr(node, "name_span", None) or node.loc, filename,
+                    f"the name of {_a(word)}", _NAME_HELP)
+            refused.append(node)
+    return refused
+
+
+_PLACES_HELP = ("'Self' names the implementing type in a perk definition and in a perk "
+                "implementation ('extend T with P:'); write the type name here")
+_CHANNEL_HELP = ("the implementing type of a perk is not always an error type; write an "
+                 "error type in the channel")
+_NAME_HELP = "'Self' is a reserved type name; give the declaration another name"
+
+
+def _refuse(reporter: "Reporter", span, filename: Optional[str], place: str,
+            help_text: str) -> None:
+    er.emit_with(reporter, er.ERR.CE4023, span, filename=filename,
+                 place=place).help(help_text).emit()
+
+
+def _a(word: str) -> str:
+    return f"{'an' if word[0] in 'aeiou' else 'a'} {word}"
+
+
+def _bodies(program: "Program", skipped: set):
+    """Each written body of the unit, with its kind, but the methods of an implementation
+    in `skipped` (by identity)."""
+    from sushi_lang.semantics.ast_walk import bodied_with_owner, is_written
+
+    for kind, node, owner in bodied_with_owner(program):
+        if is_written(node) and id(owner) not in skipped:
+            yield kind, node

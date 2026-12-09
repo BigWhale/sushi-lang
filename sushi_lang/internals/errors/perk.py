@@ -91,11 +91,13 @@ _add(ErrorMessage("CE4020", Severity.ERROR,
     "cannot call 'drop()' of the perk 'Drop' on '{type}': the compiler runs it at the scope exit",
     Category.PERK, "The compiler runs the `drop()` method of the predefined `Drop` perk at the scope exit of each value, one time. The contract takes `poke self`, so a written call does not end the life of its receiver: the value stays live, and the scope exit runs `drop()` again. Thus a written call of the `drop` method of `Drop` is an error in every position: on a value, through a `Drop` constraint, and on a field inside a destructor (the compiler destroys the owning fields after `drop()`). The rule reads the perk, not the name: a method `drop` of a user perk is an ordinary method. To end a value early, let it leave its scope, give it to a function with `nom`, or declare a `nom self` method on the type (the `close()` pattern of the stdlib handles). Rust refuses the same call (E0040, explicit use of a destructor method). History: #1198, where the call ran the destructor two times."))
 
-# CE4021-CE4024 are reserved for the perk-contract work (docs/design/perk-contracts.md).
-# Each one is registered in the phase that emits it: a code with no emitter is not
-# registered (the CE4008/CE4009 precedent above).
+_add(ErrorMessage("CE4023", Severity.ERROR,
+    "'Self' cannot stand in {place}",
+    Category.PERK, "PC1 and PC2 of `docs/design/perk-contracts.md`. `Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T` (in the signatures and in the bodies; the written `T` stays valid beside it). With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there. The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type (PC2). `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value."))
+
+# CE4021, CE4022 and CE4024 are reserved for the perk-contract work
+# (docs/design/perk-contracts.md). Each one is registered in the phase that emits it: a
+# code with no emitter is not registered (the CE4008/CE4009 precedent above).
 #   CE4021: a cycle of perks (`perk A: B`, `perk B: A`).
 #   CE4022: `extend X with A`, and X does not satisfy a superperk of A.
-#   CE4023: `Self` outside a perk or a perk implementation, a declaration named `Self`,
-#           or `| Self` in the channel of a perk method.
 #   CE4024: `Drop` as a supertrait.

@@ -1,0 +1,8 @@
+# `Self` is a reserved type name. A declaration cannot have it.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+struct Self:
+    i32 x
+
+fn main() i32:
+    return 0

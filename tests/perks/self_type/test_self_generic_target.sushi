@@ -1,0 +1,23 @@
+# With a generic target, `Self` is the target instance: `Box@(T)`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\nMostly Harmless\n"
+
+struct Box@(T):
+    T item
+    i32 weight
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend@(T: Clone) Box@(T) with Merge:
+    fn merge(Self other) Box@(T):
+        return Box(self.item.clone(), self.weight + other.weight)
+
+fn main() i32:
+    let Box@(i32) a = Box(1, 1)
+    let Box@(i32) b = a.merge(Box(5, 2))
+    println("{b.weight}")
+    let Box@(string) s = Box("Mostly Harmless", 1)
+    let Box@(string) t = s.merge(Box("towel", 1))
+    println(t.item)
+    return 0

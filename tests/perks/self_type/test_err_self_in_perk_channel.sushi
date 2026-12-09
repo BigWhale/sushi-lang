@@ -1,0 +1,8 @@
+# The error channel of a perk method cannot be `Self`.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+perk Parse:
+    fn parse() i32 | Self
+
+fn main() i32:
+    return 0

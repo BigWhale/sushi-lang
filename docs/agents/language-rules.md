@@ -142,6 +142,10 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   are PREDEFINED and importless, and a user declaration of any is refused. `Hashable` is
   satisfied by every type that `hashability_of` accepts; `extend T with Hashable` is the
   override (#696).
+- `Self` names the implementing type in a perk definition and in `extend T with P:` (signatures
+  and bodies; the written `T` stays valid; with `extend@(T) Box@(T) with P` it is `Box@(T)`).
+  Through `@(T: P)` it is `T`. Anywhere else, `| Self` in a perk channel and a declaration
+  named `Self` are CE4023. No `Self(...)` constructor: write the type name.
 - No specialization: a template and a concrete target of one perk on one base are CE4002,
   in either order. A name has exactly ONE home: a perk method beside an extension method of
   the same name on one type is an error.

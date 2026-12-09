@@ -1,0 +1,35 @@
+# A generic function with the constraint `Pick` calls methods whose contract nests
+# `Self`: the answer is `Maybe@(T)` and `(T, T)`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "7\n3 4\n"
+
+struct Point:
+    i32 x
+    i32 y
+
+perk Pick:
+    fn best(Self[] options) Maybe@(Self)
+    fn pair() (Self, Self)
+
+extend Point with Pick:
+    fn best(Self[] options) Maybe@(Self):
+        return options.get(0)
+    fn pair() (Point, Point):
+        return (Point(self.x, self.y), Point(self.y, self.x))
+
+fn first_or@(T: Pick + Clone)(T value, T[] options) T:
+    match value.best(options):
+        Maybe.Some(found) -> return found.clone()
+        Maybe.None() -> return value.clone()
+
+fn left@(T: Pick + Clone)(T value) T:
+    let (T, T) both = value.pair()
+    return both.0.clone()
+
+fn main() i32:
+    let Point[] options = from([Point(7, 0)])
+    let Point p = first_or(Point(1, 1), options)
+    println("{p.x}")
+    let Point q = left(Point(3, 4))
+    println("{q.x} {q.y}")
+    return 0

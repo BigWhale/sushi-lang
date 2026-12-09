@@ -1,0 +1,8 @@
+# `Self` is a reserved type name. An error type cannot have it.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+error Self:
+    Bad()
+
+fn main() i32:
+    return 0

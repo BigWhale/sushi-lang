@@ -1,0 +1,28 @@
+# A generic function with the constraint `Merge` calls `merge` and gets `T` back.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4 6\n42\n"
+
+struct Point:
+    i32 x
+    i32 y
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Point with Merge:
+    fn merge(Self other) Self:
+        return Point(self.x + other.x, self.y + other.y)
+
+extend i32 with Merge:
+    fn merge(i32 other) i32:
+        return self + other
+
+fn combine@(T: Merge)(T a, T b) T:
+    let T both = a.merge(b)
+    return both
+
+fn main() i32:
+    let Point p = combine(Point(1, 2), Point(3, 4))
+    println("{p.x} {p.y}")
+    println("{combine(40, 2)}")
+    return 0

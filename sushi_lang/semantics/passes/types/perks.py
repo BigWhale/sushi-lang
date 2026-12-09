@@ -3,7 +3,8 @@
 from sushi_lang.semantics.ast import ExtendWithDef, PerkDef, FuncDef, PerkMethodSignature
 from typing import TYPE_CHECKING, Optional
 
-from sushi_lang.semantics.typesys import DynamicArrayType, ReceiverType, Type
+from sushi_lang.semantics.typesys import DynamicArrayType, Type
+from sushi_lang.semantics.receiver import contains_receiver, substitute_receiver
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 
@@ -114,7 +115,8 @@ def validate_perk_implementation(
         if method_name not in required_methods:
             continue
 
-        required_sig = required_methods[method_name]
+        contract = required_methods[method_name]
+        required_sig = _filled(contract, impl.target_type)
         # The channel arm answers FIRST and with its own code. CE4004 says "the
         # signature does not match" and points nowhere; a channel mismatch is
         # relational, and CE0133 is the code that carries the note.
@@ -122,12 +124,11 @@ def validate_perk_implementation(
             valid = False
             continue
 
-        if not _signatures_match(impl_method, required_sig, impl.target_type):
+        if not _signatures_match(impl_method, required_sig):
             diag = er.emit_with(reporter, er.ERR.CE4004, impl_method.loc,
                                 method=method_name, perk=perk_def.name)
-            if _names_receiver(required_sig):
-                diag.help(f"'{perk_def.name}' requires "
-                          f"{_contract_spelling(required_sig, impl.target_type)}")
+            if _names_receiver(contract):
+                diag.help(f"'{perk_def.name}' requires {_contract_spelling(required_sig)}")
             diag.emit()
             valid = False
 
@@ -208,34 +209,51 @@ def _reject_channel_mismatch(impl: FuncDef, required: PerkMethodSignature,
     return True
 
 
+def _filled(required: PerkMethodSignature, target: Optional[Type]) -> PerkMethodSignature:
+    """The contract with the target of the implementation in the place of `Self` (PC1):
+    the parameters, the return and the channel, at every depth."""
+    from dataclasses import replace
+    if target is None or not _names_receiver(required):
+        return required
+    return replace(
+        required,
+        params=[replace(p, ty=substitute_receiver(p.ty, target)) for p in required.params],
+        ret=substitute_receiver(required.ret, target),
+        err_type=substitute_receiver(required.err_type, target))
+
+
 def _names_receiver(required: PerkMethodSignature) -> bool:
-    """Does the contract name the implementing type (a predefined perk's `Self`)?"""
-    return any(isinstance(p.ty, ReceiverType) for p in required.params)
+    """Does the contract name the implementing type (`Self`), at any depth?"""
+    return (any(contains_receiver(p.ty) for p in required.params)
+            or contains_receiver(required.ret) or contains_receiver(required.err_type))
 
 
-def _contract_spelling(required: PerkMethodSignature, target: Type) -> str:
-    """The contract as the implementation must write it, with the target filled in."""
+def _contract_spelling(required: PerkMethodSignature) -> str:
+    """The contract as the implementation must write it: `_filled` gives the target."""
     from sushi_lang.semantics.generics.type_display import display_type
-    params = ", ".join(
-        f"{display_type(target if isinstance(p.ty, ReceiverType) else p.ty)} {p.name}"
-        for p in required.params)
-    return f"fn {required.name}({params}) {display_type(required.ret)}"
+    params = ", ".join(f"{display_type(p.ty)} {p.name}" for p in required.params)
+    spelling = f"fn {required.name}({params}) {display_type(required.ret)}"
+    if required.err_type is not None:
+        spelling += f" | {display_type(required.err_type)}"
+    return spelling
 
 
-def _same_param_type(impl_ty, required_ty, target) -> bool:
-    """One parameter against the contract's; the placeholder is the implementation's
-    target, compared by the key both sides file under, since the target may still
-    spell a name that the parameter already resolved (or the other way round)."""
-    if not isinstance(required_ty, ReceiverType):
-        return impl_ty == required_ty
+def _same_type(impl_ty, required_ty) -> bool:
+    """One type of the implementation against the contract's, with the target filled in.
+
+    The target may still spell a name that the implementation already resolved (or the
+    other way round), so the key both sides file under also answers.
+    """
+    if impl_ty == required_ty:
+        return True
+    if impl_ty is None or required_ty is None:
+        return False
     from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    return impl_ty == target or (
-        target is not None and perk_type_name(impl_ty) == perk_type_name(target))
+    return perk_type_name(impl_ty) == perk_type_name(required_ty)
 
 
-def _signatures_match(impl: FuncDef, required: PerkMethodSignature,
-                      target: Optional[Type] = None) -> bool:
-    """Check if implementation signature matches requirement."""
+def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
+    """Check if implementation signature matches requirement, `_filled` already."""
     # Check receiver mode (#327)
     if getattr(impl, "self_mode", None) != getattr(required, "self_mode", None):
         return False
@@ -244,12 +262,12 @@ def _signatures_match(impl: FuncDef, required: PerkMethodSignature,
         return False
 
     for impl_param, req_param in zip(impl.params, required.params, strict=False):
-        if not _same_param_type(impl_param.ty, req_param.ty, target):
+        if not _same_type(impl_param.ty, req_param.ty):
             return False
 
     impl_answer = _answer(impl)
     required_answer = _answer(required)
-    if impl_answer[1] != required_answer[1]:
+    if not _same_type(impl_answer[1], required_answer[1]):
         return False
 
     # The channel is part of the signature (ruling R1). `_reject_channel_mismatch`

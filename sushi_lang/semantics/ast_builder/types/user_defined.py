@@ -1,7 +1,7 @@
 """Parser for user-defined types (structs, enums)."""
 from __future__ import annotations
 from lark import Tree
-from sushi_lang.semantics.typesys import UnknownType, ForeignPtrType
+from sushi_lang.semantics.typesys import UnknownType, ForeignPtrType, ReceiverType
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import first_name, name_tokens
 
 
@@ -12,6 +12,8 @@ def parse_unknown_type(node: Tree):
         name = str(name_token)
         if name == "ptr":
             return ForeignPtrType()
+        if name == "Self":
+            return ReceiverType()
         return UnknownType(name=name)
     return None
 

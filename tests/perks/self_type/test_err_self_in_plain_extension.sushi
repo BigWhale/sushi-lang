@@ -1,0 +1,12 @@
+# `Self` is valid only in a perk and in a perk implementation. A plain extension
+# cannot write it.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+struct Point:
+    i32 x
+
+extend Point twin() Self:
+    return Point(self.x)
+
+fn main() i32:
+    return 0

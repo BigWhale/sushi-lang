@@ -1,0 +1,13 @@
+# `Self` cannot be the target of a perk implementation: there is no type for it to name.
+# The target is the one fault; the methods are not judged again.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Self with Merge:
+    fn merge(Self other) Self:
+        return other
+
+fn main() i32:
+    return 0

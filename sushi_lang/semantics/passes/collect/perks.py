@@ -438,18 +438,25 @@ class PerkImplementationTable:
 
 
 def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
-    """A contract method as the implementation an opaque parameter promises (#1070)."""
+    """A contract method as the implementation an opaque parameter promises (#1070).
+
+    `Self` is the parameter, at every depth: the parameters, the return and the channel.
+    The substitution is pure, as the header of a template copy is (`substitute_header`):
+    a generic instance in the answer stays a written reference, and the reader resolves
+    it.
+    """
     from dataclasses import replace
     from sushi_lang.semantics.ast import Block
+    from sushi_lang.semantics.receiver import substitute_receiver
 
     def receiver_is(ty: Optional[Type]) -> Optional[Type]:
-        return param if isinstance(ty, ReceiverType) else ty
+        return substitute_receiver(ty, param)
 
     return FuncDef(
         loc=sig.loc, name=sig.name,
         params=[replace(p, ty=receiver_is(p.ty)) for p in sig.params],
         ret=receiver_is(sig.ret), body=Block(loc=sig.loc, statements=[]),
-        err_type=sig.err_type, err_span=sig.err_span, name_span=sig.name_span,
+        err_type=receiver_is(sig.err_type), err_span=sig.err_span, name_span=sig.name_span,
         ret_span=sig.ret_span, self_mode=sig.self_mode,
         self_mode_span=sig.self_mode_span)
 
@@ -1104,6 +1111,11 @@ class PerkCollector:
         A template is re-filed by the caller: its target names a type parameter, so it
         registers nothing here and one copy per instantiation is registered later.
         """
+        # `Self` is the target type in the signatures and the bodies (PC1).
+        from sushi_lang.semantics.receiver import normalize_method
+        for method in impl.methods or []:
+            normalize_method(method, impl.target_type)
+
         perk_name = impl.perk_name
         if not isinstance(perk_name, str):
             return False

@@ -65,8 +65,8 @@ Five perks ship with the compiler and cannot be declared: `Hashable` (`fn hash()
 (`fn compare(Self other) i32`) and `Display` (`fn to_str() string`). A unit that declares
 any of them is **[CE4001](error-catalog.md#ce4001)**. See [The Predefined Perks](#the-predefined-perks).
 
-There is no `Self` type in a perk you write, so a perk method that takes a value of the
-implementing type names that type explicitly (`fn compare(Point other) i32`). A parameter is a borrow by
+A perk method that takes or gives a value of the implementing type writes `Self` (see
+[`Self`: the implementing type](#self-the-implementing-type)). A parameter is a borrow by
 default, as in every function. The parameter modes `nom`, `peek` and `poke` are part of the
 signature, so the implementation must write the same modes as the contract.
 
@@ -79,7 +79,7 @@ The receiver `self` is a borrow by default too. A method that changes its receiv
 - Methods can access `self` implicitly
 - Methods can take parameters in any of the four parameter modes
 - Multiple methods can be defined in a single perk
-- A perk cannot hold a static method ([CE4014](error-catalog.md#ce4014)), because it has no `Self` to construct
+- A perk cannot hold a static method ([CE4014](error-catalog.md#ce4014))
 
 ## Implementing Perks
 
@@ -117,6 +117,55 @@ A `{` in a string literal opens an interpolation hole. For a literal brace, writ
 - A name has one home: a perk method and an ordinary extension method of the same name on
   one type is [CE4007](error-catalog.md#ce4007). A name is a contract method or a convenience method, never both
 - A function type cannot be the target ([CE2110](error-catalog.md#ce2110))
+
+### `Self`: the implementing type
+
+In a perk definition, `Self` is the type that implements the perk. It can be a parameter
+type and the return type, and it can be a part of a type: `Maybe@(Self)`, `Self[]`,
+`List@(Self)`, `(Self, Self)`, a function type, `peek Self` and `poke Self`.
+
+In `extend T with P:`, `Self` is `T`, in the signatures and in the bodies. The written `T`
+stays valid beside it, so an implementation can write either one. With a generic target
+`extend@(T) Box@(T) with P`, `Self` is `Box@(T)`; with an array target `extend@(T) T[] with
+P`, `Self` is `T[]`.
+
+```sushi
+struct Point:
+    i32 x
+    i32 y
+
+perk Merge:
+    fn merge(Self other) Self
+    fn split() (Self, Self)
+    fn pick(Self[] options) Maybe@(Self)
+
+extend Point with Merge:
+    fn merge(Self other) Self:            # Self is Point
+        let Self sum = Point(self.x + other.x, self.y + other.y)
+        return sum
+    fn split() (Point, Point):            # the target type is also valid
+        return (Point(self.x, 0), Point(0, self.y))
+    fn pick(Point[] options) Maybe@(Point):
+        return options.get(0)
+
+fn combine@(T: Merge)(T a, T b) T:
+    return a.merge(b)                     # the answer is T
+
+fn main() i32:
+    let Point p = combine(Point(1, 2), Point(3, 4))
+    println("{p.x} {p.y}")
+    return 0
+```
+
+In a generic function, a constraint gives the methods of the perk with `Self` read as the
+type parameter: `a.merge(b)` above answers `T`.
+
+`Self` is valid in these two places only. In every other place it is
+**[CE4023](error-catalog.md#ce4023)**: a function, a plain extension (`extend Point twin()
+Self`), a struct field and the target of an implementation. The error channel of a perk
+method cannot be `Self` (`fn f() i32 | Self`), and a struct, an enum, an error type or a
+perk cannot have the name `Self`. A body cannot construct a value with `Self(...)`; it
+writes the type name (`Point(...)`).
 
 ### Error Channels on Perk Methods
 
@@ -357,9 +406,9 @@ Six perks ship with the compiler. None needs an import, none can be declared
 | `Display` | `fn to_str() string` |
 | `Clone` | `fn clone() Self` |
 
-**`Self` exists in these contracts only.** A perk you write still cannot name its receiver.
-An implementation of `Eq`, `Ord` or `Display` writes its own type where the contract says
-`Self`. A generic target writes its own instantiation. A mismatch is **[CE4004](error-catalog.md#ce4004)**, and its help
+An implementation of `Eq` or `Ord` writes its own type or `Self` where the contract says
+`Self`, as for a perk that you write (see
+[`Self`: the implementing type](#self-the-implementing-type)). A generic target writes its own instantiation. A mismatch is **[CE4004](error-catalog.md#ce4004)**, and its help
 prints the contract with the target filled in.
 
 ```sushi
@@ -667,6 +716,7 @@ Perk-related compiler errors:
 | [CE4016](error-catalog.md#ce4016) | `Drop` on a type that no unit declares | `extend i32[] with Drop:`, `extend@(T) T[] with Drop:`, `extend string with Drop:` |
 | [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name |
 | [CE4014](error-catalog.md#ce4014) | Static method in a perk | `static fn get() i32` in an implementation |
+| [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self` |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |
 | [CE2110](error-catalog.md#ce2110) | Function type as the target | `extend fn(i32) -> i32 with Show:` |
 | [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint | `public fn f@(T: MyPrivatePerk)(T x) ~` |
@@ -704,13 +754,10 @@ A perk cannot require another perk. Write both constraints at the use site inste
 Each implementation must write every method of the perk. A perk method has no body in the
 perk declaration.
 
-### 4. No `Self` Type
+### 4. No Static Method and No `Self(...)`
 
-A perk method that you write cannot name "the implementing type". A method that takes a value
-of that type names a concrete type in its signature, so the perk fits that type only. The
-predefined `Eq` and `Ord` are the exception: their contracts hold a `Self` placeholder that
-only the compiler can write, and an implementation writes its own type there. For the same reason,
-a perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#ce4014)).
+A perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#ce4014)). A
+body cannot construct a value with `Self(...)`; it writes the type name.
 
 ## Best Practices
 

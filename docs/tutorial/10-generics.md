@@ -619,7 +619,7 @@ These limits are true today. Each one has a diagnostic.
 | `==` with only `T: Ord` (a perk does not include another) | [CE2514](../error-catalog.md#ce2514) | Write both: `@(T: Eq + Ord)` |
 | A bound outside an `extend` target, `fn f(Box@(T: Clone) b)` | [CE6110](../error-catalog.md#ce6110) | Put the bound in `@(...)` of the declaration |
 
-A perk also has no inheritance, no default method bodies and no `Self` type
+A perk also has no inheritance and no default method bodies
 ([Chapter 11](11-perks-and-extensions.md)).
 
 ## What you learned

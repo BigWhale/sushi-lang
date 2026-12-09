@@ -1,8 +1,7 @@
 # Perk contracts
 
-Status: **PLANNED**. The rulings are David's, of 2026-12-09. No rule of this record is built
-yet. The status table below shows what is built. Each phase of the work changes its rows from
-"planned" to "done".
+Status: **IN PROGRESS**. The rulings are David's, of 2026-12-09. The status table below shows
+what is built. Each phase of the work changes its rows from "planned" to "done".
 
 A perk is a named contract: a set of method signatures that a type implements with
 `extend T with P:`. Today a perk cannot name the implementing type, cannot extend another
@@ -29,7 +28,7 @@ Out of scope:
 
 | Rule group | Section | Status |
 |---|---|---|
-| `Self` | 2.1 | planned |
+| `Self` | 2.1 | done (#1473) |
 | Inheritance | 2.2 | planned |
 | Bundles | 2.2 | planned |
 | Predefined `Ord: Eq` | 2.2 | planned |
@@ -42,8 +41,8 @@ Out of scope:
 
 | Id | Ruling |
 |---|---|
-| **PC1** | `Self` is valid in a perk definition and in `extend T with P:`, in signatures and in bodies. In an implementation, `Self` is the target type, and the written target type stays valid. `Self` anywhere else is CE4023 (planned) |
-| **PC2** | `\| Self` in the error channel of a perk method is refused (CE4023, planned). Revisit it with a perk for error types |
+| **PC1** | `Self` is valid in a perk definition and in `extend T with P:`, in signatures and in bodies. In an implementation, `Self` is the target type, and the written target type stays valid. `Self` anywhere else is [CE4023](../error-catalog.md#ce4023) |
+| **PC2** | `\| Self` in the error channel of a perk method is refused ([CE4023](../error-catalog.md#ce4023)). Revisit it with a perk for error types |
 | **PC3** | A header-only implementation `extend T with P`, that ends at the newline, is valid. If the perk has a required method (a method with no body), it is [CE4005](../error-catalog.md#ce4005) |
 | **PC4** | A perk with no methods of its own is valid when it names at least one superperk (`perk Key: Hashable + Eq`). It is a bundle, and it is NOMINAL: a type writes `extend Point with Key`. A perk with no methods and no superperk stays refused. This amends R3 of [Checked generics](checked-generics.md) |
 | **PC5** | The predefined `Ord` has the superperk `Eq`. `@(T: Ord)` then allows `==`. This amends R3 of Checked generics. It lands in its own phase, after inheritance |
@@ -82,8 +81,11 @@ Out of scope:
 
 ### 2.1 `Self`
 
-<!-- docs-sweep: skip (planned: perk contracts) -->
 ```sushi
+struct Point:
+    i32 x
+    i32 y
+
 perk Merge:
     fn merge(Self other) Self
     fn split() (Self, Self)
@@ -93,21 +95,35 @@ extend Point with Merge:
     fn merge(Self other) Self:            # Self = Point
         return Point(self.x + other.x, self.y + other.y)
     fn split() (Point, Point):            # the target type is also valid
-        ...
+        return (Point(self.x, 0), Point(0, self.y))
+    fn pick(Point[] options) Maybe@(Point):
+        return options.get(0)
+
+fn combine@(T: Merge)(T a, T b) T:
+    return a.merge(b)                     # the answer is T
+
+fn main() i32:
+    let Point p = combine(Point(1, 2), Point(3, 4))
+    println("{p.x} {p.y}")
+    return 0
 ```
 
 - In a perk definition, `Self` names the implementing type. It can stand in a parameter, in the
   return type, and nested in a type: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a
   function type.
 - In `extend T with P:`, `Self` is `T`, in the signatures and in the bodies. It is valid as a type
-  and as a static receiver (`Self.x()`). With a generic target, `Self` is `Box@(T)`.
+  and, when perk statics exist (2.3), as a static receiver (`Self.x()`). With a generic target,
+  `Self` is `Box@(T)`.
 - `| Self` in the channel of a perk method is CE4023 (PC2).
 - `Self` anywhere else (a plain extension, a function, a struct) is CE4023. The help names the
   valid places. A declaration named `Self` (`struct Self`, `enum Self`, `error Self`, `perk Self`)
   is CE4023.
 
-Today the predefined perks `Eq`, `Ord` and `Clone` use an internal placeholder for the
-implementing type (`ReceiverType`). A user perk cannot name it.
+`Self` is the type kind `ReceiverType`; the predefined `Eq`, `Ord` and `Clone` write it in their
+contracts too. The collect pass puts the target type in its place in each perk implementation,
+before the body passes, and then refuses each `Self` that is left outside a perk (CE4023). Through
+a constraint `@(T: P)`, `Self` is `T`. The contract check fills the target in, at every depth,
+and the help of [CE4004](../error-catalog.md#ce4004) prints the contract with the target in the place of `Self`.
 
 ### 2.2 Inheritance
 
@@ -299,7 +315,7 @@ adds the seam. The list is in [One-seam rules](../agents/one-seam-rules.md) when
 | [CE4015](../error-catalog.md#ce4015) | planned, wider | Also: a subperk declares a method of a superperk; two perks of one closure declare one name |
 | CE4021 | reserved | A cycle of perks. Relational: a note at each edge of the cycle |
 | CE4022 | reserved | `extend X with A`, and `X` does not satisfy a superperk `B` of `A`. Relational: a note at `perk A: B` |
-| CE4023 | reserved | `Self` outside a perk or a perk implementation; a declaration named `Self`; `\| Self` in the channel of a perk |
+| [CE4023](../error-catalog.md#ce4023) | done | `Self` outside a perk or a perk implementation; a declaration named `Self`; `\| Self` in the channel of a perk |
 | CE4024 | reserved | `Drop` as a supertrait |
 
 A new code is registered in the phase that emits it. A code with no emitter is not registered, as

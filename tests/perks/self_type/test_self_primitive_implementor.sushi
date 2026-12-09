@@ -1,0 +1,15 @@
+# A primitive implements a perk that names `Self`: `Self` is `i32`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "42\n"
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend i32 with Merge:
+    fn merge(Self other) i32:
+        return self + other
+
+fn main() i32:
+    let i32 a = 40
+    println("{a.merge(2)}")
+    return 0

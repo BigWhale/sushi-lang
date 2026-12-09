@@ -3443,7 +3443,7 @@ function cannot have ([`CE6001`](error-catalog.md#ce6001)).
 A static has **no `self`**, and the two places that could name one are one refusal:
 a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of
 `self` in the body are both [`CE0134`](error-catalog.md#ce0134). A `static` inside a perk implementation is
-[`CE4014`](error-catalog.md#ce4014): a perk has no `Self`, so a contract cannot hold a constructor.
+[`CE4014`](error-catalog.md#ce4014): a contract cannot hold a constructor.
 
 The target may be a struct, an enum, a primitive (`extend f64 static of_int(i32 v)
 f64:`) or a generic type; an ARRAY target is [`CE2104`](error-catalog.md#ce2104), because an array type has no
@@ -3531,10 +3531,20 @@ error channel. The rules of the contract:
   `public use` chain. An aliased import gives `extend Dog with p.Named` and
   `@(T: p.Named)`. A perk out of scope is [`CE4003`](error-catalog.md#ce4003), with the import in the help; a plain
   `use` in another unit does not bring it. The predefined perks are in every scope.
-- A perk has no type parameters, no inheritance, no default implementations and no `Self`
-  type. A perk that declares `@(...)`, and an implementation method that declares its own
-  type parameters, are both [`CE4010`](error-catalog.md#ce4010). A `static` in a perk implementation is [`CE4014`](error-catalog.md#ce4014): with
-  no `Self`, a contract cannot hold a constructor.
+- A perk has no type parameters, no inheritance and no default implementations. A perk
+  that declares `@(...)`, and an implementation method that declares its own type
+  parameters, are both [`CE4010`](error-catalog.md#ce4010). A `static` in a perk implementation is [`CE4014`](error-catalog.md#ce4014): a
+  contract cannot hold a constructor.
+- **`Self`** names the implementing type. In a perk definition, it can be a parameter type,
+  the return type and a part of a type (`Maybe@(Self)`, `Self[]`, `List@(Self)`,
+  `(Self, Self)`, a function type, `peek Self`, `poke Self`). In `extend T with P:`, `Self`
+  is `T`, in the signatures and in the bodies, and the written `T` stays valid beside it.
+  With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. Through a
+  constraint `@(T: P)`, `Self` is `T`, so a method of `P` that returns `Self` answers `T`.
+  `Self` in any other place (a function, a plain extension, a struct field, the target of
+  an implementation) is [`CE4023`](error-catalog.md#ce4023), and so are `| Self` in the channel of a perk
+  method and a declaration named `Self`. A body constructs a value with the type name, not
+  with `Self(...)`.
 
 A **perk method** takes the error channel, and the perk states it in the contract:
 `fn read(poke u8[] into) i32 | IoError`. Every implementation repeats the channel
@@ -3560,10 +3570,9 @@ declaration of any of the six names is [`CE4001`](error-catalog.md#ce4001).
 
 `compare` returns a negative number, zero or a positive number.
 
-**`Self` is a placeholder in the contract only.** A user perk still cannot write `Self`. An
-implementation of a predefined perk writes its own type where the contract says `Self`:
-`fn eq(Point other) bool`. A generic target writes its own instantiation:
-`extend@(T) Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
+An implementation of a predefined perk writes `Self` or its own type where the contract
+says `Self`: `fn eq(Point other) bool`. A generic target writes `Self` or its own
+instantiation: `extend@(T) Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
 help prints the contract with the target filled in.
 
 **`Drop`** says that a type owns a resource that no field shows,

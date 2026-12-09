@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, List, Optional
 
+from sushi_lang.semantics.receiver import contains_receiver
 from sushi_lang.semantics.type_predicates import is_instance_of
 from sushi_lang.semantics.generics.interned import interned_name
 from sushi_lang.internals.report import Span
@@ -222,6 +223,11 @@ def _check_type_names(validator: 'TypeValidator', type_obj: Optional[Type], span
 
         for type_arg in type_obj.type_args:
             _check_type_names(validator, type_arg, span)
+
+        # `Maybe@(Self)` in a perk contract: each implementation fills `Self` in and
+        # names its own instance, so the contract names none (PC1).
+        if contains_receiver(type_obj):
+            return
 
         concrete_name = interned_name(type_obj.base_name, type_obj.type_args)
 

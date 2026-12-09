@@ -111,11 +111,25 @@ def declarations(units: Iterable[Unit], tables: SymbolTables, shir: LoweredProgr
     """The declaration table of the program of `units` (ir.md 6.3). `char_scans` names
     each unit whose object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`)."""
     builder = _Builder(tables, shir)
-    return DeclTable(
+    table = DeclTable(
         units=MappingProxyType({unit.name: builder.unit(unit.name, unit.ast,
                                                         unit.name in char_scans)
                                 for unit in units if unit.ast is not None}),
         copies=tuple(builder.extension(ext, None) for ext in copies))
+    _reject_receivers(table)
+    return table
+
+
+def _reject_receivers(table: DeclTable) -> None:
+    """No declaration of the table names the `Self` of a perk contract."""
+    from sushi_lang.semantics.receiver import reject_receiver_in_signature
+    decls = [decl for unit in table.units.values()
+             for decl in (*unit.functions, *unit.methods)]
+    for decl in (*decls, *table.copies):
+        receiver = getattr(decl, "receiver", None)
+        reject_receiver_in_signature(
+            "the declaration table", decl.name,
+            (receiver, decl.ret, decl.err_type, *(ty for _name, ty in decl.params)))
 
 
 def _module_order(functions: Iterable[FuncDef]) -> list[FuncDef]:

@@ -1,0 +1,21 @@
+# `Self` in a perk is the implementing type: a parameter and the return. The
+# implementation writes the target type in its place.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4 6\n"
+
+struct Point:
+    i32 x
+    i32 y
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Point with Merge:
+    fn merge(Point other) Point:
+        return Point(self.x + other.x, self.y + other.y)
+
+fn main() i32:
+    let Point a = Point(1, 2)
+    let Point b = a.merge(Point(3, 4))
+    println("{b.x} {b.y}")
+    return 0
