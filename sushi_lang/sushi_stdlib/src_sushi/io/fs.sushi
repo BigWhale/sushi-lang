@@ -18,6 +18,9 @@ use <io/path>
 use <sys/env>
 use <sys/platform>
 
+unsafe external "C" as libc because "the path resolution of the C library":
+    fn realpath(string path, poke u8[] resolved) Maybe@(ptr) = "realpath"
+
 ##:
 The metadata of one path, as stat() composes it.
 :##
@@ -435,7 +438,8 @@ extend TempDir with Drop:
 Copies a directory tree to a path that does not exist.
 
 The source must be a directory. The destination must not exist, and it must not lie
-inside the source, because the copy would never end. Each file keeps its permission bits,
+inside the source, because the copy would never end. The check uses the real paths, so a
+link or an absolute spelling is caught. Each file keeps its permission bits,
 each directory gets the bits of its source directory, and a symbolic link is made again
 as a link with the same target. A file of any other type (a FIFO, a device) is
 FileError.Other. A failure leaves the part that was copied. A name that is not UTF-8 is not
@@ -472,14 +476,56 @@ public fn copy_tree(string src, string dst) ~ | FileError:
     let (_, _, _, i32 md) = path_stat(src, false)??
     if ((md & S_IFMT) != S_IFDIR):
         return Result.Err(FileError.InvalidPath)
-    let string source = normalize(src)
-    let string into = normalize(dst)
-    if (into == source or into.starts_with(source.concat("/"))):
+    if (copy_tree_inside(src, dst)):
         return Result.Err(FileError.InvalidPath)
     if (exists(dst)):
         return Result.Err(FileError.AlreadyExists)
     copy_tree_into(src, dst, md & 0o7777)??
     return Result.Ok(~)
+
+##:
+Tells whether a destination lies inside a source directory, by the real paths.
+
+A link or an absolute spelling is resolved. The destination itself does not exist, so its
+parent is resolved and its last name is added. When a path cannot be resolved the answer is
+false, and the later mkdir gives the error.
+
+- Parameter src: The source directory.
+- Parameter dst: The destination path.
+- Returns: true when the destination is the source or is under it.
+:##
+fn copy_tree_inside(string src, string dst) bool:
+    let string parent = dirname(dst)
+    if (parent.is_empty()):
+        parent := "."
+    match canonical(src):
+        Result.Err(_) -> return false
+        Result.Ok(real_src) ->
+            match canonical(parent):
+                Result.Err(_) -> return false
+                Result.Ok(real_parent) ->
+                    let string real_dst = join(real_parent, basename(dst))
+                    return real_dst == real_src or real_dst.starts_with(real_src.concat("/"))
+
+##:
+Resolves a path to its real path: every link, `.` and `..` is gone.
+
+- Parameter path: The path to resolve. It must exist.
+- Returns: The absolute real path.
+- Errors: FileError, when the path cannot be resolved.
+:##
+fn canonical(string path) string | FileError:
+    let u8[] buf = from([0; PATH_MAX])
+    let Maybe@(ptr) found = libc.realpath(path, poke buf)
+    let i32 code = errno()
+    match found:
+        Maybe.None -> return Result.Err(FileError.from_errno(code))
+        Maybe.Some(_) ->
+            let i32 n = 0
+            while (buf[n] != 0 as u8):
+                n := n + 1
+            let u8[] raw = buf[0..n].clone()
+            return Result.Ok(__sushi_string_repaired(nom raw))
 
 ##:
 Copies the entries of one directory into a new directory, and sets its bits last.

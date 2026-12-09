@@ -1,9 +1,10 @@
 # copy_tree refuses a destination inside the source, a destination that exists, a file source and a missing source.
-# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
+# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nabsolute: InvalidPath false\nthrough link: InvalidPath false\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
 # EXPECT_NO_LEAKS: true
 
 use <io/files>
 use <io/fs>
+use <sys/process>
 
 fn name_unit(Result@(~, FileError) r) string:
     match r:
@@ -24,6 +25,13 @@ fn body() i32 | FileError:
     println("inside: {a} {exists("src/inner")}")
     let string b = name_unit(copy_tree("src", "./src/../src/x"))
     println("inside normalized: {b}")
+    let string here = getcwd()??
+    let string f = name_unit(copy_tree("src", "{here}/src/inner2"))
+    println("absolute: {f} {exists("src/inner2")}")
+    symlink("src", "lnk")??
+    let string g = name_unit(copy_tree("src", "lnk/inner3"))
+    println("through link: {g} {exists("src/inner3")}")
+    remove("lnk")??
     let string c = name_unit(copy_tree("src", "dst"))
     println("exists: {c}")
     let string d = name_unit(copy_tree("f.txt", "d2"))
