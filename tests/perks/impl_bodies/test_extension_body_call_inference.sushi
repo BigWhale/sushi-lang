@@ -17,7 +17,7 @@ fn plain(i32 n) i32 | StdError:
 extend i32 boosted() i32:
     match plain(self):
         Result.Ok(v) ->
-            match msleep(1 as i64):
+            match sleep(Duration.from_millis(1)):
                 Result.Ok(_) ->
                     return v
                 Result.Err(_) ->

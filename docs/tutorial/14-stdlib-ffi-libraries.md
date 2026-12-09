@@ -23,9 +23,9 @@ you use into your binary.
 
 ### Time
 
-The `<time>` module gives you POSIX-precision sleep functions. They all have the `StdError`
-error channel and return `Result@(i32, StdError)` (0 on success, or the remaining microseconds if a signal interrupts the
-sleep), so you unwrap them like any other `Result`. We keep the duration tiny here so the
+The `<time>` module gives you `sleep()`, which takes a `Duration`. It has the `StdError`
+error channel and returns `Result@(Duration, StdError)` (`0s` on success, or the remaining
+time if a signal interrupts the sleep), so you unwrap it like any other `Result`. We keep the duration tiny here so the
 program returns almost instantly.
 
 ```sushi

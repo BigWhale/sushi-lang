@@ -1,17 +1,12 @@
-# EXPECT_STDOUT_EXACT: "Testing msleep for 500 milliseconds...\nSleep completed successfully\nSleep was not interrupted\n"
+# EXPECT_STDOUT_EXACT: "Testing sleep for 100 milliseconds...\nSleep completed successfully\nRemaining: 0s\n"
 # EXPECT_RUNTIME_EXIT: 0
 use <time>
 
 fn run_test() i32 | StdError:
-    println("Testing msleep for 500 milliseconds...")
-    let i32 result = msleep(500 as i64)??
+    println("Testing sleep for 100 milliseconds...")
+    let Duration left = sleep(Duration.from_millis(100))??
     println("Sleep completed successfully")
-
-    if (result == 0):
-        println("Sleep was not interrupted")
-    else:
-        println("Sleep was interrupted")
-
+    println("Remaining: {left}")
     return Result.Ok(0)
 
 fn main() i32:

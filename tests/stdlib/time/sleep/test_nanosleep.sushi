@@ -1,17 +1,12 @@
-# EXPECT_STDOUT_EXACT: "Testing nanosleep for 1.5 seconds (1 sec + 500,000,000 nsec)...\nSleep completed successfully\nSleep was not interrupted\n"
+# EXPECT_STDOUT_EXACT: "Testing sleep for 1000000 nanoseconds (1ms)...\nSleep completed successfully\nRemaining: 0s\n"
 # EXPECT_RUNTIME_EXIT: 0
 use <time>
 
 fn run_test() i32 | StdError:
-    println("Testing nanosleep for 1.5 seconds (1 sec + 500,000,000 nsec)...")
-    let i32 result = nanosleep(1 as i64, 500000000 as i64)??
+    println("Testing sleep for 1000000 nanoseconds (1ms)...")
+    let Duration left = sleep(Duration.from_nanos(1000000))??
     println("Sleep completed successfully")
-
-    if (result == 0):
-        println("Sleep was not interrupted")
-    else:
-        println("Sleep was interrupted")
-
+    println("Remaining: {left}")
     return Result.Ok(0)
 
 fn main() i32:

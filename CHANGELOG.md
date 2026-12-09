@@ -244,6 +244,13 @@ marked BREAKING.
 
 ### Changed
 
+- **The four sleeps of `<time>` are one `sleep(Duration)`.** `sleep(Duration d)` answers
+  `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is complete, the
+  remaining time when a signal stops it, and `StdError.Error` for a negative duration.
+  `nanosleep`, `msleep`, `usleep` and the old `sleep(i64)` are removed; write
+  `sleep(Duration.from_millis(n))` for `msleep(n)`. The remaining time is a `Duration`, so
+  it no longer stops at the `i32` maximum of microseconds. BREAKING.
+
 - **A nested tuple literal in a `match` scrutinee builds no tuple either (#1470).** Ruling 3
   of the tuple design applies at each depth: in `match ((a, b), c):`, each leaf (`a`, `b`,
   `c`) is a root of its own. A `poke` binder of a named leaf now writes through to it, and

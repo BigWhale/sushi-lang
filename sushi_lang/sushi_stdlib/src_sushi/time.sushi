@@ -1,11 +1,11 @@
 ##:
 time -- the time module.
 
-The sleep functions call `nanosleep()` of the C library, and the two clocks call
-`clock_gettime()`. A sleep that is not valid gives `StdError.Error`. A sleep that a signal
-stops gives the remaining time. A clock cannot fail for a valid clock id; if
-`clock_gettime()` fails, the program stops with RE2026. `Duration` is a signed span of
-time, and `Instant` is a point on the monotonic clock.
+`sleep()` calls `nanosleep()` of the C library, and the two clocks call `clock_gettime()`.
+A sleep of a negative duration gives `StdError.Error`. A sleep that a signal stops gives
+the remaining time. A clock cannot fail for a valid clock id; if `clock_gettime()` fails,
+the program stops with RE2026. `Duration` is a signed span of time, and `Instant` is a
+point on the monotonic clock.
 :##
 
 use <sys/platform>
@@ -35,43 +35,27 @@ fn read_clock(i32 id, bool nanoseconds) i64:
     return sec
 
 ##:
-Converts a remaining time to microseconds. The value stops at the i32 maximum, and the
-function compares the seconds before it multiplies, so the multiplication cannot overflow.
+Sleeps for a duration.
 
-- Parameter sec: The remaining seconds.
-- Parameter nsec: The remaining nanoseconds.
-- Returns: The remaining time in microseconds, not more than 2,147,483,647.
-:##
-fn remaining_micros(i64 sec, i64 nsec) i32:
-    if (sec > 2147):
-        return 2147483647
-    let i64 micros = sec * 1_000_000 + nsec / 1_000
-    if (micros > 2147483647):
-        return 2147483647
-    return micros as i32
-
-##:
-Sleeps for a number of seconds and nanoseconds.
-
-- Parameter seconds: The number of seconds.
-- Parameter nanoseconds: The number of nanoseconds to add, from 0 to 999,999,999.
-- Returns: 0 when the sleep is complete. When a signal stops the sleep, the remaining time
-  in microseconds. A remaining time of more than 2,147,483,647 microseconds gives
-  2,147,483,647.
-- Errors: `StdError.Error` when the duration is not valid (a negative value, or
-  `nanoseconds` of 1,000,000,000 or more).
+- Parameter d: The duration of the sleep.
+- Returns: `Duration.zero()` when the sleep is complete. When a signal stops the sleep, the
+  remaining time.
+- Errors: `StdError.Error` when `d` is negative.
 - Example:
   ```sushi
-  match nanosleep(0, 1_000_000):
+  match sleep(Duration.from_millis(5)):
       Result.Ok(left) -> println("left: {left}")
       Result.Err(_) -> println("not valid")
   ```
+  This prints `left: 0s`.
 :##
-public fn nanosleep(i64 seconds, i64 nanoseconds) i32 | StdError:
+public fn sleep(Duration d) Duration | StdError:
+    if (d.is_negative()):
+        return Result.Err(StdError.Error)
     let ptr req = libc.malloc((TIMESPEC_SIZE * 2) as i64)
     let ptr rem = req.offset(TIMESPEC_SIZE)
-    req.store_i64(0, seconds)
-    req.store_i64(8, nanoseconds)
+    req.store_i64(0, d.as_secs())
+    req.store_i64(8, d.subsec_nanos() as i64)
     rem.store_i64(0, 0)
     rem.store_i64(8, 0)
     let i32 rc = libc.nanosleep(req, rem)
@@ -80,62 +64,10 @@ public fn nanosleep(i64 seconds, i64 nanoseconds) i32 | StdError:
     let i64 rem_nsec = rem.load_i64(8)
     libc.free(req)
     if (rc == 0):
-        return Result.Ok(0)
+        return Result.Ok(Duration.zero())
     if (code != EINTR):
         return Result.Err(StdError.Error)
-    return Result.Ok(remaining_micros(rem_sec, rem_nsec))
-
-##:
-Sleeps for a number of seconds.
-
-- Parameter seconds: The number of seconds.
-- Returns: The same value as `nanosleep(seconds, 0)`.
-- Errors: `StdError.Error` when `seconds` is negative.
-- Example:
-  ```sushi
-  match sleep(0):
-      Result.Ok(left) -> println("left: {left}")
-      Result.Err(_) -> println("not valid")
-  ```
-  This prints `left: 0`.
-:##
-public fn sleep(i64 seconds) i32 | StdError:
-    let i32 left = nanosleep(seconds, 0)??
-    return Result.Ok(left)
-
-##:
-Sleeps for a number of milliseconds.
-
-- Parameter milliseconds: The number of milliseconds.
-- Returns: The same value as `nanosleep`.
-- Errors: `StdError.Error` when `milliseconds` is negative.
-- Example:
-  ```sushi
-  match msleep(5):
-      Result.Ok(left) -> println("left: {left}")
-      Result.Err(_) -> println("not valid")
-  ```
-:##
-public fn msleep(i64 milliseconds) i32 | StdError:
-    let i32 left = nanosleep(milliseconds / 1000, (milliseconds % 1000) * 1_000_000)??
-    return Result.Ok(left)
-
-##:
-Sleeps for a number of microseconds.
-
-- Parameter microseconds: The number of microseconds.
-- Returns: The same value as `nanosleep`.
-- Errors: `StdError.Error` when `microseconds` is negative.
-- Example:
-  ```sushi
-  match usleep(250):
-      Result.Ok(left) -> println("left: {left}")
-      Result.Err(_) -> println("not valid")
-  ```
-:##
-public fn usleep(i64 microseconds) i32 | StdError:
-    let i32 left = nanosleep(microseconds / 1_000_000, (microseconds % 1_000_000) * 1_000)??
-    return Result.Ok(left)
+    return Result.Ok(Duration.from_secs(rem_sec).plus(Duration.from_nanos(rem_nsec)))
 
 ##:
 Reads the wall clock: the whole seconds since 1970-01-01 00:00:00 UTC. The wall clock can
@@ -419,7 +351,8 @@ extend Duration with Display:
         while (frac % 10 == 0):
             frac := frac / 10
             width := width - 1
-        return "{sign}{secs}.{"{frac}".pad_left(width, "0")}s"
+        let string digits = "{frac}".pad_left(width, "0")
+        return "{sign}{secs}.{digits}s"
 
 ##:
 A point on the monotonic clock. The clock never goes back. Only the difference between

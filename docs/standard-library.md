@@ -336,18 +336,17 @@ type-suffixed variants):
 
 The module is Sushi source (`src_sushi/time.sushi`).
 
-Sleep functions:
-- `sleep(i64)` - Sleep for N seconds
-- `msleep(i64)` - Sleep for N milliseconds
-- `usleep(i64)` - Sleep for N microseconds
-- `nanosleep(i64, i64)` - Nanosecond precision
+Sleep:
+- `sleep(Duration)` - Sleep for a duration, for example `sleep(Duration.from_millis(50))`
 
 Clocks:
 - `now()` - Wall-clock time, in seconds since the Unix epoch (`i64`)
 - `monotonic_ns()` - A monotonic clock in nanoseconds (`i64`), for intervals
 
-Each sleep function answers `Result@(i32, StdError)`. The clocks answer a bare `i64`. If
-`clock_gettime()` fails, the program stops with `RE2026`.
+`sleep()` answers `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is
+complete, the remaining time when a signal stops it, and `StdError.Error` for a negative
+duration. The clocks answer a bare `i64`. If `clock_gettime()` fails, the program stops
+with `RE2026`.
 
 ### Random (`use <random>`)
 

@@ -2,7 +2,7 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-Sleep functions that use POSIX `nanosleep()`, three clock reads, the `Duration` type and the
+A sleep that uses POSIX `nanosleep()`, three clock reads, the `Duration` type and the
 `Instant` type.
 
 ## Import
@@ -13,13 +13,11 @@ use <time>
 
 ## Overview
 
-The time module provides sleep functions with various granularities and two clock reads. The sleep functions use POSIX `nanosleep()` internally; the clocks use POSIX `clock_gettime()`.
+The time module provides one sleep and three clock reads. The sleep uses POSIX
+`nanosleep()`; the clocks use POSIX `clock_gettime()`.
 
 **Available functions:**
-- `sleep()` - Sleep for N seconds
-- `msleep()` - Sleep for N milliseconds
-- `usleep()` - Sleep for N microseconds
-- `nanosleep()` - Sleep with nanosecond precision
+- `sleep()` - Sleep for a `Duration`
 - `now()` - Read the unix clock, in seconds
 - `monotonic_ns()` - Read the monotonic clock, in nanoseconds
 - `now_ns()` - Read the unix clock, in nanoseconds
@@ -28,110 +26,43 @@ The time module provides sleep functions with various granularities and two cloc
 - `Duration` - A signed span of time, in nanoseconds
 - `Instant` - A point on the monotonic clock
 
-The sleep functions have the `StdError` error channel. They return `Result@(i32, StdError)` with 0 on success, or remaining microseconds if interrupted by a signal. A duration that is not valid (a negative value, or nanoseconds of 1,000,000,000 or more) returns `Result.Err(StdError.Error)`. The clock functions are bare and return `i64`. A clock cannot fail for a valid clock id; if `clock_gettime()` fails, the program stops with [RE2026](../../error-catalog.md#re2026).
+`sleep()` has the `StdError` error channel. It returns `Result@(Duration, StdError)`:
+`Duration.zero()` when the sleep is complete, or the remaining time when a signal stops
+the sleep. A negative duration returns `Result.Err(StdError.Error)`. The clock functions
+are bare and return `i64`. A clock cannot fail for a valid clock id; if `clock_gettime()`
+fails, the program stops with [RE2026](../../error-catalog.md#re2026).
 
-A literal argument takes its type from the parameter, so `msleep(500)` needs no cast. The
-examples use `match` or `.realise(...)` in `main`. `main` is bare, so `??` in `main` is
+The examples use `match` or `.realise(...)` in `main`. `main` is bare, so `??` in `main` is
 [CE0131](../../error-catalog.md#ce0131).
 
 ## Functions
 
-### `sleep(i64 seconds) -> Result@(i32, StdError)`
+### `sleep(Duration d) -> Result@(Duration, StdError)`
 
-Sleep for N seconds.
-
-```sushi
-use <time>
-
-fn main() i32:
-    println("Waiting 1 second...")
-    match sleep(1):
-        Result.Ok(_) -> println("Done!")
-        Result.Err(_) -> println("Sleep failed")
-
-    return 0
-```
-
-**Parameters:**
-- `seconds` - Number of seconds to sleep
-
-**Returns:** `Result@(i32, StdError)`
-- `0` on success
-- Remaining microseconds if interrupted by signal
-- `Result.Err(StdError.Error)` if the duration is not valid
-
-### `msleep(i64 milliseconds) -> Result@(i32, StdError)`
-
-Sleep for N milliseconds.
+Sleep for a duration.
 
 ```sushi
 use <time>
 
 fn main() i32:
     println("Waiting 500ms...")
-    match msleep(500):
-        Result.Ok(_) -> println("Done!")
+    match sleep(Duration.from_millis(500)):
+        Result.Ok(left) -> println("Done! Remaining: {left}")
         Result.Err(_) -> println("Sleep failed")
 
     return 0
 ```
 
-**Parameters:**
-- `milliseconds` - Number of milliseconds to sleep
-
-**Returns:** `Result@(i32, StdError)`
-- `0` on success
-- Remaining microseconds if interrupted by signal
-- `Result.Err(StdError.Error)` if the duration is not valid
-
-### `usleep(i64 microseconds) -> Result@(i32, StdError)`
-
-Sleep for N microseconds.
-
-```sushi
-use <time>
-
-fn main() i32:
-    println("Waiting 1000 microseconds...")
-    match usleep(1000):
-        Result.Ok(_) -> println("Done!")
-        Result.Err(_) -> println("Sleep failed")
-
-    return 0
-```
+This prints `Waiting 500ms...` and then `Done! Remaining: 0s`.
 
 **Parameters:**
-- `microseconds` - Number of microseconds to sleep
+- `d` - The duration of the sleep. Make it with `Duration.from_secs`, `from_millis`,
+  `from_micros` or `from_nanos`.
 
-**Returns:** `Result@(i32, StdError)`
-- `0` on success
-- Remaining microseconds if interrupted by signal
-- `Result.Err(StdError.Error)` if the duration is not valid
-
-### `nanosleep(i64 seconds, i64 nanoseconds) -> Result@(i32, StdError)`
-
-Sleep with nanosecond precision.
-
-```sushi
-use <time>
-
-fn main() i32:
-    # Sleep for 1.5 seconds
-    match nanosleep(1, 500000000):
-        Result.Ok(_) -> println("Done!")
-        Result.Err(_) -> println("Sleep failed")
-
-    return 0
-```
-
-**Parameters:**
-- `seconds` - Number of seconds to sleep
-- `nanoseconds` - Additional nanoseconds (0-999,999,999)
-
-**Returns:** `Result@(i32, StdError)`
-- `0` on success
-- Remaining microseconds if interrupted by signal
-- `Result.Err(StdError.Error)` if the duration is not valid
+**Returns:** `Result@(Duration, StdError)`
+- `Duration.zero()` when the sleep is complete
+- The remaining time when a signal stops the sleep
+- `Result.Err(StdError.Error)` when `d` is negative
 
 ### `now() -> i64`
 
@@ -160,7 +91,7 @@ use <time>
 
 fn main() i32:
     let i64 start = monotonic_ns()
-    msleep(50).realise(0)
+    sleep(Duration.from_millis(50)).realise(Duration.zero())
     let i64 elapsed_ms = (monotonic_ns() - start) / 1_000_000
     println("slept for about {elapsed_ms} ms")
     return 0
@@ -268,7 +199,7 @@ use <time>
 
 fn main() i32:
     let Instant start = Instant.now()
-    msleep(50).realise(0)
+    sleep(Duration.from_millis(50)).realise(Duration.zero())
     let Duration taken = start.elapsed()
     println("slept for about {taken.as_millis()} ms")
     return 0
@@ -285,46 +216,45 @@ The actual sleep precision is limited by the OS scheduler:
 
 ### Signal Interruption
 
-All sleep functions can be interrupted by signals (e.g., SIGINT from Ctrl+C). When interrupted:
-- The function returns early
-- Return value indicates remaining sleep time in microseconds
-- A remaining time of more than 2,147,483,647 microseconds (about 35 minutes) returns 2,147,483,647
-- Use pattern matching or `??` operator to handle interruption
+A signal (for example, SIGINT from Ctrl+C) can stop a sleep. When a signal stops it:
+- The function returns early.
+- The value is the remaining time, a `Duration` that is more than zero.
+- Use pattern matching or the `??` operator to handle the stop.
 
 ```sushi
 use <time>
 
-match msleep(1000):
-    Result.Ok(remaining) ->
-        if (remaining == 0):
-            println("Completed full sleep")
-        else:
-            println("Interrupted with {remaining} microseconds remaining")
-    Result.Err(_) ->
-        println("Sleep failed")
+fn main() i32:
+    match sleep(Duration.from_secs(1)):
+        Result.Ok(remaining) ->
+            if (remaining == Duration.zero()):
+                println("Completed full sleep")
+            else:
+                println("Interrupted with {remaining} remaining")
+        Result.Err(_) ->
+            println("Sleep failed")
+    return 0
 ```
 
 ## Implementation
 
 The module is Sushi source, `sushi_stdlib/src_sushi/time.sushi`. It calls the C library
 through an `unsafe external` block:
-- The sleep functions call `nanosleep()`. `sleep`, `msleep` and `usleep` divide their
-  argument into seconds and nanoseconds, and call `nanosleep`. The division truncates
-  toward zero, so a negative argument gives a negative part, and the sleep is not valid.
+- `sleep()` refuses a negative duration. It divides the duration into seconds and
+  nanoseconds, and calls `nanosleep()`. It makes the remaining time from the `rem`
+  timespec of `nanosleep()`.
 - The clocks call `clock_gettime()`: `now()` and `now_ns()` read `CLOCK_REALTIME`, and
-  `monotonic_ns()` and `Instant.now()` read `CLOCK_MONOTONIC`. The clock ids, the size of `struct timespec` and `EINTR` come
-  from `<sys/platform>`.
+  `monotonic_ns()` and `Instant.now()` read `CLOCK_MONOTONIC`. The clock ids, the size of
+  `struct timespec` and `EINTR` come from `<sys/platform>`.
 - A sleep that a signal stops is not started again. The function gives the remaining time.
 
 ## Best Practices
 
-- Use `sleep()` for coarse-grained delays (seconds)
-- Use `msleep()` for UI delays and polling intervals
-- Use `usleep()` for fine-grained timing
-- Use `nanosleep()` when you need explicit control
-- Always handle Result with `??` or pattern matching
-- Be aware of scheduler limitations for sub-millisecond sleep
-- Avoid busy-waiting loops - use sleep functions instead
+- Make the duration with the static of the unit you think in: `Duration.from_millis(16)`,
+  `Duration.from_secs(2)`.
+- Always handle the Result with `??` or pattern matching.
+- Be aware of scheduler limitations for sub-millisecond sleep.
+- Avoid busy-waiting loops; use `sleep()` instead.
 
 ## Common Use Cases
 
@@ -336,7 +266,7 @@ your own functions.
 ```sushi
 foreach(i in 0..100):
     process_item(i)
-    msleep(10)??  # 10ms delay between items
+    sleep(Duration.from_millis(10))??  # 10ms delay between items
 ```
 
 **Retry with backoff:**
@@ -348,7 +278,7 @@ fn retry_operation() Result@(i32, StdError):
                 return Result.Ok(value)
             Result.Err(_) ->
                 println("Attempt {attempt} failed, retrying...")
-                msleep(1000)??  # 1 second backoff
+                sleep(Duration.from_secs(1))??  # 1 second backoff
     return Result.Err(StdError.Error)
 ```
 
@@ -356,7 +286,7 @@ fn retry_operation() Result@(i32, StdError):
 ```sushi
 foreach(frame in 0..60):
     render_frame(frame)
-    msleep(16)??  # ~60 FPS
+    sleep(Duration.from_millis(16))??  # ~60 FPS
 ```
 
 ## See Also

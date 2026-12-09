@@ -5,11 +5,11 @@
 # "Result@(i32)" enum, a name that is never registered (the canonical name is two-arg,
 # Result@(T, E)), so the lookup always missed and the backend derived the scrutinee
 # type again -- and a miss there silently dropped the pattern bindings.
-# EXPECT_STDOUT_EXACT: "slept: 0\n"
+# EXPECT_STDOUT_EXACT: "slept: 0s\n"
 use <time>
 
 fn main() i32:
-    match msleep(1 as i64):
+    match sleep(Duration.from_millis(1)):
         Result.Ok(code) ->
             println("slept: {code}")
         Result.Err(_) ->
