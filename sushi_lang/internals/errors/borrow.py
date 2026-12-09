@@ -394,3 +394,16 @@ _add(ErrorMessage("CE2444", Severity.ERROR,
     "`let` keeps the answer after the statement, and it would view freed storage. Bind "
     "the argument first and give the binding, or copy the answer with `.clone()`. This is "
     "rule S8 of the slice (CE2437) at a call."))
+
+_add(ErrorMessage("CE2445", Severity.ERROR,
+    "cannot bind '{name}' to a nested tuple literal of the scrutinee: it builds no tuple",
+    Category.BORROW,
+    "Ruling 3 of docs/design/tuples.md (#1470). A tuple literal as a `match` scrutinee "
+    "builds no tuple, at each depth: each leaf is a root of its own, so a `poke` binder of "
+    "a leaf writes through to it and a `peek` binder freezes it. A binder of a WHOLE "
+    "nested position (`t` in `(t, 3)` against `((a, b), c)`, in any mode) needs a tuple "
+    "value, and no tuple exists there. To build a hidden temporary for it would make a "
+    "`poke` write go to storage nobody reads, the silently-lost-write class of #253, and "
+    "it would move an owning leaf that the match only borrows. `_` at that position is "
+    "legal. Bind the leaves (`((x, y), 3)`), or bind the inner tuple with `let` first and "
+    "use that name in the scrutinee."))

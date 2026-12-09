@@ -1,0 +1,13 @@
+# `match nom s` on a `string` bound from a literal copies it, so `s` stays usable after
+# the match. A string pattern has no `nom` binder, so only the later use is tested.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "lit\na\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "a"
+    match nom s:
+        "a" -> println("lit")
+        _ -> println("o")
+    println(s)
+    return 0

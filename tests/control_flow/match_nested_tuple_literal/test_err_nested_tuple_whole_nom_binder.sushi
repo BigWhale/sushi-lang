@@ -1,0 +1,11 @@
+# A `nom` binder of a whole nested tuple literal position is CE2445, also under
+# `match nom`: the leaves are roots, and no tuple exists to take.
+# EXPECT_ERROR_CODES_EXACT: CE2445
+
+fn main() i32:
+    let string s = "p".concat("q")
+    let i32 n = 2
+    match nom ((s, n), 1):
+        (nom t, 1) -> println(t.0)
+        _ -> println("other")
+    return 0

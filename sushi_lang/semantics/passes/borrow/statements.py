@@ -43,7 +43,8 @@ from sushi_lang.semantics.shir.loop_kind import (
     CountedRange, Cursor, HashMapCursor, IteratorValue, Protocol)
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
-from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts
+from sushi_lang.semantics.shir.tuple_scrutinee import (
+    Part, in_place_parts, leaf_items, leaves, whole_binders)
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import ReferenceType
 
@@ -471,14 +472,15 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     before its body: the bare binders, the `peek` and `poke` binders (`references.py`), and
     the `nom` binders, which take their payload out of a scrutinee that the match owns
     (`pattern_takes.py`). The owners that the binders of an arm freeze are released at the
-    end of the arm. A tuple literal as the scrutinee builds no tuple, and each part is a
-    root of its own (`in_place_parts`)."""
+    end of the arm. A tuple literal as the scrutinee builds no tuple, at each depth, and
+    each leaf is a root of its own (`in_place_parts`). A binder of a whole nested literal
+    is CE2445 of the typecheck pass, so this pass never reads such a match."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
-    if any(found is None for found in binders):
+    if any(found is None for found in binders) or whole_binders(node):
         arms.unhandled(checker, node)
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)
-    for root in roots or (node.scrutinee,):
+    for root in leaves(roots) or (node.scrutinee,):
         arms.check(checker, root)
         if node.consumes:
             consume(checker, root)
@@ -504,21 +506,20 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
 
 
-def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]
+def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
                ) -> list[tuple[e.ShirExpr, p.ShirPattern | p.PatBinding]]:
     """Each scrutinee that an arm reads, with the item of the pattern at it: the scrutinee
-    and the whole pattern, or each part of an in-place tuple literal with the item at its
-    position (the alternatives of `|` give each part the alternatives of its own position).
-    A pattern with no variant and no tuple takes nothing, and has no position."""
+    and the whole pattern, or each leaf of an in-place tuple literal with the item at its
+    path (the alternatives of `|` give each leaf the alternatives of its own path). A
+    pattern with no variant and no tuple takes nothing, and has no position."""
     alternatives = pattern.alternatives if isinstance(pattern, p.Or) else [pattern]
     if not any(isinstance(alt, (p.Variant, p.Tuple)) for alt in alternatives):
         return []
     if not roots:
         return [(node.scrutinee, pattern)]
-    tuples = [alt for alt in alternatives if isinstance(alt, p.Tuple)]
     positions: list[tuple[e.ShirExpr, p.ShirPattern | p.PatBinding]] = []
-    for index, root in enumerate(roots):
-        items = [alt.elements[index] for alt in tuples if index < len(alt.elements)]
+    for root, found in leaf_items(roots, pattern):
+        items = [item for item, _holder in found]
         if len(items) == 1:
             positions.append((root, items[0]))
         elif items:
@@ -526,21 +527,19 @@ def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, .
     return positions
 
 
-def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]
+def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
                   ) -> list[tuple[LocalId, e.ShirExpr]]:
     """Each binder of an arm with a root that it views, once for each alternative of `|`:
-    the part of an in-place tuple literal that holds it, else the scrutinee."""
-    found: list[tuple[LocalId, e.ShirExpr]] = []
-    for alt in pattern.alternatives if isinstance(pattern, p.Or) else [pattern]:
-        if roots and isinstance(alt, p.Tuple):
-            found += [(local, root) for root, item in zip(roots, alt.elements, strict=True)
-                      for local in _arm_binders(item, alt.loc)]
-        else:
-            found += [(local, node.scrutinee) for local in _arm_binders(alt, None)]
-    return found
+    the leaf of an in-place tuple literal that holds it, else the scrutinee."""
+    if roots:
+        return [(local, root) for root, found in leaf_items(roots, pattern)
+                for item, holder in found for local in _arm_binders(item, holder)]
+    return [(local, node.scrutinee)
+            for alt in (pattern.alternatives if isinstance(pattern, p.Or) else [pattern])
+            for local in _arm_binders(alt, None)]
 
 
-def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]
+def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
                      ) -> dict[LocalId, tuple[e.ShirExpr, ...]]:
     """Each binder of an arm with every root that it views (`_binder_roots`)."""
     found: dict[LocalId, tuple[e.ShirExpr, ...]] = {}

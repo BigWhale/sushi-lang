@@ -1,0 +1,16 @@
+# A tuple literal in a tuple-literal scrutinee builds no tuple. Each leaf is a root of its
+# own, so a `poke` binder of the named leaf `a` borrows `a`. A change of `a` while the
+# binder is live is CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    let i32 c = 3
+    match ((a, b), c):
+        ((poke x, 2), 3) ->
+            a := 9
+            x := 10
+        _ -> println("other")
+    println(a)
+    return 0

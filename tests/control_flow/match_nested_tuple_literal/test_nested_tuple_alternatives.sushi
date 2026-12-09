@@ -1,0 +1,19 @@
+# The alternatives of `|` work for each leaf of a nested tuple literal: a `poke` binder in
+# each alternative writes through to the leaf of its own position.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1 20 3\n30 2 3\n"
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    let i32 c = 3
+    match ((a, b), c):
+        ((5, poke x), 3) | ((1, poke x), 4) | ((1, poke x), 3) -> x := 20
+        _ -> println("other")
+    println("{a} {b} {c}")
+    b := 2
+    match ((a, b), c):
+        ((poke y, 2), 3) | ((2, poke y), 3) -> y := 30
+        _ -> println("other")
+    println("{a} {b} {c}")
+    return 0

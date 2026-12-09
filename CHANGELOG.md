@@ -6,6 +6,19 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **A nested tuple literal in a `match` scrutinee builds no tuple either (#1470).** Ruling 3
+  of the tuple design applies at each depth: in `match ((a, b), c):`, each leaf (`a`, `b`,
+  `c`) is a root of its own. A `poke` binder of a named leaf now writes through to it, and
+  a change of the leaf while a `peek` or `poke` binder of it is live is CE2412; before, the
+  binder bound into a hidden temporary tuple, with no diagnostic. A named owning leaf is
+  now borrowed, not moved, so a later use of it is legal; a `nom` binder of it without
+  `match nom` is CE2432, and a `poke` binder of a constant leaf is CE2400, as at the top
+  level. A binder of a whole nested position (`(t, 3)` against `((a, b), c)`, in any mode)
+  is the new error CE2445: no tuple exists there. Before, the match built a hidden
+  temporary tuple for it. `_` at that position stays legal. To get the tuple, bind it with
+  `let` first. The typecheck pass, the borrow pass, the ownership check and SLIR read one
+  rule (`in_place_parts`, `leaf_items`, `whole_binders`). BREAKING.
+
 - **A tuple literal as a `match` scrutinee builds no tuple, also for Copy parts (#1457).**
   Each part that is a name or a place is borrowed, as a named scrutinee is (ruling 3 of the
   tuple design). In `match (x0, y0): (poke x, 5) -> x0 := 3`, the change of `x0` while `x`
@@ -586,6 +599,15 @@ All notable changes to Sushi Lang will be documented in this file.
   test now finds each name of `INLINE_RUNTIME_SYMBOLS` in the source of a generator.
 
 ### Fixed
+
+- **`match nom` copies a `string` part that is bound from a literal (#1471).** Such a
+  binding owns no heap, so the borrow pass does not move it, and it stays usable after the
+  match, as after `take(nom s)`. In `match nom (s, n): (nom x, 2) -> println(x)` followed
+  by `println(s)`, SLIR moved `s` by its type, and the compiler stopped with the internal
+  error CE0158. Now SLIR reads the `adopt` row of the part, which the borrow pass writes,
+  and copies the part into a temporary of the match. This is also correct for a leaf of a
+  nested tuple literal. A `string` that owns heap (`"{base}b"`) is still moved, and a later
+  use of it is still CE2405.
 
 - **A CE2401 or a CE2412 keeps its note at an interpolation when another hole has an error
   (#1463).** In `show(s, "{s} {take_s(nom s)} {nope}")`, the CE2401 for the move has the

@@ -1,0 +1,16 @@
+# Two parts bound from literals: each `nom` binder copies its part, and both bindings
+# stay usable after the match.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\na b\na\nb\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "a"
+    let string t = "b"
+    match nom (s, t):
+        (nom x, _) -> println(x)
+    match nom (s, t):
+        (nom x, nom y) -> println("{x} {y}")
+    println(s)
+    println(t)
+    return 0

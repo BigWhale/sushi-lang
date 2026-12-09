@@ -55,7 +55,8 @@ from sushi_lang.semantics.passes.types.compatibility import (
 from sushi_lang.semantics.passes.types.constants import assignment_span
 from sushi_lang.semantics.passes.types.matching import (
     ArmRows, check_literal_arm, check_match_exhaustiveness, check_pattern_arm, literal_kind,
-    matchable_type, reject_poke_binding_into_a_constant)
+    matchable_type, reject_poke_binding_into_a_constant,
+    reject_whole_binder_of_a_nested_literal)
 from sushi_lang.semantics.passes.types.resolution import resolve_variable_type
 from sushi_lang.semantics.passes.types.result_validation import (
     spells_a_result, validate_result_pattern)
@@ -434,6 +435,9 @@ def check_match(validator: TypeValidator, node: s.Match) -> None:
     kind = literal_kind(ty)
     validator.body_answers().record_match(
         node.shir_id, MatchFacts(ty, ty if kind in ("integer", "char") else None))
+    if kind is None and reject_whole_binder_of_a_nested_literal(validator, node):
+        validator.refused_before = True
+        return
     if kind is None:
         reject_poke_binding_into_a_constant(validator, node)
     rows = ArmRows()

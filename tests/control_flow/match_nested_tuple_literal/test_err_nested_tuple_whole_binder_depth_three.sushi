@@ -1,0 +1,11 @@
+# A binder of a whole nested tuple literal position is CE2445 at each depth, also in an
+# alternative of `|` and with an owning leaf.
+# EXPECT_ERROR_CODES_EXACT: CE2445
+
+fn main() i32:
+    let string s = "p".concat("q")
+    let i32 b = 2
+    match (((s, b), 3), 4):
+        ((t, 3), 4) | ((t, 5), 6) -> println(t.0)
+        _ -> println("other")
+    return 0

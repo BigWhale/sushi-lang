@@ -1,0 +1,14 @@
+# A `string` bound from a literal owns no heap, so `match nom` over a tuple literal copies
+# it and does not move it. The binding stays usable after the match.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\na\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "a"
+    let i32 n = 2
+    match nom (s, n):
+        (nom x, 2) -> println(x)
+        _ -> println("o")
+    println(s)
+    return 0

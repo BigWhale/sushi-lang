@@ -1,0 +1,11 @@
+# A match without `nom` borrows a named leaf of a nested tuple literal, so a `nom` binder
+# of that leaf is CE2432.
+# EXPECT_ERROR_CODES_EXACT: CE2432
+
+fn main() i32:
+    let string s = "p".concat("q")
+    let i32 n = 2
+    match ((s, n), 1):
+        ((nom x, 2), 1) -> println(x)
+        _ -> println("other")
+    return 0
