@@ -517,7 +517,8 @@ Resolves a path to its real path: every link, `.` and `..` is gone.
 
 - Parameter path: The path to resolve. It must exist.
 - Returns: The absolute real path.
-- Errors: FileError, when the path cannot be resolved.
+- Errors: FileError, when the path cannot be resolved. `FileError.InvalidPath`, when the real
+  path is not valid UTF-8.
 :##
 fn canonical(string path) string | FileError:
     let u8[] buf = from([0; PATH_MAX])
@@ -530,7 +531,9 @@ fn canonical(string path) string | FileError:
             while (buf[n] != 0 as u8):
                 n := n + 1
             let u8[] raw = buf[0..n].clone()
-            return Result.Ok(__sushi_string_repaired(nom raw))
+            match string.from_bytes(nom raw):
+                Result.Ok(nom text) -> return Result.Ok(text)
+                Result.Err(_) -> return Result.Err(FileError.InvalidPath)
 
 ##:
 Copies the entries of one directory into a new directory, and sets its bits last.
