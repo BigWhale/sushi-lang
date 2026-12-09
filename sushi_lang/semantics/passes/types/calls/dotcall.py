@@ -75,14 +75,24 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
         return MethodAnswer(MethodRung.PERK)
     extension = bool(declaring_units(validator, name))
     lent = lent_array(validator, receiver_type)
-    if extension and (lent is None or extension_answering(validator, receiver_type, name, site,
-                                                          AMBIGUOUS) is not None):
+    if extension and _extension_answers(validator, receiver_type, lent, name, site):
         return MethodAnswer(MethodRung.EXTENSION)
     if lent is not None:
         lend = _lend_rung(validator, lent, name, site)
         if lend is not None:
             return lend
     return MethodAnswer(MethodRung.EXTENSION if extension else MethodRung.UNANSWERED)
+
+
+def _extension_answers(validator: 'TypeValidator', receiver_type: Type,
+                       lent: Optional[DynamicArrayType], name: str, site: Span) -> bool:
+    """Whether the extension rungs answer a receiver that an extension of the name exists
+    for. A receiver that is not lent goes to them. A `List@(T)` goes to them only when an
+    extension of the `List` that the unit can see answers; two such extensions answer, so
+    the extension rungs report CE3023."""
+    if lent is None:
+        return True
+    return extension_answering(validator, receiver_type, name, site, AMBIGUOUS) is not None
 
 
 def _lend_rung(validator: 'TypeValidator', lent: DynamicArrayType, name: str,
@@ -95,7 +105,7 @@ def _lend_rung(validator: 'TypeValidator', lent: DynamicArrayType, name: str,
     if family is not None:
         return _kept(receiver_convention(family.callee(name)),
                      MethodAnswer(MethodRung.FAMILY, family, lent))
-    method = extension_answering(validator, lent, name, site, AMBIGUOUS)
+    method = extension_answering(validator, lent, name, site, AMBIGUOUS, lent_receiver=True)
     if method is None or method is RESOLUTION_REPORTED:
         return None
     if method is AMBIGUOUS:

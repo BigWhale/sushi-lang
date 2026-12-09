@@ -65,7 +65,9 @@ what answered and writes its type as a row of `TypeckResults`. Its last rung is 
 `List@(T)` receiver that no extension of its own answers, it asks the claim and the
 extension again on the `T[]`. When that answer reads its receiver, the arm writes the lend
 row of the receiver (`TypeckResults.record_list_lend`) and types the call on the `T[]`, so
-the callee row and the copy of an extension template are keyed on the `T[]`. SLIR lowering
+the callee row and the copy of an extension template are keyed on the `T[]`. A template
+that writes or takes `self` gets no copy: `resolve_extension_method` reads the receiver
+mode of the template before it cuts the copy (`lent_receiver`). SLIR lowering
 reads the row and passes the whole-list view as the receiver (`lower_arrays.lent`). The backend keeps no
 dispatcher of its own: the `Callee` of each SLIR `Call` (`docs/design/ir.md` 7.6) names the
 body that runs.

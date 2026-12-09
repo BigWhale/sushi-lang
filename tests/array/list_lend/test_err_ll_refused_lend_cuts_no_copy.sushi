@@ -1,0 +1,14 @@
+# A generic T[] extension with a `poke self` receiver, called on a List@(i32), is not
+# reached through the lend. The refused call cuts no `i32[]` copy of the template, so the
+# dump holds the template check of `T[].zero_first` and no `i32[].zero_first` body.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_DUMP_SHIR: refused_lend.shir
+
+extend@(T) T[] zero_first(poke self) i64:
+    return 0
+
+fn main() i32:
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    println(xs.zero_first())
+    return 0
