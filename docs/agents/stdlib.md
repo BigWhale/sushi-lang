@@ -9,7 +9,7 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 
 ## Modules
 
-Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<math>`,
+Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<time/date>`, `<math>`,
 `<random>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
 `<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
 `<compression/zlib>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
@@ -135,9 +135,15 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `_virtual_units` row) calls `nanosleep()` and `clock_gettime()` of the C library through an
   `unsafe external` block, and reads the clock ids, `TIMESPEC_SIZE` and `EINTR` from
   `<sys/platform>`. It is the first source module that imports `<sys/platform>`; the import
-  stays in its unit, so a program with its own `EINTR` gets no clash. A sleep stopped by a
-  signal answers the remaining microseconds (no retry, saturated at `i32` max). When
-  `clock_gettime()` fails, `now`/`monotonic_ns` stop with RE2026 (an `assert` in the module).
+  stays in its unit, so a program with its own `EINTR` gets no clash. `sleep(Duration)` is
+  the one sleep; a sleep stopped by a signal answers the remaining `Duration` (no retry). When
+  `clock_gettime()` fails, `now`, `now_ns`, `monotonic_ns` and `Instant.now` stop with RE2026
+  (an `assert` in the module). `Duration` (signed `i64` nanoseconds) and `Instant` are
+  opaque structs; the `Duration` arithmetic saturates.
+- **`<time/date>` is Sushi source**: `src_sushi/time/date.sushi` (a `SOURCE_STDLIB_MODULES`
+  row and a `_virtual_units` row). `time` is a module and also the directory of
+  `time/date`. It declares `DateTime` (UTC only), `Weekday` and `public error DateError`,
+  and imports `<time>` for `Duration` and `now_ns()`. It calls no C function.
 - **`<sys/env>` is Sushi source**: `src_sushi/sys/env.sushi` (a `SOURCE_STDLIB_MODULES` row
   and a `_virtual_units` row) calls `getenv()` and `setenv()` of the C library through an
   `unsafe external` block. `getenv` returns the `Maybe@(string)` of the extern: the

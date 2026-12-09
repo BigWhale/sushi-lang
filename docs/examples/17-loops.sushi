@@ -30,7 +30,7 @@ fn main() i32:
         println("T-minus {countdown}")
         countdown := countdown - 1
         # Add 300ms delay between countdown steps for dramatic effect
-        msleep(300 as i64).realise(0) # Using realise() for proper error handling in main()
+        sleep(Duration.from_millis(300)).realise(Duration.zero()) # Using realise() for proper error handling in main()
 
     println("Jump!")
 

@@ -3,10 +3,10 @@ use <time>
 fn main() i32:
     println("Improbability drive warming up...")
 
-    # Sleep functions return Result@(i32, StdError); .realise(default) unwraps safely.
-    let i32 r = msleep(5 as i64).realise(-1)
+    # sleep() returns Result@(Duration, StdError); .realise(default) unwraps safely.
+    let Duration left = sleep(Duration.from_millis(5)).realise(Duration.from_secs(-1))
 
-    if (r == 0):
+    if (left == Duration.zero()):
         println("Drive online. Anything is now infinitely probable.")
     else:
         println("Interrupted by a passing whale.")

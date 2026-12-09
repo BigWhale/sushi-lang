@@ -123,6 +123,7 @@ class StdlibLinker:
         "sys/process",
         "text/ascii",
         "time",
+        "time/date",
         "toolchain/slib",
     }
 

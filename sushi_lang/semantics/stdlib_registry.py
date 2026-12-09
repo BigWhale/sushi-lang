@@ -66,6 +66,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "sys/process": _SRC_SUSHI_ROOT / "sys" / "process.sushi",
     "text/ascii": _SRC_SUSHI_ROOT / "text" / "ascii.sushi",
     "time": _SRC_SUSHI_ROOT / "time.sushi",
+    "time/date": _SRC_SUSHI_ROOT / "time" / "date.sushi",
     "toolchain/slib": _SRC_SUSHI_ROOT / "toolchain" / "slib.sushi",
 }
 # A per-platform module is an ordinary source module on a host that has its file. On

@@ -125,7 +125,7 @@ fn progress(i32 total) ~ | StdError:
         print("*")
         if (i == total - 1):
             println("")
-        msleep(100 as i64)??
+        sleep(Duration.from_millis(100))??
     return Result.Ok(~)
 
 fn main() i32:

@@ -1,0 +1,26 @@
+# The civil parts of a DateTime from unix seconds: before 1970, a leap day, the last day
+# of a leap year, year 9999, year 1 and year 0. The floor division gives the nanoseconds
+# of a negative unix time in nanoseconds.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0 -> 1970-1-1 0:0:0 Weekday.Thursday\n-1 -> 1969-12-31 23:59:59 Weekday.Wednesday\n951782400 -> 2000-2-29 0:0:0 Weekday.Tuesday\n1735603200 -> 2024-12-31 0:0:0 Weekday.Tuesday\n253402300799 -> 9999-12-31 23:59:59 Weekday.Friday\n-62135596800 -> 1-1-1 0:0:0 Weekday.Monday\n-62167219200 -> 0-1-1 0:0:0 Weekday.Saturday\n999999999\n6\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+use <time/date>
+
+fn show(i64 unix) ~:
+    let DateTime t = DateTime.from_unix(unix)
+    let Weekday w = t.weekday()
+    println("{unix} -> {t.year()}-{t.month()}-{t.day()} {t.hour()}:{t.minute()}:{t.second()} {w}")
+
+fn main() i32:
+    show(0)
+    show(-1)
+    show(951782400)
+    show(1735603200)
+    show(253402300799)
+    show(-62135596800)
+    show(-62167219200)
+    println(DateTime.from_unix_nanos(-1).nanosecond())
+    println(DateTime.from_unix(10).since(DateTime.from_unix(4)).as_secs())
+    return 0
