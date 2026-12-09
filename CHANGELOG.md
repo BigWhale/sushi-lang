@@ -578,6 +578,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **An explicit `peek` or `poke` marker and a lent iterator borrow their field place (#1461).**
+  `p.left.take_from(poke p.right)` and `swap(poke p.x, poke p.y)` compile, and a call that
+  takes `nom p.right.iter()` beside a `poke self` receiver `p.left` compiles. In
+  `foreach(s in p.right.iter())`, a `poke self` call on `p.left` does not invalidate `s`.
+  A same field, a field and a field inside it, and the whole owner still conflict (CE2403,
+  CE2407, CE2412). Before, each of these borrowed the whole owner.
 - **`BufWriter.flush` writes its buffer with no copy (#1462).** The flush passes the buffer
   to the `write_bytes` of the handle and clears it after the write. Before, each flush made
   a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now

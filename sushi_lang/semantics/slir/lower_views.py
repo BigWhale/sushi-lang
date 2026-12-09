@@ -219,10 +219,13 @@ def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
 
 
 def _region_root(low: Lowering, place: p.Place) -> p.Place:
-    """The root of `place`. The answer of a step of a map walk holds a copy of a slot or its
-    address, and its binder views the map too (`lower_iterators.py`)."""
+    """The field place of `place` (`places.root_of`), as `borrow` keeps the field place of a
+    foreach item (`BorrowState.held_place`). The answer of a step of a map walk holds a copy
+    of a slot or its address, and its binder views the map too (`lower_iterators.py`)."""
     root = p.root_of(place)
-    return low.walk_owners.get(root.id, root) if isinstance(root, p.Local) else root
+    if isinstance(root, p.Local) and root.id in low.walk_owners:
+        return low.walk_owners[root.id]
+    return p.root_of(place, keep_fields=True)
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,

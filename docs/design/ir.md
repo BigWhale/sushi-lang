@@ -2312,8 +2312,13 @@ place too (#1456; this retires the whole-root rule of a `poke self` receiver). T
 borrows conflict only when their places overlap (`state.places_overlap`: a field path that
 is no prefix of the other is a sibling; an index step makes the whole base the place). So
 `h.items.add(h.more)` with a `poke self` receiver is legal, and `h.items.add(h.items)` is
-CE2407. A `peek` or a `poke` of a field borrows its WHOLE root, with the rules of a
-borrow of a local (CE2403, CE2407, CE2408, CE2412); a field of a constant goes to
+CE2407. A `peek` or a `poke` of a field borrows its field place too (#1461), with the rules
+of a borrow of a local (CE2403, CE2407, CE2408, CE2412): `swap(poke p.x, poke p.y)` is
+legal, and `swap(poke p.x, poke p.x)` is CE2403. A lent iterator of a producer that a call
+takes (`p.left.add_all(nom p.right.iter())`) holds the field place of its container, and a
+bare foreach item holds the field place of the walked container (`BorrowState.held_place`):
+a `poke self` call on a sibling field in the body does not invalidate it. SLIR keeps the
+same field place in the region of the item (`lower_views._region_root`); a field of a constant goes to
 `reject_borrow_of_constant` at the name of the constant, and a field of a temporary is
 CE2404. Its text spells each field after a root that a call of a function or a construction
 gives as `<expression>` (`make().x` is `<expression>.x`, `temporary_spelled`). A field write goes through `reject_readonly_write` at the root, at the

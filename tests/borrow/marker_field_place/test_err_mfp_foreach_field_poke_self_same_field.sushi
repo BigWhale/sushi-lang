@@ -1,0 +1,16 @@
+# A `poke self` call on the walked field changes the storage of the item (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] add_one(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    foreach(s in p.right.iter()):
+        p.right.add_one(s)
+    println(p.right.len())
+    return 0

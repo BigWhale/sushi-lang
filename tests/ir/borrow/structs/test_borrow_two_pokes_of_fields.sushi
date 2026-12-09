@@ -1,0 +1,25 @@
+# EXPECT_STDOUT_EXACT: "2\n4\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SHIR: test_borrow_two_pokes_of_fields.shir
+#
+# A borrow of a field holds its field place. A `poke` of a field of each of two locals
+# in one call is legal, and a `poke` of two sibling fields of one local in one call is
+# legal too (#1461).
+
+struct Point:
+    i32 x
+    i32 y
+
+fn swap(poke i32 a, poke i32 b) ~:
+    let i32 t = a
+    a := b
+    b := t
+
+fn main() i32:
+    let Point p = Point(1, 2)
+    let Point q = Point(3, 4)
+    swap(poke p.x, poke q.y)
+    swap(poke p.x, poke p.y)
+    println(p.x)
+    println(p.y)
+    return 0

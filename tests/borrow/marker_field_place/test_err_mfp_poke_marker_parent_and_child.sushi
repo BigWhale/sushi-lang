@@ -1,0 +1,19 @@
+# A `poke self` receiver on a field and a `poke` marker on a field inside it overlap:
+# one place is a prefix of the other (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+struct Pair:
+    string[] left
+    string[] right
+
+struct Outer:
+    Pair inner
+
+extend Pair take_from(poke self, poke string[] other) ~:
+    self.left.push(other[0].clone())
+
+fn main() i32:
+    let Outer o = Outer(Pair(from(["a".clone()]), from(["b".clone()])))
+    o.inner.take_from(poke o.inner.right)
+    println(o.inner.left.len())
+    return 0

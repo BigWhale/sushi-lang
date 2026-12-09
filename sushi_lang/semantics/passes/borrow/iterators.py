@@ -32,7 +32,7 @@ from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
-from .reads import borrow_owner, names_an_owner, read_type
+from .reads import borrow_owner, field_path, names_an_owner, read_type
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -305,14 +305,21 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
 def _hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
                               owners: tuple['Owner', ...]) -> None:
     """The shared borrow of each owner of a lent iterator that a callee takes, for the
-    statement: an argument of the same call cannot change the owner (CE2407). A lent
-    parameter that the call forwards borrows itself, and the call takes it whole."""
+    statement: an argument of the same call cannot change the owner (CE2407). The iterator
+    of a producer holds the field place of its container (`field_path`), so a sibling field
+    is free (#1461). A lent parameter that the call forwards borrows itself, and the call
+    takes it whole."""
     from .borrows import acquire_borrow
+    callee = _builtin_of(checker, source) if is_producer(checker, source) else None
+    container = None if callee is None else callee.recv
     for owner in owners:
         state = checker.borrow_state.get(owner)
         if (state is not None and not state.is_moved
                 and not _is_lent_iterator_param(checker, owner)):
-            acquire_borrow(checker, state, source.loc, is_poke=False)
+            path = (field_path(checker, container)
+                    if container is not None and borrow_owner(checker, container) == owner
+                    else ())
+            acquire_borrow(checker, state, source.loc, is_poke=False, path=path)
 
 
 def reached_through_poke(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

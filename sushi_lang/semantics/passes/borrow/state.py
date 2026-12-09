@@ -115,6 +115,8 @@ class BorrowState:
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
+    # A bare foreach item: the owner of its container and the field place under it.
+    held_place: Optional[tuple[Owner, tuple[str, ...]]] = None
     covered_by: Optional[Owner] = None        # the walk whose freeze covers this one
     invalidated_at: Optional[Span] = None     # where that owner changed or was released
     invalidated_by: tuple = ()                # (owner, what the change was)

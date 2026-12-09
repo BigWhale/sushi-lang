@@ -1,0 +1,19 @@
+# A lent iterator over a field, given to a call whose `poke self` receiver is the same
+# field, overlaps it (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+use <collections/iter>
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] add_all(poke self, nom Iterator@(peek string) it) ~:
+    foreach(s in it):
+        self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    p.right.add_all(nom p.right.iter())
+    println(p.right.len())
+    return 0

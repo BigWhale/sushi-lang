@@ -1,0 +1,18 @@
+# A foreach over one field lends its items from that field only: a `poke self` call
+# on a sibling field in the body does not change the walked storage (#1461).
+# EXPECT_STDOUT_EXACT: "a b c\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] add_one(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone(), "c".clone()]))
+    foreach(s in p.right.iter()):
+        p.left.add_one(s)
+    println("{p.left[0]} {p.left[1]} {p.left[2]}")
+    return 0

@@ -1,0 +1,18 @@
+# Two `poke` markers on the same field of one owner overlap: CE2403 at the second,
+# with a note at the first (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2403
+# EXPECT_STDERR_CONTAINS: "first borrowed here"
+
+struct Point:
+    i32 x
+    i32 y
+
+fn swap(poke i32 a, poke i32 b) ~:
+    let i32 t = a
+    a := b
+    b := t
+
+fn main() i32:
+    let Point p = Point(1, 2)
+    swap(poke p.x, poke p.x)
+    return p.x

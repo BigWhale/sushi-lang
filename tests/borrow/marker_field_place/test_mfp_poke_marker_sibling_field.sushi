@@ -1,0 +1,17 @@
+# A `poke` marker on one field is no borrow of a sibling field: the `poke self`
+# receiver `p.left` and the argument `poke p.right` do not overlap (#1461).
+# EXPECT_STDOUT_EXACT: "b\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] take_from(poke self, poke string[] other) ~:
+    self.push(other[0].clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    p.left.take_from(poke p.right)
+    println(p.left[1])
+    return 0

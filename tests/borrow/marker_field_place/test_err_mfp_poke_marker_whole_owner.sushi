@@ -1,0 +1,16 @@
+# A `poke` marker on the whole owner and a `poke` marker on one of its fields overlap
+# (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+struct Pair:
+    string[] left
+    string[] right
+
+fn take_from(poke Pair p, poke string[] other) ~:
+    p.left.push(other[0].clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    take_from(poke p, poke p.right)
+    println(p.left.len())
+    return 0
