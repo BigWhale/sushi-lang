@@ -1,6 +1,7 @@
 # The one-shot helpers write, append and read a whole file in one call.
 # EXPECT_STDOUT_EXACT: "text: Mostly Harmless\n42\n\nbytes: 3 255\nempty: 0\ncut: short\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # EXPECT_NO_OPEN_FDS: true
 
 use <io/files>
