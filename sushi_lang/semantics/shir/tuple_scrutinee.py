@@ -51,7 +51,7 @@ def _whole(literal: e.TupleInit, item: Item,
             if not any(seen.local == alt.local for seen, _literal in found):
                 found.append((alt, literal))
         elif isinstance(alt, p.Tuple):
-            for part, element in zip(literal.parts, alt.elements):
+            for part, element in zip(literal.parts, alt.elements, strict=False):
                 if isinstance(part, e.TupleInit):
                     _whole(part, element, found, top=False)
         elif isinstance(alt, p.Or):
@@ -90,7 +90,7 @@ def _collect(part: Part, item: Item, found: dict[int, list[tuple[Item, Span]]],
         return
     for alt in item.alternatives if isinstance(item, p.Or) else [item]:
         if isinstance(alt, p.Tuple):
-            for inner, element in zip(part, alt.elements):
+            for inner, element in zip(part, alt.elements, strict=False):
                 _collect(inner, element, found, alt.loc)
         elif isinstance(alt, p.Or):
             _collect(part, alt, found, holder)
@@ -99,12 +99,14 @@ def _collect(part: Part, item: Item, found: dict[int, list[tuple[Item, Span]]],
 def in_place_literals(match: s.Match) -> list[e.TupleInit]:
     """The tuple literals of the scrutinee of `match` that build no tuple: the scrutinee
     and each nested literal that `in_place_parts` reads as the tuple of its parts."""
-    parts = in_place_parts(match)
-    return list(_literals(match.scrutinee, parts)) if parts else []
+    scrutinee = match.scrutinee
+    if not isinstance(scrutinee, e.TupleInit):
+        return []
+    return list(_literals(scrutinee, _parts(scrutinee)))
 
 
 def _literals(literal: e.TupleInit, parts: tuple[Part, ...]):
     yield literal
     for expr, part in zip(literal.parts, parts, strict=True):
-        if isinstance(part, tuple):
+        if isinstance(part, tuple) and isinstance(expr, e.TupleInit):
             yield from _literals(expr, part)
