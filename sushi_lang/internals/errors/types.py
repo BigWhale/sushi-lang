@@ -253,7 +253,11 @@ _add(ErrorMessage("CE2060", Severity.ERROR,
     Category.TYPE,
     "Type inference failed for a generic call. A generic FREE function solves its type "
     "parameters from its arguments, and a parameter named only in the return has no "
-    "source -- spell the type arguments (`f@(i32)()`). A generic STATIC solves them in "
+    "source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that "
+    "names no type parameter solves nothing, and the argument check types it at that "
+    "parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64` "
+    "(#1401). A literal at a type parameter takes no type from its sibling: "
+    "`same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in "
     "two steps, as one resolution (#573): from the arguments, for every target type "
     "parameter a parameter names, then from the declared type at the binding site for "
     "the rest. A parameter neither step reaches is this error, and the text names both "

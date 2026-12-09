@@ -1,0 +1,52 @@
+# A literal argument at a parameter whose type names no type parameter takes the type of
+# that parameter, and the other arguments solve `T` (#1401). The literal can stand before
+# or after the generic argument.
+# EXPECT_STDOUT_EXACT: "true 6\nx 10\n1.5 -4\ntrue 200\n1 70000\ntrue 9\ntrue 300\nx 5000000000\n7 2\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn twice@(T: Display)(T x, i64 n) i64:
+    print("{x} ")
+    return n * 2
+
+fn lead@(T: Display)(i64 n, T x) i64:
+    print("{x} ")
+    return n * 2
+
+fn w8@(T: Display)(T x, i8 n) i8:
+    print("{x} ")
+    return n
+
+fn w16@(T: Display)(i16 n, T x) i16:
+    print("{x} ")
+    return n
+
+fn w32@(T: Display)(T x, i32 n) i32:
+    print("{x} ")
+    return n
+
+fn u8w@(T: Display)(T x, u8 n) u8:
+    print("{x} ")
+    return n
+
+fn u16w@(T: Display)(u16 n, T x) u16:
+    print("{x} ")
+    return n
+
+fn u32w@(T: Display)(T x, u32 n) u32:
+    print("{x} ")
+    return n
+
+fn u64w@(T: Display)(u64 n, T x) u64:
+    print("{x} ")
+    return n
+
+fn main() i32:
+    println(twice(true, 3))
+    println(lead(5, "x"))
+    println(w8(1.5, -4))
+    println(u8w(true, 200))
+    println(u32w(1, 70000))
+    println(w32(true, 9))
+    println(u16w(300, true))
+    println(u64w(5000000000, "x"))
+    println(w16(2, 7))
+    return 0

@@ -1,0 +1,10 @@
+# A string literal and a bool literal at a parameter that is not generic, beside an
+# argument that solves `T` (#1401).
+# EXPECT_STDOUT_EXACT: "label: 7 true\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn show@(T: Display)(string label, T x, bool flag) ~:
+    println("{label}: {x} {flag}")
+
+fn main() i32:
+    show("label", 7, true)
+    return 0

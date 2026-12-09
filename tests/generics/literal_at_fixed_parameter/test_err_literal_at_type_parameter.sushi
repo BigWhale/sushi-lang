@@ -1,0 +1,10 @@
+# A literal at a position whose type is a type parameter takes no type from its sibling:
+# `same(big, 1)` is CE2060, also after #1401.
+# EXPECT_ERROR_CODES_EXACT: CE2060
+fn same@(T: Eq)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    let i64 big = 5000000000
+    println(same(big, 1))
+    return 0

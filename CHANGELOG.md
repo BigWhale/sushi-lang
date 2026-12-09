@@ -601,6 +601,11 @@ All notable changes to Sushi Lang will be documented in this file.
   a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now
   retired, #1456) refused the sibling field.
 ||||||| parent of 10121863e (Read a bool from C as the byte != 0)
+||||||| parent of 6d3f518f0 (Let a literal at a parameter that is not generic take the type of that parameter)
+- **A literal at a parameter that is not generic does not stop the inference (#1401).**
+  `twice(true, 3)` over `fn twice@(T)(T x, i64 n)` solves `T` from `true` and gives the
+  literal the type `i64`. Before, the call was CE2060. `File.readch` no longer writes its
+  type argument. A literal at a type parameter (`same(big, 1)`) is still CE2060.
 - **A `bool` from C is 0 or 1 (#1402).** The answer of a C function and the read of an
   external variable of type `bool` are the C byte `!= 0`. Before, a C byte of 2 printed
   `true` but was not `== true`.
