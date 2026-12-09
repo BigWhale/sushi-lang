@@ -1,6 +1,6 @@
-# A `poke self` receiver that is a field borrows the root owner. A second field of
-# the same owner as a plain argument is refused.
-# EXPECT_ERROR_CODE: CE2407
+# A `poke self` receiver that is a field and a plain argument that reads the same field
+# conflict: one error for one fault (#1456).
+# EXPECT_ERROR_CODES_EXACT: CE2407
 
 struct H:
     i32[] items
@@ -12,6 +12,6 @@ extend i32[] add_all_from(poke self, i32[] xs) ~:
 
 fn main() i32:
     let H h = H(from([1]), from([2, 3]))
-    h.items.add_all_from(h.more)
+    h.items.add_all_from(h.items)
     println(h.items.len())
     return 0

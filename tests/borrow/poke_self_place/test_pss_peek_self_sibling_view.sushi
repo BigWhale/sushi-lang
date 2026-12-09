@@ -1,0 +1,19 @@
+# A `peek self` receiver on one field and a view of a sibling field are two shared
+# borrows, and they do not conflict (#1456).
+# EXPECT_STDOUT_EXACT: "true\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] holds(peek self, string s) bool:
+    foreach(t in self.iter()):
+        if (t == s):
+            return true
+    return false
+
+fn main() i32:
+    let Pair p = Pair(from(["q".clone()]), from([" q ".clone()]))
+    println("{p.left.holds(p.right[0].trim())}")
+    return 0

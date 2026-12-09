@@ -112,7 +112,7 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
                                    use_span: Optional[Span],
                                    state: BorrowState, *, by_the_change: bool = False,
                                    at_the_join: bool = False,
-                                   more_uses: Sequence[tuple[str, Optional[Span]]] = ()
+                                   more_uses: Sequence[tuple[str, Optional[Span], bool]] = ()
                                    ) -> None:
     """Report CE2412 at the change, and name the use that makes it wrong.
 
@@ -120,7 +120,8 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     it changes the owner (#888), so the use is not later and the escape is a clone.
     `at_the_join` is a hole of an interpolation: the interpolation reads it when it joins
     its holes, after a later hole made the change (#1404). `more_uses` are the other views
-    that one change reaches, each with a note of its own (#1443).
+    that one change reaches, each with a note of its own and its own `at_the_join` (#1443,
+    #1458).
     """
     owner_local, what = state.invalidated_by
     owner = checker.name_of(owner_local)
@@ -128,12 +129,12 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
                                  owner=owner, name=name)
     if state.bound_at_span is not None:
         diag.note_at(f"'{name}' borrows from '{owner}' here", state.bound_at_span)
-    for used, span in ((name, use_span), *more_uses):
+    for used, span, joined in ((name, use_span, at_the_join), *more_uses):
         if span is None:
             continue
         if by_the_change:
             use = f"'{used}' is read here, by the call that changes '{owner}'"
-        elif at_the_join:
+        elif joined:
             use = (f"'{used}' is read here, when the interpolation joins its holes, after "
                    f"the change")
         else:
@@ -159,21 +160,22 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
         state.invalidated_at = None
 
 
-def emit_change_of_read_place(checker: 'BorrowChecker', places: Sequence[e.ShirExpr],
-                              change: OwnerChange, reader: Optional[str], *,
+def emit_change_of_read_place(checker: 'BorrowChecker',
+                              places: Sequence[tuple[e.ShirExpr, Optional[str]]],
+                              change: OwnerChange, *,
                               written: bool = False, taken: bool = False) -> None:
-    """Report a change of a place that earlier holes of an interpolation (`reader` is
-    None), or earlier operands of a call, an index, a slice or a repeat (`reader` is its
-    short spelling), read where it is (#1408): CE2412 for a change and CE2401 for a move,
-    at the change, with one note at each operand (#1443). A `written` receiver (#1406)
-    names its owner in CE2401 and has no old value to keep. A `taken` operand moves into
-    the callee when the call runs."""
-    place = places[0]
+    """Report a change of a place that earlier holes of an interpolation (its reader is
+    None), or earlier operands of a call, an index, a slice or a repeat (its reader is the
+    short spelling of that reader), read where it is (#1408): CE2412 for a change and
+    CE2401 for a move, at the change, with one note at each operand (#1443), in each frame
+    that the change reaches (#1458). A `written` receiver (#1406) names its owner in CE2401
+    and has no old value to keep. A `taken` operand moves into the callee when the call
+    runs."""
+    place, reader = places[0]
     name = spelled(checker, place)
     use = "written" if written else "taken" if taken else "read"
-    when = ("when the interpolation joins its holes" if reader is None
-            else f"by `{reader}`")
-    after = "the interpolation" if reader is None else "the statement"
+    after = ("the interpolation" if all(each is None for _, each in places)
+             else "the statement")
     event = "move" if change.is_move else "change"
     if change.is_move:
         moved = checker.name_of(change.owner) if written else name
@@ -182,7 +184,8 @@ def emit_change_of_read_place(checker: 'BorrowChecker', places: Sequence[e.ShirE
         diag = checker.err.emit_with(er.ERR.CE2412, change.span,
                                      owner=checker.name_of(change.owner),
                                      name=f"{{{name}}}" if reader is None else reader)
-    for each in places:
+    for each, by in places:
+        when = "when the interpolation joins its holes" if by is None else f"by `{by}`"
         diag.note_at(f"'{spelled(checker, each)}' is {use} here, {when}, after the {event}",
                      each.loc)
     if change.is_move:

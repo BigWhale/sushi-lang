@@ -1,0 +1,17 @@
+# A `poke self` receiver on one field is no borrow of a sibling field: the view
+# `p.right[0].trim()` stays valid while `grow` writes `p.left` (#1456).
+# EXPECT_STDOUT_EXACT: "q\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from([" abc ".clone()]), from([" q ".clone()]))
+    p.left.grow(p.right[0].trim())
+    println(p.left[1])
+    return 0

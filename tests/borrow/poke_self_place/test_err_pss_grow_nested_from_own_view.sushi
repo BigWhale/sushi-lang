@@ -1,0 +1,19 @@
+# A `poke self` receiver on a nested field and a view of the same nested field conflict:
+# one error for one fault (#1456).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+struct Inner:
+    string[] b
+
+struct Outer:
+    Inner a
+    string[] c
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let Outer p = Outer(Inner(from([" abc ".clone()])), from([" q ".clone()]))
+    p.a.b.grow(p.a.b[0].trim())
+    println(p.a.b[1])
+    return 0

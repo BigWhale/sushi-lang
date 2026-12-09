@@ -57,6 +57,7 @@ from .writes import READONLY_RECEIVERS
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
+    from .calls import _Reports
     from sushi_lang.semantics.shir.body import ShirBody, ShirLocal, ShirParam
     from sushi_lang.semantics.shir.ids import DeclId, LocalId, ShirId
     from sushi_lang.semantics.shir.lowering import LoweredProgram
@@ -132,6 +133,9 @@ class BorrowChecker:
         # Each change of an owner while an interpolation is open, with its span and what
         # it was (`calls.check_interp`); None when no interpolation is open.
         self.owner_changes: Optional[list[OwnerChange]] = None
+        # The reports of that log, keyed by the change, which its outermost frame gives
+        # at its end (`calls.logged_changes`); None when no log is open.
+        self.change_reports: Optional['_Reports'] = None
         # True when the walk of the body in typecheck reported an error.
         self.typecheck_failed = False
 
@@ -208,6 +212,7 @@ class BorrowChecker:
         self.leaving_calls = set()
         self.try_operands = set()
         self.owner_changes = None
+        self.change_reports = None
 
     def _leave(self) -> None:
         self.body = self.typeck = self.ownership = None
