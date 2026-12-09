@@ -24,45 +24,38 @@ Item = Union[p.ShirPattern, p.PatBinding]
 
 def in_place_parts(match: s.Match) -> tuple[Part, ...]:
     """The parts of the tuple literal that `match` reads: a tuple literal builds no tuple,
-    for Copy parts and Move parts alike, at each depth. A nested tuple literal that an arm
-    binds whole is a leaf: the binder needs a tuple, so the match builds that part as a
-    temporary. Empty for any other scrutinee."""
+    for Copy parts and Move parts alike, at each depth. Empty for any other scrutinee."""
     scrutinee = match.scrutinee
-    if not isinstance(scrutinee, e.TupleInit):
-        return ()
-    return _parts(scrutinee, [arm.pattern for arm in match.arms])
+    return _parts(scrutinee) if isinstance(scrutinee, e.TupleInit) else ()
 
 
-def _parts(literal: e.TupleInit, items: list[Item]) -> tuple[Part, ...]:
-    """The parts of `literal`, given the items of the patterns at its position."""
-    parts: list[Part] = []
-    for index, part in enumerate(literal.parts):
-        inner = _elements_at(items, index)
-        if isinstance(part, e.TupleInit) and not _binds_whole(inner):
-            parts.append(_parts(part, inner))
-        else:
-            parts.append(part)
-    return tuple(parts)
+def _parts(literal: e.TupleInit) -> tuple[Part, ...]:
+    return tuple(_parts(part) if isinstance(part, e.TupleInit) else part
+                 for part in literal.parts)
 
 
-def _elements_at(items: list[Item], index: int) -> list[Item]:
-    """The items at element `index` of each tuple pattern among `items` and their
-    alternatives of `|`."""
-    found: list[Item] = []
-    for item in items:
-        for alt in item.alternatives if isinstance(item, p.Or) else [item]:
-            if isinstance(alt, p.Tuple) and index < len(alt.elements):
-                found.append(alt.elements[index])
-            elif isinstance(alt, p.Or):
-                found += _elements_at([alt], index)
+def whole_binders(match: s.Match) -> list[tuple[p.PatBinding, e.TupleInit]]:
+    """Each binder of `match` at a position whose part of the scrutinee is a nested tuple
+    literal, with that literal. No tuple exists there, so such a binder is CE2445."""
+    found: list[tuple[p.PatBinding, e.TupleInit]] = []
+    if isinstance(match.scrutinee, e.TupleInit):
+        for arm in match.arms:
+            _whole(match.scrutinee, arm.pattern, found, top=True)
     return found
 
 
-def _binds_whole(items: list[Item]) -> bool:
-    """Does one of `items`, or an alternative of it, bind its position whole?"""
-    return any(isinstance(alt, p.PatBinding)
-               for item in items
-               for alt in (item.alternatives if isinstance(item, p.Or) else [item]))
+def _whole(literal: e.TupleInit, item: Item,
+           found: list[tuple[p.PatBinding, e.TupleInit]], *, top: bool) -> None:
+    for alt in item.alternatives if isinstance(item, p.Or) else [item]:
+        if isinstance(alt, p.PatBinding) and not top:
+            if not any(seen.local == alt.local for seen, _literal in found):
+                found.append((alt, literal))
+        elif isinstance(alt, p.Tuple):
+            for part, element in zip(literal.parts, alt.elements):
+                if isinstance(part, e.TupleInit):
+                    _whole(part, element, found, top=False)
+        elif isinstance(alt, p.Or):
+            _whole(literal, alt, found, top=top)
 
 
 def leaf_items(parts: tuple[Part, ...], pattern: Item

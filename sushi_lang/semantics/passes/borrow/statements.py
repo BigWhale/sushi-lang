@@ -43,7 +43,8 @@ from sushi_lang.semantics.shir.loop_kind import (
     CountedRange, Cursor, HashMapCursor, IteratorValue, Protocol)
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
-from sushi_lang.semantics.shir.tuple_scrutinee import Part, in_place_parts, leaf_items, leaves
+from sushi_lang.semantics.shir.tuple_scrutinee import (
+    Part, in_place_parts, leaf_items, leaves, whole_binders)
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import ReferenceType
 
@@ -472,9 +473,10 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     the `nom` binders, which take their payload out of a scrutinee that the match owns
     (`pattern_takes.py`). The owners that the binders of an arm freeze are released at the
     end of the arm. A tuple literal as the scrutinee builds no tuple, at each depth, and
-    each leaf is a root of its own (`in_place_parts`)."""
+    each leaf is a root of its own (`in_place_parts`). A binder of a whole nested literal
+    is CE2445 of the typecheck pass, so this pass never reads such a match."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
-    if any(found is None for found in binders):
+    if any(found is None for found in binders) or whole_binders(node):
         arms.unhandled(checker, node)
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)

@@ -13,9 +13,11 @@ All notable changes to Sushi Lang will be documented in this file.
   binder bound into a hidden temporary tuple, with no diagnostic. A named owning leaf is
   now borrowed, not moved, so a later use of it is legal; a `nom` binder of it without
   `match nom` is CE2432, and a `poke` binder of a constant leaf is CE2400, as at the top
-  level. An arm that binds a nested position whole (`(t, 3)`) still makes the match build
-  that position as one temporary tuple, for each arm. The typecheck pass, the borrow pass,
-  the ownership check and SLIR read one rule (`in_place_parts`, `leaf_items`). BREAKING.
+  level. A binder of a whole nested position (`(t, 3)` against `((a, b), c)`, in any mode)
+  is the new error CE2445: no tuple exists there. Before, the match built a hidden
+  temporary tuple for it. `_` at that position stays legal. To get the tuple, bind it with
+  `let` first. The typecheck pass, the borrow pass, the ownership check and SLIR read one
+  rule (`in_place_parts`, `leaf_items`, `whole_binders`). BREAKING.
 
 - **A tuple literal as a `match` scrutinee builds no tuple, also for Copy parts (#1457).**
   Each part that is a name or a place is borrowed, as a named scrutinee is (ruling 3 of the

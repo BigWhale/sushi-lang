@@ -47,7 +47,7 @@ from sushi_lang.semantics.shir.exprs import CharConst, Constant, IntConst, StrCo
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern, spell_range
 from sushi_lang.semantics.shir.stmts import Ref
-from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts, leaf_items
+from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts, leaf_items, whole_binders
 from .exhaustiveness import (
     OWN_KEY, TUPLE_KEY, WILD, Ctor, IntegerColumn, IntRange, Or, Pat, Signature, Wild,
     analyze, covers, gaps_of, string_key,
@@ -737,6 +737,23 @@ def _binding_difference(first: dict[str, _Bound], here: dict[str, _Bound]) -> Op
             return (f"'{name}' is {_MODE_WORDS[bound.mode]} here and "
                     f"{_MODE_WORDS[other.mode]} in the first alternative")
     return None
+
+
+def reject_whole_binder_of_a_nested_literal(validator: 'TypeValidator',
+                                            match: 's.Match') -> bool:
+    """A tuple literal in a tuple-literal scrutinee builds no tuple (ruling 3 of the tuple
+    design), so a binder of that whole position, in any mode, has no value: CE2445 at the
+    binder, with a note at the literal. True when reported."""
+    found = whole_binders(match)
+    for binding, literal in found:
+        local = validator.body_locals[binding.local]
+        diagnostic = er.emit_with(validator.reporter, er.ERR.CE2445, local.loc or match.loc,
+                                  name=local.name)
+        diagnostic.note_at("this tuple literal builds no tuple", literal.loc)
+        diagnostic.help("bind the leaves (`((x, y), 3)`), or bind the inner tuple with "
+                        "`let` first and use that name in the scrutinee")
+        diagnostic.emit()
+    return bool(found)
 
 
 def reject_poke_binding_into_a_constant(validator: 'TypeValidator', match: 's.Match') -> None:
