@@ -23,7 +23,12 @@ from sushi_lang.backend.generics.container_table import blank
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.memory.heap import emit_malloc
-from sushi_lang.backend.expressions.memory import emit_byte_size, saturate_wrapped_need
+from sushi_lang.backend.expressions.memory import (
+    emit_byte_size,
+    emit_byte_size_product,
+    emit_byte_size_sum,
+    saturate_wrapped_need,
+)
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.destructors import destroy_old_value
 
@@ -62,14 +67,13 @@ def emit_hashmap_insert(
 
     buckets_data = builder.load(buckets_data_ptr, name="buckets_data")
 
-    # Check load factor and resize if needed
-    # Load factor = (size + tombstones) / capacity
-    # If load factor > 0.75, resize to next power-of-two capacity
-    # We use integer arithmetic: (size + tombstones) * 4 > capacity * 3
-    size_plus_tombstones = builder.add(size, tombstones, name="size_plus_tombstones")
-    lhs = builder.mul(size_plus_tombstones, ir.Constant(i64, 4), name="lhs")
-    rhs = builder.mul(capacity, ir.Constant(i64, 3), name="rhs")
-    should_resize = builder.icmp_unsigned(">", lhs, rhs, name="should_resize")
+    # Grow above a load factor of 0.75: (size + tombstones) * 4 > capacity * 3, saturated.
+    occupied = emit_byte_size_sum(builder, size, tombstones, name="occupied")
+    load_needed = emit_byte_size_product(builder, occupied, ir.Constant(i64, 4),
+                                         name="load_needed")
+    load_limit = emit_byte_size_product(builder, capacity, ir.Constant(i64, 3),
+                                        name="load_limit")
+    should_resize = builder.icmp_unsigned(">", load_needed, load_limit, name="should_resize")
 
     resize_bb = builder.append_basic_block(name="resize_hashmap")
     continue_insert_bb = builder.append_basic_block(name="continue_insert")
