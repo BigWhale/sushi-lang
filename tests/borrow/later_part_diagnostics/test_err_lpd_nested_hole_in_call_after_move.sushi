@@ -1,0 +1,19 @@
+# A call reads an operand, an interpolation in a later argument reads it in a hole, and
+# an interpolation in a later hole reads it and then moves it. The move is one fault for
+# the three frames: one CE2401 at the move, with a note for each read (#1458).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_lpd_nested_hole_in_call_after_move.sushi:18:36: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_nested_hole_in_call_after_move.sushi:18:21
+# EXPECT_STDERR_CONTAINS: test_err_lpd_nested_hole_in_call_after_move.sushi:18:15
+# EXPECT_STDERR_CONTAINS: test_err_lpd_nested_hole_in_call_after_move.sushi:18:10
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn show(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    show(s, "{s} {"{s} {take_s(nom s)}"}")
+    return 0

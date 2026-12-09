@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from typing import Callable, Iterator, NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
+from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
@@ -506,14 +507,24 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
 def logged_changes(checker: 'BorrowChecker') -> Iterator[list[OwnerChange]]:
     """The log of each change of an owner while an expression reads its parts: the log of
     the outer expression when there is one, so a change in a part of a part is a change of
-    the whole expression too."""
-    outer = checker.owner_changes
-    changes: list[OwnerChange] = [] if outer is None else outer
-    checker.owner_changes = changes
+    the whole expression too. The outermost log also holds the reports of the log
+    (`report_changes_before_the_end`) and gives them at its end, so a change that two
+    frames find is one diagnostic (#1458). The walk that ends after an error
+    (`AfterAnError`) gives them too; an internal error does not."""
+    if checker.owner_changes is not None:
+        yield checker.owner_changes
+        return
+    changes: list[OwnerChange] = []
+    reports: _Reports = {}
+    checker.owner_changes, checker.change_reports = changes, reports
     try:
         yield changes
+    except AfterAnError:
+        _emit_reports(checker, reports)
+        raise
     finally:
-        checker.owner_changes = outer
+        checker.owner_changes = checker.change_reports = None
+    _emit_reports(checker, reports)
 
 
 def read_before_the_rest(checker: 'BorrowChecker', value: e.ShirExpr,
@@ -587,6 +598,18 @@ class _Finding(NamedTuple):
     view: Optional[BorrowState] = None
 
 
+class _Read(NamedTuple):
+    """An operand that a change reaches, the finding, and its reader: None for a hole of
+    an interpolation, else the short spelling of the call, index, slice or repeat."""
+    operand: ReadOperand
+    found: _Finding
+    reader: Optional[str]
+
+
+# The reads that one change reaches, keyed by the change and the kind of the fault.
+_Reports = dict[tuple, list[_Read]]
+
+
 def report_changes_before_the_end(checker: 'BorrowChecker',
                                   reads: Sequence[tuple[ReadOperand, Sequence[OwnerChange]]],
                                   *, at_the_join: bool = False,
@@ -594,26 +617,45 @@ def report_changes_before_the_end(checker: 'BorrowChecker',
     """Report each operand of `reads` that the first change of its `later` changes before
     the end of its call, join, index, slice or repeat (`_first_change`). The one report of
     the change log. One change is one fault: it gives one diagnostic, with a note at each
-    operand that it reaches (#1443). `at_the_join` is a hole of an interpolation; `reader`
-    gives the short spelling of any other reader. Answers the operands that it reported."""
-    groups: dict[tuple, list[tuple[ReadOperand, _Finding]]] = {}
+    operand that it reaches (#1443), in each frame that shares the log (#1458): while a log
+    is open the report waits for its end (`logged_changes`). `at_the_join` is a hole of an
+    interpolation; `reader` gives the short spelling of any other reader. Answers the
+    operands that it reported."""
+    pending = checker.change_reports
+    groups: _Reports = {} if pending is None else pending
+    reported: set[ShirId] = set()
     for operand, later in reads:
         found = _first_change(checker, operand, later)
         if found is not None:
             key = (id(found.change), found.view is None, operand.written, operand.taken)
-            groups.setdefault(key, []).append((operand, found))
+            groups.setdefault(key, []).append(
+                _Read(operand, found, None if at_the_join else reader()))
+            reported.add(operand.value.shir_id)
+    if pending is None:
+        _emit_reports(checker, groups)
+    return reported
+
+
+def _emit_reports(checker: 'BorrowChecker', groups: _Reports) -> None:
+    """One diagnostic for each group, with its notes in the source order."""
     for group in groups.values():
-        first, found = group[0]
-        if found.view is None:
-            emit_change_of_read_place(checker, [operand.value for operand, _ in group],
-                                      found.change, None if at_the_join else reader(),
-                                      written=first.written, taken=first.taken)
+        group = sorted(group, key=lambda read: _position(read.operand.value.loc))
+        first = group[0]
+        if first.found.view is None:
+            emit_change_of_read_place(
+                checker, [(read.operand.value, read.reader) for read in group],
+                first.found.change, written=first.operand.written,
+                taken=first.operand.taken)
         else:
             emit_use_of_invalidated_borrow(
-                checker, found.view.name, first.value.loc, found.view,
-                at_the_join=at_the_join,
-                more_uses=[(view.name, operand.value.loc) for operand, (_, view) in group[1:]])
-    return {operand.value.shir_id for group in groups.values() for operand, _ in group}
+                checker, first.found.view.name, first.operand.value.loc, first.found.view,
+                at_the_join=first.reader is None,
+                more_uses=[(view.name, read.operand.value.loc, read.reader is None)
+                           for read in group[1:] if (view := read.found.view) is not None])
+
+
+def _position(span: Optional[Span]) -> tuple[int, int]:
+    return (0, 0) if span is None else (span.line, span.col)
 
 
 def _first_change(checker: 'BorrowChecker', operand: ReadOperand,

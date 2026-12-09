@@ -1,0 +1,21 @@
+# A call reads an element view, and an interpolation in a later argument reads it in a
+# hole and then changes its owner in a later hole. The change is one fault: one CE2412 at
+# the change, with a note for the hole and a note for the operand of the call (#1458).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_lpd_view_hole_in_call_then_poke.sushi:20:32: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
+# EXPECT_STDERR_CONTAINS: test_err_lpd_view_hole_in_call_then_poke.sushi:20:19
+# EXPECT_STDERR_CONTAINS: is used here, after the change
+# EXPECT_STDERR_CONTAINS: test_err_lpd_view_hole_in_call_then_poke.sushi:20:10
+
+fn wipe(poke string[] ys) i32:
+    ys := from(["z".clone()])
+    return 0
+
+fn show(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string[] ys = from(["Mostly".clone(), "Harmless".clone()])
+    show(ys[0], "{ys[0]} {wipe(poke ys)}")
+    return 0
