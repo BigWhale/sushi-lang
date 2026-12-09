@@ -632,12 +632,15 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
                     head: Optional[Callable[[], None]] = None) -> None:
     """Check a loop body to a fixed point, so that the back edge is honoured.
 
-    The first round discovers the facts that come round the back edge: it reports no
-    error, writes no row and records no exit. The second round starts from the entry
-    joined with that back edge, and reports. The code after the loop sees the fixed point
-    (the condition is false) joined with each `break` path of the second round (#993).
+    The discovery rounds find the facts that come round the back edge: they report no
+    error, write no row and record no exit. One discovery round is enough for the facts
+    that only grow. `owns_no_heap` only shrinks, and a binding that loses it at the back
+    edge makes a move in the next round, so discovery runs again until `owns_no_heap`
+    holds (#1479). The reporting round starts from the entry joined with the back edges,
+    and reports. The code after the loop sees the fixed point
+    (the condition is false) joined with each `break` path of the reporting round (#993).
     `head` is the condition of a `while` loop: it is the first step of each round, and the
-    code after the loop sees the facts after it. `again` runs at the back edge of the second
+    code after the loop sees the facts after it. `again` runs at the back edge of the reporting
     round.
     `per_round` holds the locals that each round makes again, so their facts do not go round
     the back edge. `walk` is the state of a direct walk (`walks.py`): when a move of its
@@ -650,13 +653,19 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     checker.err.suppressed = True
     checker.discovery_rounds += 1
     try:
-        if head is not None:
-            head()
-        first_back, _first_breaks = _check_round(checker, body, per_round, leaves_to_outer)
+        start = entry
+        while True:
+            restore_flow(checker, start)
+            if head is not None:
+                head()
+            first_back, _first_breaks = _check_round(checker, body, per_round, leaves_to_outer)
+            fixed_point = start if first_back is None else start | first_back
+            if fixed_point.owns_no_heap == start.owns_no_heap:
+                break
+            start = fixed_point
     finally:
         checker.discovery_rounds -= 1
         checker.err.suppressed = suppressed
-    fixed_point = entry if first_back is None else entry | first_back
     restore_flow(checker, fixed_point)
     _leave_to_the_items(checker, walk, first_back, per_round)
     reported = _move_reported_by_walk(checker, walk, entry, first_back)

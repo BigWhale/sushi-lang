@@ -1,0 +1,13 @@
+# The same as a `match nom` part: a later round takes a moved value.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn main() i32:
+    let string base = "k"
+    let string s = "a"
+    let i32 i = 0
+    while (i < 3):
+        match nom (s, i):
+            (nom x, _) -> println(x)
+        if (i == 1):
+            s := "{base}b"
+        i := i + 1
+    return 0

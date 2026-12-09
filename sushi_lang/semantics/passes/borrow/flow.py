@@ -31,9 +31,10 @@ class FlowFacts:
     """The per-variable facts that must survive a branch join or a loop back edge.
 
     Which join rule a field takes is the whole design. `moved`, `destroyed` and
-    `invalidation` are monotone and join by UNION, so a loop converges in two passes.
+    `invalidation` are monotone and join by UNION, so one discovery round finds them.
     `owns_no_heap` GRANTS permission, so it joins by INTERSECTION -- believable after the
-    join only if it held on every path; union would be unsound. `moved_on_every_path`
+    join only if it held on every path; union would be unsound. Because it shrinks, a loop
+    discovers again while it changes (`check_loop_body`). `moved_on_every_path`
     joins by INTERSECTION too: a local in `moved` and not in it is moved on some paths
     only. Because intersection has no empty identity, paths go through `join()` over the
     surviving list, never a fold into a blank `FlowFacts()`.
