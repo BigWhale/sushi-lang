@@ -1,0 +1,20 @@
+# A lent iterator over one field, given to a call, holds that field only: the
+# `poke self` receiver on a sibling field does not overlap it (#1461).
+# EXPECT_STDOUT_EXACT: "a b c\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] add_all(poke self, nom Iterator@(peek string) it) ~:
+    foreach(s in it):
+        self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone(), "c".clone()]))
+    p.left.add_all(nom p.right.iter())
+    println("{p.left[0]} {p.left[1]} {p.left[2]}")
+    return 0

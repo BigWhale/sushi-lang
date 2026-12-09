@@ -1,6 +1,7 @@
-# A plain receiver that is a field borrows the root owner. A `poke` of a second field
-# of the same owner is refused.
-# EXPECT_ERROR_CODE: CE2407
+# A plain receiver that is a field borrows its field place. A `poke` of a sibling field
+# of the same owner is no overlap (#1461).
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_NO_LEAKS
 
 struct W:
     i32[] sink

@@ -1,4 +1,4 @@
-unit test_err_borrow_two_pokes_of_fields
+unit test_borrow_two_pokes_of_fields
 
 ShirBody swap
   params : [(_0 "a": i32, Inout), (_1 "b": i32, Inout)]
@@ -16,4 +16,6 @@ ShirBody main
     Assign(LocalRef(_1), adopt StructInit(@Point, [adopt Lit(3), adopt Lit(4)], written_order: [0, 1]), is_init: true)
     ExprStmt(Call(Free(@swap), [(Field(LocalRef(_0), "x"), Inout), (Field(LocalRef(_1), "y"), Inout)]))
     ExprStmt(Call(Free(@swap), [(Field(LocalRef(_0), "x"), Inout), (Field(LocalRef(_0), "y"), Inout)]))
-    Return(adopt Field(LocalRef(_0), "x"))
+    ExprStmt(Call(Intrinsic("println"), [(Field(LocalRef(_0), "x"), Guaranteed)]))
+    ExprStmt(Call(Intrinsic("println"), [(Field(LocalRef(_0), "y"), Guaranteed)]))
+    Return(adopt Lit(0))

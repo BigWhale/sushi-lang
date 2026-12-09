@@ -14,7 +14,7 @@ from sushi_lang.semantics.typesys import ReferenceType
 from .diagnostics import parameter_escape, spelled, write_escape
 from .reads import (chain_call_boundary, field_path, readonly_view_on_path,
                     string_byte_view_receiver)
-from .state import BorrowState, OwnerChange
+from .state import BorrowState, OwnerChange, places_overlap
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -237,6 +237,11 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
             continue
         if binding.views_storage_of is not None and not changes_storage_of(
                 place, moves_storage, binding.views_storage_of):
+            kept.append((name, bound_at))
+            continue
+        if (binding.held_place is not None and place is not None
+                and binding.held_place[0] == owner
+                and not places_overlap(field_path(checker, place), binding.held_place[1])):
             kept.append((name, bound_at))
             continue
         if binding.covered_by is not None and binding.covered_by in hit:

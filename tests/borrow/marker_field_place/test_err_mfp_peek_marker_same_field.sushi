@@ -1,0 +1,15 @@
+# A `poke self` receiver and a `peek` marker on the same field overlap (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] copy_from(poke self, peek string[] other) ~:
+    self.push(other[0].clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    p.left.copy_from(peek p.left)
+    println(p.left.len())
+    return 0

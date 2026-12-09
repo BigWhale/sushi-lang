@@ -1,0 +1,10 @@
+# An unknown static method on `Iterator` is CE2102, as on any other type (#1405). It was
+# an internal error (CE0000).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: 'Iterator@(T)' has no static method 'make'
+use <collections/iter>
+
+fn main() i32:
+    let i64 n = Iterator.make()
+    println("{n}")
+    return 0

@@ -37,8 +37,8 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
                  span: Optional[Span]) -> None:
     """Borrow `place` for the statement: `peek x`, `poke x`, `peek x.f`, `poke x.f.g`.
 
-    A borrow of a field is counted on the ROOT of the place: the pass tracks whole locals,
-    not the places in them. A constant is read-only storage that the program keeps, so it
+    A borrow of a field is counted on the ROOT of the place, at its field place
+    (`field_path`): a borrow of a sibling field is no conflict (#1461). A constant is read-only storage that the program keeps, so it
     has an address and no borrow state: a `peek` of it or of its field reads it, and a
     `poke` is CE2400 at the name of the constant, bare or behind an alias. A stdlib
     constant has no record and no storage, so both modes are CE2400
@@ -63,7 +63,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         state = storage_state(checker, root)
         if is_poke:
             check_owner_not_borrowed(checker, state.local, span, "take `poke`", place=place)
-        acquire_borrow(checker, state, span, is_poke=is_poke)
+        acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place))
         return
     if not isinstance(root, e.LocalRef):
         checker.err.emit(er.ERR.CE2404, span, expr=temporary_spelled(checker, place))
@@ -92,7 +92,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         # mutating method (#242). CE2412 not CE2407: the user wrote no `peek`.
         check_owner_not_borrowed(checker, root.local, span, "take `poke`", place=place)
 
-    acquire_borrow(checker, state, span, is_poke=is_poke)
+    acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place))
 
 
 def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Span], *,
@@ -109,7 +109,7 @@ def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Sp
         return
     state = checker.borrow_state.get(owner) if owner is not None else None
     if state is not None:
-        acquire_borrow(checker, state, span, is_poke=False)
+        acquire_borrow(checker, state, span, is_poke=False, path=field_path(checker, place))
 
 
 def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode) -> bool:

@@ -1,0 +1,23 @@
+# Two `poke` markers on sibling places under one owner, two fields deep, do not
+# overlap (#1461).
+# EXPECT_STDOUT_EXACT: "y\nx\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string left
+    string right
+
+struct Outer:
+    Pair inner
+
+fn swap_text(poke string a, poke string b) ~:
+    let string t = a.clone()
+    a := b.clone()
+    b := t
+
+fn main() i32:
+    let Outer o = Outer(Pair("x".clone(), "y".clone()))
+    swap_text(poke o.inner.left, poke o.inner.right)
+    println(o.inner.left)
+    println(o.inner.right)
+    return 0

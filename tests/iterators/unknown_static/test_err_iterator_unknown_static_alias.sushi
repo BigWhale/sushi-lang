@@ -1,0 +1,9 @@
+# An unknown static method on `Iterator` behind an alias is CE2102 too (#1405).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: 'Iterator@(T)' has no static method 'make'
+use <collections/iter> as it
+
+fn main() i32:
+    let i64 n = it.Iterator.make()
+    println("{n}")
+    return 0

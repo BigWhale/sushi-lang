@@ -578,6 +578,28 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A CE2401 or a CE2412 keeps its note at an interpolation when another hole has an error
+  (#1463).** In `show(s, "{s} {take_s(nom s)} {nope}")`, the CE2401 for the move has the
+  note "'s' is read here, when the interpolation joins its holes, after the move" beside the
+  CE1001 for `nope`. Before, the interpolation did not record the reads of its holes.
+- **The concept section of the iteration design gives the correct shape of an iterator
+  (#1448).** An `Iterator@(T)` is the value `{next_fn, state, drop_fn, clone_fn}` (ruling 10).
+  The cursor `{i64 index, i64 length, T* data}` is the state of a lent iterator over
+  contiguous storage. Before, the section gave the cursor as the iterator.
+- **An unknown static method on `Iterator` is CE2102 (#1405).** `Iterator.make()` gives
+  "'Iterator@(T)' has no static method 'make'", as an unknown static method on another type
+  does. Without `use <collections/iter>`, it is CE2001, as `Iterator.new` is. Before, the
+  call stopped the compiler with an internal error (CE0000).
+- **An explicit `peek` or `poke` marker and a lent iterator borrow their field place (#1461).**
+  `p.left.take_from(poke p.right)` and `swap(poke p.x, poke p.y)` compile, and a call that
+  takes `nom p.right.iter()` beside a `poke self` receiver `p.left` compiles. In
+  `foreach(s in p.right.iter())`, a `poke self` call on `p.left` does not invalidate `s`.
+  A same field, a field and a field inside it, and the whole owner still conflict (CE2403,
+  CE2407, CE2412). Before, each of these borrowed the whole owner.
+- **`BufWriter.flush` writes its buffer with no copy (#1462).** The flush passes the buffer
+  to the `write_bytes` of the handle and clears it after the write. Before, each flush made
+  a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now
+  retired, #1456) refused the sibling field.
 - **A refused construction of an opaque struct is CE3025 alone (#1446).**
   `StringBuilder(bytes: [], is_ascii: true)` outside `collections/strings`, in a `let` or a
   `const`, no longer gives CE2111 for the empty `[]` after the CE3025. The arguments of a

@@ -8,6 +8,7 @@ each argument with the parameter of the instance, and `adapter_result` gives the
 
 `Iterator.new(nom x)` is a `BuiltinStatic`: a bare `Iterator` needs its import (CE2001), a type
 with no `next()` that answers `Maybe@(T)` is CE2033, and the call has the row of that `next()`.
+Any other static on `Iterator` is CE2102 (`reject_iterator_static`).
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscoun
 from sushi_lang.semantics.generics.iterators import (
     COUNTED_ADAPTERS, ITERATOR_BASE, ITERATOR_METHOD_SIGNATURES, NEXT)
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.generics.types import substitute_type_params
+from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY
 from sushi_lang.semantics.param_modes import ParamMode, param_mode, receiver_mode
 from sushi_lang.semantics.passes.types import visit
@@ -27,6 +28,7 @@ from sushi_lang.semantics.passes.types.arguments import (
     Parameters, check_arguments, marked_type, record_conventions, reject_misplaced_spread)
 from sushi_lang.semantics.passes.types.calls.builtin_signature import settle_builtin_instance
 from sushi_lang.semantics.passes.types.calls.methods import resolve_extension_method
+from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.arrays import index_arguments
 from sushi_lang.semantics.passes.types.iterator_adapters import (
     adapter_result, chain_instance, flat_map_instance, next_answer, reject_constant_step,
@@ -111,14 +113,33 @@ def _typed_arguments(validator: TypeValidator, node: e.Call, signature: BuiltinS
 
 def names_iterator_new(validator: TypeValidator, target: e.Static) -> bool:
     """Whether `target` is `Iterator.new`, bare or behind an alias that holds `Iterator`."""
+    return (names_the_iterator(validator, target)
+            and is_builtin_static(ITERATOR_BASE, target.name))
+
+
+def names_the_iterator(validator: TypeValidator, target: e.Static) -> bool:
+    """Whether the type of `target` is the built-in `Iterator`, bare or behind an alias that
+    holds it."""
     ty = target.ty
-    if not (isinstance(ty, UnknownType) and ty.name == ITERATOR_BASE
-            and is_builtin_static(ty.name, target.name)):
+    if not (isinstance(ty, UnknownType) and ty.name == ITERATOR_BASE):
         return False
     if ty.namespace is None:
         return True
     binding = validator.namespaces.lookup(ty.namespace, ty.name)
     return binding is not None and binding.name == ty.name
+
+
+def reject_iterator_static(validator: TypeValidator, node: e.Call, target: e.Static) -> None:
+    """`Iterator.m(args)` with no built-in static `m`: CE2001 for a bare `Iterator` that the
+    unit did not import, else CE2102 (no extension can declare a static on an iterator,
+    CE2104). The arguments are still checked."""
+    bare = getattr(target.ty, "namespace", None) is None
+    if not (bare and reject_out_of_scope_type(validator, ITERATOR_BASE,
+                                              type_name_span(node.loc, ITERATOR_BASE))):
+        reject_missing_static(validator, IteratorType(element_type=TypeParameter("T")),
+                              target.name, node.loc)
+    for arg in node.args:
+        visit.check_expr(validator, arg.value)
 
 
 def check_iterator_new(validator: TypeValidator, node: e.Call,

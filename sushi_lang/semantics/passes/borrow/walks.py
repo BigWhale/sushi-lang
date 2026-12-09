@@ -36,7 +36,7 @@ from .borrows import clear_borrows
 from .consume import consume, decide, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
 from .iterators import lent_owners, owns_its_items, walks_in_place
-from .reads import borrow_owner, names_an_owner
+from .reads import borrow_owner, field_path, names_an_owner
 from .references import freeze_reference
 from .regions import note_binder
 from .state import BorrowState, record_owners
@@ -194,6 +194,10 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
     if isinstance(source.by, s.Bare):
         owners = {source.binder: () if temporary else value_owners(checker, receiver)}
         declare_bare_binders(checker, [(source.binder, at)], owners, node.body, frame)
+        item = checker.borrow_state.get(source.binder)
+        owner = borrow_owner(checker, receiver)
+        if item is not None and owner is not None and not temporary:
+            item.held_place = (owner, field_path(checker, receiver))
         return
     written = source.by.loc or at
     ty = checker.local_type(source.binder)

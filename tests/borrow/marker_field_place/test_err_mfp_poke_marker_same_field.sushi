@@ -1,0 +1,15 @@
+# A `poke self` receiver and a `poke` marker on the same field overlap (#1461).
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] take_from(poke self, poke string[] other) ~:
+    self.push(other[0].clone())
+
+fn main() i32:
+    let Pair p = Pair(from(["a".clone()]), from(["b".clone()]))
+    p.left.take_from(poke p.left)
+    println(p.left.len())
+    return 0

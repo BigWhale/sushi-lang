@@ -1,0 +1,20 @@
+# As test_err_lpd_hole_in_call_after_move, with one more hole that names an unknown
+# name. The unknown name is CE1001, and the CE2401 for the move keeps its note at the
+# hole `{s}` and its note at the operand of the call (#1463).
+# EXPECT_ERROR_CODES_EXACT: CE1001, CE2401
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_after_move_beside_unknown.sushi:19:30: error [CE2401]
+# EXPECT_STDERR_CONTAINS: 's' is read here, when the interpolation joins its holes, after the move
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_after_move_beside_unknown.sushi:19:15
+# EXPECT_STDERR_CONTAINS: 's' is read here, by `show(...)`, after the move
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_after_move_beside_unknown.sushi:19:10
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn show(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    show(s, "{s} {take_s(nom s)} {nope}")
+    return 0

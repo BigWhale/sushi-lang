@@ -105,7 +105,8 @@ from sushi_lang.semantics.passes.types.visibility import (
 from sushi_lang.semantics.passes.types.visit.constructions import (
     Constructed, generic_static_owner)
 from sushi_lang.semantics.passes.types.visit.iterator_methods import (
-    check_iterator_method, check_iterator_new, names_iterator_new)
+    check_iterator_method, check_iterator_new, names_iterator_new, names_the_iterator,
+    reject_iterator_static)
 from sushi_lang.semantics.passes.types.visit.container_statics import (
     check_container_static, container_static_base)
 from sushi_lang.semantics.passes.types.visit.contract_calls import (
@@ -390,6 +391,9 @@ def _static_owner(validator: TypeValidator, node: e.Call, target: e.Static,
         if is_builtin_static(target.ty.value, target.name):
             visit.unhandled(validator, node)
         return Constructed(target.ty)
+    if names_the_iterator(validator, target):
+        reject_iterator_static(validator, node, target)
+        return Constructed(None)
     alias, dot, name = written_name(target.ty).rpartition(".")
     if dot:
         binding = validator.namespaces.lookup(alias, name)
