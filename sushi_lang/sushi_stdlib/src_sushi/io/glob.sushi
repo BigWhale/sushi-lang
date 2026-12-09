@@ -177,7 +177,7 @@ public fn glob(string pattern) string[]:
         return from([])
     while (at < parts.len() and current.len() > 0):
         if (parts[at] == "**"):
-            current := expand_deep(current)
+            current := expand_deep(current, is_last(parts, at))
         elif (parts[at] == ""):
             current := current
         elif (is_literal(parts[at])):
@@ -186,6 +186,21 @@ public fn glob(string pattern) string[]:
             current := expand_wild(current, parts[at])
         at := at + 1
     return unique_sorted(current)
+
+##:
+Tests whether no component after a position is more than an empty one.
+
+- Parameter parts: The pattern components.
+- Parameter at: The position of the current component.
+- Returns: True when the current component is the last one.
+:##
+fn is_last(string[] parts, i64 at) bool:
+    let i64 next = at + 1
+    while (next < parts.len()):
+        if (parts[next] != ""):
+            return false
+        next := next + 1
+    return true
 
 ##:
 Tests whether a pattern component has no `*` and no `?`.
@@ -246,13 +261,14 @@ Expands a `**` component: each path, and each directory under it.
 The walk does not enter a symbolic link and does not enter a hidden name.
 
 - Parameter paths: The current paths.
-- Returns: The paths and the directories under them.
+- Parameter files: True when the `**` is the last component, so the files match too.
+- Returns: The paths and the entries under them.
 :##
-fn expand_deep(string[] paths) string[]:
+fn expand_deep(string[] paths, bool files) string[]:
     let string[] out = from([])
     foreach(p in paths.iter()):
         out.push(p.clone())
-        collect_dirs(p, poke out)
+        collect_dirs(p, poke out, files)
     return out
 
 ##:
@@ -260,8 +276,9 @@ Adds each directory under a directory, at any depth, to a list.
 
 - Parameter dir: The directory to walk.
 - Parameter out: The list to add to.
+- Parameter files: True to add the files too.
 :##
-fn collect_dirs(string dir, poke string[] out) ~:
+fn collect_dirs(string dir, poke string[] out, bool files) ~:
     match read_dir(listing_path(dir)):
         Result.Ok(names) ->
             foreach(name in names.iter()):
@@ -269,7 +286,9 @@ fn collect_dirs(string dir, poke string[] out) ~:
                     let string q = join(dir, name)
                     if (is_real_dir(q)):
                         out.push(q.clone())
-                        collect_dirs(q, poke out)
+                        collect_dirs(q, poke out, files)
+                    elif (files):
+                        out.push(q.clone())
         Result.Err(_) -> ~
 
 ##:
