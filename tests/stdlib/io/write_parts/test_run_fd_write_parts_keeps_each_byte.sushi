@@ -1,0 +1,31 @@
+# fd_write_parts writes an array in parts of 3 bytes, then in parts of 1 byte, to a file
+# in the scratch directory of the fixture. The file gets each byte in the correct order,
+# so each part starts where the part before it stopped. A part larger than the array
+# gives one part.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "wrote 10\nwrote 4\nwrote 2\nfile 16: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+
+fn show(string label, u8[] data) ~:
+    let string text = ""
+    foreach(b in data.iter()):
+        text := "{text} {b}"
+    println("{label} {data.len()}:{text}")
+
+fn main() i32:
+    let i32 fd = fd_open("parts.bin", 1, 420).realise(-1)
+    let u8[] first = from([1 as u8, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    println("wrote {fd_write_parts(fd, first, 3 as i64).realise(-1 as i64)}")
+    let u8[] second = from([11 as u8, 12, 13, 14])
+    println("wrote {fd_write_parts(fd, second, 1 as i64).realise(-1 as i64)}")
+    let u8[] third = from([15 as u8, 16])
+    println("wrote {fd_write_parts(fd, third, 64 as i64).realise(-1 as i64)}")
+    fd_close(fd).realise(-1)
+
+    let i32 rfd = fd_open("parts.bin", 0, 420).realise(-1)
+    show("file", fd_read(rfd, 64 as i64).realise(from([])))
+    fd_close(rfd).realise(-1)
+    return 0

@@ -2,7 +2,7 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-The raw BSD socket calls, as `Result`-returning primitives: `sock_tcp_connect`, `sock_tcp_listen`, `sock_tcp_accept`, `sock_send`, `sock_recv`, `sock_close`, `sock_dup`, the timeouts, the UDP trio, and `sock_dns_resolve`.
+The raw BSD socket calls, as `Result`-returning primitives: `sock_tcp_connect`, `sock_tcp_listen`, `sock_tcp_accept`, `sock_send`, `sock_send_part`, `sock_recv`, `sock_close`, `sock_dup`, the timeouts, the UDP trio, and `sock_dns_resolve`.
 
 ## Import
 
@@ -85,6 +85,10 @@ Take the next connection waiting on a listener, and the peer address that `accep
 ### `sock_send(i32 fd, u8[] data) i64 | NetError`
 
 Write bytes, and answer how many went. **One write may take fewer bytes than it was offered**; `send_all()` in `<net/tcp>` is the loop. One call gets at most 1 GiB, so a larger buffer gives a short count. The buffer stays the caller's: this borrows it and never frees it.
+
+### `sock_send_part(i32 fd, u8[] data, i64 part) i64 | NetError`
+
+`sock_send` with the part size as an argument: the one `send(2)` call gets at most `part` bytes of `data`. `sock_send` calls it with a part of 1 GiB. A test calls it with a part of a few bytes, so that a short buffer gives a short count: a test of the 1 GiB part needs a buffer of more than 1 GiB. **A part less than 1 stops the program** with [`RE2026`](../../error-catalog.md#re2026). All else is the same as `sock_send`.
 
 ### `sock_recv(i32 fd, i64 max) u8[] | NetError`
 

@@ -299,9 +299,37 @@ peer gives an error, not SIGPIPE.
   This prints `not sent`.
 :##
 public fn sock_send(i32 fd, u8[] data) i64 | NetError:
+    return Result.Ok(sock_send_part(fd, data, SEND_MAX)??)
+
+##:
+Sends at most `part` bytes of an array on a socket.
+
+`sock_send` calls this function with a part of 1 GiB, the most bytes that one `send()`
+call gets. A test calls it with a small part, so that a short array gives a short send.
+The function calls `send()` one time, with at most `part` bytes of `data`. The kernel can
+take fewer bytes than that, and the answer is the count that it took. A send to a closed
+peer gives an error, not SIGPIPE.
+
+- Parameter fd: The socket descriptor.
+- Parameter data: The bytes to send. The array stays the caller's.
+- Parameter part: The most bytes of the `send()` call. A part less than 1 stops the
+  program with RE2026.
+- Returns: The number of bytes sent.
+- Errors: NetError, when `send()` fails (for example `NetError.Closed` for a closed peer,
+  or `NetError.TimedOut` when a send timeout expires).
+- Example:
+  ```sushi
+  match sock_send_part(-1, from([1, 2, 3]), 2 as i64):
+      Result.Ok(_) -> println("sent")
+      Result.Err(_) -> println("not sent")
+  ```
+  This prints `not sent`.
+:##
+public fn sock_send_part(i32 fd, u8[] data, i64 part) i64 | NetError:
+    assert(part >= 1 as i64, "the part size of a send is less than 1")
     let i64 want = data.len()
-    if (want > SEND_MAX):
-        want := SEND_MAX
+    if (want > part):
+        want := part
     let i64 sent = libc.send(fd, data, want, send_flags())
     let i32 code = errno()
     if (sent >= 0 as i64):
