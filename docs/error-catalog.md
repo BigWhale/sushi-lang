@@ -2028,6 +2028,16 @@ An extension declares the type parameters of its target in the `extend@(...)` li
 
 The `extend@(...)` list of an extension declares each type parameter of its target one time: `extend@(K, V) HashMap@(K, V) f()`. A name written twice (`extend@(T, T) Box@(T) f()`) declares nothing new, and a target cannot tell the two apart. Remove the second name, or give it a name of its own. The compiler reports the second one.
 
+### CE2134 {#ce2134}
+
+**Error** · type
+
+**Message:** `cannot call '{method}' on '{type}': the method writes or takes its receiver`
+
+**Help:** `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
+
+A `List@(T)` lends its elements as a `T[]` at a receiver that no method of the `List` answers, but only when the `T[]` method reads its receiver: a plain or a `peek self`. A method with a `poke self` or a `nom self` receiver could grow or free the `List` through the view, so the lend is refused, and the help gives the rule. `xs.fill(0)` on a `List@(i32)` is this error, because `i32[].fill` writes its receiver. Write the `List` method that does the work, or make a `T[]` of the elements and call the method on it. The same refusal at a parameter is [CE2006](#ce2006), with the same help.
+
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
 The borrow checker gives these errors. They are about ownership, moves and borrows.

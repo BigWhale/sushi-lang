@@ -602,6 +602,11 @@ All notable changes to Sushi Lang will be documented in this file.
   retired, #1456) refused the sibling field.
 ||||||| parent of 10121863e (Read a bool from C as the byte != 0)
 ||||||| parent of 6d3f518f0 (Let a literal at a parameter that is not generic take the type of that parameter)
+||||||| parent of a1994e75d (Give a refused lend at a receiver the new CE2134)
+- **A refused lend at a receiver is the new CE2134 (#1391).** `xs.fill(0)` on a
+  `List@(i32)` gave CE2008 "undefined function", but the method exists: `i32[].fill`
+  writes its receiver, and a `List@(T)` is lent as a `T[]` only to read it. The new text
+  says that, and the help gives the lend rule.
 - **A literal at a parameter that is not generic does not stop the inference (#1401).**
   `twice(true, 3)` over `fn twice@(T)(T x, i64 n)` solves `T` from `true` and gives the
   literal the type `i64`. Before, the call was CE2060. `File.readch` no longer writes its

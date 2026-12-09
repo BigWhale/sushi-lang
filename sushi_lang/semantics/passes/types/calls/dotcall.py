@@ -116,15 +116,19 @@ def reject_unknown_method(validator: 'TypeValidator', receiver_type: Type, name:
     """CE2008 for a method that no rung answers. When the collect pass refused an extension
     or a perk implementation of this name on this type, it reported that fault: the call
     reports nothing, and the body holds that error (`refused_before`). A `T[]` method that
-    a `List@(T)` is not lent to adds the help of the lend."""
+    a `List@(T)` is not lent to is CE2134, with the help of the lend."""
     if declaration_was_refused(validator, receiver_type, name):
         validator.refused_before = True
+        return
+    lent = lent_array(validator, receiver_type) if lend_refused else None
+    if lent is not None:
+        er.emit_with(validator.reporter, er.ERR.CE2134, loc,
+                     method=f"{display_type(lent)}.{name}",
+                     type=display_type(receiver_type)).help(LEND_HELP).emit()
         return
     diag = er.emit_with(validator.reporter, er.ERR.CE2008, loc,
                         name=f"{display_type(receiver_type)}.{name}")
     explain_unpromised_method(validator, diag, receiver_type, name)
-    if lend_refused:
-        diag.help(LEND_HELP)
     diag.emit()
 
 

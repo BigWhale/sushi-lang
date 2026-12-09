@@ -25,7 +25,7 @@ it. Then the built-in methods and the extension methods of `T[]` answer the call
 `List` is lent to the method as a `T[]` view that owns nothing (`semantics/list_lend.py`).
 The method must read its receiver: a plain or a `peek` `self`. A `T[]` method that writes or
 takes `self` (`fill`, a `poke self` or a `nom self` extension) is not reached through the
-lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why. Because the
+lend: the call is [`CE2134`](../error-catalog.md#ce2134), and the help says why. Because the
 `List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
 over an extension of `T[]` with the same name. A user `extend@(T) List@(T)` method that hides a `T[]`
 method reached through the lend compiles with no diagnostic: it wins, and the call calls it.
