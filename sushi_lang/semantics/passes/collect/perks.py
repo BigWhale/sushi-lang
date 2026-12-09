@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import (
+    TYPE_CHECKING, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple)
 
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
@@ -134,8 +135,35 @@ class GenericPerkImplTable(RefusalRecord):
     def templates(self, base_type_name: str) -> List[GenericPerkImpl]:
         return self.by_base.get(base_type_name, [])
 
+    def held(self) -> Iterator[GenericPerkImpl]:
+        """Each template, by base in the order the bases were filed."""
+        for templates in self.by_base.values():
+            yield from templates
+
+    def template_methods(self, template: GenericPerkImpl, *,
+                         name: Optional[str] = None) -> Iterator[FuncDef]:
+        """The methods of a template, in the written order; `name` keeps one name."""
+        return (method for method in template.impl.methods
+                if name is None or method.name == name)
+
     def __bool__(self) -> bool:
         return bool(self.by_base)
+
+
+@dataclass(frozen=True)
+class HeldImpl:
+    """One implementation the table holds: a written one, or the copy of a template."""
+    type_name: str
+    perk_name: str
+    impl: ExtendWithDef
+    unit_name: Optional[str]
+
+
+@dataclass(frozen=True)
+class HeldMethod:
+    """One method of a held implementation."""
+    held: HeldImpl
+    method: FuncDef
 
 
 @dataclass
@@ -260,6 +288,32 @@ class PerkImplementationTable:
         """Get a specific perk implementation."""
         return self.implementations.get((type_name, perk_name))
 
+    def held(self, *, type_name: Optional[str] = None,
+             perk: Optional[str] = None) -> Iterator[HeldImpl]:
+        """Each held implementation, of one type or one perk when it is given.
+
+        With no type, in the order of registration; with a type, in the order of the
+        type's perk set, which `get_method` and `providing_perk` take the first of.
+        """
+        if type_name is None:
+            keys = list(self.implementations)
+        else:
+            keys = [(type_name, perk_name) for perk_name in self.by_type.get(type_name, ())]
+        for key in keys:
+            if perk is not None and key[1] != perk:
+                continue
+            impl = self.implementations.get(key)
+            if impl is not None:
+                yield HeldImpl(key[0], key[1], impl, self.units.get(key))
+
+    def methods_of(self, type_name: Optional[str] = None, *, name: Optional[str] = None,
+                   perk: Optional[str] = None) -> Iterator[HeldMethod]:
+        """The methods of the held implementations, in the order of `held`."""
+        for held in self.held(type_name=type_name, perk=perk):
+            for method in held.impl.methods:
+                if name is None or method.name == name:
+                    yield HeldMethod(held, method)
+
     def get_method(self, target_type: 'Type', method_name: str) -> Optional['FuncDef']:
         """Get a specific perk method for a type.
 
@@ -294,14 +348,14 @@ class PerkImplementationTable:
         if type_name is None:
             return None
         self._asked(target_type, method=method_name)
-        for perk_name in self.by_type.get(type_name, set()):
-            impl = self.implementations.get((type_name, perk_name))
-            if impl and any(m.name == method_name for m in impl.methods):
-                return perk_name
+        found = next(self.methods_of(type_name, name=method_name), None)
+        if found is not None:
+            return found.held.perk_name
         base = getattr(target_type, "generic_base", None)
         if self.templates is not None and base is not None:
             for template in self.templates.templates(base):
-                if any(m.name == method_name for m in template.impl.methods):
+                if next(self.templates.template_methods(template, name=method_name),
+                        None) is not None:
                     return template.impl.perk_name
         return None
 
@@ -330,8 +384,7 @@ class PerkImplementationTable:
                 if (len(template.type_params) != len(args)
                         or not target_bounds_hold(template.target_bounds, args, holds)):
                     continue
-                method = next((m for m in template.impl.methods if m.name == method_name),
-                              None)
+                method = next(templates.template_methods(template, name=method_name), None)
                 if method is not None:
                     return substitute_header(
                         method, dict(zip(template.type_params, args, strict=True)),
@@ -354,12 +407,15 @@ class PerkImplementationTable:
         from sushi_lang.semantics.generics.types import TypeParameter
         if not isinstance(param, TypeParameter) or self.perks is None:
             return []
-        found = []
-        for perk_name in param.constraints:
-            perk = self.perks.get(perk_name)
-            if perk is not None and any(m.name == method_name for m in perk.methods):
-                found.append(perk_name)
-        return found
+        return [perk_name for perk_name in param.constraints
+                if self._declared(perk_name, method_name) is not None]
+
+    def _declared(self, perk_name: str, method_name: str) -> Optional[PerkMethodSignature]:
+        """The method of this name that the contract of the perk declares."""
+        perk = self.perks.get(perk_name) if self.perks is not None else None
+        if perk is None:
+            return None
+        return next((m for m in perk.methods if m.name == method_name), None)
 
     def _promised_method(self, param: "TypeParameter", method_name: str) -> Optional[FuncDef]:
         """The method of the first constraint that declares it, as an implementation.
@@ -371,22 +427,14 @@ class PerkImplementationTable:
         """
         def build() -> Optional[FuncDef]:
             perks = self.promising_perks(param, method_name)
-            perk = self.perks.get(perks[0]) if perks and self.perks is not None else None
-            if perk is None:
-                return None
-            sig = next(m for m in perk.methods if m.name == method_name)
-            return _as_implementation(sig, param)
+            sig = self._declared(perks[0], method_name) if perks else None
+            return _as_implementation(sig, param) if sig is not None else None
 
         return self._remembered((param, param.constraints, method_name), build)
 
     def _method(self, type_name: str, method_name: str) -> Optional['FuncDef']:
-        for perk_name in self.by_type.get(type_name, set()):
-            impl = self.implementations.get((type_name, perk_name))
-            if impl:
-                for method in impl.methods:
-                    if method.name == method_name:
-                        return method
-        return None
+        found = next(self.methods_of(type_name, name=method_name), None)
+        return found.method if found is not None else None
 
 
 def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
@@ -801,12 +849,8 @@ class PerkCollector:
         A name has one home. Two perks that each provide `compare` on one type leave a
         call of it naming neither, and both bodies would take one symbol.
         """
-        others = []
-        for other_perk in sorted(self.perk_impls.by_type.get(type_name, set())):
-            other = self.perk_impls.get(type_name, other_perk)
-            if other is not None:
-                others.append(_Written(other, None, None))
-        return self._reject_shared_name(impl, others)
+        held = sorted(self.perk_impls.held(type_name=type_name), key=lambda h: h.perk_name)
+        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held])
 
     def _reject_second_home_on_base(self, impl: ExtendWithDef, base: str, *,
                                     template: bool) -> bool:

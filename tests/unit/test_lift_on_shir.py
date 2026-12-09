@@ -17,6 +17,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ast import CONVERSION_METHOD, ExtendDef, FuncDef
 from sushi_lang.semantics.conversions import conversion_symbol
 from sushi_lang.semantics.passes import lift as lift_module
+from sushi_lang.semantics.passes.collect.perks import PerkImplementationTable
 from sushi_lang.semantics.passes.lift import LiftPass
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
@@ -31,7 +32,7 @@ from sushi_lang.semantics.typesys import EnumType, EnumVariantInfo
 from ownership_sample import CAPTURED, sample, span
 
 _TABLES = object()
-_PERKLESS = SimpleNamespace(perk_impls=SimpleNamespace(implementations={}))
+_PERKLESS = SimpleNamespace(perk_impls=PerkImplementationTable())
 _DECL = object()
 
 

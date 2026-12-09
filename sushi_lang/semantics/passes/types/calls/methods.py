@@ -432,9 +432,11 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
         template = next(iter(in_reach_order(validator, candidates, receiver_type)), None)
         if template is not None:
             return template, target_copy_args(template, receiver_type), template.is_static
-    for perk_template in validator.tables.generic_perk_impls.templates(base):
+    perk_templates = validator.tables.generic_perk_impls
+    for perk_template in perk_templates.templates(base):
         if (len(perk_template.type_params) == len(args)
-                and any(m.name == method_name for m in perk_template.impl.methods)):
+                and next(perk_templates.template_methods(perk_template, name=method_name),
+                         None) is not None):
             return perk_template, args, False
     return None
 

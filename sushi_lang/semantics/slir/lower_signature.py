@@ -51,10 +51,8 @@ def symbol_of(decl: object, home: Optional[str], body: ShirBody,
 
 def perk_impl_of(decl: FuncDef, perk_impls: PerkImplementationTable) -> Optional[ExtendWithDef]:
     """The perk implementation that holds the method `decl`, else None."""
-    for impl in perk_impls.implementations.values():
-        if any(method is decl for method in impl.methods):
-            return impl
-    return None
+    return next((entry.held.impl for entry in perk_impls.methods_of(name=decl.name)
+                 if entry.method is decl), None)
 
 
 def return_type_of(decl: object, tables: SymbolTables, body: ShirBody) -> Type:

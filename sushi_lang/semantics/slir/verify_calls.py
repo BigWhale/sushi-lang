@@ -63,13 +63,12 @@ def _perk_params(perk_impls: Optional[PerkImplementationTable], symbol: str,
                  name: str) -> Optional[DeclaredParams]:
     """The method `name` of the perk implementation whose perk symbol is `symbol`: its
     receiver first."""
-    for impl in () if perk_impls is None else perk_impls.implementations.values():
-        if method_symbol(impl.target_type, name, None) != symbol:
+    for entry in () if perk_impls is None else perk_impls.methods_of(name=name):
+        if method_symbol(entry.held.impl.target_type, name, None) != symbol:
             continue
-        for method in impl.methods:
-            if method.name == name:
-                return DeclaredParams((receiver_mode(method.self_mode).convention,) + tuple(
-                    mode.convention for mode in declared_modes(method.params)))
+        method = entry.method
+        return DeclaredParams((receiver_mode(method.self_mode).convention,) + tuple(
+            mode.convention for mode in declared_modes(method.params)))
     return None
 
 
