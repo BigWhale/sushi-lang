@@ -578,6 +578,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **`BufWriter.flush` writes its buffer with no copy (#1462).** The flush passes the buffer
+  to the `write_bytes` of the handle and clears it after the write. Before, each flush made
+  a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now
+  retired, #1456) refused the sibling field.
 - **A refused construction of an opaque struct is CE3025 alone (#1446).**
   `StringBuilder(bytes: [], is_ascii: true)` outside `collections/strings`, in a `let` or a
   `const`, no longer gives CE2111 for the empty `[]` after the CE3025. The arguments of a
