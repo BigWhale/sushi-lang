@@ -1,0 +1,50 @@
+# glob() walks the file system: wildcards, `**`, hidden names, no duplicates.
+# EXPECT_STDOUT_EXACT: "t/a.sushi\nt/a.sushi t/sub/c.sushi t/sub/deep/d.sushi\nt/a.sushi t/b.txt t/sub\nt/sub\nt/.hidden/e.sushi\n\nt/b.txt\nt/a.sushi t/sub/c.sushi t/sub/deep/d.sushi\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <io/glob>
+
+fn touch(string path) ~ | FileError:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return Result.Ok(~)
+        Result.Err(_) -> return Result.Err(FileError.Other)
+
+fn build() ~ | FileError:
+    mkdir_all("t/sub/deep", 0o755)??
+    mkdir_all("t/.hidden", 0o755)??
+    touch("t/a.sushi")??
+    touch("t/b.txt")??
+    touch("t/sub/c.sushi")??
+    touch("t/sub/deep/d.sushi")??
+    touch("t/.hidden/e.sushi")??
+    return Result.Ok(~)
+
+fn joined(string[] items) string:
+    let string line = ""
+    foreach(item in items.iter()):
+        if (line != ""):
+            line := line.concat(" ")
+        line := line.concat(item)
+    return line
+
+fn show(string pattern) ~:
+    println(joined(glob(pattern)))
+
+fn body() i32 | FileError:
+    build()??
+    show("t/*.sushi")
+    show("t/**/*.sushi")
+    show("t/*")
+    show("t/s?b")
+    show("t/.hidden/*")
+    show("t/none/*")
+    show("t/b.txt")
+    show("t/**/**/*.sushi")
+    remove_all("t")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

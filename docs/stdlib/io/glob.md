@@ -12,7 +12,7 @@ use <io/glob>
 
 ## Overview
 
-`io/glob` is a **Sushi-source** standard-library module: it ships as bundled `.sushi` source and is merged as a compilation unit when you import it. `matches` works on two strings. It makes no OS call and reads no file system.
+`io/glob` is a **Sushi-source** standard-library module: it ships as bundled `.sushi` source and is merged as a compilation unit when you import it. `matches` works on two strings. It makes no OS call and reads no file system. `glob` walks the file system.
 
 ## Grammar
 
@@ -33,7 +33,7 @@ The time is O(n * m) at most, never exponential. A `*` or a `**` keeps only its 
 
 ## Functions
 
-`matches` is **bare**: it has no error channel. Do not write `??` or `.realise(...)` on a call.
+`matches` and `glob` are **bare**: they have no error channel. Do not write `??` or `.realise(...)` on a call.
 
 ### `matches(string pattern, string path) bool`
 
@@ -49,5 +49,23 @@ fn main() i32:
     println("{matches("a/**/b", "a/b")}")               # true
     println("{matches("*", ".hidden")}")                # false
     println("{matches(".*", ".hidden")}")               # true
+    return 0
+```
+
+### `glob(string pattern) string[]`
+
+Lists the paths that match a glob pattern. The function walks the file system and uses the grammar above. It matches files and directories.
+
+- The answers keep the spelling of the pattern. A relative pattern gives relative paths with no `./` prefix.
+- The answer is sorted and has no duplicate.
+- A `**` does not go through a symbolic link to a directory, so a link loop does not make the walk run without end. A literal component does go through a link.
+- A directory that cannot be read is skipped. The grammar has no bad pattern, so the function has no error channel.
+
+```sushi
+use <io/glob>
+
+fn main() i32:
+    let string[] found = glob("no_such_dir/**/*.sushi")
+    println("{found.len()}")    # 0
     return 0
 ```

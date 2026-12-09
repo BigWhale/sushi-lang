@@ -18,6 +18,10 @@ The time is O(n * m) at most, never exponential: a `*` or a `**` keeps only its
 last position for a backtrack, at the character level and at the component level.
 :##
 
+use <io/files>
+use <io/path>
+use <sys/platform>
+
 ##:
 Tests a path against a glob pattern.
 
@@ -132,4 +136,164 @@ fn to_chars(string text) char[]:
     foreach(c in text.chars()):
         out[at] := c
         at := at + 1
+    return out
+
+##:
+Lists the paths that match a glob pattern.
+
+The function walks the file system and uses the grammar of `matches`. It matches files
+and directories. The answers keep the spelling of the pattern: a relative pattern gives
+relative paths with no `./` prefix. The answer is sorted and has no duplicate.
+
+A `**` does not go through a symbolic link to a directory, so a link loop does not make
+the walk run without end. A literal component does go through a link. A directory that
+cannot be read is skipped. The function has no error channel: the grammar has no bad
+pattern.
+
+- Parameter pattern: The glob pattern.
+- Returns: The matching paths, sorted.
+- Example:
+  ```sushi
+  println(glob("no_such_dir/*.sushi").len())
+  ```
+  This prints `0`.
+:##
+public fn glob(string pattern) string[]:
+    let string[] parts = components(pattern)
+    let string[] current = from([])
+    let i64 at = 0
+    if (pattern.starts_with("/")):
+        current.push("/")
+        at := 1
+    else:
+        current.push("")
+    while (at < parts.len() and (parts[at] == "" or is_literal(parts[at]))):
+        if (parts[at] != ""):
+            current[0] := join(current[0], parts[at])
+        at := at + 1
+    if (at >= parts.len()):
+        if (exists(current[0])):
+            return current
+        return from([])
+    while (at < parts.len() and current.len() > 0):
+        if (parts[at] == "**"):
+            current := expand_deep(current)
+        elif (parts[at] == ""):
+            current := current
+        elif (is_literal(parts[at])):
+            current := expand_literal(current, parts[at])
+        else:
+            current := expand_wild(current, parts[at])
+        at := at + 1
+    return unique_sorted(current)
+
+##:
+Tests whether a pattern component has no `*` and no `?`.
+
+- Parameter part: One pattern component.
+- Returns: True for a literal component.
+:##
+fn is_literal(string part) bool:
+    return not part.contains("*") and not part.contains("?")
+
+##:
+Gives the path to list for a directory path.
+
+- Parameter dir: A directory path, empty for the current directory.
+- Returns: The path to give to `read_dir`.
+:##
+fn listing_path(string dir) string:
+    if (dir == ""):
+        return ".".clone()
+    return dir.clone()
+
+##:
+Adds a literal component to each path, and keeps the paths that exist.
+
+- Parameter paths: The current paths.
+- Parameter part: A literal component.
+- Returns: The paths that exist.
+:##
+fn expand_literal(string[] paths, string part) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        let string q = join(p, part)
+        if (exists(q)):
+            out.push(q)
+    return out
+
+##:
+Adds each name that matches a wildcard component to each directory path.
+
+- Parameter paths: The current paths.
+- Parameter part: A wildcard component, not `**`.
+- Returns: The paths of the matching entries.
+:##
+fn expand_wild(string[] paths, string part) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        match read_dir(listing_path(p)):
+            Result.Ok(names) ->
+                foreach(name in names.iter()):
+                    if (match_component(part, name)):
+                        out.push(join(p, name))
+            Result.Err(_) -> ~
+    return out
+
+##:
+Expands a `**` component: each path, and each directory under it.
+
+The walk does not enter a symbolic link and does not enter a hidden name.
+
+- Parameter paths: The current paths.
+- Returns: The paths and the directories under them.
+:##
+fn expand_deep(string[] paths) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        out.push(p.clone())
+        collect_dirs(p, poke out)
+    return out
+
+##:
+Adds each directory under a directory, at any depth, to a list.
+
+- Parameter dir: The directory to walk.
+- Parameter out: The list to add to.
+:##
+fn collect_dirs(string dir, poke string[] out) ~:
+    match read_dir(listing_path(dir)):
+        Result.Ok(names) ->
+            foreach(name in names.iter()):
+                if (not is_hidden(name)):
+                    let string q = join(dir, name)
+                    if (is_real_dir(q)):
+                        out.push(q.clone())
+                        collect_dirs(q, poke out)
+        Result.Err(_) -> ~
+
+##:
+Tests whether a path is a directory itself, not a link to one.
+
+- Parameter path: The path to examine.
+- Returns: True for a directory that is not a symbolic link.
+:##
+fn is_real_dir(string path) bool:
+    match path_stat(path, false):
+        Result.Ok((_, _, _, md)) -> return (md & S_IFMT) == S_IFDIR
+        Result.Err(_) -> return false
+
+##:
+Sorts a list of paths and removes the equal neighbours and the empty path.
+
+- Parameter paths: The paths to sort.
+- Returns: The sorted list with no duplicate.
+:##
+fn unique_sorted(string[] paths) string[]:
+    let string[] sorted = paths.clone()
+    sorted.sort()
+    let string[] out = from([])
+    foreach(p in sorted.iter()):
+        if (p != "" and (out.len() == 0 or out[out.len() - 1] != p)):
+            out.push(p.clone())
     return out

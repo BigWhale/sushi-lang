@@ -1,0 +1,31 @@
+# `**` does not go through a link to a directory, so a link loop ends. A literal component does.
+# TIMEOUT_SECONDS: 10
+# EXPECT_STDOUT_EXACT: "deep: t/x.sushi\nliteral: t/loop/x.sushi\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <io/glob>
+
+fn joined(string[] items) string:
+    let string line = ""
+    foreach(item in items.iter()):
+        if (line != ""):
+            line := line.concat(" ")
+        line := line.concat(item)
+    return line
+
+fn body() i32 | FileError:
+    mkdir("t", 0o755)??
+    match write_string("t/x.sushi", "x"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    symlink(".", "t/loop")??
+    println("deep: {joined(glob("t/**/*.sushi"))}")
+    println("literal: {joined(glob("t/loop/*.sushi"))}")
+    remove_all("t")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
