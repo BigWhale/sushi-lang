@@ -1,0 +1,28 @@
+name: Nightly O2
+
+# The corpus at `--opt O2` (#1403). The pull request suite runs each fixture at the level
+# of the fixture, so this run is the one that tests the O2 pipeline on the corpus. A fixture
+# that checks the IR of a named function is not applicable at O2, and a fixture with
+# `NO_OPT_FLAG` stays at the compiler default.
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  test-linux-o2:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie-slim
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Sushi toolchain
+        uses: ./.github/actions/setup-sushi
+
+      - name: Run tests at O2
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run python tests/run_tests.py --opt O2
