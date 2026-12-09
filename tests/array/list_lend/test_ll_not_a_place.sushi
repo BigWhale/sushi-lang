@@ -1,0 +1,55 @@
+# A List@(T) that is no place is lent as a borrowed T[]: a match binding of a
+# Maybe@(List@(i32)), a call of a function value, a `??` in a function with a channel,
+# the field of a tuple temporary, and `.realise(List.new())` on a Maybe and on a Result.
+# Each list goes into a temporary of the statement, and the program frees each one.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6\n6\n7\n6\n6\n0\n6\n0\n"
+# EXPECT_NO_LEAKS
+
+error LoadError:
+    Missing
+
+fn total(i32[] a) i64:
+    let i64 sum = 0
+    foreach(x in a.iter()):
+        sum := sum + (x as i64)
+    return sum
+
+fn make() List@(i32):
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    return xs
+
+fn maybe_list(bool some) Maybe@(List@(i32)):
+    if (some):
+        return Maybe.Some(make())
+    return Maybe.None()
+
+fn load(bool ok) List@(i32) | LoadError:
+    if (ok):
+        return Result.Ok(make())
+    return Result.Err(LoadError.Missing)
+
+fn load_total() i64 | LoadError:
+    return Result.Ok(total(load(true)??) + 1)
+
+fn pair(i32 n) (List@(i32), i32):
+    return (make(), n)
+
+fn main() i32:
+    match maybe_list(true):
+        Maybe.Some(xs) -> println(total(xs))
+        Maybe.None() -> println("none")
+    let fn() -> List@(i32) f = make
+    println(total(f()))
+    match load_total():
+        Result.Ok(n) -> println(n)
+        Result.Err(_) -> println("error")
+    println(total(pair(3).0))
+    println(total(maybe_list(true).realise(List.new())))
+    println(total(maybe_list(false).realise(List.new())))
+    println(total(load(true).realise(List.new())))
+    println(total(load(false).realise(List.new())))
+    return 0
