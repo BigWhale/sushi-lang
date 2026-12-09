@@ -79,7 +79,8 @@ fn main() i32:
 
 **Notes:**
 - The wall clock can jump (NTP adjustment, manual change). Do not measure durations with it; use `monotonic_ns()`.
-- The value is UTC. Civil date conversion is a separate concern.
+- The value is UTC. For the calendar date and the time of day, use `DateTime` of
+  [`<time/date>`](date.md).
 - `now_ns()` gives the same clock in nanoseconds.
 
 ### `monotonic_ns() -> i64`
@@ -218,8 +219,9 @@ The actual sleep precision is limited by the OS scheduler:
 
 A signal (for example, SIGINT from Ctrl+C) can stop a sleep. When a signal stops it:
 - The function returns early.
-- The value is the remaining time, a `Duration` that is more than zero.
-- Use pattern matching or the `??` operator to handle the stop.
+- The value is `Result.Ok` with the remaining time, a `Duration` that is more than zero.
+  The stop is not an error, so `??` does not see it. Compare the value with
+  `Duration.zero()`.
 
 ```sushi
 use <time>
@@ -252,7 +254,7 @@ through an `unsafe external` block:
 
 - Make the duration with the static of the unit you think in: `Duration.from_millis(16)`,
   `Duration.from_secs(2)`.
-- Always handle the Result with `??` or pattern matching.
+- Always handle the `Result` of `sleep()` with `??`, `match` or `.realise(...)`.
 - Be aware of scheduler limitations for sub-millisecond sleep.
 - Avoid busy-waiting loops; use `sleep()` instead.
 
@@ -271,7 +273,7 @@ foreach(i in 0..100):
 
 **Retry with backoff:**
 ```sushi
-fn retry_operation() Result@(i32, StdError):
+fn retry_operation() i32 | StdError:
     foreach(attempt in 0..5):
         match try_operation():
             Result.Ok(value) ->
@@ -291,6 +293,7 @@ foreach(frame in 0..60):
 
 ## See Also
 
+- [Date Module](date.md) - `DateTime`, an instant in UTC with its calendar date
 - [Random Module](random.md) - For random delays
 - [Environment Module](env.md) - For environment-based configuration
 - [I/O Console](../io/console.md) - For progress indicators

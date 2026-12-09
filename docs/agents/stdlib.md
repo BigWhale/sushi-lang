@@ -137,7 +137,9 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `<sys/platform>`. It is the first source module that imports `<sys/platform>`; the import
   stays in its unit, so a program with its own `EINTR` gets no clash. `sleep(Duration)` is
   the one sleep; a sleep stopped by a signal answers the remaining `Duration` (no retry). When
-  `clock_gettime()` fails, `now`/`monotonic_ns` stop with RE2026 (an `assert` in the module).
+  `clock_gettime()` fails, `now`, `now_ns`, `monotonic_ns` and `Instant.now` stop with RE2026
+  (an `assert` in the module). `Duration` (signed `i64` nanoseconds) and `Instant` are
+  opaque structs; the `Duration` arithmetic saturates.
 - **`<time/date>` is Sushi source**: `src_sushi/time/date.sushi` (a `SOURCE_STDLIB_MODULES`
   row and a `_virtual_units` row). `time` is a module and also the directory of
   `time/date`. It declares `DateTime` (UTC only), `Weekday` and `public error DateError`,

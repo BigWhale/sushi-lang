@@ -20,6 +20,7 @@ This guide provides a friendly tour of Sushi's features. If you're new to Sushi,
 - [Units and Imports](#units-and-imports)
 - [Memory Management](#memory-management)
 - [Files and Handles](#files-and-handles)
+- [Time and Dates](#time-and-dates)
 - [Calling C Libraries](#calling-c-libraries)
 
 ## Hello World
@@ -2171,6 +2172,69 @@ fn main() i32:
 ```
 
 `into_inner()` is the way back out: it flushes, then hands the handle over.
+
+## Time and Dates
+
+`<time>` holds the clocks and two types. A `Duration` is a signed span of time in
+nanoseconds. An `Instant` is a point on the monotonic clock, which never goes back, so
+the difference of two instants is the correct way to measure elapsed time. `sleep()`
+takes a `Duration` and has the `StdError` channel: it answers the remaining time, which
+is `0s` when the sleep is complete.
+
+```sushi
+use <time>
+
+fn main() i32:
+    let Instant start = Instant.now()
+    match sleep(Duration.from_millis(20)):
+        Result.Ok(left) -> println("left: {left}")
+        Result.Err(_) -> println("a negative duration")
+    let Duration taken = start.elapsed()
+    println(taken >= Duration.from_millis(20))
+    println("{Duration.from_millis(1500)}")
+    return 0
+```
+
+This prints `left: 0s`, `true` and `1.5s`. The `Duration` arithmetic (`plus`, `minus`,
+`times`) saturates at the limits: it never wraps and never stops the program.
+
+`<time/date>` adds `DateTime`, an instant in UTC with its calendar date and its time of
+day. Local time zones are not in this version. `to_rfc3339()` and `"{t}"` write RFC 3339
+text, and `DateTime.parse_rfc3339()` reads it and converts an offset to UTC. A parse that
+fails gives a `DateError`: `Syntax(at)` with the byte offset of the first byte that does
+not fit, or `OutOfRange` when a part (for example, February 30) is not valid. `??`
+propagates it like any other error:
+
+```sushi
+use <time>
+use <time/date>
+
+fn deadline(string text) DateTime | DateError:
+    let DateTime start = DateTime.parse_rfc3339(text)??
+    return Result.Ok(start.plus(Duration.from_secs(90 * 60)))
+
+fn report(string text) ~:
+    match deadline(text):
+        Result.Ok(t) -> println("Mostly Harmless until {t} ({t.weekday()})")
+        Result.Err(DateError.Syntax(at)) -> println("not RFC 3339 at byte {at}")
+        Result.Err(DateError.OutOfRange) -> println("a part is out of its range")
+
+fn main() i32:
+    report("2026-12-09T23:00:00+01:00")
+    report("2026-12-09 23:00:00Z")
+    report("2026-02-30T12:00:00Z")
+    return 0
+```
+
+This prints:
+
+```
+Mostly Harmless until 2026-12-09T23:30:00Z (Weekday.Wednesday)
+not RFC 3339 at byte 10
+a part is out of its range
+```
+
+The full API is in [Time](stdlib/system/time.md) and [Date](stdlib/system/date.md).
 
 ## Calling C Libraries
 

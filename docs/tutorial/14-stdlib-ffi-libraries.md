@@ -25,8 +25,10 @@ you use into your binary.
 
 The `<time>` module gives you `sleep()`, which takes a `Duration`. It has the `StdError`
 error channel and returns `Result@(Duration, StdError)` (`0s` on success, or the remaining
-time if a signal interrupts the sleep), so you unwrap it like any other `Result`. We keep the duration tiny here so the
-program returns almost instantly.
+time if a signal interrupts the sleep), so you unwrap it like any other `Result`. We keep
+the duration tiny here so the program returns almost instantly. To measure time, use
+`Instant`; for a calendar date in UTC, use `DateTime` of `<time/date>`. See
+[Time](../stdlib/system/time.md) and [Date](../stdlib/system/date.md).
 
 ```sushi
 --8<-- "docs/tutorial/examples/14-stdlib-ffi-libraries/timing.sushi"
@@ -353,7 +355,8 @@ answer() = 42
 
 ## What you learned
 
-- Standard-library modules are imported with `use <name>`: `<time>` for sleeping,
+- Standard-library modules are imported with `use <name>`: `<time>` for sleeping and
+  clocks, `<time/date>` for UTC dates,
   `<math>` for numeric functions (polymorphic `abs`/`min`/`max`; `f64` for the others),
   `<random>` for seedable pseudo-randomness, and `<io/fs>` for files: `open()` gives a
   `File` on the `IoError` channel.

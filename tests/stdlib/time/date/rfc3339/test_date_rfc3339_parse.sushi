@@ -1,8 +1,8 @@
 # parse_rfc3339 accepts `T` or `t`, `Z` or `z`, and an offset `+hh:mm` or `-hh:mm`, and
 # converts to UTC. An offset can change the day, and `-00:00` is accepted. A fraction has
-# 1 to 9 digits.
+# 1 to 9 digits. An offset can move the year 0 back to the year -1.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "1970-01-01T00:00:00Z\n2026-12-09T20:55:00Z\n2025-12-31T23:30:00Z\n2025-12-31T23:30:00Z\n2026-07-01T03:30:00Z\n2026-12-09T20:55:00.5Z\n2026-12-09T20:55:00.123456789Z\n0000-01-01T00:00:00Z\n"
+# EXPECT_STDOUT_EXACT: "1970-01-01T00:00:00Z\n2026-12-09T20:55:00Z\n2025-12-31T23:30:00Z\n2025-12-31T23:30:00Z\n2026-07-01T03:30:00Z\n2026-12-09T20:55:00.5Z\n2026-12-09T20:55:00.123456789Z\n0000-01-01T00:00:00Z\n2026-12-09T20:55:00.000000001Z\n-0001-12-31T00:01:00Z\n"
 # EXPECT_NO_LEAKS: true
 
 use <time/date>
@@ -21,4 +21,6 @@ fn main() i32:
     check("2026-12-09T20:55:00.5Z")
     check("2026-12-09T20:55:00.123456789Z")
     check("0000-01-01T00:00:00Z")
+    check("2026-12-09T20:55:00.000000001Z")
+    check("0000-01-01T00:00:00+23:59")
     return 0

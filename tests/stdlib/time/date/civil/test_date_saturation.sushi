@@ -1,5 +1,6 @@
-# A DateTime at the i64 limits: plus and minus past a limit stay at the limit (one
-# nanosecond above the largest seconds is still in the range), since across the two limits
+# A DateTime at the i64 limits. One nanosecond above the largest seconds is in the range,
+# so `+1ns` gives the largest seconds and 1 nanosecond. `+1s` above the largest seconds and
+# `-1ns` below the smallest seconds stay at the limit. `since` across the two limits
 # saturates, and the year and the weekday of the limits are correct.
 # from_civil accepts the first and the last instant of its year range.
 # EXPECT_RUNTIME_EXIT: 0
