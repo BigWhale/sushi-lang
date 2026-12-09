@@ -285,7 +285,7 @@ for reading and writing. The caller owns the descriptor and removes the file.
 
 - Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
 - Returns: The descriptor and the path of the new file.
-- Errors: FileError, when the file cannot be made (for example `FileError.InvalidPath` for a
+- Errors: FileError, when the file cannot be made (for example `FileError.Other` for a
   template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing directory).
 - Example:
   ```sushi
@@ -311,7 +311,7 @@ caller removes it.
 
 - Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
 - Returns: The path of the new directory.
-- Errors: FileError, when the directory cannot be made (for example `FileError.InvalidPath`
+- Errors: FileError, when the directory cannot be made (for example `FileError.Other`
   for a template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing
   parent).
 - Example:

@@ -2,6 +2,7 @@
 # TEST_ENV: TMPDIR=.
 # EXPECT_STDOUT_EXACT: "dropped: true\nremoved: true\nslash: InvalidPath\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
 # EXPECT_NO_OVERREAD: true
 
 use <io/fs>

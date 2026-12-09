@@ -38,7 +38,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 | `read_dir` | `opendir()` or `readdir()` fails. An allocation failure stops the program with `RE2021` |
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
-| `fd_mkstemp`, `mkdtemp` | The `mkstemp()` or `mkdtemp()` call fails (`InvalidPath` for a template that does not end with `XXXXXX`) |
+| `fd_mkstemp`, `mkdtemp` | The `mkstemp()` or `mkdtemp()` call fails (`Other` for a template that does not end with `XXXXXX`) |
 | `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
 | `fd_write`, `fd_write_str`, `fd_pwrite`, `fd_write_parts`, `fd_pwrite_parts` | The `write()` or `pwrite()` call fails. A call that writes zero bytes is also an error. For `fd_write_parts` and `fd_pwrite_parts`, a part less than 1 stops the program with `RE2026` |
 | `fd_readln` | The `read()` or `pread()` call fails |
