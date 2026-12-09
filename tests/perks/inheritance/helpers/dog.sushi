@@ -1,0 +1,8 @@
+use "helpers/base"
+
+public struct Dog:
+    i32 v
+
+extend Dog with Based:
+    fn base() i32:
+        return self.v

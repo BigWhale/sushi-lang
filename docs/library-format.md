@@ -367,8 +367,10 @@ section. `--lib-info` reads the other keys.
         #       "self_mode": str,      # "peek" | "poke", only when declared
         #       "doc": DOC             # If documented
         #   }
+        # "parents" names the direct superperks (`perk Loud: Named:`), only when the
+        # perk has one; a bundle has superperks and an empty "methods".
         "perks": [
-            {"name": str, "unit": str, "methods": [METHOD], "doc": DOC}
+            {"name": str, "unit": str, "methods": [METHOD], "parents": [str], "doc": DOC}
         ],
 
         # Concrete perk IMPLEMENTATIONS that the library's own units write, of a public

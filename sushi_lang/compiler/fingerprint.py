@@ -303,13 +303,15 @@ def _enum_signature(enum) -> str:
 
 
 def _perk_signature(perk) -> str:
-    """Each contract method as a caller sees it: parameters, return, channel."""
+    """Each contract method as a caller sees it, and the superperks (PC15)."""
     methods = ",".join(
         f"{m.name}({_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
         for m in perk.methods
     )
-    return f"{perk.name}{_type_params_signature(perk)}{{{methods}}}"
+    parents = "+".join(parent.name for parent in perk.parents)
+    return (f"{perk.name}{_type_params_signature(perk)}"
+            f"{f':{parents}' if parents else ''}{{{methods}}}")
 
 
 def _extension_signature(ext) -> str:

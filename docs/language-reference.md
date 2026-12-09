@@ -3531,7 +3531,7 @@ error channel. The rules of the contract:
   `public use` chain. An aliased import gives `extend Dog with p.Named` and
   `@(T: p.Named)`. A perk out of scope is [`CE4003`](error-catalog.md#ce4003), with the import in the help; a plain
   `use` in another unit does not bring it. The predefined perks are in every scope.
-- A perk has no type parameters, no inheritance and no default implementations. A perk
+- A perk has no type parameters and no default implementations. A perk
   that declares `@(...)`, and an implementation method that declares its own type
   parameters, are both [`CE4010`](error-catalog.md#ce4010). A `static` in a perk implementation is [`CE4014`](error-catalog.md#ce4014): a
   contract cannot hold a constructor.
@@ -3551,6 +3551,31 @@ A **perk method** takes the error channel, and the perk states it in the contrac
 exactly. A channel that one side declares and the other does not, and two channels over
 different error types, are both [`CE0133`](error-catalog.md#ce0133), which points at the contract and the
 implementation together.
+
+A perk can name **superperks** after a colon, as a constraint does: `perk Loud: Named:`.
+The second colon opens the body. A **bundle** has superperks and no body:
+`perk Key: Hashable + Eq`.
+
+- `perk A: B + p.C` names the direct superperks of `A`; a qualified name is valid. The
+  relation is transitive. A cycle is [`CE4021`](error-catalog.md#ce4021), and `Drop` as a
+  superperk is [`CE4024`](error-catalog.md#ce4024).
+- A superperk follows the rules of a constraint: [`CE4003`](error-catalog.md#ce4003) for a
+  perk out of scope, [`CE4011`](error-catalog.md#ce4011) for a private perk of another
+  unit, and [`CE3010`](error-catalog.md#ce3010) for a public perk that extends a private
+  perk.
+- `extend X with A` requires that `X` satisfies each direct superperk of `A`, through a
+  written implementation or a derived contract ([`CE4022`](error-catalog.md#ce4022)). There
+  is no implied implementation, and the order of the `extend` blocks does not matter.
+- A constraint `T: A` promises `A` and all its superperks: their methods, operators,
+  `Display` holes, `.clone()`, `hash()`, and a call to a generic function that asks for a
+  superperk.
+- A method has one home. A subperk cannot declare a method of a superperk, and two perks
+  of one closure cannot declare one name ([`CE4015`](error-catalog.md#ce4015)). A diamond
+  (`D: B + C`, `B: A`, `C: A`) is valid.
+- A bundle is nominal. A type writes a header-only implementation,
+  `extend Point with Key`, with no colon and no body. A header-only implementation of a perk
+  that declares a method is [`CE4005`](error-catalog.md#ce4005).
+- The predefined `Ord` has no superperk: `@(T: Ord)` does not give `==`.
 
 The guide is [Perks](perks.md).
 

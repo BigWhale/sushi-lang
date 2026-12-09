@@ -12,7 +12,8 @@ from sushi_lang.semantics.visibility import (
     VisibilityTable, library_clash_origin, record_declaration,
     reject_library_clash, reject_private_perk_contract, taken_by_a_library)
 from sushi_lang.semantics.ast import (
-    BoundedTypeParam, Param, PerkDef, PerkMethodSignature, ExtendWithDef, FuncDef, Program)
+    BoundedTypeParam, Param, PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef,
+    FuncDef, Program)
 from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, StructType, EnumType, FunctionType, ReceiverType)
@@ -35,17 +36,110 @@ class PerkTable:
     # and a duplicate is reported while ANOTHER unit is being collected (#473).
     files: Dict[str, Optional[str]] = field(default_factory=dict)
 
+    # The edges a cycle check cut (CE4021), as (perk, superperk). No walk reads them.
+    _cut: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # The answer of `superperks_of` for each perk, cleared when a perk is registered.
+    _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
+
     def register(self, perk: PerkDef) -> bool:
         """Register a perk. Returns False if duplicate."""
         if perk.name in self.by_name:
             return False
         self.by_name[perk.name] = perk
         self.order.append(perk.name)
+        self._closures.clear()
         return True
 
     def get(self, name: str) -> Optional[PerkDef]:
         """Get a perk definition by name."""
         return self.by_name.get(name)
+
+    def direct_superperks(self, name: str) -> Tuple['PerkParent', ...]:
+        """The direct superperks of a perk that the table holds, as written."""
+        return tuple(edge for _parent, edge in self._parents(name))
+
+    def cut(self, name: str, parent: str) -> None:
+        """Take one edge out of every walk: a refused superperk (CE4021, CE4024)."""
+        self._cut.add((name, parent))
+        self._closures.clear()
+
+    def _parents(self, name: str) -> Iterator[Tuple[str, 'PerkParent']]:
+        """The direct superperks of a perk that the table holds, and the edge of each."""
+        perk = self.by_name.get(name)
+        for parent in perk.parents if perk is not None else ():
+            if parent.name in self.by_name and (name, parent.name) not in self._cut:
+                yield parent.name, parent
+
+    def superperks_of(self, name: str) -> Tuple[str, ...]:
+        """Every superperk of a perk, direct and indirect (PC15).
+
+        The ONE walk of the parent edges. Breadth first, each perk one time (a diamond
+        has its top one time), and the perk itself left out. A cycle cannot loop here:
+        each perk is visited one time, and `reject_cycles` cut the closing edges.
+        """
+        known = self._closures.get(name)
+        if known is not None:
+            return known
+        found: List[str] = []
+        seen = {name}
+        queue = [name]
+        while queue:
+            for parent, _edge in self._parents(queue.pop(0)):
+                if parent not in seen:
+                    seen.add(parent)
+                    found.append(parent)
+                    queue.append(parent)
+        self._closures[name] = tuple(found)
+        return self._closures[name]
+
+    def closure(self, names: Sequence[str]) -> Tuple[str, ...]:
+        """The perks `names` promise: each one, then its superperks, each perk one time."""
+        found: List[str] = []
+        for name in names:
+            for perk in (name, *self.superperks_of(name)):
+                if perk not in found:
+                    found.append(perk)
+        return tuple(found)
+
+    def reject_cycles(self, reporter: Reporter, names: Sequence[str]) -> None:
+        """CE4021 for each cycle of superperks that one of `names` starts (PC15).
+
+        A depth-first walk, run after the definitions of a unit are collected and before
+        any closure walk. The edge that closes a cycle is cut, so no later pass loops,
+        and the cycle is reported one time, with a note at each edge.
+        """
+        done: Set[str] = set()
+
+        def visit(name: str, path: List[Tuple[str, 'PerkParent']]) -> None:
+            for parent, edge in list(self._parents(name)):
+                at = next((i for i, (perk, _) in enumerate(path) if perk == parent), None)
+                if parent == name or at is not None:
+                    cycle = [*path[at:], (name, edge)] if at is not None else [(name, edge)]
+                    self.cut(name, parent)
+                    self._emit_cycle(reporter, cycle)
+                elif parent not in done:
+                    visit(parent, [*path, (name, edge)])
+            done.add(name)
+
+        for name in names:
+            if name in self.by_name and name not in done:
+                visit(name, [])
+
+    def _emit_cycle(self, reporter: Reporter,
+                    cycle: List[Tuple[str, 'PerkParent']]) -> None:
+        """One CE4021: the caret at the edge that closes the cycle, a note at each edge."""
+        perks = [perk for perk, _edge in cycle]
+        closing_perk, closing = cycle[-1]
+        diagnostic = er.emit_with(
+            reporter, ERR.CE4021, closing.span or self.by_name[closing_perk].name_span,
+            filename=self.files.get(closing_perk),
+            cycle=" -> ".join([*perks, perks[0]]))
+        for perk, edge in cycle:
+            if edge.span is not None:
+                diagnostic = diagnostic.note_at(
+                    f"'{perk}' names the superperk '{edge.name}' here", edge.span,
+                    self.files.get(perk))
+        diagnostic.help("remove one superperk of the cycle").emit()
 
 
 def reject_second_homes(reporter: Reporter, perks: PerkTable, params: Sequence[object],
@@ -64,30 +158,39 @@ def reject_second_homes(reporter: Reporter, perks: PerkTable, params: Sequence[o
     for tp in params:
         if not isinstance(tp, BoundedTypeParam):
             continue
-        seen: Dict[str, str] = {}
+        # Each method name, the perk that is its home, and the constraint that reached it
+        # first. A constraint and a superperk of another one reach one home: no clash.
+        seen: Dict[str, Tuple[str, int]] = {}
         for index, perk_name in enumerate(tp.constraints or ()):
-            perk = perks.get(perk_name)
-            if perk is None:
-                continue
-            for method in perk.methods:
-                first = seen.setdefault(method.name, perk_name)
-                if first == perk_name or index < tp.inherited:
-                    continue
-                at = tp.constraints.index(first)
-                diagnostic = er.emit_with(
-                    reporter, ERR.CE4015, tp.constraint_span(index) or tp.loc,
-                    filename=tp.constraint_file(index), perk=perk_name,
-                    method=method.name, other=first)
-                first_span = tp.constraint_span(at)
-                if first_span is not None:
-                    diagnostic = diagnostic.note_at(
-                        f"'{first}' provides '{method.name}' here", first_span,
-                        tp.constraint_file(at))
-                elif base is not None:
-                    from sushi_lang.semantics.generics.extension_targets import (
-                        implied_bound_note)
-                    diagnostic = diagnostic.note(implied_bound_note(base, tp.name, first))
-                diagnostic.emit()
+            for home in perks.closure((perk_name,)) if perks.get(perk_name) else ():
+                for method in perks.by_name[home].methods:
+                    first_home, at = seen.setdefault(method.name, (home, index))
+                    if first_home == home or at == index or index < tp.inherited:
+                        continue
+                    _emit_constraint_second_home(reporter, tp, index, at, home,
+                                                 method.name, first_home, base)
+
+
+def _emit_constraint_second_home(reporter: Reporter, tp: BoundedTypeParam, index: int,
+                                 at: int, perk_name: str, method_name: str, other: str,
+                                 base: Optional[str]) -> None:
+    """One CE4015 of a type parameter: the later constraint, a note at the first one.
+
+    The note names the constraint as written; its home `other` can be a superperk of it.
+    """
+    first = tp.constraints[at]
+    diagnostic = er.emit_with(
+        reporter, ERR.CE4015, tp.constraint_span(index) or tp.loc,
+        filename=tp.constraint_file(index), perk=perk_name, method=method_name,
+        other=other)
+    first_span = tp.constraint_span(at)
+    if first_span is not None:
+        diagnostic = diagnostic.note_at(f"'{first}' provides '{method_name}' here",
+                                        first_span, tp.constraint_file(at))
+    elif base is not None:
+        from sushi_lang.semantics.generics.extension_targets import implied_bound_note
+        diagnostic = diagnostic.note(implied_bound_note(base, tp.name, first))
+    diagnostic.emit()
 
 
 @dataclass
@@ -403,11 +506,15 @@ class PerkImplementationTable:
         return self.promised[key]
 
     def promising_perks(self, param: 'Type', method_name: str) -> List[str]:
-        """The constraints of an opaque parameter that declare `method_name`, in order."""
+        """The perks that an opaque parameter promises and that declare `method_name`.
+
+        The closure of the constraints, in order (PC15): each answer is the HOME of the
+        method, the perk that declares it, a superperk of a constraint included.
+        """
         from sushi_lang.semantics.generics.types import TypeParameter
         if not isinstance(param, TypeParameter) or self.perks is None:
             return []
-        return [perk_name for perk_name in param.constraints
+        return [perk_name for perk_name in self.perks.closure(param.constraints)
                 if self._declared(perk_name, method_name) is not None]
 
     def _declared(self, perk_name: str, method_name: str) -> Optional[PerkMethodSignature]:
@@ -583,12 +690,78 @@ class PerkCollector:
         self._concretes: Dict[Tuple[str, str], _Written] = {}
 
     def collect_definitions(self, root: Program) -> None:
-        """Collect all perk definitions from program AST."""
+        """Collect all perk definitions from program AST, then judge their superperks.
+
+        A superperk is in this unit or in a unit it imports, and the compilation order
+        collects an import first, so each edge of the unit is known here. The cycle check
+        runs before any closure walk (CE4021).
+        """
         perks = root.perks
-        if isinstance(perks, list):
-            for perk in perks:
-                if isinstance(perk, PerkDef) and self.refused.admits(perk):
-                    self._collect_perk_def(perk)
+        if not isinstance(perks, list):
+            return
+        for perk in perks:
+            if isinstance(perk, PerkDef) and self.refused.admits(perk):
+                self._collect_perk_def(perk)
+        own = [perk for perk in perks
+               if isinstance(perk, PerkDef) and self.perks.get(perk.name) is perk]
+        self.perks.reject_cycles(self.r, [perk.name for perk in own])
+        for perk in own:
+            self._reject_drop_superperk(perk)
+        for perk in own:
+            self._reject_hierarchy_homes(perk)
+
+    def _reject_drop_superperk(self, perk: PerkDef) -> None:
+        """CE4024 (PC17): `Drop` is not a superperk. The edge is cut."""
+        for edge in self.perks.direct_superperks(perk.name):
+            if edge.name == self.DROP_PERK:
+                er.emit_with(self.r, ERR.CE4024, edge.span or perk.name_span,
+                             perk=perk.name) \
+                    .help("implement 'Drop' on the resource type itself").emit()
+                self.perks.cut(perk.name, edge.name)
+
+    def _reject_hierarchy_homes(self, perk: PerkDef) -> None:
+        """CE4015 at a perk definition (PC13): each method has one home in its closure.
+
+        Two superperks whose closures declare one name give it two homes: the caret is at
+        the later superperk. A clash inside the closure of ONE superperk is that perk's
+        own, and it is reported where that perk is written. A diamond reaches one perk
+        two times, and one perk is one home. Then a method of the perk itself that a
+        superperk declares too is a second home.
+        """
+        homes: Dict[str, Tuple[str, int]] = {}
+        reported: Set[str] = set()
+        for index, edge in enumerate(self.perks.direct_superperks(perk.name)):
+            for home in (edge.name, *self.perks.superperks_of(edge.name)):
+                for method in self._declared_methods(home):
+                    first = homes.setdefault(method.name, (home, index))
+                    if first[0] == home or first[1] == index or method.name in reported:
+                        continue
+                    reported.add(method.name)
+                    self._emit_second_home(edge.span or perk.name_span, home,
+                                           method.name, first[0])
+        for method in perk.methods or ():
+            first = homes.get(method.name)
+            if first is not None and method.name not in reported:
+                reported.add(method.name)
+                self._emit_second_home(method.name_span or method.loc, perk.name,
+                                       method.name, first[0])
+
+    def _declared_methods(self, name: str) -> List[PerkMethodSignature]:
+        perk = self.perks.get(name)
+        return list(perk.methods or ()) if perk is not None else []
+
+    def _emit_second_home(self, span: Optional[Span], perk: str, method: str,
+                          other: str) -> None:
+        """One CE4015 of a hierarchy, with a note at the method of the first home."""
+        diagnostic = er.emit_with(self.r, ERR.CE4015, span,
+                                  perk=perk, method=method, other=other)
+        first = next((m for m in self._declared_methods(other) if m.name == method), None)
+        first_span = first.name_span if first is not None else None
+        if first_span is not None:
+            diagnostic = diagnostic.note_at(f"'{other}' provides '{method}' here",
+                                            first_span, self.perks.files.get(other))
+        diagnostic.help("a method has one home: declare it in one perk of the "
+                        "hierarchy").emit()
 
     def collect_implementations(self, root: Program) -> None:
         """Collect all perk implementations from program AST.

@@ -1,0 +1,7 @@
+# CE4003: a superperk must name a perk.
+# EXPECT_ERROR_CODES_EXACT: CE4003
+perk Loud: Nameless:
+    fn volume() i32
+
+fn main() i32:
+    return 0

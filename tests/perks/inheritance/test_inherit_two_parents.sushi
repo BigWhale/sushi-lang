@@ -1,0 +1,33 @@
+# `perk Pet: Named + Aged:` names two superperks, and a constraint `T: Pet` promises
+# the methods of both.
+# EXPECT_STDOUT_EXACT: "rex is 3, owner sam\n"
+perk Named:
+    fn name() string
+
+perk Aged:
+    fn age() i32
+
+perk Pet: Named + Aged:
+    fn owner() string
+
+struct Dog:
+    i32 years
+
+extend Dog with Named:
+    fn name() string:
+        return "rex"
+
+extend Dog with Aged:
+    fn age() i32:
+        return self.years
+
+extend Dog with Pet:
+    fn owner() string:
+        return "sam"
+
+fn describe@(T: Pet)(T x) string:
+    return "{x.name()} is {x.age()}, owner {x.owner()}"
+
+fn main() i32:
+    println(describe(Dog(3)))
+    return 0

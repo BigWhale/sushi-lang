@@ -441,6 +441,13 @@ class PerkMethodSignature:
     err_span: Optional[Span] = None
     doc: Optional[DocBlock] = None
 
+@dataclass(frozen=True, slots=True)
+class PerkParent:
+    """One direct superperk of a perk: `Named` in `perk Loud: Named:` (PC15)."""
+    name: str
+    namespace: Optional[str] = None
+    span: Optional[Span] = None
+
 @dataclass(slots=True)
 class PerkDef(Node):
     """Perk definition (trait/interface)."""
@@ -451,6 +458,8 @@ class PerkDef(Node):
     doc: Optional[DocBlock] = None
     is_public: bool = True
     public_span: Optional[Span] = None
+    # The direct superperks, as written. `PerkTable` is the one reader of the edges.
+    parents: Tuple[PerkParent, ...] = ()
 
 @dataclass(slots=True)
 class ExtendWithDef(Node):
@@ -1023,6 +1032,6 @@ __all__ = [
     "Node", "Program", "UseStatement", "DocBlock", "DocTag", "DocExample", "DontPanicMarker", "FuncDef", "ConstDef", "VarDef", "StructDef", "StructField", "EnumDef", "EnumVariant", "ExtendDef", "ExternalBlock", "ExternalDecl", "ExternalVar", "Block", "Param",
     "Let", "ExprStmt", "Return", "Print", "PrintLn", "Assert", "If", "While", "Foreach", "Expand", "Match", "MatchArm", "Pattern", "LiteralPattern", "RangePattern", "WildcardPattern", "TuplePattern", "OrPattern", "Break", "Continue",
     "Name", "IntLit", "FloatLit", "BoolLit", "CharLit", "BlankLit", "StringLit", "InterpolatedString", "ArrayElement", "ArrayLiteral", "DynamicArrayNew", "DynamicArrayFrom", "IndexAccess", "UnaryOp", "UnOp", "BinaryOp", "BinOp", "Call", "MethodCall", "DotCall", "MemberAccess", "EnumConstructor", "CastExpr", "Borrow", "TryExpr", "RangeExpr", "Spread", "Lambda", "TupleLiteral", "DestructureTarget", "destructure_binders",
-    "PerkDef", "PerkMethodSignature", "ExtendWithDef", "BoundedTypeParam", "OwnPattern", "RefBinding", "NomBinding",
+    "PerkDef", "PerkMethodSignature", "PerkParent", "ExtendWithDef", "BoundedTypeParam", "OwnPattern", "RefBinding", "NomBinding",
     "Stmt", "Expr", "Rebind", "normalize_bin_op",
 ]

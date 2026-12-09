@@ -1,0 +1,17 @@
+# PC4: a bundle is nominal. `extend Point with Key` is a header-only implementation,
+# and `Point` satisfies `Hashable` and `Eq` through its derived contracts.
+# EXPECT_STDOUT_EXACT: "true false\n"
+perk Key: Hashable + Eq
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Key
+
+fn same@(T: Key)(T a, T b) bool:
+    return a == b and a.hash() == b.hash()
+
+fn main() i32:
+    println("{same(Point(1, 2), Point(1, 2))} {same(Point(1, 2), Point(2, 1))}")
+    return 0

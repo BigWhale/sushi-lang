@@ -1,0 +1,24 @@
+# The order of the `extend` blocks does not matter: the subperk is implemented before
+# its superperk, and the superperk is in a perk declared after the subperk.
+# EXPECT_STDOUT_EXACT: "rex 2\n"
+perk Loud: Named:
+    fn volume() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+extend Dog with Named:
+    fn name() string:
+        return "rex"
+
+perk Named:
+    fn name() string
+
+fn main() i32:
+    let Dog d = Dog(2)
+    println("{d.name()} {d.volume()}")
+    return 0

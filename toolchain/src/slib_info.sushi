@@ -1101,13 +1101,29 @@ fn print_perk_list(MsgValue perks, Opts o) ~:
             let bool pending = false
             foreach(r in items.iter()):
                 pending := open_record(pending)
-                let string name = get_str(r, "name")
-                println("  perk {name}:")
+                println(perk_header(r))
                 pending := print_doc(r, "    ", o)
                 pending := print_methods(r, pending, o)
         _ ->
             return ~
     println("")
+
+##:
+Writes the header of a perk record: `perk Loud: Named:`. A bundle has superperks and no
+methods, so its header has no last colon.
+
+- Parameter r: The perk record.
+- Returns: The header.
+:##
+fn perk_header(MsgValue r) string:
+    let string name = get_str(r, "name")
+    if (len_at(r, "parents") == 0):
+        return "  perk {name}:"
+    let string parents = join_at(r, "parents", " + ")
+    let string head = "  perk {name}: {parents}"
+    if (len_at(r, "methods") == 0):
+        return head
+    return "{head}:"
 
 ##: The base name a manifest gives an array template (`extend@(T) T[] with P`). :##
 const string ARRAY_BASE_KEY = "$array"

@@ -1,0 +1,24 @@
+# A superperk can be a qualified name through `use ... as p`.
+# EXPECT_STDOUT_EXACT: "rex!\n"
+use "helpers/names" as p
+
+perk Loud: p.Named:
+    fn volume() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with p.Named:
+    fn name() string:
+        return "rex"
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}!"
+
+fn main() i32:
+    println(shout(Dog(1)))
+    return 0

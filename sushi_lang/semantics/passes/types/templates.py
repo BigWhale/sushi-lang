@@ -31,6 +31,7 @@ from . import TypeValidator
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
     from sushi_lang.semantics.template_scope import TemplateScope
+    from sushi_lang.semantics.passes.collect.perks import PerkTable
 
 
 _Decl = TypeVar("_Decl")
@@ -44,7 +45,9 @@ class PackElements:
     every instance that names an element type are discarded after it.
     """
 
-    def __init__(self, record: 'GenericFuncDef', unit: Optional[str]) -> None:
+    def __init__(self, record: 'GenericFuncDef', unit: Optional[str],
+                 perks: 'PerkTable') -> None:
+        self._perks = perks
         packs = [tp for tp in record.type_params
                  if isinstance(tp, BoundedTypeParam) and tp.is_pack]
         self._pack = packs[-1] if packs else None
@@ -61,7 +64,8 @@ class PackElements:
                 "CE0015", message=f"an `expand` in '{self._template}', which has no pack")
         from sushi_lang.semantics.passes.collect.functions import opaque_pack_element
         element = opaque_pack_element(cast(BoundedTypeParam, self._pack), self._unit,
-                                      self._template, len(self._memo), binder, binder_span)
+                                      self._template, len(self._memo), binder, binder_span,
+                                      perks=self._perks)
         self._memo[node] = element
         return element
 
@@ -125,7 +129,7 @@ def check_function_template(validator: TypeValidator, func: FuncDef) -> bool:
     header.params = [p for p in header.params if not p.is_pack]
     header.is_synthesized = False
     _settle(scope, marks, ())
-    elements = PackElements(record, validator.current_unit_name)
+    elements = PackElements(record, validator.current_unit_name, validator.perk_table)
     checker = _checker(check, record.opaque, elements)
     checker.written[id(header)] = func
     checker._validate_function(header)
@@ -202,6 +206,9 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     check, opaque, args = opened
     scope = check.scope
     target = _receiver_instance(scope, template.base_type_name, args)
+    # PC16 on the opaque target: the bounds the target declares are all it has.
+    from .perks import reject_unmet_superperks
+    reject_unmet_superperks(scope.tables, impl, target, validator.reporter)
 
     marks = _table_marks(scope)
     header = monomorphize_perk_impl(
@@ -244,7 +251,8 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     reject_second_homes(validator.reporter, validator.perk_table, params,
                         template.base_type_name)
     opaque = opaque_type_params(params, template.unit_name, template_id.name,
-                                target_bound_forms(template.base_type_name, receiver))
+                                target_bound_forms(template.base_type_name, receiver),
+                                perks=validator.perk_table)
     return check, opaque, tuple(opaque[bound.name] for bound in receiver)
 
 

@@ -72,7 +72,23 @@ class ConstraintValidator:
         self._asking: Set[Tuple[str, str]] = set()
 
     def satisfies(self, type_arg: Type, constraint_name: str) -> bool:
-        """Does the type meet the constraint? No diagnostic: the one predicate."""
+        """Does the type meet the constraint? No diagnostic: the one predicate.
+
+        A perk requires its superperks too (PC16): the type meets each perk of the
+        closure, so the monomorphizer refuses before it cuts a copy.
+        """
+        return all(self._holds_own(type_arg, perk)
+                   for perk in self.perk_table.closure((constraint_name,)))
+
+    def missing_superperks(self, type_arg: Type, constraint_name: str) -> list:
+        """The superperks of a perk that the type does not meet, when it meets the perk."""
+        if not self._holds_own(type_arg, constraint_name):
+            return []
+        return [perk for perk in self.perk_table.superperks_of(constraint_name)
+                if not self._holds_own(type_arg, perk)]
+
+    def _holds_own(self, type_arg: Type, constraint_name: str) -> bool:
+        """Does the type meet this one perk, its superperks left out?"""
         key = (str(type_arg), constraint_name)
         if key in self._asking:
             return True
@@ -153,6 +169,11 @@ class ConstraintValidator:
             if required_by is not None:
                 by_message, by_span, by_file = required_by
                 diagnostic = diagnostic.note_at(by_message, by_span, by_file)
+            missing = self.missing_superperks(type_arg, constraint_name)
+            if missing:
+                diagnostic = diagnostic.help(
+                    f"'{constraint_name}' requires its superperk '{missing[0]}', and "
+                    f"'{display_type(type_arg)}' does not implement it")
             # A type parameter of a template under check passes the constraint on only
             # when a constraint of its own promises it (#1070).
             from sushi_lang.semantics.generics.opaque import explain_unpromised

@@ -1,0 +1,8 @@
+# CE4024 (PC17): `Drop` cannot be a superperk. A bound `T: Gone` would make `drop()`
+# callable through `T`.
+# EXPECT_ERROR_CODES_EXACT: CE4024
+perk Gone: Drop:
+    fn bye() i32
+
+fn main() i32:
+    return 0

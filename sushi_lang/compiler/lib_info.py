@@ -406,7 +406,10 @@ def _variant_line(variant: dict, p: Palette) -> str:
 
 
 def _perk_line(perk: dict, p: Palette) -> str:
-    return f"  perk {perk['name']}:"
+    """`perk Loud: Named:`; a bundle has no body, so its line has no last colon."""
+    parents = " + ".join(perk.get('parents') or ())
+    head = f"  perk {perk['name']}{f': {parents}' if parents else ''}"
+    return f"{head}:" if perk.get('methods') or not parents else head
 
 
 def _impl_line(impl: dict, p: Palette) -> str:

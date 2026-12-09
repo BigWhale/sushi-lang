@@ -1,0 +1,11 @@
+# CE3010: a public perk cannot name a private perk as its superperk. The superperk
+# is part of the public contract.
+# EXPECT_ERROR_CODES_EXACT: CE3010
+perk Named:
+    fn name() string
+
+public perk Loud: Named:
+    fn volume() i32
+
+fn main() i32:
+    return 0

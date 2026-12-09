@@ -4,8 +4,8 @@ Status: **IN PROGRESS**. The rulings are David's, of 2026-12-09. The status tabl
 what is built. Each phase of the work changes its rows from "planned" to "done".
 
 A perk is a named contract: a set of method signatures that a type implements with
-`extend T with P:`. Today a perk cannot name the implementing type, cannot extend another
-perk, cannot hold a static method, and cannot hold a method body. This record closes those four
+`extend T with P:`. Before this work, a perk could not name the implementing type, extend another
+perk, hold a static method, or hold a method body. This record closes those four
 gaps. It is the normative source for the rules, and the code comments and the user docs cite
 its rulings by id (PC1 and so on).
 
@@ -29,13 +29,13 @@ Out of scope:
 | Rule group | Section | Status |
 |---|---|---|
 | `Self` | 2.1 | done (#1473) |
-| Inheritance | 2.2 | planned |
-| Bundles | 2.2 | planned |
+| Inheritance | 2.2 | done (#1474) |
+| Bundles | 2.2 | done (#1474) |
 | Predefined `Ord: Eq` | 2.2 | planned |
 | Statics on a concrete type | 2.3 | planned |
 | Statics on a type parameter, a generic base, an array target | 2.3 | planned |
 | Default bodies | 2.4 | planned |
-| Header-only implementation | 2.4 | planned |
+| Header-only implementation | 2.4 | done for PC3 (#1474); a header-only implementation with default bodies comes with them |
 
 ## 1. The rulings
 
@@ -57,7 +57,7 @@ Out of scope:
 | **PC14** | The `static fn` marker is required, in the perk and in the implementation. A perk method with no parameters is an instance method (`fn to_str() string`), so "static" cannot be inferred. A disagreement is CE4014 (planned meaning) |
 | **PC15** | The supertrait spelling is the colon: `perk Loud: Named:` (with a body) and `perk Key: Hashable + Eq` (header-only) |
 | **PC16** | An implementation of a subperk needs an explicit implementation of each direct superperk. A derived contract counts. There is no implied implementation |
-| **PC17** | `Drop` cannot be a supertrait (CE4024, planned). A `P: Drop` bound would make `drop()` callable through `T: P`, which [CE4020](../error-catalog.md#ce4020) forbids |
+| **PC17** | `Drop` cannot be a supertrait ([CE4024](../error-catalog.md#ce4024)). A `P: Drop` bound would make `drop()` callable through `T: P`, which [CE4020](../error-catalog.md#ce4020) forbids |
 | **PC18** | A default copy lives in the unit of the PERK, not in the unit of the implementor |
 | **PC19** | Dispatch is static. A default that calls another method of the perk reaches the override of the implementor, if there is one |
 | **PC20** | A constructor call `Self(...)` is not in this work. A body writes the type name to construct. An opaque `Self` (a default body) cannot construct in any case |
@@ -127,7 +127,6 @@ and the help of [CE4004](../error-catalog.md#ce4004) prints the contract with th
 
 ### 2.2 Inheritance
 
-<!-- docs-sweep: skip (planned: perk contracts) -->
 ```sushi
 perk Named:
     fn name() string
@@ -141,25 +140,39 @@ fn shout@(T: Loud)(T x) string:
     return "{x.name()}!"                  # Named's method through the closure
 ```
 
-- `perk A: B + p.C` declares the direct superperks. The relation is transitive. A cycle is CE4021
-  (planned).
+- `perk A: B + p.C` declares the direct superperks. The relation is transitive. A cycle is
+  [CE4021](../error-catalog.md#ce4021).
 - `extend X with A` requires that `X` satisfies each direct superperk (PC16). A written
-  implementation or a derived contract counts. A missing one is CE4022 (planned), with a note at
+  implementation or a derived contract counts. A missing one is
+  [CE4022](../error-catalog.md#ce4022), with a note at
   the superperk in `perk A: B`. The order of the `extend` blocks does not matter.
 - A constraint `T: A` also promises the whole closure: its methods, its operators, the `Display`
-  holes, `Clone`, `Hashable`, the statics, and the satisfaction of a call to another generic
-  (`f@(U: B)`).
+  holes, `Clone`, `Hashable`, the statics (when they are built, 2.3), and the satisfaction
+  of a call to another generic (`f@(U: B)`).
 - A method has one home (PC13). A subperk that declares the name of a superperk method is
   [CE4015](../error-catalog.md#ce4015). Two different perks of one closure that declare one name
   are CE4015. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure and gives no
   CE4015.
 - A perk with no methods must name a superperk (PC4). A bundle is nominal.
-- `Drop` as a supertrait is CE4024 (planned, PC17).
-- The predefined `Ord: Eq` (PC5): `@(T: Ord)` allows `==`. A type with an explicit `Ord` and no
+- `Drop` as a supertrait is [CE4024](../error-catalog.md#ce4024) (PC17).
+- Planned: the predefined `Ord: Eq` (PC5). Then `@(T: Ord)` allows `==`. A type with an explicit `Ord` and no
   `Eq` (written or derived) is CE4022. The user keeps `compare` and `==` consistent.
 
-R3 of [Checked generics](checked-generics.md) says that there are no bundles and that `Ord` does
-not give `Eq`. PC4 and PC5 replace it when they are built.
+R3 of [Checked generics](checked-generics.md) now allows bundles (PC4). It still says that `Ord`
+does not give `Eq`; PC5 changes that when it is built.
+
+The compiler implements these rules as follows. The collect pass reads the superperks of each
+perk of a unit after it collects the definitions of the unit, and before any closure walk: a
+cycle (CE4021) and a `Drop` superperk (CE4024) are reported there, and their edges are cut. Then
+it checks the one home of each method in the hierarchy (CE4015). `PerkTable.superperks_of` and
+`PerkTable.closure` are the one walk of the edges. An opaque type parameter carries the
+superperks of its constraints in `TypeParameter.implied`, and `promises` reads both fields.
+`satisfies(X, A)` requires each perk of the closure of `A`, so a call refuses a type that lacks
+a superperk (CE4006, with a help that names the superperk). The typecheck pass reports CE4022 at
+the implementation, on a concrete target and on the opaque target of a template. On an instance of a
+generic type that no unit reaches (`extend Box@(string) with Key`, and no `Box@(string)` in the
+program), the instance has no fields, so a derived superperk (`Hashable`, `Eq`, `Ord`,
+`Display`, `Clone`) is not judged there; a user superperk is.
 
 ### 2.3 Statics
 
@@ -312,14 +325,14 @@ adds the seam. The list is in [One-seam rules](../agents/one-seam-rules.md) when
 | Code | Status | Meaning |
 |---|---|---|
 | CE4014 | planned, new meaning | The static marker of the contract and of the implementation do not agree. Relational: a note at the contract. Today the code means "a perk implementation cannot hold a static" |
-| [CE4015](../error-catalog.md#ce4015) | planned, wider | Also: a subperk declares a method of a superperk; two perks of one closure declare one name |
-| CE4021 | reserved | A cycle of perks. Relational: a note at each edge of the cycle |
-| CE4022 | reserved | `extend X with A`, and `X` does not satisfy a superperk `B` of `A`. Relational: a note at `perk A: B` |
+| [CE4015](../error-catalog.md#ce4015) | done, wider (#1474) | Also: a subperk declares a method of a superperk; two perks of one closure declare one name |
+| [CE4021](../error-catalog.md#ce4021) | done (#1474) | A cycle of perks. Relational: a note at each edge of the cycle |
+| [CE4022](../error-catalog.md#ce4022) | done (#1474) | `extend X with A`, and `X` does not satisfy a superperk `B` of `A`. Relational: a note at `perk A: B` |
 | [CE4023](../error-catalog.md#ce4023) | done | `Self` outside a perk or a perk implementation; a declaration named `Self`; `\| Self` in the channel of a perk |
-| CE4024 | reserved | `Drop` as a supertrait |
+| [CE4024](../error-catalog.md#ce4024) | done (#1474) | `Drop` as a supertrait |
 
 A new code is registered in the phase that emits it. A code with no emitter is not registered, as
-for CE4008 and CE4009. The reserved numbers are in a comment in `internals/errors/perk.py`.
+for CE4008 and CE4009.
 
 The existing codes of this work keep their meaning: [CE4003](../error-catalog.md#ce4003) (an
 unknown perk, also for a parent), [CE4011](../error-catalog.md#ce4011) and

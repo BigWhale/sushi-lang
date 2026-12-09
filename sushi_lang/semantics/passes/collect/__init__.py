@@ -157,6 +157,7 @@ class CollectorPass:
             generic_enums=self.generic_enums,
             is_declared_type=self.is_declared_type,
             conversions=self.conversions,
+            perks=self.perks,
         )
         # Which units came from a library, and who declared what, for all six: each
         # collector files the declarations it meets, and the ones that refuse a library

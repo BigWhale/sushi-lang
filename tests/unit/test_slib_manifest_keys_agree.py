@@ -130,7 +130,7 @@ SUSHI_READER: dict[str, set[str]] = {
     "enum": {"name", "variants", "is_generic", "type_params", "doc"},
     "variant": {"name", "has_data", "data_types", "doc"},
     "generic_type": {"name", "type_params", "doc"},
-    "perk": {"name", "methods", "doc"},
+    "perk": {"name", "methods", "parents", "doc"},
     "perk_impl": {"type", "type_args", "target_bounds", "perk", "methods", "doc"},
     "target_bound": {"param", "perks"},
     "method": {"name", "params", "return_type", "error_type", "self_mode", "doc"},

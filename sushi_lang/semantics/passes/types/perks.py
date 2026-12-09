@@ -88,17 +88,23 @@ def _reject_qualified_non_perk(validator, namespace: str, name: str, span) -> bo
 def validate_perk_implementation(
     impl: ExtendWithDef,
     perk_def: PerkDef,
-    reporter: Reporter
+    reporter: Reporter,
+    tables: Optional['SymbolTables'] = None,
 ) -> bool:
     """Validate that an implementation satisfies a perk's requirements.
 
     A copy the compiler cut for one instantiation of a generic target is not judged:
     its header is the template's, and `validate_template_header` judges the template
-    once, where the source wrote it (#811).
+    once, where the source wrote it (#811). With `tables`, a concrete target must
+    satisfy each direct superperk of the perk (CE4022); a template is judged on its
+    opaque target, in `check_perk_template`.
     """
     from sushi_lang.semantics.ast_walk import is_written
     if not is_written(impl):
         return True
+    if tables is not None and not _is_template_target(impl):
+        reject_unmet_superperks(tables, impl, _resolved_target(tables, impl.target_type),
+                                reporter)
 
     implemented_methods = {m.name: m for m in impl.methods}
     required_methods = {m.name: m for m in perk_def.methods}
@@ -133,6 +139,65 @@ def validate_perk_implementation(
             valid = False
 
     return valid
+
+
+def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
+                            target: Optional[Type], reporter: Reporter) -> None:
+    """CE4022 (PC16): the target satisfies each direct superperk of the perk.
+
+    The question is the one predicate, `satisfies`, so a written implementation, a
+    template that covers the target and a derived contract all count. Each
+    implementation is collected before this pass, so the order of the `extend` blocks
+    does not matter.
+    """
+    if target is None:
+        return
+    from sushi_lang.semantics.generics.type_display import display_type
+    perks = tables.perks
+    validator = tables.bound_validator()
+    for edge in perks.direct_superperks(impl.perk_name):
+        if validator.satisfies(target, edge.name) or _unanswerable(target, edge.name):
+            continue
+        shown = display_type(target)
+        diagnostic = er.emit_with(reporter, er.ERR.CE4022,
+                                  impl.perk_name_span or impl.loc, type=shown,
+                                  perk=impl.perk_name, parent=edge.name)
+        if edge.span is not None:
+            diagnostic = diagnostic.note_at(
+                f"'{impl.perk_name}' names the superperk '{edge.name}' here", edge.span,
+                perks.files.get(impl.perk_name))
+        diagnostic.help(f"implement it: '{_extend_header(impl, shown)} with {edge.name}'") \
+            .emit()
+
+
+def _unanswerable(target: Type, perk: str) -> bool:
+    """An instance that no unit reaches is not interned, so it has no fields to derive a
+    contract from: a structural perk is not judged on it (its header check is #898's)."""
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    from sushi_lang.semantics.passes.collect.perks import PerkCollector as P
+    structural = (P.HASHABLE_PERK, P.EQ_PERK, P.ORD_PERK, P.DISPLAY_PERK, P.CLONE_PERK)
+    return isinstance(target, GenericTypeRef) and perk in structural
+
+
+def _extend_header(impl: ExtendWithDef, shown: str) -> str:
+    """`extend Dog`, or `extend@(T) Box@(T)` for a template target."""
+    names = [param.name for param in impl.target_params or () if param is not None]
+    return f"extend@({', '.join(names)}) {shown}" if names else f"extend {shown}"
+
+
+def _is_template_target(impl: ExtendWithDef) -> bool:
+    """A written target over a type parameter: `Box@(T)` or `T[]`."""
+    return any(param is not None for param in impl.target_params or ())
+
+
+def _resolved_target(tables: 'SymbolTables', target: Optional[Type]) -> Optional[Type]:
+    """The written target as the tables know it: a struct or an enum, not a bare name."""
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    from sushi_lang.semantics.type_resolution import resolve_unknown_type
+    from sushi_lang.semantics.typesys import UnknownType
+    if isinstance(target, (UnknownType, GenericTypeRef)):
+        return resolve_unknown_type(target, tables.structs.by_name, tables.enums.by_name)
+    return target
 
 
 def validate_template_header(validator, impl: ExtendWithDef) -> None:
@@ -380,7 +445,7 @@ def validate_unreached_header(tables, impl: ExtendWithDef, reporter: Reporter) -
     perk_def = tables.perks.by_name.get(impl.perk_name)
     if perk_def is None:
         return
-    validate_perk_implementation(impl, perk_def, reporter)
+    validate_perk_implementation(impl, perk_def, reporter, tables)
     _reject_name_conflicts(impl, _extensions_beside(impl.target_type, impl, tables), reporter)
 
 

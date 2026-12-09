@@ -1,0 +1,36 @@
+# A subperk on a generic target and on an array target. Each target implements the
+# superperk too, as a template.
+# EXPECT_STDOUT_EXACT: "box! 5\narr! 3\n"
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Named:
+    fn name() string:
+        return "box"
+
+extend@(T) Box@(T) with Loud:
+    fn volume() i32:
+        return 5
+
+extend@(T) T[] with Named:
+    fn name() string:
+        return "arr"
+
+extend@(T) T[] with Loud:
+    fn volume() i32:
+        return self.len() as i32
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}! {x.volume()}"
+
+fn main() i32:
+    println(shout(Box(1)))
+    let i32[] xs = from([1, 2, 3])
+    println(shout(xs))
+    return 0

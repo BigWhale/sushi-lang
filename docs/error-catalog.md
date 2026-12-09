@@ -2758,9 +2758,11 @@ Privacy on a type is worth nothing if a public signature hands the type out anyw
 
 **Error** · unit
 
-**Message:** `public {kind} '{name}' constrains a type parameter with private perk '{perk}'`
+**Message:** `public {kind} '{name}' {relation} private perk '{perk}'`
 
 A constraint is part of a signature: a consumer that calls a generic has to satisfy the constraint, which means naming the perk. Rust answers this with E0445. It is not [CE4011](#ce4011), and the difference is the direction: [CE4011](#ce4011) is a USE-site rule -- the perk is not nameable in that unit at all -- while this is a LEAK rule, where the perk is nameable right there in its own unit and the signature would hand it to a unit where it is not. Mark the perk `public`, or make the generic private.
+
+A superperk is part of the contract of a perk in the same way (`public perk Loud: Named`). A type that implements `Loud` in another unit must implement `Named` too, so a public perk cannot extend a private perk. Then `{relation}` is `extends`; for a constraint it is `constrains a type parameter with`. See [Perk contracts](design/perk-contracts.md), PC15.
 
 ### CE3011 {#ce3011}
 
@@ -3136,6 +3138,8 @@ A perk contract holds instance methods only; a static method in a perk is planne
 
 A name has exactly one home on a type (see [the method-resolution design](design/method-resolution.md)). Two perks that each provide a method of one name on one type leave a call of that name naming neither implementation, and the two bodies would take one symbol. The note points at the first one. Rename the method of one perk, or implement only one of them. A derived method is not a home: a type that derives `compare` from `Ord` may still implement a user perk that provides `compare`, and an explicit call then reads the implementation. The rule holds for a type parameter too: two constraints of one parameter that both declare a method of one name give it two homes, and the body cannot call the method. Remove one constraint, or rename the method of one perk. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
+A method also has one home in a hierarchy of perks ([Perk contracts](design/perk-contracts.md), PC13). A subperk cannot declare a method of one of its superperks again (`perk Loud: Named:` with a second `fn name()`). Two perks of one closure cannot declare one name (`perk Both: Named + Titled`, where both perks declare `name`). The compiler reports each case at the perk definition. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure, so the methods of `A` have one home and there is no error. A constraint `T: Loud + Named` reaches `Named` two times, directly and through `Loud`, and that is not an error.
+
 ### CE4016 {#ce4016}
 
 **Error** · perk
@@ -3180,6 +3184,26 @@ A `Drop` implementation says how each value of a type releases what it holds. A 
 
 The compiler runs the `drop()` method of the predefined `Drop` perk at the scope exit of each value, one time. The contract takes `poke self`, so a written call does not end the life of its receiver: the value stays live, and the scope exit runs `drop()` again. Thus a written call of the `drop` method of `Drop` is an error in every position: on a value, through a `Drop` constraint, and on a field inside a destructor (the compiler destroys the owning fields after `drop()`). The rule reads the perk, not the name: a method `drop` of a user perk is an ordinary method. To end a value early, let it leave its scope, give it to a function with `nom`, or declare a `nom self` method on the type (the `close()` pattern of the stdlib handles). Rust refuses the same call (E0040, explicit use of a destructor method).
 
+### CE4021 {#ce4021}
+
+**Error** · perk
+
+**Message:** `a cycle of superperks: {cycle}`
+
+**Help:** `remove one superperk of the cycle`
+
+`perk A: B` makes `B` a superperk of `A`, and the relation is transitive. A perk cannot be its own superperk, directly (`perk A: A`) or through other perks (`perk A: B`, `perk B: A`). The closure of such a perk has no end. The caret is at the edge that closes the cycle, and there is a note at each edge. Remove one superperk of the cycle. See [Perk contracts](design/perk-contracts.md), PC15.
+
+### CE4022 {#ce4022}
+
+**Error** · perk
+
+**Message:** `'{type}' implements '{perk}' and does not satisfy its superperk '{parent}'`
+
+**Help:** `implement it: 'extend {type} with {parent}'`
+
+`perk A: B` promises that each type with `A` also has `B`. Thus `extend X with A` requires that `X` satisfies each direct superperk of `A`. A written implementation counts, and so does a derived contract: a struct or an enum derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its fields. There is no implied implementation: `extend X with A` does not implement `B`. The order of the `extend` blocks does not matter. The note points at the superperk in `perk A: B`. On a generic or an array target (`extend@(T) Box@(T) with A`), the target must satisfy `B` with the bounds that it declares. Rust has the same rule: `trait A: B` requires `impl B for X` beside `impl A for X`. See [Perk contracts](design/perk-contracts.md), PC16.
+
 ### CE4023 {#ce4023}
 
 **Error** · perk
@@ -3191,6 +3215,16 @@ The compiler runs the `drop()` method of the predefined `Drop` perk at the scope
 `Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T`, in the signatures and in the bodies. The written `T` stays valid beside it. With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there.
 
 The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1 and PC2.
+
+### CE4024 {#ce4024}
+
+**Error** · perk
+
+**Message:** `'Drop' cannot be a superperk of '{perk}'`
+
+**Help:** `implement 'Drop' on the resource type itself`
+
+A constraint `T: A` promises each superperk of `A`. With `perk A: Drop`, a generic body could call `drop()` through `T`, and [CE4020](#ce4020) forbids a written call of `drop()`: the compiler runs it one time, at the scope exit. A resource type implements `Drop` directly. Remove `Drop` from the superperks. See [Perk contracts](design/perk-contracts.md), PC17.
 
 ## CE5xxx: Foreign function interface errors {#ce5xxx}
 

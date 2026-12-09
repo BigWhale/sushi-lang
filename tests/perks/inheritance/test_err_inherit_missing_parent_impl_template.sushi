@@ -1,0 +1,17 @@
+# CE4022 on a template target: `Box@(T)` implements `Loud` and not `Named`.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Loud:
+    fn volume() i32:
+        return 1
+
+fn main() i32:
+    return 0

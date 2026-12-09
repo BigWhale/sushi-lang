@@ -1,0 +1,10 @@
+# CE4011: a private perk of another unit cannot be a superperk. Its contract is
+# private, and a subperk makes a promise about it.
+# EXPECT_ERROR_CODE: CE4011
+use "helpers/hidden"
+
+perk Loud: Secret:
+    fn volume() i32
+
+fn main() i32:
+    return 0

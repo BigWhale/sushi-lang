@@ -305,9 +305,13 @@ def serialize_perk(perk: "PerkDef") -> dict:
     """Produce the manifest record for a single perk DEFINITION (the contract).
 
     The methods travel as records (#537): a contract is what a consumer can be asked to
-    satisfy, and `--lib-info` prints each method's signature and block from here.
+    satisfy, and `--lib-info` prints each method's signature and block from here. The
+    superperks travel as names (PC15), and only when the perk has one.
     """
-    return with_doc({
+    record = {
         "name": perk.name,
         "methods": [method_record(m) for m in perk.methods],
-    }, perk)
+    }
+    if perk.parents:
+        record["parents"] = [parent.name for parent in perk.parents]
+    return with_doc(record, perk)

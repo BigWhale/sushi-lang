@@ -577,7 +577,8 @@ def reject_private_perk_constraints(
     for site in signature_constraints(program):
         reject_private_perk_contract(
             reporter, table, site.perk_name, site.span,
-            action="constrain a type parameter with",
+            action=("name as a superperk" if site.kind == "perk"
+                    else "constrain a type parameter with"),
             current_unit=current_unit, filename=filename)
 
 

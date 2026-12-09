@@ -205,6 +205,35 @@ pass's predicate, `hashability_of`, and `Eq`, `Ord` and `Display` through the co
 walk (`operand_contract`), so no implementation table entry stands for a derived hash or
 a derived contract.
 
+The superperks of a perk (`perk Loud: Named:`, #1474) are judged in this pass too, by
+`PerkCollector.collect_definitions`, at the end of the definitions of each unit. A
+superperk is in the unit or in a unit that it imports, so the compilation order has
+collected it already. The order of the checks:
+
+1. `PerkTable.reject_cycles`: a depth-first walk from each perk of the unit.
+   A cycle is [`CE4021`](../error-catalog.md#ce4021), with a note at each edge, and the
+   edge that closes it is cut. It runs before any closure walk.
+2. A `Drop` superperk is [`CE4024`](../error-catalog.md#ce4024), and its edge is cut.
+3. One home in the hierarchy: two superperks whose closures declare one method name, and a
+   method of the perk that a superperk declares too, are
+   [`CE4015`](../error-catalog.md#ce4015).
+
+`PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the edges (gate
+`tests/unit/test_perk_closure_is_one.py`). The function collector builds each opaque type
+parameter with the closure of its constraints (`TypeParameter.implied`), so the template
+check, the method lookup on `T` (`promising_perks`, which answers the HOME perk of a
+method) and `satisfies` read one fact. A superperk is a site of `signature_constraints`,
+so the constraint rules read it with no code of their own: the use-site rule
+([`CE4011`](../error-catalog.md#ce4011)) in this pass, and [`CE4003`](../error-catalog.md#ce4003),
+the qualifier and the leak rule ([`CE3010`](../error-catalog.md#ce3010)) in the typecheck
+pass. The `unused` pass reads the same sites, so a perk or an import that only a
+superperk list names is live.
+
+[`CE4022`](../error-catalog.md#ce4022) (a target that does not satisfy a direct superperk)
+needs every implementation of every unit, so the typecheck pass reports it:
+`validate_perk_implementation` for a concrete target, and `check_perk_template` for a
+generic or an array target, on its opaque target.
+
 ### Example
 
 ```sushi

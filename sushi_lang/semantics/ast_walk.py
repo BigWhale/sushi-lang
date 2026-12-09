@@ -62,7 +62,8 @@ if TYPE_CHECKING:
     # What `signature_constraints()` reads. These kinds declare the type parameters a
     # constraint rides on; no other declaration has one to read. A perk implementation
     # has one in its target alone (`extend Box@(T: Eq) with Show`, #1070).
-    ConstraintDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef", "ExtendWithDef"]
+    ConstraintDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef", "ExtendWithDef",
+                           "PerkDef"]
     TypeParamDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef"]
     TargetDecl = Union["ExtendDef", "ExtendWithDef"]
 
@@ -220,7 +221,7 @@ class ConstraintSite:
 
 
 def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:
-    """Every perk one unit's declarations name in a `@(T: P)` constraint.
+    """Every perk one unit's declarations name in a `@(T: P)` constraint or as a superperk.
 
     A separate walk from `signature_types` for one reason: a constraint carries a name and
     not a type, so a rule over it reads a different field. Both walks cover the same
@@ -254,6 +255,12 @@ def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:
         params = [param for param in target.target_params or () if param is not None]
         yield from _constraint_sites(target_kind, target, params,
                                      target.target_type_span or target.loc)
+    # The superperks of a perk (`perk Loud: Named`, PC15) name perks as a constraint does.
+    for perk in program.perks:
+        for parent in perk.parents:
+            yield ConstraintSite("perk", perk, parent.name,
+                                 parent.span or perk.name_span or perk.loc,
+                                 parent.namespace)
 
 
 def _constraint_sites(kind: str, decl: ConstraintDecl, params,

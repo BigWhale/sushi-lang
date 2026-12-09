@@ -1,0 +1,29 @@
+# A constraint `T: Loud` promises the closure: the body calls the method of `Named`,
+# and it passes `T` to a generic function that asks for `U: Named`.
+# EXPECT_STDOUT_EXACT: "rex! (rex) 9\n"
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+fn label@(U: Named)(U x) string:
+    return "({x.name()})"
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}! {label(x)} {x.volume()}"
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+extend Dog with Named:
+    fn name() string:
+        return "rex"
+
+fn main() i32:
+    println(shout(Dog(9)))
+    return 0

@@ -1,0 +1,7 @@
+# CE4021: a perk that names itself as a superperk is a cycle of one edge.
+# EXPECT_ERROR_CODES_EXACT: CE4021
+perk A: A:
+    fn a() i32
+
+fn main() i32:
+    return 0

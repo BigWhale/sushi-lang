@@ -219,6 +219,7 @@ MANIFEST_SCHEMA: Tuple[Tuple[str, str, str, str], ...] = (
     ("generic_type", "doc", "@doc", "no"),
     ("perk", "name", "str", "yes"),
     ("perk", "methods", "[]method", "no"),
+    ("perk", "parents", "strs", "no"),
     ("perk", "doc", "@doc", "no"),
     ("perk_impl", "type", "str", "yes"),
     ("perk_impl", "perk", "str", "yes"),

@@ -2,13 +2,15 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, List, Optional
 from lark import Tree, Token
-from sushi_lang.semantics.ast import PerkDef, PerkMethodSignature, ExtendWithDef, FuncDef
+from sushi_lang.semantics.ast import (
+    PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef, FuncDef)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
     expect, first_name, first_tree, ice, is_type_node, name_tokens, read_public)
 from sushi_lang.semantics.ast_builder.declarations.docs import attach_docs
 from sushi_lang.semantics.ast_builder.declarations.signatures import (
     read_signature_types, refuse_borrowed_return, refuse_dont_panic)
-from sushi_lang.semantics.ast_builder.types.generics import parse_bounded_type_params
+from sushi_lang.semantics.ast_builder.types.generics import (
+    parse_bounded_type_params, parse_perk_constraints)
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
 from sushi_lang.internals.report import span_of
 from sushi_lang.semantics.visibility import declared_public
@@ -54,7 +56,7 @@ def parse_impl_methods(children: List, ast_builder: 'ASTBuilder') -> List[FuncDe
 
 
 def parse_perkdef(t: Tree, ast_builder: 'ASTBuilder') -> PerkDef:
-    """Parse perk_def: PERK NAME [type_params] ":" _NEWLINE _INDENT perk_method+ _DEDENT"""
+    """Parse perk_def: a perk with a body, or a bundle (`perk Key: Hashable + Eq`)."""
     t = expect(t, "perk_def")
 
     name_tok = first_name(t.children)
@@ -64,12 +66,17 @@ def parse_perkdef(t: Tree, ast_builder: 'ASTBuilder') -> PerkDef:
     type_params_node = first_tree(t.children, "type_params")
     type_params = parse_bounded_type_params(type_params_node) if type_params_node else None
 
+    names, namespaces, spans = parse_perk_constraints(
+        first_tree(t.children, "perk_constraints"))
+    parents = tuple(PerkParent(name, namespace, span)
+                    for name, namespace, span in zip(names, namespaces, spans, strict=True))
+
     methods: List[PerkMethodSignature] = []
     for child in t.children:
         if isinstance(child, Tree) and child.data == "perk_method":
             methods.append(parse_perk_method_signature(child, ast_builder))
 
-    if not methods:
+    if not methods and not parents:
         ice(t, "perk must have at least one method")
 
     attach_docs(t.children, methods, ast_builder)
@@ -84,6 +91,7 @@ def parse_perkdef(t: Tree, ast_builder: 'ASTBuilder') -> PerkDef:
         name_span=span_of(name_tok),
         is_public=declared_public("perk", marked),
         public_span=public_span,
+        parents=parents,
     )
 
 
@@ -149,9 +157,6 @@ def parse_handle_extend_stmt_with(t: Tree, ast_builder: 'ASTBuilder') -> ExtendW
         ice(perk_node, "missing perk NAME")
 
     methods = parse_impl_methods(suffix.children, ast_builder)
-
-    if not methods:
-        ice(suffix, "must have at least one method implementation")
     for method in methods:
         if method.borrowed_return is not None:
             refuse_borrowed_return(method.borrowed_return.span, "perk_implementation",

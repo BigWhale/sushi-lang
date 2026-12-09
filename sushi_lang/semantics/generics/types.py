@@ -48,8 +48,11 @@ class TypeParameter:
     """
     name: str  # Parameter name (e.g., "T", "E", "U")
     owner: Optional[TemplateId] = None
-    # The perk names (the table keys) of the constraints, as written.
+    # The perk names (the table keys) of the constraints, as written, for the notes.
     constraints: Tuple[str, ...] = field(default=(), compare=False)
+    # The superperks of the constraints that are not constraints too (PC15): the
+    # parameter promises them as well. Only the opaque builders write it.
+    implied: Tuple[str, ...] = field(default=(), compare=False)
     # Where the parameter is written, with its constraint list (`T: A + B`).
     span: Optional['Span'] = field(default=None, compare=False)
     # How a help spells a bound on it, with `{perk}` for the perk:
@@ -69,8 +72,11 @@ class TypeParameter:
         return self.owner is not None
 
     def promises(self, perk: str) -> bool:
-        """The ONE answer to "does a constraint of this opaque parameter promise `perk`"."""
-        return self.is_opaque and perk in self.constraints
+        """The ONE answer to "does a constraint of this opaque parameter promise `perk`".
+
+        A constraint promises its superperks too (`implied`).
+        """
+        return self.is_opaque and (perk in self.constraints or perk in self.implied)
 
     def written(self) -> str:
         """The name as the source writes it: `...Ts` for an element of a pack."""

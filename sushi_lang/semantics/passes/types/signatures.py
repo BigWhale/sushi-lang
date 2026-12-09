@@ -276,7 +276,7 @@ def validate_perk_implementation_method(self, impl: ExtendWithDef) -> None:
     if is_written(impl) and reject_unnamable_implemented_perk(self, impl):
         return
 
-    validate_perk_implementation(impl, perk_def, self.reporter)
+    validate_perk_implementation(impl, perk_def, self.reporter, self.tables)
 
     # A GENERIC target resolves like a plain name, and it must: `self` needs the
     # instantiation's own StructType to read a field through, and the interned name is

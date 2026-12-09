@@ -13,6 +13,7 @@ programming with zero runtime overhead.
 - [Generic Functions with Perks](#generic-functions-with-perks)
 - [The Predefined Perks](#the-predefined-perks)
 - [Multiple Constraints](#multiple-constraints)
+- [Superperks and Bundles](#superperks-and-bundles)
 - [Common Patterns](#common-patterns)
 - [Perk Visibility](#perk-visibility)
 - [Error Codes](#error-codes)
@@ -563,6 +564,90 @@ fn main() i32:
     return 0
 ```
 
+## Superperks and Bundles
+
+A perk can name other perks as its superperks. Write them after a colon, as in a
+constraint: `perk Loud: Named:`. The second colon opens the body. A type that implements
+`Loud` must also satisfy `Named`, and a constraint `T: Loud` gives a generic body the
+methods of `Loud` and of `Named`.
+
+```sushi
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+fn label@(U: Named)(U x) string:
+    return "({x.name()})"
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}! {label(x)} {x.volume()}"
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+extend Dog with Named:
+    fn name() string:
+        return "rex"
+
+fn main() i32:
+    println(shout(Dog(9)))
+    return 0
+```
+
+The rules:
+
+- `perk A: B + p.C` names the direct superperks of `A`. A qualified name (`p.C`, through
+  `use ... as p`) is valid. The relation is transitive: with `perk C: B` and `perk B: A`,
+  `T: C` gives the methods of `A`, `B` and `C`.
+- A constraint `T: A` promises all the superperks of `A`: their methods, the operators of
+  `Eq` and `Ord`, the `Display` hole in a string, `.clone()` of `Clone`, the `hash()` of
+  `Hashable`, and a call to another generic function that asks for a superperk.
+- `extend X with A` requires that `X` satisfies each direct superperk of `A`
+  ([CE4022](error-catalog.md#ce4022)). A written implementation counts, and so does a
+  derived contract: a struct derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its
+  fields. There is no implied implementation. The order of the `extend` blocks does not
+  matter.
+- A method has one home: the perk that declares it. A subperk cannot declare a method of a
+  superperk again, and two perks of one closure cannot declare one method name
+  ([CE4015](error-catalog.md#ce4015)). A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one
+  time, and is valid.
+- A cycle of superperks (`perk A: B`, `perk B: A`) is [CE4021](error-catalog.md#ce4021).
+  `Drop` cannot be a superperk ([CE4024](error-catalog.md#ce4024)).
+- A superperk follows the visibility rules of a constraint: it must be in the scope of the
+  unit ([CE4003](error-catalog.md#ce4003)), it cannot be a private perk of another unit
+  ([CE4011](error-catalog.md#ce4011)), and a public perk cannot extend a private perk
+  ([CE3010](error-catalog.md#ce3010)).
+
+A **bundle** is a perk with superperks and no methods of its own. It has no body. A bundle
+is nominal: a type that has all the superperks does not have the bundle until it writes a
+header-only implementation, `extend Point with Key`, with no colon and no body.
+
+```sushi
+perk Key: Hashable + Eq
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Key
+
+fn same@(T: Key)(T a, T b) bool:
+    return a == b and a.hash() == b.hash()
+
+fn main() i32:
+    println("{same(Point(1, 2), Point(1, 2))}")
+    return 0
+```
+
+A header-only implementation of a perk that declares a method is
+[CE4005](error-catalog.md#ce4005). A perk with no methods and no superperk is not valid.
+
 ## Common Patterns
 
 ### Hashable Pattern
@@ -687,6 +772,7 @@ What a private perk hides is the CONTRACT:
   type can call what the type implements.
 - A public declaration cannot constrain a type parameter with a private perk of its own unit
   ([CE3010](error-catalog.md#ce3010)), because the caller would have to name a perk that it cannot see.
+  For the same reason, a public perk cannot extend a private perk.
 
 An implementation (`extend T with P`) carries no `public` marker. It is global: one for each
 pair of type and perk, and its methods are callable wherever there is a value of the type
@@ -714,12 +800,15 @@ Perk-related compiler errors:
 | [CE4011](error-catalog.md#ce4011) | Private perk used from another unit | `extend Box with other.PrivatePerk:`, or `@(T: other.PrivatePerk)` |
 | [CE4012](error-catalog.md#ce4012) | `Drop` implemented outside the declaring unit | `extend lib.Handle with Drop:` in a consumer |
 | [CE4016](error-catalog.md#ce4016) | `Drop` on a type that no unit declares | `extend i32[] with Drop:`, `extend@(T) T[] with Drop:`, `extend string with Drop:` |
-| [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name |
+| [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name; also `perk Loud: Named:` that declares a method of `Named` again |
+| [CE4021](error-catalog.md#ce4021) | A cycle of superperks | `perk A: B:` and `perk B: A:` |
+| [CE4022](error-catalog.md#ce4022) | A superperk that the target does not satisfy | `extend Dog with Loud:` with `perk Loud: Named` and no `Named` for `Dog` |
+| [CE4024](error-catalog.md#ce4024) | `Drop` as a superperk | `perk Gone: Drop:` |
 | [CE4014](error-catalog.md#ce4014) | Static method in a perk | `static fn get() i32` in an implementation |
 | [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self` |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |
 | [CE2110](error-catalog.md#ce2110) | Function type as the target | `extend fn(i32) -> i32 with Show:` |
-| [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint | `public fn f@(T: MyPrivatePerk)(T x) ~` |
+| [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint or superperk list | `public fn f@(T: MyPrivatePerk)(T x) ~`, `public perk Loud: MyPrivatePerk:` |
 
 ## Known Limitations
 
@@ -744,10 +833,10 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. No Perk Inheritance
+### 2. `Ord` Does Not Imply `Eq`
 
-A perk cannot require another perk. Write both constraints at the use site instead:
-`@(T: Hashable + Describe)`.
+The predefined `Ord` has no superperk yet. A body with `@(T: Ord)` cannot use `==`; write
+`@(T: Ord + Eq)`.
 
 ### 3. No Default Implementations
 

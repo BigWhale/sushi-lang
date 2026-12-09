@@ -809,6 +809,23 @@ All notable changes to Sushi Lang will be documented in this file.
   named `Self` was legal (BREAKING). A `Self(...)`
   constructor call is not in the language. `substitute_receiver` and `contains_receiver`
   (`semantics/receiver.py`) are the one substitution and the one predicate.
+- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
+  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
+  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
+  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
+  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
+  satisfies each direct superperk, through a written implementation or a derived contract;
+  the new error CE4022 reports a missing one, with a note at the superperk. A bundle has
+  superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type writes the
+  new header-only implementation `extend Point with Key`. A header-only implementation of a
+  perk with a method is CE4005. A cycle of superperks is the new error CE4021, and `Drop` as
+  a superperk is the new error CE4024. CE4015 also reports a subperk that declares a method
+  of a superperk, and two perks of one closure that declare one method name; a diamond is
+  valid. A superperk follows the rules of a constraint (CE4003, CE4011, and CE3010, whose
+  message says "extends" for a superperk). The cache key and the library manifest
+  (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
+  `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
+  predefined `Ord` has no superperk yet: `@(T: Ord)` does not give `==`.
 - **The test runner can find a read or a write outside a heap block (#1399).** The new
   fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
   guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program

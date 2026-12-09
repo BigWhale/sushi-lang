@@ -38,7 +38,10 @@ perk_constraint: NAME ["." NAME]
 enum_variant: NAME ["(" [enum_variant_fields] ")"] _NEWLINE
 enum_variant_fields: type ("," type)*
 
-perk_def: PUBLIC? PERK NAME [type_params] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | perk_method)+ _DEDENT
+# `perk Loud: Named:` names superperks and opens a body; `perk Key: Hashable + Eq` is a
+# bundle, with superperks and no body (docs/design/perk-contracts.md PC4, PC15).
+perk_def: PUBLIC? PERK NAME [type_params] [perk_constraints] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | perk_method)+ _DEDENT
+        | PUBLIC? PERK NAME [type_params] perk_constraints _NEWLINE
 perk_method: FN NAME "(" [parameters] ")" type ["|" type] [dont_panic] _NEWLINE
 
 // Foreign Function Interface (FFI) - unsafe external blocks
@@ -72,6 +75,8 @@ extend_stmt: PUBLIC? EXTEND [type_params] type extend_def
 # `extend Box static new(...)` is writable (ruling R3).
 extend_def: STATIC? method_name [type_params] "(" [parameters] ")" type ["|" type] [dont_panic] ":" block
 extend_with_suffix: WITH implemented_perk ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | STATIC? function_def)+ _DEDENT  -> extend_with_def
+# A header-only implementation, `extend Point with Key`, ends at the newline (PC3).
+                  | WITH implemented_perk _NEWLINE  -> extend_with_def
 // A conversion (docs/design/error-conversion.md section 3.1): the target type and a body.
 // It has no place for a `| E`, because the body is bare.
 extend_as_suffix: AS type [dont_panic] ":" block  -> extend_as_def

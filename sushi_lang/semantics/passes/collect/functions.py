@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.borrowed_return import BorrowedReturn
     from sushi_lang.semantics.passes.collect.structs import StructTable, GenericStructTable
     from sushi_lang.semantics.passes.collect.enums import EnumTable, GenericEnumTable
+    from sushi_lang.semantics.passes.collect.perks import PerkTable
 from sushi_lang.semantics.ast import (
     DontPanicMarker,
     Program,
@@ -85,20 +86,21 @@ def bare_type_params(names) -> Dict[str, TypeParameter]:
 
 
 def opaque_type_params(type_params, unit: Optional[str], template: str,
-                       bound_forms: Optional[Dict[str, str]] = None
-                       ) -> Dict[str, TypeParameter]:
+                       bound_forms: Optional[Dict[str, str]] = None, *,
+                       perks: 'PerkTable') -> Dict[str, TypeParameter]:
     """The opaque parameter of each type parameter of one template (#1070).
 
     The ONE builder of an opaque parameter: its owner is the template, and it carries
-    the constraint names and the span of the written parameter. A pack parameter has
-    none: each `expand` of it binds an element type (`opaque_pack_element`).
-    `bound_forms` spells a bound on a receiver parameter of an extension or a perk
-    template in the target's own form.
+    the constraint names, the superperks they imply (`perks`, PC15) and the span of the
+    written parameter. A pack parameter has none: each `expand` of it binds an element
+    type (`opaque_pack_element`). `bound_forms` spells a bound on a receiver parameter
+    of an extension or a perk template in the target's own form.
     """
     owner = TemplateId(unit, template)
     forms = bound_forms or {}
     return {tp.name: TypeParameter(tp.name, owner=owner,
                                    constraints=tuple(tp.constraints or ()),
+                                   implied=_implied(perks, tp.constraints),
                                    span=tp.loc, bound_form=forms.get(tp.name))
             for tp in type_params
             if isinstance(tp, BoundedTypeParam) and not tp.is_pack}
@@ -106,15 +108,23 @@ def opaque_type_params(type_params, unit: Optional[str], template: str,
 
 def opaque_pack_element(pack: BoundedTypeParam, unit: Optional[str], template: str,
                         element: int, binder: str,
-                        binder_span: Optional[Span]) -> TypeParameter:
+                        binder_span: Optional[Span], *,
+                        perks: 'PerkTable') -> TypeParameter:
     """The element type that one `expand` of a pack template binds (#1070, R6).
 
     It is an opaque parameter of the template, with the constraints of the pack and its
     own element number: two `expand`s of one pack bind two types.
     """
     return TypeParameter(pack.name, owner=TemplateId(unit, template),
-                         constraints=tuple(pack.constraints or ()), span=pack.loc,
+                         constraints=tuple(pack.constraints or ()),
+                         implied=_implied(perks, pack.constraints), span=pack.loc,
                          element=element, binder=binder, binder_span=binder_span)
+
+
+def _implied(perks: 'PerkTable', constraints) -> Tuple[str, ...]:
+    """The superperks of `constraints` that are not written as constraints."""
+    written = tuple(constraints or ())
+    return tuple(perk for perk in perks.closure(written) if perk not in written)
 
 
 def is_explicit_result_type(ty: Optional[Type]) -> bool:
@@ -672,9 +682,13 @@ class FunctionCollector:
         generic_enums: 'GenericEnumTable',
         is_declared_type: Callable[[str], bool],
         conversions: Optional['ConversionTable'] = None,
+        perks: Optional['PerkTable'] = None,
     ) -> None:
         """Initialize function collector."""
+        from sushi_lang.semantics.passes.collect.perks import PerkTable
         self.r = reporter
+        # The perks, for the superperks an opaque type parameter promises (PC15).
+        self.perks = perks if perks is not None else PerkTable()
         self.current_unit_file: Optional[str] = None  # File of the unit being collected
         self.current_unit_name: Optional[str] = None
         self.refused = RefusedDeclarations()
@@ -996,7 +1010,8 @@ class FunctionCollector:
 
         # The record's signature is written in the opaque parameters (#1070), AFTER the
         # refusals above, which read the types as written. The AST keeps its own.
-        opaque = opaque_type_params(type_param_instances, self.current_unit_name, name)
+        opaque = opaque_type_params(type_param_instances, self.current_unit_name, name,
+                                    perks=self.perks)
         params = [replace(param, ty=deep_type_params(param.ty, opaque)) for param in params]
 
         generic_func = GenericFuncDef(

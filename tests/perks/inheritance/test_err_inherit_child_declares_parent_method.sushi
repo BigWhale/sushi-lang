@@ -1,0 +1,11 @@
+# CE4015 (PC13): a method has one home. A subperk cannot declare the method of its
+# superperk again.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn name() string
+
+fn main() i32:
+    return 0

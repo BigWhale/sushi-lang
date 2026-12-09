@@ -149,6 +149,14 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 - No specialization: a template and a concrete target of one perk on one base are CE4002,
   in either order. A name has exactly ONE home: a perk method beside an extension method of
   the same name on one type is an error.
+- Superperks (`perk Loud: Named:`, #1474): the colon list after the perk name, as a
+  constraint writes it; a bundle (`perk Key: Hashable + Eq`) has no body and is NOMINAL, so
+  a type writes the header-only `extend Point with Key`. `extend X with A` needs each direct
+  superperk satisfied, written or derived (CE4022); there is no implied implementation.
+  `T: A` promises the whole closure. A method has one home in a hierarchy (CE4015); a
+  diamond is valid. A cycle is CE4021, `Drop` as a superperk is CE4024. A superperk is a
+  constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has NO
+  superperk yet: `@(T: Ord)` does not give `==`.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,

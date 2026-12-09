@@ -1,0 +1,15 @@
+# CE4021: `A: B`, `B: C`, `C: A` is a cycle. The diagnostic is given one time, with a
+# note at each edge, and no later pass loops.
+# EXPECT_ERROR_CODES_EXACT: CE4021
+# EXPECT_STDERR_CONTAINS: 'C' names the superperk 'A' here
+perk A: B:
+    fn a() i32
+
+perk B: C:
+    fn b() i32
+
+perk C: A:
+    fn c() i32
+
+fn main() i32:
+    return 0

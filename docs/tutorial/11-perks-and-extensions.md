@@ -359,9 +359,11 @@ fn main() i32:
 Perks are simple on purpose. Know these limits:
 
 - **No type parameters.** `perk Iterator@(Item):` is an error ([`CE4010`](../error-catalog.md#ce4010)).
-- **No inheritance.** A perk cannot require another perk (no `perk Ord: Eq`). To ask for
-  more than one capability, use `+` at the *use* site:
-  `fn f@(T: Hashable + Describe)(T x)`.
+- **Superperks, not more.** A perk can require other perks: `perk Loud: Named:` means
+  that a type with `Loud` also has `Named`, and `T: Loud` gives the methods of both. A
+  bundle (`perk Key: Hashable + Eq`) gives one name to a set of perks; a type writes
+  `extend Point with Key`, with no body. The predefined `Ord` does not require `Eq` yet:
+  write `@(T: Ord + Eq)` to use `==`.
 - **No default implementations.** Each type implements every method of the perk. A perk
   cannot give a fallback body.
 - **No static methods** ([`CE4014`](../error-catalog.md#ce4014)). A contract cannot hold a constructor.
@@ -392,7 +394,9 @@ With these limits, every perk method call goes to a known function at compile ti
   The compiler also derives `==` and the order operators (`Eq`, `Ord`) and the text of
   a struct or enum (`Display`); an `extend T with Display` (or `Eq`, `Ord`)
   implementation overrides them, in every position.
-- Perks have no type parameters, no inheritance, no default methods and no statics.
+- A perk can name superperks (`perk Loud: Named:`) and can be a bundle
+  (`perk Key: Hashable + Eq`). Perks have no type parameters, no default methods and no
+  statics.
 
 The next chapter is about how Sushi manages memory without a garbage collector: ownership,
 RAII and borrowing. Go to [Memory Management](12-memory-management.md).

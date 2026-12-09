@@ -1,0 +1,29 @@
+# `perk Printable: Display` gives a generic body the `Display` hole, and
+# `perk Copyable: Clone` gives it `.clone()`.
+# EXPECT_STDOUT_EXACT: "<p 4>\n4\n"
+perk Printable: Display
+
+perk Copyable: Clone
+
+struct P:
+    i32 n
+
+extend P with Display:
+    fn to_str() string:
+        return "p {self.n}"
+
+extend P with Printable
+
+extend P with Copyable
+
+fn show@(T: Printable)(T x) string:
+    return "<{x}>"
+
+fn twin@(T: Copyable)(T x) T:
+    return x.clone()
+
+fn main() i32:
+    println(show(P(4)))
+    let P q = twin(P(4))
+    println("{q.n}")
+    return 0
