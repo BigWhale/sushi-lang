@@ -2095,6 +2095,9 @@ each arm and each body is walked (`misses_an_answer` and `KNOWN_WITH`,
 - an unknown expression is a read of each expression that it holds (`walk.parts`), each
   through its own arm. A function name that it holds reads nothing. The expression itself
   borrows nothing and moves nothing;
+- an unknown interpolation (`Interp`) reads its holes through its own arm, because that arm
+  reads no answer of the interpolation itself. The join reads each hole that is known, so a
+  later hole that moves or changes its place is reported beside a hole with an error;
 - an unknown statement is not walked. The `let` form of an unknown `Destructure` declares
   each binder that has a type, so a later statement can name it;
 - an unknown argument borrows its place as its `peek` or `poke` marker is written, and it

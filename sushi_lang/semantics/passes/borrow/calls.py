@@ -39,7 +39,7 @@ from .consume import (
 from .diagnostics import (CopyUse, emit_change_of_read_place,
                           emit_use_of_invalidated_borrow, spelled)
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
-                    string_view_receiver, view_receiver)
+                    string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
 from .state import BorrowState, OwnerChange
 
@@ -492,16 +492,21 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     hole whose owner a later hole changed is read after the change: CE2412 (#1404). A
     binding has its own check (`reject_borrow_read_by_the_change`). A view that no `let`
     names (an element, a field, a get-out) ends at the join, so the change of an owner that
-    a later hole logs is the fault (`reject_change_before_the_end`)."""
+    a later hole logs is the fault (`reject_change_before_the_end`).
+
+    A hole that is unknown (`reads.unknown`) is read through its own arm, and the join does
+    not read it, so the known holes keep their checks beside a hole with an error (#1463)."""
     holes = [part for part in node.parts if not isinstance(part, str)]
-    unchanged = unchanged_borrowed_roots(checker, holes)
+    known = [hole for hole in holes if not unknown(checker, hole)]
+    unchanged = unchanged_borrowed_roots(checker, known)
     with logged_changes(checker) as changes, LaterParts(checker, changes,
                                                         at_the_join=True) as parts:
         for hole in holes:
             arms.check(checker, hole)
             parts.report_moves()
-            parts.add(ReadOperand(hole, len(changes)))
-        reject_borrow_read_by_the_change(checker, holes, unchanged, at_the_join=True)
+            if not unknown(checker, hole):
+                parts.add(ReadOperand(hole, len(changes)))
+        reject_borrow_read_by_the_change(checker, known, unchanged, at_the_join=True)
         parts.report(lambda operand: changes[operand.mark:])
 
 

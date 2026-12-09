@@ -578,6 +578,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A CE2401 or a CE2412 keeps its note at an interpolation when another hole has an error
+  (#1463).** In `show(s, "{s} {take_s(nom s)} {nope}")`, the CE2401 for the move has the
+  note "'s' is read here, when the interpolation joins its holes, after the move" beside the
+  CE1001 for `nope`. Before, the interpolation did not record the reads of its holes.
 - **The concept section of the iteration design gives the correct shape of an iterator
   (#1448).** An `Iterator@(T)` is the value `{next_fn, state, drop_fn, clone_fn}` (ruling 10).
   The cursor `{i64 index, i64 length, T* data}` is the state of a lent iterator over

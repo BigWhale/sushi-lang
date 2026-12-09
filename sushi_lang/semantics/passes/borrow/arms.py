@@ -43,10 +43,14 @@ def unhandled(checker: BorrowChecker, node: Any) -> NoReturn:
 def check(checker: BorrowChecker, node: Any) -> None:
     """Check one statement or one expression through its arm. An unknown node of a body with
     an error of typecheck has no arm (docs/design/ir.md 7.9): an unknown expression reads
-    each expression that it holds, and an unknown statement declares its binders."""
+    each expression that it holds, and an unknown statement declares its binders. An
+    unknown interpolation reads its holes through its arm, which reads no answer of the
+    interpolation itself."""
     arm = dispatch.arm_of(ARMS, node, STAGE)
     if unknown(checker, node):
-        if isinstance(node, s.Destructure):
+        if isinstance(node, e.Interp):
+            ca.check_interp(checker, node)
+        elif isinstance(node, s.Destructure):
             st.declare_binders(checker, node)
         elif isinstance(node, e.ExprNode):
             for part in parts(node):
