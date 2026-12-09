@@ -486,7 +486,7 @@ Example output, with `--docs` (without it, no doc block prints):
 ```
 Library: mylib
 Version: 1.0.0
-Compiler: 0.17.0
+Compiler: 0.18.0
 Requires compiler: ~0.14
 Protocol: 3.0
 
