@@ -22,12 +22,19 @@ fn show(string path) ~ | IoError:
 
 Two things are walkable, and they are walked by different machinery.
 
-An **iterator** is `{i64 index, i64 length, T* data}` — a cursor over contiguous storage.
-The index and the length have the width of the stored length of a `T[]` (`docs/adr/0001-index-width-i64.md`).
-`.iter()` answers one on an array or a `List@(T)`, `.keys()` / `.values()` / `.entries()`
-answer one on a `HashMap`, and a range is one. A direct walk calls no `next`: the loop reads
-the length and indexes. Its type is `Iterator@(T)`, and a program can write that name after
-`use <collections/iter>` (ruling 9). Its methods are `clone()`, `next()` (ruling 12), the
+An **iterator** is a value `{next_fn, state, drop_fn, clone_fn}`, with the shape of a
+closure (ruling 10). `next_fn(state)` answers the next item, or `None` at the end. Each
+source supplies its own state: `.iter()` on an array, a `List@(T)` or a slice,
+`.keys()` / `.values()` / `.entries()` on a `HashMap`, a range, an adapter and
+`Iterator.new`. The state of a lent iterator over contiguous storage (`.iter()` on a `T[]`,
+a `T[N]`, a `List@(T)` and a slice) is the cursor `{i64 index, i64 length, T* data}`. The
+index and the length have the width of the stored length of a `T[]`
+(`docs/adr/0001-index-width-i64.md`). When the loop header of a `foreach` writes such an
+`.iter()` or a range, the lowering makes no iterator value: it is a direct walk, which calls
+no `next_fn`. The loop reads the length (or the count of the range) one time and indexes. A
+direct walk of `.keys()`, `.values()` or `.entries()` steps the bucket cursor of the
+`HashMap`. A walk of any other iterator calls `next_fn` until it answers `None`. Its type is `Iterator@(T)`, and a program can write
+that name after `use <collections/iter>` (ruling 9). Its methods are `clone()`, `next()` (ruling 12), the
 adapters (ruling 11) and the extension methods of a program (ruling 13):
 `a.iter().len()` is **[CE2008](../error-catalog.md#ce2008)** at the call. A range is not a value, so `(0..3).len()` is **[CE2122](../error-catalog.md#ce2122)**. `.rev()` is the one method a range takes:
 the AST builder folds it into the range, which then yields the same values, last first.

@@ -578,6 +578,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **The concept section of the iteration design gives the correct shape of an iterator
+  (#1448).** An `Iterator@(T)` is the value `{next_fn, state, drop_fn, clone_fn}` (ruling 10).
+  The cursor `{i64 index, i64 length, T* data}` is the state of a lent iterator over
+  contiguous storage. Before, the section gave the cursor as the iterator.
 - **An unknown static method on `Iterator` is CE2102 (#1405).** `Iterator.make()` gives
   "'Iterator@(T)' has no static method 'make'", as an unknown static method on another type
   does. Without `use <collections/iter>`, it is CE2001, as `Iterator.new` is. Before, the
