@@ -662,8 +662,9 @@ def test_a_list_method_with_the_conventions_of_its_rows_passes(name: str, args):
     _passes(_list_method(name, *args))
 
 
-MAP_I32 = StructType(name="HashMap<i32, i32>", fields=(("buckets", I32), ("size", I32),
-                                                       ("capacity", I32), ("tombstones", I32)))
+MAP_I32 = StructType(name="HashMap<i32, i32>", fields=(("buckets", DynamicArrayType(I32)),
+                                                       ("size", I64), ("capacity", I64),
+                                                       ("tombstones", I64)))
 
 
 def _map_method(name: str, *args: tuple[p.Operand, Convention]) -> SlirFunction:
