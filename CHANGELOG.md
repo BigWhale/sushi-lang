@@ -803,6 +803,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<io/glob>` with `matches(pattern, path)`.** The pattern is split at `/`. In a
+  component, `*` matches zero or more characters, `?` matches one character, and a component
+  that is exactly `**` matches zero or more whole components. A `*`, a `?` or a `**` does not
+  match a name that starts with `.`. The time is O(n * m) at most.
 - **`copy_tree(src, dst)` in `<io/fs>`.** It copies a directory tree to a path that does not
   exist. A file keeps its permission bits, a directory gets the bits of its source, and a
   symbolic link is made again as a link. A source that is not a directory, a destination

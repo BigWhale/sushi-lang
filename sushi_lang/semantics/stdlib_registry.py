@@ -50,6 +50,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "io/error": _SRC_SUSHI_ROOT / "io" / "error.sushi",
     "io/files": _SRC_SUSHI_ROOT / "io" / "files.sushi",
     "io/fs": _SRC_SUSHI_ROOT / "io" / "fs.sushi",
+    "io/glob": _SRC_SUSHI_ROOT / "io" / "glob.sushi",
     "io/path": _SRC_SUSHI_ROOT / "io" / "path.sushi",
     "math": _SRC_SUSHI_ROOT / "math.sushi",
     "net/dns": _SRC_SUSHI_ROOT / "net" / "dns.sushi",

@@ -1,0 +1,135 @@
+##:
+io/glob -- glob patterns over paths, pure Sushi, POSIX separators.
+
+The module ships as bundled .sushi source and is merged as a compilation unit
+when imported (`use <io/glob>`). The matcher works on two strings: no OS call,
+no file system read.
+
+The pattern and the path are split at `/` into components. In a component, `*`
+matches zero or more characters, `?` matches one character (a `char`, not a
+byte), and each other character matches itself. A component that is exactly `**`
+matches zero or more whole components. There are no character classes and no
+escapes.
+
+A `*`, `?` or `**` does not match a name that starts with `.`. Only a component
+that starts with a literal `.` does, as in the shell.
+
+The time is O(n * m) at most, never exponential: a `*` or a `**` keeps only its
+last position for a backtrack, at the character level and at the component level.
+:##
+
+##:
+Tests a path against a glob pattern.
+
+The whole path must match. A `*` or a `?` does not cross a `/`, and a `**`
+component crosses any number of components that do not start with `.`.
+
+- Parameter pattern: The glob pattern.
+- Parameter path: The path to test.
+- Returns: True when the pattern matches the path.
+- Example:
+  ```sushi
+  println("{matches("**/*.sushi", "a/b/c.sushi")}")
+  ```
+:##
+public fn matches(string pattern, string path) bool:
+    let string[] pat = components(pattern)
+    let string[] names = components(path)
+    let i64 pi = 0
+    let i64 ni = 0
+    let i64 star_pi = -1
+    let i64 star_ni = 0
+    while (ni < names.len()):
+        if (pi < pat.len() and pat[pi] == "**"):
+            star_pi := pi
+            star_ni := ni
+            pi := pi + 1
+        elif (pi < pat.len() and match_component(pat[pi], names[ni])):
+            pi := pi + 1
+            ni := ni + 1
+        elif (star_pi >= 0 and not is_hidden(names[star_ni])):
+            star_ni := star_ni + 1
+            ni := star_ni
+            pi := star_pi + 1
+        else:
+            return false
+    while (pi < pat.len() and pat[pi] == "**"):
+        pi := pi + 1
+    return pi == pat.len()
+
+##:
+Splits a string at `/` into its components.
+
+- Parameter text: The pattern or the path.
+- Returns: The components, in order.
+:##
+fn components(string text) string[]:
+    let List@(string) parts = List.new()
+    foreach(part in text.split("/")):
+        parts.push(part.clone())
+    let string[] out = from([""; parts.len()])
+    let i64 at = 0
+    foreach(part in parts.iter()):
+        out[at] := part.clone()
+        at := at + 1
+    return out
+
+##:
+Tests whether a name starts with a dot.
+
+- Parameter name: One path component.
+- Returns: True for a hidden name.
+:##
+fn is_hidden(string name) bool:
+    return name.starts_with(".")
+
+##:
+Tests one pattern component against one name, with the rule for hidden names.
+
+A pattern that does not start with a literal `.` never matches a name that
+starts with `.`.
+
+- Parameter pattern: One pattern component, never `**`.
+- Parameter name: One path component.
+- Returns: True when the component matches the name.
+:##
+fn match_component(string pattern, string name) bool:
+    if (is_hidden(name) and not pattern.starts_with(".")):
+        return false
+    let char[] pat = to_chars(pattern)
+    let char[] txt = to_chars(name)
+    let i64 pi = 0
+    let i64 ti = 0
+    let i64 star_pi = -1
+    let i64 star_ti = 0
+    while (ti < txt.len()):
+        if (pi < pat.len() and pat[pi] == '*'):
+            star_pi := pi
+            star_ti := ti
+            pi := pi + 1
+        elif (pi < pat.len() and (pat[pi] == '?' or pat[pi] == txt[ti])):
+            pi := pi + 1
+            ti := ti + 1
+        elif (star_pi >= 0):
+            star_ti := star_ti + 1
+            ti := star_ti
+            pi := star_pi + 1
+        else:
+            return false
+    while (pi < pat.len() and pat[pi] == '*'):
+        pi := pi + 1
+    return pi == pat.len()
+
+##:
+Copies the characters of a string into an array, for constant-time reads.
+
+- Parameter text: The string to read.
+- Returns: The characters, in order.
+:##
+fn to_chars(string text) char[]:
+    let char[] out = from([' '; text.len()])
+    let i64 at = 0
+    foreach(c in text.chars()):
+        out[at] := c
+        at := at + 1
+    return out

@@ -34,6 +34,7 @@ Complete reference for Sushi's standard library modules and types.
 - [File I/O](stdlib/io/files.md) - File operations with error handling
 - [Path algebra](stdlib/io/path.md) - Lexical path manipulation (join, basename, dirname, extension, split, split_extension, normalize)
 - [File-system ops](stdlib/io/fs.md) - stat, recursive walk, mkdir_all, remove_all
+- [Glob](stdlib/io/glob.md) - Glob patterns (matches)
 - [I/O contracts](stdlib/io/contracts.md) - `Reader`, `Writer`, `Seek`: what a handle can do
 - [I/O errors](stdlib/io/error.md) - `IoError` and `FileError`, the error vocabulary of the io modules
 - [Buffered I/O](stdlib/io/buf.md) - `BufReader`, `BufWriter`: one system call per window
@@ -84,6 +85,7 @@ use <io/contracts>         # Reader, Writer, Seek (re-exports <io/error>)
 use <io/error>             # IoError, FileError -- brought by <io/fs>, <io/buf>, <io/files>
 use <io/files>             # the path utilities and the fd_* primitives
 use <io/path>              # Lexical path manipulation
+use <io/glob>              # Glob patterns: matches
 use <io/fs>                # File, open, stdin/stdout/stderr, stat, walk, mkdir_all
 use <net/socket>           # the raw socket calls
 use <net/error>            # NetError -- brought by <net/tcp>, <net/udp>, <net/dns>, <net/ip>
@@ -389,6 +391,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `<io/path>` - Lexical path functions: `join`, `basename`, `dirname`, `extension`,
   `split`, `split_extension`, `normalize`. See [Path algebra](stdlib/io/path.md)
+- `<io/glob>` - Glob patterns: `matches`. See [Glob](stdlib/io/glob.md)
 - `<io/contracts>` - The perks `Reader`, `Writer` and `Seek`. See
   [I/O contracts](stdlib/io/contracts.md)
 
