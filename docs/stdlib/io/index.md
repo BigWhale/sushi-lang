@@ -11,6 +11,6 @@ Console, files, buffered reading and writing, paths, and the contracts that desc
 - [IO errors](error.md) - `IoError` and `FileError`
 - [Path algebra](path.md) - Lexical path manipulation
 - [File-system ops](fs.md) - `stat`, recursive walk, `mkdir_all`, `remove_all`
-- [Glob](glob.md) - Glob patterns: `matches`
+- [Glob](glob.md) - Glob patterns: `matches`, `glob`
 
 Back to the [Standard library](../../standard-library.md).

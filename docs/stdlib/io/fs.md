@@ -179,7 +179,8 @@ Copy a directory tree to a path that does not exist.
 - A `dst` inside `src` is `FileError.InvalidPath`, because the copy would never end. The
   function checks this before it copies. It compares the real path of `src` with the real
   path of the parent of `dst` plus the last name of `dst`, so a link or an absolute spelling
-  is caught. When a path cannot be resolved, the later `mkdir` gives the error.
+  is caught. When a path cannot be resolved, the later `mkdir` gives the error. The check
+  stops a mistake. It does not stop another process that changes the paths during the copy.
 - A `src` that is itself a symbolic link is not followed. It gives `FileError.InvalidPath`.
 - Each file keeps its permission bits. Each directory gets the bits of its source directory.
   A symbolic link is made again as a link with the same target.
@@ -349,7 +350,8 @@ not make.
 
 - `path() string` gives a copy of the path. It is empty after `remove()`.
 - `remove(nom self) ~ | FileError` removes the tree and gives the error. It consumes the
-  handle, so the drop after it does nothing.
+  handle, so the drop after it does nothing. A failed removal cannot be tried again with the
+  same `TempDir`.
 - The drop removes the tree and loses the error.
 
 ### `create_temp_dir(string prefix) TempDir | FileError`

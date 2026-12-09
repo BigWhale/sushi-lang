@@ -59,7 +59,7 @@ Lists the paths that match a glob pattern. The function walks the file system an
 - The answers keep the spelling of the pattern. A relative pattern gives relative paths with no `./` prefix.
 - The answer is sorted and has no duplicate.
 - A `**` does not go through a symbolic link to a directory, so a link loop does not make the walk run without end. A literal component does go through a link.
-- A `**` as the last component matches the files under each walked directory too, so `glob("t/**")` and `matches("t/**", path)` agree.
+- A `**` as the last component matches the files under each walked directory too, so `glob("t/**")` and `matches("t/**", path)` agree. It also gives the directory before it: `glob("t/**")` answers `t` too, as `matches("t/**", "t")` is true.
 - A trailing `/` in the pattern is dropped: `glob("t/")` gives `t`.
 - The empty path is never an answer.
 - A directory that cannot be read is skipped. The grammar has no bad pattern, so the function has no error channel.

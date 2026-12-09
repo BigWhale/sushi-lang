@@ -408,6 +408,7 @@ public extend TempDir path() string:
 Removes the directory and everything under it, and CONSUMES the handle.
 
 Use it when the failure must be seen. Afterwards the drop of the handle does nothing.
+The call consumes the handle, so a failed removal cannot be tried again with the same TempDir.
 
 - Errors: FileError, when an entry cannot be removed.
 :##
@@ -439,7 +440,8 @@ Copies a directory tree to a path that does not exist.
 
 The source must be a directory. The destination must not exist, and it must not lie
 inside the source, because the copy would never end. The check uses the real paths, so a
-link or an absolute spelling is caught. Each file keeps its permission bits,
+link or an absolute spelling is caught. The check stops a mistake. It does not stop another
+process that changes the paths during the copy. Each file keeps its permission bits,
 each directory gets the bits of its source directory, and a symbolic link is made again
 as a link with the same target. A file of any other type (a FIFO, a device) is
 FileError.Other. A failure leaves the part that was copied. A name that is not UTF-8 is not
