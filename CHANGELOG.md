@@ -600,6 +600,13 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A literal-bound `string` that a loop moves and reassigns on some paths gives CE2405
+  (#1479).** The borrow pass found the facts of a loop body in one discovery round. A
+  `string` bound from a literal is a copy until a reassignment gives it heap; when that
+  happened on one path only, the move that it caused in the next round did not come round
+  the back edge, and the compiler stopped with the internal error CE0000. Discovery now
+  runs again while the literal-bound facts change.
+
 - **`match nom` copies a `string` part that is bound from a literal (#1471).** Such a
   binding owns no heap, so the borrow pass does not move it, and it stays usable after the
   match, as after `take(nom s)`. In `match nom (s, n): (nom x, 2) -> println(x)` followed

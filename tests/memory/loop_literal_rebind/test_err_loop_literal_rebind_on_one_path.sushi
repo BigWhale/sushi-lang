@@ -1,0 +1,18 @@
+# A `string` bound from a literal is a copy only while it holds the literal. The `if`
+# gives `s` an owning value on one path, so a later round of the loop moves it, and the
+# round after that takes a moved value. Before #1479 the compiler stopped with CE0000.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn take(nom string s) i32:
+    println(s)
+    return 0
+
+fn main() i32:
+    let string base = "k"
+    let string s = "a"
+    let i32 i = 0
+    while (i < 3):
+        take(nom s)
+        if (i == 1):
+            s := "{base}b"
+        i := i + 1
+    return 0
