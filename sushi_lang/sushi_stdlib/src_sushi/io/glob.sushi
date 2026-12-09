@@ -1,0 +1,318 @@
+##:
+io/glob -- glob patterns over paths, pure Sushi, POSIX separators.
+
+The module ships as bundled .sushi source and is merged as a compilation unit
+when imported (`use <io/glob>`). The matcher works on two strings: no OS call,
+no file system read.
+
+The pattern and the path are split at `/` into components. In a component, `*`
+matches zero or more characters, `?` matches one character (a `char`, not a
+byte), and each other character matches itself. A component that is exactly `**`
+matches zero or more whole components. There are no character classes and no
+escapes.
+
+A `*`, `?` or `**` does not match a name that starts with `.`. Only a component
+that starts with a literal `.` does, as in the shell.
+
+The time is O(n * m) at most, never exponential: a `*` or a `**` keeps only its
+last position for a backtrack, at the character level and at the component level.
+:##
+
+use <io/files>
+use <io/path>
+use <sys/platform>
+
+##:
+Tests a path against a glob pattern.
+
+The whole path must match. A `*` or a `?` does not cross a `/`, and a `**`
+component crosses any number of components that do not start with `.`.
+
+- Parameter pattern: The glob pattern.
+- Parameter path: The path to test.
+- Returns: True when the pattern matches the path.
+- Example:
+  ```sushi
+  println("{matches("**/*.sushi", "a/b/c.sushi")}")
+  ```
+:##
+public fn matches(string pattern, string path) bool:
+    let string[] pat = components(pattern)
+    let string[] names = components(path)
+    let i64 pi = 0
+    let i64 ni = 0
+    let i64 star_pi = -1
+    let i64 star_ni = 0
+    while (ni < names.len()):
+        if (pi < pat.len() and pat[pi] == "**"):
+            star_pi := pi
+            star_ni := ni
+            pi := pi + 1
+        elif (pi < pat.len() and match_component(pat[pi], names[ni])):
+            pi := pi + 1
+            ni := ni + 1
+        elif (star_pi >= 0 and not is_hidden(names[star_ni])):
+            star_ni := star_ni + 1
+            ni := star_ni
+            pi := star_pi + 1
+        else:
+            return false
+    while (pi < pat.len() and pat[pi] == "**"):
+        pi := pi + 1
+    return pi == pat.len()
+
+##:
+Splits a string at `/` into its components.
+
+- Parameter text: The pattern or the path.
+- Returns: The components, in order.
+:##
+fn components(string text) string[]:
+    let List@(string) parts = List.new()
+    foreach(part in text.split("/")):
+        parts.push(part.clone())
+    let string[] out = from([""; parts.len()])
+    let i64 at = 0
+    foreach(part in parts.iter()):
+        out[at] := part.clone()
+        at := at + 1
+    return out
+
+##:
+Tests whether a name starts with a dot.
+
+- Parameter name: One path component.
+- Returns: True for a hidden name.
+:##
+fn is_hidden(string name) bool:
+    return name.starts_with(".")
+
+##:
+Tests one pattern component against one name, with the rule for hidden names.
+
+A pattern that does not start with a literal `.` never matches a name that
+starts with `.`.
+
+- Parameter pattern: One pattern component, never `**`.
+- Parameter name: One path component.
+- Returns: True when the component matches the name.
+:##
+fn match_component(string pattern, string name) bool:
+    if (is_hidden(name) and not pattern.starts_with(".")):
+        return false
+    let char[] pat = to_chars(pattern)
+    let char[] txt = to_chars(name)
+    let i64 pi = 0
+    let i64 ti = 0
+    let i64 star_pi = -1
+    let i64 star_ti = 0
+    while (ti < txt.len()):
+        if (pi < pat.len() and pat[pi] == '*'):
+            star_pi := pi
+            star_ti := ti
+            pi := pi + 1
+        elif (pi < pat.len() and (pat[pi] == '?' or pat[pi] == txt[ti])):
+            pi := pi + 1
+            ti := ti + 1
+        elif (star_pi >= 0):
+            star_ti := star_ti + 1
+            ti := star_ti
+            pi := star_pi + 1
+        else:
+            return false
+    while (pi < pat.len() and pat[pi] == '*'):
+        pi := pi + 1
+    return pi == pat.len()
+
+##:
+Copies the characters of a string into an array, for constant-time reads.
+
+- Parameter text: The string to read.
+- Returns: The characters, in order.
+:##
+fn to_chars(string text) char[]:
+    let char[] out = from([' '; text.len()])
+    let i64 at = 0
+    foreach(c in text.chars()):
+        out[at] := c
+        at := at + 1
+    return out
+
+##:
+Lists the paths that match a glob pattern.
+
+The function walks the file system and uses the grammar of `matches`. It matches files
+and directories. The answers keep the spelling of the pattern: a relative pattern gives
+relative paths with no `./` prefix. The answer is sorted and has no duplicate.
+
+A `**` does not go through a symbolic link to a directory, so a link loop does not make
+the walk run without end. A literal component does go through a link. A directory that
+cannot be read is skipped. The function has no error channel: the grammar has no bad
+pattern.
+
+- Parameter pattern: The glob pattern.
+- Returns: The matching paths, sorted.
+- Example:
+  ```sushi
+  println(glob("no_such_dir/*.sushi").len())
+  ```
+  This prints `0`.
+:##
+public fn glob(string pattern) string[]:
+    let string[] parts = components(pattern)
+    let string[] current = from([])
+    let i64 at = 0
+    if (pattern.starts_with("/")):
+        current.push("/")
+        at := 1
+    else:
+        current.push("")
+    while (at < parts.len() and (parts[at] == "" or is_literal(parts[at]))):
+        if (parts[at] != ""):
+            current[0] := join(current[0], parts[at])
+        at := at + 1
+    if (at >= parts.len()):
+        if (exists(current[0])):
+            return current
+        return from([])
+    while (at < parts.len() and current.len() > 0):
+        if (parts[at] == "**"):
+            current := expand_deep(current, is_last(parts, at))
+        elif (parts[at] == ""):
+            current := current
+        elif (is_literal(parts[at])):
+            current := expand_literal(current, parts[at])
+        else:
+            current := expand_wild(current, parts[at])
+        at := at + 1
+    return unique_sorted(current)
+
+##:
+Tests whether no component after a position is more than an empty one.
+
+- Parameter parts: The pattern components.
+- Parameter at: The position of the current component.
+- Returns: True when the current component is the last one.
+:##
+fn is_last(string[] parts, i64 at) bool:
+    let i64 next = at + 1
+    while (next < parts.len()):
+        if (parts[next] != ""):
+            return false
+        next := next + 1
+    return true
+
+##:
+Tests whether a pattern component has no `*` and no `?`.
+
+- Parameter part: One pattern component.
+- Returns: True for a literal component.
+:##
+fn is_literal(string part) bool:
+    return not part.contains("*") and not part.contains("?")
+
+##:
+Gives the path to list for a directory path.
+
+- Parameter dir: A directory path, empty for the current directory.
+- Returns: The path to give to `read_dir`.
+:##
+fn listing_path(string dir) string:
+    if (dir == ""):
+        return ".".clone()
+    return dir.clone()
+
+##:
+Adds a literal component to each path, and keeps the paths that exist.
+
+- Parameter paths: The current paths.
+- Parameter part: A literal component.
+- Returns: The paths that exist.
+:##
+fn expand_literal(string[] paths, string part) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        let string q = join(p, part)
+        if (exists(q)):
+            out.push(q)
+    return out
+
+##:
+Adds each name that matches a wildcard component to each directory path.
+
+- Parameter paths: The current paths.
+- Parameter part: A wildcard component, not `**`.
+- Returns: The paths of the matching entries.
+:##
+fn expand_wild(string[] paths, string part) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        match read_dir(listing_path(p)):
+            Result.Ok(names) ->
+                foreach(name in names.iter()):
+                    if (match_component(part, name)):
+                        out.push(join(p, name))
+            Result.Err(_) -> ~
+    return out
+
+##:
+Expands a `**` component: each path, and each directory under it.
+
+The walk does not enter a symbolic link and does not enter a hidden name.
+
+- Parameter paths: The current paths.
+- Parameter files: True when the `**` is the last component, so the files match too.
+- Returns: The paths and the entries under them.
+:##
+fn expand_deep(string[] paths, bool files) string[]:
+    let string[] out = from([])
+    foreach(p in paths.iter()):
+        out.push(p.clone())
+        collect_dirs(p, poke out, files)
+    return out
+
+##:
+Adds each directory under a directory, at any depth, to a list.
+
+- Parameter dir: The directory to walk.
+- Parameter out: The list to add to.
+- Parameter files: True to add the files too.
+:##
+fn collect_dirs(string dir, poke string[] out, bool files) ~:
+    match read_dir(listing_path(dir)):
+        Result.Ok(names) ->
+            foreach(name in names.iter()):
+                if (not is_hidden(name)):
+                    let string q = join(dir, name)
+                    if (is_real_dir(q)):
+                        out.push(q.clone())
+                        collect_dirs(q, poke out, files)
+                    elif (files):
+                        out.push(q.clone())
+        Result.Err(_) -> ~
+
+##:
+Tests whether a path is a directory itself, not a link to one.
+
+- Parameter path: The path to examine.
+- Returns: True for a directory that is not a symbolic link.
+:##
+fn is_real_dir(string path) bool:
+    match path_stat(path, false):
+        Result.Ok((_, _, _, md)) -> return (md & S_IFMT) == S_IFDIR
+        Result.Err(_) -> return false
+
+##:
+Sorts a list of paths and removes the equal neighbours and the empty path.
+
+- Parameter paths: The paths to sort.
+- Returns: The sorted list with no duplicate.
+:##
+fn unique_sorted(string[] paths) string[]:
+    let string[] sorted = paths.clone()
+    sorted.sort()
+    let string[] out = from([])
+    foreach(p in sorted.iter()):
+        if (p != "" and (out.len() == 0 or out[out.len() - 1] != p)):
+            out.push(p.clone())
+    return out

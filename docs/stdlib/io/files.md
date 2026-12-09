@@ -34,10 +34,11 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 |---|---|
 | `exists`, `is_file`, `is_dir`, `fd_isatty` | None. A path or a descriptor that cannot be examined gives `false` |
 | `file_size`, `mtime`, `ctime`, `mode`, `path_stat`, `is_symlink` | The `stat()` or `lstat()` call fails (for example `NotFound`) |
-| `remove`, `rmdir`, `mkdir`, `rename` | The `unlink()`, `rmdir()`, `mkdir()` or `rename()` call fails |
+| `remove`, `rmdir`, `mkdir`, `rename`, `symlink`, `readlink`, `readlink_bytes`, `chmod` | The `unlink()`, `rmdir()`, `mkdir()`, `rename()`, `symlink()`, `readlink()` or `chmod()` call fails |
 | `read_dir` | `opendir()` or `readdir()` fails. An allocation failure stops the program with `RE2021` |
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
+| `fd_mkstemp`, `mkdtemp` | The `mkstemp()` or `mkdtemp()` call fails (`Other` for a template that does not end with `XXXXXX`) |
 | `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
 | `fd_write`, `fd_write_str`, `fd_pwrite`, `fd_write_parts`, `fd_pwrite_parts` | The `write()` or `pwrite()` call fails. A call that writes zero bytes is also an error. For `fd_write_parts` and `fd_pwrite_parts`, a part less than 1 stops the program with `RE2026` |
 | `fd_readln` | The `read()` or `pread()` call fails |
@@ -703,6 +704,81 @@ fn main() i32:
 
 **Note:** Atomically replaces destination if it exists.
 
+### symlink
+
+Make a symbolic link. The target is stored as written; it does not have to exist.
+
+```sushi
+fn symlink(string target, string link) ~ | FileError
+```
+
+**Errors:** `FileError.AlreadyExists` when `link` exists, and the other `FileError` values of `symlink()`.
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match symlink("t.txt", "/no/such/dir/l"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`.
+
+### readlink / readlink_bytes
+
+Read the target of a symbolic link. `readlink` repairs each bad byte sequence to U+FFFD.
+`readlink_bytes` gives the exact bytes.
+
+```sushi
+fn readlink(string path) string | FileError
+fn readlink_bytes(string path) u8[] | FileError
+```
+
+**Errors:** `FileError.NotFound` for a missing path. A path that is not a link is also an error.
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match readlink("/no/such/link"):
+        Result.Ok(_) -> println("read")
+        Result.Err(_) -> println("not read")
+    match readlink_bytes("/no/such/link"):
+        Result.Ok(_) -> println("read")
+        Result.Err(_) -> println("not read")
+    return 0
+```
+
+This prints `not read` two times.
+
+### chmod
+
+Set the permission bits of a path. The function follows a symbolic link.
+
+```sushi
+fn chmod(string path, i32 mode) ~ | FileError
+```
+
+**Example:**
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match chmod("/no/such/file", 0o644):
+        Result.Ok(_) -> println("changed")
+        Result.Err(_) -> println("not changed")
+    return 0
+```
+
+This prints `not changed`.
+
 ### mtime / ctime
 
 The modification and status-change times of a path, as unix seconds.
@@ -1062,6 +1138,43 @@ program with `RE2026`, and a count above 2147483647 (the largest length of an ar
 at most 2147483647 bytes, so the answer is short. The function fills a new buffer of
 `count` bytes with zeros before the call, so a large read is slower than the read itself
 (issue #1357).
+
+### `fd_mkstemp(string template) (i32, string) | FileError`
+
+Make a new file with a unique name, and open it. The template ends with `XXXXXX`, and the
+function replaces those six characters. The file has the permission bits 0o600 and is open
+for reading and writing. The answer is the descriptor and the path. The caller closes the
+descriptor and removes the file.
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match fd_mkstemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`.
+
+### `mkdtemp(string template) string | FileError`
+
+Make a new directory with a unique name and the permission bits 0o700. The template ends with
+`XXXXXX`. The answer is the path. The caller removes the directory.
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match mkdtemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("made")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `not made`. For a directory that removes itself, see `TempDir` in
+[File-System Operations](fs.md).
 
 ### `fd_open(string path, i32 intent, i32 mode) i32 | FileError`
 

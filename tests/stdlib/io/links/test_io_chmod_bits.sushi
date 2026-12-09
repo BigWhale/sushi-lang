@@ -1,0 +1,30 @@
+# chmod sets the permission bits that mode reads back, and a missing path is NotFound.
+# EXPECT_STDOUT_EXACT: "600: 384\n755: 493\nmissing: NotFound\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/files>
+use <io/fs>
+
+fn put(string path) bool:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return true
+        Result.Err(_) -> return false
+
+fn body() i32 | FileError:
+    if (not put("m.txt")):
+        return Result.Ok(1)
+    chmod("m.txt", 0o600)??
+    let i32 a = mode("m.txt")?? & 0o777
+    println("600: {a}")
+    chmod("m.txt", 0o755)??
+    let i32 b = mode("m.txt")?? & 0o777
+    println("755: {b}")
+    match chmod("missing", 0o644):
+        Result.Ok(_) -> println("missing: Ok")
+        Result.Err(FileError.NotFound) -> println("missing: NotFound")
+        Result.Err(_) -> println("missing: other")
+    remove("m.txt")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

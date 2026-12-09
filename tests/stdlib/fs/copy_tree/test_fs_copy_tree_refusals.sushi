@@ -1,0 +1,51 @@
+# copy_tree refuses a destination inside the source, a destination that exists, a file source and a missing source.
+# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ninside normalized: InvalidPath\nabsolute: InvalidPath false\nthrough link: InvalidPath false\ntrailing slash: InvalidPath false\nexists: AlreadyExists\nfile: InvalidPath\nmissing: NotFound\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <sys/process>
+
+fn name_unit(Result@(~, FileError) r) string:
+    match r:
+        Result.Ok(_) -> return "Ok"
+        Result.Err(FileError.InvalidPath) -> return "InvalidPath"
+        Result.Err(FileError.AlreadyExists) -> return "AlreadyExists"
+        Result.Err(FileError.NotFound) -> return "NotFound"
+        Result.Err(_) -> return "other"
+
+fn body() i32 | FileError:
+    mkdir("src", 0o755)??
+    mkdir("dst", 0o755)??
+    match write_string("f.txt", "x"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+
+    let string a = name_unit(copy_tree("src", "src/inner"))
+    println("inside: {a} {exists("src/inner")}")
+    let string b = name_unit(copy_tree("src", "./src/../src/x"))
+    println("inside normalized: {b}")
+    let string here = getcwd()??
+    let string f = name_unit(copy_tree("src", "{here}/src/inner2"))
+    println("absolute: {f} {exists("src/inner2")}")
+    symlink("src", "lnk")??
+    let string g = name_unit(copy_tree("src", "lnk/inner3"))
+    println("through link: {g} {exists("src/inner3")}")
+    remove("lnk")??
+    let string h = name_unit(copy_tree("src", "src/inner4/"))
+    println("trailing slash: {h} {exists("src/inner4")}")
+    let string c = name_unit(copy_tree("src", "dst"))
+    println("exists: {c}")
+    let string d = name_unit(copy_tree("f.txt", "d2"))
+    println("file: {d}")
+    let string e = name_unit(copy_tree("missing", "d3"))
+    println("missing: {e}")
+
+    remove_all("src")??
+    remove_all("dst")??
+    remove("f.txt")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

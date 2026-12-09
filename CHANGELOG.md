@@ -803,6 +803,29 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<io/glob>` with `matches(pattern, path)` and `glob(pattern)`.** The pattern is
+  split at `/`. In a component, `*` matches zero or more characters, `?` matches one
+  character, and a component that is exactly `**` matches zero or more whole components. A
+  `*`, a `?` or a `**` does not match a name that starts with `.`. The time of `matches` is
+  O(n * m) at most. `glob` walks the file system and gives the sorted matching paths with no
+  duplicate. A `**` does not go through a symbolic link to a directory.
+- **`copy_tree(src, dst)` in `<io/fs>`.** It copies a directory tree to a path that does not
+  exist. A file keeps its permission bits, a directory gets the bits of its source, and a
+  symbolic link is made again as a link. A source that is not a directory, a destination
+  inside the source, and a destination that exists are refused before any copy.
+- **Temporary files in `<io/fs>` and `<io/files>`.** `temp_dir()` gives `$TMPDIR` or `/tmp`.
+  `create_temp(prefix)` makes a file with the bits 0o600 and gives the open `File` and its
+  path; the caller removes it. `create_temp_dir(prefix)` gives a `TempDir`, an opaque struct
+  that removes its tree when it is dropped, or at once with `remove()`. The primitives are
+  `fd_mkstemp` and `mkdtemp` in `<io/files>`. A prefix with a `/` is refused.
+- **One-shot file helpers in `<io/fs>`.** `read_to_string`, `read_bytes`, `write_string`,
+  `write_bytes` and `append_string` take a path, do one job, and close the file. All of
+  them answer `IoError`, and a close that fails is an error. `read_to_string` gives
+  `IoError.InvalidUtf8` with the offset of the first bad byte.
+- **`symlink`, `readlink`, `readlink_bytes` and `chmod` in `<io/files>`.** `symlink` makes a
+  link, `readlink` gives its target with each bad byte sequence repaired to U+FFFD,
+  `readlink_bytes` gives the exact bytes, and `chmod` sets the permission bits. All of them
+  answer `FileError`.
 - **The test runner can find a read or a write outside a heap block (#1399).** The new
   fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
   guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program
