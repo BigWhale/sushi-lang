@@ -63,6 +63,7 @@ Out of scope:
 | **PC19** | Dispatch is static. A default that calls another method of the perk reaches the override of the implementor, if there is one |
 | **PC20** | A constructor call `Self(...)` is not in this work. A body writes the type name to construct. An opaque `Self` (a default body) cannot construct in any case |
 | **PC21** | A perk static is asked before an extension static: the rule "built-in beats perk beats extension" of [Method resolution](method-resolution.md) holds |
+| **PC22** | Every primitive type name can stand before a dot: the ten number types, `bool`, `char` and `string` (`i32.default()`, `bool.default()`). Before this rule, only `f32`, `f64`, `string` and `char` could. Rust (`i32::default()`) and Swift (`Int.zero`) accept every type name |
 
 ### Other languages
 
