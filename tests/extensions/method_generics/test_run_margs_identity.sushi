@@ -5,7 +5,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_STDOUT_EXACT: "false\ntrue\nn1\nn2\n"
-extend List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:
     let List@(U) out = List.new()
     foreach(x in self.iter()):
         out.push(f(x))

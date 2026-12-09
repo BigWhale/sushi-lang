@@ -13,7 +13,7 @@ struct Cell@(T):
     T item
     i32 n
 
-extend Cell@(T) with Step:
+extend@(T) Cell@(T) with Step:
     fn step(i32 by) i32 | StepError:
         if (by == 0):
             return Result.Err(StepError.Zero)

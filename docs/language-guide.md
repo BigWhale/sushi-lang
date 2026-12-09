@@ -1618,8 +1618,8 @@ not got, and two channels over different error types are all [CE0133](error-cata
 both ends.
 
 **Array extension targets**: a concrete element extends one array type
-(`extend i32[] sum()`); a bare undeclared name binds a type parameter, so
-`extend T[]` applies to every element type. Anything else in the element position is
+(`extend i32[] sum()`); a name that the `extend@(...)` list declares binds a type
+parameter, so `extend@(T) T[]` applies to every element type. Anything else in the element position is
 [CE2101](error-catalog.md#ce2101).
 
 **Method-level type parameters**: a method may declare its own `@(U)` after its name,
@@ -1646,7 +1646,7 @@ solvable from the arguments — a bare-param lambda cannot be ([CE2063](error-ca
 struct Box@(T):
     T value
 
-extend Box@(T) unwrap(nom self) T:
+extend@(T) Box@(T) unwrap(nom self) T:
     return nom self.value   # a T moves, so the method takes the box: nom self
 
 fn main() i32:
@@ -1658,13 +1658,15 @@ fn main() i32:
 
 Extension methods can be generic over generic types, user-defined and built-in alike: the type parameter (`T`) is declared on the receiver type (`Box@(T)`, `List@(T)`), and the compiler instantiates the method for each concrete type used in your program.
 
-**Bounds in the target**: a generic extension inherits every bound that its type declares (on `struct Keyed@(K: Hashable)`, the body of `extend Keyed@(K)` can call `.hash()` on a `K`; `extend HashMap@(K, V)` gets `K: Hashable + Eq`). The target can ADD a bound: `extend Box@(T: Display) describe()`, or `extend (T: Clone)[] second()` for an array target. A receiver whose type argument does not satisfy the added bound is [CE4006](error-catalog.md#ce4006) at the call. A bound is legal only at the top level of an `extend` target ([CE6110](error-catalog.md#ce6110) elsewhere), and a bound on a name that is a type is [CE2124](error-catalog.md#ce2124).
+**Bounds in the target**: a generic extension inherits every bound that its type declares (on `struct Keyed@(K: Hashable)`, the body of `extend@(K) Keyed@(K)` can call `.hash()` on a `K`; `extend@(K, V) HashMap@(K, V)` gets `K: Hashable + Eq`). The `extend@(...)` list can ADD a bound: `extend@(T: Display) Box@(T) describe()`, or `extend@(T: Clone) T[] second()` for an array target. A receiver whose type argument does not satisfy the added bound is [CE4006](error-catalog.md#ce4006) at the call. A bound is legal only in a type-parameter list ([CE6110](error-catalog.md#ce6110) in the target), and a declared parameter that is a type is [CE2124](error-catalog.md#ce2124).
+
+**Declared type parameters**: the type parameters of a target are declared in the `extend@(...)` list (`extend@(T) Box@(T)`, `extend@(K, V) HashMap@(K, V)`). Any other bare name in the target names a type, so a misspelled name is [CE2001](error-catalog.md#ce2001) and not a template. A declared parameter that the target does not hold is [CE2132](error-catalog.md#ce2132).
 
 ```sushi
 struct Box@(T):
     T value
 
-extend Box@(T: Display) describe() string:
+extend@(T: Display) Box@(T) describe() string:
     return "Box holding {self.value}"
 
 fn main() i32:
@@ -1686,7 +1688,7 @@ extend Box@(string) tag() i32:
 Two rules come with that. A **template and a concrete target for the same method name** overlap, and Sushi rejects the overlap rather than picking the more specific one — there is no specialization:
 
 ```sushi
-extend Box@(T) tag() i32: ...
+extend@(T) Box@(T) tag() i32: ...
 extend Box@(i32) tag() i32: ...    # error [CE0101]: duplicate function
                                    #   'extension method 'tag' for 'Box@(i32)''
 ```
@@ -1694,7 +1696,7 @@ extend Box@(i32) tag() i32: ...    # error [CE0101]: duplicate function
 And a **partially concrete target** is rejected too — name every type parameter, or make every argument concrete:
 
 ```sushi
-extend Pair@(i32, U) tag() i32: ...  # error [CE2098]: extension target 'Pair@(i32, U)'
+extend@(U) Pair@(i32, U) tag() i32: ...  # error [CE2098]: extension target 'Pair@(i32, U)'
                                      #   mixes concrete type arguments with type parameters
 ```
 

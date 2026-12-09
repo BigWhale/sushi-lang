@@ -164,9 +164,9 @@ extend i32 half_checked() i32 | OddError:
 # call site: n.half_checked()?? / .realise(0) / match
 
 # Method-level type params (solved from arguments; no call-site @() on methods) and
-# array targets (`extend T[]` binds the element; `extend i32[]` is concrete; anything
+# array targets (`extend@(T) T[]` binds the element; `extend i32[]` is concrete; anything
 # else in the element position is refused):
-extend List@(T) mapv@(U)(fn(T) -> U f) List@(U):
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U):
     let List@(U) out = List.new()
     foreach(x in self.iter()):
         out.push(f(x))

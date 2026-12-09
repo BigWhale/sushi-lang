@@ -248,8 +248,6 @@ def _constructed_struct(validator: TypeValidator, node: e.StructInit,
             reject_named_argument(validator, _first_written_name(node, declared), node.loc)
         return Constructed(None)
     if reject_sealed_fields(validator, name, "construct", node.decl_loc):
-        for arg in node.fields:
-            visit.check_expr(validator, arg.value)
         return Constructed(None)
     if generic:
         return generic_struct_instance(validator, node, name, written, expected)

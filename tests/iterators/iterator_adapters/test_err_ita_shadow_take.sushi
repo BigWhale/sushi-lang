@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE2097
 use <collections/iter>
 
-extend Iterator@(T) take(nom self, i64 n) i64:
+extend@(T) Iterator@(T) take(nom self, i64 n) i64:
     let i64 seen = 0
     foreach(_ in self):
         seen := seen + 1

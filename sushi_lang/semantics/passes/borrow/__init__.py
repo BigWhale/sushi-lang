@@ -49,7 +49,7 @@ from .consume import binds_a_bare_literal_string
 from .flow import FlowFacts, LoopFrame, record_exit, terminates
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
-from .regions import write_regions
+from .regions import View, write_regions
 from .state import BorrowState, OwnerChange
 from .statements import check_block
 from .types import TypeQueries
@@ -121,7 +121,7 @@ class BorrowChecker:
         # The statement that the walk is in, one entry for each open block, and each view
         # that a `let` made, with its owners and its statement (`regions.py`).
         self.statement_at: list[tuple[ShirBlock, int]] = []
-        self.views: Dict[LocalId, tuple[tuple[Owner, ...], ShirBlock, int]] = {}
+        self.views: Dict[LocalId, View] = {}
         # Each lent iterator call of the body, True for a state that is on the heap anyway,
         # and the lent calls that leave through a `peek` return (`iterators.py`).
         self.lent_calls: Dict[ShirId, bool] = {}

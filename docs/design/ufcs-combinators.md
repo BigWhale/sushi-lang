@@ -12,7 +12,7 @@ The headline: the `<collections/iter>` combinators exist in method form, written
 Sushi, shipped in the stdlib, on a general language feature users can also write:
 
 ```sushi
-extend List@(T) mapv@(U)(fn(T) -> U f) List@(U):
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U):
     let List@(U) out = List.new()
     foreach(x in self.iter()):
         out.push(f(x))
@@ -28,7 +28,7 @@ eager method is a one-line forwarder over them, with the same signature and the 
 promise:
 
 ```sushi
-public extend T[] map@(U)(fn(T) -> U f) List@(U):
+public extend@(T) T[] map@(U)(fn(T) -> U f) List@(U):
     return self.iter().map(nom f.clone()).collect()
 ```
 
@@ -79,12 +79,13 @@ an error at its declaration (`extension-visibility.md` C2).
 
 ### 3. Arrays: the element position binds
 
-A bare undeclared name in the element position of an array target binds a type
-parameter: `extend T[]` applies to every element type. A declared or built-in name is
+A name in the element position of an array target that the `extend@(...)` list declares
+binds a type parameter: `extend@(T) T[]` applies to every element type
+(`method-resolution.md`, ruling #1442; a bound goes in the list, `extend@(T: Clone) T[]`). A declared or built-in name is
 concrete: `extend i32[]`, `extend Crate[]`. Anything else in that position — a generic
 instantiation, a nested array — is [CE2101](../error-catalog.md#ce2101). A nested array as the element of a dynamic
 array target (`extend T[][]`, `extend i32[][]`, `extend i32[3][]`) is refused because
-`extend T[]` already covers it: `T` binds the inner array type, `i32[]` for an `i32[][]`
+`extend@(T) T[]` already covers it: `T` binds the inner array type, `i32[]` for an `i32[][]`
 receiver and `i32[3]` for an `i32[3][]` one.
 
 ### 4. Scope: List and T[]; HashMap later
@@ -186,7 +187,7 @@ unit is not in the build goes to the entry unit. The rule has three consequences
 
 ## Call-site-driven monomorphization
 
-**A generic-target extension copy is cut at the call too.** `extend Box@(T) m()`, a static,
+**A generic-target extension copy is cut at the call too.** `extend@(T) Box@(T) m()`, a static,
 and a concrete-argument target (`extend Box@(i32) m()`) get a copy only when a call reaches
 the method: one copy for each instance, method and declaring unit, the same mechanism as an
 array template and a method-generic. A method that no call reaches is not checked as a copy

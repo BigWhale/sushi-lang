@@ -5,13 +5,13 @@
 struct Slot@(T):
     T v
 
-extend Slot@(T) swapped(nom self, nom T next) Slot@(T):
+extend@(T) Slot@(T) swapped(nom self, nom T next) Slot@(T):
     return Slot(next)
 
-extend Slot@(T) take(nom self) T:
+extend@(T) Slot@(T) take(nom self) T:
     return nom self.v
 
-extend List@(T) with_one(poke self, nom T x) i32:
+extend@(T) List@(T) with_one(poke self, nom T x) i32:
     self.push(nom x)
     return self.len() as i32
 

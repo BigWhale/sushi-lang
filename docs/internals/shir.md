@@ -427,8 +427,12 @@ parameter from the function type.
 
 `Ownership` is in `sushi_lang/semantics/ownership.py`. Its values are MOVE, ADOPT and
 REJECT. A conditionally moved local gets a drop flag in SLIR lowering. `Region` (`owners`,
-`until`, `leaving`) is the borrow region of a view: each owner that it freezes, the
-statement of its last use on each path, and its leaving ends.
+`until`, `leaving`, `extra_owners`) is the borrow region of a view: each owner that it
+freezes, the statement of its last use on each path, its leaving ends, and, for a
+reference, the owners that are not the owner of its place (the owners of a `let`-borrow
+root). SLIR lowering opens the region of a reference over the root of its place and
+`extra_owners`; it never reads `owners` by position. A binder of an arm with alternatives
+freezes the owner of its root in each alternative.
 
 ### LiftResults
 

@@ -16,7 +16,7 @@ perk Checked:
 struct Crate@(E):
     i32 v
 
-extend Crate@(E) with Checked:
+extend@(E) Crate@(E) with Checked:
     fn check() bool:
         return inner_of_perk@(i32, E)(nom self.v).is_ok()
 

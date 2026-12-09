@@ -53,7 +53,7 @@ into_inner() is how a caller gets it back.
 - Parameter cap: The refill size in bytes. Anything below 1 becomes 8192.
 - Returns: The buffered reader.
 :##
-public extend BufReader@(R) static new(nom R src, i64 cap) BufReader@(R):
+public extend@(R) BufReader@(R) static new(nom R src, i64 cap) BufReader@(R):
     let i64 size = cap
     if (size < 1):
         size := 8192
@@ -75,7 +75,7 @@ length.
 - Returns: Whether any byte arrived. False means end of input.
 - Errors: IoError, when the underlying read failed.
 :##
-public extend BufReader@(R) fill(poke self) bool | IoError:
+public extend@(R) BufReader@(R) fill(poke self) bool | IoError:
     if (self.at_end):
         return Result.Ok(false)
     let u8[] chunk = self.inner.read_bytes(self.cap)??
@@ -93,7 +93,7 @@ The contract takes `poke self` (ruling on #546), which is what a buffered read
 needs -- its cursor moves -- so a generic written `@(R: Reader)` takes a
 BufReader@(File) exactly as it takes the File.
 :##
-extend BufReader@(R) with Reader:
+extend@(R) BufReader@(R) with Reader:
     ##:
     Reads what the window still has, as bytes, refilling it if it is spent.
 
@@ -143,7 +143,7 @@ and a line longer than the window spans as many refills as it needs.
 - Returns: The line, or None at end of input.
 - Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the line is not UTF-8.
 :##
-public extend BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
+public extend@(R) BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
     let u8[] line = from([])
     let bool saw_any = false
     while (true):
@@ -176,7 +176,7 @@ read() in a loop instead.
 - Returns: Everything from the cursor to the end of input.
 - Errors: IoError, when a refill failed.
 :##
-public extend BufReader@(R) read_all(poke self) string | IoError:
+public extend@(R) BufReader@(R) read_all(poke self) string | IoError:
     return Result.Ok(read_all(poke self)??)
 
 ##:
@@ -189,7 +189,7 @@ was.
 
 - Returns: The handle, now the caller's.
 :##
-public extend BufReader@(R) into_inner(nom self) R:
+public extend@(R) BufReader@(R) into_inner(nom self) R:
     return nom self.inner
 
 ##:
@@ -222,7 +222,7 @@ refused while compiling.
           Result.Err(_) -> return 1
   ```
 :##
-public extend BufReader@(R) into_parts(nom self) (R, u8[]):
+public extend@(R) BufReader@(R) into_parts(nom self) (R, u8[]):
     let u8[] unread = self.window.ss(self.pos, self.window.len() - self.pos)
     let R handle = nom self.inner
     return (handle, unread)
@@ -269,7 +269,7 @@ closes the descriptor. A later mention of the reader is refused while compiling.
           Result.Err(_) -> return 1
   ```
 :##
-public extend BufReader@(R) lines(nom self) Lines@(R):
+public extend@(R) BufReader@(R) lines(nom self) Lines@(R):
     return Lines(self, false)
 
 ##:
@@ -277,7 +277,7 @@ Answers the next line, or nothing when the input has ended.
 
 - Returns: Some(Ok(line)) for a line, Some(Err(e)) for the ONE failure, None at the end.
 :##
-public extend Lines@(R) next(poke self) Maybe@(Result@(string, IoError)):
+public extend@(R) Lines@(R) next(poke self) Maybe@(Result@(string, IoError)):
     if (self.stopped):
         let Maybe@(Result@(string, IoError)) ended = Maybe.None()
         return ended
@@ -320,7 +320,7 @@ into_inner() is how a caller gets it back.
   becomes 8192.
 - Returns: The buffered writer.
 :##
-public extend BufWriter@(W) static new(nom W dst, i64 cap) BufWriter@(W):
+public extend@(W) BufWriter@(W) static new(nom W dst, i64 cap) BufWriter@(W):
     let i64 size = cap
     if (size < 1):
         size := 8192
@@ -335,7 +335,7 @@ finish() is what promises that. The contract takes `poke self` (ruling on #546),
 so a generic written `@(W: Writer)` takes a BufWriter@(File) exactly as it
 takes the File or the console.
 :##
-extend BufWriter@(W) with Writer:
+extend@(W) BufWriter@(W) with Writer:
     ##:
     Sends everything waiting, then flushes the handle under it.
 
@@ -387,7 +387,7 @@ Drains the buffer if it has reached its size. Every write goes through this one 
 - Returns: Nothing.
 - Errors: IoError, when the drain failed.
 :##
-public extend BufWriter@(W) drain_if_full(poke self) ~ | IoError:
+public extend@(W) BufWriter@(W) drain_if_full(poke self) ~ | IoError:
     if (self.buf.len() >= self.cap):
         self.flush()??
     return Result.Ok(~)
@@ -402,7 +402,7 @@ costs no system call of its own.
 - Returns: Nothing.
 - Errors: IoError, when a drain failed.
 :##
-public extend BufWriter@(W) write_line(poke self, string data) ~ | IoError:
+public extend@(W) BufWriter@(W) write_line(poke self, string data) ~ | IoError:
     self.buf.extend_str(data)
     self.buf.push(10)
     self.drain_if_full()??
@@ -421,7 +421,7 @@ the last drain's failure cannot be lost.
 - Returns: Nothing.
 - Errors: IoError, when the final drain failed.
 :##
-public extend BufWriter@(W) finish(nom self) ~ | IoError:
+public extend@(W) BufWriter@(W) finish(nom self) ~ | IoError:
     self.flush()??
     return Result.Ok(~)
 
@@ -434,7 +434,7 @@ while compiling.
 - Returns: The handle, now the caller's.
 - Errors: IoError, when the final drain failed.
 :##
-public extend BufWriter@(W) into_inner(nom self) W | IoError:
+public extend@(W) BufWriter@(W) into_inner(nom self) W | IoError:
     self.flush()??
     return Result.Ok(nom self.sink)
 
@@ -444,7 +444,7 @@ Sends whatever is waiting when the writer is destroyed, and drops the error.
 A destructor has nowhere to put a Result, so a failure here is LOST. finish() is the
 checked path and exists for that reason.
 :##
-extend BufWriter@(W) with Drop:
+extend@(W) BufWriter@(W) with Drop:
     ##: Drains the buffer, ignoring a failure. :##
     fn drop(poke self) ~:
         match self.flush():

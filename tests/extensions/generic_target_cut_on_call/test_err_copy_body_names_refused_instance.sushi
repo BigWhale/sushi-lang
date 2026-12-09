@@ -6,7 +6,7 @@
 struct Holder@(E):
     Result@(i32, E) r
 
-extend T[] check() bool:
+extend@(T) T[] check() bool:
     let Holder@(T) h = Holder(Result.Ok(5))
     return h.r.is_ok()
 

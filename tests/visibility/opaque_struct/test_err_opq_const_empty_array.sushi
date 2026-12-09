@@ -1,0 +1,8 @@
+# A constant of the opaque `StringBuilder` with an empty `[]` field is CE3025 alone.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+const StringBuilder SB = StringBuilder(bytes: [], is_ascii: true)
+
+fn main() i32:
+    return 0

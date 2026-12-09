@@ -6,7 +6,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) static of(nom T v) Box@(T):
+extend@(T) Box@(T) static of(nom T v) Box@(T):
     return Box(v)
 
 fn k@(T: Hashable)(T x) i32:

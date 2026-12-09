@@ -9,7 +9,7 @@ perk Scaled:
 struct Box@(T):
     T item
 
-extend Box@(T) with Scaled:
+extend@(T) Box@(T) with Scaled:
     fn scaled(i32 spare) i32:
         return 1
 

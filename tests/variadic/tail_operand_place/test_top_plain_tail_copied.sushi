@@ -1,0 +1,18 @@
+# An operand of a variadic tail of a plain type is copied at its position. A later
+# operand that changes its place does not reach the copy (#1443).
+# EXPECT_STDOUT_EXACT: "12\n"
+
+fn bump(poke i32 x) i32:
+    x := x + 10
+    return 0
+
+fn total(...i32 values) i32:
+    let i32 t = 0
+    foreach(v in values.iter()):
+        t := t + v
+    return t
+
+fn main() i32:
+    let i32 x = 1
+    println(total(x, bump(poke x), x))
+    return 0

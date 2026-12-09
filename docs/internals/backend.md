@@ -371,6 +371,11 @@ driver emits the object with a different target machine, of level `codegen_level
 
 The passes of each level are listed in [Architecture](architecture.md#optimization-levels).
 
+`default<O2>` and the arithmetic checks have costs that the benchmarks show: the loop
+vectorizer on a strided loop, the check mode `--overflow=trap` and the division guards.
+[Optimization costs](../design/optimization.md) records each cost, its code shape, the
+measurement and the reason to keep the decision.
+
 To see the effect of a level, compare two dumps:
 
 ```bash

@@ -8,7 +8,7 @@ use <collections/iter>
 extend Iterator@(i64) first_or(poke self, i64 fallback) i64:
     return self.next().realise(fallback)
 
-extend Iterator@(T) advance(poke self) bool:
+extend@(T) Iterator@(T) advance(poke self) bool:
     return self.next().is_some()
 
 fn main() i32:

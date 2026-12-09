@@ -17,11 +17,11 @@ struct Box@(T):
 struct Holder@(T):
     Box@(T) inner
 
-extend Box@(T: Clone) with Display:
+extend@(T: Clone) Box@(T) with Display:
     fn to_str() string:
         return "crate"
 
-extend Box@(T: Clone) with Eq:
+extend@(T: Clone) Box@(T) with Eq:
     fn eq(Box@(T) other) bool:
         other
         return true

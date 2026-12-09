@@ -230,7 +230,24 @@ deriving it in several.
   `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
   the bounds or the count, and follow the same rule. The one check of each case is
-  `reject_change_before_the_end` (`passes/borrow/calls.py`).
+  `report_changes_before_the_end` (`passes/borrow/calls.py`).
+- **One change of a read place is one error (#1443).** A change that reaches more than one
+  earlier operand of a call, or more than one earlier hole of an interpolation, gives one
+  CE2412 at the change, with a note at each operand that it reaches. A move that a later
+  part makes is reported when that part is read, so a read of the moved owner in a still
+  later part of the same call or interpolation gives no second error (no CE2405 after the
+  CE2401). Rust gives two errors there (E0505 and E0382); Sushi gives one, because the
+  second follows from the first. When a later part changes the place of an operand that
+  the call reads in place, the `poke` of that part ended before the call runs, so the
+  error is CE2412 by the rule above, not CE2407: this includes a `peek self` receiver
+  (`x.plus(bump(poke x))`) and a plain receiver or a `Guaranteed` argument that owns. A
+  `peek` or a `poke` argument of the call itself is held while the call runs, and stays
+  CE2407 (`xs.g(poke xs)`). An `Owned` operand that owns, a `nom` argument or an operand
+  of a variadic tail `...T`, moves into the callee when the call runs, so a later part
+  that moves the same local is CE2401 with a note at the operand
+  (`show(s, take(nom s))`). A later `poke` of it is the borrow that the move meets
+  (CE2401 at the operand). An operand of a variadic tail of a plain type is copied at its
+  position, as a `Guaranteed` operand is (`total(x, bump(poke x))` reads the old `x`).
 - **A call holds its written receiver until it runs.** SLIR gives an `Inout` receiver (of
   a built-in method, or a `poke self` of an extension method) as a place, which it
   calculates at the position of the receiver, before the arguments run: the bounds check
@@ -242,7 +259,7 @@ deriving it in several.
   the receiver goes with the owner (#1406). A bare local or `var` receiver keeps its
   address, so `xs.push(wipe(poke xs))` stays legal and pushes onto the changed `xs`. Each
   has a note at the receiver. Rust refuses all of these (E0499, E0505). The check is
-  `reject_change_before_the_end`, with the receiver as one more operand of the call.
+  `report_changes_before_the_end`, with the receiver as one more operand of the call.
 
 ## 8. `.clone()`
 
@@ -372,7 +389,7 @@ OUT of the value that holds it, for example the `File` that a struct owns. `into
 `nom` marks the take, in the two positions a taken value can go to:
 
 ```sushi
-extend BufWriter@(W) into_inner(nom self) W | IoError:
+extend@(W) BufWriter@(W) into_inner(nom self) W | IoError:
     self.flush()??
     return nom self.sink            # a return
 

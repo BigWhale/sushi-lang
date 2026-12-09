@@ -10,7 +10,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T: Clone) unwrap() T:
+extend@(T: Clone) Box@(T) unwrap() T:
     return self.value.clone()
 
 fn main() i32:

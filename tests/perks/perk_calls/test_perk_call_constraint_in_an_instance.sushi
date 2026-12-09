@@ -24,7 +24,7 @@ extend Cat with Speaks:
     fn speak() string:
         return "meow"
 
-extend Box@(T: Display) with Speaks:
+extend@(T: Display) Box@(T) with Speaks:
     fn speak() string:
         return "box of {self.value}"
 

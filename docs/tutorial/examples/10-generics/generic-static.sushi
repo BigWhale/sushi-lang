@@ -1,14 +1,14 @@
 struct Cage@(T):
     T item
 
-extend Cage@(T) static holding(nom T item) Cage@(T):
+extend@(T) Cage@(T) static holding(nom T item) Cage@(T):
     return Cage(item)
 
 struct Pair@(A, B):
     A first
     B[] rest
 
-extend Pair@(A, B) static of_first(nom A a) Pair@(A, B):
+extend@(A, B) Pair@(A, B) static of_first(nom A a) Pair@(A, B):
     return Pair(a, from([]))
 
 fn weight(Cage@(i32) c) i32:

@@ -1,0 +1,15 @@
+# `resize` can move the buffer of `p.left`, and the slice reads `p.right`, a sibling
+# field (#1440).
+# EXPECT_STDOUT_EXACT: "q\n40\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string[] left
+    string[] right
+
+fn main() i32:
+    let Pair p = Pair(from([" abc ".clone(), "b".clone()]), from(["qz".clone()]))
+    p.left.resize(40, p.right[0][0..1])
+    println(p.left[39])
+    println(p.left.len())
+    return 0

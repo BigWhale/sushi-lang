@@ -8,10 +8,10 @@
 struct Box@(T):
     T v
 
-extend Box@(T) inner() i32:
+extend@(T) Box@(T) inner() i32:
     return 10
 
-extend Box@(T) outer() i32:
+extend@(T) Box@(T) outer() i32:
     return self.inner() + 1
 
 fn main() i32:

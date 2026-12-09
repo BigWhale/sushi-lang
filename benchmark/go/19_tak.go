@@ -10,5 +10,5 @@ func tak(x, y, z int32) int32 {
 }
 
 func main() {
-	fmt.Println(tak(22, 16, 8))
+	fmt.Println(tak(31, 20, 10))
 }

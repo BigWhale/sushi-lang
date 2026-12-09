@@ -8,8 +8,8 @@ offset, a compare, a `malloc` or `mem*` count and a `write` count. `with_string_
 
 The flags field holds two bits. `OWNED_BIT`: the value owns a heap buffer that RAII frees.
 `ASCII_BIT`: every byte is below 0x80, so a character index is a byte offset. A clear
-ASCII bit means "not known", and is always safe. `owned_of`, `ascii_of` and `with_flags`
-are the only reads and writes of field 2 after the construction.
+ASCII bit means "not known", and is always safe. `owned_of`, `ascii_of`, `ascii_at` and
+`with_flags` are the only reads and writes of field 2 after the construction.
 """
 from __future__ import annotations
 
@@ -166,10 +166,14 @@ def owned_or_empty(codegen: "LLVMCodegen", data: ir.Value, size: ir.Value, ascii
     return builder.select(no_bytes, empty_string(builder.module), owned, name=name)
 
 
-def _flag_of(builder: ir.IRBuilder, fat: ir.Value, bit: int, name: str) -> ir.Value:
-    flags = builder.extract_value(fat, FLAGS_FIELD, name=f"{name}_flags")
+def _bit_of(builder: ir.IRBuilder, flags: ir.Value, bit: int, name: str) -> ir.Value:
     masked = builder.and_(flags, ir.Constant(_FLAGS_TYPE, bit))
     return builder.icmp_unsigned("!=", masked, ir.Constant(_FLAGS_TYPE, 0), name=name)
+
+
+def _flag_of(builder: ir.IRBuilder, fat: ir.Value, bit: int, name: str) -> ir.Value:
+    flags = builder.extract_value(fat, FLAGS_FIELD, name=f"{name}_flags")
+    return _bit_of(builder, flags, bit, name)
 
 
 def owned_of(builder: ir.IRBuilder, fat: ir.Value) -> ir.Value:
@@ -180,6 +184,13 @@ def owned_of(builder: ir.IRBuilder, fat: ir.Value) -> ir.Value:
 def ascii_of(builder: ir.IRBuilder, fat: ir.Value) -> ir.Value:
     """The ASCII bit of the string value `fat`, as an i1."""
     return _flag_of(builder, fat, ASCII_BIT, "string_ascii")
+
+
+def ascii_at(builder: ir.IRBuilder, address: ir.Value, name: str = "string_ascii") -> ir.Value:
+    """The ASCII bit of the string at `address`, as an i1. It loads only the flags."""
+    i32 = ir.IntType(32)
+    slot = builder.gep(address, [ir.Constant(i32, 0), ir.Constant(i32, FLAGS_FIELD)])
+    return _bit_of(builder, builder.load(slot, name=f"{name}_flags"), ASCII_BIT, name)
 
 
 def with_flags(builder: ir.IRBuilder, fat: ir.Value, owned: Flag, ascii: Flag,

@@ -10,7 +10,7 @@ public struct Wrap@(T):
 public extend Vec length_sq() i32:
     return self.x * self.x + self.y * self.y
 
-public extend Wrap@(T) count() i32:
+public extend@(T) Wrap@(T) count() i32:
     return self.n
 
 public extend Wrap@(i32) doubled() i32:

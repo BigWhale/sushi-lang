@@ -5,7 +5,7 @@
 struct Box@(T: Hashable):
     T value
 
-extend Box@(T) h() u64:
+extend@(T) Box@(T) h() u64:
     return self.value.hash()
 
 fn main() i32:

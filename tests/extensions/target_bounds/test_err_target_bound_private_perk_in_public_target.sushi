@@ -11,10 +11,10 @@ public perk Show:
 public struct Crate@(T):
     T value
 
-public extend Crate@(T: Loud) f() i32:
+public extend@(T: Loud) Crate@(T) f() i32:
     return 1
 
-extend Crate@(T: Loud) with Show:
+extend@(T: Loud) Crate@(T) with Show:
     fn show() string:
         return "crate"
 

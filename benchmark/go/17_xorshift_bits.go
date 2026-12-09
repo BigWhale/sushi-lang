@@ -5,7 +5,7 @@ import "fmt"
 func main() {
 	x := uint64(88172645463325252)
 	var acc uint64
-	for i := 0; i < 10000000; i++ {
+	for i := 0; i < 80000000; i++ {
 		x ^= x << 13
 		x ^= x >> 7
 		x ^= x << 17

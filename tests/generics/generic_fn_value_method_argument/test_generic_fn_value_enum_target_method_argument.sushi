@@ -8,7 +8,7 @@ enum Slot@(T):
 fn hashit@(U: Hashable)(U x) u64:
     return x.hash()
 
-extend Slot@(T: Hashable) apply(fn(T) -> u64 f) u64:
+extend@(T: Hashable) Slot@(T) apply(fn(T) -> u64 f) u64:
     match self:
         Slot.Full(v) -> return f(v)
         Slot.Empty -> return 0

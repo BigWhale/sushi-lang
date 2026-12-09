@@ -4,7 +4,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T) swap@(T)(T other) T:
+extend@(T) Box@(T) swap@(T)(T other) T:
     return other
 
 fn main() i32:

@@ -2,7 +2,7 @@
 # constraint on a function: one error at the bound.
 # EXPECT_ERROR_CODES_EXACT: CE4003
 
-extend List@(T: Nope) f() i32:
+extend@(T: Nope) List@(T) f() i32:
     return self.len()
 
 fn main() i32:

@@ -1,0 +1,13 @@
+# A hole reads a place, a later hole moves it, and a third hole reads it again. The move
+# is one fault: CE2401 at the move, and no CE2405 that follows from it (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_after_move.sushi:12:30: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_after_move.sushi:12:15
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    println("{s} {take_s(nom s)} {s}")
+    return 0

@@ -1,5 +1,5 @@
 fn main() i32:
-    let i32 n = 160
+    let i32 n = 560
     let f64[] a = from([0.0; n * n])
     let f64[] b = from([0.0; n * n])
     let f64[] c = from([0.0; n * n])

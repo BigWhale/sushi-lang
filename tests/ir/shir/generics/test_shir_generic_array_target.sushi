@@ -8,13 +8,13 @@
 # the per-unit loop: the extension copy at the call, the perk copy when the method table
 # has no entry for `i32[]`. The copy fixpoint places each one, and lowering runs on it there.
 
-extend T[] twice_len() i32:
+extend@(T) T[] twice_len() i32:
     return (self.len() as i32) * 2
 
 perk Named:
     fn name() string
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "array"
 

@@ -20,7 +20,7 @@ from test_metadata import parse_test_metadata
 
 # The copy `tag` is cut for `i32[]`, which a call names, and not for `string[]`.
 TWINS = (
-    "extend T[] tag() i32:\n"
+    "extend@(T) T[] tag() i32:\n"
     "    return 7\n\n"
     "fn main() i32:\n"
     "    let i32[] a = from([1])\n"

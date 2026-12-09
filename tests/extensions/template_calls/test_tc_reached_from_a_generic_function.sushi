@@ -4,7 +4,7 @@
 struct Wrap@(T):
     T v
 
-extend Wrap@(T) inner(nom self) T:
+extend@(T) Wrap@(T) inner(nom self) T:
     return nom self.v
 
 fn unwrap@(T)(nom Wrap@(T) w) T:

@@ -8,7 +8,7 @@ struct Box@(T):
 fn k@(T: Hashable)(T x) i32:
     return ((x.hash() as i32) * 0) + 7
 
-extend Box@(T) static of(nom T v) Box@(T):
+extend@(T) Box@(T) static of(nom T v) Box@(T):
     return Box(v)
 
 fn o@(T: Hashable)(nom T x) i32:

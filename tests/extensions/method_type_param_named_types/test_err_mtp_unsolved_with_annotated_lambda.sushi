@@ -6,7 +6,7 @@
 struct P:
     i32 x
 
-extend List@(T) pick@(U)(fn(T) -> i32 f) List@(U):
+extend@(T) List@(T) pick@(U)(fn(T) -> i32 f) List@(U):
     foreach(x in self.iter()):
         println(f(x))
     return List.new()

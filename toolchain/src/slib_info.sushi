@@ -1109,53 +1109,55 @@ fn print_perk_list(MsgValue perks, Opts o) ~:
             return ~
     println("")
 
-##: The base name a manifest gives an array template (`extend T[] with P`). :##
+##: The base name a manifest gives an array template (`extend@(T) T[] with P`). :##
 const string ARRAY_BASE_KEY = "$array"
 
 ##:
-Writes the target of an implementation record, for example `Box@(T)` or `T[]`.
+Writes the header of an implementation record, for example `extend@(T) Box@(T)` or
+`extend@(T) T[]`.
 
 - Parameter r: The implementation record.
-- Returns: The target.
+- Returns: The header.
 :##
 fn render_impl_target(MsgValue r) string:
-    let string bounded = render_target_bounds(r)
     if (get_str(r, "type") == ARRAY_BASE_KEY):
-        if (bounded != ""):
-            return "({bounded})[]"
         let string element = join_at(r, "type_args", ", ")
-        return "{element}[]"
+        return render_header("{element}[]", r)
     let string target = to_surface(get_str(r, "type"))
-    if (bounded != ""):
-        return "{target}@({bounded})"
     if (len_at(r, "type_args") == 0):
-        return target
+        return render_header(target, r)
     let string body = join_at(r, "type_args", ", ")
-    return "{target}@({body})"
+    return render_header("{target}@({body})", r)
 
 ##:
-Writes the target of an extension record, with the bounds it writes, for example
-`List@(T: Clone)` or `(T: Clone)[]`.
+Writes the header of an extension record, with the type parameters it declares, for
+example `extend@(T: Clone) List@(T)` or `extend i32`.
 
 - Parameter e: The extension record.
-- Returns: The target.
+- Returns: The header.
 :##
 fn render_extension_target(MsgValue e) string:
-    let string target = to_surface(get_str(e, "type"))
-    let string bounded = render_target_bounds(e)
-    if (bounded == ""):
-        return target
-    if (target.ends_with("[]")):
-        return "({bounded})[]"
-    match target.find("@("):
-        Maybe.Some(at) -> return "{target[0..at]}@({bounded})"
-        Maybe.None() -> return target
+    return render_header(to_surface(get_str(e, "type")), e)
+
+##:
+Writes `extend@(T: Clone) List@(T)`, or `extend List@(i32)` when the record declares no
+type parameter.
+
+- Parameter target: The target as written.
+- Parameter r: The extension or implementation record.
+- Returns: The header.
+:##
+fn render_header(string target, MsgValue r) string:
+    let string declared = render_target_bounds(r)
+    if (declared == ""):
+        return "extend {target}"
+    return "extend@({declared}) {target}"
 
 ##:
 Writes the parameters of a template target with their bounds, for example `T: Clone, U`.
 
 - Parameter r: The extension or implementation record.
-- Returns: The text, or `""` when the target writes no bound.
+- Returns: The text, or `""` when the target declares no type parameter.
 :##
 fn render_target_bounds(MsgValue r) string:
     match r:
@@ -1221,7 +1223,7 @@ fn print_impl_records(MsgValue impls, bool pending, Opts o) bool:
                 p := open_record(p)
                 let string target = render_impl_target(r)
                 let string contract = get_str(r, "perk")
-                println("  extend {target} with {contract}:")
+                println("  {target} with {contract}:")
                 p := print_doc(r, "    ", o)
                 p := print_methods(r, p, o)
             return p
@@ -1284,7 +1286,7 @@ fn print_extension_records(MsgValue exts, bool pending, Opts o) bool:
                 if (get_bool(e, "static")):
                     marker := "static "
                 let string sig = render_callable(e, o)
-                println("  {export}extend {target} {marker}{sig}")
+                println("  {export}{target} {marker}{sig}")
                 p := print_doc(e, "    ", o)
             return p
         _ ->

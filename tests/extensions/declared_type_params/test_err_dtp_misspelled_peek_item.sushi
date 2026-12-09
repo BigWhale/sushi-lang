@@ -1,0 +1,16 @@
+# A misspelled type name in an extension target is CE2001: a type parameter of an
+# extension is declared in `extend@(...)`, so `Strnig` is no type parameter (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+use <collections/iter>
+
+extend Iterator@(peek Strnig) count_all(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string[] xs = from(["Mostly", "Harmless"])
+    println(xs.iter().count_all())
+    return 0

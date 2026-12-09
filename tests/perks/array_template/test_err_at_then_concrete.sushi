@@ -5,7 +5,7 @@
 perk Named:
     fn name() string
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "arr"
 

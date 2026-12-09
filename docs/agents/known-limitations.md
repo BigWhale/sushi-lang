@@ -26,7 +26,7 @@ and the reason is not clear. A limitation that is fixed leaves this list; the hi
    `.rodata` like any other: writing a field is refused, and so is a `poke self` method on one,
    because `.rodata` may not be written. A `peek self` method READS one, and so
    does `let peek T x = C` (#713).
-2. A nested array is not an array extension TARGET (`extend T[][]`, `extend i32[3][]` are CE2101; `extend T[]` binds `T = i32[]` and covers the receiver).
+2. A nested array is not an array extension TARGET (`extend T[][]`, `extend i32[3][]` are CE2101; `extend@(T) T[]` binds `T = i32[]` and covers the receiver).
 3. A named argument names a FIELD, so a struct construction is the only place that takes
    one: a function call, a method call and an enum variant construction read their
    arguments by position, and a name written there is an error. A struct construction

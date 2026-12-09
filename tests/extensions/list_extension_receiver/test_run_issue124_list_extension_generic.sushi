@@ -6,7 +6,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "7\n"
 
-extend List@(T) first_or(T dflt) T:
+extend@(T) List@(T) first_or(T dflt) T:
     return self.get(0).realise(dflt)
 
 fn main() i32:

@@ -5,7 +5,7 @@
 perk Named:
     fn named() i32
 
-extend NoSuchBase@(T) with Named:
+extend@(T) NoSuchBase@(T) with Named:
     fn named() i32:
         return 1
 

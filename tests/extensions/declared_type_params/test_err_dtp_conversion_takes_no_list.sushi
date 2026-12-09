@@ -1,0 +1,16 @@
+# A conversion takes no `extend@(...)` list: its source is never a template (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE6001
+# EXPECT_STDERR_CONTAINS: a conversion takes no type-parameter list
+
+error Low:
+    Bad
+
+error High:
+    Wrapped
+
+extend@(T) Low as High:
+    return High.Wrapped
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,5 +1,5 @@
 def main():
-    w, h, max_iter = 240, 160, 100
+    w, h, max_iter = 1800, 1200, 100
     inside = 0
     for py in range(h):
         for px in range(w):

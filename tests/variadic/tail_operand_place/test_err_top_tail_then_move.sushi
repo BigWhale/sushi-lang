@@ -1,0 +1,20 @@
+# An operand of a variadic tail that owns moves into the tail when the call runs, after
+# every operand ran. A later operand that moves the same local is refused (CE2401), with
+# a note at the operand (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_top_tail_then_move.sushi:19:24: error [CE2401]
+# EXPECT_STDERR_CONTAINS: is taken here, by `show(...)`, after the move
+# EXPECT_STDERR_CONTAINS: test_err_top_tail_then_move.sushi:19:10
+# EXPECT_STDERR_LACKS: this is a bug in the Sushi compiler
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn show(...string values) ~:
+    foreach(v in values.iter()):
+        println(v)
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    show(s, take_s(nom s).to_str())
+    return 0

@@ -1078,7 +1078,7 @@ Tells the crate of a clonable value.
 
 - Returns: One.
 :##
-extend Crate@(T: Clone) clone_count() i32:
+extend@(T: Clone) Crate@(T) clone_count() i32:
     return 1
 
 ##:
@@ -1087,7 +1087,7 @@ The first code.
 - Parameter codes: The codes.
 - Returns: The code.
 :##
-public extend Crate@(T) first_code(i32[] codes) i32 dont_panic because "the caller passes a non-empty array":
+public extend@(T) Crate@(T) first_code(i32[] codes) i32 dont_panic because "the caller passes a non-empty array":
     return codes[0]
 
 ##:
@@ -1104,11 +1104,11 @@ The value of the crate, with no copy.
 
 - Returns: A view of the value.
 :##
-public extend Crate@(T) value_view() peek T:
+public extend@(T) Crate@(T) value_view() peek T:
     return self.value
 
 ##: A crate of a hashable value has a name. :##
-extend Crate@(T: Hashable) with Named:
+extend@(T: Hashable) Crate@(T) with Named:
     ##:
     The name.
 
@@ -1169,15 +1169,15 @@ REPORT_LINES = (
     "  error ReportFault:",
     "  error ReportDecode@(T):",
     "  extend ReportFault as ReportWrap",
-    "  extend Crate@(T: Hashable) with Named:",
+    "  extend@(T: Hashable) Crate@(T) with Named:",
     "  public extend Colour static pick(i32[] codes) Colour",
-    "  public extend Crate@(T) first_code(i32[] codes) i32",
+    "  public extend@(T) Crate@(T) first_code(i32[] codes) i32",
     '  report_lib: head dont_panic because "the caller passes a non-empty array"',
     '  report_lib: Colour.pick dont_panic because "the caller passes a \\"non-empty\\" array"',
     '  report_lib: code_at dont_panic because "codes is as long as xs"',
     '  report_lib: Crate@(T).first_code dont_panic because "the caller passes a non-empty array"',
     "  fn front(i32[] xs) peek i32[]",
-    "  public extend Crate@(T) value_view() peek T",
+    "  public extend@(T) Crate@(T) value_view() peek T",
 )
 # The prefixes of the lines that neither half may print: the container has no kind and
 # no bitcode section, and the manifest has no platform. A report that exits 0 is checked.
@@ -1185,7 +1185,7 @@ REPORT_ABSENT = ("Kind:", "Platform:", "Bitcode:")
 # Whole lines of `_REPORT_LIBRARY` that neither half may print: the index lists only what a
 # consumer can see, so the private extension template `clone_count` does not print. A
 # report that exits 0 is checked.
-REPORT_ABSENT_LINES = ("  extend Crate@(T: Clone) clone_count() i32",)
+REPORT_ABSENT_LINES = ("  extend@(T: Clone) Crate@(T) clone_count() i32",)
 REPORT_CONSUMER_STDOUT = ("blue 42\nmade 7\n4\n-1\n5\npick 9\n4\n8\n2\nview\n"
                           "ReportWrap.Held(ReportFault.Bad(3))\n")
 # The consumer passes `--dont-panic` (D9). It instantiates the two marked templates of

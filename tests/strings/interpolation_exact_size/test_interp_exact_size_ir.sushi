@@ -1,0 +1,19 @@
+# An interpolation with no part through `Display` allocates the exact size of its text: it
+# formats each part first, sums the sizes and allocates once. A number hole adds the size
+# of its digits, not a fixed bound of 64 bytes.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: key_of uadd.with.overflow.i64(i64 64
+# EXPECT_IR_HOLDS: key_of @llvm.uadd.with.overflow.i64(i64 %hole_len, i64 %number_size)
+# EXPECT_IR_HOLDS: key_of @malloc(i64 %capacity)
+# EXPECT_STDOUT_EXACT: "key7 4\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn key_of(i32 i) string:
+    return "key{i}"
+
+fn main() i32:
+    let string key = key_of(7)
+    let i64 size = key.size()
+    println("{key} {size}")
+    return 0

@@ -50,12 +50,21 @@ if TYPE_CHECKING:
 
 class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
-    span of the change, what the change was (`calls.check_interp`) and whether it moved
-    the owner."""
+    span of the change, what the change was (`calls.check_interp`), whether it moved
+    the owner, and the field path under the owner that it writes (`reads.field_path`;
+    empty for the whole owner)."""
     owner: Owner
     span: Optional[Span]
     what: str
     is_move: bool = False
+    path: tuple[str, ...] = ()
+
+    def reaches(self, owner: Owner, path: tuple[str, ...]) -> bool:
+        """Does the change write the storage at `path` under `owner`? A field path that is
+        not a prefix of the other is a sibling, and a write of one is no change of the
+        other."""
+        shorter = min(len(path), len(self.path))
+        return self.owner == owner and path[:shorter] == self.path[:shorter]
 
 
 @dataclass
@@ -85,8 +94,9 @@ class BorrowState:
     declared_at_span: Optional[Span] = None   # where the variable was introduced
     moved_at_span: Optional[Span] = None      # where ownership was transferred away
     consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
-    move_reported_by: Optional[Owner] = None  # the walk whose CE2412 reports the move
+    move_reported_by: Optional[Owner] = None  # the walk or later part that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
+    extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks

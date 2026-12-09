@@ -1,0 +1,20 @@
+# A call reads two operands that own where they are, and a later argument changes their
+# place. The change is one fault: one CE2412 at the change, with one note for each
+# operand. It is not CE2407: the `poke` ends before the call reads its operands (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_lpd_call_two_operands_then_poke.sushi:19:23: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `show(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_lpd_call_two_operands_then_poke.sushi:19:10
+# EXPECT_STDERR_CONTAINS: test_err_lpd_call_two_operands_then_poke.sushi:19:13
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn show(string a, string b, i32 n) ~:
+    println("{a} {b} {n}")
+
+fn main() i32:
+    let string x = "Mostly Harmless".clone()
+    show(x, x, modify(poke x))
+    return 0

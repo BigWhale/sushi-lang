@@ -3,7 +3,7 @@ package main
 import "fmt"
 
 func main() {
-	n := int32(2500)
+	n := int32(14000)
 	a := make([]int32, n)
 	seed := int32(12345)
 	for i := int32(0); i < n; i++ {

@@ -1,7 +1,7 @@
 # An extend T[] method whose body calls itself on a T[][]. Each copy names a new copy
 # with a deeper element type, so the chain has no end.
 # EXPECT_ERROR_CODES_EXACT: CE0151
-extend T[] deepen(i32 n) i32:
+extend@(T) T[] deepen(i32 n) i32:
     if (n == 0):
         return 0
     let T[][] outer = from([])

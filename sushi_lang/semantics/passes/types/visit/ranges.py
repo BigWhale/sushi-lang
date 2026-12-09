@@ -108,8 +108,8 @@ def range_item(validator: TypeValidator, node: e.Range, item: Optional[Type],
     for bound in bounds:
         ty = typed[id(bound)]
         if ty is not None and not is_numeric_type(ty):
-            er.emit(validator.reporter, er.ERR.CE2072, bound.loc, got=display_type(ty),
-                    expected="integer type")
+            er.emit(validator.reporter, er.ERR.CE2072, bound.loc, kind="integer types",
+                    got=display_type(ty), expected="integer type")
             continue
         reject_other_bound(validator, bound, ty, item,
                            None if source is None or source is bound else source.loc)

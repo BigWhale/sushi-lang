@@ -167,7 +167,7 @@ perk Show:
 struct Box@(T):
     T item
 
-extend Box@(T: Display) with Show:
+extend@(T: Display) Box@(T) with Show:
     fn show() string:
         return "boxed {self.item}"
 
@@ -182,7 +182,7 @@ fn main() i32:
 
 A concrete type argument is a **constraint** rather than a parameter name, the same rule
 an extension target follows: `extend Box@(i32) with Show` applies to `Box@(i32)` and to
-nothing else, and a partially concrete target such as `extend Pair@(i32, U) with Show` is
+nothing else, and a partially concrete target such as `extend@(U) Pair@(i32, U) with Show` is
 **[CE2098](error-catalog.md#ce2098)** -- there is no partial specialization. The compiler makes no copy for an
 instantiation that the program does not name.
 
@@ -201,9 +201,9 @@ template that has no instance, and a concrete implementation that the program do
 use.
 
 `Drop` is no exception: a generic target may implement it, and each instantiation's copy
-carries it. A `Drop` implementation adds no bound: `extend Guard@(T: Clone) with Drop` is
+carries it. A `Drop` implementation adds no bound: `extend@(T: Clone) Guard@(T) with Drop` is
 **[CE4019](error-catalog.md#ce4019)**, because an instance that the bound excludes would release nothing. The orphan rule still applies and reads the target's BASE name, so only the
-unit that declares `Box` may write `extend Box@(T) with Drop` (**[CE4012](error-catalog.md#ce4012)**). A wrapper
+unit that declares `Box` may write `extend@(T) Box@(T) with Drop` (**[CE4012](error-catalog.md#ce4012)**). A wrapper
 whose fields already own needs no `Drop` of its own -- destroying its fields destroys the
 handle -- so declare one when the wrapper has something of its OWN to say, such as
 flushing a buffer before the handle closes.
@@ -214,7 +214,7 @@ with a note at the first. Implement the perk on the template, or on each concret
 
 ### Every array may implement a perk
 
-`extend T[] with P` is a template over the element type. It covers every dynamic array:
+`extend@(T) T[] with P` is a template over the element type. It covers every dynamic array:
 `i32[]`, `string[]`, a nested `i32[][]` (with `T = i32[]`) and an array of a struct. The
 compiler makes the copy for an array type when the program uses that array type with the
 perk:
@@ -223,7 +223,7 @@ perk:
 perk Named:
     fn name() string
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "{self.len()} items"
 
@@ -240,7 +240,7 @@ fn main() i32:
 
 The body may name `T`: `let T head = self[0]` holds an element. The compiler checks the
 body one time, with `T` opaque, so the body can do with an element only what a bound
-promises. The array form of a bound is `extend (T: Display)[] with P`: an array whose
+promises. The array form of a bound is `extend@(T: Display) T[] with P`: an array whose
 element has no `Display` then does not implement `P`.
 
 The predefined perks are legal on an array template. `Display` gives `println(xs)` and a
@@ -250,7 +250,7 @@ of `==` or `<` at the top level, and it is not a `HashMap` key, with an implemen
 not. A `Hashable` implementation also answers a direct `xs.hash()`.
 
 The rules of an array extension apply: `extend i32[] with P` is ONE array type, a nested
-target `extend T[][] with P` is **[CE2101](error-catalog.md#ce2101)**, and a library ships an array template. `extend T[] with Drop` is **[CE4016](error-catalog.md#ce4016)**: no unit declares an array type.
+target `extend T[][] with P` is **[CE2101](error-catalog.md#ce2101)**, and a library ships an array template. `extend@(T) T[] with Drop` is **[CE4016](error-catalog.md#ce4016)**: no unit declares an array type.
 
 ## Generic Constraints
 
@@ -375,7 +375,7 @@ extend Point with Eq:
     fn eq(Point other) bool:
         return self.x == other.x
 
-extend Box@(T) with Eq:
+extend@(T) Box@(T) with Eq:
     fn eq(Box@(T) other) bool:
         return self.tag == other.tag
 
@@ -650,21 +650,21 @@ Perk-related compiler errors:
 | Code | Description | Example |
 |------|-------------|---------|
 | [CE4001](error-catalog.md#ce4001) | Duplicate perk definition | Declaring `Describe` twice, or declaring `Hashable`, `Drop`, `Eq`, `Ord`, `Display` or `Clone`, which the compiler predefines |
-| [CE4002](error-catalog.md#ce4002) | Type already implements perk | Two `extend Point with Hashable:` blocks, or `extend T[] with P` and `extend i32[] with P` |
+| [CE4002](error-catalog.md#ce4002) | Type already implements perk | Two `extend Point with Hashable:` blocks, or `extend@(T) T[] with P` and `extend i32[] with P` |
 | [CE4003](error-catalog.md#ce4003) | Unknown perk, or a perk out of the unit's scope | `extend Point with UnknownPerk:`, or `@(T: Named)` where only another unit imports `Named` |
 | [CE4004](error-catalog.md#ce4004) | Method signature mismatch | Wrong parameter types, modes or return type; also a template header that does not match for every `T` |
 | [CE4005](error-catalog.md#ce4005) | Missing required method | Perk defines `hash()` but implementation lacks it |
 | [CE4006](error-catalog.md#ce4006) | Type doesn't implement required perk | `Container@(T: Hashable)` used with a type that is not `Hashable`. Reported one time, at the type that names the instantiation, with a note at the constraint |
 | [CE4017](error-catalog.md#ce4017) | `Clone` implemented by hand | `extend Point with Clone:`; the compiler decides `Clone` |
 | [CE4018](error-catalog.md#ce4018) | Clone of a type parameter with no `Clone` | `x.clone()` in `fn f@(T)(T x)` |
-| [CE4019](error-catalog.md#ce4019) | `Drop` with a bound in its target | `extend Guard@(T: Clone) with Drop:` |
-| [CE2124](error-catalog.md#ce2124) | Bound on a name that is a type | `extend Box@(Point: Clone) m()` |
+| [CE4019](error-catalog.md#ce4019) | `Drop` with a bound in its target | `extend@(T: Clone) Guard@(T) with Drop:` |
+| [CE2124](error-catalog.md#ce2124) | Bound on a name that is a type | `extend@(Point: Clone) Box@(Point) m()` |
 | [CE6110](error-catalog.md#ce6110) | Bound outside the top level of a target | `fn f@(T)(Box@(T: Clone) b)` |
 | [CE4007](error-catalog.md#ce4007) | Method name conflict | A perk method and an extension method of the same name on one type |
 | [CE4010](error-catalog.md#ce4010) | Perk cannot have type parameters | `perk Conv@(T):`, or `fn show@(U)(U x)` in an implementation |
 | [CE4011](error-catalog.md#ce4011) | Private perk used from another unit | `extend Box with other.PrivatePerk:`, or `@(T: other.PrivatePerk)` |
 | [CE4012](error-catalog.md#ce4012) | `Drop` implemented outside the declaring unit | `extend lib.Handle with Drop:` in a consumer |
-| [CE4016](error-catalog.md#ce4016) | `Drop` on a type that no unit declares | `extend i32[] with Drop:`, `extend T[] with Drop:`, `extend string with Drop:` |
+| [CE4016](error-catalog.md#ce4016) | `Drop` on a type that no unit declares | `extend i32[] with Drop:`, `extend@(T) T[] with Drop:`, `extend string with Drop:` |
 | [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name |
 | [CE4014](error-catalog.md#ce4014) | Static method in a perk | `static fn get() i32` in an implementation |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |

@@ -6,7 +6,7 @@ use "helpers/ecopy_cst" as c
 struct Box@(T):
     T v
 
-extend Box@(T) run() i32:
+extend@(T) Box@(T) run() i32:
     return c.tick(4)
 
 fn main() i32:

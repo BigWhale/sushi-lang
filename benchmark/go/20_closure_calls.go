@@ -13,5 +13,5 @@ func applyAll(f func(int32) int32, n int32) int64 {
 func main() {
 	k := int32(3)
 	f := func(x int32) int32 { return (x%100)*k + 1 }
-	fmt.Println(applyAll(f, 10000000))
+	fmt.Println(applyAll(f, 200000000))
 }

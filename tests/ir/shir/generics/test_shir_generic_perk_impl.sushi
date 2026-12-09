@@ -15,7 +15,7 @@ struct Box@(T):
     T value
     i32 size
 
-extend Box@(T) with Show:
+extend@(T) Box@(T) with Show:
     fn show() string:
         return "box of {self.size}"
 

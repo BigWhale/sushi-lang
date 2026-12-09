@@ -1,0 +1,17 @@
+# A `peek` binder in the second alternative of an arm points into the second part of a
+# tuple literal. A change of that part in the arm, before a read of the binder, is CE2412.
+# EXPECT_ERROR_CODE: CE2412
+
+fn shout(string a, string b) ~:
+    let string s = "{a}"
+    let string t = "{b}"
+    match (s, t):
+        (peek u, "n") | ("m", peek u) ->
+            t := "gone"
+            println(u)
+        (_, _) -> println("none")
+    println("{s} {t}")
+
+fn main() i32:
+    shout("m", "x")
+    return 0

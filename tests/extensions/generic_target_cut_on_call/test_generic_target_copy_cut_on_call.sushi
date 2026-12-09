@@ -6,7 +6,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) tag() i32:
+extend@(T) Box@(T) tag() i32:
     return 3
 
 fn main() i32:

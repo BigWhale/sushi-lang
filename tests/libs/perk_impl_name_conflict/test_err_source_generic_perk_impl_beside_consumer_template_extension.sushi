@@ -5,7 +5,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE4007
 use <lib/conflict_box>
 
-extend Box@(T) show() string:
+extend@(T) Box@(T) show() string:
     return "own"
 
 fn main() i32:

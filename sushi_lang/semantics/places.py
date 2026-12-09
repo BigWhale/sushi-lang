@@ -32,6 +32,12 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.nodes import Hole, ShirNode
 
+# The SHIR kinds that name storage of the program: SLIR lowering gives an operand of one the
+# place itself (`Lowering.operand`). Any other operand that is no constant is a temporary of
+# its statement, and a view local when its value is a view (a slice, a view call, a `??`).
+# The `borrow` pass reads the same kinds (`calls._held_in_a_region`).
+NAMED_PLACES = (e.LocalRef, e.StorageRef, e.Field, e.Index)
+
 
 class Step(enum.Flag):
     """The kinds of step a walk may cross on its way to the root."""

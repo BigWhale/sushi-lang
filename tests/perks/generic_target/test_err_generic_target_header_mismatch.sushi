@@ -9,7 +9,7 @@ perk Sz:
 struct Box@(T):
     T v
 
-extend Box@(T) with Sz:
+extend@(T) Box@(T) with Sz:
     fn sz() bool:
         return true
 

@@ -7,7 +7,7 @@ struct Box@(T):
 fn hashit@(U: Hashable)(U x) u64:
     return x.hash()
 
-extend Box@(T: Hashable) apply(fn(T, T) -> u64 f) u64:
+extend@(T: Hashable) Box@(T) apply(fn(T, T) -> u64 f) u64:
     return f(self.v, self.v)
 
 fn main() i32:

@@ -5,7 +5,7 @@ struct Cell@(T):
     T v
     i32 n
 
-extend Cell@(T) bump(nom self) Cell@(T):
+extend@(T) Cell@(T) bump(nom self) Cell@(T):
     return Cell(nom self.v, self.n + 1)
 
 fn main() i32:

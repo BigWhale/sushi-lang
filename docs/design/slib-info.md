@@ -156,7 +156,7 @@ above the first member, so one `pending` flag covers the owner and its members.
 - **Perks.** The section lists each public perk of the library.
 - **Perk implementations.** The concrete implementations, then the generic-target
   templates, in one section: a reader who asks "what implements `Show`" wants one list, and
-  `extend Box@(T) with Show` answers for each `Box`. The record of a generic-target
+  `extend@(T) Box@(T) with Show` answers for each `Box`. The record of a generic-target
   template holds the base name and the parameters as written, so the tool builds the header
   again, and never parses it from the source slice. `perk` is a reserved word, so the tool
   cannot bind the name of the contract to a variable called `perk`.

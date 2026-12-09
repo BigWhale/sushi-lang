@@ -1,0 +1,20 @@
+# A `peek self` receiver is read where it is, when the call runs. A later argument that
+# changes it is refused by the rule of a later part (CE2412), not as two borrows at one
+# time (CE2407): the `poke` ends before the call runs (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'x' while 'x.plus(...)' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_lpd_peek_self_scalar_then_poke.sushi:19:25: error [CE2412]
+# EXPECT_STDERR_CONTAINS: is read here, by `x.plus(...)`, after the change
+# EXPECT_STDERR_CONTAINS: test_err_lpd_peek_self_scalar_then_poke.sushi:19:13
+
+extend i32 plus(peek self, i32 n) i32:
+    return self + n
+
+fn bump(poke i32 x) i32:
+    x := x + 1
+    return 0
+
+fn main() i32:
+    let i32 x = 1
+    println(x.plus(bump(poke x)))
+    return 0

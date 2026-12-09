@@ -9,7 +9,7 @@
 use "helpers/ev_c3_crates"
 use "helpers/ev_c3_tpl_labels"
 
-extend Hamper@(T) badge() i32:
+extend@(T) Hamper@(T) badge() i32:
     return 2
 
 fn main() i32:

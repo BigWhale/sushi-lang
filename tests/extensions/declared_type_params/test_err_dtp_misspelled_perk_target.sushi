@@ -1,0 +1,18 @@
+# A misspelled type name in the target of a perk implementation is CE2001 (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+
+perk Named:
+    fn name() string
+
+struct Box@(T):
+    T value
+
+extend Box@(Strnig) with Named:
+    fn name() string:
+        return "box"
+
+fn main() i32:
+    let Box@(string) b = Box("Mostly Harmless")
+    println(b.name())
+    return 0

@@ -403,6 +403,9 @@ class ExtendDef(Node):
     # The target of the template of a copy as the source wrote it (`Box@(T)`), so a
     # diagnostic about the declaration names the declaration. None on a written one.
     template_target: Optional[str] = None
+    # The header of that template as the source wrote it (`extend@(T) Box@(T)`, #1442),
+    # for a help that names the declaration. None on a written one.
+    template_header: Optional[str] = None
     # The key of a call-site copy; see `FuncDef`. None on every other extension.
     instance_key: Optional[tuple] = None
     # The `dont_panic` marker; see `FuncDef`.

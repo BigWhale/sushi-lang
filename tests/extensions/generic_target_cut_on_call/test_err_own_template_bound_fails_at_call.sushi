@@ -9,7 +9,7 @@ use "units/own_wins_label"
 perk Tagged:
     fn tag() i32
 
-extend Bin@(T: Tagged) label() i32:
+extend@(T: Tagged) Bin@(T) label() i32:
     return 2
 
 fn main() i32:

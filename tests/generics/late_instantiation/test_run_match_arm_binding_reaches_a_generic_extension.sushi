@@ -8,7 +8,7 @@
 struct Wrap@(T):
     T item
 
-extend Wrap@(T: Clone) inner() T:
+extend@(T: Clone) Wrap@(T) inner() T:
     return self.item.clone()
 
 fn wrap@(T)(nom T v) Wrap@(T) | StdError:

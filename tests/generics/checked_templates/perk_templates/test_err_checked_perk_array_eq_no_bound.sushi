@@ -5,7 +5,7 @@
 perk Same:
     fn same() bool
 
-extend T[] with Same:
+extend@(T) T[] with Same:
     fn same() bool:
         return self[0] == self[1]
 

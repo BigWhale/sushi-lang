@@ -1,9 +1,9 @@
 # The help of a refusal in an array template spells the bound in the array form
 # (#1070): `(T: Eq)[]`.
 # EXPECT_ERROR_CODES_EXACT: CE2514
-# EXPECT_STDERR_CONTAINS: "'(T: Eq)[]'"
+# EXPECT_STDERR_CONTAINS: "'extend@(T: Eq) T[]'"
 
-extend T[] same_ends() bool:
+extend@(T) T[] same_ends() bool:
     return self[0] == self[1]
 
 fn main() i32:

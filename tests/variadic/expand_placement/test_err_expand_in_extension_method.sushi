@@ -5,7 +5,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T) each() ~:
+extend@(T) Box@(T) each() ~:
     expand(a in self):
         println("Mostly Harmless")
 

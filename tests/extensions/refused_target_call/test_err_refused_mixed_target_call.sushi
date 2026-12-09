@@ -6,7 +6,7 @@ struct Box@(T, U):
     T a
     U b
 
-extend Box@(T, i32) twice() i32:
+extend@(T) Box@(T, i32) twice() i32:
     return 2
 
 fn main() i32:

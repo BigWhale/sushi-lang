@@ -12,10 +12,10 @@ perk B:
 struct Box@(T: A + B):
     T v
 
-extend Box@(T) one() i32:
+extend@(T) Box@(T) one() i32:
     return 1
 
-extend Box@(T) two() i32:
+extend@(T) Box@(T) two() i32:
     return 2
 
 fn main() i32:

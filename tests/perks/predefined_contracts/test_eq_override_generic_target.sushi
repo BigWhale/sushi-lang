@@ -6,7 +6,7 @@ struct Box@(T):
     T value
     i32 tag
 
-extend Box@(T) with Eq:
+extend@(T) Box@(T) with Eq:
     fn eq(Box@(T) other) bool:
         return self.tag == other.tag
 

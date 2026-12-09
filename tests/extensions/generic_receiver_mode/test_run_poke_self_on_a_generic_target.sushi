@@ -8,7 +8,7 @@ struct Cell@(T):
     T item
     i32 count
 
-extend Cell@(T) bump(poke self) ~:
+extend@(T) Cell@(T) bump(poke self) ~:
     self.count := 42
 
 fn main() i32:

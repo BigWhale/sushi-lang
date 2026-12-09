@@ -15,7 +15,7 @@ struct Holder@(E):
 struct Box@(E):
     i32 v
 
-extend Box@(E) with Checks:
+extend@(E) Box@(E) with Checks:
     fn check() bool:
         let Holder@(E) h = Holder(Result.Ok(self.v))
         return h.r.is_ok()

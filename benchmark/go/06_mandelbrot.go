@@ -3,7 +3,7 @@ package main
 import "fmt"
 
 func main() {
-	w, h, maxIter := int32(240), int32(160), int32(100)
+	w, h, maxIter := int32(1800), int32(1200), int32(100)
 	inside := int32(0)
 	for py := int32(0); py < h; py++ {
 		for px := int32(0); px < w; px++ {

@@ -10,7 +10,7 @@ struct Box@(T):
 perk Tagged:
     fn tag() i32
 
-extend Box@(T) tag() i32:
+extend@(T) Box@(T) tag() i32:
     return 1
 
 extend Box@(i32) with Tagged:

@@ -6,7 +6,7 @@
 struct Box@(T):
     T item
 
-extend Box@(T) size() i32 | StdError:
+extend@(T) Box@(T) size() i32 | StdError:
     return 1
 
 fn main() i32:

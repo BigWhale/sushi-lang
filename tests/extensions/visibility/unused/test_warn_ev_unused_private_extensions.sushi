@@ -31,10 +31,10 @@ extend i32 never_called() i32:
 extend Crate static never_built() Crate:
     return Crate(0)
 
-extend List@(T) never_listed() i32:
+extend@(T) List@(T) never_listed() i32:
     return self.len() as i32
 
-extend T[] never_arrayed() i32:
+extend@(T) T[] never_arrayed() i32:
     return self.len() as i32
 
 extend i32 by_dead() i32:

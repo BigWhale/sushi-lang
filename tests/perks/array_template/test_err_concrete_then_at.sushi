@@ -9,7 +9,7 @@ extend i32[] with Named:
     fn name() string:
         return "ints"
 
-extend T[] with Named:
+extend@(T) T[] with Named:
     fn name() string:
         return "arr"
 

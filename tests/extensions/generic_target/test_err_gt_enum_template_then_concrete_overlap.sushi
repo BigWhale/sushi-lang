@@ -6,7 +6,7 @@ enum Wrap@(T):
     Full(T)
     Empty
 
-extend Wrap@(T) tag() i32:
+extend@(T) Wrap@(T) tag() i32:
     return 0
 
 extend Wrap@(i32) tag() i32:

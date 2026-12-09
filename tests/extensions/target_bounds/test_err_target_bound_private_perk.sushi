@@ -4,7 +4,7 @@
 
 use "helpers/loud" as h
 
-extend List@(T: h.Loud) f() i32:
+extend@(T: h.Loud) List@(T) f() i32:
     return self.len() as i32
 
 fn main() i32:

@@ -11,11 +11,11 @@ perk B:
 struct Box@(T):
     T v
 
-extend Box@(T) with A:
+extend@(T) Box@(T) with A:
     fn f() i32:
         return 1
 
-extend Box@(T) with B:
+extend@(T) Box@(T) with B:
     fn f() i32:
         return 2
 

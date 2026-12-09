@@ -9,7 +9,7 @@ fn wrap@(T)(nom T x) i32:
     let i32 n = Box(x).item_count()
     return n
 
-extend Box@(U) item_count() i32:
+extend@(U) Box@(U) item_count() i32:
     return 1
 
 fn main() i32:

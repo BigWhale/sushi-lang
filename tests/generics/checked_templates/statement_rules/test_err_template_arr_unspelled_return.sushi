@@ -3,7 +3,7 @@
 # instantiates it (#1070).
 # EXPECT_ERROR_CODES_EXACT: CE2030
 
-extend T[] size() i32 | StdError:
+extend@(T) T[] size() i32 | StdError:
     return self.len()
 
 fn main() i32:

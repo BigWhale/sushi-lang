@@ -12,7 +12,7 @@ struct Feed@(T):
     T[] items
     i32 at
 
-extend Feed@(T: Clone) next(poke self) Maybe@(Result@(T, Bad)):
+extend@(T: Clone) Feed@(T) next(poke self) Maybe@(Result@(T, Bad)):
     let i32 at = self.at
     self.at := self.at + 1
     match self.items.get(at):

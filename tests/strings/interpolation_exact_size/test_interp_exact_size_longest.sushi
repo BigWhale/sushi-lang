@@ -1,0 +1,32 @@
+# Each hole writes its longest text into a buffer of the exact size: the i64 minimum, the
+# u64 maximum, a negative f64 with a three-digit exponent and a char of four UTF-8 bytes.
+# EXPECT_STDOUT_EXACT: "[-9223372036854775808|18446744073709551615|-1.79769e+308|𐍈|true] 67\n[-128|255|-32768|65535|-2147483648|4294967295|-3.40282e+38] 59\nMostly Harmless 15\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i64 low = -9223372036854775807 - 1
+    let u64 high = 18446744073709551615
+    let f64 far = -1.7976931348623157e308
+    let char wide = '𐍈'
+    let bool flag = true
+    let string wide_text = "[{low}|{high}|{far}|{wide}|{flag}]"
+    let i64 wide_size = wide_text.size()
+    println("{wide_text} {wide_size}")
+
+    let i8 a = -128
+    let u8 b = 255
+    let i16 c = -32768
+    let u16 d = 65535
+    let i32 e = -2147483647 - 1
+    let u32 f = 4294967295
+    let f32 g = -3.40282e38
+    let string narrow_text = "[{a}|{b}|{c}|{d}|{e}|{f}|{g}]"
+    let i64 narrow_size = narrow_text.size()
+    println("{narrow_text} {narrow_size}")
+
+    let string empty = ""
+    let string greeting = "{empty}Mostly{empty} Harmless{empty}"
+    let i64 greeting_size = greeting.size()
+    println("{greeting} {greeting_size}")
+    return 0

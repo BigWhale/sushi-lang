@@ -11,7 +11,7 @@
 struct Box@(T):
     T value
 
-extend Box@(T) tag() i32:
+extend@(T) Box@(T) tag() i32:
     return 1
 
 extend Box@(i32) tag() i32:

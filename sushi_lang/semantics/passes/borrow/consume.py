@@ -491,10 +491,16 @@ def view_owners(checker: 'BorrowChecker', owner) -> tuple:
     owner, so a change of that owner must reach the second binding too. Each binding
     holds the whole set, so a chain of any length reaches the first owner.
     """
+    return (owner, *owners_of_owner(checker, owner))
+
+
+def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
+    """The owners of `owner` that a binding out of it freezes too: those of a `let`-borrow
+    root (`view_owners`), else none."""
     state = checker.borrow_state.get(owner)
     if state is not None and state.is_let_borrow and not state.is_lent_iterator:
-        return (owner, *state.borrows_from)
-    return (owner,)
+        return state.borrows_from
+    return ()
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

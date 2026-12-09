@@ -5,7 +5,7 @@ struct Pair@(A, B):
     A first
     B[] rest
 
-extend Pair@(A, B) static of_first(nom A a) Pair@(A, B):
+extend@(A, B) Pair@(A, B) static of_first(nom A a) Pair@(A, B):
     return Pair(a, from([]))
 
 fn main() i32:

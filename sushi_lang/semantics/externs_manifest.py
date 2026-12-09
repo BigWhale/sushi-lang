@@ -34,7 +34,6 @@ RESERVED_EXTERNS: dict[str, tuple] = {
 # (#472). `backend/codegen_llvm.py` reads the runtime half to give it weak_odr (#1358).
 INLINE_RUNTIME_SYMBOLS: frozenset[str] = frozenset({
     "llvm_strlen",
-    "llvm_strcmp",
 })
 
 # The body of the program's `main`: the C `main` is a wrapper that calls it

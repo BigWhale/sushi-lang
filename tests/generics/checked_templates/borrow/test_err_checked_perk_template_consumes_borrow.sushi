@@ -12,7 +12,7 @@ fn take@(T: Display)(nom T x) i32:
 struct Box@(T: Display):
     T v
 
-extend Box@(T) with Count:
+extend@(T) Box@(T) with Count:
     fn count() i32:
         return take(nom self.v)
 

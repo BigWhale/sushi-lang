@@ -1,0 +1,10 @@
+# A bound stands in the `extend@(...)` list, not in the target (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE6110
+# EXPECT_STDERR_CONTAINS: '@(T: Clone)'
+
+extend List@(T: Clone) twice() i32:
+    return 2
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

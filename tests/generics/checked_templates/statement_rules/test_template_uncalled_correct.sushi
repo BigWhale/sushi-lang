@@ -14,14 +14,14 @@ fn pick@(T)(nom T item, i32 n) T | StdError:
         return Result.Err(StdError.Error)
     return Result.Ok(item)
 
-extend Box@(T) count(i32 n) i32:
+extend@(T) Box@(T) count(i32 n) i32:
     let i32 doubled = n * 2
     return doubled
 
-extend T[] size_plus(i32 n) i32:
+extend@(T) T[] size_plus(i32 n) i32:
     return (self.len() as i32) + n
 
-extend Box@(T) with Sized:
+extend@(T) Box@(T) with Sized:
     fn size() i32 | StdError:
         return Result.Ok(1)
 

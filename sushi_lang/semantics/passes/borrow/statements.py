@@ -481,8 +481,11 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         arms.check(checker, root)
         if node.consumes:
             consume(checker, root)
-    owners = {local: _view_owners_of(checker, node, root)
-              for arm in node.arms for local, root in _binder_roots(node, arm.pattern, roots)}
+    owners: dict[LocalId, tuple] = {}
+    for arm in node.arms:
+        for local, root in _binder_roots(node, arm.pattern, roots):
+            owners[local] = tuple(dict.fromkeys(
+                (*owners.get(local, ()), *_view_owners_of(checker, node, root))))
     clear_borrows(checker)
 
     def enter(index: int) -> tuple[Sequence[LocalId], Sequence[tuple[Owner, Owner]]]:
@@ -495,8 +498,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         frame: list[tuple[Owner, Owner]] = []
         declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame)
         declare_reference_binders(checker, node, references[index],
-                                  dict(_binder_roots(node, arm.pattern, roots)), arm.body,
-                                  frame)
+                                  _roots_by_binder(node, arm.pattern, roots), arm.body, frame)
         return declare_taken_binders(checker, taken_binders(arm.pattern)), frame
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
 
@@ -536,14 +538,26 @@ def in_place_roots(checker: 'BorrowChecker', node: s.Match) -> tuple[e.ShirExpr,
 
 def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]
                   ) -> list[tuple[LocalId, e.ShirExpr]]:
-    """Each bare binder of an arm with the root that it views: the part of an in-place
-    tuple literal that holds it, else the scrutinee."""
-    if isinstance(pattern, p.Or):
-        pattern = pattern.alternatives[0]
-    if roots and isinstance(pattern, p.Tuple):
-        return [(local, root) for root, item in zip(roots, pattern.elements, strict=True)
-                for local in _arm_binders(item, pattern.loc)]
-    return [(local, node.scrutinee) for local in _arm_binders(pattern, None)]
+    """Each binder of an arm with a root that it views, once for each alternative of `|`:
+    the part of an in-place tuple literal that holds it, else the scrutinee."""
+    found: list[tuple[LocalId, e.ShirExpr]] = []
+    for alt in pattern.alternatives if isinstance(pattern, p.Or) else [pattern]:
+        if roots and isinstance(alt, p.Tuple):
+            found += [(local, root) for root, item in zip(roots, alt.elements, strict=True)
+                      for local in _arm_binders(item, alt.loc)]
+        else:
+            found += [(local, node.scrutinee) for local in _arm_binders(alt, None)]
+    return found
+
+
+def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[e.ShirExpr, ...]
+                     ) -> dict[LocalId, tuple[e.ShirExpr, ...]]:
+    """Each binder of an arm with every root that it views (`_binder_roots`)."""
+    found: dict[LocalId, tuple[e.ShirExpr, ...]] = {}
+    for local, root in _binder_roots(node, pattern, roots):
+        if not any(seen is root for seen in found.get(local, ())):
+            found[local] = (*found.get(local, ()), root)
+    return found
 
 
 def _arm_binders(pattern: p.ShirPattern | p.PatBinding, at: Optional[Span]

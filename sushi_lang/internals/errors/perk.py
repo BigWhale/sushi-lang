@@ -32,7 +32,7 @@ _add(ErrorMessage("CE4005", Severity.ERROR,
 
 _add(ErrorMessage("CE4006", Severity.ERROR,
     "type {type} does not implement perk {perk} required by constraint",
-    Category.PERK, "A type constraint requires the type to implement a specific perk. Add an implementation with 'extend {type} with {perk}:'. A call, a written type or a constructor in a generic body (#1070) passes a type parameter on to another generic. The parameter satisfies a constraint only when a constraint of its own promises it: add the constraint to the type parameter of the caller. An extension or a perk implementation can add a bound in its target (`extend List@(T: Clone)`); a call on a receiver whose type argument does not satisfy it is refused at the call. An element of a pack, which an 'expand' binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more (#1070, R6)."))
+    Category.PERK, "A type constraint requires the type to implement a specific perk. Add an implementation with 'extend {type} with {perk}:'. A call, a written type or a constructor in a generic body (#1070) passes a type parameter on to another generic. The parameter satisfies a constraint only when a constraint of its own promises it: add the constraint to the type parameter of the caller. An extension or a perk implementation can add a bound in its target (`extend@(T: Clone) List@(T)`); a call on a receiver whose type argument does not satisfy it is refused at the call. An element of a pack, which an 'expand' binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more (#1070, R6)."))
 
 _add(ErrorMessage("CE4007", Severity.ERROR,
     "method {method} conflicts with perk method from {perk}",
@@ -61,7 +61,7 @@ _add(ErrorMessage("CE4012", Severity.ERROR,
 # TEMPLATE now, instantiated once per instantiation the program names and registered
 # under the interned name, so the key a concrete receiver resolves to is the key the
 # implementation is filed under. The rule had nothing left to refuse and the code was
-# retired. `extend BufWriter@(W) with Drop` is what needed it.
+# retired. `extend@(W) BufWriter@(W) with Drop` is what needed it.
 
 _add(ErrorMessage("CE4014", Severity.ERROR,
     "perk '{perk}' cannot hold the static method '{method}'",
@@ -69,7 +69,7 @@ _add(ErrorMessage("CE4014", Severity.ERROR,
 
 _add(ErrorMessage("CE4016", Severity.ERROR,
     "'Drop' cannot be implemented for '{type}': no unit declares that type",
-    Category.PERK, "The orphan rule of CE4012, at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums `StdError` and `IoError`. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. Before this code the implementation was accepted and `drop()` never ran, because the compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct. A type that a stdlib source module declares (`FileError`, `NetError`, `EnvError`) has a declaring unit, so it is CE4012."))
+    Category.PERK, "The orphan rule of CE4012, at a type no unit declares: a primitive, a `string`, a fixed or a dynamic array (an array template `extend@(T) T[]` included), `List`, `HashMap`, `Own`, `Maybe`, `Result` and the predefined error enums `StdError` and `IoError`. Only the unit that declares a type may say what releasing it means, and no unit declares one of these. Before this code the implementation was accepted and `drop()` never ran, because the compiler gives these types their own release. A resource needs a type of its own: declare a struct that holds the value and implement `Drop` on that struct. A type that a stdlib source module declares (`FileError`, `NetError`, `EnvError`) has a declaring unit, so it is CE4012."))
 
 _add(ErrorMessage("CE4015", Severity.ERROR,
     "perk '{perk}' gives '{method}' a second home: perk '{other}' already provides it",

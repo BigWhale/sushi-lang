@@ -9,7 +9,7 @@ struct Box@(T):
 perk Tagged:
     fn tagvalue() i32
 
-extend Box@(T: Tagged) bumped() i32:
+extend@(T: Tagged) Box@(T) bumped() i32:
     let i32 bump = 1
     let fn(i32) -> i32 f = |i32 x| x + bump
     let i32 r = f(self.value.tagvalue())

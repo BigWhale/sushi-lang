@@ -115,6 +115,13 @@ Each step has a runner test under `tests/unit/runner/`.
   `EXPECT_COMPILER_STDOUT_CONTAINS` (a text of the stdout of the last compilation, for
   example the `Front end:` line);
   `OUTPUT_PATH: rel` (the `-o` path inside the copy; the one way a fixture spells `--lib`).
+- The overflow mode of the corpus is `trap`: the runner adds `--overflow=trap` to each
+  build of a fixture (its build, the second build of a rebuild fixture, each library build)
+  whose flags do not spell `--overflow`. The compiler default is `wrap` (ADR 0004).
+  `NO_OVERFLOW_FLAG` builds with no `--overflow` flag, to prove the default; beside a
+  spelled `--overflow` it fails the fixture. The one helper is `with_corpus_overflow`
+  (`tests/test_metadata.py`). This is how the runner checks, so no runner option turns it
+  off. The rule and the directive are in `tests/TEST_METADATA_GUIDE.md`.
 - A success test that prints MUST carry an `EXPECT_STDOUT_*` (ratchet:
   `tests/unit/test_stdout_coverage.py`).
 - A fixture's IDENTITY is its path under `tests/`, not its file name. `collect_fixtures` is

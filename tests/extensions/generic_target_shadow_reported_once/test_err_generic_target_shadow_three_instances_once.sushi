@@ -3,7 +3,7 @@
 struct Crate@(T):
     T v
 
-extend Crate@(T) hash() u64:
+extend@(T) Crate@(T) hash() u64:
     return 7 as u64
 
 fn main() i32:

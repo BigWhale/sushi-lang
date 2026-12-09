@@ -4,7 +4,7 @@
 struct Cage@(T):
     T[] items
 
-extend Cage@(T) static empty() Cage@(T):
+extend@(T) Cage@(T) static empty() Cage@(T):
     return Cage(from([]))
 
 fn main() i32:

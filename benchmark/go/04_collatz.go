@@ -4,7 +4,7 @@ import "fmt"
 
 func main() {
 	best, bestN := int32(0), int32(0)
-	for start := int32(1); start < 300000; start++ {
+	for start := int32(1); start < 1200000; start++ {
 		x := int64(start)
 		steps := int32(0)
 		for x != 1 {

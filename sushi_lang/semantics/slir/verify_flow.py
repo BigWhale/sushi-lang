@@ -443,6 +443,12 @@ def _named_by(term: tm.SlirTerminator) -> list[int]:
     return []
 
 
+def overlaps(one: p.Place, other: p.Place) -> bool:
+    """Do `one` and `other` share storage: is one of them the other or a projection of it?
+    A sibling field is no overlap."""
+    return _within(one, other) or _within(other, one)
+
+
 def _within(outer: p.Place, place: p.Place) -> bool:
     """Whether `place` is `outer` or a projection of it."""
     while True:

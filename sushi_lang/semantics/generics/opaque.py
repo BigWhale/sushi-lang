@@ -62,8 +62,9 @@ def note_opaque(builder: 'DiagnosticBuilder',
 def bound_hint(param: TypeParameter, perk: str) -> str:
     """The bound a help asks for, quoted, in the form the declaration writes it (#1070).
 
-    `'@(T: Clone)'` in a declaration's type-parameter list, `'Box@(T: Clone)'` and
-    `'(T: Clone)[]'` in the target of an extension or a perk template.
+    `'@(T: Clone)'` in a declaration's type-parameter list, and
+    `'extend@(T: Clone) Box@(T)'` or `'extend@(T: Clone) T[]'` for an extension or a perk
+    template (#1442).
     """
     form = param.bound_form or f"@({param.written()}: {{perk}})"
     bounds = " + ".join((*param.constraints, perk))

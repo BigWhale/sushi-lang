@@ -2,16 +2,16 @@
 # comparison's i1 (#737).
 # EXPECT_STDOUT_EXACT: "true false\nfalse true\ntrue\ntrue\n"
 
-extend Result@(T, E) fine() bool:
+extend@(T, E) Result@(T, E) fine() bool:
     return self.is_ok()
 
-extend Result@(T, E) bad() bool:
+extend@(T, E) Result@(T, E) bad() bool:
     return self.is_err()
 
-extend Result@(T, E) fine_ch() bool | StdError:
+extend@(T, E) Result@(T, E) fine_ch() bool | StdError:
     return Result.Ok(self.is_ok())
 
-extend Result@(T, E) spelled() string:
+extend@(T, E) Result@(T, E) spelled() string:
     return "{self.is_ok()}"
 
 fn main() i32:

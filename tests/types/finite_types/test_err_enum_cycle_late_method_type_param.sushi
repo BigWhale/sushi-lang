@@ -8,7 +8,7 @@ enum Tree@(T):
     Leaf(T)
     Node(Tree@(T))
 
-extend List@(T) wrap@(U)(U x) Tree@(U):
+extend@(T) List@(T) wrap@(U)(U x) Tree@(U):
     return Tree.Leaf(x)
 
 fn main() i32:

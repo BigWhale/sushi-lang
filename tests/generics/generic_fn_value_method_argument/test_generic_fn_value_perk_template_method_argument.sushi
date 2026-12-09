@@ -10,7 +10,7 @@ perk Applies:
 fn hashit@(U: Hashable)(U x) u64:
     return x.hash()
 
-extend Box@(T) with Applies:
+extend@(T) Box@(T) with Applies:
     fn apply(fn(i32) -> u64 f) u64:
         return f(7)
 

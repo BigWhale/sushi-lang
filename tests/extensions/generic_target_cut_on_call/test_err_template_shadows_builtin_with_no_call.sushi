@@ -5,7 +5,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) hash() u64:
+extend@(T) Box@(T) hash() u64:
     return 1 as u64
 
 fn main() i32:

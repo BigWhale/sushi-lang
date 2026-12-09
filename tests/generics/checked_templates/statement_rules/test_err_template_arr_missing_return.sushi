@@ -2,7 +2,7 @@
 # at the template, also when no call instantiates it (#1070).
 # EXPECT_ERROR_CODES_EXACT: CE0107
 
-extend T[] size() i32:
+extend@(T) T[] size() i32:
     println("no return")
 
 fn main() i32:

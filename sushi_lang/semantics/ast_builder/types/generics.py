@@ -1,11 +1,13 @@
 """Parser for generic type instantiations."""
 from __future__ import annotations
-from typing import Callable, NoReturn, Optional, List, TYPE_CHECKING, Tuple
+from typing import (Callable, Dict, List, Mapping, NoReturn, Optional,
+                    TYPE_CHECKING, Tuple)
+from types import MappingProxyType
 from lark import Tree, Token
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
 from sushi_lang.semantics.generics.extension_targets import TargetParams
 from sushi_lang.semantics.generics.types import GenericTypeRef
-from sushi_lang.semantics.typesys import DynamicArrayType, Type, UnknownType
+from sushi_lang.semantics.typesys import Type
 from sushi_lang.semantics.ast import BoundedTypeParam
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
     first_name, first_tree, ice, is_type_node, name_tokens)
@@ -81,76 +83,137 @@ def parse_type_list(type_list_node: Tree, ast_builder: 'ASTBuilder') -> List[Typ
 
 
 # The two grammar nodes of a bound in a type position: `T: Clone` in a type-argument
-# list, and `(T: Clone)` as a parenthesized type. Only the target reader below takes one.
+# list, and `(T: Clone)` as a parenthesized type. Every position refuses one (CE6110).
 BOUNDED_ARGUMENT_NODES = ("bounded_type_arg", "bounded_paren_t")
 
 
-def parse_extension_target(node: Tree, ast_builder: 'ASTBuilder') -> Tuple[Optional[Type], TargetParams]:
-    """The target of an `extend`, and what each argument at its top level declares.
+# What `extend@(...)` declares, by name (#1442): the one source of a target's type
+# parameters. Empty for a target with no `@(...)` list.
+DeclaredParams = Mapping[str, BoundedTypeParam]
+NO_DECLARED_PARAMS: DeclaredParams = MappingProxyType({})
 
-    A target can put a bound on a type parameter, `extend List@(T: Clone)` and
-    `extend (T: Clone)[]` (#1070). This reads the TOP level of the target and nothing
-    deeper: an argument that is not a bare name goes through `_parse_type`, so a bound
-    inside it is CE6110. The second value is index-aligned with the `@(...)` arguments, or
-    it holds the one array element: a `BoundedTypeParam` for a bare name (no constraints)
-    or a bounded name, and None for every other argument.
+
+def declared_target_params(type_params_node: Optional[Tree],
+                           ast_builder: 'ASTBuilder') -> Dict[str, BoundedTypeParam]:
+    """The type parameters an `extend@(...)` list declares, by name, in written order.
+
+    A name written twice is CE2133 at the second one: the target could not tell the two
+    apart (#1442).
+    """
+    declared: Dict[str, BoundedTypeParam] = {}
+    for param in parse_bounded_type_params(type_params_node) or ():
+        if param.name in declared:
+            ast_builder.recover(
+                SyntaxDiagnostic("CE2133", span=param.loc, name=param.name).help(
+                    f"remove the second '{param.name}', or give it a name of its own"),
+                None)
+            continue
+        declared[param.name] = param
+    return declared
+
+
+def parse_extension_target(node: Tree, ast_builder: 'ASTBuilder',
+                           declared: DeclaredParams = NO_DECLARED_PARAMS
+                           ) -> Tuple[Optional[Type], TargetParams]:
+    """The target of an `extend`, and the declared type parameter at each top-level argument.
+
+    The second value is index-aligned with the `@(...)` arguments, or it holds the one
+    array element: the `BoundedTypeParam` that `extend@(...)` declares for a bare name
+    there, and None for every other argument (#1442). A bound in the target itself goes
+    through `_parse_type`, which refuses it (CE6110): a bound stands in the list.
     """
     if node.data in ("generic_type_t", "qualified_generic_type_t"):
-        return _bounded_generic_target(node, ast_builder)
+        return _read_generic(node, _target_reader(ast_builder, declared))
     if node.data == "dynamic_array_t":
         element = next((child for child in node.children if is_type_node(child)), None)
-        if element is not None and element.data == "bounded_paren_t":
-            param = _target_param(element)
-            return DynamicArrayType(base_type=UnknownType(name=param.name)), (param,)
-        if element is not None and element.data == "name_t":
-            return ast_builder._parse_type(node), (_target_param(element),)
+        if element is not None:
+            return ast_builder._parse_type(node), (_declared_at(element, declared),)
     return ast_builder._parse_type(node), ()
 
 
-def _bounded_generic_target(node: Tree, ast_builder: 'ASTBuilder'
-                            ) -> Tuple[Optional[Type], TargetParams]:
-    """A `@(...)` target: a bounded name is an `UnknownType`, any other argument a type."""
-    def read_arg(child: Tree) -> Tuple[Optional[Type], Optional[BoundedTypeParam]]:
-        if child.data == "bounded_type_arg":
-            param = _target_param(child)
-            return UnknownType(name=param.name), param
-        return (ast_builder._parse_type(child),
-                _target_param(child) if child.data == "name_t" else None)
-
-    return _read_generic(node, read_arg)
+def _target_reader(ast_builder: 'ASTBuilder', declared: DeclaredParams) -> ArgReader:
+    """A `@(...)` target argument: its type, and the parameter it declares, if any."""
+    return lambda child: (ast_builder._parse_type(child), _declared_at(child, declared))
 
 
-def parse_method_target(node: Tree, ast_builder: 'ASTBuilder'
+def _declared_at(node: Tree, declared: DeclaredParams) -> Optional[BoundedTypeParam]:
+    """The declared type parameter a bare name at the top level of a target names.
+
+    A `peek` on an iterator item is part of the item mode, so `Iterator@(peek T)` names
+    `T` too.
+    """
+    if node.data == "reference_t":
+        node = next((child for child in node.children if is_type_node(child)), node)
+    if node.data != "name_t":
+        return None
+    name = first_name(node.children)
+    return declared.get(str(name)) if name is not None else None
+
+
+def parse_method_target(node: Tree, ast_builder: 'ASTBuilder',
+                        declared: DeclaredParams = NO_DECLARED_PARAMS
                         ) -> Tuple[Optional[Type], TargetParams]:
     """The target of an extension method: `parse_extension_target`, and `Iterator@(...)`.
 
     An iterator target keeps its item, with its mode, as in a type position. A bare name
-    or a bounded name as the item declares a type parameter, as it does in the element
-    of an array target. A perk implementation reads its target with
+    that `extend@(...)` declares, as the item, is a type parameter, as it is in the
+    element of an array target. A perk implementation reads its target with
     `parse_extension_target` alone, so an iterator is no target of one.
     """
     from sushi_lang.semantics.ast_builder.types.iterators import (
         is_iterator_node, parse_iterator_type)
     if node.data not in ("generic_type_t", "qualified_generic_type_t") \
             or not is_iterator_node(node):
-        return parse_extension_target(node, ast_builder)
-    from sushi_lang.semantics.generics.iterators import ITERATOR_BASE, iterator_of
+        return parse_extension_target(node, ast_builder, declared)
     type_list = first_tree(node.children, "type_list")
     if type_list is None:
         ice(node, "a generic type without a type list")
     args = [child for child in type_list.children if _is_type_arg(child)]
-    if len(args) == 1 and args[0].data == "bounded_type_arg":
-        param = _target_param(args[0])
-        names = name_tokens(node.children)
-        namespace = str(names[0]) if len(names) > 1 else None
-        return (iterator_of(UnknownType(name=param.name), base_name=ITERATOR_BASE,
-                            namespace=namespace), (param,))
     target = parse_iterator_type(node, args, ast_builder)
-    return target, (_target_param(args[0]) if args[0].data == "name_t" else None,)
+    return target, (_declared_at(args[0], declared),)
+
+
+def reject_unused_target_params(declared: DeclaredParams, params: TargetParams,
+                                target_node: Optional[Tree],
+                                ast_builder: 'ASTBuilder') -> None:
+    """CE2132 for a type parameter that `extend@(...)` declares and the target does not hold.
+
+    A type parameter of an extension is solved from the receiver alone, so a parameter
+    that the target does not name can never be solved (#1442). A name that the target
+    holds deeper than its top level (`extend@(T) T[][]`, `extend@(T) Box@(T[])`) is not
+    this error: the collect pass judges that target (CE2101 for an array).
+    """
+    used = {param.name for param in params if param is not None}
+    if target_node is not None:
+        used |= _held_names(target_node, top=True)
+    for name, param in declared.items():
+        if name in used:
+            continue
+        ast_builder.recover(
+            SyntaxDiagnostic("CE2132", span=param.loc, name=name).help(
+                f"write '{name}' as an argument of the target, or remove it from the "
+                f"'extend@(...)' list"), None)
+
+
+def _held_names(node: Tree, top: bool) -> set:
+    """The names that a target holds in a type-argument, element or item position, at
+    any depth. The base name of a generic (`Box` in `Box@(i32)`) and a target that is a
+    bare name (`extend@(T) T`) hold no parameter."""
+    if node.data == "name_t":
+        name = first_name(node.children)
+        return set() if top or name is None else {str(name)}
+    children = node.children
+    if node.data in ("generic_type_t", "qualified_generic_type_t"):
+        children = first_tree(node.children, "type_list").children
+    held: set = set()
+    for child in children:
+        if isinstance(child, Tree):
+            held |= _held_names(child, top=False)
+    return held
 
 
 def _target_param(node: Tree) -> BoundedTypeParam:
-    """A bare name or a bounded name at the top level of a target, with its span."""
+    """A bare name or a bounded name, with its span."""
     name = first_name(node.children)
     if name is None:
         ice(node, "a target argument without a name")

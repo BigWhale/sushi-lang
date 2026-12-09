@@ -27,7 +27,7 @@ The method must read its receiver: a plain or a `peek` `self`. A `T[]` method th
 takes `self` (`fill`, a `poke self` or a `nom self` extension) is not reached through the
 lend: the call is [`CE2008`](../error-catalog.md#ce2008), and the help says why. Because the
 `List` rows come first, `xs.clone()` stays a `List@(T)`, and an extension of `List@(T)` wins
-over an extension of `T[]` with the same name. A user `extend List@(T)` method that hides a `T[]`
+over an extension of `T[]` with the same name. A user `extend@(T) List@(T)` method that hides a `T[]`
 method reached through the lend compiles with no diagnostic: it wins, and the call calls it.
 The full lend rule is in [Slices](slices.md), section 3.4.
 
@@ -208,9 +208,9 @@ It keys on whether a built-in genuinely exists for that pair, never on the bare 
 so a type that carries no such built-in (a struct the compiler could not derive `hash` for, say)
 can still be extended with a `hash()` of its own.
 
-An `extend T[]` template and an `extend Iterator@(T)` template are judged where they are
+An `extend@(T) T[]` template and an `extend@(T) Iterator@(T)` template are judged where they are
 written, on the receiver `T[]` or `Iterator@(T)`, with no call: every iterator has `next()`,
-`clone()` and the adapters, so `extend Iterator@(T) map(...)` is CE2097 at the template. An
+`clone()` and the adapters, so `extend@(T) Iterator@(T) map(...)` is CE2097 at the template. An
 iterator is no target of a perk implementation, so the help of that CE2097 names only the
 rename (`docs/design/iteration.md`, ruling 13).
 
@@ -228,21 +228,21 @@ A separate question from precedence, and settled by the same principle. Status: 
 
 | declaration | applies to |
 |---|---|
-| `extend Box@(T) f()` -- fully generic | every instantiation of `Box` |
+| `extend@(T) Box@(T) f()` -- fully generic | every instantiation of `Box` |
 | `extend Box@(i32) f()` -- fully concrete | `Box@(i32)` only |
 | `extend Box@(i32) f()` **and** `extend Box@(string) f()` | legal -- two types, two methods |
-| `extend Box@(T) f()` **and** `extend Box@(i32) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational |
-| `extend Pair@(i32, U) f()` -- partially concrete | **rejected** -- [`CE2098`](../error-catalog.md#ce2098) |
-| `extend T[] f()` -- an array template | every dynamic array |
-| `extend T[] f()` **and** `extend i32[] f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
-| `extend Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
-| `extend Iterator@(peek T) f()` -- a lent-item iterator template | every iterator that lends its items (an item that owns nothing: each mode); `T` is the value type of the item |
+| `extend@(T) Box@(T) f()` **and** `extend Box@(i32) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational |
+| `extend@(U) Pair@(i32, U) f()` -- partially concrete | **rejected** -- [`CE2098`](../error-catalog.md#ce2098) |
+| `extend@(T) T[] f()` -- an array template | every dynamic array |
+| `extend@(T) T[] f()` **and** `extend i32[] f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
+| `extend@(T) Iterator@(T) f()` -- an iterator template | every iterator, in each item mode; `T` is the value type of the item |
+| `extend@(T) Iterator@(peek T) f()` -- a lent-item iterator template | every iterator that lends its items (an item that owns nothing: each mode); `T` is the value type of the item |
 | `extend Iterator@(i64) f()` -- a concrete iterator | `Iterator@(i64)` only; `Iterator@(peek string)` and `Iterator@(string)` are two targets |
 | `extend Iterator@(peek i64) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101): an item that owns nothing makes one type in each mode, so the two are one target |
 | `extend Iterator@((i64, i32)) f()`, `extend Iterator@(Maybe@(i32)) f()` | the iterator of that tuple or instance (`enumerate()` over an `i32` iterator gives the first) |
-| `extend Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
-| `extend Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
-| `extend T[] with P` **and** `extend i32[] with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
+| `extend@(T) Iterator@(T) f()` **and** `extend Iterator@(i64) f()` | **rejected** -- [`CE0101`](../error-catalog.md#ce0101), relational, in either order |
+| `extend@(T) Box@(T) with P` **and** `extend Box@(i32) with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
+| `extend@(T) T[] with P` **and** `extend i32[] with P` | **rejected** -- [`CE4002`](../error-catalog.md#ce4002), relational, in either order |
 
 The overlap rule has three positions: a generic extension, an array or an iterator extension,
 and a perk implementation (a generic target or an array target). In each position the SECOND
@@ -251,7 +251,7 @@ base are the same fault. A library's implementation is the one exception: a cons
 replace it (decision 11 of `docs/design/visibility.md`), so the consumer's concrete
 implementation wins and the library template's copy for that type is not registered.
 
-**A generic-target extension copy is cut at the call.** `extend Box@(T) m()`, a static, and
+**A generic-target extension copy is cut at the call.** `extend@(T) Box@(T) m()`, a static, and
 a concrete-argument target (`extend Box@(i32) m()`) get a copy only when a call reaches the
 method: one copy for each instance, method and declaring unit, the same mechanism as an
 array template and a method-generic. A method that no call reaches is not checked as a copy
@@ -261,7 +261,7 @@ and is not emitted. One lookup answers which template gives an instance a method
 of an instance ask it. **An own template wins, also when its target bound fails for the
 instance**: the call is CE4006, as for `T[]`, and this agrees with CW3007 (C3).
 
-**A PERK IMPLEMENTATION reads the same table.** `extend Box@(T) with Show` is a template
+**A PERK IMPLEMENTATION reads the same table.** `extend@(T) Box@(T) with Show` is a template
 and `extend Box@(i32) with Show` is a constraint, exactly as above, and a partially
 concrete target is the same [CE2098](../error-catalog.md#ce2098). The template is re-filed out of `Program.perk_impls`
 and into `Program.generic_perk_impls` -- the same move a generic extension makes, and for
@@ -290,7 +290,7 @@ own walk in the same round, as the pass collects them for an early copy: the
 `Maybe@(Result@(string, Bad))` that a late `Feed@(string)` names in its `next()` is an
 instance too, and the next round cuts its own copies (#1146).
 
-**An ARRAY template is cut on demand (#699).** `extend T[] with P` covers every dynamic
+**An ARRAY template is cut on demand (#699).** `extend@(T) T[] with P` covers every dynamic
 array, and the collect pass files it under the array base `$array`. An array type has no
 instantiation set, because a program writes, infers and nests `i32[]` anywhere. So the copy
 for one array type is cut when a lookup of the perk-implementation table misses for that
@@ -311,7 +311,7 @@ unit, after the per-unit loop, so no body is checked twice. A fault in the body 
 each element type that has it, and one time for each of them.
 
 A template header is judged once, where it is written (#811): `fn take(T x)` against a
-contract `fn take(i32 x)` is [CE4004](../error-catalog.md#ce4004). A method name the template shares with an `extend T[]`
+contract `fn take(i32 x)` is [CE4004](../error-catalog.md#ce4004). A method name the template shares with an `extend@(T) T[]`
 extension or with an extension on one array type is [CE4007](../error-catalog.md#ce4007), and a name that another perk
 gives an array type is [CE4015](../error-catalog.md#ce4015). `extend T[][] with P` is [CE2101](../error-catalog.md#ce2101), as for an extension.
 
@@ -336,7 +336,7 @@ extension methods in the ladder above and already scopes correctly.
 ## Array targets, method type parameters and the error channel
 
 Three extension capabilities sit outside the ladder and move no rung. An **array target**
-resolves like any other concrete type, and `extend T[]` instantiates per element type
+resolves like any other concrete type, and `extend@(T) T[]` instantiates per element type
 at the CALL SITE (`$array` templates; ruling 3). A **method-level type parameter**
 (`name@(U)`) is solved from the arguments and never enters the ExtensionTable — the
 template answers by unification, and the copy's symbol carries the solved arguments.
@@ -420,7 +420,7 @@ An ARRAY target is **[CE2104](../error-catalog.md#ce2104)**. An array type has n
 -- `i32[].two()` is a parse error, and no form reaches it -- so the declaration would
 compile and never be callable. That is [CE2097](../error-catalog.md#ce2097)'s hazard, and the answer is the same one:
 if the situation cannot possibly do what the user wrote, it is an error. An ITERATOR target
-(`extend Iterator@(T) static make()`) is CE2104 too: `Iterator.name()` reaches only the
+(`extend@(T) Iterator@(T) static make()`) is CE2104 too: `Iterator.name()` reaches only the
 built-in statics of the iterator (`Iterator.new`), so no form reaches the declaration.
 
 A type parameter that NEITHER step reaches is **[CE2060](../error-catalog.md#ce2060)**, and the text names both
@@ -440,7 +440,7 @@ built-in static reads its type from the binding alone.
 struct Cage@(T):
     T item
 
-extend Cage@(T) static holding(T item) Cage@(T):
+extend@(T) Cage@(T) static holding(T item) Cage@(T):
     return Cage(item)
 
 let Cage@(i32) a = Cage.holding(9)      # T from the argument; the declared type agrees
@@ -579,8 +579,8 @@ on each handle rather than on a contract.
 
 **Where the rule lives.** The classification is decided ONCE, in the collect pass
 (`semantics/generics/extension_targets.py:classify_extension_target`), because that is the
-pass whose tables say which bare names are declared -- `Box@(T)` and `Box@(Point)` are
-spelled identically and mean opposite things. ONE predicate answers that question for the
+pass whose tables say which bare names are declared types -- `extend@(T) Box@(T)` and
+`extend Box@(Point)` mean opposite things. ONE predicate answers that question for the
 extension path, the perk-implementation path and the array path alike: `DeclaredTypeNamer`,
 beside the classifier, reads the four type tables through `statics.names_a_type` and the
 perk table. A perk is not a type, but a perk name is a declared name: `extend
@@ -592,22 +592,63 @@ again from a different set of visible types. `instantiation_key` is the one auth
 mangled name a concrete target matches, for the extension table and the perk-impl table
 alike.
 
-A target argument has three forms, and they do not overlap (#1070):
+### Ruling (#1442): an extension declares its type parameters
+
+An extension declares the type parameters of its target in a list after `extend`, in the
+form of every other type-parameter list of Sushi (`fn f@(T)`, `struct S@(T)`):
+
+```sushi
+extend@(T) Iterator@(peek T) count_all(nom self) i64: ...
+extend@(T: Clone) T[] filter(fn(T) -> bool pred) List@(T): ...
+extend@(K, V) HashMap@(K, V) holds(K key) bool: ...
+extend@(T: Eq) Box@(T) with Show: ...
+```
+
+The rules:
+
+1. A bare name at the top level of a target (a `@(...)` argument, the element of an array
+   target, the item of an `Iterator@(...)` target, with or without `peek`) is a type
+   parameter when the list declares it. Any other bare name names a type. A name that is
+   neither is CE2001, so a misspelled type name (`extend Iterator@(peek Strnig)`) is an
+   error and not a template over every iterator.
+2. A bound stands in the list (`extend@(T: Clone)`). A bound in the target itself is
+   CE6110, as in every other type position.
+3. A declared parameter that the target does not hold is CE2132: a call of an extension
+   method gives no value for it. A generic function can declare such a parameter, because
+   its call can write the type arguments; an extension call cannot. A name written twice
+   in the list is CE2133. A parameter that the target holds only inside an argument
+   (`extend@(T) T[][]`, `extend@(T) Box@(T[])`) is not CE2132: an array target is CE2101,
+   and a name inside an argument of a generic target names a type, so it is CE2001.
+4. A declared parameter that names a type is CE2124: one name would have two meanings in
+   one declaration.
+5. A target with no list is concrete (`extend string f()`, `extend Box@(Point) f()`). A
+   conversion (`extend A as B:`) takes no list, because its source is never a template;
+   the parse error (CE6001) says so in its help.
+
+The rule is one function, `reject_undeclared_target_names` in
+`generics/extension_targets.py`, and both collectors call it before the classifier. After it,
+a bare name that names no type is a declared parameter, so the classifiers keep their one
+question. The AST builder puts the declared parameter at its argument
+(`ExtendDef.target_params`) and reports CE2132.
+
+Before #1442 a bare name that the program did not declare was a type parameter by its use
+(#393), and a bound could stand in the target (`extend Box@(T: Show)`, `extend (T: Show)[]`,
+#1070). The compiler could not tell a type parameter from a misspelled type name. Rust
+(`impl<T> Trait for Foo<T>`), Kotlin and C# declare the parameters of an extension too.
+
+A target argument then has two forms, and they do not overlap:
 
 - `Box@(Show)`, `Box@(Point)`: a bare declared name. It constrains the target to one
   instance, and a perk name then fails as a type (CE2001).
-- `Box@(T)`: a bare undeclared name. It is a type parameter, and it inherits the bounds
-  that `Box` declares.
-- `Box@(T: Show)`: always a type parameter, with a bound that the target ADDS. `T` must
-  name no type (CE2124). The array form is `(T: Show)[]`. A bound in any other type
-  position is CE6110.
+- `extend@(T) Box@(T)`: a declared type parameter. It inherits the bounds that `Box`
+  declares, and the bounds of the list are ADDED (`extend@(T: Show) Box@(T)`).
 
 The body of a template is checked one time, with `T` opaque: it has the inherited and the
 added bounds, and nothing more (`docs/design/checked-generics.md` section 5). A receiver whose
 type argument does not satisfy an added bound is CE4006 at the call, and no copy of the
 method is made for it. The method is not invisible to that receiver: a template and a
 concrete target of one method on one base stay CE0101, so no other declaration could
-answer the call, and CE4006 names the reason. `extend (T: Clone)[] filter(...)` in
+answer the call, and CE4006 names the reason. `extend@(T: Clone) T[] filter(...)` in
 `<collections/iter>` is the stdlib case: a `File[]` gets no `filter`.
 
 ## Related

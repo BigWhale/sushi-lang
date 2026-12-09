@@ -27,7 +27,7 @@ _WORD = re.compile(r"\bdont_panic\b")
 _FREE = re.compile(r"^\s*(?:public\s+)?(?:static\s+)?fn\s+(?P<name>\w+)")
 _CONVERSION = re.compile(r"^\s*extend\s+(?P<name>.+?\s+as\s+.+?)\s*$")
 _EXTEND = re.compile(
-    r"^\s*extend\s+(?P<target>.+?)\s+(?:static\s+)?(?P<name>\w+)(?:@\([^)]*\))?\("
+    r"^\s*extend(?:@\([^)]*\))?\s+(?P<target>.+?)\s+(?:static\s+)?(?P<name>\w+)(?:@\([^)]*\))?\("
 )
 
 

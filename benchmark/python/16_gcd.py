@@ -6,8 +6,8 @@ def gcd(a, b):
 
 def main():
     total = 0
-    for i in range(1, 1200):
-        for j in range(1, 1200):
+    for i in range(1, 2600):
+        for j in range(1, 2600):
             total += gcd(i, j)
     print(total)
 main()

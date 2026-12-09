@@ -1,4 +1,4 @@
 use "units/own_wins_box"
 
-public extend Bin@(T) label() i32:
+public extend@(T) Bin@(T) label() i32:
     return 1

@@ -8,7 +8,7 @@ import (
 type Point struct{ x, y float64 }
 
 func main() {
-	n := int32(1500)
+	n := int32(15000)
 	pts := make([]Point, n)
 	for i := int32(0); i < n; i++ {
 		pts[i] = Point{float64((i * 37) % 1000), float64((i * 91) % 1000)}

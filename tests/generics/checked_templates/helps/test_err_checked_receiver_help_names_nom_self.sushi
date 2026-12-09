@@ -6,7 +6,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) get() T:
+extend@(T) Box@(T) get() T:
     return self.v
 
 fn main() i32:

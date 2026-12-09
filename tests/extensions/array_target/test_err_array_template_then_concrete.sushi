@@ -2,7 +2,7 @@
 # `two()` on `i32[]` is a duplicate, in either order.
 # EXPECT_ERROR_CODES_EXACT: CE0101
 
-extend T[] two() i32:
+extend@(T) T[] two() i32:
     return 2
 
 extend i32[] two() i32:

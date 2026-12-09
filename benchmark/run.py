@@ -4,6 +4,9 @@
 Each benchmark is one file in each of sushi/, go/ and python/, with the same stem.
 Sushi is built with the development compiler (../sushic), Go and Python are the ones
 on PATH. The executables go in a temporary directory that is deleted at the end.
+A program that runs shorter than 100 ms gets 30 timed runs or more; Python gets 1 timed run
+and no untimed run. One more run of each program gives the instructions retired and the peak
+resident size (`-` if no tool gives the value).
 
     python3 benchmark/run.py                   # ASCII table
     python3 benchmark/run.py --json out.json   # JSON file ('-' for stdout)
@@ -22,6 +25,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from counters import counters, fmt_mb, fmt_minstr, timed_runs
+
 HERE = Path(__file__).resolve().parent
 SUSHIC = HERE.parent / "sushic"
 LANGS = ("sushi", "go", "python")
@@ -29,7 +34,8 @@ LANGS = ("sushi", "go", "python")
 
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--runs", type=int, default=5, help="timed runs per program (default 5)")
+    ap.add_argument("--runs", type=int, default=5, help="timed runs per program (default 5; 30 or more below 100 ms)")
+    ap.add_argument("--python-runs", type=int, default=1, help="timed Python runs (default 1)")
     ap.add_argument("--warmup", type=int, default=3, help="untimed runs before timing (default 3)")
     ap.add_argument("--opt", default="O2", help="sushic --opt level (default O2)")
     ap.add_argument("--filter", default="", help="run only the benchmarks whose name contains this")
@@ -80,19 +86,24 @@ def run_once(cmd):
     return elapsed, r.stdout
 
 
-def measure(commands, runs, warmup):
+def measure(commands, args):
     results = {}
     for name, per_lang in commands.items():
         row = {}
         for lang in LANGS:
             cmd = per_lang[lang]
-            _, output = run_once(cmd)
-            for _ in range(warmup - 1):
-                run_once(cmd)
-            times = [run_once(cmd)[0] for _ in range(runs)]
+            if lang == "python":
+                times, output = [], ""
+                for _ in range(max(args.python_runs, 1)):
+                    elapsed, output = run_once(cmd)
+                    times.append(elapsed)
+            else:
+                warm, output = run_once(cmd)
+                warm = [warm] + [run_once(cmd)[0] for _ in range(args.warmup - 1)]
+                times = [run_once(cmd)[0] for _ in range(timed_runs(args.runs, warm))]
             row[lang] = {"median": statistics.median(times), "min": min(times),
-                         "stdev": statistics.stdev(times) if runs > 1 else 0.0,
-                         "times": times, "output": output.strip()}
+                         "stdev": statistics.stdev(times) if len(times) > 1 else 0.0,
+                         "runs": len(times), "times": times, "output": output.strip(), **counters(cmd)}
         row["outputs_match"] = len({row[lang]["output"] for lang in LANGS}) == 1
         results[name] = row
         print(f"  {name:22s} " + "  ".join(f"{lang} {row[lang]['median'] * 1000:8.1f} ms" for lang in LANGS)
@@ -110,13 +121,16 @@ def geomean(xs):
 
 
 def table(results):
-    head = ("benchmark", "sushi ms", "go ms", "python ms", "go/sushi", "py/sushi", "output")
+    head = ("benchmark", "sushi ms", "go ms", "python ms", "sushi Minstr", "go Minstr",
+            "sushi MB", "go MB", "python MB", "go/sushi", "py/sushi", "output")
     rows = [head]
     for name, r in results.items():
         s, g, p = (r[lang]["median"] for lang in LANGS)
         rows.append((name, f"{s * 1000:.1f}", f"{g * 1000:.1f}", f"{p * 1000:.1f}",
+                     fmt_minstr(r["sushi"]["instructions"]), fmt_minstr(r["go"]["instructions"]),
+                     fmt_mb(r["sushi"]["rss_mb"]), fmt_mb(r["go"]["rss_mb"]), fmt_mb(r["python"]["rss_mb"]),
                      f"{g / s:.2f}x", f"{p / s:.2f}x", "same" if r["outputs_match"] else "DIFFERS"))
-    rows.append(("geometric mean", "", "", "",
+    rows.append(("geometric mean", "", "", "", "", "", "", "", "",
                  f"{geomean([r['go']['median'] / r['sushi']['median'] for r in results.values()]):.2f}x",
                  f"{geomean([r['python']['median'] / r['sushi']['median'] for r in results.values()]):.2f}x", ""))
     widths = [max(len(row[i]) for row in rows) for i in range(len(head))]
@@ -141,10 +155,10 @@ def main():
         print(f"building {len(names)} benchmarks ...", file=sys.stderr, flush=True)
         commands = build(names, Path(tmp), args.opt, args.python)
         print(f"running ({args.warmup} warm-up + {args.runs} timed runs each) ...", file=sys.stderr, flush=True)
-        results = measure(commands, args.runs, args.warmup)
+        results = measure(commands, args)
     meta = {"sushi": "sushic " + version([str(SUSHIC), "--version"]).split()[-1], "go": version(["go", "version"]),
             "python": version([args.python, "--version"]), "opt": args.opt,
-            "runs": args.runs, "warmup": args.warmup,
+            "runs": args.runs, "warmup": args.warmup, "python_runs": args.python_runs,
             "machine": f"{platform.system()} {platform.release()} {platform.machine()}"}
     if args.json:
         text = json.dumps({"meta": meta, "results": results}, indent=1)

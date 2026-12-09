@@ -22,7 +22,7 @@ struct Box@(T):
     T value
     i32 fail_at
 
-extend Box@(T) walk() i32 | Bad:
+extend@(T) Box@(T) walk() i32 | Bad:
     let i32 sum = 0
     foreach(x?? in Steps(0, self.fail_at)):
         sum := sum + x

@@ -5,7 +5,7 @@
 # EXPECT_STDOUT_EXACT: "4\nsix\n1\n3\n"
 use "helpers/tc_crate"
 
-extend List@(T) static of_one(nom T x) List@(T):
+extend@(T) List@(T) static of_one(nom T x) List@(T):
     let List@(T) out = List.new()
     out.push(nom x)
     return out

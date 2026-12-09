@@ -7,7 +7,7 @@ perk Sz:
 struct Box@(T):
     T v
 
-extend Box@(T) sz() i32:
+extend@(T) Box@(T) sz() i32:
     return 1
 
 extend Box@(i32) with Sz:

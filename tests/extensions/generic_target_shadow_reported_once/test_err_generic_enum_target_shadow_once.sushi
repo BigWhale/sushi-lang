@@ -1,11 +1,11 @@
 # An enum template that shadows the derived clone() is reported once, for two instances.
 # EXPECT_ERROR_CODES_EXACT: CE2097
-# EXPECT_STDERR_CONTAINS: extend Opt@(T) with <Perk>
+# EXPECT_STDERR_CONTAINS: extend@(T) Opt@(T) with <Perk>
 enum Opt@(T):
     Has(T)
     Nope
 
-extend Opt@(T) clone() Opt@(T):
+extend@(T) Opt@(T) clone() Opt@(T):
     return Opt.Nope()
 
 fn main() i32:

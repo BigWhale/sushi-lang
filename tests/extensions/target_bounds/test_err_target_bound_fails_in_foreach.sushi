@@ -6,7 +6,7 @@ use <io/fs>
 struct Feed@(T):
     List@(T) items
 
-extend Feed@(T: Clone) next(poke self) Maybe@(T):
+extend@(T: Clone) Feed@(T) next(poke self) Maybe@(T):
     return self.items.pop()
 
 fn main() i32:

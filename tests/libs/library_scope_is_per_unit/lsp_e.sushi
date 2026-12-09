@@ -12,10 +12,10 @@ public struct EBox@(T):
 public perk EShow:
     fn show() i32
 
-public extend EBox@(T) total() i32:
+public extend@(T) EBox@(T) total() i32:
     return e_private() + e_public() + E_BASE
 
-extend EBox@(T) with EShow:
+extend@(T) EBox@(T) with EShow:
     fn show() i32:
         return e_private() + e_public() + 100
 

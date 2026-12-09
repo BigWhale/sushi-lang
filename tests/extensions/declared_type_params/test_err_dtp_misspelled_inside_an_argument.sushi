@@ -1,0 +1,14 @@
+# A misspelled type name inside an argument of a concrete target is CE2001, also when
+# no call names the target (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Strnig'
+
+struct Box@(T):
+    T value
+
+extend Box@(Strnig[]) count() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

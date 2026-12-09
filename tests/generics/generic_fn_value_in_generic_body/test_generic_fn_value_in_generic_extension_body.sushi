@@ -10,13 +10,13 @@ fn apply_t@(T)(fn(T) -> T f, T x) T:
 struct Box@(T):
     T v
 
-extend Box@(T: Clone) run() T:
+extend@(T: Clone) Box@(T) run() T:
     return apply_t(gen, self.v)
 
 perk Runs:
     fn go() i32
 
-extend Box@(T: Display + Clone) with Runs:
+extend@(T: Display + Clone) Box@(T) with Runs:
     fn go() i32:
         let fn(T) -> T f = gen
         let T k = f(self.v)

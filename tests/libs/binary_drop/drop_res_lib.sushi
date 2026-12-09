@@ -18,6 +18,6 @@ public fn hold(i32 id) Holder:
 public struct Sink@(T):
     T value
 
-extend Sink@(T) with Drop:
+extend@(T) Sink@(T) with Drop:
     fn drop(poke self) ~:
         println("sink drop")

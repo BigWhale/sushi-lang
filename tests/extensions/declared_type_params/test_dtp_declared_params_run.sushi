@@ -1,0 +1,48 @@
+# The type parameters of an extension are declared in `extend@(...)` (#1442): a generic
+# target, an array target with a bound, a lent iterator target, a two-parameter target
+# and a perk implementation.
+# EXPECT_STDOUT_EXACT: "2\n3\nMostly\n7\nbox\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Box@(T):
+    T value
+
+struct Pair@(A, B):
+    A left
+    B right
+
+perk Named:
+    fn name() string
+
+extend@(T) Iterator@(peek T) count_all(nom self) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    return n
+
+extend@(T: Clone) T[] grown(nom T extra) T[]:
+    let T[] out = self.clone()
+    out.push(extra)
+    return out
+
+extend@(T: Clone) Box@(T) copy_out() T:
+    return self.value.clone()
+
+extend@(A, B) Pair@(A, B) sum_with(i32 n) i32:
+    return n + 3
+
+extend@(T) Box@(T) with Named:
+    fn name() string:
+        return "box"
+
+fn main() i32:
+    let string[] xs = from(["Mostly", "Harmless"])
+    println(xs.iter().count_all())
+    println(xs.grown(nom "again").len())
+    let Box@(string) b = Box("Mostly")
+    println(b.copy_out())
+    let Pair@(i32, string) p = Pair(1, "Harmless")
+    println(p.sum_with(4))
+    println(b.name())
+    return 0

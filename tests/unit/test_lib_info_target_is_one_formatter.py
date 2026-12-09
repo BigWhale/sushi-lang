@@ -25,12 +25,12 @@ def _record(target: str, **extra) -> dict:
 
 def test_an_array_target_prints_its_bound():
     line = _extension_line(_record("T[]", target_bounds=BOUNDS), _palette())
-    assert line.startswith("  extend (T: Clone)[] head(")
+    assert line.startswith("  extend@(T: Clone) T[] head(")
 
 
 def test_a_generic_target_prints_its_bound():
     line = _extension_line(_record("List@(T)", target_bounds=BOUNDS), _palette())
-    assert line.startswith("  extend List@(T: Clone) head(")
+    assert line.startswith("  extend@(T: Clone) List@(T) head(")
 
 
 def test_a_target_with_no_bound_prints_as_written():

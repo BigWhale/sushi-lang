@@ -1,0 +1,9 @@
+# A refused construction of the opaque `StringBuilder` is CE3025 alone. The empty `[]`
+# of a field is not CE2111 after the refusal.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder(bytes: [], is_ascii: true)
+    println(sb.size())
+    return 0

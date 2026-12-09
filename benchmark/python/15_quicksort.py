@@ -19,7 +19,7 @@ def qsort(a, lo, hi):
     qsort(a, i, hi)
 
 def main():
-    n = 500000
+    n = 2000000
     a = [0] * n
     seed = 42
     for i in range(n):

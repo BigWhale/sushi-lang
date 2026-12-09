@@ -6,7 +6,7 @@ perk Weigh:
 struct Box@(T):
     T value
 
-extend Box@(T) pair_with@(U: Weigh)(U other) i32:
+extend@(T) Box@(T) pair_with@(U: Weigh)(U other) i32:
     return other.weight()
 
 struct Plain:

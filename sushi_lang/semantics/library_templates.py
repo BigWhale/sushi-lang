@@ -163,17 +163,16 @@ def _type_param_records(node) -> List[dict]:
 
 
 def target_bound_records(node) -> List[dict]:
-    """The bounds a target writes, for the report alone (#1070).
+    """The type parameters that `extend@(...)` declares, with their bounds (#1070, #1442).
 
     The source section carries the bounds, and a consumer compiles it. The report reads
-    this record, so a reader lists `List@(T: Clone)` without a parser. It is empty when
-    no argument has a bound; otherwise it holds each parameter of the target in order.
+    this record, so a reader lists `extend@(T: Clone) List@(T)` without a parser. It is
+    empty for a target with no declared parameter; otherwise it holds each declared
+    parameter in the order of the target.
     """
-    params = [param for param in node.target_params if param is not None]
-    if not any(param.constraints for param in params):
-        return []
+    from sushi_lang.semantics.generics.extension_targets import declared_params
     return [{"param": param.name, "perks": param.written_constraints()}
-            for param in params]
+            for param in declared_params(node.target_params)]
 
 
 def serialize_generic_function(func: "FuncDef") -> dict:

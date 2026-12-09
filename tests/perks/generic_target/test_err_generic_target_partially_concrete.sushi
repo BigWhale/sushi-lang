@@ -9,7 +9,7 @@ struct Pair@(T, U):
     T first
     U second
 
-extend Pair@(i32, U) with Show:
+extend@(U) Pair@(i32, U) with Show:
     fn show() string:
         return "pair"
 

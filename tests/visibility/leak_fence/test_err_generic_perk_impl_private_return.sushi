@@ -12,7 +12,7 @@ perk Peel:
 public struct Box@(T):
     T held
 
-extend Box@(T) with Peel:
+extend@(T) Box@(T) with Peel:
     fn peel() Secret:
         return Secret(1)
 

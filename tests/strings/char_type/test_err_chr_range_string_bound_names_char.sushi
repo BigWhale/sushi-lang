@@ -1,0 +1,11 @@
+# On a `char` scrutinee, the first sentence of CE2072 names char literals, not integer types.
+# EXPECT_ERROR_CODES_EXACT: CE2072
+# EXPECT_STDERR_CONTAINS: "range expression requires char literals for start and end bounds"
+# EXPECT_STDERR_LACKS: "integer types"
+
+fn main() i32:
+    let char c = 'a'
+    match c:
+        "a"..="z" -> println("letter")
+        _ -> println("other")
+    return 0

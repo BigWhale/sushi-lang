@@ -8,7 +8,7 @@ struct Pair@(A, B):
 fn hashit@(U: Hashable)(U x) u64:
     return x.hash()
 
-extend Pair@(A, B: Hashable) apply_right(fn(B) -> u64 f) u64:
+extend@(A, B: Hashable) Pair@(A, B) apply_right(fn(B) -> u64 f) u64:
     return f(self.right)
 
 fn make() Pair@(i32, string):

@@ -54,7 +54,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
 from sushi_lang.semantics.generics.iterators import answers_an_iterator
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.shir import dispatch
@@ -165,7 +165,7 @@ Arrival: TypeAlias = tuple[Optional[Block], FlowState]
 
 def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name: str,
                    unit: str, tables: SymbolTables, drops: frozenset[str],
-                   label: str, overflow: OverflowMode = OverflowMode.TRAP) -> SlirFunction:
+                   label: str, overflow: OverflowMode = OverflowMode.DEFAULT) -> SlirFunction:
     """The `SlirFunction` of one body that `borrow` finished, from the body and its tables.
     `label` names the file of the body in the position of a trap, and `overflow` is the
     mode of the build.
@@ -225,7 +225,7 @@ class Lowering:
     channel_expression: bool = False
     unit: str = ""
     walked: Optional[ShirBlock] = None
-    overflow: OverflowMode = OverflowMode.TRAP
+    overflow: OverflowMode = OverflowMode.DEFAULT
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]
@@ -496,7 +496,7 @@ class Lowering:
             er.raise_internal_error("CE0000", span=expr.loc,
                                     detail="a reject row out of a borrowed let reached SLIR")
         if isinstance(expr, (e.LocalRef, e.StorageRef)) or (
-                isinstance(expr, (e.Field, e.Index, e.Slice)) and row is not Ownership.MOVE):
+                isinstance(expr, (*NAMED_PLACES, e.Slice)) and row is not Ownership.MOVE):
             place = agg.place_of(self, expr)
             if row is Ownership.MOVE:
                 return p.Move(place)

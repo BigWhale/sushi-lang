@@ -9,7 +9,7 @@ perk Runs:
 struct Box@(T):
     T v
 
-extend Box@(T) with Runs:
+extend@(T) Box@(T) with Runs:
     fn run() i32:
         let fn(i32) -> i32 f = c.tick
         return f(4)

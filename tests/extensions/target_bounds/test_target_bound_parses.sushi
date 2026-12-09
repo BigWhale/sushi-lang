@@ -3,10 +3,10 @@
 # EXPECT_STDOUT_EXACT: "1 1\n"
 # EXPECT_NO_LEAKS: true
 
-extend List@(T: Clone) count2() i32:
+extend@(T: Clone) List@(T) count2() i32:
     return self.len() as i32
 
-extend (T: Clone)[] count3() i32:
+extend@(T: Clone) T[] count3() i32:
     return self.len() as i32
 
 fn main() i32:

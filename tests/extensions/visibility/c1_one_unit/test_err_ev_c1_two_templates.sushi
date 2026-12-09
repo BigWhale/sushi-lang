@@ -4,10 +4,10 @@
 struct Pod@(T):
     T item
 
-extend Pod@(T) mark() i32:
+extend@(T) Pod@(T) mark() i32:
     return 1
 
-extend Pod@(T) mark() i32:
+extend@(T) Pod@(T) mark() i32:
     return 2
 
 fn main() i32:

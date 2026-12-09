@@ -314,26 +314,31 @@ class _Records:
 
 
 def _render_impl_target(impl: dict) -> str:
-    """An implementation's target: `Gadget`, `Box@(T)` for a generic-target template,
-    or `T[]` for an array template.
+    """An implementation's header: `extend Gadget`, `extend@(T) Box@(T)` for a
+    generic-target template, or `extend@(T) T[]` for an array template.
 
     A template record carries the target's BASE name and its parameters as written,
     so the header is rebuilt here rather than parsed out of the source slice.
     """
     from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
     type_args = impl.get('type_args') or []
-    bounded = _bounded_args(impl)
     if impl['type'] == ARRAY_BASE_KEY:
-        return f"({bounded})[]" if bounded else f"{type_args[0]}[]"
-    target = _surface(impl['type'])
-    args = bounded or ', '.join(type_args)
-    return f"{target}@({args})" if args else target
+        target = f"{type_args[0]}[]"
+    else:
+        target = _surface(impl['type'])
+        target = f"{target}@({', '.join(type_args)})" if type_args else target
+    return _header(target, impl)
+
+
+def _header(target: str, record: dict) -> str:
+    """`extend@(T: Clone) List@(T)`, or `extend List@(i32)` with no declared parameter."""
+    declared = _bounded_args(record)
+    return f"extend@({declared}) {target}" if declared else f"extend {target}"
 
 
 def _bounded_args(record: dict) -> str:
-    """The parameters of a template target with their bounds, `T: Clone, U` (#1070).
-
-    Empty when the target writes no bound: the record then holds no bound record.
+    """The declared parameters of a template target with their bounds, `T: Clone, U`
+    (#1070, #1442). Empty when the record declares no parameter.
     """
     return ", ".join(
         f"{bound['param']}: {' + '.join(bound['perks'])}" if bound['perks']
@@ -342,14 +347,9 @@ def _bounded_args(record: dict) -> str:
 
 
 def _render_extension_target(ext: dict) -> str:
-    """An extension's target, with the bounds it writes: `List@(T: Clone)`, `(T: Clone)[]`."""
-    target = _surface(ext['type'])
-    bounded = _bounded_args(ext)
-    if not bounded:
-        return target
-    if target.endswith("[]"):
-        return f"({bounded})[]"
-    return f"{target.split('@(', 1)[0]}@({bounded})"
+    """An extension's header, with the parameters it declares:
+    `extend@(T: Clone) List@(T)`, `extend@(T: Clone) T[]`, `extend i32`."""
+    return _header(_surface(ext['type']), ext)
 
 
 def _named_suffix(record: dict) -> str:
@@ -410,7 +410,7 @@ def _perk_line(perk: dict, p: Palette) -> str:
 
 
 def _impl_line(impl: dict, p: Palette) -> str:
-    return f"  extend {_render_impl_target(impl)} with {impl['perk']}:"
+    return f"  {_render_impl_target(impl)} with {impl['perk']}:"
 
 
 def _method_line(method: dict, p: Palette) -> str:
@@ -421,7 +421,7 @@ def _extension_line(ext: dict, p: Palette) -> str:
     """An extension method as it is declared, with its marker (extension-visibility.md R9)."""
     public = "public " if ext.get('public') else ""
     static = "static " if ext.get('static') else ""
-    return (f"  {public}extend {_render_extension_target(ext)} "
+    return (f"  {public}{_render_extension_target(ext)} "
             f"{static}{_render_signature(ext, p)}")
 
 

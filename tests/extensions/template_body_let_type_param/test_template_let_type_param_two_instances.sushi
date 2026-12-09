@@ -6,7 +6,7 @@ struct Box@(T):
 fn k@(T)(nom T x) T:
     return x
 
-extend Box@(T: Clone) o() T:
+extend@(T: Clone) Box@(T) o() T:
     let T y = self.v.clone()
     return k(nom y)
 

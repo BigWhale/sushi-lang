@@ -4,7 +4,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) static make@(U)(nom T a) Box@(T):
+extend@(T) Box@(T) static make@(U)(nom T a) Box@(T):
     return Box(a)
 
 fn main() i32:

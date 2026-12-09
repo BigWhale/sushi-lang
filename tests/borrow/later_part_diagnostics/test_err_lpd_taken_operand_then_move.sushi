@@ -1,0 +1,18 @@
+# A call takes a `nom` operand when it runs, after every argument ran. A later argument
+# that moves the same local is refused (CE2401), with a note at the operand (#1443).
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_STDERR_CONTAINS: test_err_lpd_taken_operand_then_move.sushi:17:36: error [CE2401]
+# EXPECT_STDERR_CONTAINS: is taken here, by `pair(...)`, after the move
+# EXPECT_STDERR_CONTAINS: test_err_lpd_taken_operand_then_move.sushi:17:22
+# EXPECT_STDERR_LACKS: this is a bug in the Sushi compiler
+
+fn take_s(nom string s) i64:
+    return s.len()
+
+fn pair(nom string a, i64 n) i64:
+    return a.len() + n
+
+fn main() i32:
+    let string s = "Mostly".clone()
+    println(pair(nom s, take_s(nom s)))
+    return 0

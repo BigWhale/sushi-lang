@@ -6,7 +6,7 @@ import (
 )
 
 func main() {
-	n := int64(2000000)
+	n := int64(6000000)
 	acc := 0.0
 	for i := int64(0); i < n; i++ {
 		x := float64(i%1000)*0.001 + 0.5

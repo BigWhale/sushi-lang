@@ -30,7 +30,7 @@ The compiler solves it with a placeholder type, `ReceiverType` (`semantics/types
 stands for the implementing type, and only `register_predefined_perks` builds it. The
 implementation matcher (`passes/types/perks.py`) substitutes the target for the placeholder.
 So an implementation writes its own type: `extend Point with Eq: fn eq(Point other) bool:`.
-A generic target writes its own instantiation: `extend Box@(T) with Eq:` with
+A generic target writes its own instantiation: `extend@(T) Box@(T) with Eq:` with
 `fn eq(Box@(T) other) bool`. A mismatch is [CE4004](../error-catalog.md#ce4004), and its help prints the contract with the
 target filled in.
 

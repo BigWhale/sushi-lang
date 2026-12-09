@@ -25,7 +25,7 @@ two `i64[]` buffers of length n. The last pass makes fewer than n swaps.
   println("{xs}")
   ```
 :##
-public extend (T: Ord)[] sort(poke self) ~:
+public extend@(T: Ord) T[] sort(poke self) ~:
     let fn(T, T) -> i32 by_order = order_by_less
     self.sort_by(by_order)
 
@@ -44,7 +44,7 @@ the algorithm of `sort`.
   println("{xs}")
   ```
 :##
-public extend T[] sort_by(poke self, fn(T, T) -> i32 cmp) ~:
+public extend@(T) T[] sort_by(poke self, fn(T, T) -> i32 cmp) ~:
     let i64[] order = stable_order(self, cmp)
     apply_order(poke self, nom order)
 
@@ -64,7 +64,7 @@ it never reads outside the array.
   println(xs.binary_search(3).realise(-1))
   ```
 :##
-public extend (T: Ord)[] binary_search(T v) Maybe@(i64):
+public extend@(T: Ord) T[] binary_search(T v) Maybe@(i64):
     let i64 lo = 0
     let i64 hi = self.len()
     while (lo < hi):

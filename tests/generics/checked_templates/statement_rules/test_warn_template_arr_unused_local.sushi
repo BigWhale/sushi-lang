@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODES_EXACT: CW1001
 # EXPECT_STDERR_CONTAINS: :7:5: warning [CW1001]: unused variable 'spare'.
 
-extend T[] size() i32:
+extend@(T) T[] size() i32:
     let i32 spare = 1
     return self.len() as i32
 

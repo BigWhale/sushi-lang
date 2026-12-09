@@ -308,7 +308,7 @@ let i32 value = result.realise(0)  # Returns 0 on error
 
 Convert the error with the function `f`, and keep the Ok value. `Ok(v)` stays `Ok(v)`, and
 `Err(e)` becomes `Err(f(e))`. The signature, written as an extension, is
-`extend Result@(T, E) map_err@(F)(nom self, fn(nom E) -> F f) Result@(T, F)`. It is a
+`extend@(T, E) Result@(T, E) map_err@(F)(nom self, fn(nom E) -> F f) Result@(T, F)`. It is a
 built-in method and needs no import.
 
 ```sushi

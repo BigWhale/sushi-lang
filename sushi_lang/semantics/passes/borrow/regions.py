@@ -17,7 +17,7 @@ are read in its arm, and a binder that no statement uses has no last use.
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
 
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.shir import exprs as e
@@ -36,6 +36,16 @@ if TYPE_CHECKING:
     from .state import BorrowState, Owner
 
 
+class View(NamedTuple):
+    """A view of the body, kept until `write_regions`: its owners, the extra owners of a
+    reference (`Region.extra_owners`), and the statement `index` of `block` that declares
+    it (-1: a binder of the arm `block`)."""
+    owners: tuple[Owner, ...]
+    extra_owners: tuple[Owner, ...]
+    block: ShirBlock
+    index: int
+
+
 def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') -> None:
     """Keep the view that the `let` `node` makes (a `REJECT` row at its value), or the lent
     iterator that it holds, with its owners and its statement. A discovery round of a loop
@@ -44,8 +54,7 @@ def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') ->
             and not state.is_lent_iterator)
             or state.local is None or not checker.statement_at):
         return
-    block, index = checker.statement_at[-1]
-    checker.views.setdefault(state.local, (state.borrows_from, block, index))
+    _keep(checker, state, *checker.statement_at[-1])
 
 
 def note_part_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
@@ -53,25 +62,30 @@ def note_part_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
     uses are read after the destructure, the statement that the walk is in."""
     if state.local is None or not checker.statement_at:
         return
-    block, index = checker.statement_at[-1]
-    checker.views.setdefault(state.local, (state.borrows_from, block, index))
+    _keep(checker, state, *checker.statement_at[-1])
 
 
 def note_binder(checker: 'BorrowChecker', state: 'BorrowState', body: ShirBlock) -> None:
     """Keep the view that a bare binder of an owning payload makes, with its owners and the
     statements of its arm `body`."""
     if state.local is not None:
-        checker.views.setdefault(state.local, (state.borrows_from, body, -1))
+        _keep(checker, state, body, -1)
 
 
-def write_regions(views: dict[LocalId, tuple[tuple[Owner, ...], ShirBlock, int]],
-                  table: OwnershipResults, calls: Optional[TypeckResults]) -> None:
+def _keep(checker: 'BorrowChecker', state: 'BorrowState', block: ShirBlock, index: int) -> None:
+    checker.views.setdefault(state.local, View(state.borrows_from, state.extra_owners,
+                                               block, index))
+
+
+def write_regions(views: dict[LocalId, View], table: OwnershipResults,
+                  calls: Optional[TypeckResults]) -> None:
     """One region row for each view of the body, in `table`. `calls` says which call of
     the body never returns: an arm that ends in one leaves, as an arm with a `return`."""
-    for view, (owners, block, index) in views.items():
-        until = set(last_uses(block, index, view))
-        leaving = _leaving_ends(block.statements[index + 1:], view, calls) - until
-        table.record_region(view, Region(owners, tuple(sorted(until | leaving)), leaving))
+    for view, kept in views.items():
+        until = set(last_uses(kept.block, kept.index, view))
+        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, calls) - until
+        table.record_region(view, Region(kept.owners, tuple(sorted(until | leaving)), leaving,
+                                         kept.extra_owners))
 
 
 def last_uses(block: ShirBlock, index: int, view: LocalId) -> tuple[ShirId, ...]:

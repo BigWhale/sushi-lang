@@ -6,7 +6,7 @@ use <io/fs>
 struct Box@(T):
     List@(T) items
 
-extend Box@(T: Clone) static empty() Box@(T):
+extend@(T: Clone) Box@(T) static empty() Box@(T):
     return Box(List.new())
 
 fn main() i32:

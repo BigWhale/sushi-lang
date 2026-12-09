@@ -488,6 +488,27 @@ lives behind a compiler flag.
   quiet twin is what proves the flag is a gate; without it a lint that became always-on
   would pass both ways
 
+#### The overflow mode of the corpus, and NO_OVERFLOW_FLAG
+
+The compiler default is `--overflow=wrap`. The corpus runs in `trap` mode: the runner
+adds `--overflow=trap` to each build of a fixture (the build of the fixture, the second
+build of a rebuild fixture, and each library build of the `BUILD_LIB` family), unless the
+flags of that build spell `--overflow` (`COMPILER_FLAGS`, `REBUILD_FLAGS`, `LIB_FLAGS`).
+So a fixture that expects RE2032 needs no flag, and a fixture that expects a wrap spells
+`# COMPILER_FLAGS: --overflow=wrap`.
+
+`NO_OVERFLOW_FLAG` is the one way to build with no `--overflow` flag, so that the fixture
+sees the compiler default:
+
+```sushi
+# NO_OVERFLOW_FLAG
+```
+
+- It applies to each build of the fixture.
+- A fixture that has `NO_OVERFLOW_FLAG` and also spells `--overflow` in a flag directive
+  fails: the two directives say different things.
+- Use it only to prove the default (`tests/arithmetic/overflow_mode/test_run_default_mode_wraps.sushi`).
+
 ### Directory Fixtures: the Rebuild and the Working Directory
 
 A fixture that needs more than one file, a second compilation or its own working

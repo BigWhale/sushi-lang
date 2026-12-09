@@ -4,7 +4,7 @@
 # EXPECT_NO_LEAKS: true
 use <collections/hashmap>
 
-extend HashMap@(K, V) holds(K key) bool:
+extend@(K, V) HashMap@(K, V) holds(K key) bool:
     return self.contains_key(key)
 
 fn main() i32:

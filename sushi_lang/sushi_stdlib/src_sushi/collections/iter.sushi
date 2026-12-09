@@ -64,7 +64,7 @@ new list.
 - Parameter f: The transform to apply.
 - Returns: A new list of the transformed elements, in order.
 :##
-public extend T[] map@(U)(fn(T) -> U f) List@(U):
+public extend@(T) T[] map@(U)(fn(T) -> U f) List@(U):
     return self.iter().map(nom f.clone()).collect()
 
 ##:
@@ -73,7 +73,7 @@ Keeps the elements of the array or the list for which `pred` answers true.
 - Parameter pred: The predicate.
 - Returns: A new list of clones of the kept elements, in order.
 :##
-public extend (T: Clone)[] filter(fn(T) -> bool pred) List@(T):
+public extend@(T: Clone) T[] filter(fn(T) -> bool pred) List@(T):
     return self.iter().filter(nom pred.clone()).clone_each().collect()
 
 ##:
@@ -84,7 +84,7 @@ each step.
 - Parameter f: The step.
 - Returns: The last value of the accumulator.
 :##
-public extend T[] fold@(U: Clone)(U init, fn(U, T) -> U f) U:
+public extend@(T) T[] fold@(U: Clone)(U init, fn(U, T) -> U f) U:
     return self.iter().fold(nom init.clone(), nom f.clone())
 
 ##:
@@ -186,7 +186,7 @@ Gives each element of the array or the list with its index, in a new list.
       println("{i}: {name}")
   ```
 :##
-public extend (T: Clone)[] enumerate() List@((i64, T)):
+public extend@(T: Clone) T[] enumerate() List@((i64, T)):
     return self.iter().clone_each().enumerate().collect()
 
 ##:
@@ -203,7 +203,7 @@ stops at the end of the shorter one.
       println("{name} is {age}")
   ```
 :##
-public extend (T: Clone)[] zip@(U: Clone)(U[] other) List@((T, U)):
+public extend@(T: Clone) T[] zip@(U: Clone)(U[] other) List@((T, U)):
     return self.iter().clone_each().zip(nom other.iter().clone_each()).collect()
 
 ##:
@@ -219,5 +219,5 @@ the others.
   println("{even.len()} even, {odd.len()} odd")
   ```
 :##
-public extend (T: Clone)[] partition(fn(T) -> bool pred) (List@(T), List@(T)):
+public extend@(T: Clone) T[] partition(fn(T) -> bool pred) (List@(T), List@(T)):
     return self.iter().clone_each().partition(nom pred.clone())

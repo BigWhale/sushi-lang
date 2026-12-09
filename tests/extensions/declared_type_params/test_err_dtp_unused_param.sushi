@@ -1,0 +1,15 @@
+# A type parameter that `extend@(...)` declares and that the target does not hold can
+# never be inferred, so it is an error (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2132
+# EXPECT_STDERR_CONTAINS: 'U'
+
+struct Box@(T):
+    T value
+
+extend@(T, U) Box@(T) tag() i32:
+    return 1
+
+fn main() i32:
+    let Box@(string) b = Box("Mostly Harmless")
+    println(b.tag())
+    return 0

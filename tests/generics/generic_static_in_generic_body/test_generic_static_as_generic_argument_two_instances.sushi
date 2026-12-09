@@ -7,7 +7,7 @@ struct Box@(T):
 fn unbox@(T)(nom Box@(T) b) T:
     return nom b.v
 
-extend Box@(T) static of(nom T v) Box@(T):
+extend@(T) Box@(T) static of(nom T v) Box@(T):
     return Box(v)
 
 fn o@(T)(nom T x) T:

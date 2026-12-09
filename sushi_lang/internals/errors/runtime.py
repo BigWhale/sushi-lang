@@ -127,7 +127,7 @@ _add(ErrorMessage("RE2030", Severity.ERROR,
     "integer division by zero",
     Category.RUNTIME, "`a / b` or `a % b` on an integer type found `b` equal to 0 at run "
     "time. A division by zero has no answer, so the program stops with exit code 1 in every "
-    "overflow mode (docs/adr/0002-overflow-mode.md). A divisor of 0 that the compiler can "
+    "overflow mode (docs/adr/0004-overflow-wrap-default.md). A divisor of 0 that the compiler can "
     "read is the compile error CE0112, in a constant and in a body. A divisor that is a "
     "constant other than 0 gets no check. A float division by zero is not this error: it "
     "gives an infinity or a NaN."))
@@ -140,18 +140,18 @@ _add(ErrorMessage("RE2031", Severity.ERROR,
     "than the largest value, so the type cannot hold it, and the machine instruction of "
     "`%` divides first. The program stops with exit code 1. This is a code of its own, and "
     "not RE2030, because the divisor is not 0. It is the division case of the integer "
-    "overflow rule (docs/adr/0002-overflow-mode.md): the default mode `trap` "
-    "keeps this stop, and `--overflow=wrap` gives the smallest value for `/` and 0 for `%`."))
+    "overflow rule (docs/adr/0004-overflow-wrap-default.md): `--overflow=trap` keeps this "
+    "stop, and the default mode `wrap` gives the smallest value for `/` and 0 for `%`."))
 
 # An integer + - * or unary minus whose result leaves its type, in trap mode (#1299)
 _add(ErrorMessage("RE2032", Severity.ERROR,
     "integer overflow: '{op}' on {type}",
     Category.RUNTIME, "`a + b`, `a - b`, `a * b` or `-a` on an integer type gave a result "
-    "that the type cannot hold, at run time. The default overflow mode is `trap`, so the "
-    "program stops with exit code 1 (docs/adr/0002-overflow-mode.md). The text names the "
-    "operator and the type at compile time. `.add_up()` on an integer array is a `+` for "
-    "this rule. Build with `--overflow=wrap` to lose the bits that leave the type in place "
-    "of the stop. The checked operators are the CE2077 set; for `/` and `%` the overflow "
+    "that the type cannot hold, at run time, in a program built with `--overflow=trap`. "
+    "The program stops with exit code 1 (docs/adr/0004-overflow-wrap-default.md). The text "
+    "names the operator and the type at compile time. `.add_up()` on an integer array is a "
+    "`+` for this rule. The default mode `wrap` loses the bits that leave the type and "
+    "does not stop. A checked twin (`a.checked_add(b)`) answers `Maybe` in both modes. The checked operators are the CE2077 set; for `/` and `%` the overflow "
     "is RE2031. The arithmetic that the compiler makes (the count of a range, a loop "
     "counter) gets no check. `~`, `&`, `|`, `^` and `as` are width-defined, and a wider "
     "type or a cast is the escape."))
@@ -161,12 +161,11 @@ _add(ErrorMessage("RE2034", Severity.ERROR,
     "shift count %lld is out of range: '{op}' on {type}",
     Category.RUNTIME, "`a << n` or `a >> n` on an integer type found a count `n` that is "
     "equal to or larger than the width of the type, or a negative count of a signed count "
-    "type, at run time. The default overflow mode is `trap`, so the program stops with exit "
-    "code 1 (docs/adr/0002-overflow-mode.md). The text names the count as written, the "
+    "type, at run time, in a program built with `--overflow=trap`. The program stops with "
+    "exit code 1 (docs/adr/0004-overflow-wrap-default.md). The text names the count as written, the "
     "operator and the type of the shifted value; the count of a type of width W runs from 0 "
-    "to W - 1. A u64 count above the i64 maximum prints as the i64 maximum. Build with "
-    "`--overflow=wrap` to mask the count to the width (`a << (n & (W - 1))`) in place of the "
-    "stop. A count that the compiler can read is the compile error CE2512. To shift every "
+    "to W - 1. A u64 count above the i64 maximum prints as the i64 maximum. The default mode `wrap` "
+    "masks the count to the width (`a << (n & (W - 1))`) and does not stop. A count that the compiler can read is the compile error CE2512. To shift every "
     "bit out of the type, cast the value to a wider type first."))
 
 # A foreign return declared non-null (#1085)

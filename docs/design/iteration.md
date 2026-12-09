@@ -785,7 +785,7 @@ the item after the call, or after a rebind of the iterator, is
 with the receiver `Inout`. The backend loads the value and calls its `next_fn` with its
 state (`emit_next`, `backend/runtime/iterators.py`).
 
-### 13. `extend Iterator@(T)` is a legal target
+### 13. `extend@(T) Iterator@(T)` is a legal target
 
 A program can extend an iterator: a user consumer gets the method form (`it.sum()`).
 `use <collections/iter>` is necessary, because the target writes the name
@@ -800,13 +800,13 @@ extend Iterator@(i64) sum(nom self) i64:
         total := total + x
     return total
 
-extend Iterator@(T) count_all(nom self) i64:
+extend@(T) Iterator@(T) count_all(nom self) i64:
     let i64 n = 0
     foreach(_ in self):
         n := n + 1
     return n
 
-extend Iterator@(T) advance(poke self) bool:
+extend@(T) Iterator@(T) advance(poke self) bool:
     return self.next().is_some()
 
 fn main() i32:
@@ -821,18 +821,19 @@ fn main() i32:
     return 0
 ```
 
-**The two targets.** A bare name or a bounded name as the item (`Iterator@(T)`,
-`Iterator@(T: Display)`) is a TEMPLATE. It applies to every iterator, in each item mode, and
-`T` is the VALUE type of the item, as in the signature of a built-in adapter (ruling 11). A
-`peek` on the bare name keeps its mode: `extend Iterator@(peek T)` is a template too, and the
-bare name after `peek` is a type parameter by the same rule (an undeclared name binds a
-parameter, as in every template target). It applies only to an iterator that lends its
+**The two targets.** A name that the `extend@(...)` list declares, as the item
+(`extend@(T) Iterator@(T)`, `extend@(T: Display) Iterator@(T)`), makes a TEMPLATE. It applies
+to every iterator, in each item mode, and `T` is the VALUE type of the item, as in the
+signature of a built-in adapter (ruling 11). A `peek` on the name keeps its mode:
+`extend@(T) Iterator@(peek T)` is a template too, by the same rule as every template target
+(`method-resolution.md`, ruling #1442). A name that is neither declared in the list nor a
+type is CE2001: `extend Iterator@(peek Strnig)` is a misspelling and not a template. It applies only to an iterator that lends its
 items. An item that owns nothing has one type in each mode, so
 `Iterator@(peek T)` takes `Iterator@(i64)` too, and it does not take the owned strings of
 `clone_each()` ([CE2008](../error-catalog.md#ce2008) at the call). The
 copy of the template for a receiver has the receiver's own type as its `self`, the item
 mode included, so over `Iterator@(peek string)` a walk of `self` borrows each item. A call
-cuts the copy, as a call cuts the copy of an `extend T[]` template: the templates are filed
+cuts the copy, as a call cuts the copy of an `extend@(T) T[]` template: the templates are filed
 under the base key `$iterator`. Any other item names one iterator type, its mode included:
 `extend Iterator@(i64)` applies to `Iterator@(i64)`, and `extend Iterator@(peek string)` to
 `Iterator@(peek string)` and not to `Iterator@(string)`. The key of a concrete target is that
@@ -860,7 +861,7 @@ plain or a `peek` receiver borrows the iterator, and it cannot move the cursor.
 
 **No static.** `Iterator.name()` reaches only the built-in statics of the iterator
 (`Iterator.new`), so a static on an iterator target could never be called:
-`extend Iterator@(T) static make()` and `extend Iterator@(i64) static make()` are
+`extend@(T) Iterator@(T) static make()` and `extend Iterator@(i64) static make()` are
 **[CE2104](../error-catalog.md#ce2104)**, as a static on an array target is.
 
 **Built-ins first.** A built-in method answers each call first (method-resolution.md), so

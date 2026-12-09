@@ -5,7 +5,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) wrap(nom self) Box@(Box@(T)):
+extend@(T) Box@(T) wrap(nom self) Box@(Box@(T)):
     return Box(self)
 
 fn main() i32:

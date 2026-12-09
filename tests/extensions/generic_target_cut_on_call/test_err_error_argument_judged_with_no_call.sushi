@@ -3,14 +3,14 @@
 # type argument is still reported, and a note points at the template.
 # EXPECT_ERROR_CODES_EXACT: CE2084
 # EXPECT_STDERR_CONTAINS: test_err_error_argument_judged_with_no_call.sushi:17:9: error [CE2084]
-# EXPECT_STDERR_CONTAINS: test_err_error_argument_judged_with_no_call.sushi:13:29
+# EXPECT_STDERR_CONTAINS: test_err_error_argument_judged_with_no_call.sushi:13:33
 enum Color:
     Red
 
 struct Box@(T):
     T v
 
-extend Box@(T) fail() i32 | T:
+extend@(T) Box@(T) fail() i32 | T:
     return Result.Err(self.v)
 
 fn main() i32:

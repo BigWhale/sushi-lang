@@ -59,8 +59,11 @@ extern_params: typed_param ("," typed_param)* ["," ELLIPSIS]
 // a static method take `public` (docs/design/extension-visibility.md R9). A perk
 // implementation and a conversion have no marker, so `public` before them is a parse
 // error.
-extend_stmt: PUBLIC? EXTEND type extend_def
-           | EXTEND type extend_suffix
+// `extend@(T) Box@(T) f()` declares the type parameters of the target (#1442). A
+// conversion has no template source, so it takes no `@(...)` list.
+extend_stmt: PUBLIC? EXTEND [type_params] type extend_def
+           | EXTEND [type_params] type extend_with_suffix
+           | EXTEND type extend_as_suffix
 // The `static` marker declares a receiver-less method (#542, ruling Q2). It is read
 // AFTER the target type, so a generic or namespaced target needs no lookahead. Inside
 // an implementation block the marker exists only to be refused (CE4014): it must not
@@ -68,10 +71,10 @@ extend_stmt: PUBLIC? EXTEND type extend_def
 // statement. `method_name` widens the declaration slot the call site always had, so
 # `extend Box static new(...)` is writable (ruling R3).
 extend_def: STATIC? method_name [type_params] "(" [parameters] ")" type ["|" type] [dont_panic] ":" block
-extend_suffix: WITH implemented_perk ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | STATIC? function_def)+ _DEDENT  -> extend_with_def
+extend_with_suffix: WITH implemented_perk ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | STATIC? function_def)+ _DEDENT  -> extend_with_def
 // A conversion (docs/design/error-conversion.md section 3.1): the target type and a body.
 // It has no place for a `| E`, because the body is bare.
-             | AS type [dont_panic] ":" block  -> extend_as_def
+extend_as_suffix: AS type [dont_panic] ":" block  -> extend_as_def
 
 // The perk of an implementation, bare or behind an alias (`extend Dog with p.Named`).
 implemented_perk: NAME ("." NAME)?

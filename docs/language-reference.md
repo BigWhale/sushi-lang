@@ -885,13 +885,14 @@ fn main() i32:
 A computed count -- a loop index, a value read from a file -- cannot be read at
 compile time, so it is not an error. A computed count that is equal to or larger than the
 width, or a negative count of a signed count type, follows the overflow mode
-([Overflow](#overflow), [the overflow-mode decision](adr/0002-overflow-mode.md)):
+([Overflow](#overflow), [the overflow-mode decision](adr/0004-overflow-wrap-default.md)):
 
-- `trap` (the default): the program stops with [RE2034](error-catalog.md#re2034), which
-  names the count, the operator and the type
+- `wrap` (the default): the count is masked to the width, as Rust does:
+  `value << (places & (W - 1))` for a type of width `W`. So `value << 8` on a `u8` is
+  `value << 0`.
+- `trap` (`--overflow=trap`): the program stops with [RE2034](error-catalog.md#re2034),
+  which names the count, the operator and the type
   (`shift count 8 is out of range: '<<' on u8`). The program exits 1.
-- `wrap`: the count is masked to the width, as Rust does: `value << (places & (W - 1))`
-  for a type of width `W`. So `value << 8` on a `u8` is `value << 0`.
 
 The range is read from the count as it is written. A `u64` count of 256 on a `u8` is out of
 range, and is not narrowed to 0 first.
@@ -971,14 +972,20 @@ An `as` cast is the escape. It asks for the bit pattern, so it truncates: `300 a
 44. A wider type is the other answer.
 
 **Run time follows the overflow mode.** A value that the compiler cannot read, such as
-the sum of two locals, is checked when the program runs. The flag
-`--overflow=trap|wrap` sets the mode, and `trap` is the default
+the sum of two locals, follows the mode when the program runs. The flag
+`--overflow=trap|wrap` sets the mode, and `wrap` is the default
 ([compiler reference](compiler-reference.md#integer-overflow)):
 
-- `trap`: a `+`, `-`, `*` or unary minus whose result the type cannot hold stops the
-  program with [RE2032](error-catalog.md#re2032), which names the operator and the type
-  (`integer overflow: '+' on u8`). The program exits 1.
-- `wrap`: the bits that leave the type are lost, and nothing reports it.
+- `wrap` (the default): the bits that leave the type are lost, and nothing reports it.
+  Java, Go and a Rust release build do the same. Each index and each slice is checked
+  against its bounds in both modes, so a wrapped value cannot corrupt memory.
+- `trap` (`--overflow=trap`): a `+`, `-`, `*` or unary minus whose result the type cannot
+  hold stops the program with [RE2032](error-catalog.md#re2032), which names the operator
+  and the type (`integer overflow: '+' on u8`). The program exits 1. Use this mode as a
+  check mode, for example in tests. The test corpus of Sushi runs in this mode.
+
+To select the behaviour of one operation, use a method of the integer type (see below):
+`a.checked_add(b)` answers `Maybe` in both modes.
 
 A shift count that the compiler cannot read follows the mode too: in `trap` mode a count
 that is equal to or larger than the width, or negative, stops the program with
@@ -989,7 +996,7 @@ that is equal to or larger than the width, or negative, stops the program with
 fn main() i32:
     let u8 a = 200
     let u8 b = 100
-    let u8 sum = a + b        # RE2032 by default; 44 with --overflow=wrap
+    let u8 sum = a + b        # 44 by default; RE2032 with --overflow=trap
     println(sum)
     return 0
 ```
@@ -999,15 +1006,40 @@ makes, for example the count of a range, is never checked.
 
 **A division is checked at run time.** An integer `/` or `%` whose divisor is 0 stops the
 program with [RE2030](error-catalog.md#re2030) in both modes. On a signed type the
-smallest value over `-1` stops it with [RE2031](error-catalog.md#re2031) in `trap` mode;
-in `wrap` mode `/` gives the smallest value and `%` gives 0. The program exits 1. A float
-division by zero gives an infinity or a NaN, and nothing reports it.
+smallest value over `-1` gives the smallest value for `/` and 0 for `%` in `wrap` mode
+(the default). In `trap` mode it stops the program with
+[RE2031](error-catalog.md#re2031). A stopped program exits 1. A float division by zero
+gives an infinity or a NaN, and nothing reports it.
 
 ```sushi
 fn main(string[] args) i32:
     let i32 a = 7
     let i32 b = (args.len() as i32) - 1    # 0 when the program gets no argument
     println("{a / b}")            # RE2030: integer division by zero
+    return 0
+```
+
+**A method selects the behaviour of one operation.** Each integer type has three families
+of methods that do not follow the overflow mode. Each method gives the same result in each
+mode, and no method stops the program. They need no import
+([math module](stdlib/system/math.md#integer-overflow-checked-saturating-and-wrapping-methods)).
+
+| Family | Methods | Result on an overflow |
+|---|---|---|
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | the smallest or the largest value of `T` |
+| wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
+
+`checked_div` and `checked_rem` give `Maybe.None()` for a divisor of 0, and on a signed type
+for the smallest value over `-1`.
+
+```sushi
+fn main() i32:
+    let u8 a = 200
+    let u8 b = 100
+    println("{a.checked_add(b).is_none()}")   # true
+    println("{a.saturating_add(b)}")          # 255
+    println("{a.wrapping_add(b)}")            # 44, also in trap mode
     return 0
 ```
 
@@ -1179,8 +1211,9 @@ integer literal is `i32`, so a literal receiver also needs the cast:
 
 **The low `n` bits, reversed.** Use the shift: `c.reverse_bits() >> (W - n)`. For `n = W`
 the count is 0, and the answer is the full reversal. For `n = 0` the count is `W`, which is
-out of range: [RE2034](error-catalog.md#re2034) in the default mode. So test `n == 0`
-first when `n` can be 0. Write the count
+out of range: in the default mode `wrap` the count is masked to 0, so the answer is the
+full reversal, and with `--overflow=trap` it is [RE2034](error-catalog.md#re2034). So test
+`n == 0` first when `n` can be 0. Write the count
 as an expression of `n`: a count that the compiler can read must be from 0 to `W - 1`,
 so `c.reverse_bits() >> 32` on a `u32` is [CE2512](error-catalog.md#ce2512).
 
@@ -3251,10 +3284,10 @@ fn main() i32:
 ```
 
 **Bounds in an extension target.** An extension or a perk implementation on `Box@(T)`
-inherits the bounds that `Box` declares, and its target can add one:
-`extend Box@(T: Display) show()`, `extend (T: Clone)[] second()`. A receiver whose type
-argument does not satisfy an added bound is [`CE4006`](error-catalog.md#ce4006) at the call. A bound is legal only at
-the top level of an `extend` target ([`CE6110`](error-catalog.md#ce6110) elsewhere), never on a name that is a type
+inherits the bounds that `Box` declares, and its `extend@(...)` list can add one:
+`extend@(T: Display) Box@(T) show()`, `extend@(T: Clone) T[] second()`. A receiver whose type
+argument does not satisfy an added bound is [`CE4006`](error-catalog.md#ce4006) at the call. A bound is legal only in
+a type-parameter list ([`CE6110`](error-catalog.md#ce6110) in the target or in a type), never on a name that is a type
 ([`CE2124`](error-catalog.md#ce2124)), and never in the target of `Drop` ([`CE4019`](error-catalog.md#ce4019)).
 
 The full guide, with every inference rule and limit, is [Generics](generics.md).
@@ -3297,18 +3330,22 @@ as a free function does: `return Result.Ok(x)` and `return Result.Err(e)`. A bar
 channel ([`CE2515`](error-catalog.md#ce2515)); write `??` after the call.
 
 **Method type parameters.** A method may declare its own type parameters after its name:
-`extend List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:`. The compiler finds them from
+`extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U) | StdError:`. The compiler finds them from
 the arguments ([`CE2063`](error-catalog.md#ce2063) when it cannot), and a method call has no slot for explicit type
 arguments.
 
 **The target.** The target is a struct, an enum, a primitive, a built-in generic
-(`List@(T)`) or a generic type of the program:
+(`List@(T)`) or a generic type of the program. The type parameters of a target are declared
+in a list after `extend`, as for a function: `extend@(T) Box@(T)`, `extend@(K, V)
+HashMap@(K, V)`. A bare name in the target names a type or a parameter of that list; any
+other name is [`CE2001`](error-catalog.md#ce2001). A declared parameter that the target does not hold is
+[`CE2132`](error-catalog.md#ce2132), and one that names a type is [`CE2124`](error-catalog.md#ce2124).
 
-- `extend Box@(T)` applies to every instantiation, and `extend Box@(i32)` only to
-  `Box@(i32)`. A target that mixes the two, `extend Pair@(i32, U)`, is [`CE2098`](error-catalog.md#ce2098).
-- An array target binds its element: `extend T[]` applies to every array, and
+- `extend@(T) Box@(T)` applies to every instantiation, and `extend Box@(i32)` only to
+  `Box@(i32)`. A target that mixes the two, `extend@(U) Pair@(i32, U)`, is [`CE2098`](error-catalog.md#ce2098).
+- An array target binds its element: `extend@(T) T[]` applies to every array, and
   `extend i32[]` only to `i32[]`. Anything else in the element position is [`CE2101`](error-catalog.md#ce2101),
-  a nested array (`extend T[][]`, `extend i32[3][]`) included. `extend T[]` covers a nested
+  a nested array (`extend T[][]`, `extend i32[3][]`) included. `extend@(T) T[]` covers a nested
   receiver: `T` is `i32[]` for an `i32[][]`.
 - A function type is not a target ([`CE2110`](error-catalog.md#ce2110)).
 
@@ -3416,10 +3453,10 @@ type of the position:
 struct Cage@(T):
     T[] items
 
-extend Cage@(T) static holding(nom T item) Cage@(T):
+extend@(T) Cage@(T) static holding(nom T item) Cage@(T):
     return Cage(from([item]))
 
-extend Cage@(T) static empty() Cage@(T):
+extend@(T) Cage@(T) static empty() Cage@(T):
     return Cage(from([]))
 
 fn main() i32:
@@ -3481,8 +3518,8 @@ error channel. The rules of the contract:
 - A name has one home on a type: a perk method beside an extension method of the same name
   is [`CE4007`](error-catalog.md#ce4007).
 - A type argument that does not implement a constraint is [`CE4006`](error-catalog.md#ce4006).
-- A target may be a template: `extend Box@(T) with P` covers every `Box@(...)`, and
-  `extend T[] with P` covers every dynamic array (`T` is the element type, and an `i32[][]`
+- A target may be a template: `extend@(T) Box@(T) with P` covers every `Box@(...)`, and
+  `extend@(T) T[] with P` covers every dynamic array (`T` is the element type, and an `i32[][]`
   receiver has `T = i32[]`). There is no specialization: a template and a concrete target
   of the same perk on one base are [`CE4002`](error-catalog.md#ce4002), in either order. `extend T[][] with P` is
   [`CE2101`](error-catalog.md#ce2101).
@@ -3523,7 +3560,7 @@ declaration of any of the six names is [`CE4001`](error-catalog.md#ce4001).
 **`Self` is a placeholder in the contract only.** A user perk still cannot write `Self`. An
 implementation of a predefined perk writes its own type where the contract says `Self`:
 `fn eq(Point other) bool`. A generic target writes its own instantiation:
-`extend Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
+`extend@(T) Box@(T) with Eq:` with `fn eq(Box@(T) other) bool`. A mismatch is [`CE4004`](error-catalog.md#ce4004), and its
 help prints the contract with the target filled in.
 
 **`Drop`** says that a type owns a resource that no field shows,
@@ -3533,7 +3570,7 @@ At the end of a scope, the values are destroyed in the reverse order of their de
 Only the unit that declares the type may implement `Drop` for it ([`CE4012`](error-catalog.md#ce4012)). No unit
 declares a primitive, a `string`, an array, `List`, `HashMap`, `Own`, `Maybe`, `Result` or
 a predefined error type, so `Drop` on one of them is [`CE4016`](error-catalog.md#ce4016). A channel on `drop()` is
-[`CE0133`](error-catalog.md#ce0133). A generic target is legal: `extend Sink@(T) with Drop`.
+[`CE0133`](error-catalog.md#ce0133). A generic target is legal: `extend@(T) Sink@(T) with Drop`.
 Only the compiler calls `drop()`: a written call is [`CE4020`](error-catalog.md#ce4020), on a value, through a `Drop`
 constraint and on a field in a destructor.
 

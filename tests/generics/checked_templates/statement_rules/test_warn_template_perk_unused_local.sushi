@@ -9,7 +9,7 @@ perk Sized:
 struct Box@(T):
     T item
 
-extend Box@(T) with Sized:
+extend@(T) Box@(T) with Sized:
     fn size() i32:
         let i32 spare = 1
         return 1

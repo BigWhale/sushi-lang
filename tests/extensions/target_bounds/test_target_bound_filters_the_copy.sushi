@@ -5,7 +5,7 @@
 # EXPECT_NO_LEAKS: true
 use <io/fs>
 
-extend List@(T: Clone) dup_first() List@(T):
+extend@(T: Clone) List@(T) dup_first() List@(T):
     let List@(T) out = List.new()
     foreach(x in self.iter()):
         out.push(x.clone())

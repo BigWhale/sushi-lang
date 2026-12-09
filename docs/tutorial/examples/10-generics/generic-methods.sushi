@@ -1,10 +1,10 @@
 struct Box@(T):
     T item
 
-extend Box@(T: Clone) current() T:
+extend@(T: Clone) Box@(T) current() T:
     return self.item.clone()
 
-extend Box@(T) replace(poke self, nom T fresh) ~:
+extend@(T) Box@(T) replace(poke self, nom T fresh) ~:
     self.item := fresh
 
 extend Box@(i32) describe() string:

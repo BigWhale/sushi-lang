@@ -12,7 +12,7 @@ fn inner@(T, E)(nom T x) T | E:
 struct Box@(E):
     i32 v
 
-extend Box@(E) check() bool:
+extend@(E) Box@(E) check() bool:
     return inner@(i32, E)(nom self.v).is_ok()
 
 fn main() i32:

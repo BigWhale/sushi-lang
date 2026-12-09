@@ -151,7 +151,7 @@ class SemanticAnalyzer:
     def __init__(self, reporter: Reporter, filename: str = "<input>", unit_manager: Optional[UnitManager] = None, lints: Optional[Lints] = None,
                  generated_symbols: frozenset[str] = frozenset(),
                  is_library: bool = False, dont_panic: bool = False,
-                 overflow: OverflowMode = OverflowMode.TRAP,
+                 overflow: OverflowMode = OverflowMode.DEFAULT,
                  reuse: Optional[UnitReuse] = None) -> None:
         self.reporter = reporter
         # The reuse decisions of an incremental build (`unit_reuse.py`), or None: every
@@ -1468,8 +1468,8 @@ class SemanticAnalyzer:
         """
         from sushi_lang.semantics.generics.builtin_methods import builtin_method_exists
         from sushi_lang.semantics.generics.extension_targets import (
-            ARRAY_BASE_KEY, ITERATOR_BASE_KEY, element_receiver, extension_template_id,
-            written_target)
+            ARRAY_BASE_KEY, ITERATOR_BASE_KEY, element_receiver, extend_header,
+            extension_template_id, written_header, written_target)
         from sushi_lang.semantics.generics.extensions import (
             copy_identity, method_generic_on_concrete, templates_by_instance)
         from sushi_lang.semantics.generics.monomorphize.order import in_site_order
@@ -1480,18 +1480,20 @@ class SemanticAnalyzer:
 
         collisions: dict = {}
 
-        def collide(target_type, method_name: str, method, template_id, written) -> None:
+        def collide(target_type, method_name: str, method, template_id, written,
+                    header) -> None:
             stdlib = self._stdlib_method_beside(target_type, method_name, method)
             if stdlib is not None or builtin_method_exists(
                     target_type, method_name, self.tables.derived_methods):
                 key = _written_declaration(method, template_id)
                 collisions.setdefault(key, []).append(
-                    (target_type, method_name, method, written, stdlib))
+                    (target_type, method_name, method, written, header, stdlib))
 
         for method in list(self.tables.extensions.records()):
             target_type = method.target_type
-            collide(target_type, method.name, method, method.template_id,
-                    method.template_target or display_type(target_type))
+            written = method.template_target or display_type(target_type)
+            collide(target_type, method.name, method, method.template_id, written,
+                    method.template_header or extend_header(written, ()))
 
         types: list[Type] = [*self.tables.structs.by_name.values(),
                              *self.tables.enums.by_name.values()]
@@ -1502,7 +1504,7 @@ class SemanticAnalyzer:
 
         for template, receiver in method_generic_on_concrete(self.tables.generic_extensions):
             collide(receiver, template.name, template, extension_template_id(template),
-                    display_type(receiver))
+                    display_type(receiver), extend_header(display_type(receiver), ()))
 
         for base in (ARRAY_BASE_KEY, ITERATOR_BASE_KEY):
             templates = self.tables.generic_extensions.by_type.get(base, {})
@@ -1510,11 +1512,13 @@ class SemanticAnalyzer:
                 receiver = element_receiver(
                     base, TypeParameter(name=template.type_params[0]))
                 decl = template.decl
-                written = (written_target(decl.target_type, decl.target_params)
-                           if decl is not None and decl.target_type is not None
-                           else display_type(receiver))
+                written_decl = decl is not None and decl.target_type is not None
                 collide(receiver, method_name, template,
-                        extension_template_id(template), written)
+                        extension_template_id(template),
+                        (written_target(decl.target_type, decl.target_params)
+                         if written_decl else display_type(receiver)),
+                        (written_header(decl.target_type, decl.target_params)
+                         if written_decl else extend_header(display_type(receiver), ())))
 
         for found in collisions.values():
             first = in_site_order(
@@ -1584,10 +1588,11 @@ class SemanticAnalyzer:
         return None
 
     def _reject_builtin_shadow(self, target_type, method_name: str, method,
-                               written: str, stdlib=None) -> None:
+                               written: str, header: str, stdlib=None) -> None:
         """CE2097 for one written declaration, at the instance `target_type`.
 
-        `written` is the target as the source wrote it (`Box@(T)`, `T[]`). `stdlib` is
+        `written` is the target as the source wrote it (`Box@(T)`, `T[]`), and `header`
+        the declaration header (`extend@(T) Box@(T)`, #1442). `stdlib` is
         the stdlib method it collides with, when a Sushi-source module declares it; the
         note then points at that declaration.
         """
@@ -1618,7 +1623,7 @@ class SemanticAnalyzer:
             "a built-in method is always chosen before an extension method, so "
             f"this one could never be called -- rename it, or provide "
             f"'{method_name}()' through a perk implementation "
-            f"('extend {written} with <Perk>'), which does "
+            f"('{header} with <Perk>'), which does "
             "take precedence"
         ).emit()
 

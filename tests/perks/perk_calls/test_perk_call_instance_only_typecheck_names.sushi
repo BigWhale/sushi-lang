@@ -21,23 +21,23 @@ struct Held@(T):
 struct Pt:
     i32 x
 
-extend Box@(T: Display) with Show:
+extend@(T: Display) Box@(T) with Show:
     fn show() string:
         return "box {self.v}"
 
-extend Tag@(T) with Show:
+extend@(T) Tag@(T) with Show:
     fn show() string:
         return "tag {self.n}"
 
-extend Held@(T) with Display:
+extend@(T) Held@(T) with Display:
     fn to_str() string:
         return "boxed"
 
-extend Held@(T) with Eq:
+extend@(T) Held@(T) with Eq:
     fn eq(Held@(T) other) bool:
         return other.to_str() == "boxed"
 
-extend Held@(T) with Hashable:
+extend@(T) Held@(T) with Hashable:
     fn hash() u64:
         return 9 as u64
 

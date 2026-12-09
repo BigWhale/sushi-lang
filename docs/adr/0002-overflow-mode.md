@@ -1,8 +1,12 @@
 ---
-status: accepted
+status: superseded by 0004
 ---
 
 # Integer overflow traps by default, and one flag selects the overflow mode
+
+Superseded by [ADR 0004](0004-overflow-wrap-default.md): the default mode is now `wrap`.
+The rest of this decision stays: the flag, the checked operators, a division by zero that
+traps in both modes, and the mode in the cache key.
 
 At run time an integer overflow wrapped silently, and a division by zero was undefined
 behaviour (on arm64, `7 / 0` gave 0). We add the flag `--overflow=trap|wrap`. The default is

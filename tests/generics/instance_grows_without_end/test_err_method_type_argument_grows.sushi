@@ -6,7 +6,7 @@
 struct Box@(T):
     T v
 
-extend Box@(T) grow@(U)(nom U x, i32 n) i32:
+extend@(T) Box@(T) grow@(U)(nom U x, i32 n) i32:
     if (n == 0):
         return 0
     return self.grow(nom Box(x), n - 1) + 1

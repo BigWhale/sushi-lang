@@ -11,7 +11,7 @@ struct Point:
 struct Box@(T):
     T value
 
-extend Box@(Point: Eq) with Show:
+extend@(Point: Eq) Box@(Point) with Show:
     fn show() string:
         return "box"
 

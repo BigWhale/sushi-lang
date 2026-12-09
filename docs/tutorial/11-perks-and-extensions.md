@@ -116,8 +116,8 @@ With `| E`, the rules change:
 The target of an extension can also be an array type or a generic type:
 
 - `extend i32[] total()` adds a method to one array type, `i32[]`.
-- `extend T[] count()` adds a method to every dynamic array. `T` is the element type.
-- `extend Box@(T: Clone) get()` adds a method to every `Box` whose `T` has `Clone`: it
+- `extend@(T) T[] count()` adds a method to every dynamic array. `T` is the element type.
+- `extend@(T: Clone) Box@(T) get()` adds a method to every `Box` whose `T` has `Clone`: it
   returns a clone of the value, because a field read is a borrow. A concrete argument, as in
   `extend Box@(i32) ...`, adds the method to `Box@(i32)` only.
 
@@ -144,8 +144,8 @@ Output:
 42 and a towel
 ```
 
-Chapter 19 uses these forms: the standard library declares `extend T[] map@(U)(...)` and
-`extend (T: Clone)[] filter(...)`.
+Chapter 19 uses these forms: the standard library declares `extend@(T) T[] map@(U)(...)` and
+`extend@(T: Clone) T[] filter(...)`.
 
 ## Static methods: a constructor on the type
 
@@ -235,8 +235,8 @@ Ship Heart of Gold (crew: 5)
 
 ## A perk on every array
 
-`extend T[] with PerkName:` implements a perk for every dynamic array. `T` is the element
-type, as in `extend T[] count()` above. The compiler makes a copy for each array type
+`extend@(T) T[] with PerkName:` implements a perk for every dynamic array. `T` is the element
+type, as in `extend@(T) T[] count()` above. The compiler makes a copy for each array type
 that the program uses with the perk.
 
 ```sushi
@@ -245,7 +245,7 @@ that the program uses with the perk.
 
 One implementation covers `i32[]`, `string[]` and `bool[]`. The body names `T` to hold the
 first element and puts it in a hole, so the target asks for `Display` on the element:
-`extend (T: Display)[] with Describable`. `announce` accepts each array, because each
+`extend@(T: Display) T[] with Describable`. `announce` accepts each array, because each
 array type implements `Describable`. An array whose element has no `Display` (an array of
 function values) does not.
 
@@ -257,7 +257,7 @@ Output:
 nothing at all
 ```
 
-There is no specialization. If `extend T[] with Describable` exists, a second
+There is no specialization. If `extend@(T) T[] with Describable` exists, a second
 `extend i32[] with Describable` is a duplicate ([`CE4002`](../error-catalog.md#ce4002)). Implement the perk on the
 template, or on each concrete array type.
 
@@ -356,8 +356,8 @@ With these limits, every perk method call goes to a known function at compile ti
 - The receiver has a mode: `self` reads, `poke self` changes, `nom self` takes.
 - `| E` gives a method an **error channel**: the call gives `Result@(T, E)`, and the body
   spells `Result.Ok` and `Result.Err`.
-- A target can be an array (`extend T[]`, `extend i32[]`) or a generic type
-  (`extend Box@(T)`), and a method can have its own type parameters (`paired@(U)`).
+- A target can be an array (`extend@(T) T[]`, `extend i32[]`) or a generic type
+  (`extend@(T) Box@(T)`), and a method can have its own type parameters (`paired@(U)`).
 - **Static methods** (`extend Type static name() Ret:`) have no receiver. You call them on
   the type: `Vec.at(3, 4)`. `List.new()` is a static method too.
 - **UFCS**: the compiler changes `x.method(args)` to `method(x, args)`, with no cost at run

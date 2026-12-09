@@ -1,0 +1,14 @@
+# A declared type parameter inside an argument of a generic target is CE2001: a type
+# parameter is a whole argument of the target (#1442).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: a type parameter is a whole argument of the target
+
+struct Box@(T):
+    T value
+
+extend@(T) Box@(T[]) count() i32:
+    return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

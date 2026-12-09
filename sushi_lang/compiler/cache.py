@@ -51,7 +51,7 @@ class CacheManager:
 
     def __init__(self, project_root: Path, opt_level: str = "mem2reg",
                  cache_dir: Optional[Path] = None,
-                 overflow: OverflowMode = OverflowMode.TRAP) -> None:
+                 overflow: OverflowMode = OverflowMode.DEFAULT) -> None:
         self.opt_level = opt_level
         self.overflow = overflow
         self.cache_path = cache_dir or (project_root / CACHE_DIR_NAME)

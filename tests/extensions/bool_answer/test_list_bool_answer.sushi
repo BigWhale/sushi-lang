@@ -2,10 +2,10 @@
 # answers an i8, so it worked in every position while the others crashed (#737).
 # EXPECT_STDOUT_EXACT: "true\nfalse\ntrue\n"
 
-extend List@(T) empty_now() bool:
+extend@(T) List@(T) empty_now() bool:
     return self.is_empty()
 
-extend List@(T) empty_ch() bool | StdError:
+extend@(T) List@(T) empty_ch() bool | StdError:
     return Result.Ok(self.is_empty())
 
 fn main() i32:

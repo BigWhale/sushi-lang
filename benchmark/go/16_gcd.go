@@ -12,8 +12,8 @@ func gcd(a, b int32) int32 {
 
 func main() {
 	var total int64
-	for i := int32(1); i < 1200; i++ {
-		for j := int32(1); j < 1200; j++ {
+	for i := int32(1); i < 2600; i++ {
+		for j := int32(1); j < 2600; j++ {
 			total += int64(gcd(i, j))
 		}
 	}

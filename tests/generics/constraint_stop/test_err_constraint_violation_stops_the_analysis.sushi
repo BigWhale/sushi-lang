@@ -11,7 +11,7 @@ perk Loud:
 struct Box@(T: Loud):
     T item
 
-extend Box@(T) yell() i32:
+extend@(T) Box@(T) yell() i32:
     return self.item.shout()
 
 fn main() i32:

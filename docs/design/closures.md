@@ -372,7 +372,7 @@ and run. These pieces make it possible:
   branch that rebuilds `param_types`/`ok_type`/`err_type` recursively, carrying `captures` through
   unchanged (excluded from type identity but drives ownership).
 - **Gap D — `List@(T)` is user-extensible.** A first-class generic struct: both concrete
-  (`extend List@(i32) sum_all()`) and generic (`extend List@(T) first_or(T)`) extends compile and run.
+  (`extend List@(i32) sum_all()`) and generic (`extend@(T) List@(T) first_or(T)`) extends compile and run.
   A user List method **cannot shadow a builtin** List method name (providers are checked first at
   dispatch); the by-value-`self`-vs-by-pointer receiver ABI mismatch is reconciled at the dispatch
   site.
@@ -437,7 +437,7 @@ fn main() i32:
   one; owned-element combinators are deferred (Part II §2).
 - **Two call forms:** the free function `map(xs, f)` and the method form `xs.map(f)` (Gap B, Part
   II §1). The method form is an extension with a method-level type parameter
-  (`extend T[] map@(U)`; a `List@(T)` receiver is lent as a `T[]`). It is bare, and it answers a `List@(U)` for a `List@(T)` and for a `T[]`
+  (`extend@(T) T[] map@(U)`; a `List@(T)` receiver is lent as a `T[]`). It is bare, and it answers a `List@(U)` for a `List@(T)` and for a `T[]`
   receiver alike. Every combinator takes a bare function and yields the value, so a call takes no
   `??`.
 - **Function argument must be a typed-param lambda or a function reference** — a bare-param lambda
@@ -636,14 +636,14 @@ after the `typecheck` pass and before the `borrow` pass.
 
 ## 1. UFCS method form `xs.map(f)` — Gap B — SHIPPED
 
-`extend List@(T) map@(U)(fn(T) -> U f) List@(U)` is expressible, inferred at the call site, and
+`extend@(T) List@(T) map@(U)(fn(T) -> U f) List@(U)` is expressible, inferred at the call site, and
 monomorphized per (receiver, method, margs). The decision record is
 [ufcs-combinators.md](ufcs-combinators.md).
 
 **Constraints on List extension methods:**
 
 - **Builtin names cannot be shadowed.** The backend dispatcher checks List provider methods
-  (`push`/`get`/`iter`/…) *before* the user-extension fallback, so a user `extend List@(T) push()` is
+  (`push`/`get`/`iter`/…) *before* the user-extension fallback, so a user `extend@(T) List@(T) push()` is
   unreachable. Only non-builtin names route to the extension path. This is not specific to `List` --
   it is the general precedence rule, and **[CE2097](../error-catalog.md#ce2097)** enforces it across every built-in family. See
   [method-resolution.md](method-resolution.md) for the full chain and the perk override route.

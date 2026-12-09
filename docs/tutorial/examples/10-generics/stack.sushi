@@ -1,19 +1,19 @@
 struct Stack@(T):
     List@(T) items
 
-extend Stack@(T) static new() Stack@(T):
+extend@(T) Stack@(T) static new() Stack@(T):
     return Stack(List.new())
 
-extend Stack@(T) push(poke self, nom T v) ~:
+extend@(T) Stack@(T) push(poke self, nom T v) ~:
     self.items.push(v)
 
-extend Stack@(T) pop(poke self) Maybe@(T):
+extend@(T) Stack@(T) pop(poke self) Maybe@(T):
     return self.items.pop()
 
-extend Stack@(T) size() i32:
+extend@(T) Stack@(T) size() i32:
     return self.items.len() as i32
 
-extend Stack@(T) mapped@(U)(fn(T) -> U f) Stack@(U) | StdError:
+extend@(T) Stack@(T) mapped@(U)(fn(T) -> U f) Stack@(U) | StdError:
     let Stack@(U) out = Stack.new()
     foreach(x in self.items.iter()):
         out.push(nom f(x))

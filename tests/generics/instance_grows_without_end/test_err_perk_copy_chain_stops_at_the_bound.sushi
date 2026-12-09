@@ -13,7 +13,7 @@ struct Tag@(T):
 fn go@(U: Deepen)(U x, i32 n) i32:
     return x.deeper(n)
 
-extend Tag@(T) with Deepen:
+extend@(T) Tag@(T) with Deepen:
     fn deeper(i32 n) i32:
         if (n == 0):
             return 0

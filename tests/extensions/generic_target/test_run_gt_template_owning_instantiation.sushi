@@ -8,10 +8,10 @@
 struct Box@(T):
     T value
 
-extend Box@(T: Clone) cloned() T:
+extend@(T: Clone) Box@(T) cloned() T:
     return self.value.clone()
 
-extend Box@(T: Clone) peeked() Maybe@(T):
+extend@(T: Clone) Box@(T) peeked() Maybe@(T):
     return Maybe.Some(self.value.clone())
 
 fn run_test() i32:

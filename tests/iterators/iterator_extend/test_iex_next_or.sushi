@@ -6,7 +6,7 @@
 # EXPECT_NO_LEAKS
 use <collections/iter>
 
-extend Iterator@(T) next_or(poke self, nom T fallback) T:
+extend@(T) Iterator@(T) next_or(poke self, nom T fallback) T:
     return self.next().realise(fallback)
 
 fn main() i32:
