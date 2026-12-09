@@ -90,3 +90,12 @@ _add(ErrorMessage("CE4019", Severity.ERROR,
 _add(ErrorMessage("CE4020", Severity.ERROR,
     "cannot call 'drop()' of the perk 'Drop' on '{type}': the compiler runs it at the scope exit",
     Category.PERK, "The compiler runs the `drop()` method of the predefined `Drop` perk at the scope exit of each value, one time. The contract takes `poke self`, so a written call does not end the life of its receiver: the value stays live, and the scope exit runs `drop()` again. Thus a written call of the `drop` method of `Drop` is an error in every position: on a value, through a `Drop` constraint, and on a field inside a destructor (the compiler destroys the owning fields after `drop()`). The rule reads the perk, not the name: a method `drop` of a user perk is an ordinary method. To end a value early, let it leave its scope, give it to a function with `nom`, or declare a `nom self` method on the type (the `close()` pattern of the stdlib handles). Rust refuses the same call (E0040, explicit use of a destructor method). History: #1198, where the call ran the destructor two times."))
+
+# CE4021-CE4024 are reserved for the perk-contract work (docs/design/perk-contracts.md).
+# Each one is registered in the phase that emits it: a code with no emitter is not
+# registered (the CE4008/CE4009 precedent above).
+#   CE4021: a cycle of perks (`perk A: B`, `perk B: A`).
+#   CE4022: `extend X with A`, and X does not satisfy a superperk of A.
+#   CE4023: `Self` outside a perk or a perk implementation, a declaration named `Self`,
+#           or `| Self` in the channel of a perk method.
+#   CE4024: `Drop` as a supertrait.

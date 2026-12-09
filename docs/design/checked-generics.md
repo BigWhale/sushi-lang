@@ -227,6 +227,7 @@ fn main() i32:
   structural: the derived contract satisfies them, and an implementation is the override.
 - For an OPAQUE `T`, a perk is satisfied only when `T` declares it. `T: Ord` does not
   give `==` ([CE2514](../error-catalog.md#ce2514)): there are no bundles, so write `@(T: Eq + Ord)`.
+  Planned: bundles and `Ord: Eq` change this rule; see [perk-contracts.md](perk-contracts.md).
 - A user perk stays explicit: an implementation is the only way to satisfy it. `Drop`
   stays explicit too.
 

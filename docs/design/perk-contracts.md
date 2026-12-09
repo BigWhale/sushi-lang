@@ -1,0 +1,320 @@
+# Perk contracts
+
+Status: **PLANNED**. The rulings are David's, of 2026-12-09. No rule of this record is built
+yet. The status table below shows what is built. Each phase of the work changes its rows from
+"planned" to "done".
+
+A perk is a named contract: a set of method signatures that a type implements with
+`extend T with P:`. Today a perk cannot name the implementing type, cannot extend another
+perk, cannot hold a static method, and cannot hold a method body. This record closes those four
+gaps. It is the normative source for the rules, and the code comments and the user docs cite
+its rulings by id (PC1 and so on).
+
+## Scope
+
+In scope:
+
+- `Self`: the implementing type, named in a perk and in a perk implementation.
+- Inheritance: `perk Loud: Named`, and bundles: `perk Key: Hashable + Eq`.
+- The predefined `Ord: Eq`.
+- A static method in a perk (`static fn default() Self`, `T.default()`).
+- A default method body, instance or static, and the header-only implementation.
+
+Out of scope:
+
+- A type parameter on a perk (`perk Foo@(T)`). It stays [CE4010](../error-catalog.md#ce4010).
+- An associated type.
+
+## Status
+
+| Rule group | Section | Status |
+|---|---|---|
+| `Self` | 2.1 | planned |
+| Inheritance | 2.2 | planned |
+| Bundles | 2.2 | planned |
+| Predefined `Ord: Eq` | 2.2 | planned |
+| Statics on a concrete type | 2.3 | planned |
+| Statics on a type parameter, a generic base, an array target | 2.3 | planned |
+| Default bodies | 2.4 | planned |
+| Header-only implementation | 2.4 | planned |
+
+## 1. The rulings
+
+| Id | Ruling |
+|---|---|
+| **PC1** | `Self` is valid in a perk definition and in `extend T with P:`, in signatures and in bodies. In an implementation, `Self` is the target type, and the written target type stays valid. `Self` anywhere else is CE4023 (planned) |
+| **PC2** | `\| Self` in the error channel of a perk method is refused (CE4023, planned). Revisit it with a perk for error types |
+| **PC3** | A header-only implementation `extend T with P`, that ends at the newline, is valid. If the perk has a required method (a method with no body), it is [CE4005](../error-catalog.md#ce4005) |
+| **PC4** | A perk with no methods of its own is valid when it names at least one superperk (`perk Key: Hashable + Eq`). It is a bundle, and it is NOMINAL: a type writes `extend Point with Key`. A perk with no methods and no superperk stays refused. This amends R3 of [Checked generics](checked-generics.md) |
+| **PC5** | The predefined `Ord` has the superperk `Eq`. `@(T: Ord)` then allows `==`. This amends R3 of Checked generics. It lands in its own phase, after inheritance |
+| **PC6** | A perk with a static method can be implemented on an array target. `T.default()` reaches it through monomorphization. A direct call on an array type (`i32[].default()`) has no spelling for now |
+| **PC7** | A perk static on a generic base (`Box.default()`) follows the rule of the extension statics (#573): first the arguments, then the declared type, else [CE2060](../error-catalog.md#ce2060). The bound of the implementation is checked ([CE4006](../error-catalog.md#ce4006)) |
+| **PC8** | A static perk method can have a default body. It calls the other statics through `Self.x()`. `self` in it is [CE0134](../error-catalog.md#ce0134) |
+| **PC9** | An override cannot call the default that it replaces. Reusable logic goes in a public function. There is no `override` marker |
+| **PC10** | The predefined perks get no default bodies. Revisit this with the operator perks. The stdlib can add free generic functions |
+| **PC11** | `Reader` gets default bodies (`read_all`, and `read_text` where the contract allows it). This is a consumer of the rules, in the last phase |
+| **PC12** | `Default` is a perk of a Sushi-source stdlib module `<default>`. This is a consumer of the rules, in the last phase |
+| **PC13** | A method has one home: the perk that declares it. A subperk that writes the name of a superperk method is [CE4015](../error-catalog.md#ce4015), with a body or without one |
+| **PC14** | The `static fn` marker is required, in the perk and in the implementation. A perk method with no parameters is an instance method (`fn to_str() string`), so "static" cannot be inferred. A disagreement is CE4014 (planned meaning) |
+| **PC15** | The supertrait spelling is the colon: `perk Loud: Named:` (with a body) and `perk Key: Hashable + Eq` (header-only) |
+| **PC16** | An implementation of a subperk needs an explicit implementation of each direct superperk. A derived contract counts. There is no implied implementation |
+| **PC17** | `Drop` cannot be a supertrait (CE4024, planned). A `P: Drop` bound would make `drop()` callable through `T: P`, which [CE4020](../error-catalog.md#ce4020) forbids |
+| **PC18** | A default copy lives in the unit of the PERK, not in the unit of the implementor |
+| **PC19** | Dispatch is static. A default that calls another method of the perk reaches the override of the implementor, if there is one |
+| **PC20** | A constructor call `Self(...)` is not in this work. A body writes the type name to construct. An opaque `Self` (a default body) cannot construct in any case |
+| **PC21** | A perk static is asked before an extension static: the rule "built-in beats perk beats extension" of [Method resolution](method-resolution.md) holds |
+
+### Other languages
+
+- **Rust**: `trait Loud: Named` is the model of PC15 and PC16. `trait Ord: Eq` is the model of
+  PC5; the user keeps `compare` and `==` consistent, as in Rust. A Rust default method cannot be
+  called from the override that replaces it (PC9). A trait with `Self` in a signature and an
+  associated function with no receiver are the models of PC1 and of the statics.
+- **Swift**: a protocol inherits with the colon, and `Self` names the conforming type.
+- **Go**: an interface embeds other interfaces, and a method has one name in the whole set. This
+  is the model of PC13. Go has no `Self` and no default method; Sushi does not follow it there.
+- **Python**: a `Protocol` or an abstract base class can hold default methods, and a subclass can
+  call the parent version through `super()`. Sushi does not follow it (PC9): dispatch is static,
+  and there is no `super`.
+
+## 2. The rules
+
+### 2.1 `Self`
+
+<!-- docs-sweep: skip (planned: perk contracts) -->
+```sushi
+perk Merge:
+    fn merge(Self other) Self
+    fn split() (Self, Self)
+    fn pick(Self[] options) Maybe@(Self)
+
+extend Point with Merge:
+    fn merge(Self other) Self:            # Self = Point
+        return Point(self.x + other.x, self.y + other.y)
+    fn split() (Point, Point):            # the target type is also valid
+        ...
+```
+
+- In a perk definition, `Self` names the implementing type. It can stand in a parameter, in the
+  return type, and nested in a type: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a
+  function type.
+- In `extend T with P:`, `Self` is `T`, in the signatures and in the bodies. It is valid as a type
+  and as a static receiver (`Self.x()`). With a generic target, `Self` is `Box@(T)`.
+- `| Self` in the channel of a perk method is CE4023 (PC2).
+- `Self` anywhere else (a plain extension, a function, a struct) is CE4023. The help names the
+  valid places. A declaration named `Self` (`struct Self`, `enum Self`, `error Self`, `perk Self`)
+  is CE4023.
+
+Today the predefined perks `Eq`, `Ord` and `Clone` use an internal placeholder for the
+implementing type (`ReceiverType`). A user perk cannot name it.
+
+### 2.2 Inheritance
+
+<!-- docs-sweep: skip (planned: perk contracts) -->
+```sushi
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+perk Key: Hashable + Eq                   # a bundle: header-only, nominal
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}!"                  # Named's method through the closure
+```
+
+- `perk A: B + p.C` declares the direct superperks. The relation is transitive. A cycle is CE4021
+  (planned).
+- `extend X with A` requires that `X` satisfies each direct superperk (PC16). A written
+  implementation or a derived contract counts. A missing one is CE4022 (planned), with a note at
+  the superperk in `perk A: B`. The order of the `extend` blocks does not matter.
+- A constraint `T: A` also promises the whole closure: its methods, its operators, the `Display`
+  holes, `Clone`, `Hashable`, the statics, and the satisfaction of a call to another generic
+  (`f@(U: B)`).
+- A method has one home (PC13). A subperk that declares the name of a superperk method is
+  [CE4015](../error-catalog.md#ce4015). Two different perks of one closure that declare one name
+  are CE4015. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure and gives no
+  CE4015.
+- A perk with no methods must name a superperk (PC4). A bundle is nominal.
+- `Drop` as a supertrait is CE4024 (planned, PC17).
+- The predefined `Ord: Eq` (PC5): `@(T: Ord)` allows `==`. A type with an explicit `Ord` and no
+  `Eq` (written or derived) is CE4022. The user keeps `compare` and `==` consistent.
+
+R3 of [Checked generics](checked-generics.md) says that there are no bundles and that `Ord` does
+not give `Eq`. PC4 and PC5 replace it when they are built.
+
+### 2.3 Statics
+
+<!-- docs-sweep: skip (planned: perk contracts) -->
+```sushi
+perk Default:
+    static fn default() Self
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(0, 0)
+
+extend@(T: Default) Box@(T) with Default:
+    static fn default() Box@(T):
+        return Box(T.default())
+
+extend@(T) T[] with Default:
+    static fn default() T[]:
+        return from([])
+
+fn make@(T: Default)() T:
+    return T.default()
+
+let Point p = Point.default()             # concrete
+let Box@(i32) b = Box.default()           # generic base, the #573 rule
+let i32[] xs = make@(i32[])()             # type parameter, an array target
+```
+
+- `static fn` in a perk declares a method with no receiver. The implementation writes `static fn`
+  (PC14). A disagreement in either direction is CE4014 (planned meaning), with a note at the
+  contract.
+- A static perk method takes no `self`: `peek self`, `poke self`, `nom self`, and `self` in a body
+  are [CE0134](../error-catalog.md#ce0134).
+- Call forms: a concrete type (`Point.default()`, `ns.Point.default()`), a generic base
+  (`Box.default()`; PC7), and a type parameter (`T.default()`, `Self.default()`).
+- An array target can implement a perk that has a static (PC6). `i32[].default()` has no spelling.
+- A static perk method on an enum must not share a variant name
+  ([CE2103](../error-catalog.md#ce2103)). A static perk method must not collide with a built-in
+  static (`List.new`, `f64.from_bits`, `string.from_bytes`, `char.from_u32`).
+- A static contract method called on a value is [CE2008](../error-catalog.md#ce2008), with the
+  help "call it as `T.name(...)`". An instance contract method called on a type is
+  [CE2102](../error-catalog.md#ce2102), with the help "'name' is an instance method". `T.x()`
+  with no bound that gives `x` is CE2102 with a note that `T` is opaque, and a help that names the
+  perks that declare `static fn x`.
+- A local variable named `T` hides the type parameter `T` in `T.foo()`. The local wins.
+
+Today `T.x()` on a type parameter is [CE1001](../error-catalog.md#ce1001), and a static in a
+perk implementation is CE4014 with its old meaning. Both change with this work.
+
+### 2.4 Default bodies
+
+<!-- docs-sweep: skip (planned: perk contracts) -->
+```sushi
+perk Describe:
+    fn label() string
+    fn describe() string:                 # default
+        return "<{self.label()}>"
+
+perk FromStr:
+    static fn parse(string s) Self | ParseError
+    static fn parse_or(string s, nom Self fallback) Self:     # static default
+        return Self.parse(s).realise(fallback)
+
+extend Point with Describe:
+    fn label() string:
+        return "point"                    # describe() comes from the default
+
+perk Tagged:
+    fn tag() string:
+        return "tagged"
+
+extend Point with Tagged                  # header-only: every method has a default
+```
+
+- A perk method, instance or static, can carry a body. An implementation that omits it gets a
+  copy of the default, monomorphized for its type. A written method overrides the default and must
+  match the contract ([CE4004](../error-catalog.md#ce4004),
+  [CE0133](../error-catalog.md#ce0133), CE4014).
+- A missing method with no default is [CE4005](../error-catalog.md#ce4005).
+- The compiler checks a default body ONE time, at the perk, with an opaque `Self` that the perk and
+  its closure bound. It does this when no type implements the perk too. A fault is reported one
+  time, at the perk, and the copies are muted.
+- A default body can call the other methods of the perk (`self.x()`, `Self.x()`), the methods and
+  the operators of the superperks, and the private helpers and `use` aliases of the unit of the
+  perk. It cannot read a field of `self` ([CE2106](../error-catalog.md#ce2106)), clone `Self`
+  without `Clone` in the closure ([CE4018](../error-catalog.md#ce4018)), or return a borrowed
+  `Self` ([CE2411](../error-catalog.md#ce2411)). `??` in a bare default is
+  [CE0131](../error-catalog.md#ce0131). `dont_panic` is valid on a method with a body. On a
+  method with a signature only it stays [CE6111](../error-catalog.md#ce6111).
+- An override cannot call the default (PC9).
+- Only the declaring perk gives a default for a method (PC13).
+- [CE4007](../error-catalog.md#ce4007) (perk against extension) and CE4015 (perk against perk)
+  read ALL the methods of the perk, required and defaulted, not only the written ones.
+- The predefined perks get no defaults (PC10).
+
+## 3. Design of templates
+
+### 3.1 A default body is a template
+
+A generic-target perk implementation is already a template
+([Checked generics](checked-generics.md), section 10): the compiler checks it one time with opaque
+type parameters, and it cuts one copy for each instantiation. A default body is the same thing.
+It is a template over the implementing type.
+
+- **The check, one time.** The compiler checks each default at the perk. `Self` is ONE opaque type
+  parameter. Its owner is the perk, its constraint is the perk, and its implied bounds are the
+  superperks of the perk. The check uses the check-copy mechanism of Checked generics
+  (section 10.2). A fault enters the refused set, so the copies stay quiet.
+- **The copies, in the unit of the perk (PC18).** For each implementation that omits a default,
+  the compiler cuts one copy with `Self` replaced by the implementing type. The copy lives in the
+  unit of the perk, so the names of the body resolve in that unit: its private helpers and its
+  `use` aliases. The copy is synthesized, so the visibility check does not refuse a private target
+  type of another unit.
+- **One helper cuts them all.** One helper, `materialize_default_methods`, serves four shapes: a
+  concrete implementation, a concrete instance of a generic implementation that nothing reached
+  before, a generic-target template (the early cut and the late cut), and an array-target template.
+- **The static receiver.** `T.x()` in a body names a type, not a value. The monomorphizer
+  substitutes the type argument into the call node (`DotCall.receiver_type`), because a type such
+  as `Box@(i32)` or `i32[]` has no bare-name spelling. In the template check, the receiver is the
+  opaque parameter, and the static comes from the constraints through the promise of the parameter.
+- **The superperk closure on an opaque parameter.** A type parameter promises its constraints and
+  the whole closure of them. One builder writes the implied perks into the opaque parameter, so
+  every reader (the bound check, the method lookup, the operator contracts, the entailment of a
+  call to another generic) sees one fact. `satisfies(X, P)` requires the closure, so the
+  monomorphizer refuses a type that lacks a superperk before it cuts a copy, and one fault gives
+  one diagnostic.
+- **`Self` as a type.** `Self` becomes a type kind with one substitution seam and one predicate.
+  No `Self` reaches a concrete table, the declaration table or the SLIR. An end-of-analysis
+  backstop checks it.
+- **The cache.** The interface digest of a perk includes its superperks, the static marker of each
+  method, and, for a default, the digest of its body. A change of a default body invalidates the
+  implementors, so a stale implementor cannot stay.
+- **The libraries.** The library manifest records the superperks, the static marker and the
+  default marker of each perk method. A unit that receives a default copy does not reuse an object.
+
+### 3.2 The one-seam places
+
+Each of these rules has ONE place in the code and a gate. The gates are added in the phase that
+adds the seam. The list is in [One-seam rules](../agents/one-seam-rules.md) when built.
+
+| Rule | The one place |
+|---|---|
+| A `Self` substitution | `substitute_receiver` and `contains_receiver` |
+| The superperk closure | `PerkTable.superperks_of` and `PerkTable.closure` |
+| A held perk implementation, written or generated | the iterator and the lookup of `PerkImplementationTable` |
+| A default copy | `materialize_default_methods` |
+
+## 4. Diagnostics
+
+| Code | Status | Meaning |
+|---|---|---|
+| CE4014 | planned, new meaning | The static marker of the contract and of the implementation do not agree. Relational: a note at the contract. Today the code means "a perk implementation cannot hold a static" |
+| [CE4015](../error-catalog.md#ce4015) | planned, wider | Also: a subperk declares a method of a superperk; two perks of one closure declare one name |
+| CE4021 | reserved | A cycle of perks. Relational: a note at each edge of the cycle |
+| CE4022 | reserved | `extend X with A`, and `X` does not satisfy a superperk `B` of `A`. Relational: a note at `perk A: B` |
+| CE4023 | reserved | `Self` outside a perk or a perk implementation; a declaration named `Self`; `\| Self` in the channel of a perk |
+| CE4024 | reserved | `Drop` as a supertrait |
+
+A new code is registered in the phase that emits it. A code with no emitter is not registered, as
+for CE4008 and CE4009. The reserved numbers are in a comment in `internals/errors/perk.py`.
+
+The existing codes of this work keep their meaning: [CE4003](../error-catalog.md#ce4003) (an
+unknown perk, also for a parent), [CE4011](../error-catalog.md#ce4011) and
+[CE3010](../error-catalog.md#ce3010) (visibility of a parent),
+[CE4004](../error-catalog.md#ce4004), [CE4005](../error-catalog.md#ce4005),
+[CE4006](../error-catalog.md#ce4006) and [CE4007](../error-catalog.md#ce4007).
+
+## 5. Limits
+
+- No type parameter on a perk and no associated type.
+- No `Self(...)` constructor call (PC20).
+- No call of the default from an override (PC9).
+- No default on a predefined perk (PC10).
+- No direct call on an array type (`i32[].default()`, PC6).
+- `| Self` in a perk channel is refused (PC2).
