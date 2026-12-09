@@ -199,8 +199,8 @@ def staged(request):
         shutil.rmtree(home, ignore_errors=True)
 
 
-def test_a_stale_interposer_is_a_skip_that_fails_the_run(staged, stale_interposer,
-                                                         monkeypatch, capsys):
+@pytest.mark.usefixtures("stale_interposer")
+def test_a_stale_interposer_is_a_skip_that_fails_the_run(staged, monkeypatch, capsys):
     marker, home = staged
     (home / "test_overread_stale.sushi").write_text(
         HEADER + "\n" + READS_PAST.format(extra=""), encoding="utf-8")
