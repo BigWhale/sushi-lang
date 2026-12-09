@@ -765,6 +765,7 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`fd_write_parts`, `fd_pwrite_parts` (`<io/files>`) and `sock_send_part` (`<net/socket>`) take the part size as an argument (#1386).** `fd_write`, `fd_pwrite` and `sock_send` call them with the 1 GiB limit of one system call. A fixture calls them with a part of a few bytes, so the suite now tests the loop over the parts. A part less than 1 stops the program with RE2026.
 - **Checked, saturating and wrapping methods on each integer type (#1449).**
   `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`
   give `Maybe@(T)`: `Maybe.None()` on an overflow, on a division by zero and on the smallest

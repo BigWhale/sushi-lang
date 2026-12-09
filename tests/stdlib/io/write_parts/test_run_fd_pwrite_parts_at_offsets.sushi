@@ -1,0 +1,25 @@
+# fd_pwrite_parts writes an array in parts of 3 bytes at offset 2 of a file of 12 zero
+# bytes in the scratch directory of the fixture. Each part goes to its own offset, so the
+# bytes arrive at offsets 2 to 8 in the correct order. The file position does not move.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "wrote 7\nposition 12\nfile 12: 0 0 1 2 3 4 5 6 7 0 0 0\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+
+fn show(string label, u8[] data) ~:
+    let string text = ""
+    foreach(b in data.iter()):
+        text := "{text} {b}"
+    println("{label} {data.len()}:{text}")
+
+fn main() i32:
+    let i32 fd = fd_open("parts.bin", 3, 420).realise(-1)
+    fd_write(fd, from([0 as u8; 12])).realise(-1 as i64)
+    let u8[] data = from([1 as u8, 2, 3, 4, 5, 6, 7])
+    println("wrote {fd_pwrite_parts(fd, 2 as i64, data, 3 as i64).realise(-1 as i64)}")
+    println("position {fd_seek(fd, 0 as i64, 1).realise(-1 as i64)}")
+    show("file", fd_pread(fd, 0 as i64, 64 as i64).realise(from([])))
+    fd_close(fd).realise(-1)
+    return 0

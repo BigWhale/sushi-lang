@@ -397,12 +397,21 @@ const i64 WRITE_MAX = 1073741824
 Gives the count of bytes for the next `write()` or `pwrite()` call.
 
 - Parameter left: The bytes that are not written yet.
-- Returns: `left`, or `WRITE_MAX` when `left` is more than `WRITE_MAX`.
+- Parameter part: The most bytes of one call.
+- Returns: `left`, or `part` when `left` is more than `part`.
 :##
-fn write_part(i64 left) i64:
-    if (left > WRITE_MAX):
-        return WRITE_MAX
+fn write_part(i64 left, i64 part) i64:
+    if (left > part):
+        return part
     return left
+
+##:
+Stops the program with RE2026 when the part size of a write is less than 1.
+
+- Parameter part: The most bytes of one `write()` or `pwrite()` call.
+:##
+fn check_part(i64 part) ~:
+    assert(part >= 1 as i64, "the part size of a write is less than 1")
 
 ##:
 Writes all the bytes to a descriptor, and moves the file position.
@@ -426,10 +435,39 @@ A call that writes zero bytes stops the function with an error.
   This prints `not written`.
 :##
 public fn fd_write(i32 fd, u8[] data) i64 | FileError:
+    return Result.Ok(fd_write_parts(fd, data, WRITE_MAX)??)
+
+##:
+Writes all the bytes to a descriptor in parts of at most `part` bytes, and moves the file
+position.
+
+`fd_write` calls this function with a part of 1 GiB, the most bytes that one `write()`
+call gets. A test calls it with a small part, so that a short array is written in many
+parts. Each `write()` call gets at most `part` bytes. The function calls `write()` again
+after a short write and after `EINTR`, as `fd_write` does. A call that writes zero bytes
+stops the function with an error.
+
+- Parameter fd: The descriptor.
+- Parameter data: The bytes to write. The array stays the caller's.
+- Parameter part: The most bytes of one `write()` call. A part less than 1 stops the
+  program with RE2026.
+- Returns: The number of bytes written. It is the length of `data`.
+- Errors: FileError, when the descriptor cannot be written (for example a descriptor that
+  is not open).
+- Example:
+  ```sushi
+  match fd_write_parts(-1, from([1, 2, 3]), 2 as i64):
+      Result.Ok(_) -> println("written")
+      Result.Err(_) -> println("not written")
+  ```
+  This prints `not written`.
+:##
+public fn fd_write_parts(i32 fd, u8[] data, i64 part) i64 | FileError:
+    check_part(part)
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.write(fd, data[done..total], write_part(total - done))
+        let i64 wrote = libc.write(fd, data[done..total], write_part(total - done, part))
         let i32 code = errno()
         if (wrote > 0 as i64):
             done := done + wrote
@@ -484,10 +522,41 @@ A call that writes zero bytes stops the function with an error.
   This prints `not written`.
 :##
 public fn fd_pwrite(i32 fd, i64 offset, u8[] data) i64 | FileError:
+    return Result.Ok(fd_pwrite_parts(fd, offset, data, WRITE_MAX)??)
+
+##:
+Writes bytes at an offset of a file in parts of at most `part` bytes, and does not move
+the file position.
+
+`fd_pwrite` calls this function with a part of 1 GiB, the most bytes that one `pwrite()`
+call gets. A test calls it with a small part, so that a short array is written in many
+parts. Each `pwrite()` call gets at most `part` bytes, at the offset after the bytes that
+are written. The function calls `pwrite()` again after a short write and after `EINTR`, as
+`fd_pwrite` does. A call that writes zero bytes stops the function with an error.
+
+- Parameter fd: The descriptor.
+- Parameter offset: Where to write, in bytes from the start of the file.
+- Parameter data: The bytes to write. The array stays the caller's.
+- Parameter part: The most bytes of one `pwrite()` call. A part less than 1 stops the
+  program with RE2026.
+- Returns: The number of bytes written. It is the length of `data`.
+- Errors: FileError, when `data` is not empty and the descriptor cannot be written at the
+  offset (for example a negative offset or a pipe). An empty `data` makes no call and
+  gives `Ok(0)`.
+- Example:
+  ```sushi
+  match fd_pwrite_parts(-1, 0 as i64, from([1, 2, 3]), 2 as i64):
+      Result.Ok(_) -> println("written")
+      Result.Err(_) -> println("not written")
+  ```
+  This prints `not written`.
+:##
+public fn fd_pwrite_parts(i32 fd, i64 offset, u8[] data, i64 part) i64 | FileError:
+    check_part(part)
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.pwrite(fd, data[done..total], write_part(total - done), offset + done)
+        let i64 wrote = libc.pwrite(fd, data[done..total], write_part(total - done, part), offset + done)
         let i32 code = errno()
         if (wrote > 0 as i64):
             done := done + wrote

@@ -39,7 +39,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
 | `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
-| `fd_write`, `fd_write_str`, `fd_pwrite` | The `write()` or `pwrite()` call fails. For `fd_write`, `fd_write_str` and `fd_pwrite`, a call that writes zero bytes is also an error |
+| `fd_write`, `fd_write_str`, `fd_pwrite`, `fd_write_parts`, `fd_pwrite_parts` | The `write()` or `pwrite()` call fails. A call that writes zero bytes is also an error. For `fd_write_parts` and `fd_pwrite_parts`, a part less than 1 stops the program with `RE2026` |
 | `fd_readln` | The `read()` or `pread()` call fails |
 
 ## Overview
@@ -1032,10 +1032,10 @@ Underneath the `File` handle sits a thin layer over the raw descriptor. It is th
 shape `<net/socket>` gives `<net/tcp>` — the primitives a handle type is written on top
 of — and it comes in two halves.
 
-**Positional**: `fd_pread` and `fd_pwrite` take the offset as an argument and never move
+**Positional**: `fd_pread`, `fd_pwrite` and `fd_pwrite_parts` take the offset as an argument and never move
 the descriptor's own file position, which is what makes them safe to share.
 
-**Sequential**: `fd_read`, `fd_write`, `fd_write_str`, `fd_readln` and `fd_seek` move it,
+**Sequential**: `fd_read`, `fd_write`, `fd_write_str`, `fd_write_parts`, `fd_readln` and `fd_seek` move it,
 which is what makes them the ones a handle is written on.
 
 `fd_open`, `fd_dup`, `fd_close` and `fd_isatty` belong to neither half.
@@ -1104,6 +1104,17 @@ calls `fd_write` over `data.as_bytes()`, which borrows the string's own bytes wi
 
 Unlike `sock_send`, these do not hand a partial write back to the caller. A socket's
 partial write is information — how much the peer's window took — and a file's is not.
+
+### `fd_write_parts(i32 fd, u8[] data, i64 part) i64 | FileError`
+### `fd_pwrite_parts(i32 fd, i64 offset, u8[] data, i64 part) i64 | FileError`
+
+The loops of `fd_write` and `fd_pwrite`, with the part size as an argument. Each
+`write(2)` or `pwrite(2)` call gets at most `part` bytes. `fd_write` and `fd_pwrite` call
+them with a part of 1 GiB (1073741824 bytes), because macOS refuses a count above
+2147483647. A test calls them with a part of a few bytes, so that a short array is written
+in many parts: a test of the 1 GiB part needs a buffer of more than 1 GiB. Each part of
+`fd_pwrite_parts` goes to the offset after the bytes that are written. All else is the same
+as `fd_write` and `fd_pwrite`. A part less than 1 stops the program with `RE2026`.
 
 ### `fd_readln(i32 fd) Maybe@(string) | FileError`
 

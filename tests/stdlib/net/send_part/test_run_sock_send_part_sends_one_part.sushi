@@ -1,0 +1,33 @@
+# sock_send_part gives at most one part of the array to one send() over loopback TCP. A
+# part of 3 bytes sends the first 3 bytes of 8, and a part larger than the array sends
+# all 8 bytes.
+# EXPECT_STDOUT_EXACT: "sent 3\ngot 3: 1 2 3\nsent 8\ngot 8: 1 2 3 4 5 6 7 8\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+
+fn show(string label, u8[] data) ~:
+    let string text = ""
+    foreach(b in data.iter()):
+        text := "{text} {b}"
+    println("{label} {data.len()}:{text}")
+
+fn main() i32:
+    let i32 lfd = sock_tcp_listen("127.0.0.1", 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    let i32 cfd = sock_tcp_connect("127.0.0.1", port).realise(-1)
+    let (i32 afd, _, _, _) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    sock_set_recv_timeout(afd, 5000).realise(-1)
+
+    let u8[] data = from([1 as u8, 2, 3, 4, 5, 6, 7, 8])
+    println("sent {sock_send_part(cfd, data, 3 as i64).realise(-1 as i64)}")
+    show("got", sock_recv(afd, 64 as i64).realise(from([])))
+    println("sent {sock_send_part(cfd, data, 64 as i64).realise(-1 as i64)}")
+    show("got", sock_recv(afd, 64 as i64).realise(from([])))
+
+    sock_close(cfd).realise(-1)
+    sock_close(afd).realise(-1)
+    sock_close(lfd).realise(-1)
+    return 0
