@@ -77,17 +77,25 @@ class ConstraintValidator:
         A perk requires its superperks too (PC16): the type meets each perk of the
         closure, so the monomorphizer refuses before it cuts a copy.
         """
-        return all(self._holds_own(type_arg, perk)
+        return all(self.holds_own(type_arg, perk)
                    for perk in self.perk_table.closure((constraint_name,)))
 
-    def missing_superperks(self, type_arg: Type, constraint_name: str) -> list:
-        """The superperks of a perk that the type does not meet, when it meets the perk."""
-        if not self._holds_own(type_arg, constraint_name):
-            return []
-        return [perk for perk in self.perk_table.superperks_of(constraint_name)
-                if not self._holds_own(type_arg, perk)]
+    def unmet_superperks(self, type_arg: Type, constraint_name: str) -> list:
+        """The direct superperk edges that the type breaks, when it has the perk itself.
 
-    def _holds_own(self, type_arg: Type, constraint_name: str) -> bool:
+        Each pair is (a perk of the closure that the type has on its own, a direct
+        superperk of that perk that the type does not have on its own): the one CE4022
+        of each missing implementation, at the implementation that names it (PC16).
+        """
+        if not self.holds_own(type_arg, constraint_name):
+            return []
+        return [(perk, edge.name)
+                for perk in self.perk_table.closure((constraint_name,))
+                if self.holds_own(type_arg, perk)
+                for edge in self.perk_table.direct_superperks(perk)
+                if not self.holds_own(type_arg, edge.name)]
+
+    def holds_own(self, type_arg: Type, constraint_name: str) -> bool:
         """Does the type meet this one perk, its superperks left out?"""
         key = (str(type_arg), constraint_name)
         if key in self._asking:
@@ -183,18 +191,19 @@ class ConstraintValidator:
     def _mute_for_superperk(self, type_arg: Type, constraint_name: str) -> bool:
         """A refusal that a missing superperk causes is the fault of the implementation.
 
-        The type has the perk itself and lacks a superperk of it, so CE4022 at the
-        implementation is the one diagnostic of the fault (#1474). The refusal is kept
+        The type has the perk itself and lacks a superperk in its closure, so CE4022 at
+        each implementation that names a missing superperk directly is the one
+        diagnostic of the fault (#1474). The refusal is kept
         in `PerkTable.unmet`, and the analyzer reports that CE4022 if no pass did.
         """
-        missing = self.missing_superperks(type_arg, constraint_name)
-        found = self._own_implementation(type_arg, constraint_name) if missing else None
-        if found is None:
+        unmet = self.unmet_superperks(type_arg, constraint_name)
+        found = [(self._own_implementation(type_arg, perk), parent) for perk, parent in unmet]
+        if not found or any(impl is None for impl, _parent in found):
             return False
         from sushi_lang.semantics.passes.collect.perks import MutedRefusal
-        impl, unit_name, filename = found
-        self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, type_arg,
-                                                missing[0]))
+        for (impl, unit_name, filename), parent in found:
+            self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, type_arg,
+                                                    parent))
         return True
 
     def _own_implementation(self, type_arg: Type, constraint_name: str):

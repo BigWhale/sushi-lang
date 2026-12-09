@@ -169,7 +169,10 @@ it checks the one home of each method in the hierarchy (CE4015). `PerkTable.supe
 superperks of its constraints in `TypeParameter.implied`, and `promises` reads both fields.
 `satisfies(X, A)` requires each perk of the closure of `A`, so a call or a type refuses a type
 that lacks a superperk. That refusal gives no CE4006: the fault is the implementation's, and
-CE4022 is its one diagnostic. The typecheck pass reports CE4022 at the implementation, on a
+CE4022 is its one diagnostic. CE4022 asks whether the target has each direct superperk itself
+(`holds_own`), so a missing perk is reported one time, at the implementation that names it
+directly (with `C: B` and `B: A`, a missing `A` is reported at `extend X with B`, not at
+`extend X with C`). The typecheck pass reports CE4022 at the implementation, on a
 concrete target and on the opaque target of a template. The analysis can stop at a refused
 instance before the typecheck pass, so the analyzer reports the CE4022 of each muted refusal
 that no pass reported (`PerkTable.unmet`, one diagnostic for each implementation and

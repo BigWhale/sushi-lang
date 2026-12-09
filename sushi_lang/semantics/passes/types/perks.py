@@ -146,8 +146,10 @@ def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
                             filename: Optional[str] = None) -> None:
     """CE4022 (PC16): the target satisfies each direct superperk of the perk.
 
-    The question is the one predicate, `satisfies`, so a written implementation, a
-    template that covers the target and a derived contract all count. Each
+    The question is `holds_own`: a written implementation, a template that covers the
+    target or a derived contract of that superperk. Its own superperks are the fault of
+    its own implementation, so a missing perk gives one CE4022, at the implementation
+    that names it directly. Each
     implementation is collected before this pass, so the order of the `extend` blocks
     does not matter. An instance that no unit reaches is interned in an overlay, so its
     derived contracts are answered as for a used one. Each (implementation, superperk)
@@ -160,7 +162,7 @@ def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
     perks = tables.perks
     validator = tables.bound_validator()
     for edge in perks.direct_superperks(impl.perk_name):
-        if not validator.satisfies(target, edge.name):
+        if not validator.holds_own(target, edge.name):
             _emit_unmet(perks, impl, target, edge, reporter, filename)
 
 
