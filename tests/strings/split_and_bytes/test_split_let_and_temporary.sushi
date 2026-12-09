@@ -3,6 +3,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "3 a b c\n4\n"
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 
 fn main() i32:
     let string s = "a,b,c"

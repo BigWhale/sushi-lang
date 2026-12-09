@@ -3,6 +3,7 @@
 # the slice family clamps. Capacity and the buffer stay.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # EXPECT_STDOUT_EXACT: "2\n2\n2\n0\n1\nalpha\n"
 fn run_test() i32:
     let i32[] a = from([1, 2, 3, 4, 5])

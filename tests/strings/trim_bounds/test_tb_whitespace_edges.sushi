@@ -1,6 +1,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "0 0 0\n0 0 0\n[ab] [ab  ] [  ab]\n[ab] [ab ] [ ab]\n[x] [x] [x]\n"
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # trim, tleft and tright read a byte only inside the string (#1396). The heap buffer of an
 # owned string has exactly its size, so a load at data[size] or data[-1] reads outside it.
 # The first line sums the result sizes of an empty string and of owned whitespace strings

@@ -1,6 +1,7 @@
 # Byte index 0 and byte index size - 1 pass the bounds check.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # EXPECT_STDOUT_EXACT: "77 115\n"
 use <collections/strings>
 

@@ -29,8 +29,8 @@ close this gap.
 
 - `test_err_*` files — their compilation fails, so there is no binary to run.
 - `test_warn_*` files, when the warning is the subject. A `test_warn_*` binary runs only when the file has a
-  runtime directive: `EXPECT_STDOUT_EXACT`, `EXPECT_STDOUT_CONTAINS`, `EXPECT_RUNTIME_EXIT`, `EXPECT_NO_LEAKS`
-  or `EXPECT_NO_OPEN_FDS`. Then the runner checks each of them (#1253).
+  runtime directive: `EXPECT_STDOUT_EXACT`, `EXPECT_STDOUT_CONTAINS`, `EXPECT_RUNTIME_EXIT`, `EXPECT_NO_LEAKS`,
+  `EXPECT_NO_OPEN_FDS` or `EXPECT_NO_OVERREAD`. Then the runner checks each of them (#1253).
 - Tests with no print statements (compilation-only is sufficient).
 - Tests that produce nondeterministic output: HashMap/`.keys()`/`.values()`/`.entries()` iteration order, pointer
   addresses, RAII debug addresses, platform-specific float formatting. For those, either choose a stable substring
@@ -215,6 +215,41 @@ it, and the two are declared independently.
   defect the byte gate cannot see, so it must not be shadowed by it.
 - `--leaks-only` does not select on this directive; it selects on `EXPECT_NO_LEAKS`.
   Declare both on a test that should be covered by that faster gate too.
+
+#### EXPECT_NO_OVERREAD
+
+Asserts that the compiled binary reads and writes only inside its heap blocks (#1399).
+
+```sushi
+# EXPECT_NO_OVERREAD: true
+```
+
+A normal heap block has mapped memory after its end. A read one byte past the end gives a
+wrong byte, and the program continues. Thus `EXPECT_NO_LEAKS` cannot see an over-read.
+
+- Values: `true`, `yes`, `1` (case-insensitive). The **bare** form with no colon --
+  `# EXPECT_NO_OVERREAD` -- also means true.
+- The directive uses the same re-run under the interposer as `EXPECT_NO_LEAKS` and
+  `EXPECT_NO_OPEN_FDS`. The runner sets `SUSHI_LEAKCHECK_GUARD=1` for that run, and the
+  interposer is then in its guard mode: each block that the program allocates comes from
+  `mmap`, ends exactly at the end of its last readable page (no rounding of the size), and
+  the next page is `PROT_NONE`. A read or a write one byte past the end of the block gives
+  SIGSEGV (SIGBUS on macOS).
+- A run that the guard mode stops with SIGSEGV or SIGBUS FAILS, with the text
+  `Overread check: killed by <signal> in the guard mode of the interposer
+  (SUSHI_LEAKCHECK_GUARD=1): the program read or wrote outside a heap block`.
+- The run is also the leak run: it checks the byte balance, the double frees and (with
+  `EXPECT_NO_OPEN_FDS`) the descriptors, as the other two directives do.
+- An interposer that does not report `guard=1` is a stale build: the assertion is
+  **skipped and reported**, never silently passed.
+- The mode costs one `mmap` and one `munmap` for each allocation, so it is opt-in for each
+  fixture. A developer can export `SUSHI_LEAKCHECK_GUARD=1` to run every leak run of a
+  selection in the mode.
+- A guard block is only as aligned as its size: a block of 13 bytes starts at an odd
+  address.
+- Linux limits the mappings of a process (`vm.max_map_count`, about 32k live guard
+  blocks). Past that limit a block comes from the allocator: it is counted, but it has no
+  guard page. `SUSHI_LEAKCHECK_GUARD_LIMIT=<n>` sets a lower limit, for a test.
 
 ### Compilation Diagnostics Directives
 
@@ -840,7 +875,7 @@ Test files must follow naming conventions to indicate expected compilation behav
 - `test_<name>.sushi` - Must compile successfully (exit 0)
 - `test_warn_<name>.sushi` - Should compile with warnings (exit 1); the binary runs only
   when the file has a runtime directive (`EXPECT_STDOUT_EXACT`, `EXPECT_STDOUT_CONTAINS`,
-  `EXPECT_RUNTIME_EXIT`, `EXPECT_NO_LEAKS`, `EXPECT_NO_OPEN_FDS`)
+  `EXPECT_RUNTIME_EXIT`, `EXPECT_NO_LEAKS`, `EXPECT_NO_OPEN_FDS`, `EXPECT_NO_OVERREAD`)
 - `test_err_<name>.sushi` - Should fail compilation (exit 2)
 - `test_run_<name>.sushi` - Always executed in enhanced mode
 
@@ -1027,10 +1062,12 @@ When a test runs in enhanced mode:
    - Stderr contains `EXPECT_STDERR_CONTAINS` strings (not for a `test_warn_*` test,
      whose `EXPECT_STDERR_CONTAINS` is checked against the compiler's stderr)
    - Stderr is empty if `EXPECT_STDERR_EMPTY: true`
-5. **Leak and descriptor checks** (if `EXPECT_NO_LEAKS` or `EXPECT_NO_OPEN_FDS` is
-   declared): ONE re-run under the interposer, which reports both the outstanding byte
-   balance and the open-descriptor delta. Fails on a leaked descriptor first, then on any
-   outstanding allocation
+5. **Leak, descriptor and overread checks** (if `EXPECT_NO_LEAKS`, `EXPECT_NO_OPEN_FDS`
+   or `EXPECT_NO_OVERREAD` is declared): ONE re-run under the interposer, which reports both
+   the outstanding byte balance and the open-descriptor delta. `EXPECT_NO_OVERREAD` runs it
+   in the guard mode, where an access past a heap block stops the program with a signal.
+   Fails on such a signal first, then on a leaked descriptor, then on any outstanding
+   allocation
 6. **Result reporting**: Pass/fail with detailed error messages
 
 ## Common Pitfalls

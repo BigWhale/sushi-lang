@@ -50,6 +50,10 @@ class TestMetadata:
     # gives a handle test no coverage at all (HANDLES.md, Phase 2).
     expect_no_open_fds: bool = False
 
+    # Opt-in OVERREAD assertion: the interposer run is in its guard mode, where a read or
+    # a write one byte past a heap block of the program gives a signal (#1399).
+    expect_no_overread: bool = False
+
     # Test behavior flags
     requires_runtime: bool = False
     timeout_seconds: int = 10
@@ -760,6 +764,7 @@ VALUED_DIRECTIVES = {
 FLAG_DIRECTIVES = {
     'EXPECT_NO_LEAKS': 'expect_no_leaks',
     'EXPECT_NO_OPEN_FDS': 'expect_no_open_fds',
+    'EXPECT_NO_OVERREAD': 'expect_no_overread',
     'RUN_IN_FIXTURE_DIR': 'run_in_fixture_dir',
     'NO_OVERFLOW_FLAG': 'no_overflow_flag',
     'NO_OPT_FLAG': 'no_opt_flag',
@@ -875,7 +880,8 @@ def declares_runtime(metadata: TestMetadata) -> bool:
             or metadata.expect_stdout_exact is not None
             or bool(metadata.expect_stdout_contains)
             or metadata.expect_no_leaks
-            or metadata.expect_no_open_fds)
+            or metadata.expect_no_open_fds
+            or metadata.expect_no_overread)
 
 
 def should_run_runtime_test(test_file: Path, metadata: TestMetadata) -> bool:

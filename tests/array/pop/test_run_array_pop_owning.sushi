@@ -7,6 +7,7 @@
 # bound, it lives to scope exit; discarded, the temporary owns and frees it.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
 # EXPECT_STDOUT_EXACT: "arthur2\n1\n1\n0\n2\ntrue\n"
 struct Bag:
     i32[] items

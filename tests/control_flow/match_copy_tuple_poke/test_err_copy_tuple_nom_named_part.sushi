@@ -1,0 +1,10 @@
+# A tuple literal of Copy parts builds no tuple, so a named part is borrowed by the match.
+# A `nom` binder of that part is CE2432, as for a named Copy scrutinee.
+# EXPECT_ERROR_CODES_EXACT: CE2432
+
+fn main() i32:
+    let i32 x0 = 1
+    let i32 y0 = 5
+    match (x0, y0):
+        (x, nom y) -> println("{x} {y}")
+    return 0

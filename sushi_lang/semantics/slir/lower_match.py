@@ -26,7 +26,7 @@ from sushi_lang.semantics.shir.callee import Intrinsic
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern
 from sushi_lang.semantics.shir.stmts import Ref
-from sushi_lang.semantics.shir.walk import walk
+from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -62,9 +62,9 @@ def match(low: Lowering, stmt: s.Match) -> None:
             or tuple_):
         dispatch.unhandled(STAGE, stmt)
     scrutinee: p.Operand | tuple[p.Operand, ...]
-    if tuple_ and isinstance(stmt.scrutinee, e.TupleInit) and (
-            low.owns(facts.scrutinee) or _points_into(stmt)):
-        scrutinee = tuple(_scrutinee(low, part, place=True) for part in stmt.scrutinee.parts)
+    parts = in_place_parts(stmt) if tuple_ else ()
+    if parts:
+        scrutinee = tuple(_scrutinee(low, part, place=True) for part in parts)
     else:
         scrutinee = _scrutinee(low, stmt.scrutinee, place=enum or tuple_)
     low.emit(low.placement.flush())
@@ -83,13 +83,6 @@ def match(low: Lowering, stmt: s.Match) -> None:
         arrivals = _chain(low, stmt, arms, at_switch, drops)
     if arrivals:
         meet(low, low.new_block(), arrivals, among, stmt.loc)
-
-
-def _points_into(stmt: s.Match) -> bool:
-    """Whether an arm has a `peek` or `poke` binder: a binder of a part of a tuple literal
-    points into the place of that part, so the literal builds no tuple (ir.md 8.9)."""
-    return any(isinstance(value, pt.PatBinding) and isinstance(value.by, Ref)
-               for case in stmt.arms for _, value in walk(case.pattern, ""))
 
 
 def _scrutinee(low: Lowering, expr: e.ShirExpr, *, place: bool) -> p.Operand:
@@ -132,11 +125,10 @@ def _paths(low: Lowering, pattern: pt.ShirPattern | pt.PatBinding,
     """The paths of `pattern` at `operand`: depth first and from left to right, one path for
     each alternative of an `Or`. The items of a variant are at the `Field` projections of
     its `Downcast`, the parts of a tuple at the `Field` projections of the tuple, or at the
-    operand of each part of a tuple literal that owns, which builds no tuple. The pointee of
-    an `Own(...)` is at the `Deref` of the pointer field of the `Own@(T)`. A bare binder
-    and a `nom`
-    binder of a plain payload copy their place, a `nom` binder of an owning payload moves
-    it, and a `peek` or `poke` binder writes the `Ref` of it."""
+    operand of each part of a tuple literal, which builds no tuple (`in_place_parts`). The
+    pointee of an `Own(...)` is at the `Deref` of the pointer field of the `Own@(T)`. A
+    bare binder and a `nom` binder of a plain payload copy their place, a `nom` binder of
+    an owning payload moves it, and a `peek` or `poke` binder writes the `Ref` of it."""
     if isinstance(operand, tuple):
         if isinstance(pattern, pt.Tuple):
             return _product(low, [_Path()], pattern.elements, operand, tuple_elements(ty))

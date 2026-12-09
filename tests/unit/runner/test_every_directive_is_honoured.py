@@ -4,9 +4,10 @@ A directive the runner parses and then ignores asserts nothing, and a fixture th
 it passes whatever the compiler does. So each one gets a small program written in a
 temporary directory and run by `TestRunner.run_single_test`, once where the directive
 holds and once where it does not. The directives that already had both cases elsewhere in
-this set are not repeated: the red half of `EXPECT_NO_LEAKS` (`test_leak_gate_wiring.py`)
-and of `EXPECT_NO_OPEN_FDS` (`test_fd_gate_wiring.py`), and `--filter` as a path
-substring (`test_fixture_selection_is_one.py`).
+this set are not repeated: the red half of `EXPECT_NO_LEAKS` (`test_leak_gate_wiring.py`),
+of `EXPECT_NO_OPEN_FDS` (`test_fd_gate_wiring.py`) and of `EXPECT_NO_OVERREAD`
+(`test_overread_guard.py`), and `--filter` as a path substring
+(`test_fixture_selection_is_one.py`).
 """
 from __future__ import annotations
 
@@ -182,6 +183,14 @@ def test_a_program_that_closes_its_descriptors_passes_the_fd_check(tmp_path, int
                   '# EXPECT_NO_OPEN_FDS\n# EXPECT_STDOUT_CONTAINS: "Mostly"\n', PRINTS)
     assert result.total_success, result.runtime_message
     assert "no leaks" in result.runtime_message, result.runtime_message
+
+
+def test_a_program_that_stays_in_its_heap_blocks_passes_the_overread_check(tmp_path,
+                                                                          interposer):
+    result = _run(tmp_path, "test_no_overread.sushi",
+                  '# EXPECT_NO_OVERREAD\n# EXPECT_STDOUT_CONTAINS: "Mostly"\n', PRINTS)
+    assert result.total_success, result.runtime_message
+    assert "Overread check" in result.runtime_message, result.runtime_message
 
 
 def test_compile_only_runs_no_binary(tmp_path, monkeypatch):

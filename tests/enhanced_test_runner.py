@@ -67,6 +67,13 @@ SKIP_NO_FD_REPORT = "interposer reports no descriptor count (stale build)"
 SKIP_FD_DIR_UNREADABLE = "the per-process fd directory could not be read"
 SKIP_TIMED_OUT = "interposer run timed out"
 SKIP_NO_REPORT = "no interposer report"
+# EXPECT_NO_OVERREAD asks for the guard mode; an interposer that does not report the mode
+# is a stale build, and the run checked no access (#1399).
+SKIP_NO_GUARD = "interposer reports no guard mode (stale build)"
+# The switch of the guard mode. The runner sets it for EXPECT_NO_OVERREAD; a developer can
+# export it to run every leak run in the mode.
+GUARD_ENV = "SUSHI_LEAKCHECK_GUARD"
+GUARD_SIGNALS = ("SIGSEGV", "SIGBUS")
 # macOS and Linux are the two platforms the interposer supports. Anything else used to be
 # treated as Linux, so it reported SKIP_NOT_BUILT -- the wrong reason (#275).
 SKIP_UNSUPPORTED_PLATFORM = "leak checking not supported on this platform"
@@ -1406,10 +1413,12 @@ class TestRunner:
             success, message = self._validate_runtime_result(
                 result, metadata, get_test_category(test_file))
 
-            # Leak and descriptor assertions: opt-in per test, enforced whenever the
-            # test runs. ONE re-run under the interposer answers both -- it reports the
-            # byte balance and the descriptor delta on the same line.
-            if metadata.expect_no_leaks or metadata.expect_no_open_fds:
+            # Leak, descriptor and overread assertions: opt-in per test, enforced
+            # whenever the test runs. ONE re-run under the interposer answers all three --
+            # it reports the byte balance and the descriptor delta on the same line, and
+            # EXPECT_NO_OVERREAD runs it in the guard mode.
+            if (metadata.expect_no_leaks or metadata.expect_no_open_fds
+                    or metadata.expect_no_overread):
                 leak_ok, leak_message = self._check_leaks(test_name, binary_path, metadata)
                 message += "\n" + leak_message
                 if leak_ok is False:
@@ -1449,6 +1458,9 @@ class TestRunner:
 
         cmd = binary_command(binary_path, metadata)
         run_env = {**os.environ, **(metadata.test_env or {}), **preload}
+        if metadata.expect_no_overread:
+            run_env[GUARD_ENV] = "1"
+        guarded = run_env.get(GUARD_ENV) == "1"
 
         # start_new_session makes proc the leader of a fresh process group so a
         # timeout can SIGKILL the whole group. Kill by proc.pid directly (the group
@@ -1486,13 +1498,18 @@ class TestRunner:
         if proc.returncode is not None and proc.returncode < 0:
             self.leaks_checked.append(test_name)
             signame = signal.Signals(-proc.returncode).name
+            if guarded and signame in GUARD_SIGNALS:
+                return False, (f"✗ Overread check: killed by {signame} in the guard mode "
+                               f"of the interposer ({GUARD_ENV}=1): the program read or "
+                               f"wrote outside a heap block")
             return False, (f"✗ Leak check: killed by {signame} under the interposer "
                            f"(heap corruption -- the allocator aborted)")
 
         match = re.search(
             r"SUSHI_LEAKCHECK: leaked=(\d+) blocks=(\d+)"
             r"(?: double_frees=(\d+) over_freed=(\d+))?"
-            r"(?: open_fds=(-?\d+))?",
+            r"(?: open_fds=(-?\d+))?"
+            r"(?: guard=(\d))?",
             stderr or "")
         if not match:
             # No report: the interposer failed to load or the program bypassed its
@@ -1506,6 +1523,9 @@ class TestRunner:
         doubles = int(match.group(3) or 0)
         over = int(match.group(4) or 0)
         self.leaks_checked.append(test_name)
+
+        if metadata.expect_no_overread and match.group(6) != "1":
+            return self._skip_leak_check(test_name, SKIP_NO_GUARD)
 
         # The descriptor half, asked first: a leaked descriptor is the defect
         # EXPECT_NO_LEAKS cannot see at all, so it must not be shadowed by the byte
@@ -1528,9 +1548,12 @@ class TestRunner:
             return False, f"✗ Leak check: {doubles} double free(s)"
         if over:
             return False, f"✗ Leak check: over-freed {over} bytes (unattributed)"
-        if leaked == 0:
-            return True, "✓ Leak check: no leaks"
-        return False, f"✗ Leak check: leaked {leaked} bytes in {blocks} blocks"
+        if leaked:
+            return False, f"✗ Leak check: leaked {leaked} bytes in {blocks} blocks"
+        if metadata.expect_no_overread:
+            return True, ("✓ Leak check: no leaks\n"
+                          "✓ Overread check: no access outside a heap block (guard mode)")
+        return True, "✓ Leak check: no leaks"
 
     def _validate_runtime_result(self, result: subprocess.CompletedProcess, metadata: TestMetadata,
                                  category: str) -> Tuple[bool, str]:
