@@ -2,6 +2,7 @@
 # capacity doubles on each growth, so it ends at the first power of two that holds them.
 # EXPECT_STDOUT_EXACT: "10000 16384 525000 0\n"
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 # EXPECT_RUNTIME_EXIT: 0
 
 fn main() i32:

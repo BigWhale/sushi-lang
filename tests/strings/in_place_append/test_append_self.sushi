@@ -4,6 +4,7 @@
 # EXPECT_STDOUT_EXACT: "abababab\nabababababab\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 use <collections/strings>
 
 fn main() i32:

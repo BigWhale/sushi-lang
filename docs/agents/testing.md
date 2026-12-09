@@ -19,6 +19,11 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
   included. The malloc interposer is in `tests/leakcheck`. A missing interposer is a loud
   skip, never a silent pass. The interposer counts BYTES and sees no file descriptor that
   the program opened and did not close; `EXPECT_NO_OPEN_FDS` checks those.
+- `EXPECT_NO_OVERREAD` runs the same interposer run in its guard mode
+  (`SUSHI_LEAKCHECK_GUARD=1`): each block of the program ends at a `PROT_NONE` page, so a
+  read or a write past the end stops the program, and the runner reports a failure that
+  names the guard mode. The mode costs one `mmap` for each allocation, so a fixture opts in.
+  Export `SUSHI_LEAKCHECK_GUARD=1` to run every leak run of a selection in the mode.
 - `--compile-only` runs the fixtures that never execute a binary (every `test_err_`, most
   `test_warn_`; about 40% of the corpus), asserted IN FULL. It is the gate that matches a
   diagnostics change. The rule is `should_run_runtime_test`, not a second list.
@@ -98,6 +103,7 @@ Each step has a runner test under `tests/unit/runner/`.
 - The directives live in the leading comment block. Output and diagnostics:
   `EXPECT_RUNTIME_EXIT`, `EXPECT_STDOUT_EXACT`, `EXPECT_STDOUT_CONTAINS`,
   `EXPECT_STDERR_CONTAINS`, `EXPECT_STDERR_EMPTY`, `EXPECT_NO_LEAKS`, `EXPECT_NO_OPEN_FDS`,
+  `EXPECT_NO_OVERREAD`,
   `EXPECT_ERROR_CODE`, `EXPECT_ERROR_CODES_EXACT` (the exact code MULTISET, warnings
   included: `CE0112, CE0112` is two, so a fixture can assert that a fault is reported
   once), `EXPECT_IR_HOLDS` / `EXPECT_IR_LACKS` (a text in the IR of one function),

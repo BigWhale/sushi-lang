@@ -5,6 +5,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "[] 0 []\n[] 0 []\n[čaj ok] 6 [čaj]\n[čaj ok] 6 [čaj]\n[abc] 3 [bc]\n[é abc] 5 [é a]\n[abc] 3 [ab]\n[é abc] 5 [ab]\nčaj ok\n"
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 
 fn main() i32:
     let string s = "čaj ok".concat("")

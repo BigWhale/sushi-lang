@@ -37,6 +37,23 @@
  * {pointer -> size} for tracked blocks in a side table. Offsetting the pointer
  * would break malloc_size()/malloc introspection that libSystem and the ObjC
  * runtime perform on every allocation.
+ *
+ * The guard mode (#1399) is the one exception to that rule. It is off by default;
+ * SUSHI_LEAKCHECK_GUARD=1 in the environment turns it on, and the runner sets it for
+ * a fixture with EXPECT_NO_OVERREAD. In the guard mode each TRACKED block comes from
+ * mmap, not from the allocator: the block ends exactly at the end of its last
+ * readable page (no rounding of the size) and the next page is PROT_NONE, so a read
+ * or a write one byte past the end gives SIGSEGV (SIGBUS on macOS). Thus the pointer
+ * is not an allocator pointer, and the interposer must answer for it everywhere:
+ *   - free of a guard block munmaps it; every other block goes to the real free;
+ *   - realloc of a guard block makes a new guard block, copies the smaller size and
+ *     unmaps the old block;
+ *   - malloc_size (macOS) and malloc_usable_size (Linux) give the requested size of
+ *     a guard block, and forward every other pointer to the real function.
+ * Untracked blocks stay allocator blocks, so the system code is not changed. In the
+ * guard mode every block in the side table is a guard block. A guard block is only
+ * as aligned as its size: a block of 13 bytes starts at an odd address.
+ * The report line carries guard=1 or guard=0, so the runner can see the mode.
  */
 
 #define _GNU_SOURCE
@@ -49,10 +66,13 @@
 #include <stdatomic.h>
 #include <dlfcn.h>
 #include <dirent.h>
+#include <errno.h>
+#include <sys/mman.h>
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
+#include <malloc/malloc.h>
 #else
 #include <link.h>
 #endif
@@ -61,9 +81,12 @@ static void *(*real_malloc)(size_t);
 static void  (*real_free)(void *);
 static void *(*real_calloc)(size_t, size_t);
 static void *(*real_realloc)(void *, size_t);
+static size_t (*real_usable_size)(void *);
 
 static uintptr_t g_text_lo, g_text_hi;
 static int g_ready;
+static int g_guard;
+static size_t g_page;
 
 /* ---- outstanding-balance side table (tracked blocks only) ---------------- */
 #define TAB_CAP  (1u << 16)
@@ -116,7 +139,7 @@ static size_t slot(uintptr_t key) {
  * The cost is that a dead slot is no longer recycled by a different key, so occupancy
  * grows with distinct addresses rather than with live blocks. Step 3 bounds it: a
  * saturated table behaves exactly as it did before. */
-static void tab_insert(uintptr_t key, size_t size) {
+static int tab_insert(uintptr_t key, size_t size) {
     lock();
     size_t i = slot(key);
     size_t target = TAB_CAP, foreign_dead = TAB_CAP;
@@ -138,6 +161,25 @@ static void tab_insert(uintptr_t key, size_t size) {
         g_live_blocks += 1;
     }
     unlock();
+    return target != TAB_CAP;
+}
+
+/* The size of a LIVE tracked block, for malloc_size and malloc_usable_size. */
+static int tab_find(uintptr_t key, size_t *outsize) {
+    int found = 0;
+    lock();
+    size_t i = slot(key);
+    for (unsigned n = 0; n < TAB_CAP; n++) {
+        unsigned char st = g_tab[i].state;
+        if (st == ST_EMPTY) break;
+        if (g_tab[i].key == key) {
+            if (st == ST_LIVE) { *outsize = g_tab[i].size; found = 1; }
+            break;
+        }
+        i = (i + 1) & TAB_MASK;
+    }
+    unlock();
+    return found;
 }
 
 /* An address handed out AGAIN is no longer the block that was freed, so its retained key
@@ -201,9 +243,11 @@ static void emit(const char *s, size_t n) {
 #if defined(__APPLE__)
 /* Under DYLD_INTERPOSE dyld does NOT redirect this image's own calls to the
  * interposed symbols, so we call the real allocators directly. */
+static size_t apple_usable_size(void *p) { return malloc_size(p); }
 static void init_reals(void) {
     real_malloc = malloc; real_calloc = calloc;
     real_realloc = realloc; real_free = free;
+    real_usable_size = apple_usable_size;
     g_ready = 1;
 }
 #else
@@ -230,6 +274,7 @@ static void init_reals(void) {
     real_calloc  = (void *(*)(size_t, size_t))dlsym(RTLD_NEXT, "calloc");
     real_realloc = (void *(*)(void *, size_t))dlsym(RTLD_NEXT, "realloc");
     real_free    = (void  (*)(void *))        dlsym(RTLD_NEXT, "free");
+    real_usable_size = (size_t (*)(void *))   dlsym(RTLD_NEXT, "malloc_usable_size");
     g_initing = 0;
     g_ready = real_malloc && real_calloc && real_realloc && real_free;
 }
@@ -247,6 +292,77 @@ static int counted_caller(void *caller) {
 static void track_or_retire(void *p, size_t size, void *caller) {
     if (counted_caller(caller)) tab_insert((uintptr_t)p, size);
     else tab_retire((uintptr_t)p);
+}
+
+/* ---- the guard mode ------------------------------------------------------ */
+/* The readable pages of a guard block of n bytes. A block of 0 bytes gets one page
+ * and starts at the guard page, so every access to it faults. */
+static size_t guard_data_len(size_t n) {
+    return n ? (n + g_page - 1) / g_page * g_page : g_page;
+}
+
+static void *guard_map(size_t n) {
+    if (n > SIZE_MAX - 2 * g_page) { errno = ENOMEM; return NULL; }
+    size_t data = guard_data_len(n);
+    char *base = mmap(NULL, data + g_page, PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (base == MAP_FAILED) return NULL;
+    if (mprotect(base + data, g_page, PROT_NONE) != 0) {
+        munmap(base, data + g_page);
+        errno = ENOMEM;
+        return NULL;
+    }
+    return base + data - n;
+}
+
+static void guard_unmap(void *p, size_t n) {
+    size_t data = guard_data_len(n);
+    munmap((char *)p + n - data, data + g_page);
+}
+
+/* A new tracked block. mmap gives zeroed pages, so calloc needs nothing more. If the
+ * side table is full, the block is an untracked allocator block, as it is out of the
+ * guard mode. */
+static void *guard_new(size_t n) {
+    void *p = guard_map(n);
+    if (!p) return NULL;
+    if (tab_insert((uintptr_t)p, n)) return p;
+    guard_unmap(p, n);
+    p = real_calloc(1, n);
+    if (p) tab_retire((uintptr_t)p);
+    return p;
+}
+
+/* realloc in the guard mode. `rm` and `oldsize` are what tab_remove said about p. A
+ * guard block is never given to the real allocator, and a block of a counted caller
+ * becomes a guard block. */
+static void *guard_realloc(void *p, size_t n, void *caller, int rm, size_t oldsize) {
+    int counted = counted_caller(caller);
+    if (rm == RM_UNTRACKED && p && (!counted || !real_usable_size)) {
+        void *np = real_realloc(p, n);
+        if (np) tab_retire((uintptr_t)np);
+        return np;
+    }
+    size_t keep = 0;
+    if (rm == RM_FREED) keep = oldsize;
+    else if (rm == RM_UNTRACKED && p) keep = real_usable_size(p);
+    void *np = counted ? guard_new(n) : real_malloc(n);
+    if (!np) {
+        if (rm == RM_FREED) tab_insert((uintptr_t)p, oldsize);
+        return NULL;
+    }
+    if (!counted) tab_retire((uintptr_t)np);
+    if (keep) memcpy(np, p, keep < n ? keep : n);
+    if (rm == RM_FREED) guard_unmap(p, oldsize);
+    else if (rm == RM_UNTRACKED && p) real_free(p);
+    return np;
+}
+
+__attribute__((constructor)) static void init_guard(void) {
+    const char *v = getenv("SUSHI_LEAKCHECK_GUARD");
+    long page = sysconf(_SC_PAGESIZE);
+    g_page = page > 0 ? (size_t)page : 4096;
+    g_guard = v && v[0] == '1' && v[1] == '\0';
 }
 
 /* ---- the main-executable text range, resolved once before main() --------- */
@@ -302,6 +418,7 @@ void *WRAP(malloc)(size_t n) {
         if (!g_ready) return boot_alloc(n);
 #endif
     }
+    if (g_guard && counted_caller(caller)) return guard_new(n);
     void *p = real_malloc(n);
     if (p) track_or_retire(p, n, caller);
     return p;
@@ -319,6 +436,10 @@ void *WRAP(calloc)(size_t cnt, size_t sz) {
             return b;
         }
 #endif
+    }
+    if (g_guard && counted_caller(caller)) {
+        if (sz && cnt > SIZE_MAX / sz) { errno = ENOMEM; return NULL; }
+        return guard_new(cnt * sz);
     }
     void *p = real_calloc(cnt, sz);
     if (p) track_or_retire(p, cnt * sz, caller);
@@ -348,6 +469,7 @@ void *WRAP(realloc)(void *p, size_t n) {
         unlock();
         emit("SUSHI_LEAKCHECK: DOUBLE_FREE (realloc of freed block)\n", 54);
     }
+    if (g_guard) return guard_realloc(p, n, caller, rm, oldsize);
     int had = (rm == RM_FREED);
     void *np = real_realloc(p, n);
     if (!np) {
@@ -364,7 +486,13 @@ void WRAP(free)(void *p) {
     if (in_boot(p)) return; /* bootstrap arena: never handed to the real free */
 #endif
     if (!g_ready) init_reals();
-    if (tab_remove((uintptr_t)p, NULL) == RM_DOUBLE_FREE) {
+    size_t size = 0;
+    int rm = tab_remove((uintptr_t)p, &size);
+    if (rm == RM_FREED && g_guard) {
+        guard_unmap(p, size);
+        return;
+    }
+    if (rm == RM_DOUBLE_FREE) {
         lock();
         g_double_frees += 1;
         unlock();
@@ -380,6 +508,23 @@ void WRAP(free)(void *p) {
     real_free(p);
 }
 
+/* The usable size of a guard block is its requested size. */
+#if defined(__APPLE__)
+size_t sushi_malloc_size(const void *p) {
+    size_t n;
+    if (g_guard && p && tab_find((uintptr_t)p, &n)) return n;
+    return malloc_size(p);
+}
+#else
+size_t malloc_usable_size(void *p) {
+    size_t n;
+    if (!p || in_boot(p)) return 0;
+    if (g_guard && tab_find((uintptr_t)p, &n)) return n;
+    if (!g_ready) init_reals();
+    return real_usable_size ? real_usable_size(p) : 0;
+}
+#endif
+
 #if defined(__APPLE__)
 #define DYLD_INTERPOSE(_repl, _orig)                                            \
     __attribute__((used)) static struct {                                      \
@@ -391,6 +536,7 @@ DYLD_INTERPOSE(sushi_malloc, malloc);
 DYLD_INTERPOSE(sushi_calloc, calloc);
 DYLD_INTERPOSE(sushi_realloc, realloc);
 DYLD_INTERPOSE(sushi_free, free);
+DYLD_INTERPOSE(sushi_malloc_size, malloc_size);
 #endif
 
 /* The per-process descriptor directory. Both names are absolute, so no allocation
@@ -448,7 +594,7 @@ __attribute__((destructor)) static void report(void) {
     char buf[200];
     int n = snprintf(buf, sizeof(buf),
                      "SUSHI_LEAKCHECK: leaked=%ld blocks=%ld double_frees=%ld "
-                     "over_freed=%ld open_fds=%ld\n",
-                     bytes, blocks, doubles, over, fd_delta);
+                     "over_freed=%ld open_fds=%ld guard=%d\n",
+                     bytes, blocks, doubles, over, fd_delta, g_guard);
     if (n > 0) emit(buf, (size_t)n); /* stderr; keep stdout pristine */
 }

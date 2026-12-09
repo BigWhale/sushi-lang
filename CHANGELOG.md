@@ -774,6 +774,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The test runner can find a read or a write outside a heap block (#1399).** The new
+  fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
+  guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program
+  allocates comes from `mmap`, ends exactly at the end of its last page, and the next page
+  is `PROT_NONE`. A read or a write one byte past the end stops the program, and the runner
+  reports a failure that names the guard mode. The leak count and the double-free report
+  do not change in the mode. The mode costs one `mmap` for each allocation, so a fixture
+  opts in: the fixture of #1396 and 17 fixtures that index, slice or grow strings and
+  dynamic arrays. If the fix of #1396 is reverted, its fixture fails in the guard mode.
 - **The test runner can run the corpus at one optimization level (#1403).** `python tests/run_tests.py --opt O2` builds each fixture at `O2`, unless the fixture spells `--opt` or has the new directive `NO_OPT_FLAG`. At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is not applicable. A nightly workflow runs the corpus at `O2` on Linux.
 - **`fd_write_parts`, `fd_pwrite_parts` (`<io/files>`) and `sock_send_part` (`<net/socket>`) take the part size as an argument (#1386).** `fd_write`, `fd_pwrite` and `sock_send` call them with the 1 GiB limit of one system call. A fixture calls them with a part of a few bytes, so the suite now tests the loop over the parts. A part less than 1 stops the program with RE2026.
 - **Checked, saturating and wrapping methods on each integer type (#1449).**

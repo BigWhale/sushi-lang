@@ -2,6 +2,7 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_STDOUT_EXACT: "2: 20 30\n3: 20 30 40\n0:\n3: 20 30 40\n20\n5\n"
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 
 fn show(i32[] xs) ~:
     let string line = "{xs.len()}:"

@@ -2,6 +2,7 @@
 # distance smaller than the count. Every slot is freed once.
 # EXPECT_STDOUT_EXACT: "20002 0 w0 w1 w1\n"
 # EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD: true
 # EXPECT_RUNTIME_EXIT: 0
 
 fn main() i32:
