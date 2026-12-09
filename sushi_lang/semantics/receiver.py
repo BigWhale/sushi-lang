@@ -189,7 +189,25 @@ def reject_misplaced_receivers(reporter: "Reporter", program: "Program",
             if contains_receiver(ty):
                 _refuse(reporter, span, filename, f"the body of {_a(kind)}", _PLACES_HELP)
                 found += 1
+    for place, ty, span in _extern_types(program):
+        if contains_receiver(ty):
+            _refuse(reporter, span, filename, place, _PLACES_HELP)
+            found += 1
     return found
+
+
+def _extern_types(program: "Program"):
+    """Each type an `unsafe external` block writes: (place, type, span). The signature
+    walk does not hold an extern, and an extern has no implementing type either."""
+    for block in program.externals or ():
+        for decl in block.decls:
+            for param in decl.params:
+                yield ("the parameter of an external function", param.ty,
+                       param.type_span or decl.name_span or decl.loc)
+            yield ("the return of an external function", decl.ret,
+                   decl.ret_span or decl.name_span or decl.loc)
+        for var in block.variables:
+            yield ("the type of an external variable", var.ty, var.type_span or var.loc)
 
 
 def reject_receiver_names(reporter: "Reporter", program: "Program",

@@ -1,0 +1,19 @@
+# A superperk that a template covers, on an instance that no unit reaches. The
+# CE4022 question is asked in an overlay, and the template copy it cuts stays there: no
+# copy of `Box@(i32)` with `Base` reaches the program, and its `Self` is never checked.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn maybe() Maybe@(Self)
+perk Sub: Base:
+    fn n() i32
+struct Box@(T):
+    T item
+extend@(T: Clone) Box@(T) with Base:
+    fn maybe() Maybe@(Self):
+        return Maybe.Some(Box(self.item.clone()))
+extend Box@(i32) with Sub:
+    fn n() i32:
+        return 1
+fn main() i32:
+    println("ok")
+    return 0

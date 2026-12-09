@@ -1,0 +1,10 @@
+# `Self` is valid only in a perk and in a perk implementation. An external function and
+# an external variable are other places: each `Self` is CE4023, not a type error of the
+# extern.
+# EXPECT_ERROR_CODES_EXACT: CE4023, CE4023
+unsafe external "C" as c because "test":
+    fn abs(Self x) i32 = "abs"
+    var Self errno = "errno"
+
+fn main() i32:
+    return 0

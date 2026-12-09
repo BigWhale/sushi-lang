@@ -211,7 +211,7 @@ def _interned_target(tables: 'SymbolTables', target: Type):
         return target, tables
     from sushi_lang.semantics.template_scope import template_scope
     from sushi_lang.semantics.type_resolution import resolve_type_recursively
-    scope = template_scope(tables)
+    scope = template_scope(tables, isolated=True)
     scope.intern(target)
     resolved = resolve_type_recursively(target, scope.tables.structs.by_name,
                                         scope.tables.enums.by_name)

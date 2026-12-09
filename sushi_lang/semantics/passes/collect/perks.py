@@ -360,6 +360,16 @@ class PerkImplementationTable:
         self.units[key] = unit_name
         return previous
 
+    def detached(self, **changes) -> 'PerkImplementationTable':
+        """A copy with the implementations in dicts of its own and no cut-on-miss hook:
+        what it registers does not reach this table (an isolated overlay, #1474)."""
+        from dataclasses import replace
+        return replace(
+            self, implementations=dict(self.implementations),
+            by_type={name: set(perks) for name, perks in self.by_type.items()},
+            by_perk={name: set(types) for name, types in self.by_perk.items()},
+            units=dict(self.units), on_perk_miss=None, **changes)
+
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
         return self.units.get((type_name, perk_name))

@@ -1,0 +1,18 @@
+# The same with a template that has no bound: `extend@(T) Box@(T) with Base` covers
+# `Box@(bool)`, which no unit uses.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn maybe() Maybe@(Self)
+perk Sub: Base:
+    fn n() i32
+struct Box@(T):
+    T item
+extend@(T) Box@(T) with Base:
+    fn maybe() Maybe@(Self):
+        return Maybe.None()
+extend Box@(bool) with Sub:
+    fn n() i32:
+        return 1
+fn main() i32:
+    println("ok")
+    return 0

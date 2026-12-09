@@ -682,13 +682,13 @@ class FunctionCollector:
         generic_enums: 'GenericEnumTable',
         is_declared_type: Callable[[str], bool],
         conversions: Optional['ConversionTable'] = None,
-        perks: Optional['PerkTable'] = None,
+        *,
+        perks: 'PerkTable',
     ) -> None:
         """Initialize function collector."""
-        from sushi_lang.semantics.passes.collect.perks import PerkTable
         self.r = reporter
         # The perks, for the superperks an opaque type parameter promises (PC15).
-        self.perks = perks if perks is not None else PerkTable()
+        self.perks = perks
         self.current_unit_file: Optional[str] = None  # File of the unit being collected
         self.current_unit_name: Optional[str] = None
         self.refused = RefusedDeclarations()

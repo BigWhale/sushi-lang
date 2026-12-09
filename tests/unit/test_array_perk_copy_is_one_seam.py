@@ -4,7 +4,9 @@
 set, so the copy for one array type is cut on a miss of the perk-implementation table, and
 so is the copy for an instance of a generic target that comes after the cut per
 instantiation: `PerkCopies` (`semantics/generics/perk_copies.py`) is the hook, and the
-analyzer is the one place that installs it. A second caller of `monomorphize_perk_impl`
+analyzer is the one place that installs it on the PROGRAM tables. An overlay of the tables
+(`template_scope`) installs a `PerkCopies` over the overlay itself, so a copy that a
+question in the overlay cuts stays in the overlay. A second caller of `monomorphize_perk_impl`
 could register a copy whose body nothing places and checks, and a second installer could
 leave the hook armed in the backend, where a miss must stay a miss.
 
@@ -26,6 +28,10 @@ CUTTERS = frozenset({
 })
 INSTALLERS = frozenset({
     SOURCE_ROOT / "semantics" / "semantic_analyzer.py",
+    # An overlay of the program tables (`template_scope`) gets a `PerkCopies` over the
+    # overlay, armed only when the analyzer armed the program's; its copies are dropped
+    # with the overlay and never adopted (#1474).
+    SOURCE_ROOT / "semantics" / "template_scope.py",
 })
 
 CUT = "monomorphize_perk_impl"
