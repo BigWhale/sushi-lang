@@ -1,0 +1,13 @@
+# A `string` that is not bound from a literal owns heap, so `match nom` moves it, and a
+# later use is CE2405.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+
+fn main() i32:
+    let string base = "a"
+    let string s = "{base}b"
+    let i32 n = 2
+    match nom (s, n):
+        (nom x, 2) -> println(x)
+        _ -> println("o")
+    println(s)
+    return 0

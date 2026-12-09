@@ -1,0 +1,13 @@
+# A `peek` binder of a named leaf of a nested tuple literal borrows that leaf. A change of
+# the leaf while the binder is live is CE2412.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    match ((a, b), 3):
+        ((peek x, 2), 3) ->
+            a := 9
+            println(x)
+        _ -> println("other")
+    return 0

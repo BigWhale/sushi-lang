@@ -1,0 +1,13 @@
+# A leaf of a nested tuple literal takes the rules of a top-level part, so a `poke` binder
+# of a constant leaf is CE2400, as at the top level.
+# EXPECT_ERROR_CODES_EXACT: CE2400
+
+const i32 K = 1
+
+fn main() i32:
+    let i32 b = 2
+    match ((K, b), 3):
+        ((poke y, 2), 3) -> y := 10
+        _ -> println("other")
+    println(K)
+    return 0

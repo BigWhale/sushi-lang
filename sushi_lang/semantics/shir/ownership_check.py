@@ -14,8 +14,9 @@ answers of `typecheck`:
   `TupleInit`, and the value of each `Single` run of an `ArrayInit` (a repeated value is
   a borrow, and each slot takes its own copy);
 - the scrutinee of a `Match` that consumes (`match nom r:`); a tuple literal there gives
-  each part, and its parts are no consuming use when the match does not consume: a tuple
-  literal builds no tuple, and each part is a root (ruling 3 of tuples.md);
+  each leaf, and its leaves are no consuming use when the match does not consume: a tuple
+  literal builds no tuple, at any depth, and each leaf is a root (ruling 3 of tuples.md,
+  `in_place_parts`);
 - the operand of a `Try`, and the operand of every `Cast`: a conversion takes it as
   `nom self`, and an identity cast moves it (a plain operand gets ADOPT);
 - the iterable of a `Loop` over an iterator value or a `next()` type that does not walk
@@ -70,6 +71,7 @@ from sushi_lang.semantics.shir.lift import LiftResults
 from sushi_lang.semantics.shir.loop_kind import Cursor, HashMapCursor, IteratorValue, Protocol
 from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.shir.side_table import MissingAnswer, raise_first_gap
+from sushi_lang.semantics.shir.tuple_scrutinee import in_place_literals, in_place_parts, leaves
 from sushi_lang.semantics.shir.typeck import TypeckResults, lambda_conventions
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
@@ -116,8 +118,9 @@ def _runs(node: e.ArrayInit, _typeck: TypeckResults,
 
 def _scrutinee(node: s.Match, _typeck: TypeckResults,
                _ownership: OwnershipResults) -> Iterator[e.ShirExpr]:
-    if node.consumes and isinstance(node.scrutinee, e.TupleInit):
-        yield from node.scrutinee.parts
+    parts = in_place_parts(node)
+    if node.consumes and parts:
+        yield from leaves(parts)
     elif node.consumes:
         yield node.scrutinee
 
@@ -165,8 +168,8 @@ def consuming_uses(body: ShirBody, typeck: TypeckResults,
                    ownership: OwnershipResults) -> list[e.ShirExpr]:
     """Each consuming use of `body` that is a node, in the order of the walk."""
     found: list[e.ShirExpr] = []
-    scrutinees = {value.scrutinee.shir_id for _path, value in walk(body.block, "block", body, typeck)
-                  if isinstance(value, s.Match) and isinstance(value.scrutinee, e.TupleInit)}
+    scrutinees = {literal.shir_id for _path, value in walk(body.block, "block", body, typeck)
+                  if isinstance(value, s.Match) for literal in in_place_literals(value)}
     for _path, value in walk(body.block, "block", body, typeck):
         consumed = CONSUMED.get(type(value))
         if consumed is not None and not (isinstance(value, e.TupleInit)

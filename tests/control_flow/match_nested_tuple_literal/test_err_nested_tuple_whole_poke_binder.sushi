@@ -1,0 +1,12 @@
+# A `poke` binder of a whole nested tuple literal position is CE2445: no tuple exists
+# there, and a write to a hidden temporary would be lost.
+# EXPECT_ERROR_CODES_EXACT: CE2445
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    match ((a, b), 3):
+        (poke t, 3) -> t.0 := 7
+        _ -> println("other")
+    println(a)
+    return 0

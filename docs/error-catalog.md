@@ -2469,6 +2469,16 @@ Each value that a `peek T` function returns must be a borrow whose owner is a so
 
 The answer of a borrowed return views the arguments in its source set (see [the borrow model](design/borrow-model.md), S10h). A temporary argument lives until the end of the statement, so the answer is legal inside that statement: an argument, the iterable of a `foreach`. A `let` keeps the answer after the statement, and it would view freed storage. This is rule S8 of the slice ([CE2437](#ce2437)) at a call.
 
+### CE2445 {#ce2445}
+
+**Error** · borrow
+
+**Message:** `cannot bind '{name}' to a nested tuple literal of the scrutinee: it builds no tuple`
+
+**Help:** `` bind the leaves (`((x, y), 3)`), or bind the inner tuple with `let` first and use that name in the scrutinee ``
+
+A tuple literal as a `match` scrutinee builds no tuple, at each depth (ruling 3 of [the tuple design](design/tuples.md)). Each leaf is a root of its own, so a `poke` binder of a leaf writes through to it, and a `peek` binder freezes it. A binder of a whole nested position (`t` in `(t, 3)` against `((a, b), c)`, in any mode) needs a tuple value, and no tuple exists there. A hidden temporary would make a `poke` write go to storage that nobody reads, and it would move an owning leaf that the match only borrows. `_` at that position is legal.
+
 ## CE25xx: Result, Maybe and conversion errors {#ce25xx}
 
 These errors are about `Result@(T, E)`, `Maybe@(T)`, the `??` operator and the conversions between error types.

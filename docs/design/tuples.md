@@ -272,9 +272,27 @@ in an enum payload, and in the payload of an enum pattern inside a tuple pattern
 **Ruling 3: the tuple-literal scrutinee.** `match (a, b):` builds no tuple. Each element is
 a ROOT of its own: the typecheck pass types the literal as a tuple, so the patterns are
 checked against `(A, B)`, but the borrow pass and SLIR read the elements one by one. The
-two read one rule (`in_place_parts`, `semantics/shir/tuple_scrutinee.py`). Each element is
-evaluated once, from left to right, and it takes the rules of a named scrutinee: a name or
-a place is borrowed (a `poke` binding writes through to it), a temporary is owned.
+typecheck pass, the borrow pass and SLIR read one rule (`in_place_parts`, `leaf_items` and
+`whole_binders`, `semantics/shir/tuple_scrutinee.py`). Each element is evaluated once, from left to right,
+and it takes the rules of a named scrutinee: a name or a place is borrowed (a `poke`
+binding writes through to it), a temporary is owned.
+
+The rule applies at each depth (#1470). A tuple literal in a tuple-literal scrutinee builds
+no tuple either: in `match ((a, b), c):`, the roots are the LEAVES `a`, `b` and `c`, and
+each leaf takes all the rules below, as an element at the top level does. The pattern item
+of a leaf is the item at the same path in each tuple pattern, and `|` gives each leaf the
+items of its own path in each alternative. `_` at a nested position gives its leaves no
+item.
+
+A binder of a WHOLE nested position (`t` in `(t, 3)` against `((a, b), c)`), in any mode
+(bare, `peek`, `poke`, `nom`), is **[CE2445](../error-catalog.md#ce2445)**. The nested
+literal builds no tuple, so no value exists to bind there. The typecheck pass reports it at
+the binder, with a note at the nested literal, and the borrow pass and SLIR never read such
+a match. A hidden temporary for that position would make a `poke` write go to storage that
+nobody reads, and it would move an owning leaf that the match only borrows. To get the
+tuple, bind it with `let` first and use that name in the scrutinee; or bind the leaves.
+`_` at a nested position is no binder, and it is legal. So a nested literal NEVER builds a
+tuple: every leaf is a root, at every depth.
 
 The rule is the same for Copy elements and Move elements, with or without a `peek` or
 `poke` binder (#1457):
@@ -290,9 +308,12 @@ The rule is the same for Copy elements and Move elements, with or without a `pee
   legal.
 - A `poke` binder of an element that is a temporary (`(a + 1, b)`) writes the temporary.
   The name that the temporary was computed from does not change.
+- A `poke` binder of an element that is a constant is
+  **[CE2400](../error-catalog.md#ce2400)**: a constant cannot be written.
 
-`match nom (a, b):` consumes each element (the `MATCH_SCRUTINEE` position), so a later use
-of an owning element is **[CE2405](../error-catalog.md#ce2405)**. The all-or-nothing rule of [CE2433](../error-catalog.md#ce2433) holds per root, so an arm can take `a` and
+`match nom (a, b):` consumes each element (the `MATCH_SCRUTINEE` position), and
+`match nom ((a, b), c):` consumes each leaf, so a later use of an owning element is
+**[CE2405](../error-catalog.md#ce2405)**. The all-or-nothing rule of [CE2433](../error-catalog.md#ce2433) holds per root, so an arm can take `a` and
 leave `b`; the match then destroys `b` at its end.
 
 **Lowering.** A `match` over an enum scrutinee is a `SwitchInt` on the `Discriminant` in

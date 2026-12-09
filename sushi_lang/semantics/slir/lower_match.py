@@ -17,6 +17,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.own import own_payload_type
 from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
+from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -26,7 +27,7 @@ from sushi_lang.semantics.shir.callee import Intrinsic
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern
 from sushi_lang.semantics.shir.stmts import Ref
-from sushi_lang.semantics.shir.tuple_scrutinee import in_place_parts
+from sushi_lang.semantics.shir.tuple_scrutinee import Part, in_place_parts
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -61,10 +62,10 @@ def match(low: Lowering, stmt: s.Match) -> None:
     if not (facts.integer is not None or facts.scrutinee == BuiltinType.STRING or enum
             or tuple_):
         dispatch.unhandled(STAGE, stmt)
-    scrutinee: p.Operand | tuple[p.Operand, ...]
+    scrutinee: p.Operand | _Operands
     parts = in_place_parts(stmt) if tuple_ else ()
     if parts:
-        scrutinee = tuple(_scrutinee(low, part, place=True) for part in parts)
+        scrutinee = _in_place(low, parts)
     else:
         scrutinee = _scrutinee(low, stmt.scrutinee, place=enum or tuple_)
     low.emit(low.placement.flush())
@@ -85,17 +86,32 @@ def match(low: Lowering, stmt: s.Match) -> None:
         meet(low, low.new_block(), arrivals, among, stmt.loc)
 
 
+_Operands = tuple['p.Operand | _Operands', ...]
+
+
+def _in_place(low: Lowering, parts: tuple[Part, ...]) -> _Operands:
+    """The operand of each leaf of an in-place tuple literal, from left to right, in the
+    shape of the literal: a nested tuple literal builds no tuple either."""
+    return tuple(_in_place(low, part) if isinstance(part, tuple)
+                 else _scrutinee(low, part, place=True) for part in parts)
+
+
 def _scrutinee(low: Lowering, expr: e.ShirExpr, *, place: bool) -> p.Operand:
     """The operand that each test reads. A place (a local, a field, an element, and a part
     of a `var` when a test needs a place, and a `var` that owns) is read where it is, so a
     `poke` binder writes it. A literal or a constant is read as a constant when no test needs a place. A
     constant where a test needs a place (a constant of an enum), a local that the match
     takes (`match nom r:`), and a new value go into a temporary of the match statement,
-    which drops it at its end."""
+    which drops it at its end. A local of an owning type that the match adopts (its row
+    is `adopt`: it owns no heap, as a `string` bound from a literal) goes into a temporary
+    too, so a `nom` binder moves the copy and the local stays usable."""
     value: Value
     if isinstance(expr, (e.LocalRef, e.Field, e.Index, e.Lit, e.ConstRef, e.StorageRef)):
         operand = low.operand(expr, in_place=place)
-        if isinstance(operand, p.Copy) or (isinstance(operand, p.Const) and not place):
+        adopted = (low.answers.ownership.ownership_of(expr.shir_id) is Ownership.ADOPT
+                   and low.owns(low.type_of(expr)))
+        if (isinstance(operand, p.Copy) and not adopted) or (
+                isinstance(operand, p.Const) and not place):
             return operand
         value = r.Use(operand)
     else:
@@ -121,11 +137,12 @@ class _Path:
 
 
 def _paths(low: Lowering, pattern: pt.ShirPattern | pt.PatBinding,
-           operand: p.Operand | tuple[p.Operand, ...], ty: Type) -> list[_Path]:
+           operand: p.Operand | _Operands, ty: Type) -> list[_Path]:
     """The paths of `pattern` at `operand`: depth first and from left to right, one path for
     each alternative of an `Or`. The items of a variant are at the `Field` projections of
     its `Downcast`, the parts of a tuple at the `Field` projections of the tuple, or at the
-    operand of each part of a tuple literal, which builds no tuple (`in_place_parts`). The
+    operand of each leaf of a tuple literal, which builds no tuple at any depth
+    (`in_place_parts`). The
     pointee of an `Own(...)` is at the `Deref` of the pointer field of the `Own@(T)`. A
     bare binder and a `nom` binder of a plain payload copy their place, a `nom` binder of
     an owning payload moves it, and a `peek` or `poke` binder writes the `Ref` of it."""
@@ -174,7 +191,7 @@ def _fields(base: p.Place, ty: Type) -> tuple[p.Operand, ...]:
 
 
 def _product(low: Lowering, paths: list[_Path], items: list[pt.ShirPattern | pt.PatBinding],
-             operands: Sequence[p.Operand], types: Sequence[Type]) -> list[_Path]:
+             operands: Sequence[p.Operand | _Operands], types: Sequence[Type]) -> list[_Path]:
     """Each path of `paths`, then the paths of each item at its operand, from left to
     right: one path for each choice of a path of each item."""
     if not len(items) == len(operands) == len(types):

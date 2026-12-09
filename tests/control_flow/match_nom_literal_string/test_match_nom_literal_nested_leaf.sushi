@@ -1,0 +1,13 @@
+# A leaf of a nested tuple literal is a root of its own, so a leaf bound from a literal
+# stays usable after `match nom`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\na\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "a"
+    match nom ((s, 1), 2):
+        ((nom x, 1), 2) -> println(x)
+        _ -> println("o")
+    println(s)
+    return 0

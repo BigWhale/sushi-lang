@@ -1,0 +1,22 @@
+# A `poke` binder of a named leaf of a nested tuple literal writes through to that leaf,
+# for a Copy leaf and for an owning leaf. The match does not take the owning leaf, so a
+# later use of it is legal.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "10\nr2\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32 a = 1
+    let i32 b = 2
+    let i32 c = 3
+    match ((a, b), c):
+        ((poke x, 2), 3) -> x := 10
+        _ -> println("other")
+    println(a)
+    let string s = "p".concat("q")
+    let i32 n = 2
+    match ((s, n), 1):
+        ((poke y, 2), 1) -> y := "r".concat("2")
+        _ -> println("other")
+    println(s)
+    return 0
