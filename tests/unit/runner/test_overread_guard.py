@@ -11,21 +11,24 @@ cannot index outside a buffer. The C cases test the interposer itself.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from _harness import PROJECT_ROOT, FIXTURES_DIR, run_single, detail
+from _harness import PROJECT_ROOT, TESTS_DIR, FIXTURES_DIR, run_single, detail
 import enhanced_test_runner
 from run_tests import build_leakcheck, leakcheck_lib_path
 from test_metadata import parse_test_metadata, should_run_runtime_test
 
 IS_DARWIN = sys.platform == "darwin"
 GUARD_ENV = "SUSHI_LEAKCHECK_GUARD"
+LIMIT_ENV = "SUSHI_LEAKCHECK_GUARD_LIMIT"
 GUARD_TEXT = "outside a heap block"
 PROBE = FIXTURES_DIR / "leakcheck" / "guard_probe.c"
+STALE = FIXTURES_DIR / "leakcheck" / "stale_report.c"
 
 # The buffer has exactly 16 bytes: a dynamic array gets a capacity of 16 for 16 elements.
 READS_PAST = """\
@@ -67,15 +70,18 @@ def _run_fixture(tmp_path: Path, extra: str):
     return run_single(path)
 
 
-def _guarded(probe: Path, interposer: Path, mode: str,
-             guard: bool = True) -> subprocess.CompletedProcess:
+def _guarded(probe: Path, interposer: Path, mode: str, *args: str, guard: bool = True,
+             limit: int = 0) -> subprocess.CompletedProcess:
     key = "DYLD_INSERT_LIBRARIES" if IS_DARWIN else "LD_PRELOAD"
     env = {**os.environ, key: str(interposer)}
     env.pop(GUARD_ENV, None)
+    env.pop(LIMIT_ENV, None)
     if guard:
         env[GUARD_ENV] = "1"
-    return subprocess.run([str(probe), mode], capture_output=True, text=True, timeout=60,
-                          env=env)
+    if limit:
+        env[LIMIT_ENV] = str(limit)
+    return subprocess.run([str(probe), mode, *args], capture_output=True, text=True,
+                          timeout=60, env=env)
 
 
 def test_a_read_past_the_end_fails_in_the_guard_mode(tmp_path, interposer):
@@ -149,3 +155,59 @@ def test_the_usable_size_of_a_guard_block_is_its_requested_size(probe, interpose
     done = _guarded(probe, interposer, "size")
     assert done.returncode == 0, done
     assert "size=13" in done.stdout, done.stdout
+
+
+def test_a_block_past_the_map_limit_is_a_counted_allocator_block(probe, interposer):
+    """On Linux, vm.max_map_count stops mmap at about 32k live guard blocks. Past the
+    limit, an allocation still succeeds and is still counted; it has no guard page. The
+    limit variable gives the same path on macOS, which has no such limit."""
+    done = _guarded(probe, interposer, "many", "300", limit=100)
+    assert done.returncode == 0, done
+    assert "got=300 of 300" in done.stdout, done.stdout
+    assert "leaked=24 blocks=1 double_frees=0 over_freed=0" in done.stderr, done.stderr
+
+
+def test_below_the_map_limit_the_last_block_is_guarded(probe, interposer):
+    """The control: with no limit, the read past the last block gives a signal."""
+    done = _guarded(probe, interposer, "many", "300")
+    assert done.returncode < 0, done
+
+
+@pytest.fixture
+def stale_interposer(monkeypatch, tmp_path) -> Path:
+    """A shim whose report line has no `guard=` field, as a build from before #1399."""
+    if enhanced_test_runner.leakcheck_platform() is None:
+        pytest.skip("leak checking is not supported on this platform")
+    out = tmp_path / ("stale.dylib" if IS_DARWIN else "stale.so")
+    cmd = (["cc", "-dynamiclib", "-o", str(out), str(STALE)] if IS_DARWIN else
+           ["cc", "-shared", "-fPIC", "-o", str(out), str(STALE)])
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    monkeypatch.setattr(enhanced_test_runner, "leakcheck_lib_path", lambda root: out)
+    return out
+
+
+@pytest.fixture
+def staged(request):
+    """One fixture inside the corpus, so that `--filter` selects it and nothing else."""
+    marker = f"overread_tmp_{request.node.name}"
+    home = TESTS_DIR / marker
+    home.mkdir()
+    try:
+        yield marker, home
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def test_a_stale_interposer_is_a_skip_that_fails_the_run(staged, stale_interposer,
+                                                         monkeypatch, capsys):
+    marker, home = staged
+    (home / "test_overread_stale.sushi").write_text(
+        HEADER + "\n" + READS_PAST.format(extra=""), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["enhanced_test_runner.py", "--skip-build",
+                                      "--filter", marker])
+    exit_code = enhanced_test_runner.main()
+    output = capsys.readouterr().out
+
+    assert exit_code == 1, "a run whose overread check was not evaluated passed\n" + output
+    assert enhanced_test_runner.SKIP_NO_GUARD in output, output

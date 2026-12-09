@@ -72,6 +72,20 @@ int main(int argc, char **argv) {
         printf("zeroed=%d overflow_null=%d\n", zeroed, huge == NULL);
         return 0;
     }
+    if (strcmp(mode, "many") == 0) {
+        long count = argc > 2 ? strtol(argv[2], NULL, 10) : 0;
+        char **blocks = calloc((size_t)count, sizeof(char *));
+        long got = 0;
+        for (long i = 0; i < count; i++) {
+            blocks[i] = malloc(24);
+            if (blocks[i]) { memset(blocks[i], 'a', 24); got++; }
+        }
+        sink = blocks[count - 1][24];
+        for (long i = 0; i < count - 1; i++) free(blocks[i]);
+        free(blocks);
+        printf("got=%ld of %ld\n", got, count);
+        return 0;
+    }
     if (strcmp(mode, "size") == 0) {
         void *p = malloc(13);
         printf("size=%zu\n", (size_t)USABLE_SIZE(p));

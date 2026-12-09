@@ -247,6 +247,9 @@ wrong byte, and the program continues. Thus `EXPECT_NO_LEAKS` cannot see an over
   selection in the mode.
 - A guard block is only as aligned as its size: a block of 13 bytes starts at an odd
   address.
+- Linux limits the mappings of a process (`vm.max_map_count`, about 32k live guard
+  blocks). Past that limit a block comes from the allocator: it is counted, but it has no
+  guard page. `SUSHI_LEAKCHECK_GUARD_LIMIT=<n>` sets a lower limit, for a test.
 
 ### Compilation Diagnostics Directives
 
