@@ -1,0 +1,8 @@
+# An unknown static method on `Iterator` in a unit that does not import
+# `<collections/iter>` is CE2001, as `Iterator.new` is (#1405).
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: add `use <collections/iter>`
+fn main() i32:
+    let i64 n = Iterator.make()
+    println("{n}")
+    return 0

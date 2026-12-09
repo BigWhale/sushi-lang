@@ -578,6 +578,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **An unknown static method on `Iterator` is CE2102 (#1405).** `Iterator.make()` gives
+  "'Iterator@(T)' has no static method 'make'", as an unknown static method on another type
+  does. Without `use <collections/iter>`, it is CE2001, as `Iterator.new` is. Before, the
+  call stopped the compiler with an internal error (CE0000).
 - **An explicit `peek` or `poke` marker and a lent iterator borrow their field place (#1461).**
   `p.left.take_from(poke p.right)` and `swap(poke p.x, poke p.y)` compile, and a call that
   takes `nom p.right.iter()` beside a `poke self` receiver `p.left` compiles. In
