@@ -169,6 +169,93 @@ fn main() i32:
     return 0
 ```
 
+## One-shot helpers
+
+Each helper opens a file, does one job, and closes the file. All of them answer `IoError`,
+the channel of `open()` and of each read and write. Each one calls `close()` and checks
+the answer, so a failed close is an error and not a lost result. The helpers write and
+read the whole file in memory.
+
+### `read_to_string(string path) string | IoError`
+
+Read a whole file as text. A file that is not UTF-8 gives `IoError.InvalidUtf8` with the
+offset of the first bad byte. A directory gives an error.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_to_string("note.txt"):
+        Result.Ok(text) -> println("read: {text.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+
+### `read_bytes(string path) u8[] | IoError`
+
+Read a whole file as bytes, in parts of 64 KiB. Any content is valid.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_bytes("data.bin"):
+        Result.Ok(data) -> println("read: {data.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+
+### `write_string(string path, string text) ~ | IoError`
+
+Write text to a file. The function creates the file, or cuts it to zero bytes when it
+exists. A new file gets the permission bits `0o644`. A missing directory in the path gives
+`IoError.NotFound`.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+
+### `write_bytes(string path, u8[] data) ~ | IoError`
+
+Write bytes to a file, on the same terms as `write_string`. The `File` method of the same
+name writes to an open handle; this function takes a path.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+
+### `append_string(string path, string text) ~ | IoError`
+
+Add text to the end of a file. The function creates the file when it does not exist.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match append_string("log.txt", "42\n"):
+        Result.Ok(_) -> println("appended")
+        Result.Err(_) -> println("append failed")
+    return 0
+```
+
 ## Extension methods
 
 One extension method on a predefined enum is public. This module is the home of

@@ -124,6 +124,160 @@ public fn remove_all(string path) ~ | FileError:
     return Result.Ok(~)
 
 ##:
+Reads a whole file as text, in one call.
+
+The function opens the file, reads all of it, and closes it. The whole text is held in
+memory at once.
+
+- Parameter path: The path to read.
+- Returns: The content of the file.
+- Errors: IoError, when the file cannot be opened or read. IoError.InvalidUtf8 when the
+  bytes are not UTF-8. A close that fails is an error too.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_to_string("note.txt"):
+        Result.Ok(text) -> println("read: {text.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+:##
+public fn read_to_string(string path) string | IoError:
+    let File f = open(path, FileMode.Read())??
+    let string text = f.read_all()??
+    f.close()??
+    return Result.Ok(text)
+
+##:
+Reads a whole file as bytes, in one call.
+
+The function opens the file, reads it in parts of 64 KiB until a read gives no bytes, and
+closes it. The bytes are not checked: any content is valid.
+
+- Parameter path: The path to read.
+- Returns: The bytes of the file.
+- Errors: IoError, when the file cannot be opened or read. A close that fails is an error
+  too.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_bytes("data.bin"):
+        Result.Ok(data) -> println("read: {data.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+:##
+public fn read_bytes(string path) u8[] | IoError:
+    let File f = open(path, FileMode.Read())??
+    let u8[] out = new()
+    while (true):
+        let u8[] part = fd_read(f.fd, 65536 as i64)??
+        if (part.len() == 0):
+            break
+        out.extend(part)
+    f.close()??
+    return Result.Ok(out)
+
+##:
+Writes text to a file, in one call.
+
+The function creates the file, or cuts it to zero bytes when it exists. A new file gets
+the permission bits 0o644. It writes all the text and closes the file.
+
+- Parameter path: The path to write.
+- Parameter text: The text to write.
+- Returns: Nothing.
+- Errors: IoError, when the file cannot be opened or written. A close that fails is an
+  error too.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+:##
+public fn write_string(string path, string text) ~ | IoError:
+    let File f = open(path, FileMode.Write())??
+    f.write(text)??
+    f.close()??
+    return Result.Ok(~)
+
+##:
+Writes bytes to a file, in one call.
+
+The function creates the file, or cuts it to zero bytes when it exists. A new file gets
+the permission bits 0o644. It writes all the bytes and closes the file.
+
+- Parameter path: The path to write.
+- Parameter data: The bytes to write. The buffer stays the caller's.
+- Returns: Nothing.
+- Errors: IoError, when the file cannot be opened or written. A close that fails is an
+  error too.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+:##
+public fn write_bytes(string path, u8[] data) ~ | IoError:
+    let File f = open(path, FileMode.Write())??
+    f.write_bytes(data)??
+    f.close()??
+    return Result.Ok(~)
+
+##:
+Adds text to the end of a file, in one call.
+
+The function creates the file when it does not exist. It writes all the text at the end
+and closes the file.
+
+- Parameter path: The path to extend.
+- Parameter text: The text to add.
+- Returns: Nothing.
+- Errors: IoError, when the file cannot be opened or written. A close that fails is an
+  error too.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match append_string("log.txt", "42\n"):
+        Result.Ok(_) -> println("appended")
+        Result.Err(_) -> println("append failed")
+    return 0
+```
+:##
+public fn append_string(string path, string text) ~ | IoError:
+    let File f = open(path, FileMode.Append())??
+    f.write(text)??
+    f.close()??
+    return Result.Ok(~)
+
+##:
 Collects the regular files under one directory into the accumulator.
 
 Each entry costs one lstat. A symbolic link costs one stat more, because a link to a
