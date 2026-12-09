@@ -2,7 +2,8 @@
 methods of a `ptr` (docs/design/ir.md 8.4, 8.6).
 
 A null is a state of the C boundary and never a Sushi value. A nullable pointer is a
-`Maybe`: a null pointer is `None`. A plain `ptr` or `string` that is null ends the program
+`Maybe`: a null pointer is `None`. A `bool` is the byte `!= 0`, because C can give any byte
+and a Sushi `bool` is 0 or 1 (#1402). A plain `ptr` or `string` that is null ends the program
 with RE2025. A `char*` becomes an owned copy, repaired to valid UTF-8 (`string_repair.py`).
 A C global is declared under its link name in each module (`codegen.external_vars`), and a
 read loads it at the moment of the read.
@@ -39,6 +40,9 @@ def c_answer(state: FunctionState, raw: ir.Value, ty: Optional[Type]) -> ir.Valu
     if is_pointer_value(ty):
         _end_on_null(state, raw)
         return _pointer_value(state, raw, ty)
+    if ty == BuiltinType.BOOL:
+        truth = state.builder.icmp_unsigned("!=", raw, ir.Constant(raw.type, 0))
+        return state.builder.zext(truth, raw.type)
     return raw
 
 

@@ -1,0 +1,32 @@
+# A read of an external `bool` variable is 0 or 1 in Sushi (#1402). `getopt` moves
+# `optind` from 1 to 2, and the read of its low byte as a `bool` is `true`.
+# EXPECT_STDOUT_EXACT: "flag: true\nequal: true\n"
+# EXPECT_RUNTIME_EXIT: 0
+unsafe external "C" as libc because "getopt moves optind":
+    var bool optind = "optind"
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn free(ptr p) ~ = "free"
+    fn strdup(string s) ptr = "strdup"
+    fn getopt(i32 argc, ptr argv, string spec) i32 = "getopt"
+
+fn main() i32:
+    let ptr argv = libc.calloc(4, 8)
+    argv.store_ptr(0, libc.strdup("prog"))
+    argv.store_ptr(8, libc.strdup("-a"))
+    argv.store_ptr(16, libc.strdup("rest"))
+    let i32 opt = libc.getopt(3, argv, "a")
+    let bool flag = libc.optind
+    let bool equal = flag == true
+    println("flag: {flag}")
+    println("equal: {equal}")
+    match argv.load_ptr(0):
+        Maybe.Some(q) -> libc.free(q)
+        Maybe.None -> println("no entry")
+    match argv.load_ptr(8):
+        Maybe.Some(q) -> libc.free(q)
+        Maybe.None -> println("no entry")
+    match argv.load_ptr(16):
+        Maybe.Some(q) -> libc.free(q)
+        Maybe.None -> println("no entry")
+    libc.free(argv)
+    return opt - 97

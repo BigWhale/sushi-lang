@@ -115,7 +115,11 @@ the C library is the user's fault.
 
 External signatures are limited to the **C-representable subset**:
 
-- Primitives: `i8`..`i64`, `u8`..`u64`, `f32`, `f64`, `bool`
+- Primitives: `i8`..`i64`, `u8`..`u64`, `f32`, `f64`, `bool`. A `bool` crosses as one
+  byte. A `bool` that C gives (a return, or the read of an external variable) is the byte
+  `!= 0`, so a C byte of 2 is `true` and `== true`. Only the low byte crosses: a C `int`
+  of 256 declared as `bool` is `false`. For a C `int` that is "zero or not zero", declare
+  `i32` and write `v != 0`.
 - `ptr` - the opaque foreign pointer type (below)
 - `~` - genuine C `void`
 - `string` - auto-marshalled to/from C `char*` (below)
