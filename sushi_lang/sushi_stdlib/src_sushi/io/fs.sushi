@@ -493,7 +493,7 @@ parent is resolved and its last name is added. When a path cannot be resolved th
 false, and the later mkdir gives the error.
 
 - Parameter src: The source directory.
-- Parameter dst: The destination path.
+- Parameter dst_path: The destination path.
 - Returns: true when the destination is the source or is under it.
 :##
 fn copy_tree_inside(string src, string dst_path) bool:
