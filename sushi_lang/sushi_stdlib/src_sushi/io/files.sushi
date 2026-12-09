@@ -394,6 +394,17 @@ public fn fd_pread(i32 fd, i64 offset, i64 count) u8[] | FileError:
 const i64 WRITE_MAX = 1073741824
 
 ##:
+Gives the count of bytes for the next `write()` or `pwrite()` call.
+
+- Parameter left: The bytes that are not written yet.
+- Returns: `left`, or `WRITE_MAX` when `left` is more than `WRITE_MAX`.
+:##
+fn write_part(i64 left) i64:
+    if (left > WRITE_MAX):
+        return WRITE_MAX
+    return left
+
+##:
 Writes all the bytes to a descriptor, and moves the file position.
 
 The function calls `write()` again after a short write, until all the bytes are written.
@@ -418,11 +429,7 @@ public fn fd_write(i32 fd, u8[] data) i64 | FileError:
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 left = total - done
-        let i64 part = left
-        if (left > WRITE_MAX):
-            part := WRITE_MAX
-        let i64 wrote = libc.write(fd, data[done..total], part)
+        let i64 wrote = libc.write(fd, data[done..total], write_part(total - done))
         let i32 code = errno()
         if (wrote > 0 as i64):
             done := done + wrote
@@ -480,11 +487,7 @@ public fn fd_pwrite(i32 fd, i64 offset, u8[] data) i64 | FileError:
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 left = total - done
-        let i64 part = left
-        if (left > WRITE_MAX):
-            part := WRITE_MAX
-        let i64 wrote = libc.pwrite(fd, data[done..total], part, offset + done)
+        let i64 wrote = libc.pwrite(fd, data[done..total], write_part(total - done), offset + done)
         let i32 code = errno()
         if (wrote > 0 as i64):
             done := done + wrote
