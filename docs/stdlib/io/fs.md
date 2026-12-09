@@ -169,6 +169,43 @@ fn main() i32:
     return 0
 ```
 
+### `copy_tree(string src, string dst) ~ | FileError`
+
+Copy a directory tree to a path that does not exist.
+
+- `src` must be a directory, else `FileError.InvalidPath`. A missing `src` is
+  `FileError.NotFound`.
+- `dst` must not exist, else `FileError.AlreadyExists`.
+- A `dst` inside `src` is `FileError.InvalidPath`, because the copy would never end. The
+  function compares the normalized paths and checks this before it copies.
+- Each file keeps its permission bits. Each directory gets the bits of its source directory.
+  A symbolic link is made again as a link with the same target.
+- A file of any other type (a FIFO, a device) gives `FileError.Other`.
+- A failure leaves the part that was copied.
+- A name that is not UTF-8 is not copied correctly. The names come from `read_dir`, as for
+  `walk`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | FileError:
+    mkdir("from", 0o755)??
+    match write_string("from/a.txt", "a"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Ok(1)
+    copy_tree("from", "to")??
+    println("copied: {exists("to/a.txt")}")
+    remove_all("from")??
+    remove_all("to")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+
+This prints `copied: true`.
+
 ## One-shot helpers
 
 Each helper opens a file, does one job, and closes the file. All of them answer `IoError`,

@@ -803,6 +803,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`copy_tree(src, dst)` in `<io/fs>`.** It copies a directory tree to a path that does not
+  exist. A file keeps its permission bits, a directory gets the bits of its source, and a
+  symbolic link is made again as a link. A source that is not a directory, a destination
+  inside the source, and a destination that exists are refused before any copy.
 - **Temporary files in `<io/fs>` and `<io/files>`.** `temp_dir()` gives `$TMPDIR` or `/tmp`.
   `create_temp(prefix)` makes a file with the bits 0o600 and gives the open `File` and its
   path; the caller removes it. `create_temp_dir(prefix)` gives a `TempDir`, an opaque struct

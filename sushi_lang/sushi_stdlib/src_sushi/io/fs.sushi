@@ -432,6 +432,87 @@ extend TempDir with Drop:
                 Result.Err(_) -> ~
 
 ##:
+Copies a directory tree to a path that does not exist.
+
+The source must be a directory. The destination must not exist, and it must not lie
+inside the source, because the copy would never end. Each file keeps its permission bits,
+each directory gets the bits of its source directory, and a symbolic link is made again
+as a link with the same target. A file of any other type (a FIFO, a device) is
+FileError.Other. A failure leaves the part that was copied. A name that is not UTF-8 is not
+copied correctly, as read_dir() gives it.
+
+- Parameter src: The directory to copy.
+- Parameter dst: The new directory. It does not exist.
+- Errors: FileError.NotFound, when the source is missing. FileError.InvalidPath, when the
+  source is not a directory or the destination is inside it. FileError.AlreadyExists, when
+  the destination exists. FileError, when an entry cannot be copied.
+- Example:
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | FileError:
+    mkdir("from", 0o755)??
+    match write_string("from/a.txt", "a"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Ok(1)
+    copy_tree("from", "to")??
+    println("copied: {exists("to/a.txt")}")
+    remove_all("from")??
+    remove_all("to")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+  This prints `copied: true`.
+:##
+public fn copy_tree(string src, string dst) ~ | FileError:
+    let (_, _, _, i32 md) = path_stat(src, false)??
+    if ((md & S_IFMT) != S_IFDIR):
+        return Result.Err(FileError.InvalidPath)
+    let string source = normalize(src)
+    let string into = normalize(dst)
+    if (into == source or into.starts_with(source.concat("/"))):
+        return Result.Err(FileError.InvalidPath)
+    if (exists(dst)):
+        return Result.Err(FileError.AlreadyExists)
+    copy_tree_into(src, dst, md & 0o7777)??
+    return Result.Ok(~)
+
+##:
+Copies the entries of one directory into a new directory, and sets its bits last.
+
+The new directory is made with the bits 0o700, so a source directory without write bits
+does not stop the copy of its own entries.
+
+- Parameter src: The directory to copy.
+- Parameter dst: The new directory.
+- Parameter bits: The permission bits for the new directory, set after the copy.
+- Errors: FileError, when an entry cannot be copied.
+:##
+fn copy_tree_into(string src, string dst, i32 bits) ~ | FileError:
+    mkdir(dst, 0o700)??
+    let string[] names = read_dir(src)??
+    foreach(name in names.iter()):
+        let string source = join(src, name)
+        let string target_path = join(dst, name)
+        let (_, _, _, i32 md) = path_stat(source, false)??
+        let i32 kind = md & S_IFMT
+        if (kind == S_IFDIR):
+            copy_tree_into(source, target_path, md & 0o7777)??
+        elif (kind == S_IFREG):
+            copy(source, target_path)??
+        elif (kind == S_IFLNK):
+            let string target = readlink(source)??
+            symlink(target, target_path)??
+        else:
+            return Result.Err(FileError.Other)
+    chmod(dst, bits)??
+    return Result.Ok(~)
+
+##:
 Collects the regular files under one directory into the accumulator.
 
 Each entry costs one lstat. A symbolic link costs one stat more, because a link to a

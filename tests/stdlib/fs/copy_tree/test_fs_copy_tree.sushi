@@ -1,0 +1,47 @@
+# copy_tree copies files, bits, directory bits and links, and walk sees the copy.
+# EXPECT_STDOUT_EXACT: "b: b\nc bits: 384\na bits: 488\nlink: true c.txt\nfiles: dst/a/b.txt dst/c.txt dst/l\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+
+fn build() ~ | FileError:
+    mkdir("src", 0o755)??
+    mkdir("src/a", 0o755)??
+    match write_string("src/a/b.txt", "b"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    match write_string("src/c.txt", "c"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    chmod("src/c.txt", 0o600)??
+    chmod("src/a", 0o750)??
+    symlink("c.txt", "src/l")??
+    return Result.Ok(~)
+
+fn body() i32 | FileError:
+    build()??
+    copy_tree("src", "dst")??
+    match read_to_string("dst/a/b.txt"):
+        Result.Ok(t) -> println("b: {t}")
+        Result.Err(_) -> println("b: error")
+    let i32 cbits = mode("dst/c.txt")?? & 0o777
+    println("c bits: {cbits}")
+    let i32 abits = mode("dst/a")?? & 0o777
+    println("a bits: {abits}")
+    let bool link = is_symlink("dst/l")??
+    let string target = readlink("dst/l")??
+    println("link: {link} {target}")
+    let string[] files = walk("dst")??
+    files.sort()
+    let string line = "files:"
+    foreach(f in files.iter()):
+        line := line.concat(" ").concat(f)
+    println(line)
+    remove_all("src")??
+    remove_all("dst")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
