@@ -1,0 +1,14 @@
+# A bundle on an instance that no unit reaches, and that cannot satisfy it: a function
+# value has no hash and no equality. The instance is judged as if it were used: one
+# CE4022 for each superperk.
+# EXPECT_ERROR_CODES_EXACT: CE4022, CE4022
+perk Key: Hashable + Eq
+
+struct Box@(T):
+    T v
+
+extend Box@(fn(i32) -> i32) with Key
+
+fn main() i32:
+    println("ok")
+    return 0

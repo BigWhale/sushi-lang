@@ -1,0 +1,20 @@
+# A user superperk whose closure holds derived perks, on an instance that no unit
+# reaches: `Box@(string)` derives `Hashable` and `Eq`, so `Sub` is satisfied.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk MyKey: Hashable + Eq
+
+perk Sub: MyKey:
+    fn tag() i32
+
+struct Box@(T):
+    T v
+
+extend Box@(string) with MyKey
+
+extend Box@(string) with Sub:
+    fn tag() i32:
+        return 1
+
+fn main() i32:
+    println("ok")
+    return 0

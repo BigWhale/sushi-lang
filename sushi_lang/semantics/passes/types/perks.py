@@ -142,41 +142,78 @@ def validate_perk_implementation(
 
 
 def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
-                            target: Optional[Type], reporter: Reporter) -> None:
+                            target: Optional[Type], reporter: Reporter,
+                            filename: Optional[str] = None) -> None:
     """CE4022 (PC16): the target satisfies each direct superperk of the perk.
 
     The question is the one predicate, `satisfies`, so a written implementation, a
     template that covers the target and a derived contract all count. Each
     implementation is collected before this pass, so the order of the `extend` blocks
-    does not matter.
+    does not matter. An instance that no unit reaches is interned in an overlay, so its
+    derived contracts are answered as for a used one. Each (implementation, superperk)
+    pair is reported one time (`PerkTable.unmet`): a refused call reports through here
+    too.
     """
     if target is None:
         return
-    from sushi_lang.semantics.generics.type_display import display_type
+    target, tables = _interned_target(tables, target)
     perks = tables.perks
     validator = tables.bound_validator()
     for edge in perks.direct_superperks(impl.perk_name):
-        if validator.satisfies(target, edge.name) or _unanswerable(target, edge.name):
+        if not validator.satisfies(target, edge.name):
+            _emit_unmet(perks, impl, target, edge, reporter, filename)
+
+
+def _emit_unmet(perks, impl: ExtendWithDef, target: Type, edge, reporter: Reporter,
+                filename: Optional[str]) -> None:
+    """One CE4022, with a note at the superperk in `perk A: B`."""
+    if not perks.unmet.claim(impl, edge.name):
+        return
+    from sushi_lang.semantics.generics.type_display import display_type
+    # A template is named as written (`Box@(T)`), whichever instance found the fault.
+    shown = display_type(impl.target_type if _is_template_target(impl) else target)
+    diagnostic = er.emit_with(reporter, er.ERR.CE4022, impl.perk_name_span or impl.loc,
+                              filename=filename, type=shown, perk=impl.perk_name,
+                              parent=edge.name)
+    if edge.span is not None:
+        diagnostic = diagnostic.note_at(
+            f"'{impl.perk_name}' names the superperk '{edge.name}' here", edge.span,
+            perks.files.get(impl.perk_name))
+    diagnostic.help(f"implement it: '{_extend_header(impl, shown)} with {edge.name}'") \
+        .emit()
+
+
+def report_muted_superperks(tables: 'SymbolTables', reporter_of) -> None:
+    """CE4022 for each constraint refusal that `validate_constraint` muted (#1474).
+
+    A refused constraint whose own perk holds and whose superperk does not is the fault
+    of the implementation, so CE4022 is its one diagnostic. The analysis can stop before
+    the typecheck pass reaches that implementation, so the refusal reports it here.
+    `reporter_of(unit_name)` answers the reporter to emit to.
+    """
+    perks = tables.perks
+    for refusal in perks.unmet.take_muted():
+        edge = next((e for e in perks.direct_superperks(refusal.impl.perk_name)
+                     if e.name == refusal.parent), None)
+        if edge is None:
             continue
-        shown = display_type(target)
-        diagnostic = er.emit_with(reporter, er.ERR.CE4022,
-                                  impl.perk_name_span or impl.loc, type=shown,
-                                  perk=impl.perk_name, parent=edge.name)
-        if edge.span is not None:
-            diagnostic = diagnostic.note_at(
-                f"'{impl.perk_name}' names the superperk '{edge.name}' here", edge.span,
-                perks.files.get(impl.perk_name))
-        diagnostic.help(f"implement it: '{_extend_header(impl, shown)} with {edge.name}'") \
-            .emit()
+        reporter = reporter_of(refusal.unit_name)
+        _emit_unmet(perks, refusal.impl, refusal.target, edge, reporter, refusal.filename)
 
 
-def _unanswerable(target: Type, perk: str) -> bool:
-    """An instance that no unit reaches is not interned, so it has no fields to derive a
-    contract from: a structural perk is not judged on it (its header check is #898's)."""
+def _interned_target(tables: 'SymbolTables', target: Type):
+    """The target and the tables that know it. An instance that no unit reaches is not in
+    the program tables (#898); it is interned in an overlay, which is then discarded."""
     from sushi_lang.semantics.generics.types import GenericTypeRef
-    from sushi_lang.semantics.passes.collect.perks import PerkCollector as P
-    structural = (P.HASHABLE_PERK, P.EQ_PERK, P.ORD_PERK, P.DISPLAY_PERK, P.CLONE_PERK)
-    return isinstance(target, GenericTypeRef) and perk in structural
+    if not isinstance(target, GenericTypeRef):
+        return target, tables
+    from sushi_lang.semantics.template_scope import template_scope
+    from sushi_lang.semantics.type_resolution import resolve_type_recursively
+    scope = template_scope(tables)
+    scope.intern(target)
+    resolved = resolve_type_recursively(target, scope.tables.structs.by_name,
+                                        scope.tables.enums.by_name)
+    return resolved, scope.tables
 
 
 def _extend_header(impl: ExtendWithDef, shown: str) -> str:

@@ -290,9 +290,40 @@ class SemanticAnalyzer:
         """
         try:
             self._check_multi_file()
+            self._report_muted_superperks()
         finally:
             # A miss in the backend is a miss: every copy it needs was cut here.
             self.tables.perk_impls.on_perk_miss = None
+
+    def _report_muted_superperks(self) -> None:
+        """CE4022 for each constraint refusal muted for a missing superperk (#1474).
+
+        The analysis can stop before the typecheck pass judges the implementation, so the
+        refusal reports the one diagnostic of the fault here, when no pass did. The
+        backstop: a muted refusal in a build with no error is an internal error.
+        """
+        if self.unit_manager is None:
+            return
+        from sushi_lang.semantics.passes.types.perks import report_muted_superperks
+        units = {unit.name: unit for unit in self.unit_manager.units.values()}
+        reporters: dict = {}
+
+        def reporter_of(unit_name):
+            unit = units.get(unit_name)
+            if unit is None or unit.ast is None:
+                return self.reporter
+            if unit.name not in reporters:
+                reporters[unit.name] = self._unit_reporter(unit)
+            return reporters[unit.name]
+
+        report_muted_superperks(self.tables, reporter_of)
+        for unit_reporter in reporters.values():
+            self._merge_unit(unit_reporter)
+        if self.tables.perks.unmet.muted_count and not self.reporter.has_errors:
+            from sushi_lang.internals.errors import raise_internal_error
+            raise_internal_error("CE0015", message=(
+                "a constraint refusal was muted for a missing superperk, and no error "
+                "was reported"))
 
     def _unit_reporter(self, unit, gate_env: Optional[str] = None) -> Reporter:
         """A Reporter that knows one unit's file and source, for a per-unit pass.

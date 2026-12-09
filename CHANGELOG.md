@@ -815,7 +815,7 @@ All notable changes to Sushi Lang will be documented in this file.
   the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
   a generic function that asks for a superperk. `extend X with Loud` requires that `X`
   satisfies each direct superperk, through a written implementation or a derived contract;
-  the new error CE4022 reports a missing one, with a note at the superperk. A bundle has
+  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is refused with no CE4006. An instance that no unit reaches is judged as if it were used. A bundle has
   superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type writes the
   new header-only implementation `extend Point with Key`. A header-only implementation of a
   perk with a method is CE4005. A cycle of superperks is the new error CE4021, and `Drop` as

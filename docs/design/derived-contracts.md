@@ -36,7 +36,9 @@ target filled in.
 
 The other options were a user-visible `Self` (a new language feature with no other use) and a
 contract with a fixed type (a perk per type). The placeholder adds nothing to the language
-surface. `tests/unit/test_receiver_placeholder_is_confined.py` keeps it confined.
+surface. Later, `Self` became a user-visible type kind with the same representation (`ReceiverType`,
+[Perk contracts](perk-contracts.md), PC1); `tests/unit/test_receiver_substitution_is_one.py`
+keeps its substitution and its predicate in one place.
 
 An implementation wins in every position: the operator, a field of a derived method, a
 `contains` search, a `HashMap` key and `print`. A position that read a separate structural
@@ -216,7 +218,7 @@ every struct and enum. `eq` and `compare` also cover every primitive, `bool` inc
 | `tests/unit/test_contract_dispatch_is_total.py` | `contract_of` answers every type kind, for each of the three contracts |
 | `tests/unit/test_held_value_contracts_are_one.py` | one equality, one order and one string form for a held value; the retired HashMap structural equality does not come back |
 | `tests/unit/test_predefined_perks.py` | which perks the compiler declares, what their contracts say, and the override predicate for each derived contract |
-| `tests/unit/test_receiver_placeholder_is_confined.py` | `ReceiverType` has one builder and two readers |
+| `tests/unit/test_receiver_substitution_is_one.py` | `ReceiverType` (`Self`) has one substitution and one predicate |
 
 The fixtures are under `tests/operators/eq_derived/`, `tests/operators/ord_derived/`,
 `tests/strings/interpolation_display/`, `tests/perks/predefined_contracts/` and

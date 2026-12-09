@@ -151,6 +151,8 @@ class ConstraintValidator:
             return True
 
         if not self.satisfies(type_arg, constraint_name):
+            if self._mute_for_superperk(type_arg, constraint_name):
+                return False
             if pack_index is None:
                 # A pack element is named as the source writes it, `...Ts` (#1070, R6).
                 written = (type_arg.written() if isinstance(type_arg, TypeParameter)
@@ -169,11 +171,6 @@ class ConstraintValidator:
             if required_by is not None:
                 by_message, by_span, by_file = required_by
                 diagnostic = diagnostic.note_at(by_message, by_span, by_file)
-            missing = self.missing_superperks(type_arg, constraint_name)
-            if missing:
-                diagnostic = diagnostic.help(
-                    f"'{constraint_name}' requires its superperk '{missing[0]}', and "
-                    f"'{display_type(type_arg)}' does not implement it")
             # A type parameter of a template under check passes the constraint on only
             # when a constraint of its own promises it (#1070).
             from sushi_lang.semantics.generics.opaque import explain_unpromised
@@ -182,6 +179,41 @@ class ConstraintValidator:
             return False
 
         return True
+
+    def _mute_for_superperk(self, type_arg: Type, constraint_name: str) -> bool:
+        """A refusal that a missing superperk causes is the fault of the implementation.
+
+        The type has the perk itself and lacks a superperk of it, so CE4022 at the
+        implementation is the one diagnostic of the fault (#1474). The refusal is kept
+        in `PerkTable.unmet`, and the analyzer reports that CE4022 if no pass did.
+        """
+        missing = self.missing_superperks(type_arg, constraint_name)
+        found = self._own_implementation(type_arg, constraint_name) if missing else None
+        if found is None:
+            return False
+        from sushi_lang.semantics.passes.collect.perks import MutedRefusal
+        impl, unit_name, filename = found
+        self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, type_arg,
+                                                missing[0]))
+        return True
+
+    def _own_implementation(self, type_arg: Type, constraint_name: str):
+        """The written implementation that gives the type the perk: (node, unit, file)."""
+        from sushi_lang.semantics.ast_walk import is_written
+        from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
+        from sushi_lang.semantics.passes.collect.perks import perk_type_name
+        from sushi_lang.semantics.typesys import DynamicArrayType
+        type_name = perk_type_name(type_arg)
+        impl = self.perk_impl_table.get(type_name, constraint_name) if type_name else None
+        if impl is not None and is_written(impl):
+            return impl, self.perk_impl_table.owner(type_name, constraint_name), None
+        base = (ARRAY_BASE_KEY if isinstance(type_arg, DynamicArrayType)
+                else getattr(type_arg, "generic_base", None))
+        for template in (self.generic_perk_impls.templates(base)
+                         if self.generic_perk_impls and base else ()):
+            if template.impl.perk_name == constraint_name:
+                return template.impl, template.unit_name, template.filename
+        return None
 
     def _at_fault(self, type_arg: Type, constraint_name: str) -> list:
         """The types that the refusing predicate names as the cause (#1070).

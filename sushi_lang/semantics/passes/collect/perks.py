@@ -27,6 +27,46 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.generics.types import TypeParameter
 
 
+@dataclass(frozen=True)
+class MutedRefusal:
+    """A constraint refused because a superperk is missing: the implementation that gives
+    the perk itself, where it is written, the type and the missing direct superperk."""
+    impl: ExtendWithDef
+    unit_name: Optional[str]
+    filename: Optional[str]
+    target: Type
+    parent: str
+
+
+@dataclass
+class UnmetSuperperks:
+    """CE4022, one diagnostic for each (implementation, superperk), from either reporter.
+
+    The typecheck pass reports it at the implementation. A constraint refusal that it
+    causes is muted (`validate_constraint`) and kept here, and the analyzer reports it if
+    the typecheck pass did not. `muted_count` is read by the backstop at the end.
+    """
+    reported: Set[Tuple[int, str]] = field(default_factory=set)
+    muted: List[MutedRefusal] = field(default_factory=list)
+    muted_count: int = 0
+
+    def claim(self, impl: ExtendWithDef, parent: str) -> bool:
+        """True the first time a pair is reported."""
+        key = (id(impl), parent)
+        if key in self.reported:
+            return False
+        self.reported.add(key)
+        return True
+
+    def mute(self, refusal: MutedRefusal) -> None:
+        self.muted.append(refusal)
+        self.muted_count += 1
+
+    def take_muted(self) -> List[MutedRefusal]:
+        taken, self.muted = self.muted, []
+        return taken
+
+
 @dataclass
 class PerkTable:
     """Registry of all defined perks."""
@@ -36,6 +76,8 @@ class PerkTable:
     # and a duplicate is reported while ANOTHER unit is being collected (#473).
     files: Dict[str, Optional[str]] = field(default_factory=dict)
 
+    # The CE4022 faults reported and the constraint refusals muted for them.
+    unmet: UnmetSuperperks = field(default_factory=UnmetSuperperks, repr=False)
     # The edges a cycle check cut (CE4021), as (perk, superperk). No walk reads them.
     _cut: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.

@@ -167,12 +167,15 @@ cycle (CE4021) and a `Drop` superperk (CE4024) are reported there, and their edg
 it checks the one home of each method in the hierarchy (CE4015). `PerkTable.superperks_of` and
 `PerkTable.closure` are the one walk of the edges. An opaque type parameter carries the
 superperks of its constraints in `TypeParameter.implied`, and `promises` reads both fields.
-`satisfies(X, A)` requires each perk of the closure of `A`, so a call refuses a type that lacks
-a superperk (CE4006, with a help that names the superperk). The typecheck pass reports CE4022 at
-the implementation, on a concrete target and on the opaque target of a template. On an instance of a
-generic type that no unit reaches (`extend Box@(string) with Key`, and no `Box@(string)` in the
-program), the instance has no fields, so a derived superperk (`Hashable`, `Eq`, `Ord`,
-`Display`, `Clone`) is not judged there; a user superperk is.
+`satisfies(X, A)` requires each perk of the closure of `A`, so a call or a type refuses a type
+that lacks a superperk. That refusal gives no CE4006: the fault is the implementation's, and
+CE4022 is its one diagnostic. The typecheck pass reports CE4022 at the implementation, on a
+concrete target and on the opaque target of a template. The analysis can stop at a refused
+instance before the typecheck pass, so the analyzer reports the CE4022 of each muted refusal
+that no pass reported (`PerkTable.unmet`, one diagnostic for each implementation and
+superperk); a muted refusal in a build with no error is an internal error. An instance of a
+generic type that no unit reaches (`extend Box@(string) with Key`) is interned in an overlay
+for the check, so it is judged as if it were used.
 
 ### 2.3 Statics
 

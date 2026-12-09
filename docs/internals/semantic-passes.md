@@ -232,7 +232,13 @@ superperk list names is live.
 [`CE4022`](../error-catalog.md#ce4022) (a target that does not satisfy a direct superperk)
 needs every implementation of every unit, so the typecheck pass reports it:
 `validate_perk_implementation` for a concrete target, and `check_perk_template` for a
-generic or an array target, on its opaque target.
+generic or an array target, on its opaque target. An instance that no unit reaches is
+interned in an overlay (`template_scope`) for the question. A constraint refusal whose own
+perk holds and whose superperk does not gives no [`CE4006`](../error-catalog.md#ce4006):
+`validate_constraint` keeps it in `PerkTable.unmet`, and at the end of `check()` the
+analyzer reports the CE4022 of each kept refusal that no pass reported. The analysis can
+stop after `monomorphize`, before the typecheck pass, so this is the place that always
+runs. A kept refusal in a build with no error is an internal error (`CE0015`).
 
 ### Example
 
