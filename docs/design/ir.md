@@ -2306,8 +2306,13 @@ gets `ADOPT`, also off a constant and off a call, and an owning field gets `REJE
 is CE2411 at the field and a let-borrow of the root at a `let`. So a field of a
 constant is never taken: `K.name` of a `string` field is CE2411 in a `return` and a
 borrowed view in a `let`, and the program does not drop the constant. An unmarked argument
-that reads an owning field is a shared borrow of the root for the call (CE2407 beside a
-`poke` of the root). A `peek` or a `poke` of a field borrows its root, with the rules of a
+that reads an owning field is a shared borrow of the root for the call, at its field place
+(`reads.field_path`). A `poke self` or `peek self` receiver that is a field borrows its field
+place too (#1456; this retires the whole-root rule of a `poke self` receiver). Two of these
+borrows conflict only when their places overlap (`state.places_overlap`: a field path that
+is no prefix of the other is a sibling; an index step makes the whole base the place). So
+`h.items.add(h.more)` with a `poke self` receiver is legal, and `h.items.add(h.items)` is
+CE2407. A `peek` or a `poke` of a field borrows its WHOLE root, with the rules of a
 borrow of a local (CE2403, CE2407, CE2408, CE2412); a field of a constant goes to
 `reject_borrow_of_constant` at the name of the constant, and a field of a temporary is
 CE2404. Its text spells each field after a root that a call of a function or a construction

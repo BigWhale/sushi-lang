@@ -1,0 +1,12 @@
+# A `poke self` receiver and a view of its own slot conflict: one error for one fault
+# (#1456).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let string[] xs = from([" abc ".clone()])
+    xs.grow(xs[0].trim())
+    println(xs[1])
+    return 0

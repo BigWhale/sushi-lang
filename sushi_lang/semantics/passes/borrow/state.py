@@ -21,9 +21,10 @@ Every span here is the SECOND location of a relational diagnostic; without it th
 ladder renders a use-after-move with no move. `invalidated_at` is set rather than
 reported, which is what makes CE2412 a non-lexical lifetime rather than a ban.
 
-The two counters clear per statement. `binding_borrows` does not: it sits on the OWNER
-and lives to the end of the lexical scope, so `check_block` releases it, not
-`clear_borrows`.
+The borrows of the statement (`statement_borrows`) clear per statement; each one holds
+its field place (`places_overlap`), so a borrow of one field is no borrow of a sibling.
+`binding_borrows` does not: it sits on the OWNER and lives to the end of the lexical
+scope, so `check_block` releases it, not `clear_borrows`.
 
 `owns_no_heap` is option B, on the BINDING rather than the type because
 `BuiltinType.STRING` is an enum member with nowhere to put a flag -- do not "fix" it with
@@ -48,6 +49,22 @@ if TYPE_CHECKING:
     Owner: TypeAlias = LocalId | str
 
 
+def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
+    """Do two field places under one owner overlap? A field path that is not a prefix of
+    the other is a sibling. The one place rule of the pass (`reads.field_path`); SLIR has
+    the same rule (`slir.verify_flow.overlaps`)."""
+    shorter = min(len(one), len(other))
+    return one[:shorter] == other[:shorter]
+
+
+class HeldBorrow(NamedTuple):
+    """One borrow of an owner for the statement: its field place (empty for the whole
+    owner), its mode and its span."""
+    path: tuple[str, ...]
+    is_poke: bool
+    span: Optional[Span]
+
+
 class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
     span of the change, what the change was (`calls.check_interp`), whether it moved
@@ -63,8 +80,7 @@ class OwnerChange(NamedTuple):
         """Does the change write the storage at `path` under `owner`? A field path that is
         not a prefix of the other is a sibling, and a write of one is no change of the
         other."""
-        shorter = min(len(path), len(self.path))
-        return self.owner == owner and path[:shorter] == self.path[:shorter]
+        return self.owner == owner and places_overlap(path, self.path)
 
 
 @dataclass
@@ -73,8 +89,7 @@ class BorrowState:
     name: str
     local: Optional[Owner] = None       # the key of the state
     var_type: Optional[Type] = None
-    poke_borrow_count: int = 0          # at most 1
-    peek_borrow_count: int = 0          # unlimited
+    statement_borrows: list[HeldBorrow] = field(default_factory=list)
     is_moved: bool = False              # moved on some path
     is_moved_on_every_path: bool = False
     # A by-value parameter that owns holds the value of the caller until a rebind: it is
@@ -105,14 +120,18 @@ class BorrowState:
     invalidated_by: tuple = ()                # (owner, what the change was)
     # A tuple per entry, not a set: `Span` is an unfrozen dataclass and so unhashable.
     binding_borrows: list = field(default_factory=list)
-    first_borrow_span: Optional[Span] = None
     # The `let` as written in an `expand` body, when this is one of its copies (#1022).
     written: Optional[WrittenLet] = None
 
     @property
     def is_borrowed(self) -> bool:
         """Returns True if variable has any active borrows."""
-        return self.poke_borrow_count > 0 or self.peek_borrow_count > 0
+        return bool(self.statement_borrows)
+
+    @property
+    def first_borrow_span(self) -> Optional[Span]:
+        """The span of the first borrow of the statement, or None."""
+        return self.statement_borrows[0].span if self.statement_borrows else None
 
 
 def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,

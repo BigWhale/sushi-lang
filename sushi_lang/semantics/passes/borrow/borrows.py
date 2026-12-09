@@ -23,8 +23,8 @@ from sushi_lang.semantics.typesys import BorrowMode
 from . import arms
 from .diagnostics import emit_use_after_move, temporary_spelled
 from .reads import (
-    borrow_owner, read_type, storage_state, string_byte_view_receiver, view_receiver)
-from .state import BorrowState
+    borrow_owner, field_path, read_type, storage_state, string_byte_view_receiver, view_receiver)
+from .state import BorrowState, HeldBorrow, places_overlap
 from .writes import check_owner_not_borrowed, reject_readonly_write
 
 if TYPE_CHECKING:
@@ -125,39 +125,35 @@ def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: Borrow
 
 
 def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[Span],
-                   *, is_poke: bool) -> bool:
-    """Take a borrow of `state`, or report the conflict that blocks it.
+                   *, is_poke: bool, path: tuple[str, ...] = ()) -> bool:
+    """Take a borrow of `state` at the field place `path` (empty for the whole owner), or
+    report the conflict that blocks it.
 
     THE place the counters move and the only emit site for CE2403 and CE2407, so an
-    explicit `poke x` and an unmarked argument's implicit borrow cannot drift apart.
+    explicit `poke x` and an unmarked argument's implicit borrow cannot drift apart. Two
+    borrows conflict only when their places overlap (`places_overlap`).
     Forwarding a whole `poke` parameter (`inner(poke cur)`) is silent, like forwarding a
     field of one: the borrow ends with the statement, and a real conflict is an error.
     """
-    if is_poke:
-        if state.poke_borrow_count > 0:
-            return _conflict(checker, er.ERR.CE2403, state, span)
-        if state.peek_borrow_count > 0:
-            return _conflict(checker, er.ERR.CE2407, state, span)
-        state.poke_borrow_count = 1
-        state.first_borrow_span = span
-    else:
-        if state.poke_borrow_count > 0:
-            return _conflict(checker, er.ERR.CE2407, state, span)
-        if state.peek_borrow_count == 0:
-            state.first_borrow_span = span
-        state.peek_borrow_count += 1
-
+    blocking = [held for held in state.statement_borrows
+                if (is_poke or held.is_poke) and places_overlap(held.path, path)]
+    pokes = [held for held in blocking if held.is_poke]
+    if is_poke and pokes:
+        return _conflict(checker, er.ERR.CE2403, state, span, pokes[0].span)
+    if blocking:
+        return _conflict(checker, er.ERR.CE2407, state, span, (pokes or blocking)[0].span)
+    state.statement_borrows.append(HeldBorrow(path, is_poke, span))
     if state.local is not None:
         checker.active_borrows.add(state.local)
     return True
 
 
 def _conflict(checker: 'BorrowChecker', code: ErrorMessage, state: BorrowState,
-              span: Optional[Span]) -> bool:
+              span: Optional[Span], held_at: Optional[Span]) -> bool:
     """Report a borrow the live borrows forbid, pointing at the one already held."""
     diag = checker.err.emit_with(code, span, name=state.name)
-    if state.first_borrow_span is not None:
-        diag.note_at("first borrowed here", state.first_borrow_span)
+    if held_at is not None:
+        diag.note_at("first borrowed here", held_at)
     diag.emit()
     return False
 
@@ -166,10 +162,11 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr) -> bool:
     """Count an unmarked argument of an owning local as the shared borrow it now is.
 
     A field read, an element read and a slice whose value owns a resource are a shared
-    borrow of their ROOT owner by the same rule: the callee reads storage that a `poke` of
-    the owner can move. A plain field and a plain element are a copy. A `var` that owns is
-    counted on its state (`storage_state`). True when the borrow conflicts with a live one,
-    and the conflict is reported (CE2407).
+    borrow of their ROOT owner by the same rule, at their field place (`field_path`): the
+    callee reads storage that a `poke` of the owner or of that place can move. A plain
+    field and a plain element are a copy. A `var` that owns is counted on its state
+    (`storage_state`). True when the borrow conflicts with a live one, and the conflict is
+    reported (CE2407).
     """
     walked = walk_place(arg, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: view_receiver(checker, call) is not None)
@@ -187,13 +184,13 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr) -> bool:
             else checker.types.type_class_of_source(state, state.var_type))
     if owns is not TypeClass.MOVE:
         return False
-    return not acquire_borrow(checker, state, arg.loc, is_poke=False)
+    return not acquire_borrow(checker, state, arg.loc, is_poke=False,
+                              path=field_path(checker, arg))
 
 
 def clear_borrows(checker: 'BorrowChecker') -> None:
     """Clear all active borrows (called at the end of each statement)."""
     for state in [checker.borrow_state.get(owner) for owner in checker.active_borrows]:
         if state is not None:
-            state.poke_borrow_count = 0
-            state.peek_borrow_count = 0
+            state.statement_borrows.clear()
     checker.active_borrows.clear()

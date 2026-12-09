@@ -1,0 +1,16 @@
+# A `poke self` receiver on a field and a view of the same field conflict, and it is one
+# error for one fault: the write of the receiver gives no second diagnostic (#1456).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+struct Pair:
+    string[] left
+    string[] right
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let Pair p = Pair(from([" abc ".clone()]), from([" q ".clone()]))
+    p.left.grow(p.left[0].trim())
+    println(p.left[1])
+    return 0

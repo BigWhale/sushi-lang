@@ -1,0 +1,12 @@
+# An index step makes the whole array the owner: a `poke self` receiver on one slot and a
+# view of a different slot of the same array still conflict (#1456).
+# EXPECT_ERROR_CODES_EXACT: CE2407
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn main() i32:
+    let string[][] rows = from([from([" abc ".clone()]), from([" q ".clone()])])
+    rows[0].grow(rows[1][0].trim())
+    println(rows[0][1])
+    return 0

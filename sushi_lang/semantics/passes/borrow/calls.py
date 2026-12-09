@@ -267,12 +267,14 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
 
 def _borrow_owner_of(checker: 'BorrowChecker', receiver: e.ShirExpr, *,
                      is_poke: bool) -> bool:
-    """The borrow of the owner of a receiver for the statement, when the owner is a local
-    that still holds its value, or a `var`. A receiver and an argument that reach one owner
-    conflict as two arguments do (CE2403, CE2407). True when the conflict is reported."""
+    """The borrow of the place of a receiver for the statement, when its owner is a local
+    that still holds its value, or a `var`. A receiver and an argument whose field places
+    overlap conflict as two arguments do (CE2403, CE2407); a sibling field is no conflict
+    (#1456). True when the conflict is reported."""
     state = owner_state(checker, receiver)
     if state is not None and not state.is_moved:
-        return not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke)
+        return not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
+                                  path=field_path(checker, receiver))
     return False
 
 
