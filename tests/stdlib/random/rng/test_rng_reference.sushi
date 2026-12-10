@@ -1,0 +1,21 @@
+# The first five values of Rng.from_seed(0) and Rng.from_seed(42), and the first 8 bytes that
+# fill writes for the seed 7 (each u64 little-endian). The values come from the reference C
+# code of SplitMix64 and xoshiro256** (prng.di.unimi.it), ported to Python.
+# EXPECT_STDOUT_EXACT: "11091344671253066420\n13793997310169335082\n1900383378846508768\n7684712102626143532\n13521403990117723737\n1546998764402558742\n6990951692964543102\n12544586762248559009\n17057574109182124193\n18295552978065317476\n5a76f94ef7fa58b3\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random>
+use <encoding/hex>
+
+fn main() i32:
+    let Rng a = Rng.from_seed(0)
+    foreach(_ in 0..5):
+        println(a.next_u64())
+    let Rng b = Rng.from_seed(42)
+    foreach(_ in 0..5):
+        println(b.next_u64())
+    let Rng c = Rng.from_seed(7)
+    let u8[] buf = from([0; 8])
+    c.fill(poke buf)
+    println(encode(buf))
+    return 0

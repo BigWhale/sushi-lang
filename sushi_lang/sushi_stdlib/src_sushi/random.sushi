@@ -83,3 +83,159 @@ generator uses only the low 32 bits of `seed`.
 :##
 public fn srand(u64 seed) ~:
     libc.srandom((seed & 4294967295) as u32)
+
+##:
+Mixes one word with the output step of SplitMix64.
+
+- Parameter z: The word.
+- Returns: The mixed word.
+:##
+fn splitmix_mix(u64 z) u64:
+    let u64 a = (z ^ (z >> 30)).wrapping_mul(13787848793156543929)
+    let u64 b = (a ^ (a >> 27)).wrapping_mul(10723151780598845931)
+    return b ^ (b >> 31)
+
+##:
+Rotates a word to the left.
+
+- Parameter x: The word.
+- Parameter k: The count of bits, from 1 to 63.
+- Returns: The rotated word.
+:##
+fn rotl64(u64 x, u64 k) u64:
+    return (x << k) | (x >> (64 - k))
+
+##:
+A generator with its own state. The algorithm is xoshiro256** of Blackman and Vigna. The
+state has four words, and `from_seed` fills them with SplitMix64. A seed gives the same
+sequence on every platform and in every version of the compiler. A change of the algorithm
+is a breaking change. Two `Rng` values do not share state, and the global functions `rand`
+and `srand` do not change an `Rng`. The generator is not safe for cryptography. The struct
+is opaque: use `Rng.from_seed()` and the methods.
+:##
+public opaque struct Rng:
+    ##: The four words of the state. :##
+    u64[] state
+
+##:
+Makes a generator from a seed. The same seed gives the same sequence. For a seed from the
+operating system, use `Rng.from_seed(secure_u64()??)` with `<random/secure>`.
+
+- Parameter seed: The seed. Each value is valid, 0 too.
+- Returns: The generator.
+- Example:
+  ```sushi
+  let Rng a = Rng.from_seed(42)
+  let Rng b = Rng.from_seed(42)
+  println("{a.next_u64() == b.next_u64()}")
+  ```
+  This prints `true`.
+:##
+public extend Rng static from_seed(u64 seed) Rng:
+    let u64[] state = from([0; 4])
+    let u64 z = seed
+    foreach(i in 0..4):
+        z := z.wrapping_add(11400714819323198485)
+        state[i] := splitmix_mix(z)
+    return Rng(state)
+
+##:
+Gives the next random unsigned 64-bit integer. All 64 bits are random.
+
+- Returns: A value in the range [0, 2^64 - 1].
+- Example:
+  ```sushi
+  let Rng r = Rng.from_seed(0)
+  println(r.next_u64())
+  ```
+  This prints `11091344671253066420`.
+:##
+public extend Rng next_u64(poke self) u64:
+    let u64 s0 = self.state[0]
+    let u64 s1 = self.state[1]
+    let u64 s2 = self.state[2]
+    let u64 s3 = self.state[3]
+    let u64 result = rotl64(s1.wrapping_mul(5), 7).wrapping_mul(9)
+    let u64 t = s1 << 17
+    s2 := s2 ^ s0
+    s3 := s3 ^ s1
+    s1 := s1 ^ s2
+    s0 := s0 ^ s3
+    s2 := s2 ^ t
+    s3 := rotl64(s3, 45)
+    self.state[0] := s0
+    self.state[1] := s1
+    self.state[2] := s2
+    self.state[3] := s3
+    return result
+
+##:
+Gives the next random f64 in the range [0, 1). The value has 53 random bits: the high 53 bits
+of `next_u64()`, divided by 2^53.
+
+- Returns: A value that is not less than 0.0 and is less than 1.0.
+- Example:
+  ```sushi
+  let Rng r = Rng.from_seed(1)
+  let f64 x = r.next_f64()
+  println("{x >= 0.0 and x < 1.0}")
+  ```
+  This prints `true`.
+:##
+public extend Rng next_f64(poke self) f64:
+    return ((self.next_u64() >> 11) as f64) / 9007199254740992.0
+
+##:
+Gives a random i64 in the range [min, max). Each value in the range has the same
+probability. The range can be as wide as the full `i64` range, and the function never
+overflows. When `min` is not less than `max`, the range is empty and the program stops with
+RE2026.
+
+- Parameter min: The lowest value that the function can give.
+- Parameter max: The value after the highest value that the function can give.
+- Returns: A value that is not less than `min` and is less than `max`.
+- Example:
+  ```sushi
+  let Rng r = Rng.from_seed(3)
+  let i64 die = r.range(1, 7)
+  println("{die >= 1 and die < 7}")
+  ```
+  This prints `true`.
+:##
+public extend Rng range(poke self, i64 min, i64 max) i64:
+    assert(min < max, "range needs min < max")
+    let u64 span = (max as u64).wrapping_sub(min as u64)
+    let u64 zero = 0
+    let u64 threshold = zero.wrapping_sub(span) % span
+    let u64 x = self.next_u64()
+    while (x < threshold):
+        x := self.next_u64()
+    return ((min as u64).wrapping_add(x % span)) as i64
+
+##:
+Fills a buffer with random bytes. The function writes each `u64` of `next_u64()` as 8 bytes,
+the low byte first (little-endian). The last `u64` can be cut, and then the function uses its
+low bytes.
+
+- Parameter buf: The buffer. Each byte is replaced.
+- Example:
+  ```sushi
+  let Rng r = Rng.from_seed(7)
+  let u8[] buf = from([0; 8])
+  r.fill(poke buf)
+  println(buf.len())
+  ```
+  This prints `8`.
+:##
+public extend Rng fill(poke self, poke u8[] buf) ~:
+    let i64 total = buf.len() as i64
+    let i64 at = 0
+    while (at < total):
+        let u64 word = self.next_u64()
+        let i64 take = total - at
+        if (take > 8):
+            take := 8
+        foreach(i in 0..take):
+            buf[at + i] := (word & 255) as u8
+            word := word >> 8
+        at := at + take

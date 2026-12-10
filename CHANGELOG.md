@@ -6,6 +6,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
+  `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
+  SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
+  cryptography. `rand` and `srand` do not change.
 - **The module `<random/secure>`.** `fill_secure(poke u8[] buf)`, `secure_bytes(i64 n)` and
   `secure_u64()` give random bytes from the operating system (`getentropy()`), safe for
   cryptography. A negative count and a failure of `getentropy()` give `StdError.Error`.

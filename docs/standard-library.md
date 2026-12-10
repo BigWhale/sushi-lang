@@ -401,6 +401,9 @@ The module is Sushi source (`src_sushi/random.sushi`).
   `min >= max`, the program stops with `RE2026`
 - `rand_f64()` - A pseudo-random `f64` in `[0, 1)`, with 53 random bits
 - `srand(u64 seed)` - Seed the generator
+- `Rng` - A generator with its own state (xoshiro256**): `Rng.from_seed(u64)`, `next_u64`,
+  `next_f64`, `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. A seed gives a fixed
+  sequence. Not safe for cryptography
 - Each function answers a bare value, not a `Result`. See [Random](stdlib/system/random.md)
 
 ### Secure random (`use <random/secure>`)

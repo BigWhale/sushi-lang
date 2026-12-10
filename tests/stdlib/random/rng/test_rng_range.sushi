@@ -1,0 +1,51 @@
+# range stays in its bounds, sees every value of a small range, and does not trap for a span
+# above 2^32 or for the full i64 range. next_f64 stays in [0, 1).
+# EXPECT_STDOUT_EXACT: "small: ok\nall seen: ok\nwide: ok\nfull: ok\nf64: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random>
+
+fn main() i32:
+    let Rng r = Rng.from_seed(12345)
+
+    let bool small = true
+    let i64[] seen = from([0; 7])
+    foreach(_ in 0..10000):
+        let i64 v = r.range(-3, 4)
+        if (v < -3 or v > 3):
+            small := false
+        else:
+            seen[v + 3] := 1
+    if (small):
+        println("small: ok")
+    let bool all = true
+    foreach(i in 0..7):
+        if (seen[i] != 1):
+            all := false
+    if (all):
+        println("all seen: ok")
+
+    let bool wide = true
+    foreach(_ in 0..1000):
+        let i64 v = r.range(0, 10000000000)
+        if (v < 0 or v >= 10000000000):
+            wide := false
+    if (wide):
+        println("wide: ok")
+
+    let bool full = true
+    foreach(_ in 0..1000):
+        let i64 v = r.range(-9223372036854775808, 9223372036854775807)
+        if (v >= 9223372036854775807):
+            full := false
+    if (full):
+        println("full: ok")
+
+    let bool f = true
+    foreach(_ in 0..1000):
+        let f64 x = r.next_f64()
+        if (x < 0.0 or x >= 1.0):
+            f := false
+    if (f):
+        println("f64: ok")
+    return 0
