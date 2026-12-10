@@ -41,7 +41,7 @@ implementation when one does not. The contract:
 - **The colour ladder is written twice, and must stay one ladder.** `--color`,
   then `NO_COLOR`, then `CLICOLOR_FORCE`, then `TERM=dumb`, then whether stdout
   is a terminal. Python has it in `internals/styling.py:should_colour`, the tool
-  in `want_colour`. `tests/unit/test_report_colour.py` locks each rung on the
+  gets it from `<cli/term>` (`Term.stdout`). `tests/unit/test_report_colour.py` locks each rung on the
   Python side; nothing compares the two coloured reports today.
 - A wheel install has no `toolchain/` directory, so it always uses the fallback.
 - Error messages can differ between the tool and the fallback; the success
