@@ -73,6 +73,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "time": _SRC_SUSHI_ROOT / "time.sushi",
     "time/date": _SRC_SUSHI_ROOT / "time" / "date.sushi",
     "toolchain/slib": _SRC_SUSHI_ROOT / "toolchain" / "slib.sushi",
+    "toolchain/unicode": _SRC_SUSHI_ROOT / "toolchain" / "unicode.sushi",
 }
 # A per-platform module is an ordinary source module on a host that has its file. On
 # any other host the name stays known, and the injector says the host has no file.

@@ -1,0 +1,119 @@
+##:
+The `unicode-tables` tool: it writes the Unicode table of `<cli/term>` and the conformance
+fixture of `graphemes`.
+
+It reads the files of the Unicode Character Database from the input directory. It writes
+`unicode_tables.sushi` to the output directory and `test_term_grapheme_conformance.sushi`
+to the tests directory. The work is in `<toolchain/unicode>`; this program reads the
+command line and the files. The exit code is 0 when both files are written, and 2 for a
+usage error or a file that is missing or not valid. The design is in
+`docs/design/cli-term.md`, section 6.
+:##
+
+use <io/fs>
+use <cli/args>
+use <toolchain/unicode>
+
+##:
+Gives the command line of the tool.
+
+- Returns: The `Command` of `unicode-tables`.
+:##
+fn command_line() Command:
+    return (Command.new("unicode-tables", "Write the Unicode table of <cli/term> and its conformance fixture.")
+        .option("input", "DIR", "The directory of the Unicode Character Database files.").required()
+        .option("output", "DIR", "The directory that gets unicode_tables.sushi.").required()
+        .option("tests", "DIR", "The directory that gets test_term_grapheme_conformance.sushi.").required())
+
+##:
+Prints one error line to stderr.
+
+- Parameter message: The message, with no newline.
+:##
+fn fail(string message) ~:
+    stderr.write("unicode-tables: {message}\n")
+
+##:
+Reads one input file, or prints an error.
+
+- Parameter dir: The input directory.
+- Parameter name: The path of the file under the directory.
+- Returns: The text, or `Maybe.None()` when the file cannot be read.
+:##
+fn read_input(string dir, string name) Maybe@(string):
+    match read_to_string("{dir}/{name}"):
+        Result.Ok(nom text) -> return Maybe.Some(text)
+        Result.Err(_) ->
+            fail("cannot read {dir}/{name}")
+            return Maybe.None()
+
+##:
+Prints the error of a line that is not valid.
+
+- Parameter path: The path of the file.
+- Parameter e: The error.
+:##
+fn fail_syntax(string path, UcdError e) ~:
+    match e:
+        UcdError.Syntax(number, line) -> fail("{path}:{number}: {e.text()}: {line}")
+
+##:
+Writes one output file, or prints an error.
+
+- Parameter path: The path of the file.
+- Parameter text: The text.
+- Returns: True when the file is written.
+:##
+fn write_output(string path, string text) bool:
+    match write_string(path, text):
+        Result.Ok(_) -> return true
+        Result.Err(_) ->
+            fail("cannot write {path}")
+            return false
+
+##:
+Reads the inputs and writes the two outputs.
+
+- Parameter m: The matches of the command line.
+- Returns: The exit code: 0 when both files are written, 2 otherwise.
+:##
+fn generate(Matches m) i32:
+    let string input = m.value("input").realise("")
+    let List@(string) texts = List.new()
+    foreach(i in 0..5):
+        match read_input(input, TABLE_INPUTS[i]):
+            Maybe.Some(nom text) -> texts.push(text)
+            Maybe.None -> return 2
+    foreach(i in 0..5):
+        match parse_property_file(texts.get(i).realise(""), from([])):
+            Result.Ok(_) -> continue
+            Result.Err(e) ->
+                fail_syntax("{input}/{TABLE_INPUTS[i]}", e)
+                return 2
+    let string version = ""
+    match unicode_version(texts.get(1).realise("")):
+        Result.Ok(nom v) -> version := v
+        Result.Err(e) ->
+            fail_syntax("{input}/{TABLE_INPUTS[1]}", e)
+            return 2
+    let string table = render_table(version, texts).realise("")
+    let string test_path = "{input}/{GRAPHEME_TEST_INPUT}"
+    let string fixture = ""
+    match read_input(input, GRAPHEME_TEST_INPUT):
+        Maybe.Some(text) ->
+            match render_conformance(text):
+                Result.Ok(nom f) -> fixture := f
+                Result.Err(e) ->
+                    fail_syntax(test_path, e)
+                    return 2
+        Maybe.None -> return 2
+    if (not write_output("{m.value("output").realise("")}/unicode_tables.sushi", table)):
+        return 2
+    if (not write_output("{m.value("tests").realise("")}/test_term_grapheme_conformance.sushi", fixture)):
+        return 2
+    return 0
+
+fn main(string[] args) i32:
+    let Command table = command_line()
+    let Matches m = table.parse_or_exit(args)
+    return generate(m)

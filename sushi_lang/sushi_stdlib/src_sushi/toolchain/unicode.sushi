@@ -1,0 +1,642 @@
+##:
+toolchain/unicode -- the reader of the Unicode data files and the writer of the Unicode table.
+
+The program `toolchain/bin/unicode-tables` uses this module. It reads the files of the
+Unicode Character Database (UCD), and it writes two texts: the table unit
+`<cli/unicode_tables>` that `<cli/term>` imports, and the conformance fixture of
+`graphemes`. The output is deterministic: the same inputs give the same bytes.
+
+A property file has one record on each line: a code point or a range (`0300..036F`), a `;`,
+and a value. An `InCB` line has a third field: `0915..0939 ; InCB; Consonant`. A `#` starts
+a comment. A blank line and a comment line have no record.
+:##
+
+use <crypto/sha2>
+use <encoding/hex>
+use <collections/strings>
+
+##:
+A range of code points, with a class number.
+
+`parse_property_file` gives the index of the value of the line in its `values` as the class.
+In a plain set (one value, or a set where the value does not matter) the class is 0.
+:##
+public struct Range:
+    ##: The first code point of the range. :##
+    u32 lo
+    ##: The last code point of the range. It is in the range. :##
+    u32 hi
+    ##: The class number of the range. :##
+    u8 class
+
+##: Why a Unicode data file could not be read. :##
+public error UcdError:
+    ##: A line is not valid. The payloads are the line number (from 1) and the line. :##
+    Syntax(i64, string)
+
+##:
+Gives one stable line for the error. The line holds no payload.
+
+- Returns: The text of the error.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  println(UcdError.Syntax(3, "XYZ").text())
+  ```
+:##
+public extend UcdError text() string:
+    match self:
+        UcdError.Syntax(_, _) -> return "a line of a Unicode data file is not valid"
+
+##:
+The files of the table, in the order that `render_table` reads them. Each name is the path
+of the file under the directory of the UCD.
+:##
+public const string[5] TABLE_INPUTS = ["EastAsianWidth.txt", "DerivedGeneralCategory.txt", "emoji/emoji-data.txt", "auxiliary/GraphemeBreakProperty.txt", "DerivedCoreProperties.txt"]
+
+##: The file of the test cases of grapheme clusters, under the directory of the UCD. :##
+public const string GRAPHEME_TEST_INPUT = "auxiliary/GraphemeBreakTest.txt"
+
+##: The last code point of Unicode. :##
+const u32 MAX_CODE_POINT = 0x10ffff
+
+##: The first surrogate code point. A Sushi string cannot hold a surrogate. :##
+const u32 SURROGATE_LO = 0xd800
+
+##: The last surrogate code point. :##
+const u32 SURROGATE_HI = 0xdfff
+
+##: The count of values on one line of a generated array. :##
+const i64 VALUES_PER_LINE = 8
+
+##: The count of cases in one function of the conformance fixture. :##
+const i64 CASES_PER_PART = 100
+
+##:
+The grapheme break classes, in the order of their numbers. `Other` (0) is in no file: a
+code point that no range holds is `Other`. `LV` (12) and `LVT` (13) are not in the table:
+`<cli/term>` computes them from the code point.
+:##
+const string[14] GCB_NAMES = ["Other", "CR", "LF", "Control", "Extend", "ZWJ", "Regional_Indicator", "Prepend", "SpacingMark", "L", "V", "T", "LV", "LVT"]
+
+##: The count of grapheme break classes that the table lists: `Other` to `T`. :##
+const i64 GCB_LISTED = 12
+
+##:
+The Indic conjunct break classes, in the order of their numbers. `None` (0) is in no file:
+a code point that no range holds is `None`.
+:##
+const string[4] INCB_NAMES = ["None", "Consonant", "Extend", "Linker"]
+
+##:
+Gives the record part of a line: the text before `#`, without white space at the ends.
+
+- Parameter line: The line.
+- Returns: The record part. It is empty for a blank line or a comment line.
+:##
+fn record_of(string line) string:
+    match line.find("#"):
+        Maybe.Some(at) -> return line[0..at].trim().clone()
+        Maybe.None -> return line.trim().clone()
+
+##:
+Reads a code point: four to six hex digits, at most U+10FFFF.
+
+- Parameter text: The hex digits.
+- Returns: The code point, or `Maybe.None()` when the text is not valid.
+:##
+fn parse_code_point(string text) Maybe@(u32):
+    if (text.len() < 4 or text.len() > 6):
+        return Maybe.None()
+    match text.parse_u32(16):
+        Maybe.Some(v) ->
+            if (v <= MAX_CODE_POINT):
+                return Maybe.Some(v)
+            return Maybe.None()
+        Maybe.None -> return Maybe.None()
+
+##:
+Reads the code point field of a record: `XXXX` or `XXXX..YYYY`.
+
+- Parameter field: The field, without white space at the ends.
+- Returns: The range with class 0, or `Maybe.None()` when the field is not valid.
+:##
+fn parse_span(string field) Maybe@(Range):
+    let string lo_text = field.clone()
+    let string hi_text = field.clone()
+    match field.find(".."):
+        Maybe.Some(at) ->
+            lo_text := field[0..at].clone()
+            hi_text := field[at + 2..field.len()].clone()
+        Maybe.None -> lo_text := field.clone()
+    let u32 lo = 0
+    let u32 hi = 0
+    match parse_code_point(lo_text):
+        Maybe.Some(v) -> lo := v
+        Maybe.None -> return Maybe.None()
+    match parse_code_point(hi_text):
+        Maybe.Some(v) -> hi := v
+        Maybe.None -> return Maybe.None()
+    if (lo > hi):
+        return Maybe.None()
+    return Maybe.Some(Range(lo, hi, 0))
+
+##:
+Splits a record at each `;` and removes the white space at the ends of each field.
+
+- Parameter record: The record part of a line.
+- Returns: The fields.
+:##
+fn fields_of(string record) string[]:
+    let string[] fields = from([])
+    foreach(part in record.split(";")):
+        fields.push(part.trim().clone())
+    return fields
+
+##:
+Gives the index of a word in a list of words, or -1.
+
+- Parameter words: The words.
+- Parameter word: The word to find.
+- Returns: The index, or -1 when no word is equal.
+:##
+fn index_in(string[] words, string word) i64:
+    foreach(i in 0..words.len()):
+        if (words[i] == word):
+            return i
+    return -1
+
+##:
+Reads the records of a property file whose value is one of `values`.
+
+Each record gives one range, in the order of the file. The class of the range is the index
+of its value in `values`. The value is the second field of a record; for an `InCB` record
+it is the third field. Every record is checked, also a record whose value is not in
+`values`.
+
+- Parameter text: The text of the file.
+- Parameter values: The values to keep.
+- Returns: The ranges, in the order of the file.
+- Errors: `UcdError.Syntax` with the line number and the line when a record has no value
+  field, or its code point field is not valid.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  match parse_property_file("0300..036F ; Mn # marks\n", from(["Mn"])):
+      Result.Ok(ranges) -> println(ranges.len())
+      Result.Err(e) -> println(e.text())
+  ```
+:##
+public fn parse_property_file(string text, string[] values) List@(Range) | UcdError:
+    let List@(Range) out = List.new()
+    let i64 number = 0
+    foreach(line in text.lines()):
+        number := number + 1
+        let string record = record_of(line)
+        if (record.is_empty()):
+            continue
+        let string[] fields = fields_of(record)
+        if (fields.len() < 2 or fields[1].is_empty()):
+            return Result.Err(UcdError.Syntax(number, line.clone()))
+        let string value = fields[1].clone()
+        if (value == "InCB"):
+            if (fields.len() < 3):
+                return Result.Err(UcdError.Syntax(number, line.clone()))
+            value := fields[2].clone()
+        match parse_span(fields[0]):
+            Maybe.Some(span) ->
+                let i64 class = index_in(values, value)
+                if (class >= 0):
+                    out.push(Range(span.lo, span.hi, class as u8))
+            Maybe.None -> return Result.Err(UcdError.Syntax(number, line.clone()))
+    return Result.Ok(out)
+
+##:
+Sorts ranges and joins each two ranges of one class that overlap or touch.
+
+Two ranges of different classes stay apart, also when they touch.
+
+- Parameter ranges: The ranges, in any order.
+- Returns: The ranges, sorted by their first code point.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  let List@(Range) rs = List.new()
+  rs.push(Range(0x20, 0x2f, 0))
+  rs.push(Range(0x10, 0x1f, 0))
+  println(merge(rs).len())
+  ```
+:##
+public fn merge(List@(Range) ranges) List@(Range):
+    let Range[] sorted = from([])
+    foreach(r in ranges.iter()):
+        sorted.push(r)
+    sorted.sort()
+    let List@(Range) out = List.new()
+    if (sorted.len() == 0):
+        return out
+    let Range current = sorted[0]
+    foreach(i in 1..sorted.len()):
+        let Range next = sorted[i]
+        if (next.class == current.class and (next.lo as u64) <= (current.hi as u64) + 1):
+            if (next.hi > current.hi):
+                current := Range(current.lo, next.hi, current.class)
+        else:
+            out.push(current)
+            current := next
+    out.push(current)
+    return out
+
+##:
+Gives the ranges with each class set to 0.
+
+- Parameter ranges: The ranges.
+- Returns: The ranges of a plain set.
+:##
+fn plain(List@(Range) ranges) List@(Range):
+    let List@(Range) out = List.new()
+    foreach(r in ranges.iter()):
+        out.push(Range(r.lo, r.hi, 0))
+    return out
+
+##:
+Gives the ranges without one code point. A range that holds the code point is cut in two.
+
+- Parameter ranges: The ranges.
+- Parameter cp: The code point to remove.
+- Returns: The ranges, in the same order.
+:##
+fn without(List@(Range) ranges, u32 cp) List@(Range):
+    let List@(Range) out = List.new()
+    foreach(r in ranges.iter()):
+        if (cp < r.lo or cp > r.hi):
+            out.push(r)
+        else:
+            if (r.lo < cp):
+                out.push(Range(r.lo, cp - 1, r.class))
+            if (cp < r.hi):
+                out.push(Range(cp + 1, r.hi, r.class))
+    return out
+
+##:
+Adds the ranges of one list to the end of another.
+
+- Parameter dst: The list that gets the ranges.
+- Parameter src: The ranges to add.
+:##
+fn append(poke List@(Range) dst, List@(Range) src) ~:
+    foreach(r in src.iter()):
+        dst.push(r)
+
+##:
+Gives the version of Unicode from the first line of `DerivedGeneralCategory.txt`.
+
+- Parameter text: The text of the file. Its first line is
+  `# DerivedGeneralCategory-<version>.txt`.
+- Returns: The version, for example `17.0.0`.
+- Errors: `UcdError.Syntax` with line 1 when the first line does not have this form.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  println(unicode_version("# DerivedGeneralCategory-17.0.0.txt\n").realise("?"))
+  ```
+:##
+public fn unicode_version(string text) string | UcdError:
+    let string first = ""
+    foreach(line in text.lines()):
+        first := line.clone()
+        break
+    let string head = "# DerivedGeneralCategory-"
+    if (not first.starts_with(head) or not first.ends_with(".txt")):
+        return Result.Err(UcdError.Syntax(1, first))
+    let string version = first[head.len()..first.len() - 4].clone()
+    if (version.is_empty()):
+        return Result.Err(UcdError.Syntax(1, first))
+    return Result.Ok(version)
+
+##:
+Gives the SHA-256 of a text, in lower-case hex.
+
+- Parameter text: The text.
+- Returns: The 64 hex digits.
+:##
+fn sha256_hex(string text) string:
+    return encode(sha256(text.as_bytes()))
+
+##:
+Writes a code point as a literal of the generated unit: `0x` and at least four upper-case
+hex digits.
+
+- Parameter v: The code point.
+- Returns: The literal.
+:##
+fn hex_literal(u32 v) string:
+    return "0x{v.to_hex_width(4).upper()}"
+
+##:
+Writes one `const` array of the generated unit, with its doc block.
+
+- Parameter out: The builder of the unit.
+- Parameter doc: The text of the doc block.
+- Parameter decl: The type and the name, for example `u32[3] WIDE_LO`.
+- Parameter values: The literals of the elements.
+:##
+fn write_array(poke StringBuilder out, string doc, string decl, List@(string) values) ~:
+    out.push("##: {doc} :##\npublic const {decl} = [")
+    let i64 i = 0
+    foreach(v in values.iter()):
+        if (i > 0):
+            out.push(",")
+        if (i % VALUES_PER_LINE == 0):
+            out.push("\n    ")
+        else:
+            out.push(" ")
+        out.push(v)
+        i := i + 1
+    out.push("]\n\n")
+
+##:
+Writes one set of the table: the arrays `<NAME>_LO` and `<NAME>_HI`, and `<NAME>_CLASS`
+when the set has classes.
+
+- Parameter out: The builder of the unit.
+- Parameter name: The name of the set.
+- Parameter about: What the set holds, for the doc blocks.
+- Parameter ranges: The merged ranges of the set.
+- Parameter classes: True to write the array of class numbers.
+:##
+fn write_set(poke StringBuilder out, string name, string about, List@(Range) ranges, bool classes) ~:
+    assert(ranges.len() > 0, "unicode-tables: the set {name} is empty")
+    let List@(string) los = List.new()
+    let List@(string) his = List.new()
+    let List@(string) numbers = List.new()
+    foreach(r in ranges.iter()):
+        los.push(hex_literal(r.lo))
+        his.push(hex_literal(r.hi))
+        numbers.push("{r.class}")
+    let i64 n = ranges.len()
+    write_array(poke out, "{about} The first code point of each range.", "u32[{n}] {name}_LO", los)
+    write_array(poke out, "{about} The last code point of each range.", "u32[{n}] {name}_HI", his)
+    if (classes):
+        write_array(poke out, "{about} The class number of each range.", "u8[{n}] {name}_CLASS", numbers)
+
+##:
+Writes one `public const u8` of a class number, with its doc block.
+
+- Parameter out: The builder of the unit.
+- Parameter prefix: The prefix of the name, `GCB` or `INCB`.
+- Parameter class: The name of the class in the UCD.
+- Parameter number: The class number.
+:##
+fn write_class(poke StringBuilder out, string prefix, string class, i32 number) ~:
+    out.push("##: The class number of {prefix} `{class}`. :##\n")
+    out.push("public const u8 {prefix}_{class.upper()} = {number}\n\n")
+
+##:
+Writes the body of the generated unit: the unit doc block, the version, the class numbers
+and the sets.
+
+- Parameter version: The version of Unicode.
+- Parameter inputs: The texts of the files of `TABLE_INPUTS`, in that order.
+- Returns: The body.
+- Errors: `UcdError.Syntax` when a line of a file is not valid.
+:##
+fn render_body(string version, List@(string) inputs) string | UcdError:
+    let string eaw = inputs.get(0).realise("")
+    let string dgc = inputs.get(1).realise("")
+    let string emoji = inputs.get(2).realise("")
+    let string gbp = inputs.get(3).realise("")
+    let string dcp = inputs.get(4).realise("")
+    let string[] gcb_names = from([])
+    foreach(i in 0..GCB_LISTED):
+        gcb_names.push(GCB_NAMES[i].clone())
+    let string[] incb_names = from([])
+    foreach(i in 0..4):
+        incb_names.push(INCB_NAMES[i].clone())
+
+    let List@(Range) wide = plain(parse_property_file(eaw, from(["W", "F"]))??)
+    append(poke wide, parse_property_file(emoji, from(["Emoji_Presentation"]))??)
+    let List@(Range) ambiguous = parse_property_file(eaw, from(["A"]))??
+    let List@(Range) zero = without(plain(parse_property_file(dgc, from(["Mn", "Me", "Cf"]))??), 0xad)
+    zero.push(Range(0x200b, 0x200b, 0))
+    zero.push(Range(0x1160, 0x11ff, 0))
+    let List@(Range) emoji_set = parse_property_file(emoji, from(["Emoji"]))??
+    let List@(Range) prepend = parse_property_file(gbp, from(["Prepend"]))??
+    let List@(Range) gcb = parse_property_file(gbp, gcb_names)??
+    let List@(Range) ext_pict = parse_property_file(emoji, from(["Extended_Pictographic"]))??
+    let List@(Range) incb = parse_property_file(dcp, incb_names)??
+
+    let StringBuilder out = StringBuilder.new()
+    out.push("##:\ncli/unicode_tables -- the Unicode data of `<cli/term>`, generated from the Unicode\n")
+    out.push("Character Database. Only `<cli/term>` uses this unit. Do not edit it by hand: run\n")
+    out.push("`toolchain/bin/unicode-tables` again (`toolchain/README.md`).\n\n")
+    out.push("Each set is two sorted arrays of merged ranges of code points: `<NAME>_LO` holds the\n")
+    out.push("first code point of each range and `<NAME>_HI` the last one. A set with classes has a\n")
+    out.push("third array, `<NAME>_CLASS`, with the class number of each range.\n\n")
+    out.push("The grapheme break classes of `GCB_CLASS`, with their numbers. A code point that no\n")
+    out.push("range holds is `Other`. `LV` and `LVT` are not in the table: `<cli/term>` computes them\n")
+    out.push("from the code point (U+AC00 + n * 28 is `LV`).\n\n")
+    foreach(i in 0..14):
+        out.push("- {i}: {GCB_NAMES[i]}\n")
+    out.push("\nThe Indic conjunct break classes of `INCB_CLASS`, with their numbers. A code point that\n")
+    out.push("no range holds is `None`.\n\n")
+    foreach(i in 0..4):
+        out.push("- {i}: {INCB_NAMES[i]}\n")
+    out.push(":##\n\n")
+    out.push("##: The version of Unicode of the table. :##\n")
+    out.push("public const string UNICODE_VERSION = \"{version}\"\n\n")
+    foreach(i in 0..14):
+        write_class(poke out, "GCB", GCB_NAMES[i], i)
+    foreach(i in 0..4):
+        write_class(poke out, "INCB", INCB_NAMES[i], i)
+    write_set(poke out, "WIDE", "Two columns: East Asian Wide (W) and Fullwidth (F), and Emoji_Presentation.", merge(wide), false)
+    write_set(poke out, "AMBIGUOUS", "East Asian Ambiguous (A).", merge(ambiguous), false)
+    write_set(poke out, "ZERO", "Zero width: Mn, Me and Cf (not U+00AD), U+200B, and U+1160-U+11FF.", merge(zero), false)
+    write_set(poke out, "EMOJI", "The Emoji property.", merge(emoji_set), false)
+    write_set(poke out, "PREPEND", "The grapheme break class Prepend.", merge(prepend), false)
+    write_set(poke out, "GCB", "The grapheme break classes, without LV and LVT.", merge(gcb), true)
+    write_set(poke out, "EXT_PICT", "The Extended_Pictographic property.", merge(ext_pict), false)
+    write_set(poke out, "INCB", "The Indic conjunct break classes Consonant, Extend and Linker.", merge(incb), true)
+    let string body = out.finish()
+    return Result.Ok(body[0..body.len() - 1].clone())
+
+##:
+Writes the whole generated unit `<cli/unicode_tables>`.
+
+The unit starts with a header of `#` lines: the line `# GENERATED by
+toolchain/bin/unicode-tables. Do not edit by hand.`, the line `# Unicode <version>`, one
+line `# input <file> sha256 <hex>` for each file of `TABLE_INPUTS`, and the line
+`# body sha256 <hex>`. A blank line follows, then the body. The body hash is the SHA-256
+of the bytes after the blank line.
+
+- Parameter version: The version of Unicode, for example from `unicode_version`.
+- Parameter inputs: The texts of the files of `TABLE_INPUTS`, in that order.
+- Returns: The text of the unit.
+- Errors: `UcdError.Syntax` when a line of a file is not valid. A set with no range is a
+  fault (RE2026), because a `const` array holds at least one element; the files of the UCD
+  give a range to each set.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  let List@(string) texts = List.new()
+  texts.push("1100..115F ; W\n00A1 ; A\n")
+  texts.push("0300..036F ; Mn\n")
+  texts.push("231A..231B ; Emoji\n231A..231B ; Emoji_Presentation\n231A..231B ; Extended_Pictographic\n")
+  texts.push("0600..0605 ; Prepend\n")
+  texts.push("094D ; InCB; Linker\n")
+  println(render_table("17.0.0", texts).is_ok())
+  ```
+:##
+public fn render_table(string version, List@(string) inputs) string | UcdError:
+    assert(inputs.len() == 5, "render_table: inputs must hold the texts of the 5 files of TABLE_INPUTS")
+    let string body = render_body(version, inputs)??
+    let StringBuilder out = StringBuilder.new()
+    out.push("# GENERATED by toolchain/bin/unicode-tables. Do not edit by hand.\n")
+    out.push("# Unicode {version}\n")
+    foreach(i in 0..5):
+        out.push("# input {TABLE_INPUTS[i]} sha256 {sha256_hex(inputs.get(i).realise(""))}\n")
+    out.push("# body sha256 {sha256_hex(body)}\n\n")
+    out.push(body)
+    return Result.Ok(out.finish())
+
+##:
+Reads the code points of one case of `GraphemeBreakTest.txt`.
+
+- Parameter record: The record part of the line: `÷` and `×` marks between hex code points.
+- Parameter cps: The list that gets the code points.
+- Parameter sizes: The list that gets the count of code points of each cluster.
+- Returns: False when the record is not valid.
+:##
+fn parse_case(string record, poke List@(u32) cps, poke List@(i64) sizes) bool:
+    let i64 size = 0
+    let bool marked = false
+    foreach(token in record.split_whitespace()):
+        if (token == "÷"):
+            if (size > 0):
+                sizes.push(size)
+            size := 0
+            marked := true
+        elif (token == "×"):
+            if (size == 0):
+                return false
+            marked := true
+        else:
+            if (not marked):
+                return false
+            match parse_code_point(token):
+                Maybe.Some(v) -> cps.push(v)
+                Maybe.None -> return false
+            size := size + 1
+            marked := false
+    return marked and size == 0 and cps.len() > 0
+
+##:
+Writes a list of numbers as an array literal of the fixture: `from([a, b])`.
+
+- Parameter values: The literals.
+- Returns: The literal of the array.
+:##
+fn array_literal(List@(string) values) string:
+    return "from([{", ".join(values)}])"
+
+##:
+Writes the conformance fixture of `graphemes` from `GraphemeBreakTest.txt`.
+
+The fixture has one check for each case of the file. A check builds the text of the case,
+splits it with `graphemes` of `<cli/term>`, and compares the clusters with the clusters of
+the case. A failing check prints the line number of the case and the two results. At the
+end the fixture prints `ok <count>`, and its `EXPECT_STDOUT_EXACT` expects the count of
+checks. A case with a surrogate (U+D800-U+DFFF) is skipped, because a Sushi string cannot
+hold it; a comment line of the fixture gives the count of skipped cases.
+
+- Parameter test_text: The text of `GraphemeBreakTest.txt`.
+- Returns: The text of the fixture.
+- Errors: `UcdError.Syntax` with the line number and the line when a case is not valid.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  println(render_conformance("÷ 0020 ÷ 0020 ÷\n").is_ok())
+  ```
+:##
+public fn render_conformance(string test_text) string | UcdError:
+    let List@(string) calls = List.new()
+    let i64 skipped = 0
+    let i64 number = 0
+    foreach(line in test_text.lines()):
+        number := number + 1
+        let string record = record_of(line)
+        if (record.is_empty()):
+            continue
+        let List@(u32) cps = List.new()
+        let List@(i64) sizes = List.new()
+        if (not parse_case(record, poke cps, poke sizes)):
+            return Result.Err(UcdError.Syntax(number, line.clone()))
+        let bool surrogate = false
+        let List@(string) cp_texts = List.new()
+        foreach(v in cps.iter()):
+            surrogate := surrogate or (v >= SURROGATE_LO and v <= SURROGATE_HI)
+            cp_texts.push(hex_literal(v))
+        if (surrogate):
+            skipped := skipped + 1
+            continue
+        let List@(string) size_texts = List.new()
+        foreach(s in sizes.iter()):
+            size_texts.push("{s}")
+        calls.push("check({number}, {array_literal(cp_texts)}, {array_literal(size_texts)})")
+    let i64 count = calls.len()
+    let string noun = "cases"
+    if (skipped == 1):
+        noun := "case"
+
+    let StringBuilder out = StringBuilder.new()
+    out.push("# Generated by toolchain/bin/unicode-tables. Do not edit by hand.\n")
+    out.push("# The cases of GraphemeBreakTest.txt. For each case, graphemes() must give the\n")
+    out.push("# clusters of the case. A failing case prints its line in the file and the two results.\n")
+    out.push("# Skipped: {skipped} {noun} with a surrogate.\n")
+    out.push("# EXPECT_RUNTIME_EXIT: 0\n")
+    out.push("# EXPECT_STDOUT_EXACT: \"ok {count}\\n\"\n")
+    out.push("# EXPECT_NO_LEAKS: true\n")
+    out.push("use <cli/term>\nuse <collections/strings>\n\n")
+    out.push("fn text_of(u32[] cps, i64 start, i64 count) string:\n")
+    out.push("    let StringBuilder b = StringBuilder.new()\n")
+    out.push("    foreach(i in start..start + count):\n")
+    out.push("        b.push_char(char.from_u32(cps[i]).realise('?'))\n")
+    out.push("    return b.finish()\n\n")
+    out.push("fn show(List@(string) clusters) string:\n")
+    out.push("    let List@(string) parts = List.new()\n")
+    out.push("    foreach(c in clusters.iter()):\n")
+    out.push("        let List@(string) cps = List.new()\n")
+    out.push("        foreach(ch in c.chars()):\n")
+    out.push("            cps.push((ch as u32).to_hex_width(4).upper())\n")
+    out.push("        parts.push(\"[\{\" \".join(cps)\}]\")\n")
+    out.push("    return \" \".join(parts)\n\n")
+    out.push("fn check(i64 line, u32[] cps, i64[] sizes) i64:\n")
+    out.push("    let List@(string) expected = List.new()\n")
+    out.push("    let i64 at = 0\n")
+    out.push("    foreach(i in 0..sizes.len()):\n")
+    out.push("        expected.push(text_of(cps, at, sizes[i]))\n")
+    out.push("        at := at + sizes[i]\n")
+    out.push("    let List@(string) got = List.new()\n")
+    out.push("    foreach(g in graphemes(text_of(cps, 0, cps.len()))):\n")
+    out.push("        got.push(g.clone())\n")
+    out.push("    if (show(got) == show(expected)):\n")
+    out.push("        return 1\n")
+    out.push("    println(\"line \{line\}: expected \{show(expected)\}, got \{show(got)\}\")\n")
+    out.push("    return 0\n")
+    let i64 parts = 0
+    let i64 i = 0
+    foreach(call in calls.iter()):
+        if (i % CASES_PER_PART == 0):
+            if (i > 0):
+                out.push("    return total\n")
+            out.push("\nfn part_{parts}() i64:\n    let i64 total = 0\n")
+            parts := parts + 1
+        out.push("    total := total + {call}\n")
+        i := i + 1
+    if (i > 0):
+        out.push("    return total\n")
+    out.push("\nfn main() i32:\n    let i64 total = 0\n")
+    foreach(p in 0..parts):
+        out.push("    total := total + part_{p}()\n")
+    out.push("    println(\"ok \{total\}\")\n    return 0\n")
+    return Result.Ok(out.finish())

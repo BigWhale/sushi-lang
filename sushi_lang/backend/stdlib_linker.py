@@ -130,6 +130,7 @@ class StdlibLinker:
         "time",
         "time/date",
         "toolchain/slib",
+        "toolchain/unicode",
     }
 
     def _resolve_stdlib_unit(self, unit_path: str) -> list[Path]:

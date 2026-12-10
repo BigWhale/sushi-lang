@@ -1,0 +1,20 @@
+# emoji-data.txt
+# Date: 2025-07-25, 17:54:31 GMT
+# © 2025 Unicode®, Inc.
+# For terms of use and license, see https://www.unicode.org/terms_of_use.html
+#
+# Emoji Data for UTS #51
+# Used with Emoji Version 17.0 and subsequent minor revisions (if any)
+
+0023          ; Emoji                # E0.0   [1] (#️)       hash sign
+0030..0039    ; Emoji                # E0.0  [10] (0️..9️)    digit zero..digit nine
+231A..231B    ; Emoji                # E0.6   [2] (⌚..⌛)    watch..hourglass
+1F600         ; Emoji                # E1.0   [1] (😀)       grinning face
+231A..231B    ; Emoji_Presentation   # E0.6   [2] (⌚..⌛)    watch..hourglass
+1F600         ; Emoji_Presentation   # E1.0   [1] (😀)       grinning face
+1F1E6..1F1FF  ; Emoji_Component      # E0.0  [26] (🇦..🇿)    regional indicator symbol letter a..regional indicator symbol letter z
+00A9          ; Extended_Pictographic# E0.6   [1] (©️)       copyright
+231A..231B    ; Extended_Pictographic# E0.6   [2] (⌚..⌛)    watch..hourglass
+1F600         ; Extended_Pictographic# E1.0   [1] (😀)       grinning face
+
+#EOF

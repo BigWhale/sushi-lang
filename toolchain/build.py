@@ -12,6 +12,7 @@ from pathlib import Path
 
 TOOLS = {
     "slib-info": "src/slib_info.sushi",
+    "unicode-tables": "src/unicode_tables.sushi",
 }
 
 ROOT = Path(__file__).resolve().parent

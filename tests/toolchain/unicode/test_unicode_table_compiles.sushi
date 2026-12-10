@@ -1,0 +1,19 @@
+# The generated unit compiles as a stdlib module, and a program reads its sets.
+# STDLIB_MODULE: fixture/unicode_tables=data/unicode_tables_expected.txt
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "17.0.0\nwide 5 1F600\nzero 0483..0489\ngcb 13 6\nincb 5 2\n"
+# EXPECT_NO_LEAKS: true
+use <fixture/unicode_tables>
+
+fn main() i32:
+    let u32[5] wide_lo = WIDE_LO
+    let u32[6] zero_lo = ZERO_LO
+    let u32[6] zero_hi = ZERO_HI
+    let u8[13] gcb = GCB_CLASS
+    let u8[5] incb = INCB_CLASS
+    println(UNICODE_VERSION)
+    println("wide {wide_lo.len()} {wide_lo[4].to_hex().upper()}")
+    println("zero {zero_lo[1].to_hex_width(4).upper()}..{zero_hi[1].to_hex_width(4).upper()}")
+    println("gcb {gcb.len()} {gcb[12]}")
+    println("incb {incb.len()} {incb[4]}")
+    return 0

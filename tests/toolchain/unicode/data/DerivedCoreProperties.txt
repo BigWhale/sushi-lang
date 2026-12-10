@@ -1,0 +1,19 @@
+# DerivedCoreProperties-17.0.0.txt
+# Date: 2025-07-30, 23:55:08 GMT
+# © 2025 Unicode®, Inc.
+# For terms of use and license, see https://www.unicode.org/terms_of_use.html
+#
+# Unicode Character Database
+# For documentation, see https://www.unicode.org/reports/tr44/
+
+0041..005A    ; Alphabetic # L&  [26] LATIN CAPITAL LETTER A..LATIN CAPITAL LETTER Z
+
+# Derived Property: Indic_Conjunct_Break (InCB)
+
+094D          ; InCB; Linker # Mn       DEVANAGARI SIGN VIRAMA
+0915..0939    ; InCB; Consonant # Lo  [37] DEVANAGARI LETTER KA..DEVANAGARI LETTER HA
+0958..095F    ; InCB; Consonant # Lo   [8] DEVANAGARI LETTER QA..DEVANAGARI LETTER YYA
+093C          ; InCB; Extend # Mn       DEVANAGARI SIGN NUKTA
+200D          ; InCB; Extend # Cf       ZERO WIDTH JOINER
+
+# EOF

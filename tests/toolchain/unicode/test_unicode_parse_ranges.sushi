@@ -1,0 +1,20 @@
+# parse_property_file reads the extract of DerivedGeneralCategory.txt. It keeps the lines of
+# Mn, Me and Cf in the order of the file, and the class of a range is the index of its value.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "00AD..00AD 2\n0600..0605 2\n200B..200F 2\n0300..036F 0\n0483..0487 0\n0488..0489 1\n20DD..20E0 1\n"
+# EXPECT_NO_LEAKS: true
+use <io/fs>
+use <toolchain/unicode>
+
+fn show(Range r) string:
+    return "{r.lo.to_hex_width(4).upper()}..{r.hi.to_hex_width(4).upper()} {r.class}"
+
+fn main() i32:
+    let string text = read_to_string("data/DerivedGeneralCategory.txt").realise("")
+    match parse_property_file(text, from(["Mn", "Me", "Cf"])):
+        Result.Ok(ranges) ->
+            foreach(r in ranges.iter()):
+                println(show(r))
+        Result.Err(e) -> println(e.text())
+    return 0
