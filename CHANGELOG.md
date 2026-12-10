@@ -72,6 +72,9 @@ All notable changes to Sushi Lang will be documented in this file.
   (on a generic enum target too). A static perk method on a template target
   (`extend@(T) Opt@(T) with P`, `extend@(T) List@(T) with P`) is judged on the base name:
   the name of a variant is CE2103, the name of a built-in static (`List.new`) CE2097.
+  An instance method of an array perk template (`extend@(T: Eq) T[] with Sz`) is now found
+  on an opaque `U[]` in a generic body (`a.sz()` with `U: Eq`); before, it was a false CE2008
+  "undefined function 'U[].sz'".
 - **BREAKING changes of #1475.** Each of these compiled before, or gave another code:
   - A type parameter named `Self` (`fn f@(Self)()`, `struct Box@(Self)`) compiled; it is
     now CE4023 at the type parameter.

@@ -176,10 +176,12 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     elif resolve_method(validator, target, method) is not None:
         diag.help(f"'{method}' is an instance method here: call it on a value "
                   f"of '{display_type(target)}', not on the type name")
-    elif isinstance(target, (ArrayType, DynamicArrayType)):
+    elif isinstance(target, DynamicArrayType):
         diag.help(f"an array type takes a static only from a perk "
                   f"('extend@(T) T[] with P' with 'static fn {method}'), and a type "
-                  f"parameter calls it ('T.{method}()')")
+                  f"parameter or 'Self' calls it ('T.{method}()')")
+    elif isinstance(target, ArrayType):
+        diag.help("a fixed-size array type has no static method: write a free function")
     elif isinstance(target, IteratorType):
         diag.help("an iterator has no static method but 'Iterator.new': write a free "
                   "function")

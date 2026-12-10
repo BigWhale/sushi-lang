@@ -85,8 +85,8 @@ from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
 from sushi_lang.semantics.passes.types.calls.methods import (
-    RESOLUTION_REPORTED, declaration_was_refused, extension_answering, extension_call_result_type, reject_uncloneable,
-    reject_unhandled_channel_chain)
+    RESOLUTION_REPORTED, declaration_was_refused, extension_answering,
+    extension_call_result_type, reject_uncloneable, reject_unhandled_channel_chain)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources

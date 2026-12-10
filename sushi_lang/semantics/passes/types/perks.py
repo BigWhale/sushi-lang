@@ -129,10 +129,8 @@ def validate_perk_implementation(
         if method_name not in required_methods:
             continue
 
-        contract = required_methods[method_name]
-        if (tables is not None
-                and (perk_def.name, method_name) in tables.perks.second_names):
-            continue
+        contract = _contract_of_marker(required_methods[method_name], impl_method, perk_def,
+                                       tables)
         if impl_method.is_static != contract.is_static:
             _reject_static_mismatch(impl_method, contract, perk_def, reporter, tables)
             valid = False
@@ -154,6 +152,19 @@ def validate_perk_implementation(
             valid = False
 
     return valid
+
+
+def _contract_of_marker(contract: PerkMethodSignature, impl: FuncDef, perk_def: PerkDef,
+                        tables: Optional['SymbolTables']) -> PerkMethodSignature:
+    """The contract method that an implementation method is judged against: the kept one,
+    or, when the contract declared the name twice (CE0101) and the kept one has the other
+    static marker, the dropped one with the marker of the implementation. So the second
+    declaration gives no CE4014 beside its CE0101, and the channel and the signature are
+    still checked."""
+    if tables is None or contract.is_static == impl.is_static:
+        return contract
+    dropped = tables.perks.second_names.get((perk_def.name, contract.name), ())
+    return next((sig for sig in dropped if sig.is_static == impl.is_static), contract)
 
 
 def _reject_static_mismatch(impl: FuncDef, contract: PerkMethodSignature, perk_def: PerkDef,

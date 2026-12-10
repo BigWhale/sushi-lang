@@ -81,10 +81,12 @@ class PerkTable:
     unmet: UnmetSuperperks = field(default_factory=UnmetSuperperks, repr=False)
     # The edges a cycle check cut (CE4021), as (perk, superperk). No walk reads them.
     _cut: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
-    # Each (perk, method) whose contract declared the name twice (CE0101, #1475). The
-    # second one was dropped, so an implementation of that shape is the same fault and
-    # is not judged against the first one again (CE4014).
-    second_names: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # The contract methods that CE0101 dropped (a second declaration of one name, #1475),
+    # by (perk, method). The implementation check reads them for the static marker only:
+    # an implementation whose marker matches a dropped declaration is checked against
+    # that one (channel and signature), and gets no CE4014 against the kept one.
+    second_names: Dict[Tuple[str, str], List[PerkMethodSignature]] = field(
+        default_factory=dict, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.
     _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
 
@@ -1026,8 +1028,9 @@ class PerkCollector:
                 _reject_static_receiver(self.r, method)
         if perk.methods:
             kept = _drop_second_names(self.r, name, perk.methods, self.current_unit_file)
-            self.perks.second_names.update(
-                (name, method.name) for method in perk.methods if method not in kept)
+            for method in perk.methods:
+                if method not in kept:
+                    self.perks.second_names.setdefault((name, method.name), []).append(method)
             perk.methods[:] = kept
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a

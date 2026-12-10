@@ -223,7 +223,8 @@ A generic body calls a static on its type parameter: `T.default()`. The constrai
 must promise the static (a superperk of a constraint counts). Each copy of the body calls the
 implementation of its type argument: a primitive, a struct, an enum, an instance of a generic
 type (`Box@(i32)`) or an array (`i32[]`). An array type has no spelling before a dot, so
-`T.default()` is the only call of a static on an array target.
+`T.default()`, and `Self.default()` in the implementation, are the calls of a static on an
+array target.
 
 In a perk implementation, `Self.make()` is a static call on the implementing type. On a
 generic target (`extend@(T) Box@(T) with P`) `Self` is `Box@(T)`. On an enum target, `Self`

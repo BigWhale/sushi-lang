@@ -3549,10 +3549,10 @@ error channel. The rules of the contract:
   (`Box@(i32)`) included. A local named `T` hides the type parameter. In a perk implementation,
   `Self.make()` is a static call on the implementing type; on an enum target `Self.Some(1)` and
   `Self.Nothing` are the variants, as `Opt.Some(1)` and `Opt.Nothing` are. A static of a
-  perk template on a generic base (`Box.default()`) takes its type arguments from the arguments first, then from
-  the declared type of the position ([`CE2060`](error-catalog.md#ce2060) when neither gives
-  one), and the bound of the implementation must hold
-  ([`CE4006`](error-catalog.md#ce4006)).
+  perk template on a generic base (`Box.default()`) takes its type arguments from the
+  arguments first, then from the declared type of the position
+  ([`CE2060`](error-catalog.md#ce2060) when neither gives one), and the bound of the
+  implementation must hold ([`CE4006`](error-catalog.md#ce4006)).
 - **`Self`** names the implementing type. In a perk definition, it can be a parameter type,
   the return type and a part of a type (`Maybe@(Self)`, `Self[]`, `List@(Self)`,
   `(Self, Self)`, a function type, `peek Self`, `poke Self`). In `extend T with P:`, `Self`

@@ -1,0 +1,22 @@
+# An instance method of an array perk template, called on an opaque `U[]` in a generic body
+# (`a.sz()` with `U: Eq`) and through a constraint (`U: Sz`). Before #1475 the first call
+# was a false CE2008 ("undefined function 'U[].sz'").
+# EXPECT_STDOUT_EXACT: "2\n2\n"
+perk Sz:
+    fn sz(peek self) i32
+
+extend@(T: Eq) T[] with Sz:
+    fn sz(peek self) i32:
+        return self.len() as i32
+
+fn g@(U: Eq)(U[] a) i32:
+    return a.sz()
+
+fn h@(U: Sz)(U a) i32:
+    return a.sz()
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    println(g(a))
+    println(h(a))
+    return 0
