@@ -734,7 +734,9 @@ it.
 ## 12. Limits
 
 - **No generic numbers.** Arithmetic, a numeric literal as a `T` and a zero or one of `T`
-  have no constraint (R2). Write the function for a numeric type.
+  have no constraint (R2). Write the function for a numeric type. `T.default()` through
+  `@(T: Default)` of `<default>` gives the default value of `T` (zero for a number), but no
+  arithmetic.
 - **`Ord` gives `Eq`** (R3, PC5). `@(T: Ord)` allows `==` and `!=`. `@(T: Eq + Ord)` and a
   bundle (`perk Sorted: Eq + Ord`) stay valid: `Eq` is one time in the closure.
 - **A static on `T` only through a perk.** `T.make()` is legal when a constraint (or a

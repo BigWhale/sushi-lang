@@ -188,6 +188,12 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   valid when every method has a default. CE4007 and CE4015 read ALL the methods of the perk
   (an omitted default has its caret at the perk name of the implementation). A refused
   default mutes its copies (one diagnostic, at the perk). No defaults on predefined perks.
+- The stdlib uses these rules (#1477). `<default>` holds `public perk Default:` with
+  `static fn default() Self` and its implementations for the standard types; there is no
+  derive, so a user type writes `extend Point with Default:`. `Reader` of `<io/contracts>`
+  has the defaults `read_text(max)` and `read_all()`, and there is no free function of those
+  names. A program that writes `extend File read_all` gets CE4007 with the caret at its own
+  extension and a note at the stdlib implementation.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,

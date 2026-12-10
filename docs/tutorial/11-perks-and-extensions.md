@@ -356,23 +356,86 @@ fn main() i32:
 `Self` is legal only in a perk and in a perk implementation. In any other place it is
 [`CE4023`](../error-catalog.md#ce4023).
 
+## Superperks, statics and default bodies
+
+A perk can require other perks: `perk Loud: Named:` means that a type with `Loud` also has
+`Named`, and `T: Loud` gives the methods of both. The type writes an implementation of each
+perk. A perk can also hold a static method (`static fn`), which a call names on the type, and
+a method with a body, a **default**. An implementation that omits a default gets a copy of it:
+
+```sushi
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    static fn volume() i32
+    fn shout() string:
+        return "{self.name()}!"
+
+struct Towel:
+    i32 size
+
+struct Babel:
+    i32 n
+
+extend Towel with Named:
+    fn name() string:
+        return "towel"
+
+extend Towel with Loud:
+    static fn volume() i32:
+        return 3
+
+extend Babel with Named:
+    fn name() string:
+        return "fish"
+
+extend Babel with Loud:
+    static fn volume() i32:
+        return 11
+    fn shout() string:
+        return "{self.name()}?"
+
+fn announce@(T: Loud)(T x) string:
+    return "{x.shout()} {T.volume()}"
+
+fn main() i32:
+    println(announce(Towel(2)))
+    println(announce(Babel(1)))
+    return 0
+```
+
+Output:
+
+```
+towel! 3
+fish? 11
+```
+
+`Towel` keeps the default `shout`, and `Babel` overrides it. The default calls `name()`,
+which the superperk `Named` gives. In a generic body, `T.volume()` calls the static of the
+type argument. A perk with every method a default needs no body in the implementation:
+`extend Towel with Tagged`. The stdlib uses these rules: the perk `Default` of `<default>` has
+the static `default()`, and the `Reader` perk of `<io/contracts>` gives the default methods
+`read_text` and `read_all`.
+
 ## What perks cannot do
 
 Perks are simple on purpose. Know these limits:
 
 - **No type parameters.** `perk Iterator@(Item):` is an error ([`CE4010`](../error-catalog.md#ce4010)).
-- **Superperks, not more.** A perk can require other perks: `perk Loud: Named:` means
-  that a type with `Loud` also has `Named`, and `T: Loud` gives the methods of both. A
-  bundle (`perk Key: Hashable + Eq`) gives one name to a set of perks; a type writes
+- **No implied superperk.** `extend Point with Loud` needs each superperk of `Loud` on
+  `Point` too, written or derived ([`CE4022`](../error-catalog.md#ce4022)). A bundle
+  (`perk Key: Hashable + Eq`) gives one name to a set of perks; a type writes
   `extend Point with Key`, with no body. The predefined `Ord` has the superperk `Eq`:
   `@(T: Ord)` allows `==`.
-- **No default implementations.** Each type implements every method of the perk. A perk
-  cannot give a fallback body.
-- **Statics through a perk.** A perk can hold a static method. `Point.default()` calls
-  it on a concrete type, and `T.default()` calls it on a type parameter whose constraints
-  promise it (else [`CE2102`](../error-catalog.md#ce2102)). An array type has no spelling
-  before a dot: `i32[].default()` is not in the language, and `T.default()` with `T = i32[]`
-  is the call.
+- **No call of the default from an override.** An override replaces the default. Put
+  shared logic in a function. The predefined perks have no defaults.
+- **No static on an array type name.** `Point.default()` calls a perk static on a concrete
+  type, and `T.default()` calls it on a type parameter whose constraints promise it (else
+  [`CE2102`](../error-catalog.md#ce2102)). An array type has no spelling before a dot:
+  `i32[].default()` is not in the language, and `T.default()` with `T = i32[]` is the call.
+- **No `Self(...)`.** A body writes the type name to construct a value.
 - **One home for a name.** A perk method and an extension method with the same name on the
   same type is an error ([`CE4007`](../error-catalog.md#ce4007)). A name is a contract method or a convenience method,
   never both.
@@ -401,8 +464,9 @@ With these limits, every perk method call goes to a known function at compile ti
   a struct or enum (`Display`); an `extend T with Display` (or `Eq`, `Ord`)
   implementation overrides them, in every position.
 - A perk can name superperks (`perk Loud: Named:`) and can be a bundle
-  (`perk Key: Hashable + Eq`). Perks have no type parameters, no default methods and no
-  statics.
+  (`perk Key: Hashable + Eq`). It can hold a static (`static fn`, called as `T.volume()`)
+  and a default body, which an implementation keeps or overrides. Perks have no type
+  parameters.
 
 The next chapter is about how Sushi manages memory without a garbage collector: ownership,
 RAII and borrowing. Go to [Memory Management](12-memory-management.md).

@@ -3080,7 +3080,7 @@ The perk is not in the scope of this unit, in an implementation, a constraint or
 
 **Help:** `'{perk}' requires {contract}`
 
-The implementation method signature must exactly match the signature declared in the perk definition.
+The implementation method signature must exactly match the signature declared in the perk definition. The help prints the contract with the target type in the place of `Self`.
 
 ### CE4005 {#ce4005}
 
@@ -3104,7 +3104,7 @@ A type constraint requires the type to implement a specific perk. Add an impleme
 
 **Message:** `method {method} conflicts with perk method from {perk}`
 
-A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method. For an omitted default, the caret is at the perk name of the implementation.
+A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method. For an omitted default, the caret is at the perk name of the implementation. When the implementation is in a bundled stdlib module and the extension method is not (an `extend File read_all` of a program), the caret is at the extension method, the declaration that the program wrote, and a note is at the implementation.
 
 ### CE4010 {#ce4010}
 
@@ -3216,7 +3216,7 @@ The compiler runs the `drop()` method of the predefined `Drop` perk at the scope
 
 **Help:** `remove one superperk of the cycle`
 
-`perk A: B` makes `B` a superperk of `A`, and the relation is transitive. A perk cannot be its own superperk, directly (`perk A: A`) or through other perks (`perk A: B`, `perk B: A`). The closure of such a perk has no end. The caret is at the edge that closes the cycle, and there is a note at each edge. Remove one superperk of the cycle. See [Perk contracts](design/perk-contracts.md), PC15.
+`perk A: B` makes `B` a superperk of `A`, and the relation is transitive. A perk cannot be its own superperk, directly (`perk A: A`) or through other perks (`perk A: B`, `perk B: A`). The closure of such a perk has no end. The caret is at the edge that closes the cycle, and there is a note at each edge. Remove one superperk of the cycle. The compiler cuts the closing edge, so the later passes read the other perks as written. See [Perk contracts](design/perk-contracts.md), PC15.
 
 ### CE4022 {#ce4022}
 
@@ -3226,7 +3226,7 @@ The compiler runs the `drop()` method of the predefined `Drop` perk at the scope
 
 **Help:** `implement it: 'extend {type} with {parent}'`
 
-`perk A: B` promises that each type with `A` also has `B`. Thus `extend X with A` requires that `X` has each direct superperk of `A`: a written implementation of it, a template that covers `X`, or a derived contract: a struct or an enum derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its fields. There is no implied implementation: `extend X with A` does not implement `B`. The order of the `extend` blocks does not matter. The check asks whether `X` has `B` itself: a superperk that `B` needs and `X` does not have is the fault of `extend X with B`, and it is reported there, one time. The note points at the superperk in `perk A: B`. The predefined `Ord` has no such note, because it has no source. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` gets no CE4006: the CE4022 at the written implementation is the one diagnostic. The predefined `Ord` has the superperk `Eq` (PC5): `extend X with Ord` needs an `Eq` for `X`, written or derived, and a struct or an enum derives one. On a generic or an array target (`extend@(T) Box@(T) with A`), the target must have `B` with the bounds that it declares. An instance of a generic type that no unit reaches is judged as if it were used. One fault gives one diagnostic: a call or a type that passes `X` to a constraint `T: A` is refused with no [CE4006](#ce4006), because this error at the implementation is the cause. Rust has the same rule: `trait A: B` requires `impl B for X` beside `impl A for X`. See [Perk contracts](design/perk-contracts.md), PC16.
+`perk A: B` promises that each type with `A` also has `B`. Thus `extend X with A` requires that `X` has each direct superperk of `A`: a written implementation of it, a template that covers `X`, or a derived contract: a struct or an enum derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its fields. There is no implied implementation: `extend X with A` does not implement `B`. The order of the `extend` blocks does not matter. The check asks whether `X` has `B` itself: a superperk that `B` needs and `X` does not have is the fault of `extend X with B`, and it is reported there, one time. The note points at the superperk in `perk A: B`. The predefined `Ord` has no such note, because it has no source. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` gets no CE4006: the CE4022 at the written implementation is the one diagnostic. The predefined `Ord` has the superperk `Eq` (PC5): `extend X with Ord` needs an `Eq` for `X`, written or derived, and a struct or an enum derives one. On a generic or an array target (`extend@(T) Box@(T) with A`), the target must have `B` with the bounds that it declares; a template of `B` with a bound that the target of `A` does not declare does not count. An instance of a generic type that no unit reaches (`extend Box@(string) with Key`) is judged as if it were used. One fault gives one diagnostic: a call or a type that passes `X` to a constraint `T: A` is refused with no [CE4006](#ce4006), because this error at the implementation is the cause. Rust has the same rule: `trait A: B` requires `impl B for X` beside `impl A for X`. See [Perk contracts](design/perk-contracts.md), PC16.
 
 ### CE4023 {#ce4023}
 
@@ -3241,7 +3241,7 @@ The compiler runs the `drop()` method of the predefined `Drop` perk at the scope
 
 `Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T`, in the signatures and in the bodies. The written `T` stays valid beside it. With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there.
 
-The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name, and a type parameter cannot either (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`): the error is at the type parameter, and a use of `Self` in that declaration is not reported again. `Self.make()` is a static call on the implementing type in a perk implementation, and this error in every other body. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1 and PC2.
+The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name, and a type parameter cannot either (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`): the error is at the type parameter, and a use of `Self` in that declaration is not reported again. `Self.make()` is a static call on the implementing type in a perk implementation, and this error in every other body. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1, PC2 and PC23.
 
 ### CE4024 {#ce4024}
 

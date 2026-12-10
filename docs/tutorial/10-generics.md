@@ -619,7 +619,7 @@ These limits are true today. Each one has a diagnostic.
 | `==` on a `T` with no `Eq` and no `Ord` constraint | [CE2514](../error-catalog.md#ce2514) | Add `Eq` or `Ord` to the constraints |
 | A bound outside an `extend` target, `fn f(Box@(T: Clone) b)` | [CE6110](../error-catalog.md#ce6110) | Put the bound in `@(...)` of the declaration |
 
-A perk has no default method bodies yet
+A perk can give a default method body, a static method and superperks
 ([Chapter 11](11-perks-and-extensions.md)).
 
 ## What you learned

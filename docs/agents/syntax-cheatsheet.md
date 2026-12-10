@@ -2,7 +2,7 @@
 
 This file holds one short program text that shows the common syntax of Sushi in one place:
 strings, doc blocks, the error channel, conversions, imports, visibility, structs,
-generics, parameter modes, extensions and statics, arrays, iteration, constants and
+generics, parameter modes, extensions and statics, perks, arrays, iteration, constants and
 HashMap. Read this file when you write Sushi source and need the spelling of a form. The
 rules behind each form are in `docs/agents/language-rules.md`; the full grammar and
 semantics are in `docs/language-reference.md` and `docs/language-guide.md`. Use
@@ -152,11 +152,33 @@ extend Crate static weighing(i32 weight) Crate:
     return Crate(weight)
 # let Crate c = Crate.weighing(42) -- and `List.new()` is the same rule, built in
 # Every primitive type name stands before a dot: `i32.zero()`, `bool.default()`.
-# A PERK can hold a static too (#1475): `static fn default() Self` in the perk, and
-# `static fn default() Crate:` in `extend Crate with Default:`. Call: `Crate.default()`.
-# A perk method can have a DEFAULT body (#1476): `fn describe() string:` and a block in the
-# perk. An implementation that omits it gets a copy; one that writes it overrides it. When
-# every method has a default, the implementation is header-only: `extend Crate with Tagged`.
+
+# PERKS (docs/design/perk-contracts.md): `Self` is the implementing type; `perk A: B:`
+# names superperks (each needs its own implementation); `static fn` in the perk AND the
+# implementation; a method with a body is a DEFAULT, which an implementation keeps or
+# overrides.
+perk Named:
+    fn name() string
+perk Shape: Named:                           # superperk; a bundle: `perk Key: Hashable + Eq`
+    fn grow(Self other) Self                 # Self = the implementing type
+    static fn unit() Self                    # a static: no receiver
+    fn describe() string:                    # a default body
+        return "<{self.name()}>"
+extend Crate with Named:
+    fn name() string:
+        return "crate"
+extend Crate with Shape:                     # describe() comes from the default
+    fn grow(Self other) Self:                # or `fn grow(Crate other) Crate`
+        return Crate(self.weight + other.weight)
+    static fn unit() Crate:
+        return Crate(1)
+perk Tagged:
+    fn tag() string:
+        return "tagged"
+extend Crate with Tagged                     # header-only: every method has a default
+fn grown@(T: Shape)(T x) T:
+    return x.grow(T.unit())                  # a static on a type parameter: T.unit()
+# Call: `Crate.unit()`; <default> gives `T.default()` (`use <default>`, `i32.default()`).
 
 # The opt-in error channel `| E`: the call yields Result@(T, E), ?? is
 # legal in the body, and BOTH constructors are spelled, as in a free function: a bare

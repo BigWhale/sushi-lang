@@ -364,6 +364,11 @@ not write is [CE4005](error-catalog.md#ce4005).
   caret is at the perk name of the implementation.
 - The predefined perks have no default bodies.
 
+The stdlib uses these rules. The perk `Default` of [`<default>`](stdlib/core/default.md) has
+the static `default()`, and `T.default()` calls it through a type parameter. The perk `Reader`
+of [`<io/contracts>`](stdlib/io/contracts.md) gives the default methods `read_text(max)` and
+`read_all()` to each reader.
+
 ### Error Channels on Perk Methods
 
 A perk method can declare an error channel `| E`. The contract and every implementation
@@ -1054,5 +1059,6 @@ parameter (`T.default()`).
 ## See Also
 
 - [Generics](generics.md) - Generic types and monomorphization
+- [Perk contracts (design)](design/perk-contracts.md) - The rulings for `Self`, superperks, statics and default bodies
 - [Language Reference](language-reference.md) - Complete syntax reference
 - [Examples](examples/README.md) - Working code examples

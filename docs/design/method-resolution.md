@@ -187,6 +187,11 @@ of the default, and the copy is in the default slot of `PerkImplementationTable`
 rung answers a call of the method as it answers a written method, and the name has its one
 home there: an extension method of the same name on the type is [`CE4007`](../error-catalog.md#ce4007).
 
+A superperk adds no rung (#1474). On a type parameter `T: Loud`, with `perk Loud: Named:`, the
+perk rung reads the whole closure of the constraints (`PerkTable.closure`), so `x.name()` finds
+the method of `Named`. On a concrete type, the rung finds that method in the implementation of
+`Named` itself, which `extend X with Loud` requires (PC16, [`CE4022`](../error-catalog.md#ce4022)).
+
 Perk implementations are collected into `PerkImplementationTable` and never enter
 `ExtensionTable`, so [`CE2097`](../error-catalog.md#ce2097) cannot see them. That is a structural property, not a special
 case in the check -- and it is pinned by a test so a future refactor merging the two tables

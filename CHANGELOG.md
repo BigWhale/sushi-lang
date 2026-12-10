@@ -4,8 +4,90 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
-### Added
+### Perk contracts (#1473-#1477)
 
+The rules are `docs/design/perk-contracts.md` (rulings PC1-PC23). A perk can now name the
+implementing type, extend other perks, hold a static method and hold a method body. The
+stdlib uses the rules in `<default>` and in `Reader`. Each BREAKING change is in the list at
+the end of this section.
+
+- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
+  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
+  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
+  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
+  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
+  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
+  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
+  any other place (a function, a plain extension, a struct field, the target of an
+  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
+  are the new error CE4023. A `Self(...)` constructor call is not in the language.
+  `substitute_receiver` and `contains_receiver` (`semantics/receiver.py`) are the one
+  substitution and the one predicate.
+- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
+  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
+  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
+  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
+  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
+  satisfies each direct superperk, through a written implementation or a derived contract;
+  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the
+  one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is
+  refused with no CE4006. An instance that no unit reaches is judged as if it were used. A
+  bundle has superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type
+  writes the new header-only implementation `extend Point with Key`. A header-only
+  implementation of a perk with a required method is CE4005. A cycle of superperks is the
+  new error CE4021, and `Drop` as a superperk is the new error CE4024. CE4015 also reports a
+  subperk that declares a method of a superperk, and two perks of one closure that declare
+  one method name; a diamond is valid. A superperk follows the rules of a constraint
+  (CE4003, CE4011, and CE3010, whose message says "extends" for a superperk). The predefined
+  `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. `PerkTable.superperks_of`
+  and `PerkTable.closure` are the one walk of the superperks.
+- **A static method in a perk (#1475).** `static fn` in a perk declares a method with no
+  receiver: `static fn default() Self`. The implementation writes `static fn` too, and a
+  call names the type: `Point.default()`, `geo.Point.default()` through an alias, an enum,
+  and a primitive. A static perk method is asked before the extension statics. CE4014 has a
+  new meaning: the static marker of the contract and of the implementation do not agree, in
+  either direction, with a note at the contract. A receiver mode or `self` in a static perk
+  method is CE0134; a static perk method with the name of a variant is CE2103, and with the
+  name of a built-in static of its type (`f64.from_bits`) CE2097. A static called on a value
+  is CE2008 with the help `call it as 'T.name(...)'`. Each primitive type name can now stand
+  before a dot (the ten number types, `bool`, `char`, `string`), so an extension static on
+  any primitive can be called: `extend i32 static zero() i32` gives `i32.zero()`.
+  `static fn new() Self` is writable in a perk and in an implementation.
+- **A static perk method through a type parameter, `Self` and a generic base (#1475).** A
+  generic body calls `T.default()` when a constraint of `T`, or a superperk of one, declares
+  the static. Each copy calls the static of its type argument: a primitive, a struct, an
+  enum, a type behind an alias, an instance of a generic type (`Box@(i32)`) and an array
+  (`i32[]`, which has no spelling before a dot; an array target can implement a perk that
+  has a static). `Self.make()` in a perk implementation is a static call on the implementing
+  type (`Box@(T)` on a generic target); `Self.x()` in any other body is CE4023.
+  `Box.default()` on a perk template takes its type arguments from the arguments, then from
+  the declared type (CE2060 when neither gives one), and the bound of the implementation is
+  checked (CE4006). `T.x()` that no constraint promises is CE2102, with a note at `T` and a
+  help that names the perks that declare `static fn x` (before, CE1001 at `T`). A local
+  named `T` hides the type parameter. A static method of a perk called on a value of a type
+  parameter (CE2008) has the help `call it as 'T.default(...)'`. An instance method of an
+  array perk template (`extend@(T: Eq) T[] with Sz`) is now found on an opaque `U[]` in a
+  generic body (`a.sz()` with `U: Eq`); before, it was a false CE2008 "undefined function
+  'U[].sz'".
+- **A default body in a perk (#1476).** A perk method, instance or static, can end in `:`
+  and a body. The compiler checks the body one time, at the perk, also when no type
+  implements the perk. In the body `Self` is one opaque type that the perk and its
+  superperks bound: the body calls `self.x()`, `Self.x()`, the methods and the operators of
+  the superperks, and the private functions of the unit of the perk. A field of `self` is
+  CE2106, `self.clone()` with no `Clone` in the closure CE4018, `return self` as an owning
+  `Self` CE2411, `??` in a default with no channel CE0131, and `self` in a static default
+  CE0134. Each fault is reported one time, at the perk; the copies give no second
+  diagnostic. `dont_panic` stands on a perk method with a body. A doc block can stand first
+  in a default body, and `--warn-unused` reads the names that a default body uses. An
+  implementation that writes the method overrides the default. An implementation that omits
+  the method gets a copy of the default, with `Self` replaced by its type, and the copy
+  runs. This is true for a concrete target, an instance of a generic type, a generic-target
+  template (`extend@(T) Box@(T) with P`) and an array-target template
+  (`extend@(T) T[] with P`). The copy lives in the unit of the perk, so it calls the private
+  functions of that unit also for a private type of another unit. Dispatch is static: a
+  default that calls another method of the perk calls the override of the implementation. A
+  header-only implementation `extend Point with Tagged` is valid when each method of the perk
+  has a default.
 - **The module `<default>` (#1477).** `public perk Default: static fn default() Self`. The
   ten number types give zero, `bool` gives `false`, `char` gives `'\0'`, `string` gives
   `""`, and `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` give an empty
@@ -17,6 +99,73 @@ All notable changes to Sushi Lang will be documented in this file.
   `R: Reader` calls them too. An implementation that writes its own `read_all` or
   `read_text` overrides the default. The extensions `File.read_all` and
   `BufReader.read_all` are gone; the default method takes their place.
+- **The caret of CE4007 is at the program's declaration (#1477).** When the perk
+  implementation is in a bundled stdlib module and the extension method is in the program
+  (`extend File read_all`), the caret is at the extension method and a note is at the stdlib
+  implementation.
+- **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
+  superperks, the static marker of each method and the digest of each default body, so an
+  edit of a default body rebuilds the unit of the perk and each unit that depends on it. The
+  library manifest records the superperks as the library writes them (`"parents"`, with the
+  qualifier of a perk of another unit: `p.Named`), the static marker (`"static"`) and the
+  default marker (`"default"`) of a method. `--lib-info` prints `perk Loud: Named:`,
+  `perk Source: io.Reader:`, `static fn`, `(default)` after a method with a default body, and
+  a bundle and a header-only implementation with no last colon (`perk Key: Hashable + Eq`,
+  `extend Point with Key`), in both halves. The fixtures of a library perk are
+  `tests/libs/perks/`.
+
+#### BREAKING changes of the perk contracts
+
+Each of these compiled before, or gave another diagnostic:
+
+- `Self` in a user perk was CE2001, and a declaration named `Self` was legal; both are now
+  CE4023 (#1473).
+- A type parameter named `Self` (`fn f@(Self)()`, `struct Box@(Self)`,
+  `extend@(Self) Box@(Self)`) compiled; it is now CE4023 at the type parameter, with a help
+  to rename it (#1475).
+- A type with an explicit `Ord` and no `Eq`, written or derived, is now CE4022 (#1474).
+- A constraint or a subperk that adds a perk with a method `eq` beside `Ord` is now CE4015,
+  because `Eq` is in the closure of `Ord` and declares `eq` (#1474).
+- A `static` in a perk implementation was always CE4014; CE4014 now means a disagreement of
+  the static markers (#1475).
+- A perk contract or a perk implementation with two methods of one name compiled; it is now
+  CE0101 at the second one (#1475).
+- A type parameter in a value position (`let i32 y = T`) was CE1001; it is now CE2105
+  ("'T' is a type, not a value"). `Self.x` on a target that is no enum (a struct, an array, a
+  primitive) is CE2105 too (#1475).
+- The message of CE2097 is neutral for every collision with a built-in, an extension method
+  included: "method 'hash()' collides with the built-in 'i32.hash()'" (before: "extension
+  method 'hash()' conflicts with ...") (#1475).
+- `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
+  they are now the variants of the enum, on a generic enum target too (#1475).
+- A static perk method on a template target (`extend@(T) Opt@(T) with P`,
+  `extend@(T) List@(T) with P`) with the name of a variant or of a built-in static
+  (`List.new`) compiled; it is now CE2103 or CE2097 (#1475).
+- A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body
+  (#1476).
+- The message of CE6111 for a perk method names "a perk method with no body" (before: "a
+  perk contract method"), and the help also says to give the method a default body (#1476).
+- An implementation that omits a method with a default body was CE4005; it now gets a copy
+  of the default. A header-only implementation of a perk whose methods all have a default
+  was CE4005 too; it is now valid (#1476).
+- An extension method with the name of an omitted default on the same type was CE4005; it
+  is now CE4007, with the caret at the perk name of the implementation (#1476).
+- Two perks that each give a type one name through an omitted default were CE4005; it is
+  now CE4015 at the perk name of the second implementation (#1476).
+- The manifest METHOD record has a new optional key, `"default"` (#1476). The `"parents"`
+  of a perk record holds the written spelling, so a superperk of another unit keeps its
+  qualifier (#1477).
+- The free functions `read_all@(R: Reader)(poke R r)` and
+  `read_text@(R: Reader)(poke R r, i64 max)` of `<io/contracts>` are gone. Write
+  `r.read_all()` and `r.read_text(max)`, the default methods of `Reader`. A free call is now
+  CE2008 (#1477).
+- An extension method `read_all` or `read_text` on a type that implements `Reader` is now
+  CE4007: the two names are methods of `Reader`, so the extension gives the name a second
+  home. Move the method into `extend T with Reader:`, where it overrides the default, or
+  rename it (#1477).
+
+### Added
+
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
@@ -33,145 +182,6 @@ All notable changes to Sushi Lang will be documented in this file.
 - **The module `<encoding/crc32>`.** `crc32(u8[] data) u32` gives the CRC-32 of gzip, zip
   and PNG. `crc32_update(u32 crc, u8[] data) u32` continues a CRC over more bytes, with
   the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
-
-- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
-  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
-  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
-  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
-  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
-  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
-  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
-  any other place (a function, a plain extension, a struct field, the target of an
-  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
-  are the new error CE4023. Before, `Self` in a user perk was CE2001, and a declaration
-  named `Self` was legal (BREAKING). A `Self(...)`
-  constructor call is not in the language. `substitute_receiver` and `contains_receiver`
-  (`semantics/receiver.py`) are the one substitution and the one predicate.
-- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
-  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
-  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
-  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
-  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
-  satisfies each direct superperk, through a written implementation or a derived contract;
-  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is refused with no CE4006. An instance that no unit reaches is judged as if it were used. A bundle has
-  superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type writes the
-  new header-only implementation `extend Point with Key`. A header-only implementation of a
-  perk with a method is CE4005. A cycle of superperks is the new error CE4021, and `Drop` as
-  a superperk is the new error CE4024. CE4015 also reports a subperk that declares a method
-  of a superperk, and two perks of one closure that declare one method name; a diamond is
-  valid. A superperk follows the rules of a constraint (CE4003, CE4011, and CE3010, whose
-  message says "extends" for a superperk). The cache key and the library manifest
-  (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
-  `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
-  predefined `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. BREAKING: a type
-  with an explicit `Ord` and no `Eq`, written or derived, is now CE4022. BREAKING too: a
-  constraint or a subperk that adds a perk with a method `eq` beside `Ord` is now CE4015,
-  because `Eq` is in the closure of `Ord` and declares `eq`.
-- **A static method in a perk, called on a concrete type (#1475, step (a)).** `static fn` in a
-  perk declares a method with no receiver: `static fn default() Self`. The implementation
-  writes `static fn` too, and a call names the type: `Point.default()`, `geo.Point.default()`
-  through an alias, an enum, and a primitive. A static perk method is asked before the
-  extension statics. CE4014 has a new meaning: the static marker of the contract and of the
-  implementation do not agree, in either direction, with a note at the contract (before, a
-  `static` in a perk implementation was always CE4014). A receiver mode or `self` in a static
-  perk method is CE0134; a static perk method with the name of a variant is CE2103, and with
-  the name of a built-in static of its type (`f64.from_bits`) CE2097. A static called on a
-  value is CE2008 with the help `call it as 'T.name(...)'`. An array target can implement a
-  perk that has a static. Each primitive type name can now stand before a dot (the ten number
-  types, `bool`, `char`, `string`), so an extension static on any primitive can be called:
-  `extend i32 static zero() i32` gives `i32.zero()`. `static fn new() Self` is writable in a
-  perk and in an implementation. The cache key and the library manifest (`"static"` on a
-  method record) carry the marker, and `--lib-info` prints `static fn`.
-- **A static perk method through a type parameter, `Self` and a generic base (#1475, step
-  (b)).** A generic body calls `T.default()` when a constraint of `T`, or a superperk of one,
-  declares the static. Each copy calls the static of its type argument: a primitive, a struct,
-  an enum, a type behind an alias, an instance of a generic type (`Box@(i32)`) and an array
-  (`i32[]`, which has no spelling before a dot). `Self.make()` in a perk implementation is a
-  static call on the implementing type (`Box@(T)` on a generic target); `Self.x()` in any other
-  body is CE4023. `Box.default()` on a perk template takes its type arguments from the
-  arguments, then from the declared type (CE2060 when neither gives one), and the bound of
-  the implementation is checked (CE4006). `T.x()` that no constraint promises is CE2102, with
-  a note at `T` and a help that names the perks that declare `static fn x` (before, CE1001 at
-  `T`). A local named `T` hides the type parameter. A static method of a perk called on a value
-  of a type parameter (CE2008) now has the help `call it as 'T.default(...)'`. A type
-  parameter named `Self` (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`) is
-  now CE4023 at the type parameter, with a help to rename it. In an implementation on an enum,
-  `Self.Some(1)` and `Self.Nothing` are the variants, as `Opt.Some(1)` and `Opt.Nothing` are
-  (on a generic enum target too). A static perk method on a template target
-  (`extend@(T) Opt@(T) with P`, `extend@(T) List@(T) with P`) is judged on the base name:
-  the name of a variant is CE2103, the name of a built-in static (`List.new`) CE2097.
-  An instance method of an array perk template (`extend@(T: Eq) T[] with Sz`) is now found
-  on an opaque `U[]` in a generic body (`a.sz()` with `U: Eq`); before, it was a false CE2008
-  "undefined function 'U[].sz'".
-- **BREAKING changes of #1475.** Each of these compiled before, or gave another code:
-  - A type parameter named `Self` (`fn f@(Self)()`, `struct Box@(Self)`) compiled; it is
-    now CE4023 at the type parameter.
-  - A perk contract or a perk implementation with two methods of one name compiled; it is
-    now CE0101 at the second one.
-  - A type parameter in a value position (`let i32 y = T`) was CE1001; it is now CE2105
-    ("'T' is a type, not a value"). `Self.x` on a target that is no enum (a struct, an
-    array, a primitive) is CE2105 too.
-  - The message of CE2097 is neutral for every collision with a built-in, an extension
-    method included: "method 'hash()' collides with the built-in 'i32.hash()'" (before:
-    "extension method 'hash()' conflicts with ...").
-  - `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
-    they are now the variants of the enum.
-  - A static perk method on a template target with the name of a variant or of a built-in
-    static compiled; it is now CE2103 or CE2097.
-- **A default body in a perk (#1476).** A perk method, instance or static, can end
-  in `:` and a body. The compiler checks the body one time, at the perk, also when no type
-  implements the perk. In the body `Self` is one opaque type that the perk and its superperks
-  bound: the body calls `self.x()`, `Self.x()`, the methods and the operators of the
-  superperks, and the private functions of the unit of the perk. A field of `self` is CE2106,
-  `self.clone()` with no `Clone` in the closure CE4018, `return self` as an owning `Self`
-  CE2411, `??` in a default with no channel CE0131, and `self` in a static default CE0134.
-  Each fault is reported one time, at the perk. `dont_panic` stands on a perk method with a
-  body. A doc block can stand first in a default body, and `--warn-unused` reads the names
-  that a default body uses. An implementation that writes the method overrides the default.
-  An implementation that omits the method gets a copy of the default, with `Self` replaced
-  by its type, and the copy runs. This is true for a concrete target, an instance of a
-  generic type, a generic-target template (`extend@(T) Box@(T) with P`) and an array-target
-  template (`extend@(T) T[] with P`). The copy lives in the unit of the perk, so it calls the
-  private functions of that unit also for a private type of another unit. Dispatch is
-  static: a default that calls another method of the perk calls the override of the
-  implementation. A header-only implementation `extend Point with Tagged` is valid when each
-  method of the perk has a default. A fault in a default is reported one time, at the perk,
-  also when a type implements the perk: the copies give no second diagnostic. The interface
-  digest of a perk holds the digest of each default body, so an edit of a default body
-  rebuilds the unit of the perk and each unit that depends on it. The library manifest marks a perk method with
-  a default (`"default": true`), and `--lib-info` prints `(default)` after it.
-- **BREAKING changes of #1476.** Each of these gave another diagnostic before:
-  - A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body.
-  - The message of CE6111 for a perk method names "a perk method with no body" (before: "a
-    perk contract method"), and the help also says to give the method a default body.
-  - An implementation that omits a method with a default body was CE4005; it now gets a
-    copy of the default. A header-only implementation of a perk whose methods all have a
-    default was CE4005 too; it is now valid.
-  - An extension method with the name of an omitted default on the same type was CE4005
-    (the omitted method); it is now CE4007, with the caret at the perk name of the
-    implementation.
-  - Two perks that each give a type one name through an omitted default were CE4005 (the
-    omitted methods); it is now CE4015 at the perk name of the second implementation.
-  - The manifest METHOD record has a new optional key, `"default"`.
-
-### Removed
-
-- **The free functions `read_all` and `read_text` of `<io/contracts>` (#1477).** BREAKING:
-  `read_all@(R: Reader)(poke R r)` and `read_text@(R: Reader)(poke R r, i64 max)` are gone.
-  Write `r.read_all()` and `r.read_text(max)`, the default methods of `Reader`. A free call
-  is now CE2008.
-
-### Changed
-
-- **An extension method `read_all` or `read_text` on a type that implements `Reader` is
-  CE4007 (#1477).** BREAKING: the two names are now methods of `Reader`, so an extension
-  method of one of these names on a `Reader` gives the name a second home. A program that
-  compiled before now gets CE4007. Move the method into `extend T with Reader:`, where it
-  overrides the default, or rename it.
-- **The caret of CE4007 is at the program's declaration.** When the perk implementation is
-  in a bundled stdlib module and the extension method is in the program (`extend File
-  read_all`), the caret is at the extension method and a note is at the stdlib
-  implementation.
 
 ### Fixed
 

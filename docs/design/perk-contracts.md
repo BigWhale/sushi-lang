@@ -1,7 +1,7 @@
 # Perk contracts
 
-Status: **IN PROGRESS**. The rulings are David's, of 2026-12-09. The status table below shows
-what is built. Each phase of the work changes its rows from "planned" to "done".
+Status: **DONE** (#1473-#1477). The rulings are David's, of 2026-12-09. The status table below
+shows what is built, and it names the follow-up issues that hold the defects found on the way.
 
 A perk is a named contract: a set of method signatures that a type implements with
 `extend T with P:`. Before this work, a perk could not name the implementing type, extend another
@@ -36,6 +36,20 @@ Out of scope:
 | Statics on a type parameter, a generic base, an array target | 2.3 | done (#1475, step (b)): `T.default()` (the superperk closure included), `Self.x()` in an implementation, the #573 rule for `Box.default()`, an array and a generic instance as the type argument; a type parameter named `Self` is CE4023 (PC23) |
 | Default bodies | 2.4 | done (#1476): the syntax and the check one time at the perk (step (a)); the copy for an implementation that omits a default, for the four shapes, and the default slot of the table (step (b)) |
 | Header-only implementation | 2.4 | done: for a bundle (PC3, #1474) and for a perk whose methods all have a default (#1476) |
+| `<default>` (PC12) | 1 | done (#1477): `public perk Default: static fn default() Self` and its implementations for the standard types, in the Sushi-source module `<default>` |
+| `Reader` defaults (PC11) | 1 | done (#1477): `read_text` and `read_all` are default methods of `Reader`; the forwarding extensions and the free functions of those names are deleted |
+| Libraries | 3.1 | done (#1477): the manifest records the superperks as written, the static marker and the default marker; `--lib-info` prints them in both halves; the fixtures are `tests/libs/perks/` |
+
+The follow-up issues of this work are open: #1489 (an extension static with the name of a
+built-in static), #1490 (an implementation cannot name its target through an alias), #1491 (the
+mute of a refused derived `Ord`), #1492 (a CE4015 refusal silences CE2008 of another instance),
+#1493 (CE4015 two times for a subperk), #1494 (a type parameter and an alias of one name before
+a dot), #1495 (a false CE4004 for a name declared three times), #1496 (the CE4004 help drops
+`static` and the receiver mode), #1497 (the CE2060 wording for a static), #1498 (the cache key of
+a perk and the receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and the array
+base key), #1501 (a refusal by a template of another perk), #1502 (the superperk wording of
+CE3010 and CE4011), #1504 (a perk method with the name of a built-in method gives CE0007), #1505
+(CE0000 for a growing instance of a generic target).
 
 ## 1. The rulings
 
@@ -186,10 +200,20 @@ for the check, so it is judged as if it were used.
 
 ### 2.3 Statics
 
-<!-- docs-sweep: skip (planned: perk contracts) -->
 ```sushi
 perk Default:
     static fn default() Self
+
+struct Point:
+    i32 x
+    i32 y
+
+struct Box@(T):
+    T item
+
+extend i32 with Default:
+    static fn default() i32:
+        return 0
 
 extend Point with Default:
     static fn default() Point:
@@ -206,9 +230,12 @@ extend@(T) T[] with Default:
 fn make@(T: Default)() T:
     return T.default()
 
-let Point p = Point.default()             # concrete
-let Box@(i32) b = Box.default()           # generic base, the #573 rule
-let i32[] xs = make@(i32[])()             # type parameter, an array target
+fn main() i32:
+    let Point p = Point.default()             # concrete
+    let Box@(i32) b = Box.default()           # generic base, the #573 rule
+    let i32[] xs = make@(i32[])()             # type parameter, an array target
+    println("{p.x} {b.item} {xs.len()}")
+    return 0
 ```
 
 - `static fn` in a perk declares a method with no receiver. The implementation writes `static fn`
@@ -238,8 +265,13 @@ have no bare-name spelling. See [Method resolution](method-resolution.md).
 
 ### 2.4 Default bodies
 
-<!-- docs-sweep: skip (planned: perk contracts) -->
 ```sushi
+error ParseError:
+    Empty
+
+struct Point:
+    i32 x
+
 perk Describe:
     fn label() string
     fn describe() string:                 # default
@@ -254,11 +286,22 @@ extend Point with Describe:
     fn label() string:
         return "point"                    # describe() comes from the default
 
+extend Point with FromStr:
+    static fn parse(string s) Point | ParseError:
+        if (s == ""):
+            return Result.Err(ParseError.Empty)
+        return Result.Ok(Point(s.len() as i32))
+
 perk Tagged:
     fn tag() string:
         return "tagged"
 
 extend Point with Tagged                  # header-only: every method has a default
+
+fn main() i32:
+    let Point p = Point.parse_or("", nom Point(7))
+    println("{p.describe()} {p.x} {p.tag()}")
+    return 0
 ```
 
 - A perk method, instance or static, can carry a body. An implementation that omits it gets a
@@ -335,13 +378,18 @@ It is a template over the implementing type.
 - **The cache.** The interface digest of a perk includes its superperks, the static marker of each
   method, and, for a default, the digest of its body. A change of a default body invalidates the
   implementors, so a stale implementor cannot stay.
-- **The libraries.** The library manifest records the superperks, the static marker and the
-  default marker of each perk method. A unit that receives a default copy does not reuse an object.
+- **The libraries.** The library manifest records the superperks as the library writes them
+  (`p.Named` for a perk of another unit), the static marker and the default marker of each perk
+  method, and `--lib-info` prints them. A consumer of a source library does not read these
+  records: it compiles the source, so it resolves a superperk there. A unit that receives a
+  default copy does not reuse an object. The measurement of #1477 found no loss for
+  `<io/contracts>`: a program over `File.read_all()` and a program with its own `Reader` reuse
+  the same units on `main` and on this branch.
 
 ### 3.2 The one-seam places
 
-Each of these rules has ONE place in the code and a gate. The gates are added in the phase that
-adds the seam. The list is in [One-seam rules](../agents/one-seam-rules.md) when built.
+Each of these rules has ONE place in the code and a gate. The rows and their gates are in
+[One-seam rules](../agents/one-seam-rules.md).
 
 | Rule | The one place |
 |---|---|

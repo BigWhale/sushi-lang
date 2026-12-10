@@ -3517,7 +3517,8 @@ fn main() i32:
 An implementation method follows the rules of an extension method: a bare return, or an
 error channel. The rules of the contract:
 
-- The implementation gives every method of the perk ([`CE4005`](error-catalog.md#ce4005)), with the signature of the
+- The implementation gives every method of the perk that has no default body
+  ([`CE4005`](error-catalog.md#ce4005)), with the signature of the
   contract ([`CE4004`](error-catalog.md#ce4004)). A second implementation of one perk for one type is [`CE4002`](error-catalog.md#ce4002).
 - A name has one home on a type: a perk method beside an extension method of the same name
   is [`CE4007`](error-catalog.md#ce4007).
