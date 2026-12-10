@@ -4,8 +4,10 @@ cli/term -- the terminal: the width of text on the screen and its grapheme clust
 `graphemes` gives the extended grapheme clusters of a text (UAX #29). `width` gives the
 columns that a text takes on a terminal: a CJK character and most emoji take two columns,
 a combining mark and a control character take none. `width_cjk` is the same, but an East
-Asian Ambiguous character takes two columns. The data comes from `<cli/unicode_tables>`,
-which is generated from the Unicode Character Database.
+Asian Ambiguous character takes two columns. `visible_width`, `truncate`, `truncate_with`,
+`pad_right` and `pad_left` skip the escape sequences of a painted text: an escape sequence
+takes no column. The data comes from `<cli/unicode_tables>`, which is generated from the
+Unicode Character Database.
 :##
 
 use <cli/unicode_tables>
@@ -96,6 +98,20 @@ fn load_tables() Tables:
     return Tables(wide_lo, wide_hi, ambiguous_lo, ambiguous_hi, zero_lo, zero_hi,
         emoji_lo, emoji_hi, prepend_lo, prepend_hi, gcb_lo, gcb_hi, gcb_class,
         pict_lo, pict_hi, incb_lo, incb_hi, incb_class)
+
+##:
+Gives the sets, or empty sets. An ASCII text needs no lookup, so for an ASCII text the
+constant arrays are not copied.
+
+- Parameter full: True when the text has a code point above U+007F.
+- Returns: The sets, or empty sets when `full` is false.
+:##
+fn tables_if(bool full) Tables:
+    if (full):
+        return load_tables()
+    return Tables(from([]), from([]), from([]), from([]), from([]), from([]), from([]),
+        from([]), from([]), from([]), from([]), from([]), from([]), from([]), from([]),
+        from([]), from([]), from([]))
 
 ##:
 Gives the index of the range that holds a code point, with a binary search.
@@ -445,7 +461,7 @@ flag, or `\r\n`.
   This prints two lines: the letter `e` with its accent, then `x`.
 :##
 public fn graphemes(string text) Iterator@(string):
-    return Iterator.new(nom Graphemes(text.clone(), 0, load_tables()))
+    return Iterator.new(nom Graphemes(text.clone(), 0, tables_if(not text.is_ascii())))
 
 ##:
 Gives the columns that a text takes on a terminal. It is the sum of the widths of the
@@ -489,3 +505,245 @@ the rules of `width`, but an East Asian Ambiguous character takes 2 columns.
 :##
 public fn width_cjk(string text) i64:
     return cluster_width(text, true)
+
+##:
+Gives the end of the escape sequence that starts at a byte offset. A CSI (`ESC [`) ends
+with a byte from 0x40 to 0x7E. An OSC (`ESC ]`) ends with BEL or `ESC \`. Any other form is
+ESC, the bytes from 0x20 to 0x2F, and one character. A sequence with no end runs to the end
+of the text.
+
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the ESC byte.
+- Returns: The offset of the byte after the sequence.
+:##
+fn escape_end(u8[] b, i64 start) i64:
+    let i64 n = b.len()
+    let i64 at = start + 1
+    if (at >= n):
+        return n
+    if (b[at] == 0x5B):
+        at := at + 1
+        while (at < n):
+            if (b[at] >= 0x40 and b[at] <= 0x7E):
+                return at + 1
+            at := at + 1
+        return n
+    if (b[at] == 0x5D):
+        at := at + 1
+        while (at < n):
+            if (b[at] == 0x07):
+                return at + 1
+            if (b[at] == 0x1B and at + 1 < n and b[at + 1] == 0x5C):
+                return at + 2
+            at := at + 1
+        return n
+    while (at < n and b[at] >= 0x20 and b[at] <= 0x2F):
+        at := at + 1
+    if (at >= n):
+        return n
+    return at + seq_len(b[at])
+
+##:
+Gives the end of the piece of a text that starts at a byte offset. A piece is an escape
+sequence when its first byte is ESC, else it is one grapheme cluster.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the piece.
+- Returns: The offset of the byte after the piece.
+:##
+fn piece_end(Tables t, u8[] b, i64 start) i64:
+    if (b[start] == 0x1B):
+        return escape_end(b, start)
+    return cluster_end(t, b, start)
+
+##:
+Gives the columns of a piece of a text. An escape sequence takes 0 columns.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the piece.
+- Parameter end: The offset of the byte after the piece.
+- Returns: The columns.
+:##
+fn piece_width(Tables t, u8[] b, i64 start, i64 end) i64:
+    if (b[start] == 0x1B):
+        return 0
+    return span_width(t, b, start, end, false)
+
+##:
+Gives the columns of a text without its escape sequences.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Returns: The columns.
+:##
+fn visible_columns(Tables t, u8[] b) i64:
+    let i64 total = 0
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = piece_end(t, b, at)
+        total := total + piece_width(t, b, at, end)
+        at := end
+    return total
+
+##:
+Gives the longest start of a text that fits in a number of columns. Every escape sequence
+of the text stays in the result, also an escape sequence after the cut.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter cols: The columns, 0 or more.
+- Parameter tail: The text to put at the cut. It is not used when no cluster is cut.
+- Returns: The start of the text, with `tail` at the cut.
+:##
+fn cut(Tables t, u8[] b, i64 cols, string tail) string:
+    let u8[] out = from([])
+    let i64 used = 0
+    let bool done = false
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = piece_end(t, b, at)
+        let i64 w = piece_width(t, b, at, end)
+        if (b[at] == 0x1B or (not done and used + w <= cols)):
+            out.extend_range(b, at as i32, (end - at) as i32)
+            used := used + w
+        elif (not done):
+            done := true
+            out.extend_str(tail)
+        at := end
+    return string.from_bytes(nom out).realise("")
+
+##:
+Gives a number of columns that is 0 or more.
+
+- Parameter cols: The columns.
+- Returns: `cols`, or 0 when `cols` is less than 0.
+:##
+fn at_least_zero(i64 cols) i64:
+    if (cols < 0):
+        return 0
+    return cols
+
+##:
+Gives the columns that a text takes on a terminal, without its escape sequences. The rules
+are the rules of `width`. An escape sequence takes 0 columns: a CSI (`ESC [` to a byte from
+0x40 to 0x7E), an OSC (`ESC ]` to BEL or `ESC \`) and the short form `ESC x`. A sequence
+with no end takes 0 columns up to the end of the text.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(visible_width("\x1b[1mab\x1b[0m"))
+      return 0
+  ```
+  This prints `2`.
+:##
+public fn visible_width(string text) i64:
+    return visible_columns(tables_if(not text.is_ascii()), text.as_bytes())
+
+##:
+Gives the longest start of a text that fits in a number of columns. The text is measured
+with `visible_width`. A cut never splits a grapheme cluster, so when a wide cluster does not
+fit at the edge, the result is one column short. Every escape sequence of the text stays in
+the result, also those after the cut, so a reset at the end of a painted text stays.
+
+- Parameter text: The text.
+- Parameter cols: The columns. A value less than 0 is the same as 0.
+- Returns: The start of the text. A text that fits comes back the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{truncate("a日本", 2)}]")
+      return 0
+  ```
+  This prints `[a]`.
+:##
+public fn truncate(string text, i64 cols) string:
+    return cut(tables_if(not text.is_ascii()), text.as_bytes(), at_least_zero(cols), "")
+
+##:
+Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
+The result, with the tail, fits in the columns. The rules are the rules of `truncate`. A
+text that fits comes back the same, with no tail. When the tail is wider than the columns,
+the result is the start of the tail that fits.
+
+- Parameter text: The text.
+- Parameter cols: The columns. A value less than 0 is the same as 0.
+- Parameter tail: The text to put at the cut, for example `"…"`.
+- Returns: The start of the text and the tail, or the text when it fits.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(truncate_with("abcdef", 4, "…"))
+      return 0
+  ```
+  This prints `abc…`.
+:##
+public fn truncate_with(string text, i64 cols, string tail) string:
+    let i64 limit = at_least_zero(cols)
+    let Tables t = tables_if(not (text.is_ascii() and tail.is_ascii()))
+    let u8[] b = text.as_bytes()
+    if (visible_columns(t, b) <= limit):
+        return text.clone()
+    let u8[] tb = tail.as_bytes()
+    let i64 tail_cols = visible_columns(t, tb)
+    if (tail_cols > limit):
+        return cut(t, tb, limit, "")
+    return cut(t, b, limit - tail_cols, tail)
+
+##:
+Gives a text with spaces after it, up to a number of columns. The text is measured with
+`visible_width`.
+
+- Parameter text: The text.
+- Parameter cols: The columns.
+- Returns: The text and the spaces. A text that is as wide as `cols` or wider comes back
+  the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{pad_right("ab", 4)}]")
+      return 0
+  ```
+  This prints `[ab  ]`.
+:##
+public fn pad_right(string text, i64 cols) string:
+    let i64 used = visible_width(text)
+    if (used >= cols):
+        return text.clone()
+    return "{text}{" ".repeat(cols - used)}"
+
+##:
+Gives a text with spaces before it, up to a number of columns. The text is measured with
+`visible_width`.
+
+- Parameter text: The text.
+- Parameter cols: The columns.
+- Returns: The spaces and the text. A text that is as wide as `cols` or wider comes back
+  the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{pad_left("ab", 4)}]")
+      return 0
+  ```
+  This prints `[  ab]`.
+:##
+public fn pad_left(string text, i64 cols) string:
+    let i64 used = visible_width(text)
+    if (used >= cols):
+        return text.clone()
+    return "{" ".repeat(cols - used)}{text}"

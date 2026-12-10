@@ -1,0 +1,20 @@
+# pad_right and pad_left add spaces up to a number of columns. They measure with visible_width. A wider text comes back the same.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[ab  ]\n[  ab]\n[   ]\n[abcdef]\n[a ]\n[^[[1mab^[[0m  ]\n[ 日]\n[x]\n[  ^[[1mab^[[0m]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    println(show(pad_right("ab", 4)))
+    println(show(pad_left("ab", 4)))
+    println(show(pad_left("", 3)))
+    println(show(pad_right("abcdef", 3)))
+    println(show(pad_right(truncate("a日本", 2), 2)))
+    println(show(pad_right("\x1b[1mab\x1b[0m", 4)))
+    println(show(pad_left("日", 3)))
+    println(show(pad_right("x", -1)))
+    println(show(pad_left("\x1b[1mab\x1b[0m", 4)))
+    return 0
