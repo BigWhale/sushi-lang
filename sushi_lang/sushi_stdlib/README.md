@@ -96,6 +96,8 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
   reads `EINTR` and the `fseek` whences, from `<sys/platform>`. It has no
   `.bc`, so it is in `_virtual_units`.
+- `crypto/hmac` (`src_sushi/crypto/hmac.sushi`) — HMAC-SHA-256 and HMAC-SHA-512 of
+  RFC 2104, and `tags_equal` for a check of two tags with no early exit.
 - `crypto/sha2` (`src_sushi/crypto/sha2.sushi`) — the SHA-2 digests of FIPS 180-4
   (SHA-256 for now), one-shot and in pieces.
 - `encoding/binary` (`src_sushi/encoding/binary.sushi`) — fixed-width

@@ -12,7 +12,7 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<time/date>`, `<math>`,
 `<random>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
 `<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
-`<compression/zlib>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
+`<compression/zlib>`, `<crypto/hmac>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
 `<net/ip>`, `<net/url>`, `<net/error>`, `<net/handle>`, `<text/ascii>`, `<toolchain/slib>`. API details: `docs/stdlib/**`.
 An import brings a module's NAMES; a method of a built-in type needs NO import (`s.len()`,
 `s.lines()`, `xs.map(f)`, `b.is_ascii_digit()`, `.sort()`), see Extension visibility in

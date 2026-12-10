@@ -6,6 +6,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<crypto/hmac>`.** `hmac_sha256(u8[] key, u8[] message)` and
+  `hmac_sha512(u8[] key, u8[] message)` give the HMAC tags of RFC 2104 as 32 and 64 bytes.
+  `tags_equal(u8[] a, u8[] b)` checks two tags with no early exit.
 - **The module `<crypto/sha2>`.** `sha256(u8[] data)` and `sha512(u8[] data)` give the
   SHA-256 and SHA-512 digests of FIPS 180-4 as 32 and 64 bytes. `Sha256` and `Sha512` take
   the bytes in pieces: `Sha256.new()` or `Sha512.new()`, `update`, and `finish`.

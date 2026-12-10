@@ -138,6 +138,7 @@ nav:
           - Compression (zlib): stdlib/compression/zlib.md
       - Cryptography:
           - stdlib/crypto/index.md
+          - HMAC: stdlib/crypto/hmac.md
           - SHA-2: stdlib/crypto/sha2.md
       - Files and I/O:
           - stdlib/io/index.md

@@ -31,6 +31,7 @@ Complete reference for Sushi's standard library modules and types.
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
 
 ### Cryptography
+- [HMAC](stdlib/crypto/hmac.md) - HMAC-SHA-256 and HMAC-SHA-512 tags (RFC 2104)
 - [SHA-2](stdlib/crypto/sha2.md) - The SHA-256 digest of bytes (FIPS 180-4)
 
 ### I/O Operations
@@ -82,6 +83,7 @@ use <collections/strings>  # StringBuilder
 use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
 use <compression/zlib>     # DEFLATE and the zlib container
+use <crypto/hmac>          # HMAC-SHA-256 and HMAC-SHA-512
 use <crypto/sha2>          # SHA-256 digest of bytes
 use <encoding/base64>      # Base64 encode and decode
 use <encoding/crc32>       # CRC-32 of bytes
@@ -418,6 +420,12 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `read_u16_le(i64 at)` ... `read_u64_be(i64 at)` - Read a fixed-width unsigned integer from a `u8[]` at an offset, in either byte order; `Maybe.None()` when it does not fit
 - `push_u16_le(v)` ... `push_u64_be(v)` - Append the bytes of a fixed-width unsigned integer to a `u8[]`, in either byte order
+
+### Cryptography (`use <crypto/hmac>`)
+
+- `hmac_sha256(u8[] key, u8[] message)` - The HMAC-SHA-256 tag, 32 bytes
+- `hmac_sha512(u8[] key, u8[] message)` - The HMAC-SHA-512 tag, 64 bytes
+- `tags_equal(u8[] a, u8[] b)` - Checks two tags with no early exit; do not compare a tag with `==`
 
 ### Cryptography (`use <crypto/sha2>`)
 

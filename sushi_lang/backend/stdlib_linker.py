@@ -97,6 +97,7 @@ class StdlibLinker:
         "collections/iter",
         "collections/sort",
         "compression/zlib",
+        "crypto/hmac",
         "crypto/sha2",
         "encoding/base64",
         "encoding/binary",
