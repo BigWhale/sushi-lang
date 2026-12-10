@@ -1,0 +1,13 @@
+# The free functions read_all() and read_text() of <io/contracts> are gone; the
+# default methods of Reader took their place. A free call is an undefined
+# function, one diagnostic and no internal error. The method form is r.read_all().
+# EXPECT_ERROR_CODES_EXACT: CE2008
+use <io/fs>
+
+fn slurp(string path) string | IoError:
+    let File f = open(path, FileMode.Read())??
+    return Result.Ok(read_all(poke f)??)
+
+fn main() i32:
+    println(slurp("/no/such/file").realise(""))
+    return 0

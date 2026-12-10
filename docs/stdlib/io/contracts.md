@@ -196,9 +196,6 @@ fn main() i32:
     return 0
 ```
 
-The free functions `read_text@(R: Reader)(poke R r, i64 max)` and
-`read_all@(R: Reader)(poke R r)` have the same bodies. Use the methods.
-
 ## SeekFrom.whence() i32
 
 ```sushi

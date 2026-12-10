@@ -242,8 +242,9 @@ fn main() i32:
 
 A user perk gives its methods, with their modes and their error channel. A method of
 the perk that declares `| E` gives a `Result@(T, E)` at the call, as a method of a
-concrete type does. `read_all@(R: Reader)` in `<io/contracts>` is the stdlib case: its
-body calls `poke self` methods with `| IoError` through the constraint.
+concrete type does. A generic `@(R: Reader)` over the stdlib perk `Reader` of
+`<io/contracts>` is the stdlib case: its body calls the `poke self` methods `read_bytes()`
+and `read_all()` with `| IoError` through the constraint.
 
 Two constraints of one `T` that both declare a method of one name give that name two
 homes. The body cannot call it, and the template is [CE4015](../error-catalog.md#ce4015), at the second

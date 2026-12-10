@@ -16,7 +16,10 @@ All notable changes to Sushi Lang will be documented in this file.
   and a user type that writes only `read` and `read_bytes`. A generic with the bound
   `R: Reader` calls them too. An implementation that writes its own `read_all` or
   `read_text` overrides the default. The extensions `File.read_all` and
-  `BufReader.read_all` are gone; the default method takes their place.
+  `BufReader.read_all` are gone; the default method takes their place. BREAKING: the free
+  functions `read_all@(R: Reader)(poke R r)` and `read_text@(R: Reader)(poke R r, i64 max)`
+  of `<io/contracts>` are gone. Write `r.read_all()` and `r.read_text(max)`; a free call is
+  now CE2008.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
