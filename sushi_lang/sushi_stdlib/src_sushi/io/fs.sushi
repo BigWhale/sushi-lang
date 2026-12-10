@@ -7,6 +7,9 @@ when imported (`use <io/fs>`). It builds on the <io/files> primitives and the
 walk() recurses over read_dir(), and mkdir_all()/remove_all() are the
 recursive forms of mkdir() and remove()/rmdir().
 
+File implements Reader, Writer and Seek here. A File gets read_all() and read_text() from
+the default methods of Reader.
+
 Limitations: stat() costs two system calls, one stat and one lstat. walk() lists regular
 files only and does not follow a directory symlink, so a linked tree stays
 unvisited and a loop cannot form.
@@ -729,7 +732,7 @@ extend File with Reader:
     - Errors: IoError, when the read failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
     :##
     fn read(poke self, i64 max) string | IoError:
-        return Result.Ok(read_text(poke self, max)??)
+        return Result.Ok(self.read_text(max)??)
 
     ##:
     Reads what one read gives, as bytes.
@@ -805,18 +808,6 @@ extend File with Seek:
         return Result.Ok(fd_seek(self.fd, offset, origin.whence())??)
 
 ##:
-Reads the rest of the file, from the current position, as text.
-
-The whole answer is held in memory at once. A large file wants read() in a loop, or the
-buffered reader.
-
-- Returns: Everything from the current position to the end.
-- Errors: IoError, when a read failed.
-:##
-public extend File read_all(poke self) string | IoError:
-    return Result.Ok(read_all(poke self)??)
-
-##:
 Reads one line, without its newline.
 
 A blank line is Some("") and the end of the file is None, so the two are never the same
@@ -839,7 +830,7 @@ Reads one character, as text.
 - Errors: IoError, when the read failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
 :##
 public extend File readch(poke self) string | IoError:
-    return Result.Ok(read_text(poke self, 1)??)
+    return Result.Ok(self.read_text(1)??)
 
 ##:
 Writes text and a newline.

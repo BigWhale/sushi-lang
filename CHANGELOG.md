@@ -11,6 +11,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `""`, and `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` give an empty
   value. Call it as `i32.default()`, `List.default()` or `T.default()` under the bound
   `T: Default`. There is no derive: a user type writes `extend Point with Default`.
+- **`read_all()` and `read_text(max)` are default methods of `Reader` (#1477).** Each
+  `Reader` gets `r.read_all()` and `r.read_text(max)`: `File`, `BufReader@(R)`, `TcpStream`
+  and a user type that writes only `read` and `read_bytes`. A generic with the bound
+  `R: Reader` calls them too. An implementation that writes its own `read_all` or
+  `read_text` overrides the default. The extensions `File.read_all` and
+  `BufReader.read_all` are gone; the default method takes their place.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for

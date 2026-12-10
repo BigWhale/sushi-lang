@@ -75,7 +75,9 @@ the contracts take `poke self` (ruling on #546), so a generic written over `Read
 a `BufReader@(File)` and a `File` alike.
 
 **`<io/contracts>` is what a handle can DO**: three perks and nothing else -- `Reader`
-(`read`, `read_bytes`), `Writer` (`write`, `write_bytes`, `flush`) and `Seek` (`seek`).
+(`read`, `read_bytes`, and the DEFAULT methods `read_text` and `read_all`, which call
+`read_bytes` and never `read`, so a `read()` that calls `self.read_text(max)` makes no
+loop), `Writer` (`write`, `write_bytes`, `flush`) and `Seek` (`seek`).
 `File` implements all three, `TcpStream` implements `Reader` and `Writer`, `TcpListener`
 none. **Every contract method answers `IoError`**, and it must: a contract carries ONE
 signature, `| Self` is refused and there is no associated type, so a method cannot answer `FileError` here and `NetError`

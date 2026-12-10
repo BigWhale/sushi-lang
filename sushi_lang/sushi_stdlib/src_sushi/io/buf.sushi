@@ -14,9 +14,10 @@ BufReader@(R) implements Reader and BufWriter@(W) implements Writer (ruling on #
 2026-09-02). A buffered read MOVES the cursor, so the contracts take `poke self`; the
 console handles are unit variables (`var`, docs/design/unit-storage.md), which is what
 gives `stdout.write(...)` an address to reach. A generic written `@(R: Reader)` therefore
-takes a File, a TcpStream or a BufReader@(File) alike. The extra verbs only a buffer can
-offer -- read_line(), read_all(), lines(), fill() -- stay concrete methods; a contract for
-that direction (Rust's BufRead) is a separate, later question.
+takes a File, a TcpStream or a BufReader@(File) alike, and a BufReader gets read_all() and
+read_text() from the defaults of Reader. The extra verbs only a buffer can offer --
+read_line(), lines(), fill() -- stay concrete methods; a contract for that direction
+(Rust's BufRead) is a separate, later question.
 
 fill() and drain_if_full() are public, so a caller can refill or drain a buffer at a
 time that it chooses.
@@ -130,7 +131,7 @@ extend@(R) BufReader@(R) with Reader:
     - Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
     :##
     fn read(poke self, i64 max) string | IoError:
-        return Result.Ok(read_text(poke self, max)??)
+        return Result.Ok(self.read_text(max)??)
 
 ##:
 Reads one line, without its newline.
@@ -166,18 +167,6 @@ public extend@(R) BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
     let string text = string.from_bytes(nom line)??
     let Maybe@(string) got = Maybe.Some(text)
     return Result.Ok(got)
-
-##:
-Reads everything left, as text.
-
-The whole answer is held in memory at once, so a large input wants read_line() or
-read() in a loop instead.
-
-- Returns: Everything from the cursor to the end of input.
-- Errors: IoError, when a refill failed.
-:##
-public extend@(R) BufReader@(R) read_all(poke self) string | IoError:
-    return Result.Ok(read_all(poke self)??)
 
 ##:
 Hands the handle back and ends the reader.

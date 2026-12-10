@@ -12,10 +12,10 @@ use <io/contracts>
 
 ## Overview
 
-The module declares three perks, two functions over them, [`read_text`](#read_text) and
-[`read_all`](#read_all), and
-one method, [`SeekFrom.whence()`](#seekfromwhence-i32) -- no struct and no constant. A
-consumer writes `@(R: Reader)` and takes a `File`, a `TcpStream`, or anything later that
+The module declares three perks and one method,
+[`SeekFrom.whence()`](#seekfromwhence-i32) -- no struct and no constant. `Reader` gives two
+default methods, [`read_text`](#read_text) and [`read_all`](#read_all), to each type that
+implements it. A consumer writes `@(R: Reader)` and takes a `File`, a `TcpStream`, or anything later that
 satisfies the contract.
 
 It is also the HOME of one predefined enum, `SeekFrom`, the origin `Seek.seek` takes, and
@@ -27,7 +27,7 @@ names into a unit, `use <io/contracts> as io` puts them behind the dot
 
 | perk | methods | who implements it |
 |---|---|---|
-| `Reader` | `read`, `read_bytes` | `File`, `TcpStream`, `BufReader@(R)` |
+| `Reader` | `read`, `read_bytes`; the defaults `read_text`, `read_all` | `File`, `TcpStream`, `BufReader@(R)` |
 | `Writer` | `write`, `write_bytes`, `flush` | `File`, `TcpStream`, `BufWriter@(W)` |
 | `Seek` | `seek` | `File` |
 
@@ -38,6 +38,8 @@ position to move.
 public perk Reader:
     fn read(poke self, i64 max) string | IoError
     fn read_bytes(poke self, i64 max) u8[] | IoError
+    fn read_text(poke self, i64 max) string | IoError    # a default
+    fn read_all(poke self) string | IoError              # a default
 
 public perk Writer:
     fn write(poke self, string data) ~ | IoError
@@ -101,8 +103,8 @@ can be up to 3 bytes longer than `max`. This holds also when a refill of a buffe
 network splits the character. Bytes that are not UTF-8, also a character that the end of
 input cuts, give `IoError.InvalidUtf8` with the byte offset of the first bad byte. Valid
 text never fails. `read_bytes()` is the twin that gives the exact bytes, and it can split a
-character. The `read()` of `File`, `TcpStream` and `BufReader` forwards to
-[`read_text`](#read_text); a user type that implements `Reader` can do the same.
+character. The `read()` of `File`, `TcpStream` and `BufReader` calls
+[`self.read_text(max)`](#read_text); a user type that implements `Reader` can do the same.
 
 An EMPTY answer means end of input, which is what lets a caller loop until the answer is
 empty. A short answer is not an end: a pipe hands over whatever has arrived.
@@ -128,10 +130,20 @@ have to add it back.
 Getting bytes onto the DISK is `fsync`, a much stronger promise, and not what `flush`
 means.
 
-## read_text
+## The default methods of Reader
+
+A type that implements `Reader` writes `read` and `read_bytes`. It gets `read_text` and
+`read_all` from the perk: each one is a default method, with a body in the perk. An
+implementation that writes its own `read_text` or `read_all` overrides the default, and
+then its own method runs, also through a generic over `Reader`.
+
+Both defaults call `read_bytes` and never `read`. So a `read` that calls
+`self.read_text(max)` makes no loop.
+
+### read_text
 
 ```sushi
-public fn read_text@(R: Reader)(poke R r, i64 max) string | IoError
+fn read_text(poke self, i64 max) string | IoError
 ```
 
 Reads what one `read_bytes(max)` gives, as text, and never cuts a character: when the last
@@ -144,7 +156,7 @@ use <io/fs>
 
 fn first_text(string path) string | IoError:
     let File f = open(path, FileMode.Read())??
-    return Result.Ok(read_text(poke f, 16 as i64)??)
+    return Result.Ok(f.read_text(16)??)
 
 fn main() i32:
     match first_text("/no/such/file"):
@@ -153,34 +165,39 @@ fn main() i32:
     return 0
 ```
 
-## read_all
+### read_all
 
 ```sushi
-public fn read_all@(R: Reader)(poke R r) string | IoError
+fn read_all(poke self) string | IoError
 ```
 
 Reads everything left in a reader, from its position to the end of input, as text. The
-function takes `read_bytes()` until the answer is empty, keeps the bytes, and converts them
-once at the end, so a multi-byte character that one read splits is joined again. The whole
-answer is held in memory at once. Bytes that are not UTF-8 give `IoError.InvalidUtf8`.
+method calls `read_bytes()` until the answer is empty, keeps the bytes, and converts them
+one time at the end, so a multi-byte character that one read cuts is joined again. The
+whole answer is in memory at one time. Bytes that are not UTF-8 give
+`IoError.InvalidUtf8`.
 
-This is the one copy of the loop. `File.read_all()` and `BufReader.read_all()` forward to
-it, so `f.read_all()` and `read_all(poke f)` give the same answer, and a user type that
-implements `Reader` gets the function for nothing.
+`File`, `BufReader@(R)`, `TcpStream` and a user type that implements `Reader` all get
+`r.read_all()`. A generic over `Reader` calls it too:
 
 ```sushi
 use <io/fs>
 
-fn slurp(string path) string | IoError:
-    let File f = open(path, FileMode.Read())??
-    return Result.Ok(read_all(poke f)??)
+fn slurp@(R: Reader)(poke R r) string | IoError:
+    return Result.Ok(r.read_all()??)
 
 fn main() i32:
-    match slurp("/no/such/file"):
-        Result.Ok(text) -> println(text)
+    match open("/no/such/file", FileMode.Read()):
+        Result.Ok(nom f) ->
+            match slurp(poke f):
+                Result.Ok(text) -> println(text)
+                Result.Err(_) -> println("not read")
         Result.Err(_) -> println("Mostly Harmless: no such file")
     return 0
 ```
+
+The free functions `read_text@(R: Reader)(poke R r, i64 max)` and
+`read_all@(R: Reader)(poke R r)` have the same bodies. Use the methods.
 
 ## SeekFrom.whence() i32
 
@@ -249,9 +266,6 @@ fn main() i32:
 
 ## Limitations
 
-- A perk has no default implementations, so a convenience above these methods is a free
-  generic function rather than a provided method -- `read_text` and `read_all` are the two
-  this module ships.
 - A perk cannot carry a type parameter ([CE4010](../../error-catalog.md#ce4010)), so there is no `Reader@(T)`.
 - A perk method beside a concrete method of the same name on one type is [CE4007](../../error-catalog.md#ce4007). Each name
   has exactly one home.
