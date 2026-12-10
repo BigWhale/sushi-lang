@@ -2,7 +2,7 @@
 from __future__ import annotations
 from contextlib import nullcontext
 from dataclasses import replace
-from typing import Any, Callable, Dict, Iterator, NamedTuple, Optional, Tuple, Set, TYPE_CHECKING
+from typing import Callable, Dict, Iterator, NamedTuple, Optional, Tuple, Set, TYPE_CHECKING
 
 from sushi_lang.semantics.ast import ExtendDef
 from sushi_lang.semantics.typesys import DynamicArrayType, EnumType, Type, StructType
@@ -15,6 +15,7 @@ from sushi_lang.semantics.passes.collect import GenericExtensionMethod
 from sushi_lang.internals.errors import raise_internal_error
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.ast import ExtendWithDef
     from sushi_lang.semantics.generics.monomorphize.transformer import TypeSubstitutor
 
 
@@ -58,7 +59,7 @@ def substitute_header(decl, substitution: Dict[str, Type], body):
     )
 
 
-def _cutting(substitutor: "TypeSubstitutor", filename: Optional[str], target):
+def cutting(substitutor: "TypeSubstitutor", filename: Optional[str], target):
     """The copy of a method template in `filename` for the instance `target` is cut.
 
     The key of the copy is the interned name of its target type, the key a nested call
@@ -116,7 +117,7 @@ def monomorphize_extension_method(
     substitution = _type_substitution(generic_method.type_params, type_args)
     substitution.update(_type_substitution(generic_method.method_type_param_names,
                                            method_type_args))
-    with _cutting(substitutor, generic_method.filename, concrete_target_type):
+    with cutting(substitutor, generic_method.filename, concrete_target_type):
         concrete = substitute_signature(generic_method.decl, substitution, substitutor)
     concrete.target_type = concrete_target_type
     concrete.method_type_args = tuple(method_type_args)
@@ -283,8 +284,8 @@ def judge_error_arguments(generic_extensions, instances, substitutor: "TypeSubst
 class PerkImplCopy(NamedTuple):
     """The copy of a template for one type, and the block of the copies of the defaults
     of its perk that the template omits (#1476), or None."""
-    impl: Any
-    defaults: Any
+    impl: "ExtendWithDef"
+    defaults: Optional["ExtendWithDef"]
 
 
 def monomorphize_perk_impl(
@@ -308,7 +309,7 @@ def monomorphize_perk_impl(
     (`materialize_default_methods`, #1476). The header of a template check takes none.
     """
     substitution = _type_substitution(template.type_params, type_args)
-    with _cutting(substitutor, template.filename, concrete_target_type):
+    with cutting(substitutor, template.filename, concrete_target_type):
         methods = [substitute_signature(method, substitution, substitutor)
                    for method in template.impl.methods]
     # Each copy carries the template's spans, so a diagnostic in its body is told once

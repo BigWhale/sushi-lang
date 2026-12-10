@@ -54,17 +54,20 @@ def _copy(default: 'FuncDef', target_type: 'Type', perk: str, unit: Optional[str
     """One default body, with `Self` replaced by `target_type` in its signature and body.
 
     The body is a copy of its own (the substitution of the monomorphizer with no type
-    parameter), so the stamps of the passes are per copy. The copy keeps the spans of the
+    parameter), so the stamps of the passes are per copy. The substitutor puts the target in
+    the place of `Self` in each written type BEFORE it interns the type, so no instance over
+    `Self` (`Maybe@(Self)`, `(Self, i32)`) reaches a program table. The copy keeps the spans of the
     default and carries its template identity, so a fault that the check at the perk
     reported is not reported again.
     """
     from sushi_lang.semantics.channel import has_channel
     from sushi_lang.semantics.generics.extension_targets import perk_default_template_id
-    from sushi_lang.semantics.generics.extensions import _cutting
+    from sushi_lang.semantics.generics.extensions import cutting
     from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
     from sushi_lang.semantics.receiver import normalize_method, substitute_receiver
 
-    with _cutting(substitutor, filename, target_type):
+    with cutting(substitutor, filename, target_type), \
+            substitutor.replacing_receiver(target_type):
         body = substitutor.substitute_body(default.body, {})
     copy = replace(
         default,

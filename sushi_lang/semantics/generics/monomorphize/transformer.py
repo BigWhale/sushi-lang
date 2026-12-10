@@ -1,7 +1,8 @@
 """Type parameter substitution and AST transformation."""
 from __future__ import annotations
 from dataclasses import fields, replace
-from typing import Dict, List, Optional, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Dict, Iterator, List, Optional, TYPE_CHECKING
 import copy
 
 from sushi_lang.internals import errors as er
@@ -101,9 +102,27 @@ class TypeSubstitutor:
     def __init__(self, monomorphizer):
         """Initialize substitutor with reference to parent monomorphizer."""
         self.monomorphizer = monomorphizer
+        # The type that `Self` stands for while the copy of a default body of a perk is
+        # cut (#1476, `replacing_receiver`), else None.
+        self._receiver: Optional[Type] = None
+
+    @contextmanager
+    def replacing_receiver(self, target: Type) -> Iterator[None]:
+        """Each type that this substitutor reads names `target` in the place of `Self`,
+        BEFORE it is substituted and interned: no instance over `Self` reaches a program
+        table (the copy of a default body, `generics/default_methods.py`)."""
+        saved = self._receiver
+        self._receiver = target
+        try:
+            yield
+        finally:
+            self._receiver = saved
 
     def substitute_type(self, ty: Type, substitution: Dict[str, "Type | TypePack"]) -> Type:
         """Recursively substitute type parameters in a type."""
+        if self._receiver is not None:
+            from sushi_lang.semantics.receiver import substitute_receiver
+            ty = substitute_receiver(ty, self._receiver) or ty
         if isinstance(ty, TypeParameter):
             if ty.name in substitution:
                 result = substitution[ty.name]

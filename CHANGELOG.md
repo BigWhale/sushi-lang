@@ -127,7 +127,7 @@ All notable changes to Sushi Lang will be documented in this file.
   method of the perk has a default. A fault in a default is reported one time, at the perk,
   also when a type implements the perk: the copies give no second diagnostic. The interface
   digest of a perk holds the digest of each default body, so an edit of a default body
-  rebuilds each unit that implements the perk. The library manifest marks a perk method with
+  rebuilds the unit of the perk and each unit that depends on it. The library manifest marks a perk method with
   a default (`"default": true`), and `--lib-info` prints `(default)` after it.
 - **BREAKING changes of #1476.** Each of these gave another diagnostic before:
   - A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body.
@@ -136,10 +136,11 @@ All notable changes to Sushi Lang will be documented in this file.
   - An implementation that omits a method with a default body was CE4005; it now gets a
     copy of the default. A header-only implementation of a perk whose methods all have a
     default was CE4005 too; it is now valid.
-  - An extension method with the name of an omitted default on the same type compiled; it
-    is now CE4007, with the caret at the perk name of the implementation.
-  - Two perks that each give a type one name through an omitted default compiled until the
-    two copies met; it is now CE4015 at the perk name of the second implementation.
+  - An extension method with the name of an omitted default on the same type was CE4005
+    (the omitted method); it is now CE4007, with the caret at the perk name of the
+    implementation.
+  - Two perks that each give a type one name through an omitted default were CE4005 (the
+    omitted methods); it is now CE4015 at the perk name of the second implementation.
   - The manifest METHOD record has a new optional key, `"default"`.
 
 ## [0.18.1] - 2026-12-10

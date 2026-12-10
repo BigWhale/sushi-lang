@@ -1,0 +1,78 @@
+# A default body writes types over `Self` in its locals: `Maybe@(Self)`, `(Self, i32)` and
+# `Pair@(Self, i32)`, in an instance default and in a static default. The copy for a
+# concrete, a generic-target and an array-target implementation puts the type of the
+# implementation in the place of `Self` before any type is made, and each copy runs.
+# EXPECT_STDOUT_EXACT: "pt false 2 3\npt 7\nbx false 2 3\nbx 7\narr false 2 3\narr 7\n"
+struct Pair@(A, B):
+    A first
+    B second
+
+perk Describe:
+    fn label() string
+    fn me() Self
+    static fn make() Self
+    fn describe() string:
+        let Maybe@(Self) m = Maybe.None()
+        let (Self, i32) t = (self.me(), 2)
+        let Pair@(Self, i32) p = Pair(self.me(), 3)
+        return "{self.label()} {m.is_some()} {t.1} {p.second}"
+    static fn built() string:
+        let Maybe@(Self) m = Maybe.Some(Self.make())
+        let (Self, i32) t = (Self.make(), 7)
+        let Pair@(Self, i32) p = Pair(Self.make(), t.1)
+        match m:
+            Maybe.Some(v) -> return "{v.label()} {p.second}"
+            Maybe.None() -> return "none"
+
+struct Point:
+    i32 x
+
+struct Box@(T):
+    T v
+
+extend Point with Describe:
+    fn label() string:
+        return "pt"
+    fn me() Point:
+        return Point(self.x)
+    static fn make() Point:
+        return Point(0)
+
+extend@(T: Clone + Zero) Box@(T) with Describe:
+    fn label() string:
+        return "bx"
+    fn me() Box@(T):
+        return Box(self.v.clone())
+    static fn make() Box@(T):
+        return Box(T.zero())
+
+extend@(T: Clone) T[] with Describe:
+    fn label() string:
+        return "arr"
+    fn me() T[]:
+        return self.clone()
+    static fn make() T[]:
+        let T[] out = from([])
+        return out
+
+perk Zero:
+    static fn zero() Self
+
+extend i32 with Zero:
+    static fn zero() i32:
+        return 0
+
+fn built_of@(T: Describe)() string:
+    return T.built()
+
+fn main() i32:
+    let Point p = Point(1)
+    let Box@(i32) b = Box(1)
+    let i32[] xs = from([1, 2])
+    println(p.describe())
+    println(built_of@(Point)())
+    println(b.describe())
+    println(built_of@(Box@(i32))())
+    println(xs.describe())
+    println(built_of@(i32[])())
+    return 0
