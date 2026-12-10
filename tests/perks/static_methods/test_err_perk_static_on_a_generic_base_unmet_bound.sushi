@@ -1,0 +1,20 @@
+# A static perk method on a generic base: the implementation has the bound `T: Default`,
+# and the type argument does not satisfy it (CE4006).
+# EXPECT_ERROR_CODES_EXACT: CE4006
+perk Default:
+    static fn default() Self
+
+struct Plain:
+    i32 n
+
+struct Tag@(T):
+    T value
+
+extend@(T: Default) Tag@(T) with Default:
+    static fn default() Tag@(T):
+        return Tag(T.default())
+
+fn main() i32:
+    let Tag@(Plain) t = Tag.default()
+    println("{t.value.n}")
+    return 0

@@ -1,5 +1,6 @@
 # An array target can implement a perk that has a static. `i32[].default()` has no
-# spelling; the call through a type parameter is a later step.
+# spelling; the call through a type parameter is in
+# `test_perk_static_through_a_type_parameter_on_an_array.sushi`.
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
 perk Default:
     static fn default() Self

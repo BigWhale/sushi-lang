@@ -8,7 +8,7 @@ from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.error_reporter import PassErrorReporter
 from sushi_lang.semantics.ast import (
-    Program, FuncDef, ConstDef, ExtendDef, ExtendWithDef, Block, Stmt, Let, ExprStmt, Return, Print, PrintLn, Assert, While, Foreach, Expand, Match, MatchArm, Break,
+    Program, BoundedTypeParam, FuncDef, ConstDef, ExtendDef, ExtendWithDef, Block, Stmt, Let, ExprStmt, Return, Print, PrintLn, Assert, While, Foreach, Expand, Match, MatchArm, Break,
     If, Expr, Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall,
     DynamicArrayNew, DynamicArrayFrom, Rebind, Continue, CastExpr, MemberAccess, EnumConstructor, TryExpr, Borrow, RangeExpr, Spread, Lambda, TupleLiteral, destructure_binders, pattern_bindings,
 )
@@ -101,6 +101,10 @@ class ScopeAnalyzer:
         # The written type-pack names of the instance being checked; the typecheck pass
         # says CE0144 at a use of one (#1109).
         self._pack_names: Tuple[str, ...] = ()
+        # The type parameters that the body in progress may write before a dot
+        # (`T.default()`, #1475): those of a generic function, of a generic extension and
+        # of a generic perk implementation, as written. A local of the name wins.
+        self._type_params: frozenset[str] = frozenset()
         # The collected function tables, concrete and generic. The function rung reads
         # them through this unit's scope, as the typecheck pass does (#1013).
         self.function_tables = function_tables
@@ -330,13 +334,16 @@ class ScopeAnalyzer:
         return self.namespaces.is_namespace(name)
 
     def is_type(self, name: str) -> bool:
-        """A type name, of every kind `statics.names_a_type` knows.
+        """A type name, of every kind `statics.names_a_type` knows, and a type parameter
+        of the body in progress (#1475).
 
         A compiler type that a built-in static is called on (`Iterator.new`) is a type
         name too, though no table declares it (#1259).
         """
         from sushi_lang.semantics import statics
-        return name in statics.BUILTIN_STATICS or statics.names_a_type(
+        if name in self._type_params or name in statics.BUILTIN_STATICS:
+            return True
+        return statics.names_a_type(
             name,
             structs=self.structs.by_name.keys(),
             enums=self.enums.by_name.keys(),
@@ -517,6 +524,7 @@ class ScopeAnalyzer:
         self.reporter.enter_body(func)
         self._push_scope()
         self._pack_names = func.pack_names
+        self._type_params = _written_type_params(func.type_params)
 
         # A plain function has no receiver; a stale flag from a previously checked
         # `poke self` method must not make `self := v` legal here (#327).
@@ -541,6 +549,7 @@ class ScopeAnalyzer:
     def _check_extension_body(self, ext: ExtendDef) -> None:
         self._push_scope()
         self._pack_names = ()
+        self._type_params = _written_type_params(ext.type_params, ext.target_params)
 
         # Add implicit 'self' parameter first - this is the receiver of the method
         # It should not be declared explicitly by the user. A `poke self` receiver
@@ -559,12 +568,15 @@ class ScopeAnalyzer:
         """Check all methods in a perk implementation."""
         for method in perk_impl.methods:
             with self._reports_of(method), self._bindings_of(method, receiver=True):
-                self._check_perk_method(method)
+                self._check_perk_method(method, perk_impl.target_params)
 
-    def _check_perk_method(self, method: FuncDef) -> None:
+    def _check_perk_method(self, method: FuncDef,
+                           target_params: Tuple[Optional[BoundedTypeParam], ...] = ()) -> None:
         # Whether this body is one of many copies of one source (#800).
         self.reporter.enter_body(method)
         self._push_scope()
+        self._pack_names = ()
+        self._type_params = _written_type_params(method.type_params, target_params)
 
         # The implicit 'self' parameter: the target type instance. `poke self` (#327)
         # makes it rebindable, as in extension methods. A static method has no receiver;
@@ -881,6 +893,10 @@ class ScopeAnalyzer:
             # name, so the receiver is a variable use.
             if self._is_bound_local(receiver_name):
                 self._check_expression(expr.receiver)
+            elif expr.receiver_type is not None:
+                # A type parameter in a copy of a template, or `Self` (#1475): the field
+                # holds the type, so the name is a type whatever the tables hold.
+                self._resolve(expr.receiver, receiver_name, BareName.TYPE)
             elif self._is_namespace(receiver_name):
                 self._resolve(expr.receiver, receiver_name, BareName.NAMESPACE)
             elif self._names_a_type(receiver_name):
@@ -1022,3 +1038,10 @@ _EXPRESSION_HANDLERS: Dict[type, Callable[[ScopeAnalyzer, Any], None]] = {
     TupleLiteral: ScopeAnalyzer._check_tuple_literal,
     **{kind: ScopeAnalyzer._check_leaf_expression for kind in _LEAF_EXPRS},
 }
+
+
+def _written_type_params(*lists) -> frozenset[str]:
+    """The names of the type parameters that a body may write before a dot: each list of
+    `BoundedTypeParam` (or None entries), with no pack."""
+    return frozenset(param.name for written in lists for param in written or ()
+                     if param is not None and not param.is_pack)

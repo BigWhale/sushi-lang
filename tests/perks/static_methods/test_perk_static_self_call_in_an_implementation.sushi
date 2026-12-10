@@ -1,0 +1,52 @@
+# `Self.x()` in a perk implementation is a static call on the implementing type: on a
+# concrete target (`Point`) and on a generic target (`Box@(T)`), in a static method and
+# in an instance method.
+# EXPECT_STDOUT_EXACT: "3 4 7 3\n"
+perk Make:
+    static fn origin() Self
+    static fn make() Self
+    fn sum() i32
+
+struct Point:
+    i32 x
+    i32 y
+
+struct Box@(T):
+    T item
+
+extend Point with Make:
+    static fn origin() Point:
+        return Point(3, 4)
+
+    static fn make() Point:
+        return Self.origin()
+
+    fn sum() i32:
+        let Point o = Self.origin()
+        return o.x + o.y
+
+extend i32 with Make:
+    static fn origin() i32:
+        return 3
+
+    static fn make() i32:
+        return Self.origin()
+
+    fn sum() i32:
+        return self
+
+extend@(T: Make) Box@(T) with Make:
+    static fn origin() Box@(T):
+        return Box(T.origin())
+
+    static fn make() Box@(T):
+        return Self.origin()
+
+    fn sum() i32:
+        return self.item.sum()
+
+fn main() i32:
+    let Point p = Point.make()
+    let Box@(i32) b = Box.make()
+    println("{p.x} {p.y} {p.sum()} {b.sum()}")
+    return 0

@@ -1,0 +1,10 @@
+# A type parameter cannot be named `Self` (CE4023 at the parameter): `Self` is a reserved
+# type name. A struct.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+# EXPECT_STDERR_CONTAINS: "rename the type parameter"
+struct Box@(Self):
+    Self item
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

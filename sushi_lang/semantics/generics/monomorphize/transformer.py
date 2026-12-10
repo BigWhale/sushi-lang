@@ -1,7 +1,7 @@
 """Type parameter substitution and AST transformation."""
 from __future__ import annotations
 from dataclasses import fields, replace
-from typing import Dict, List, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
 import copy
 
 from sushi_lang.internals import errors as er
@@ -401,6 +401,26 @@ class TypeSubstitutor:
             result.body = self.substitute_expr(lam.body, substitution)
         return result
 
+    def _receiver_type(self, call, substitution: Dict[str, "Type | TypePack"]
+                       ) -> Optional[Type]:
+        """The type that the receiver name of `call` stands for in the copy (#1475).
+
+        A name bound to a type parameter (`T.default()`) gets the type argument, and a
+        receiver type already written (`Self` of an implementation, `Box@(T)`) is
+        substituted. A pack name is no type. A local of the name still wins in the scope
+        pass, so a name that a local holds keeps the field to no effect.
+        """
+        from sushi_lang.semantics.ast import Name
+        if call.receiver_type is not None:
+            return self.substitute_type(call.receiver_type, substitution)
+        receiver = call.receiver
+        if not isinstance(receiver, Name):
+            return None
+        bound = substitution.get(receiver.id)
+        if bound is None or isinstance(bound, TypePack):
+            return None
+        return self.substitute_type(UnknownType(receiver.id), substitution)
+
     def substitute_expr(self, expr: 'Expr', substitution: Dict[str, "Type | TypePack"]) -> 'Expr':
         """Substitute types in an expression. Total over `Expr`; the `else` is a hard CE0135."""
         from sushi_lang.semantics.ast import (
@@ -430,6 +450,7 @@ class TypeSubstitutor:
                 result = copy.copy(expr)
                 result.receiver = self.substitute_expr(expr.receiver, substitution)
                 result.args = [self.substitute_expr(a, substitution) for a in expr.args]
+                result.receiver_type = self._receiver_type(expr, substitution)
                 if expr.type_args:
                     result.type_args = [
                         self.substitute_type(t, substitution) for t in expr.type_args

@@ -268,6 +268,9 @@ def generic_static_owner(validator: TypeValidator, node: e.Call, target: e.Stati
     stamped = position if is_instance_of(position, base) else None
     template = static_template_for(validator, base, target.name)
     if template is None:
+        perk = perk_static_template(validator, base, target.name)
+        if perk is not None:
+            return _perk_static_owner(validator, node, target, base, perk, stamped, position)
         if stamped is not None:
             return Constructed(stamped)
         declared = validator.generic_extension_table.declarations(base, target.name)
@@ -293,6 +296,44 @@ def generic_static_owner(validator: TypeValidator, node: e.Call, target: e.Stati
     resolved = tuple(solved_type_args(validator, names, dict(zip(names, type_args, strict=True))))
     return Constructed(_interned_static_target(validator, target.name, node.loc, template, base,
                                                resolved), solution.typed)
+
+
+def perk_static_template(validator: TypeValidator, base: str, name: str):
+    """The static method `name` of a perk template on the generic base `base`
+    (`extend@(T) Box@(T) with P`, #1475), or None. A name has one home on a type (CE4015),
+    so the first template that gives it answers."""
+    templates = validator.tables.generic_perk_impls
+    for template in templates.templates(base):
+        method = next(templates.template_methods(template, name=name, static=True), None)
+        if method is not None:
+            return method, template
+    return None
+
+
+def _perk_static_owner(validator: TypeValidator, node: e.Call, target: e.Static, base: str,
+                       perk, stamped: Optional[Type], position: Optional[Type]) -> Constructed:
+    """The instance of `base` whose static perk method a call names, by the rule of an
+    extension static (#573, Q7 of #1475): first the arguments, then the declared type of
+    the position, else CE2060. The bound of the implementation is the call's to judge
+    (CE4006), on the instance that this answers."""
+    method, template = perk
+    names = list(template.type_params)
+    stamped_args = None if stamped is None else stamped.generic_args
+    given = dict(zip(names, stamped_args or (), strict=False))
+    solution = solve_arguments(validator, names, [p.ty for p in method.params], node.args,
+                               given=given)
+    solved = dict(solution.solved)
+    for name, arg in given.items():
+        solved.setdefault(name, arg)
+    unsolved = tuple(name for name in names if name not in solved)
+    if unsolved:
+        walk_unchecked(validator, node.args, solution.typed)
+        if position is None or not names_no_type(validator, position):
+            reject_unreached_type_params(validator, node.loc, base, target.name, unsolved,
+                                         (method,))
+        return Constructed(None)
+    resolved = solved_type_args(validator, names, solved)
+    return Constructed(interned_instance(validator, node.loc, base, resolved), solution.typed)
 
 
 def _type_params_of(validator: TypeValidator, base: str) -> tuple[str, ...]:

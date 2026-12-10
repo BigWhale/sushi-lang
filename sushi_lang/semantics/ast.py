@@ -945,6 +945,11 @@ class DotCall(Node):
     # states is unharmed and only the parse shape changed (unit-namespaces.md 5.1).
     type_args: Optional[List["Type"]] = None
     type_args_loc: Optional["Span"] = None
+    # The TYPE that a receiver name stands for, when the name is a type parameter or
+    # `Self` (#1475): `T.default()` in a copy of a template, `Self.make()` in a perk
+    # implementation. A name rewrite is not enough, because `Box@(i32)`, `i32[]` and a
+    # type behind an alias have no bare-name spelling. A local of the name still wins.
+    receiver_type: Optional["Type"] = None
 
 
 @dataclass(slots=True)

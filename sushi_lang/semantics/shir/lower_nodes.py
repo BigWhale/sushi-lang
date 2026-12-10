@@ -479,6 +479,11 @@ def _dotted(lw: BodyLowerer, node: a.DotCall | a.MethodCall) -> e.ShirExpr:
         return _qualified_call(lw, node, found.name)
     if node.field_names is not None:
         return lw.error_hole(node, "CE6104", named=node.field_names[0])
+    held = _held_receiver_type(lw, node)
+    if held is not None:
+        call: e.ShirExpr = e.Call(lw.ident(), lw.span(node), e.Static(held, node.method),
+                                  _arguments(lw, node.args))
+        return call if not _type_args(node) else lw.error_hole(node, "CE6102", call=call)
     ty = lw.type_before_dot(node.receiver)
     call = _static_call(lw, node, ty) if ty is not None else e.Call(
         lw.ident(), lw.span(node), e.Dotted(lw.expr(node.receiver), node.method),
@@ -486,6 +491,17 @@ def _dotted(lw: BodyLowerer, node: a.DotCall | a.MethodCall) -> e.ShirExpr:
     if not _type_args(node):
         return call
     return lw.error_hole(node, "CE6102", call=call)
+
+
+def _held_receiver_type(lw: BodyLowerer, node: a.DotCall | a.MethodCall) -> Optional[TypeRef]:
+    """The type that the receiver name of `node` stands for (#1475): a type parameter in a
+    copy of a template, or `Self` of an implementation. None when the field is empty or a
+    local holds the name. The call is a static of that type, never a variant: a template
+    check refuses a variant of a type parameter."""
+    held = getattr(node, "receiver_type", None)
+    if held is None or not isinstance(lw.bindings.resolution_of(node.receiver), bd.TypeName):
+        return None
+    return held
 
 
 def _qualified_call(lw: BodyLowerer, node: a.DotCall | a.MethodCall, alias: str) -> e.ShirExpr:

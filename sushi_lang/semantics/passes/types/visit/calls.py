@@ -141,7 +141,7 @@ from sushi_lang.semantics.type_predicates import (
 from sushi_lang.semantics.typesys import (
     IteratorType,
     ArrayType, BuiltinType, DynamicArrayType, EnumType, ForeignPtrType, FunctionType,
-    ReferenceType, StructType, Type, deref_type)
+    ReferenceType, StructType, Type, UnknownType, deref_type)
 from sushi_lang.semantics.written_types import written_name
 
 if TYPE_CHECKING:
@@ -181,6 +181,9 @@ def _check_call(validator: TypeValidator, node: e.Call,
     if isinstance(target, e.Named) and isinstance(target.ref, e.GlobalRef):
         return _check_free_call(validator, node, target.ref)
     if isinstance(target, e.Static):
+        held = _held_receiver(validator, target)
+        if held is not None:
+            return _check_held_static_call(validator, node, target, held)
         if reject_unknown_variant(validator, node, target, expected):
             return None
         if names_iterator_new(validator, target):
@@ -340,24 +343,53 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
     if primitive is not None:
         return _check_primitive_static(validator, node, target, primitive)
     built = _static_owner(validator, node, target, expected)
-    owner = built.instance
-    if owner is None:
+    if built.instance is None:
         return None
-    if validator.perk_impl_table.get_method(owner, target.name, static=True) is not None:
-        return check_perk_static_call(validator, node, owner, target.name, built.typed)
-    found = resolve_user_method(validator, node, owner, target.name, static=True)
+    return _check_static_of(validator, node, built.instance, target.name, built.typed)
+
+
+def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: str,
+                     typed: Mapping[int, Optional[Type]] = NOTHING_TYPED) -> Optional[Type]:
+    """The static `name` of the type `owner`: the perk rung first (#1475), then the
+    extension statics. A type whose dot holds no such static is CE2102, an enum CE2045."""
+    if validator.perk_impl_table.get_method(owner, name, static=True) is not None:
+        return check_perk_static_call(validator, node, owner, name, typed)
+    found = resolve_user_method(validator, node, owner, name, static=True)
     if found.method is RESOLUTION_REPORTED:
         return None
     if found.method is None:
         if isinstance(owner, EnumType):
-            reject_missing_variant(validator, node.loc, target.name, display_type(owner))
+            reject_missing_variant(validator, node.loc, name, display_type(owner))
         else:
-            reject_missing_static(validator, owner, target.name, node.loc)
+            reject_missing_static(validator, owner, name, node.loc)
         return None
-    callee = Static(owner, validator.method_decl(owner, target.name))
-    typed = {**built.typed, **found.typed}
-    return _check_user_method(validator, node, owner, target.name, found._replace(typed=typed),
+    callee = Static(owner, validator.method_decl(owner, name))
+    typed = {**typed, **found.typed}
+    return _check_user_method(validator, node, owner, name, found._replace(typed=typed),
                               callee)
+
+
+def _held_receiver(validator: TypeValidator, target: e.Static) -> Optional[Type]:
+    """The type that a type parameter or `Self` before the dot stands for (#1475), or None
+    for a type NAME, which the ladder of `_check_static_call` reads. In a template check a
+    type parameter is its opaque form; in a copy it is the type argument."""
+    if isinstance(target.ty, BuiltinType):
+        return None
+    written = validator.written_type(target.ty)
+    if isinstance(target.ty, UnknownType) and written is target.ty:
+        return None
+    return written
+
+
+def _check_held_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
+                            held: Type) -> Optional[Type]:
+    """`T.m(args)` and `Self.m(args)` (#1475): the static `m` of the type that the receiver
+    stands for. An opaque type parameter has the statics that its constraints promise,
+    the superperks included; any other is CE2102 with the note of the parameter."""
+    owner = resolve_variable_type(validator, held, node.loc)
+    if owner is None:
+        return None
+    return _check_static_of(validator, node, owner, target.name)
 
 
 def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.Static,

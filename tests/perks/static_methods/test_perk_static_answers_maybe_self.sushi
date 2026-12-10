@@ -1,0 +1,27 @@
+# A static perk method that answers `Maybe@(Self)`, called through a type parameter.
+# EXPECT_STDOUT_EXACT: "42 none\n"
+perk Parse:
+    static fn parse(string s) Maybe@(Self)
+
+struct Answer:
+    i32 n
+
+extend Answer with Parse:
+    static fn parse(string s) Maybe@(Answer):
+        if (s == "forty-two"):
+            return Maybe.Some(Answer(42))
+        return Maybe.None()
+
+fn read@(T: Parse)(string s) Maybe@(T):
+    return T.parse(s)
+
+fn main() i32:
+    let Maybe@(Answer) a = read@(Answer)("forty-two")
+    let Maybe@(Answer) b = read@(Answer)("six")
+    match a:
+        Maybe.Some(x) -> print("{x.n} ")
+        Maybe.None() -> print("none ")
+    match b:
+        Maybe.Some(x) -> println("{x.n}")
+        Maybe.None() -> println("none")
+    return 0

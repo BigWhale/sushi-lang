@@ -1,0 +1,13 @@
+# `T.default()` where no bound of `T` gives `default`: CE2102, with a note that `T` is
+# opaque and a help that names the perk that declares `static fn default`.
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: "'Default' declares 'static fn default'"
+perk Default:
+    static fn default() Self
+
+fn make@(T)() T:
+    return T.default()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

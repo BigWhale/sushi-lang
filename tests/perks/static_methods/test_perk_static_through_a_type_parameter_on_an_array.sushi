@@ -1,0 +1,19 @@
+# An array target implements a perk that has a static. `i32[].default()` has no
+# spelling; `T.default()` with `T` = `i32[]` reaches it through the copy.
+# EXPECT_STDOUT_EXACT: "0 1\n"
+perk Default:
+    static fn default() Self
+
+extend@(T) T[] with Default:
+    static fn default() T[]:
+        return from([])
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i32[] xs = make@(i32[])()
+    let i32 before = xs.len() as i32
+    xs.push(4)
+    println("{before} {xs.len()}")
+    return 0

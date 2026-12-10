@@ -58,3 +58,22 @@ def test_every_primitive_name_stands_before_a_dot():
         encoding="utf-8")
     atoms = set(re.findall(r'\|\s*"([a-z0-9]+)"\s*->\s*\1_name\b', grammar))
     assert atoms == BUILTIN_TYPE_NAMES - {"!"}
+
+
+def test_names_a_type_stays_table_only():
+    """#1475: a type parameter before a dot (`T.default()`) is a type name in the SCOPE
+    pass alone, which knows the body in progress. The shared predicate reads the tables
+    and nothing else, so it takes no list of type parameters."""
+    import inspect
+    assert set(inspect.signature(names_a_type).parameters) == {
+        "name", "structs", "enums", "generic_structs", "generic_enums"}
+    assert not names_a_type("T")
+
+
+def test_the_type_a_receiver_name_stands_for_is_a_field_of_the_call():
+    """#1475: the copy of a template writes the type argument into the call, because
+    `Box@(i32)`, `i32[]` and a type behind an alias have no bare-name spelling."""
+    from dataclasses import fields
+    from sushi_lang.semantics.ast import DotCall
+    assert "receiver_type" in {f.name for f in fields(DotCall)}
+

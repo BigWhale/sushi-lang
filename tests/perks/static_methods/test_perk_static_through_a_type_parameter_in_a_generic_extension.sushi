@@ -1,0 +1,21 @@
+# `T.default()` in the body of a generic extension method: the copy for `Box@(i32)`
+# calls the static of `i32`.
+# EXPECT_STDOUT_EXACT: "4 0\n"
+perk Default:
+    static fn default() Self
+
+struct Box@(T):
+    T item
+
+extend i32 with Default:
+    static fn default() i32:
+        return 0
+
+extend@(T: Default) Box@(T) cleared() Box@(T):
+    return Box(T.default())
+
+fn main() i32:
+    let Box@(i32) b = Box(4)
+    let Box@(i32) c = b.cleared()
+    println("{b.item} {c.item}")
+    return 0

@@ -117,6 +117,26 @@ def reject_unreached_type_params(validator: 'TypeValidator', loc: Optional[Span]
                    help_text)
 
 
+def _explain_unpromised_static(validator: 'TypeValidator', diag, param, method: str) -> None:
+    """The note and the help of CE2102 on an opaque type parameter (#1475): the parameter
+    has the statics that its constraints promise and nothing more, so the fix is a
+    constraint, and the help names the perks that declare `static fn method`."""
+    from sushi_lang.semantics.generics.opaque import bound_hint, note_opaque, providing_perks
+    note_opaque(diag, param)
+    statics = providing_perks(validator.perk_table, method, static=True)
+    if statics:
+        owners = " and ".join(f"'{perk}'" for perk in statics)
+        choices = " or ".join(bound_hint(param, perk) for perk in statics)
+        verb = "declare" if len(statics) > 1 else "declares"
+        diag.help(f"{owners} {verb} 'static fn {method}': add a constraint, {choices}")
+    elif providing_perks(validator.perk_table, method):
+        diag.help(f"'{method}' is an instance method: call it on a value of "
+                  f"'{display_type(param)}', not on the type parameter")
+    else:
+        diag.help(f"no perk declares 'static fn {method}'; a type parameter has the "
+                  f"statics of its constraints and nothing more")
+
+
 def spell_names(names) -> str:
     """`'T'`, `'A' and 'B'`, `'A', 'B' and 'C'` -- for the diagnostic's text."""
     quoted = [f"'{n}'" for n in names]
@@ -128,7 +148,7 @@ def spell_names(names) -> str:
 def _returns_the_target(declarations, base: str) -> bool:
     """Whether any declaration of this static returns the type it is declared on."""
     for declaration in declarations:
-        ret = getattr(declaration, "ret_type", None)
+        ret = getattr(declaration, "ret_type", None) or getattr(declaration, "ret", None)
         if ret is None:
             continue
         if getattr(ret, "base_name", None) == base or getattr(ret, "name", None) == base:
@@ -146,11 +166,14 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     help says when `method` is an instance method of the type, else how to declare the
     static.
     """
+    from sushi_lang.semantics.generics.types import TypeParameter
     from sushi_lang.semantics.passes.types.calls.methods import resolve_method
 
     diag = er.emit_with(validator.reporter, er.ERR.CE2102, loc,
                         type=display_type(target), method=method)
-    if resolve_method(validator, target, method) is not None:
+    if isinstance(target, TypeParameter) and target.is_opaque:
+        _explain_unpromised_static(validator, diag, target, method)
+    elif resolve_method(validator, target, method) is not None:
         diag.help(f"'{method}' is an instance method here: call it on a value "
                   f"of '{display_type(target)}', not on the type name")
     elif isinstance(target, IteratorType):

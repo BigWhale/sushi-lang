@@ -1,0 +1,33 @@
+# A static perk method on a generic base, by the rule of an extension static (#573):
+# first the arguments, then the declared type of the position.
+# EXPECT_STDOUT_EXACT: "0 false 3\n"
+perk Default:
+    static fn default() Self
+
+perk Twin:
+    static fn twin(Self a) Self
+
+struct Tag@(T):
+    T value
+
+extend i32 with Default:
+    static fn default() i32:
+        return 0
+
+extend bool with Default:
+    static fn default() bool:
+        return false
+
+extend@(T: Default) Tag@(T) with Default:
+    static fn default() Tag@(T):
+        return Tag(T.default())
+
+extend@(T: Clone) Tag@(T) with Twin:
+    static fn twin(Tag@(T) a) Tag@(T):
+        return Tag(a.value.clone())
+
+fn main() i32:
+    let Tag@(i32) a = Tag.default()
+    let Tag@(bool) b = Tag.default()
+    println("{a.value} {b.value} {Tag.twin(Tag(3)).value}")
+    return 0

@@ -40,7 +40,7 @@ _add(ErrorMessage("CE2007", Severity.ERROR,
 
 _add(ErrorMessage("CE2008", Severity.ERROR,
     "undefined function '{name}'",
-    Category.TYPE, "Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is CE3005 (#469). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the methods `.clone()`, which copies its cursor (#1259), `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect` (#1228), and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. Until #1228 an iterator had no adapter, and `.clone()` was its one method. A range has one method, `.rev()`, and the AST builder folds it into the range; any other method on a range is CE2122. `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. Until #1136 a call on an iterator was not checked, and the backend stopped with an internal error and no location. In a generic body (#1070), a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an 'expand' binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more (#1070, R6)."))
+    Category.TYPE, "Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is CE3005 (#469). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the methods `.clone()`, which copies its cursor (#1259), `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect` (#1228), and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. Until #1228 an iterator had no adapter, and `.clone()` was its one method. A range has one method, `.rev()`, and the AST builder folds it into the range; any other method on a range is CE2122. `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. Until #1136 a call on an iterator was not checked, and the backend stopped with an internal error and no location. In a generic body (#1070), a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an 'expand' binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more (#1070, R6). A static method of a perk called on a value of a type parameter is this error too, and the help says to call it on the type parameter: `T.default()` (#1475)."))
 
 _add(ErrorMessage("CE2009", Severity.ERROR,
     "wrong number of arguments: '{name}' expects {expected}, got {got}",
@@ -264,7 +264,9 @@ _add(ErrorMessage("CE2060", Severity.ERROR,
     "sources and the parameter. When the unifier knows why an argument does not fit, "
     "the reason names it: a fixed-size parameter takes an array of that size alone, so "
     "`T[3]` against an `i32[4]` says 'the parameter is 'T[3]', the argument is "
-    "'i32[4]'' (#1137). History: from #542 to #573 a static read the stamp "
+    "'i32[4]'' (#1137). A static method of a perk template on a generic base "
+    "(`extend@(T) Box@(T) with Default`, `Box.default()`) follows the same two steps "
+    "(#1475). History: from #542 to #573 a static read the stamp "
     "alone, which left a `| E` static unwritable -- a Result-valued call is never "
     "stamped."))
 
@@ -410,7 +412,7 @@ _add(ErrorMessage("CE2065", Severity.ERROR,
 
 _add(ErrorMessage("CE2102", Severity.ERROR,
     "'{type}' has no static method '{method}'",
-    Category.TYPE, "A name behind a type's dot is a MEMBER of that type (#542, ruling Q1): a variant, or a static method. This type declares neither of that name. Before statics existed the struct spelling answered CE1001 'use of undeclared identifier' for a type that IS declared -- wrong about the one thing it named, because the fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type."))
+    Category.TYPE, "A name behind a type's dot is a MEMBER of that type (#542, ruling Q1): a variant, or a static method. This type declares neither of that name. Before statics existed the struct spelling answered CE1001 'use of undeclared identifier' for a type that IS declared -- wrong about the one thing it named, because the fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type. On a type parameter (`T.make()`, #1475) the type has the statics that its constraints promise, the superperks included, and nothing more: a note points at the declaration of the parameter, and the help names the perks that declare `static fn make`. Add one of them to the constraints. Before #1475, `T.make()` was CE1001 at `T`."))
 
 _add(ErrorMessage("CE2103", Severity.ERROR,
     "static method '{method}' collides with a variant of enum '{enum}'",

@@ -1,0 +1,24 @@
+# A static reached through the superperk closure: the bound is `T: Sub`, and the static
+# is declared in its superperk `Base`.
+# EXPECT_STDOUT_EXACT: "9 nine\n"
+perk Base:
+    static fn make() Self
+
+perk Sub: Base:
+    fn label() string
+
+extend i32 with Base:
+    static fn make() i32:
+        return 9
+
+extend i32 with Sub:
+    fn label() string:
+        return "nine"
+
+fn build@(T: Sub)() T:
+    return T.make()
+
+fn main() i32:
+    let i32 n = build@(i32)()
+    println("{n} {n.label()}")
+    return 0

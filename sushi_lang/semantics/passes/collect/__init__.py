@@ -36,7 +36,8 @@ from .externals import ExternalCollector, ExternalTable, ExternalSig
 from .dont_panic import MarkerGate
 from .utils import extract_type_param_names
 from .unit_names import claim_unit_names
-from sushi_lang.semantics.receiver import reject_misplaced_receivers, reject_receiver_names
+from sushi_lang.semantics.receiver import (
+    reject_misplaced_receivers, reject_receiver_names, reject_receiver_type_params)
 from sushi_lang.semantics.conversions import ConversionTable
 from sushi_lang.semantics.generics.extension_targets import DeclaredTypeNamer
 from sushi_lang.semantics.visibility import (
@@ -274,8 +275,9 @@ class CollectorPass:
         self.perk_collector.collect_implementations(root)
         # Each perk implementation has the target type in the place of `Self` now, so a
         # `Self` that is left outside a perk is CE4023, before a table holds it.
-        self.refused_receivers += len(named_receivers) + reject_misplaced_receivers(
-            self.r, root, unit_file)
+        self.refused_receivers += (len(named_receivers)
+                                   + reject_receiver_type_params(self.r, root, unit_file)
+                                   + reject_misplaced_receivers(self.r, root, unit_file))
         self.function_collector.collect_functions(root)
         self.function_collector.collect_extensions(root)
         self.external_collector.collect(root)

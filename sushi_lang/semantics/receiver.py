@@ -50,6 +50,17 @@ def substitute_receiver(ty: Optional[Type], replacement: Type) -> Optional[Type]
         ty, lambda held: replacement if isinstance(held, ReceiverType) else held)
 
 
+def receiver_before_dot(receiver: object) -> Optional[Type]:
+    """The type that a receiver EXPRESSION names when it is the bare name `Self`
+    (`Self.make()`, #1475), else None. The collect pass puts the target type in its place
+    (`normalize_method`), as in every other type position, and refuses it outside a perk
+    implementation (CE4023)."""
+    from sushi_lang.semantics.ast import Name
+    if isinstance(receiver, Name) and receiver.id == RECEIVER_NAME:
+        return ReceiverType()
+    return None
+
+
 def _reached(place: str, name: str) -> None:
     er.raise_internal_error(
         "CE0000", detail=f"the 'Self' of a perk contract reached {place}: '{name}'")
@@ -163,14 +174,17 @@ def reject_misplaced_receivers(reporter: "Reporter", program: "Program",
     from sushi_lang.semantics.ast_walk import is_written, signature_types, types_in_body
 
     # An implementation on `Self` itself has no target to fill in: its target is the one
-    # fault, and its methods are not judged again.
+    # fault, and its methods are not judged again. A declaration with a type parameter
+    # named `Self` had its one CE4023 at that parameter (`reject_receiver_type_params`).
     self_targets = {id(impl) for impl in (*program.perk_impls, *program.generic_perk_impls)
                     if contains_receiver(impl.target_type)}
+    self_targets |= {id(decl) for _, decl in _receiver_type_params(program)}
     found = 0
     for site in signature_types(program):
         if not contains_receiver(site.ty) or not is_written(site.decl):
             continue
-        if id(site.decl) in self_targets and site.position != "receiver":
+        if id(site.decl) in self_targets and (site.position != "receiver"
+                                              or _declares_receiver(site.decl)):
             continue
         if isinstance(site.decl, PerkDef):
             if site.position != "error":
@@ -193,6 +207,48 @@ def reject_misplaced_receivers(reporter: "Reporter", program: "Program",
         if contains_receiver(ty):
             _refuse(reporter, span, filename, place, _PLACES_HELP)
             found += 1
+    return found
+
+
+def _declared_params(decl) -> list:
+    """The type parameters that one declaration writes: its `@(...)` list, the list of
+    `extend@(...)` (the target arguments), and the list of each method of an
+    implementation."""
+    params = [*(getattr(decl, "type_params", None) or ()),
+              *(param for param in getattr(decl, "target_params", ()) if param is not None)]
+    for method in getattr(decl, "methods", None) or ():
+        params.extend(getattr(method, "type_params", None) or ())
+    return params
+
+
+def _receiver_type_params(program: "Program"):
+    """Each written type parameter named `Self`, with its declaration: (param, decl)."""
+    from sushi_lang.semantics.ast_walk import is_written
+
+    for decl in (*program.structs, *program.enums, *program.perks, *program.functions,
+                 *program.extensions, *program.generic_extensions, *program.perk_impls,
+                 *program.generic_perk_impls):
+        if not is_written(decl):
+            continue
+        for param in _declared_params(decl):
+            if param.name == RECEIVER_NAME:
+                yield param, decl
+
+
+def _declares_receiver(decl) -> bool:
+    return any(param.name == RECEIVER_NAME for param in _declared_params(decl))
+
+
+def reject_receiver_type_params(reporter: "Reporter", program: "Program",
+                                filename: Optional[str] = None) -> int:
+    """CE4023 for each type parameter named `Self`, at the parameter (David's ruling,
+    2026-12-10). Answers the count. Each use of `Self` in that declaration is not judged
+    again (`reject_misplaced_receivers`)."""
+    found = 0
+    for param, decl in _receiver_type_params(program):
+        _refuse(reporter, param.loc or getattr(decl, "name_span", None) or decl.loc, filename,
+                "the name of a type parameter", _TYPE_PARAM_HELP)
+        found += 1
     return found
 
 
@@ -236,6 +292,7 @@ _PLACES_HELP = ("'Self' names the implementing type in a perk definition and in 
 _CHANNEL_HELP = ("the implementing type of a perk is not always an error type; write an "
                  "error type in the channel")
 _NAME_HELP = "'Self' is a reserved type name; give the declaration another name"
+_TYPE_PARAM_HELP = "'Self' is a reserved type name; rename the type parameter ('@(T)')"
 
 
 def _refuse(reporter: "Reporter", span, filename: Optional[str], place: str,
@@ -254,5 +311,5 @@ def _bodies(program: "Program", skipped: set):
     from sushi_lang.semantics.ast_walk import bodied_with_owner, is_written
 
     for kind, node, owner in bodied_with_owner(program):
-        if is_written(node) and id(owner) not in skipped:
+        if is_written(node) and id(owner) not in skipped and id(node) not in skipped:
             yield kind, node

@@ -88,7 +88,8 @@ def expr_call_chain(t: Tree, ast_builder: 'ASTBuilder') -> Expr:
                         field_names=field_names,
                         type_args=type_args,
                         type_args_loc=type_args_loc,
-                        loc=_span_through(t, call_node)
+                        loc=_span_through(t, call_node),
+                        receiver_type=_receiver_type(result_expr.receiver),
                     )
                 else:
                     # Call-through an arbitrary expression that evaluates to a
@@ -121,7 +122,8 @@ def expr_call_chain(t: Tree, ast_builder: 'ASTBuilder') -> Expr:
                     method=method,
                     args=args,
                     field_names=field_names,
-                    loc=_span_through(t, call_node)
+                    loc=_span_through(t, call_node),
+                    receiver_type=_receiver_type(result_expr),
                 )
 
             elif call_node.data == "member_access":
@@ -168,3 +170,9 @@ def _span_through(chain: Tree, step: Tree):
     if whole is None or last is None:
         return whole
     return type(whole)(whole.line, whole.col, last.end_line, last.end_col)
+
+
+def _receiver_type(receiver):
+    """`Self` before a dot names the implementing type (#1475); see `receiver_before_dot`."""
+    from sushi_lang.semantics.receiver import receiver_before_dot
+    return receiver_before_dot(receiver)

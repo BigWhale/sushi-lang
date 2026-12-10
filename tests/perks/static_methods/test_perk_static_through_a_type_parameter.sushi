@@ -1,0 +1,41 @@
+# A static perk method called through a type parameter (`T.default()`). Each copy of the
+# generic function calls the implementation of its type argument: a primitive, a struct
+# and an enum.
+# EXPECT_STDOUT_EXACT: "7 1 2 slow\n"
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+    i32 y
+
+enum Mode:
+    Fast
+    Slow
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(1, 2)
+
+extend Mode with Default:
+    static fn default() Mode:
+        return Mode.Slow
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn name(Mode m) string:
+    match m:
+        Mode.Fast -> return "fast"
+        Mode.Slow -> return "slow"
+
+fn main() i32:
+    let i32 n = make@(i32)()
+    let Point p = make@(Point)()
+    let Mode m = make@(Mode)()
+    println("{n} {p.x} {p.y} {name(m)}")
+    return 0

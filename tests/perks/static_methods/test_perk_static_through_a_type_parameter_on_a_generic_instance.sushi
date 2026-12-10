@@ -1,0 +1,25 @@
+# `T.default()` with `T` an instance of a generic type (`Box@(i32)`). The implementation
+# on the generic target calls `T.default()` too, so its copy for `Box@(i32)` calls the
+# implementation of `i32`.
+# EXPECT_STDOUT_EXACT: "5\n"
+perk Default:
+    static fn default() Self
+
+struct Box@(T):
+    T item
+
+extend i32 with Default:
+    static fn default() i32:
+        return 5
+
+extend@(T: Default) Box@(T) with Default:
+    static fn default() Box@(T):
+        return Box(T.default())
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Box@(i32) b = make@(Box@(i32))()
+    println("{b.item}")
+    return 0

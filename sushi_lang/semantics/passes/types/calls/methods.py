@@ -827,8 +827,8 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
         diag.help(f"add a constraint that provides '{method_name}': {choices}")
     elif statics:
         owners = " and ".join(f"'{perk}'" for perk in statics)
-        diag.help(f"'{method_name}' is a static method of {owners}: a value does not "
-                  f"call it")
+        diag.help(f"'{method_name}' is a static method of {owners}: call it as "
+                  f"'{display_type(receiver_type)}.{method_name}(...)'")
     else:
         diag.help(f"no perk declares '{method_name}'; a type parameter has the methods "
                   f"of its constraints and nothing more")
