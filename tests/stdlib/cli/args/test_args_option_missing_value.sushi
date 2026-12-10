@@ -1,0 +1,20 @@
+# An option at the end of the words has no value: a usage error.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "p: missing value for --format\np: missing value for --format\np: missing value for --format\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn show(string[] words) ~:
+    let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v').option("format", "F", "The format").short('f')
+    match table.parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+
+fn main() i32:
+    show(from(["p", "--format"]))
+    show(from(["p", "-f"]))
+    show(from(["p", "-vf"]))
+    return 0

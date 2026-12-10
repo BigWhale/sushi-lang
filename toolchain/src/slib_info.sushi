@@ -10,6 +10,7 @@ are in `docs/design/slib-info.md`.
 use <io/fs>
 use <encoding/msgpack>
 use <sys/env>
+use <cli/args>
 use <toolchain/slib>
 
 ##: The escape that ends a style. :##
@@ -1666,31 +1667,17 @@ fn print_fault(string path, SlibError e) ~:
         SlibError.Invalid(reason) ->
             print_diagnostic("CE3512", "invalid library metadata in '{path}': {reason}")
 
-##: The summary line of the command, for `--help` and for each usage error. :##
-const string USAGE = "usage: slib-info [--docs] [--color=WHEN] <file.slib>"
-
-##: Prints the help text to stdout. :##
-fn print_help() ~:
-    println(USAGE)
-    println("")
-    println("Print the metadata report of a .slib library.")
-    println("")
-    println("Options:")
-    println("  --docs          Print the documentation block of every symbol that has one.")
-    println("  --color=WHEN    always, never, or auto (the default).")
-    println("  -h, --help      Print this message and exit.")
-    println("")
-    println("Colour, highest precedence first: --color, then NO_COLOR, then")
-    println("CLICOLOR_FORCE, then TERM=dumb, then whether stdout is a terminal.")
-
 ##:
-Prints a usage error and the summary line to stderr.
+Makes the table of the command line.
 
-- Parameter message: The error message.
+- Returns: The `Command` of `slib-info`.
 :##
-fn print_usage_error(string message) ~:
-    stderr.write("Error: {message}\n")
-    stderr.write("{USAGE}\n")
+fn command_line() Command:
+    return (Command.new("slib-info", "Print the metadata report of a .slib library.")
+        .flag("docs", "Print the documentation block of every symbol that has one.")
+        .option("color", "WHEN", "When to use colour. --color outranks NO_COLOR. With auto: NO_COLOR, CLICOLOR_FORCE, TERM=dumb, then the terminal.")
+            .choices(from(["always", "never", "auto"])).default("auto")
+        .positional("file", "The .slib file to read."))
 
 ##:
 Reads a library and prints its report.
@@ -1755,49 +1742,20 @@ fn want_colour(string choice) bool:
     return stdout.is_terminal()
 
 ##:
-Reads the command line in one pass, then prints the report or the help.
-
-A flag can be in each position, and the one bare word is the path. `--help` wins over
-each other word.
+Reads the command line with `<cli/args>`, then prints the report or the help.
 
 - Parameter args: The command line. The first element is the name of the program.
 - Returns: The exit code: 0 for a report or the help, 2 for a usage error or a read error.
 :##
 fn run_tool(peek string[] args) i32:
-    let string path = ""
-    let bool show_docs = false
-    let string colour = "auto"
-    let i32 n = args.len() as i32
-    let i32 i = 1
-    while (i < n):
-        let string a = args[i]
-        if (a == "-h" or a == "--help"):
-            print_help()
-            return 0
-        if (a == "--docs"):
-            show_docs := true
-        elif (a.starts_with("--color=")):
-            colour := a[8..].clone()
-            if (colour != "always" and colour != "never" and colour != "auto"):
-                print_usage_error("--color takes always, never or auto: {a}")
-                return 2
-        elif (a.starts_with("-")):
-            print_usage_error("unknown option: {a}")
-            return 2
-        else:
-            if (path != ""):
-                print_usage_error("more than one file named: {a}")
-                return 2
-            path := a.clone()
-        i := i + 1
-
-    if (path == ""):
-        stderr.write("{USAGE}\n")
-        return 2
+    let Command table = command_line()
+    let Matches m = table.parse_or_exit(args)
+    let string path = m.value("file").realise("")
+    let string colour = m.value("color").realise("auto")
     if (not path.ends_with(".slib")):
         print_diagnostic("CE3516", "'{path}' is not a library file: the name of a .slib file ends in .slib")
         return 2
-    let Opts o = make_opts(show_docs, want_colour(colour))
+    let Opts o = make_opts(m.flag("docs"), want_colour(colour))
     return report(path, o)
 
 fn main(string[] args) i32:

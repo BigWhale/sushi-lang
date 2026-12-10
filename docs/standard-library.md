@@ -30,6 +30,9 @@ Complete reference for Sushi's standard library modules and types.
 - [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
 
+### Command line
+- [Args](stdlib/cli/args.md) - A command-line parser with commands, flags, options, positionals, help and usage errors
+
 ### Cryptography
 - [HMAC](stdlib/crypto/hmac.md) - HMAC-SHA-256 and HMAC-SHA-512 tags (RFC 2104)
 - [SHA-2](stdlib/crypto/sha2.md) - The SHA-256 and SHA-512 digests of bytes (FIPS 180-4)
@@ -79,6 +82,7 @@ them with no import. The design record is
 [Extension visibility](design/extension-visibility.md).
 
 ```sushi
+use <cli/args>            # Command-line parser: commands, flags, options, help
 use <collections/strings>  # StringBuilder
 use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)

@@ -1,0 +1,17 @@
+# A word with bytes that are not ASCII comes back byte for byte in the message.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "p: too many arguments: 日本\nusage: p [-v]\nTry 'p --help' for more information.\np: too many arguments: -v\nusage: p [-v]\nTry 'p --help' for more information.\np: too many arguments: -\nusage: p [-v]\nTry 'p --help' for more information.\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn show(string[] words) ~:
+    let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v')
+    match table.parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "--", "日本"]))
+    show(from(["p", "--", "-v"]))
+    show(from(["p", "-"]))
+    return 0

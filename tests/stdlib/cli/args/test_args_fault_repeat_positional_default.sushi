@@ -1,0 +1,11 @@
+# A fault in the table stops the program with RE2026: a repeated positional with a default.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: a repeated positional has no default
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").positional("a", "A").default("x").repeat()
+    match t.parse(from(["p"])):
+        Result.Ok(_) -> return 3
+        Result.Err(_) -> return 4

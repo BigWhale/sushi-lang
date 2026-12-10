@@ -1,0 +1,29 @@
+# An option takes its value in every form: long, long with =, short, short joined, in a group.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "format=json verbose=false\nformat=json verbose=false\nformat=json verbose=false\nformat=json verbose=false\nformat=json verbose=true\nformat=json verbose=true\nformat==json verbose=false\nformat=none verbose=false\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More output").short('v')
+        .option("format", "F", "The format").short('f'))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) ->
+            match m.value("format"):
+                Maybe.Some(v) -> println("format={v} verbose={m.flag("verbose")}")
+                Maybe.None() -> println("format=none verbose={m.flag("verbose")}")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "--format", "json"]))
+    show(from(["p", "--format=json"]))
+    show(from(["p", "-f", "json"]))
+    show(from(["p", "-fjson"]))
+    show(from(["p", "-vfjson"]))
+    show(from(["p", "-vf", "json"]))
+    show(from(["p", "-f=json"]))
+    show(from(["p"]))
+    return 0

@@ -1,0 +1,27 @@
+# The positionals of a level fill first; the next word is a command.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "x a\np: missing command\ncommands: a, b\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .positional("scope", "The scope")
+        .command(Command.new("a", "Command a"))
+        .command(Command.new("b", "Command b")))
+
+
+fn main() i32:
+    match table().parse(from(["p", "x", "a"])):
+        Result.Ok(m) ->
+            match m.subcommand():
+                Maybe.Some(sub) -> println("{m.value("scope").realise("")} {sub.name}")
+                Maybe.None() -> println("none")
+        Result.Err(e) -> println(e.text())
+    match table().parse(from(["p", "a"])):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+    return 0

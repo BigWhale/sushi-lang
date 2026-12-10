@@ -1,0 +1,24 @@
+# An empty value is a value: after =, as a word, and as a positional.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[] 0\n[] 0\n[] 0\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .option("format", "F", "The format")
+        .positional("file", "The file").optional())
+
+fn show(string[] words, string name) ~:
+    match table().parse(words):
+        Result.Ok(m) ->
+            match m.value(name):
+                Maybe.Some(v) -> println("[{v}] {v.len()}")
+                Maybe.None() -> println("none")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "--format="]), "format")
+    show(from(["p", "--format", ""]), "format")
+    show(from(["p", ""]), "file")
+    return 0

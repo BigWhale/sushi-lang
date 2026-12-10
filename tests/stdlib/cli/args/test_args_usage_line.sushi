@@ -1,0 +1,31 @@
+# The usage line of each item form, and the Try line with a name that holds a colon and a space.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "usage: tool [-v] [--quiet] [-j N] --name V [-I DIR]... <src> <command>\nTry 'tool --help' for more information.\nusage: tool cat [-V]... <files>...\nTry 'tool cat --help' for more information.\nusage: a: b [-x]\nTry 'a: b --help' for more information.\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("tool", "A tool")
+        .flag("verbose", "More").short('v')
+        .flag("quiet", "Less")
+        .option("jobs", "N", "Jobs").short('j')
+        .option("name", "V", "The name").required()
+        .option("include", "DIR", "A directory").short('I').repeat()
+        .positional("src", "The source")
+        .command(Command.new("cat", "Join files")
+            .flag("verbose", "More").short('V').repeat()
+            .positional("files", "The files").repeat()))
+
+fn show(Command cmd, string[] words) ~:
+    match cmd.parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(_, rest) -> println(rest)
+                ArgsError.Help(_) -> println("help")
+
+fn main() i32:
+    show(table(), from(["tool"]))
+    show(table(), from(["tool", "--name", "n", "s", "cat"]))
+    show(Command.new("a: b", "Odd name").flag("x", "A flag").short('x'), from(["a: b", "-y"]))
+    return 0

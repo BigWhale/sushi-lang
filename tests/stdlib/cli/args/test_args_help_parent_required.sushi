@@ -1,0 +1,27 @@
+# A help word at a command level wins over a missing required item of the parent.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Install a package\nnori: missing option: --name\nWork with a registry\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("nori", "The Sushi package manager")
+        .option("name", "NAME", "The name").required()
+        .command(Command.new("install", "Install a package")
+            .positional("package", "The package name"))
+        .command(Command.new("registry", "Work with a registry")))
+
+fn first_line(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            let string text = e.text()
+            match text.find("\n"):
+                Maybe.Some(at) -> println(text.sleft(at))
+                Maybe.None() -> println(text)
+
+fn main() i32:
+    first_line(from(["nori", "install", "--help"]))
+    first_line(from(["nori", "install", "x"]))
+    first_line(from(["nori", "registry", "-h"]))
+    return 0
