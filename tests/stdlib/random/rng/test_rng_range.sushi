@@ -1,6 +1,6 @@
 # range stays in its bounds, sees every value of a small range, and does not trap for a span
 # above 2^32 or for the full i64 range. next_f64 stays in [0, 1).
-# EXPECT_STDOUT_EXACT: "small: ok\nall seen: ok\nwide: ok\nfull: ok\nf64: ok\n"
+# EXPECT_STDOUT_EXACT: "small: ok\nall seen: ok\nwide: ok\nfull: ok\nlow edge: ok\nhigh edge: ok\nf64: ok\n"
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
 use <random>
@@ -40,6 +40,22 @@ fn main() i32:
             full := false
     if (full):
         println("full: ok")
+
+    let bool lo = true
+    foreach(_ in 0..1000):
+        let i64 v = r.range(-9223372036854775808, -9223372036854775805)
+        if (v < -9223372036854775808 or v >= -9223372036854775805):
+            lo := false
+    if (lo):
+        println("low edge: ok")
+
+    let bool hi = true
+    foreach(_ in 0..1000):
+        let i64 v = r.range(9223372036854775804, 9223372036854775807)
+        if (v < 9223372036854775804 or v >= 9223372036854775807):
+            hi := false
+    if (hi):
+        println("high edge: ok")
 
     let bool f = true
     foreach(_ in 0..1000):

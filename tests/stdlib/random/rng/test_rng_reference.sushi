@@ -1,7 +1,8 @@
+# Also: fill of 11 bytes (seed 9) and the the first next_f64 of the seed 9 (as the integer x >> 11: Sushi prints an f64 with 8 digits).
 # The first five values of Rng.from_seed(0) and Rng.from_seed(42), and the first 8 bytes that
 # fill writes for the seed 7 (each u64 little-endian). The values come from the reference C
 # code of SplitMix64 and xoshiro256** (prng.di.unimi.it), ported to Python.
-# EXPECT_STDOUT_EXACT: "11091344671253066420\n13793997310169335082\n1900383378846508768\n7684712102626143532\n13521403990117723737\n1546998764402558742\n6990951692964543102\n12544586762248559009\n17057574109182124193\n18295552978065317476\n5a76f94ef7fa58b3\n"
+# EXPECT_STDOUT_EXACT: "11091344671253066420\n13793997310169335082\n1900383378846508768\n7684712102626143532\n13521403990117723737\n1546998764402558742\n6990951692964543102\n12544586762248559009\n17057574109182124193\n18295552978065317476\n5a76f94ef7fa58b3\n60a019f6ec4ea900f9fb52\n23269556011828\n"
 # EXPECT_NO_LEAKS
 # EXPECT_RUNTIME_EXIT: 0
 use <random>
@@ -18,4 +19,10 @@ fn main() i32:
     let u8[] buf = from([0; 8])
     c.fill(poke buf)
     println(encode(buf))
+    let Rng d = Rng.from_seed(9)
+    let u8[] buf11 = from([0; 11])
+    d.fill(poke buf11)
+    println(encode(buf11))
+    let Rng e = Rng.from_seed(9)
+    println((e.next_f64() * 9007199254740992.0) as u64)
     return 0
