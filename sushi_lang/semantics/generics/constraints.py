@@ -118,6 +118,22 @@ class ConstraintValidator:
         finally:
             self.reporter = saved
 
+    @contextmanager
+    def reading(self, tables) -> Iterator[None]:
+        """Answer over `tables` (an overlay) for the length of one check: its perk
+        implementations, its templates and its types (#1474)."""
+        saved = (self.perk_impl_table, self.generic_perk_impls, self.struct_table,
+                 self.enum_table)
+        self.perk_impl_table = tables.perk_impls
+        self.generic_perk_impls = tables.generic_perk_impls
+        self.struct_table = tables.structs
+        self.enum_table = tables.enums
+        try:
+            yield
+        finally:
+            (self.perk_impl_table, self.generic_perk_impls, self.struct_table,
+             self.enum_table) = saved
+
     def holds_bound(self, type_arg: Type, constraint_name: str) -> bool:
         """Does the type satisfy a bound? A perk that no unit declares holds (#1070).
 

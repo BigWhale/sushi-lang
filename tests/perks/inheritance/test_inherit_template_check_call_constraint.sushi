@@ -1,0 +1,20 @@
+# A template check asks a constraint of a call with a concrete instance: `need(Box(3))`
+# in the body of `never`, which no code calls. The perk copy that the question cuts stays
+# in the overlay of the check.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn maybe() Maybe@(Self)
+struct Box@(T):
+    T item
+extend@(T: Clone) Box@(T) with Base:
+    fn maybe() Maybe@(Self):
+        return Maybe.Some(Box(self.item.clone()))
+fn need@(V: Base)(V v) i32:
+    match v.maybe():
+        Maybe.Some(_) -> return 1
+        Maybe.None() -> return 0
+fn never@(U)() i32:
+    return need(Box(3))
+fn main() i32:
+    println("ok")
+    return 0

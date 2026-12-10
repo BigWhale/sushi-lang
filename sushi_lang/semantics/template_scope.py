@@ -10,6 +10,7 @@ check, so every instance and every stamp it made is discarded with it.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections import ChainMap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
@@ -95,6 +96,10 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
     scope = TemplateScope(overlay, monomorphizer, funcs, reporter)
     overlay.intern_generic_ref = scope.intern
     _arm_overlay_copies(tables.perk_impls, overlay, monomorphizer)
+    if tables.check_call_constraints is not None:
+        # The program's check, with its one refusal record, over the overlay's tables.
+        overlay.check_call_constraints = functools.partial(
+            tables.check_call_constraints, over=overlay)
     return scope
 
 

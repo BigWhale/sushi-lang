@@ -228,7 +228,7 @@ class Monomorphizer:
         self._refused[key] = offered
 
     def check_call_constraints(self, params, args, key, span, filename, template_file,
-                               report: bool, *, reporter) -> bool:
+                               report: bool, *, reporter, over=None) -> bool:
         """The constraints of the type arguments of one site, from the typecheck pass.
 
         Four sites: a method-level type argument (#1191), and in a template check a
@@ -245,13 +245,19 @@ class Monomorphizer:
         is not muted. A later site, in any unit, offers the same errors to its own
         reporter again and records nothing, so it knows the call is refused and says
         nothing twice.
+
+        `over` is the tables of an overlay (a template check, #1474): the validator then
+        reads its perk implementations and its types, so a copy that a question cuts
+        stays in the overlay. The refusal record stays this one.
         """
         if report and key is not None and self.was_refused(key):
             reporter.offer_again(self._refused[key])
             return False
         validator = self.constraint_validator
         with (validator.reporting_to(reporter) if validator is not None
-              else nullcontext()):
+              else nullcontext()), \
+                (validator.reading(over) if validator is not None and over is not None
+                 else nullcontext()):
             return self._validate_type_constraints(
                 params, args, key=key, template_file=template_file,
                 site=(span, filename), report=report)
