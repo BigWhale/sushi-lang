@@ -726,6 +726,26 @@ fn usage_error(Command cmd, string path, string message) ArgsError:
     return ArgsError.Usage("{path}: {message}", "{usage_line(cmd, path)}\nTry '{path} --help' for more information.")
 
 ##:
+Tells if a short group holds the help letter `h`. A letter that takes a value ends the group.
+
+- Parameter cmd: The level.
+- Parameter word: The word.
+- Parameter first: The index of the first character to read.
+- Returns: True when the word is a short group and `h` is in the part from `first`.
+:##
+fn group_has_help(Command cmd, string word, i64 first) bool:
+    if (not word.starts_with("-") or word.starts_with("--")):
+        return false
+    foreach(k in first..word.len()):
+        let i64 code = char_code(word[k])
+        if (code == 104):
+            return true
+        let i64 at = find_short(cmd.items, code)
+        if (at >= 0 and cmd.items[at].kind != KIND_FLAG):
+            return false
+    return false
+
+##:
 Tells if a help word follows a position. The scan stops at `--`. A help word is `-h`,
 `--help`, or the letter `h` in a short group; a letter that takes a value ends the group.
 
@@ -741,14 +761,8 @@ fn help_follows(Command cmd, string[] args, i64 first) bool:
             return false
         if (word == "--help"):
             return true
-        if (word.starts_with("-") and not word.starts_with("--")):
-            foreach(k in 1..word.len()):
-                let i64 code = char_code(word[k])
-                if (code == 104):
-                    return true
-                let i64 at = find_short(cmd.items, code)
-                if (at >= 0 and cmd.items[at].kind != KIND_FLAG):
-                    break
+        if (group_has_help(cmd, word, 1)):
+            return true
     return false
 
 ##:
@@ -924,6 +938,8 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                         return Result.Err(ArgsError.Help(help_text(cmd, path)))
                     let i64 at = find_short(cmd.items, char_code(c))
                     if (at < 0):
+                        if (group_has_help(cmd, word, i + 1)):
+                            return Result.Err(ArgsError.Help(help_text(cmd, path)))
                         return Result.Err(fail(cmd, args, n, path, "unknown option: -{c}"))
                     if (cmd.items[at].kind == KIND_FLAG):
                         bump(cmd, poke counts, at)
