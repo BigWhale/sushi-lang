@@ -2,7 +2,8 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-Provides basic pseudo-random number generation for non-cryptographic use cases.
+The module `<random>` gives basic pseudo-random numbers for non-cryptographic use cases.
+The module `<random/secure>` gives random bytes that are safe for cryptography.
 
 ## Import
 
@@ -10,8 +11,8 @@ Provides basic pseudo-random number generation for non-cryptographic use cases.
 use <random>
 ```
 
-Each function returns a bare value, not a `Result`. The signature lines below give the
-parameter and return types; they are not Sushi declarations (a declared `fn` returns a
+Each function of `<random>` returns a bare value, not a `Result`. The signature lines below
+give the parameter and return types; they are not Sushi declarations (a declared `fn` returns a
 `Result`).
 
 For random bytes that are safe for cryptography, see

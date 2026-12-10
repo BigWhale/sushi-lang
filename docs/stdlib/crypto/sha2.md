@@ -17,8 +17,9 @@ It has SHA-256 and SHA-512. A digest is a `u8[]` of bytes. To make text of it, u
 [`<encoding/hex>`](../encoding/hex.md).
 
 !!! warning
-    A digest is **not** a password hash: it is fast and it has no salt. This code does not
-    run in constant time, so do not use it to compare secrets.
+    A digest is **not** a password hash: it is fast and it has no salt. To compare a digest
+    or a tag with a secret value, use `tags_equal` of
+    [`<crypto/hmac>`](hmac.md), never `==`.
 
 ## Functions
 
@@ -56,7 +57,7 @@ This prints `ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a219
 
 ### `Sha256`
 
-A SHA-256 computation in progress. The struct is opaque: use the static and the methods.
+A SHA-256 computation in progress. The struct is opaque: use `new` and the methods.
 
 - `Sha256.new() -> Sha256` starts a computation.
 - `update(poke self, u8[] data)` takes more bytes. An empty array changes nothing.

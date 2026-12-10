@@ -66,10 +66,13 @@ Gives a random unsigned 64-bit integer from the operating system. All 64 bits ar
 - Errors: `StdError.Error` when `getentropy()` fails.
 - Example:
   ```sushi
-  let u64 seed = secure_u64()??
-  println("{seed >= 0}")
+  use <random>
+
+  let Rng r = Rng.from_seed(secure_u64()??)
+  let u64 value = r.next_u64()
+  println("{value}")
   ```
-  This prints `true`.
+  The seed comes from the operating system, so the number is different each time.
 :##
 public fn secure_u64() u64 | StdError:
     let u8[] bytes = secure_bytes(8)??

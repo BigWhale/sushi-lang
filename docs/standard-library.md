@@ -32,7 +32,7 @@ Complete reference for Sushi's standard library modules and types.
 
 ### Cryptography
 - [HMAC](stdlib/crypto/hmac.md) - HMAC-SHA-256 and HMAC-SHA-512 tags (RFC 2104)
-- [SHA-2](stdlib/crypto/sha2.md) - The SHA-256 digest of bytes (FIPS 180-4)
+- [SHA-2](stdlib/crypto/sha2.md) - The SHA-256 and SHA-512 digests of bytes (FIPS 180-4)
 
 ### I/O Operations
 - [Console I/O](stdlib/io/console.md) - println, print, stdin/stdout/stderr
@@ -84,7 +84,7 @@ use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
 use <compression/zlib>     # DEFLATE and the zlib container
 use <crypto/hmac>          # HMAC-SHA-256 and HMAC-SHA-512
-use <crypto/sha2>          # SHA-256 digest of bytes
+use <crypto/sha2>          # SHA-256 and SHA-512 digests of bytes
 use <encoding/base64>      # Base64 encode and decode
 use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode
@@ -443,8 +443,9 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 ### Cryptography (`use <crypto/sha2>`)
 
 - `sha256(u8[] data)` - The SHA-256 digest of the bytes, 32 bytes
-- `Sha256.new()`, `update(u8[] data)`, `finish()` - The same digest, in pieces; `finish` consumes the value
-- A digest is not a password hash, and the code does not run in constant time.
+- `sha512(u8[] data)` - The SHA-512 digest of the bytes, 64 bytes
+- `Sha256` and `Sha512`: `new()`, `update(u8[] data)`, `finish()` - The same digests, in pieces; `finish` consumes the value
+- A digest is not a password hash. To compare a digest or a tag with a secret value, use `tags_equal` of `<crypto/hmac>`, never `==`.
 
 ### Encoding (`use <encoding/crc32>`)
 

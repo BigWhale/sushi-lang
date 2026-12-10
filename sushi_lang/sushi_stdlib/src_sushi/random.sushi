@@ -1,9 +1,9 @@
 ##:
 random -- the random module.
 
-The functions give pseudo-random numbers from the generator of the C library (`random()`
-and `srandom()`). The numbers are not safe for cryptography. The generator has one state
-for the program, and `srand` sets that state.
+The functions use the C library generator (`random()`), with one state for the program.
+`Rng` has its own state (xoshiro256**), seeded from one `u64`. Neither is safe for
+cryptography: use `<random/secure>`.
 :##
 
 unsafe external "C" as libc because "the generator of the C library":
