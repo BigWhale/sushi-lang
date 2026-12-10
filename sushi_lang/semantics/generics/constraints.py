@@ -209,21 +209,41 @@ class ConstraintValidator:
 
         The type has the perk itself and lacks a superperk in its closure, so CE4022 at
         each implementation that names a missing superperk directly is the one
-        diagnostic of the fault (#1474). The refusal is kept
+        diagnostic of the fault (#1474). A type with a derived perk has no such
+        implementation: the held type with a written one has it. The refusal is kept
         in `PerkTable.unmet`, and the analyzer reports that CE4022 if no pass did.
         """
         unmet = self.unmet_superperks(type_arg, constraint_name)
-        found = [(self._own_implementation(type_arg, perk), parent) for perk, parent in unmet]
-        if not found:
-            return False
-        # A derived contract that lacks a superperk has a field with a written `Ord` and
-        # no `Eq`: that field type has the CE4022 already.
-        written = [(impl, parent) for impl, parent in found if impl is not None]
         from sushi_lang.semantics.passes.collect.perks import MutedRefusal
-        for (impl, unit_name, filename), parent in written:
-            self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, type_arg,
-                                                    parent))
-        return True
+        muted = False
+        for perk, parent in unmet:
+            own = self._own_implementation(type_arg, perk)
+            if own is not None:
+                impl, unit_name, filename = own
+                self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename,
+                                                        type_arg, parent))
+                muted = True
+                continue
+            if self._mute_held(perk, parent):
+                muted = True
+        return muted
+
+    def _mute_held(self, perk: str, parent: str) -> bool:
+        """A derived contract lacks `parent` because a held type has a written `perk` and no
+        `parent`: the written implementation of that type is the one fault (#1474)."""
+        from sushi_lang.semantics.passes.collect.perks import MutedRefusal
+        tables = (self.struct_table, self.enum_table)
+        muted = False
+        for type_name in self.perk_impl_table.implementers_of(perk):
+            held = next((t.by_name[type_name] for t in tables
+                         if t is not None and type_name in t.by_name), None)
+            own = self._own_implementation(held, perk) if held is not None else None
+            if own is not None and not self.holds_own(held, parent):
+                impl, unit_name, filename = own
+                self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, held,
+                                                        parent))
+                muted = True
+        return muted
 
     def _own_implementation(self, type_arg: Type, constraint_name: str):
         """The written implementation that gives the type the perk: (node, unit, file)."""

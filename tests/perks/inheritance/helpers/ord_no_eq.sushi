@@ -1,0 +1,6 @@
+public struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()

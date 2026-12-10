@@ -1,0 +1,21 @@
+# One fault, one diagnostic: a function parameter of type `Sorted@(S)`, where `S` holds
+# an `X` (explicit `Ord`, no `Eq`). CE4022 at `X`, no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct S:
+    X x
+
+struct Sorted@(T: Ord):
+    T v
+
+fn take(Sorted@(S) s) i32:
+    return 0
+
+fn main() i32:
+    return 0

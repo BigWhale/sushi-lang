@@ -409,6 +409,10 @@ class PerkImplementationTable:
         """Check if a type implements a perk."""
         return (type_name, perk_name) in self.implementations
 
+    def implementers_of(self, perk_name: str) -> List[str]:
+        """The names of the types that hold an implementation of the perk, in name order."""
+        return sorted(self.by_perk.get(perk_name, ()))
+
     def implements_type(self, ty: 'Type', perk_name: str) -> bool:
         """Does this TYPE implement the perk? The copy of a template is cut on a miss.
 

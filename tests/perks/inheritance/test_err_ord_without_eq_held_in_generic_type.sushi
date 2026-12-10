@@ -1,0 +1,22 @@
+# One fault, one diagnostic: a struct that holds an `X` (explicit `Ord`, no `Eq`) is the
+# type argument of a constrained generic type. CE4022 at `X`, no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct S:
+    X x
+
+struct Sorted@(T: Ord):
+    T v
+
+fn one() i32:
+    return 1
+
+fn main() i32:
+    let Sorted@(S) s = Sorted(S(X(one)))
+    return 0
