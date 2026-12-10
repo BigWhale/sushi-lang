@@ -5,7 +5,7 @@
 # FIXTURE_SUSHI_HOME: home
 # THEN_CLEAN_CACHE: source
 # EXPECT_REBUILT: test_reuse_assert_label
-# EXPECT_CACHED: random
+# EXPECT_CACHED: random, math
 # EXPECT_RUNTIME_EXIT: 1
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
 # EXPECT_STDERR_CONTAINS: "assertion failed at <random>:61:5"

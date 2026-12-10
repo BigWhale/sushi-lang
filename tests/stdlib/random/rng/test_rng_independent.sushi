@@ -1,0 +1,25 @@
+# Two Rng of one seed give the same values. A draw from a third Rng, and srand and rand,
+# change nothing in them.
+# EXPECT_STDOUT_EXACT: "independent: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random>
+
+fn main() i32:
+    let Rng a = Rng.from_seed(99)
+    let Rng b = Rng.from_seed(99)
+    let Rng other = Rng.from_seed(5)
+    let bool same = true
+    foreach(i in 0..5):
+        let u64 x = a.next_u64()
+        other.next_u64()
+        srand(i as u64)
+        rand()
+        let u64 y = b.next_u64()
+        if (x != y):
+            same := false
+    if (same):
+        println("independent: ok")
+    else:
+        println("independent: bad")
+    return 0

@@ -1,0 +1,97 @@
+##:
+crypto/hmac -- the keyed digests HMAC-SHA-256 and HMAC-SHA-512 of RFC 2104, opt in with
+`use <crypto/hmac>`.
+
+`hmac_sha256` and `hmac_sha512` give the tag of a message under a key. A tag is bytes; use
+`<encoding/hex>` `encode` to make text of it. A key that is longer than the block of the
+digest is hashed first.
+
+To check a tag, use `tags_equal`. Never compare two tags with `==`.
+:##
+
+use <crypto/sha2>
+
+##:
+Computes the HMAC of a message with one digest function. The steps of RFC 2104 are here one
+time, for both digests.
+
+- Parameter digest: The one-shot digest function.
+- Parameter block: The block size of the digest in bytes.
+- Parameter key: The key. A key longer than the block is hashed first.
+- Parameter message: The message.
+- Returns: The tag, as long as the digest.
+:##
+fn hmac(fn(u8[]) -> u8[] digest, i64 block, u8[] key, u8[] message) u8[]:
+    let u8[] k = from([0; block])
+    if (key.len() > block):
+        let u8[] hashed = digest(key)
+        foreach(i in 0..hashed.len()):
+            k[i] := hashed[i]
+    else:
+        foreach(i in 0..key.len()):
+            k[i] := key[i]
+    let u8[] inner = from([0; block])
+    let u8[] outer = from([0; block])
+    foreach(i in 0..block):
+        inner[i] := k[i] ^ 0x36
+        outer[i] := k[i] ^ 0x5c
+    foreach(i in 0..message.len()):
+        inner.push(message[i])
+    let u8[] inner_digest = digest(inner)
+    foreach(i in 0..inner_digest.len()):
+        outer.push(inner_digest[i])
+    return digest(outer)
+
+##:
+Computes the HMAC-SHA-256 tag of a message.
+
+- Parameter key: The key, of any length.
+- Parameter message: The message.
+- Returns: The tag, 32 bytes.
+- Example:
+  ```sushi
+  use <encoding/hex>
+  println(encode(hmac_sha256("Jefe".as_bytes(), "what do ya want for nothing?".as_bytes())))
+  ```
+:##
+public fn hmac_sha256(u8[] key, u8[] message) u8[]:
+    return hmac(sha256, 64, key, message)
+
+##:
+Computes the HMAC-SHA-512 tag of a message.
+
+- Parameter key: The key, of any length.
+- Parameter message: The message.
+- Returns: The tag, 64 bytes.
+- Example:
+  ```sushi
+  use <encoding/hex>
+  println(encode(hmac_sha512("Jefe".as_bytes(), "what do ya want for nothing?".as_bytes())))
+  ```
+:##
+public fn hmac_sha512(u8[] key, u8[] message) u8[]:
+    return hmac(sha512, 128, key, message)
+
+##:
+Checks if two tags are equal. When the lengths are equal, the time depends only on the length:
+the function reads every pair of bytes and has no early exit.
+
+- Parameter a: The first tag.
+- Parameter b: The second tag.
+- Returns: `true` if the tags have the same length and the same bytes.
+- Example:
+  ```sushi
+  let u8[] key = "secret".as_bytes()
+  let u8[] tag = hmac_sha256(key, "message".as_bytes())
+  let u8[] received = hmac_sha256(key, "message".as_bytes())
+  if (tags_equal(tag, received)):
+      println("valid")
+  ```
+:##
+public fn tags_equal(u8[] a, u8[] b) bool:
+    if (a.len() != b.len()):
+        return false
+    let u8 diff = 0
+    foreach(i in 0..a.len()):
+        diff := diff | (a[i] ^ b[i])
+    return diff == 0

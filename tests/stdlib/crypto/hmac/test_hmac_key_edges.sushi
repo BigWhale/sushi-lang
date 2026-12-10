@@ -1,0 +1,20 @@
+# An empty key and an empty message, and keys of 64 and 65 bytes (the block of SHA-256) and of
+# 128 and 129 bytes (the block of SHA-512): each tag is that of Python `hmac`. Each pair of
+# lines is the SHA-256 tag and the SHA-512 tag of one case.
+# EXPECT_STDOUT_EXACT: "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad\nb936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47\na999f1623f29424e2bb06144b76eda5671d4a67e448b7d35f13a316feeb67690\n73523c639b3a4565c89227b4e0b072400a17a3427b116bf388ec65f562fc6170b162507909853364a40137723413fc1c2be90eed5bad29cfc345c526c1ccafac\n8fb72fb1b3042a54097fec1e7a75f0cde56a1f51d00d0865c2662cfe12801ebc\n41ca71141dcc7fe892023e8ce83c318b4ab43e80b42faa80e4fb51ab74f0664e6958fca84c23d0c2a1d3c3cbf095beaabbfe20049bb2b0657ad5b4a0acbac71c\nd5082d2f44301dee5afb8b853af3ff218004561bc3e62fa0eae54d3c4ef272d9\n9e3e27e8846e282c2958e90dfde6786106a428dd1d95f5be92af4b952323699e56dcb008ca05ef6579104933eeea1b9c3de328deb1c4adef4cb342c1429171fb\nd3ef2dc5227f860359afe1915e1a3a7c5a856489528a3631f35e280b3d5606c7\nf5e7ab1e948f1e151af0e1269695839020b735e7794e046ab8c6b414a878f536e411353e222a77e512287167c004295a9e3a0211d406c4ccb3f816d57e254ae6\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/hmac>
+use <encoding/hex>
+
+fn show_bytes(u8[] key, u8[] msg) ~:
+    println(encode(hmac_sha256(key, msg)))
+    println(encode(hmac_sha512(key, msg)))
+
+fn main() i32:
+    show_bytes("".as_bytes(), "".as_bytes())
+    show_bytes(from([97; 64]), "msg".as_bytes())
+    show_bytes(from([98; 65]), "msg".as_bytes())
+    show_bytes(from([99; 128]), "msg".as_bytes())
+    show_bytes(from([100; 129]), "msg".as_bytes())
+    return 0

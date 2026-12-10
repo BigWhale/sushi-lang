@@ -1,0 +1,17 @@
+# `crc32` gives the CRC of gzip, zip and PNG. The values come from `zlib.crc32`: the empty
+# input, one byte, the check value of the CRC catalogue, a pangram and the 256 byte values.
+# EXPECT_STDOUT_EXACT: "0\n3904355907\n3421780262\n1095738169\n688229491\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/crc32>
+
+fn main() i32:
+    println(crc32("".as_bytes()))
+    println(crc32("a".as_bytes()))
+    println(crc32("123456789".as_bytes()))
+    println(crc32("The quick brown fox jumps over the lazy dog".as_bytes()))
+    let u8[] all = from([0; 256])
+    foreach(i in 0..256):
+        all[i] := i as u8
+    println(crc32(all))
+    return 0

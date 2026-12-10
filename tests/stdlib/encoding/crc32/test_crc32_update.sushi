@@ -1,0 +1,33 @@
+# `crc32_update` in pieces gives the one-shot value, for pieces of 1, 7 and 20 bytes and
+# for an empty piece first.
+# EXPECT_STDOUT_EXACT: "update: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/crc32>
+
+fn by_pieces(u8[] data, i64 size, bool empty_first) u32:
+    let u32 crc = 0
+    if (empty_first):
+        crc := crc32_update(crc, data[0..0])
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 end = at + size
+        if (end > data.len()):
+            end := data.len()
+        crc := crc32_update(crc, data[at..end])
+        at := end
+    return crc
+
+fn main() i32:
+    let u8[] data = "The quick brown fox jumps over the lazy dog".as_bytes()
+    let u32 whole = crc32(data)
+    let i64[] sizes = from([1, 7, 20])
+    foreach(k in 0..sizes.len()):
+        if (by_pieces(data, sizes[k], false) != whole):
+            println("update: fail {sizes[k]}")
+            return 0
+    if (by_pieces(data, 43, true) != whole):
+        println("update: fail 0")
+        return 0
+    println("update: ok")
+    return 0
