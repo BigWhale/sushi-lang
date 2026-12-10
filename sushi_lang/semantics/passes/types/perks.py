@@ -596,15 +596,33 @@ def _reject_name_conflicts(perk_impl: ExtendWithDef, existing_methods: dict,
             existing = existing_methods[name]
             # Relational: the perk method is only a conflict BECAUSE the extension
             # exists. Point at it -- the table already carries its span.
+            prev_span = existing.name_span or existing.loc
+            prev_file = getattr(existing, "filename", None)
+            if prev_span is not None and _stdlib_beside_program(reporter.filename, prev_file):
+                diag = er.emit_with(reporter, er.ERR.CE4007, prev_span, filename=prev_file,
+                                    method=name, perk=perk_impl.perk_name)
+                diag.note_at(f"the implementation of '{perk_impl.perk_name}' gives "
+                             f"'{name}' here", span, filename=reporter.filename)
+                diag.emit()
+                continue
             diag = er.emit_with(reporter, er.ERR.CE4007, span,
                                 method=name, perk=perk_impl.perk_name)
-            prev_span = existing.name_span or existing.loc
             if prev_span is not None:
                 diag.note_at(f"extension method '{name}' is defined here", prev_span,
-                             filename=getattr(existing, "filename", None))
+                             filename=prev_file)
             diag.emit()
 
     return False
+
+
+def _stdlib_beside_program(impl_file: Optional[str], extension_file: Optional[str]) -> bool:
+    """Is the perk implementation in a bundled stdlib module, and the extension method
+    outside the stdlib? Then the caret of CE4007 goes to the extension, the declaration
+    that the program wrote, and the note to the stdlib."""
+    from sushi_lang.semantics.stdlib_registry import source_stdlib_module_of
+    return (impl_file is not None and extension_file is not None
+            and source_stdlib_module_of(impl_file) is not None
+            and source_stdlib_module_of(extension_file) is None)
 
 
 def check_perk_default_bodies(validator, perk: PerkDef) -> bool:

@@ -16,10 +16,7 @@ All notable changes to Sushi Lang will be documented in this file.
   and a user type that writes only `read` and `read_bytes`. A generic with the bound
   `R: Reader` calls them too. An implementation that writes its own `read_all` or
   `read_text` overrides the default. The extensions `File.read_all` and
-  `BufReader.read_all` are gone; the default method takes their place. BREAKING: the free
-  functions `read_all@(R: Reader)(poke R r)` and `read_text@(R: Reader)(poke R r, i64 max)`
-  of `<io/contracts>` are gone. Write `r.read_all()` and `r.read_text(max)`; a free call is
-  now CE2008.
+  `BufReader.read_all` are gone; the default method takes their place.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
@@ -156,6 +153,25 @@ All notable changes to Sushi Lang will be documented in this file.
   - Two perks that each give a type one name through an omitted default were CE4005 (the
     omitted methods); it is now CE4015 at the perk name of the second implementation.
   - The manifest METHOD record has a new optional key, `"default"`.
+
+### Removed
+
+- **The free functions `read_all` and `read_text` of `<io/contracts>` (#1477).** BREAKING:
+  `read_all@(R: Reader)(poke R r)` and `read_text@(R: Reader)(poke R r, i64 max)` are gone.
+  Write `r.read_all()` and `r.read_text(max)`, the default methods of `Reader`. A free call
+  is now CE2008.
+
+### Changed
+
+- **An extension method `read_all` or `read_text` on a type that implements `Reader` is
+  CE4007 (#1477).** BREAKING: the two names are now methods of `Reader`, so an extension
+  method of one of these names on a `Reader` gives the name a second home. A program that
+  compiled before now gets CE4007. Move the method into `extend T with Reader:`, where it
+  overrides the default, or rename it.
+- **The caret of CE4007 is at the program's declaration.** When the perk implementation is
+  in a bundled stdlib module and the extension method is in the program (`extend File
+  read_all`), the caret is at the extension method and a note is at the stdlib
+  implementation.
 
 ### Fixed
 

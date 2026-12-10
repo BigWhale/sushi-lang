@@ -36,7 +36,7 @@ _add(ErrorMessage("CE4006", Severity.ERROR,
 
 _add(ErrorMessage("CE4007", Severity.ERROR,
     "method {method} conflicts with perk method from {perk}",
-    Category.PERK, "A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method (#1476). For an omitted default, the caret is at the perk name of the implementation."))
+    Category.PERK, "A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method (#1476). For an omitted default, the caret is at the perk name of the implementation. When the implementation is in a bundled stdlib module and the extension method is not (an `extend File read_all` of a program), the caret is at the extension method, the declaration that the program wrote, and a note is at the implementation."))
 
 # CE4008/CE4009 (generic-perk implementation arity) were registered speculatively
 # for a generic-perk feature that never landed; CE4010 now rejects generic perks

@@ -1,0 +1,13 @@
+# File implements Reader in <io/fs>, so File has the default read_all(). An extension
+# method read_all() on File is CE4007. The caret is at the extension that the program
+# wrote, and the note is at the implementation in the stdlib.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+# EXPECT_STDERR_CONTAINS: "test_err_extension_read_all_on_file.sushi:9:13: error [CE4007]"
+# EXPECT_STDERR_CONTAINS: "= note: the implementation of 'Reader' gives 'read_all' here"
+use <io/fs>
+
+extend File read_all(poke self) string | IoError:
+    return Result.Ok("mine")
+
+fn main() i32:
+    return 0

@@ -1,0 +1,26 @@
+# read_all() is a default method of Reader, so a type that implements Reader has it.
+# An extension method read_all() on the same type gives the name a second home:
+# CE4007, one diagnostic. Write the method in `extend Fixed with Reader:` or rename it.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+use <io/contracts>
+
+struct Fixed:
+    u8[] data
+    i64 pos
+
+extend Fixed with Reader:
+    fn read(poke self, i64 max) string | IoError:
+        return Result.Ok(self.read_text(max)??)
+
+    fn read_bytes(poke self, i64 max) u8[] | IoError:
+        let u8[] out = self.data.ss(self.pos, max)
+        self.pos := self.pos + out.len()
+        return Result.Ok(out)
+
+extend Fixed read_all(poke self) string | IoError:
+    return Result.Ok("mine")
+
+fn main() i32:
+    let Fixed f = Fixed("text".to_bytes(), 0)
+    println(f.read_all().realise(""))
+    return 0
