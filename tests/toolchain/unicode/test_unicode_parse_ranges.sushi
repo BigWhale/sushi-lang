@@ -11,7 +11,7 @@ fn show(Range r) string:
     return "{r.lo.to_hex_width(4).upper()}..{r.hi.to_hex_width(4).upper()} {r.class}"
 
 fn main() i32:
-    let string text = read_to_string("data/DerivedGeneralCategory.txt").realise("")
+    let string text = read_to_string("data/extracted/DerivedGeneralCategory.txt").realise("")
     match parse_property_file(text, from(["Mn", "Me", "Cf"])):
         Result.Ok(ranges) ->
             foreach(r in ranges.iter()):

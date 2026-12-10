@@ -48,14 +48,17 @@ fn read_input(string dir, string name) Maybe@(string):
             return Maybe.None()
 
 ##:
-Prints the error of a line that is not valid.
+Prints the error of a Unicode data file.
 
-- Parameter path: The path of the file.
+- Parameter input: The input directory.
+- Parameter path: The path of the file that was read, or the input directory.
 - Parameter e: The error.
 :##
-fn fail_syntax(string path, UcdError e) ~:
+fn fail_ucd(string input, string path, UcdError e) ~:
     match e:
         UcdError.Syntax(number, line) -> fail("{path}:{number}: {e.text()}: {line}")
+        UcdError.UnknownClass(file, number, value) -> fail("{input}/{file}:{number}: {e.text()}: {value}")
+        UcdError.EmptySet(name) -> fail("{e.text()}: {name}")
 
 ##:
 Writes one output file, or prints an error.
@@ -88,15 +91,20 @@ fn generate(Matches m) i32:
         match parse_property_file(texts.get(i).realise(""), from([])):
             Result.Ok(_) -> continue
             Result.Err(e) ->
-                fail_syntax("{input}/{TABLE_INPUTS[i]}", e)
+                fail_ucd(input, "{input}/{TABLE_INPUTS[i]}", e)
                 return 2
     let string version = ""
     match unicode_version(texts.get(1).realise("")):
         Result.Ok(nom v) -> version := v
         Result.Err(e) ->
-            fail_syntax("{input}/{TABLE_INPUTS[1]}", e)
+            fail_ucd(input, "{input}/{TABLE_INPUTS[1]}", e)
             return 2
-    let string table = render_table(version, texts).realise("")
+    let string table = ""
+    match render_table(version, texts):
+        Result.Ok(nom t) -> table := t
+        Result.Err(e) ->
+            fail_ucd(input, input, e)
+            return 2
     let string test_path = "{input}/{GRAPHEME_TEST_INPUT}"
     let string fixture = ""
     match read_input(input, GRAPHEME_TEST_INPUT):
@@ -104,7 +112,7 @@ fn generate(Matches m) i32:
             match render_conformance(text):
                 Result.Ok(nom f) -> fixture := f
                 Result.Err(e) ->
-                    fail_syntax(test_path, e)
+                    fail_ucd(input, test_path, e)
                     return 2
         Maybe.None -> return 2
     if (not write_output("{m.value("output").realise("")}/unicode_tables.sushi", table)):

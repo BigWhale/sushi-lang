@@ -9,6 +9,7 @@ fn check(string text) ~:
     match parse_property_file(text, from(["Mn"])):
         Result.Ok(ranges) -> println("ok {ranges.len()}")
         Result.Err(UcdError.Syntax(number, line)) -> println("{number} {line}")
+        Result.Err(e) -> println(e.text())
 
 fn main() i32:
     check("XYZ ; Mn")
