@@ -180,9 +180,9 @@ sequences: ESC is a control character and takes 0, but the bytes after it are co
 
 ### Truncation and padding
 
+- The four functions measure with `visible_width`, so painted text pads and cuts correctly.
 - The built-in `string.pad_left(n, fill)` counts code points. The free `pad_left(text, cols)`
   of `<cli/term>` counts screen columns.
-- They measure with `visible_width`, so painted text pads and cuts correctly.
 - A cut never splits a grapheme cluster. When a wide cluster does not fit at the edge, the
   result is one column short; a pad after it fills that column:
   `pad_right(truncate("a日本", 2), 2)` is `"a "`.
