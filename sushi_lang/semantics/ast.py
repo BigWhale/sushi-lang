@@ -253,8 +253,8 @@ class FuncDef(Node):
     # the template's source and is told once, not once per instantiation (#648). Set by
     # generics/monomorphize, and carried onto a lambda lifted out of such a body.
     instance_of: Optional[str] = None
-    # Where a `static` marker was written on a perk-implementation method. The
-    # grammar admits it in that position only so the perk pass can refuse it (CE4014).
+    # Where a `static` marker was written on a perk-implementation method (#1475): the
+    # method has no receiver. None on every other function.
     static_span: Optional[Span] = None
     # A `peek T` return (#1229): the written candidates for its source set. None for an
     # owned return. A copy shares the record of its template.
@@ -279,6 +279,11 @@ class FuncDef(Node):
     # The `dont_panic` marker, None when the header has none (docs/design/dont-panic.md).
     # The builder stamps the indexes of the body.
     dont_panic: Optional[DontPanicMarker] = None
+
+    @property
+    def is_static(self) -> bool:
+        """A static perk-implementation method: it has no receiver (#1475)."""
+        return self.static_span is not None
 
 
 @dataclass(slots=True)
@@ -440,6 +445,12 @@ class PerkMethodSignature:
     err_type: Optional[Type] = None  # `| E` opts the CONTRACT into the Result channel
     err_span: Optional[Span] = None
     doc: Optional[DocBlock] = None
+    # Where the `static` marker was written (#1475): the method has no receiver.
+    static_span: Optional[Span] = None
+
+    @property
+    def is_static(self) -> bool:
+        return self.static_span is not None
 
 @dataclass(frozen=True, slots=True)
 class PerkParent:

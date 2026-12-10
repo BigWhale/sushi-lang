@@ -1,0 +1,8 @@
+# A static perk method has no receiver: `peek self` in the contract is CE0134.
+# EXPECT_ERROR_CODES_EXACT: CE0134
+perk Default:
+    static fn default(peek self) Self
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

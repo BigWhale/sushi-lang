@@ -64,8 +64,8 @@ _add(ErrorMessage("CE4012", Severity.ERROR,
 # retired. `extend@(W) BufWriter@(W) with Drop` is what needed it.
 
 _add(ErrorMessage("CE4014", Severity.ERROR,
-    "perk '{perk}' cannot hold the static method '{method}'",
-    Category.PERK, "HANDLES.md ruling R7: a perk has no `Self`, so a contract cannot say 'returns one of me' and a constructor has no signature to declare there. #542 ruling R1 keeps the refusal a COMPILER error rather than a parse error: the grammar admits the marker in the implementation position precisely so this diagnostic can point at it and say why. Declare the static as a plain extension method on the type (`extend Vec static at(...)`) -- it is as visible as the type either way -- and leave the perk to the instance methods it can contract."))
+    "the static marker of the contract and of the implementation of '{perk}.{method}' do not agree",
+    Category.PERK, "PC14 of `docs/design/perk-contracts.md` (#1475). `static fn` in a perk declares a method with no receiver, and the implementation writes `static fn` too. The marker is required in both places: a perk method with no parameters is an instance method (`fn to_str() string`), so the compiler cannot infer that a method is static. A static implementation of an instance contract method, or an instance implementation of a static contract method, is this error, in either direction. Relational: the caret is at the implementation, and a note is at the contract method. Write the marker of the contract: add `static` to the implementation, or remove it."))
 
 _add(ErrorMessage("CE4016", Severity.ERROR,
     "'Drop' cannot be implemented for '{type}': no unit declares that type",

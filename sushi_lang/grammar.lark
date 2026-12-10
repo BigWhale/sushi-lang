@@ -42,7 +42,7 @@ enum_variant_fields: type ("," type)*
 # bundle, with superperks and no body (docs/design/perk-contracts.md PC4, PC15).
 perk_def: PUBLIC? PERK NAME [type_params] [perk_constraints] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | perk_method)+ _DEDENT
         | PUBLIC? PERK NAME [type_params] perk_constraints _NEWLINE
-perk_method: FN NAME "(" [parameters] ")" type ["|" type] [dont_panic] _NEWLINE
+perk_method: STATIC? FN method_name "(" [parameters] ")" type ["|" type] [dont_panic] _NEWLINE
 
 // Foreign Function Interface (FFI) - unsafe external blocks
 external_block: UNSAFE EXTERNAL STRING [external_link] AS NAME [BECAUSE STRING] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | extern_decl | extern_var)+ _DEDENT
@@ -68,13 +68,12 @@ extend_stmt: PUBLIC? EXTEND [type_params] type extend_def
            | EXTEND [type_params] type extend_with_suffix
            | EXTEND type extend_as_suffix
 // The `static` marker declares a receiver-less method (#542, ruling Q2). It is read
-// AFTER the target type, so a generic or namespaced target needs no lookahead. Inside
-// an implementation block the marker exists only to be refused (CE4014): it must not
-// ride the shared `function_def`, which also serves the top level and a nested
-// statement. `method_name` widens the declaration slot the call site always had, so
-# `extend Box static new(...)` is writable (ruling R3).
+// AFTER the target type, so a generic or namespaced target needs no lookahead. In a perk
+// and in its implementation it marks a static perk method (#1475); a disagreement of the
+// two is CE4014. `method_name` widens the declaration slot the call site always had, so
+// `extend Box static new(...)` and `static fn new() Self` are writable (ruling R3).
 extend_def: STATIC? method_name [type_params] "(" [parameters] ")" type ["|" type] [dont_panic] ":" block
-extend_with_suffix: WITH implemented_perk ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | STATIC? function_def)+ _DEDENT  -> extend_with_def
+extend_with_suffix: WITH implemented_perk ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | STATIC? impl_method)+ _DEDENT  -> extend_with_def
 # A header-only implementation, `extend Point with Key`, ends at the newline (PC3).
                   | WITH implemented_perk _NEWLINE  -> extend_with_def
 // A conversion (docs/design/error-conversion.md section 3.1): the target type and a body.
@@ -88,6 +87,9 @@ block: _NEWLINE _INDENT (_NEWLINE | DOC_BLOCK | statement)+ _DEDENT
 
 
 function_def: PUBLIC? FN NAME [type_params] "(" [parameters] ")" type? ["|" type] [dont_panic] ":" block
+// A method of a perk implementation: a function whose name is a `method_name`. `public` is
+// parsed only so that the builder can refuse it (CE6103).
+impl_method: PUBLIC? FN method_name [type_params] "(" [parameters] ")" type? ["|" type] [dont_panic] ":" block
 
 // The marker of a body whose `[]` emit no bounds check (docs/design/dont-panic.md). The
 // `because` text is required. A perk contract method, an extern and a lambda parse it
@@ -288,10 +290,19 @@ method_name: NAME | NEW | EXTEND
      | CHAR_LIT
      | NAME
      | "~" -> blank_literal
-     | "f64" -> f64_name
+     | "i8" -> i8_name
+     | "i16" -> i16_name
+     | "i32" -> i32_name
+     | "i64" -> i64_name
+     | "u8" -> u8_name
+     | "u16" -> u16_name
+     | "u32" -> u32_name
+     | "u64" -> u64_name
      | "f32" -> f32_name
-     | "string" -> string_name
+     | "f64" -> f64_name
+     | "bool" -> bool_name
      | "char" -> char_name
+     | "string" -> string_name
      | array_literal
      | dynamic_array_new
      | dynamic_array_from

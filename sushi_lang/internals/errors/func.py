@@ -151,7 +151,7 @@ _add(ErrorMessage("CE0147", Severity.ERROR,
 
 _add(ErrorMessage("CE0134", Severity.ERROR,
     "static method '{name}' has no receiver",
-    Category.FUNC, "A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter."))
+    Category.FUNC, "A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter. The rule is the same for a static perk method (#1475): a receiver mode in the contract (`static fn default(peek self) Self`) or in the implementation, and `self` in the body of the implementation."))
 
 _add(ErrorMessage("CE0151", Severity.ERROR,
     "the copies of the {kind} '{name}' grow without end: this call names the copy '{instance}', which has a larger type argument",

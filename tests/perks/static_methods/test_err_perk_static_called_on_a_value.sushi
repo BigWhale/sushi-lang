@@ -1,0 +1,19 @@
+# A static contract method is not a member of a value (CE2008); the help names the call
+# on the type.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_STDERR_CONTAINS: "call it as 'Point.default(...)'"
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(0)
+
+fn main() i32:
+    let Point p = Point.default()
+    let Point q = p.default()
+    println("{q.x}")
+    return 0

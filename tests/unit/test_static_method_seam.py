@@ -45,3 +45,16 @@ def test_the_builtin_statics_are_named_in_one_table():
     assert not is_builtin_static(None, "new")
     assert set(BUILTIN_STATICS) == {"List", "HashMap", "Own", "Iterator", "f64", "f32",
                                     "string", "char"}
+
+
+def test_every_primitive_name_stands_before_a_dot():
+    """Q15 (#1475): each primitive type name is an expression atom, so a static of any
+    primitive (`i32.zero()`, `bool.default()`) has a spelling. A source scan of the
+    grammar, never a parse."""
+    import re
+    from pathlib import Path
+
+    grammar = (Path(__file__).resolve().parents[2] / "sushi_lang" / "grammar.lark").read_text(
+        encoding="utf-8")
+    atoms = set(re.findall(r'\|\s*"([a-z0-9]+)"\s*->\s*\1_name\b', grammar))
+    assert atoms == BUILTIN_TYPE_NAMES - {"!"}

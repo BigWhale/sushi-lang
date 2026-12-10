@@ -21,7 +21,8 @@ from sushi_lang.semantics.generics.extension_targets import RefusalRecord
 
 from .dont_panic import MarkerGate, check_dont_panic
 from .utils import (
-    reject_misplaced_expands, reject_reference_in, reject_try_in_body, reject_variadic_param)
+    reject_misplaced_expands, reject_reference_in, reject_self_in_body, reject_try_in_body,
+    reject_variadic_param)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.generics.types import TypeParameter
@@ -285,11 +286,13 @@ class GenericPerkImplTable(RefusalRecord):
         for templates in self.by_base.values():
             yield from templates
 
-    def template_methods(self, template: GenericPerkImpl, *,
-                         name: Optional[str] = None) -> Iterator[FuncDef]:
-        """The methods of a template, in the written order; `name` keeps one name."""
+    def template_methods(self, template: GenericPerkImpl, *, name: Optional[str] = None,
+                         static: Optional[bool] = None) -> Iterator[FuncDef]:
+        """The methods of a template, in the written order; `name` keeps one name, and
+        `static` keeps the static methods (True) or the instance methods (False)."""
         return (method for method in template.impl.methods
-                if name is None or method.name == name)
+                if (name is None or method.name == name)
+                and (static is None or method.is_static == static))
 
     def __bool__(self) -> bool:
         return bool(self.by_base)
@@ -462,33 +465,39 @@ class PerkImplementationTable:
                 yield HeldImpl(key[0], key[1], impl, self.units.get(key))
 
     def methods_of(self, type_name: Optional[str] = None, *, name: Optional[str] = None,
-                   perk: Optional[str] = None) -> Iterator[HeldMethod]:
-        """The methods of the held implementations, in the order of `held`."""
+                   perk: Optional[str] = None,
+                   static: Optional[bool] = None) -> Iterator[HeldMethod]:
+        """The methods of the held implementations, in the order of `held`. `static`
+        keeps the static methods (True) or the instance methods (False)."""
         for held in self.held(type_name=type_name, perk=perk):
             for method in held.impl.methods:
-                if name is None or method.name == name:
+                if ((name is None or method.name == name)
+                        and (static is None or method.is_static == static)):
                     yield HeldMethod(held, method)
 
-    def get_method(self, target_type: 'Type', method_name: str) -> Optional['FuncDef']:
-        """Get a specific perk method for a type.
+    def get_method(self, target_type: 'Type', method_name: str, *,
+                   static: bool = False) -> Optional['FuncDef']:
+        """Get a specific perk method for a type: an instance method, or with `static` a
+        static method (#1475).
 
         An opaque type parameter answers the method a constraint of it declares (#1070).
         """
         from sushi_lang.semantics.generics.types import TypeParameter
         if isinstance(target_type, TypeParameter):
-            return self._promised_method(target_type, method_name)
+            return self._promised_method(target_type, method_name, static)
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
         self._asked(target_type, method=method_name)
-        found = self._method(type_name, method_name)
+        found = self._method(type_name, method_name, static)
         if found is None and self._cut_on_miss(target_type, method=method_name):
-            found = self._method(type_name, method_name)
+            found = self._method(type_name, method_name, static)
         if found is None:
-            found = self._template_method(target_type, method_name)
+            found = self._template_method(target_type, method_name, static)
         return found
 
-    def providing_perk(self, target_type: 'Type', method_name: str) -> Optional[str]:
+    def providing_perk(self, target_type: 'Type', method_name: str, *,
+                       static: bool = False) -> Optional[str]:
         """The perk that gives this type `method_name`, or None.
 
         The sources of `get_method`, in its order: a constraint of an opaque type
@@ -497,24 +506,25 @@ class PerkImplementationTable:
         """
         from sushi_lang.semantics.generics.types import TypeParameter
         if isinstance(target_type, TypeParameter):
-            perks = self.promising_perks(target_type, method_name)
+            perks = self.promising_perks(target_type, method_name, static=static)
             return perks[0] if perks else None
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
         self._asked(target_type, method=method_name)
-        found = next(self.methods_of(type_name, name=method_name), None)
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
         if found is not None:
             return found.held.perk_name
         base = getattr(target_type, "generic_base", None)
         if self.templates is not None and base is not None:
             for template in self.templates.templates(base):
-                if next(self.templates.template_methods(template, name=method_name),
-                        None) is not None:
+                if next(self.templates.template_methods(template, name=method_name,
+                                                        static=static), None) is not None:
                     return template.impl.perk_name
         return None
 
-    def _template_method(self, target_type: 'Type', method_name: str) -> Optional[FuncDef]:
+    def _template_method(self, target_type: 'Type', method_name: str,
+                         static: bool = False) -> Optional[FuncDef]:
         """The method a generic-target template gives an instance over an opaque parameter.
 
         `extend Box@(T) with Show` gives every `Box@(...)` its `show()`, and in a template
@@ -539,14 +549,15 @@ class PerkImplementationTable:
                 if (len(template.type_params) != len(args)
                         or not target_bounds_hold(template.target_bounds, args, holds)):
                     continue
-                method = next(templates.template_methods(template, name=method_name), None)
+                method = next(templates.template_methods(template, name=method_name,
+                                                         static=static), None)
                 if method is not None:
                     return substitute_header(
                         method, dict(zip(template.type_params, args, strict=True)),
                         Block(loc=method.loc, statements=[]))
             return None
 
-        return self._remembered((target_type, (), method_name), build)
+        return self._remembered((target_type, (), method_name, static), build)
 
     def _remembered(self, key: tuple, build: Callable[[], Optional[FuncDef]]
                     ) -> Optional[FuncDef]:
@@ -557,8 +568,10 @@ class PerkImplementationTable:
             self.promised[key] = build()
         return self.promised[key]
 
-    def promising_perks(self, param: 'Type', method_name: str) -> List[str]:
-        """The perks that an opaque parameter promises and that declare `method_name`.
+    def promising_perks(self, param: 'Type', method_name: str, *,
+                        static: bool = False) -> List[str]:
+        """The perks that an opaque parameter promises and that declare `method_name`,
+        an instance method or with `static` a static method.
 
         The closure of the constraints, in order (PC15): each answer is the HOME of the
         method, the perk that declares it, a superperk of a constraint included.
@@ -567,16 +580,19 @@ class PerkImplementationTable:
         if not isinstance(param, TypeParameter) or self.perks is None:
             return []
         return [perk_name for perk_name in self.perks.closure(param.constraints)
-                if self._declared(perk_name, method_name) is not None]
+                if self._declared(perk_name, method_name, static) is not None]
 
-    def _declared(self, perk_name: str, method_name: str) -> Optional[PerkMethodSignature]:
-        """The method of this name that the contract of the perk declares."""
+    def _declared(self, perk_name: str, method_name: str,
+                  static: bool = False) -> Optional[PerkMethodSignature]:
+        """The method of this name and this marker that the contract of the perk declares."""
         perk = self.perks.get(perk_name) if self.perks is not None else None
         if perk is None:
             return None
-        return next((m for m in perk.methods if m.name == method_name), None)
+        return next((m for m in perk.methods
+                     if m.name == method_name and m.is_static == static), None)
 
-    def _promised_method(self, param: "TypeParameter", method_name: str) -> Optional[FuncDef]:
+    def _promised_method(self, param: "TypeParameter", method_name: str,
+                         static: bool = False) -> Optional[FuncDef]:
         """The method of the first constraint that declares it, as an implementation.
 
         The contract's signature, with the implementing type (`ReceiverType`) read as the
@@ -585,14 +601,15 @@ class PerkImplementationTable:
         is the template's CE4015, and the first one answers here.
         """
         def build() -> Optional[FuncDef]:
-            perks = self.promising_perks(param, method_name)
-            sig = self._declared(perks[0], method_name) if perks else None
+            perks = self.promising_perks(param, method_name, static=static)
+            sig = self._declared(perks[0], method_name, static) if perks else None
             return _as_implementation(sig, param) if sig is not None else None
 
-        return self._remembered((param, param.constraints, method_name), build)
+        return self._remembered((param, param.constraints, method_name, static), build)
 
-    def _method(self, type_name: str, method_name: str) -> Optional['FuncDef']:
-        found = next(self.methods_of(type_name, name=method_name), None)
+    def _method(self, type_name: str, method_name: str,
+                static: bool = False) -> Optional['FuncDef']:
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
         return found.method if found is not None else None
 
 
@@ -617,7 +634,18 @@ def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
         ret=receiver_is(sig.ret), body=Block(loc=sig.loc, statements=[]),
         err_type=receiver_is(sig.err_type), err_span=sig.err_span, name_span=sig.name_span,
         ret_span=sig.ret_span, self_mode=sig.self_mode,
-        self_mode_span=sig.self_mode_span)
+        self_mode_span=sig.self_mode_span, static_span=sig.static_span)
+
+
+def _reject_static_receiver(reporter: Reporter, method) -> None:
+    """CE0134: a static perk method, in a contract or an implementation, declares a
+    receiver mode (#1475)."""
+    if method.self_mode is None:
+        return
+    er.emit_with(reporter, ERR.CE0134, method.self_mode_span or method.name_span,
+                 name=method.name) \
+        .help("a static is called on the type name; drop the receiver, or drop the "
+              "`static` marker to get an instance method").emit()
 
 
 def perk_type_name(ty: Optional[Type]) -> Optional[str]:
@@ -961,6 +989,8 @@ class PerkCollector:
         # documented contract and stay correct by construction (#246).
         for method in perk.methods or []:
             reject_variadic_param(self.r, method.params, name_span, "a perk method")
+            if method.is_static:
+                _reject_static_receiver(self.r, method)
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a
         # plain function returning one (CE2417, #314): the implementation would hand out a
@@ -1004,21 +1034,6 @@ class PerkCollector:
                              filename=self.current_unit_file)
         return True
 
-    def _reject_static_in_impl(self, impl: ExtendWithDef, perk_name: str) -> bool:
-        """CE4014: a perk implementation may not declare a static method (#542, R1)."""
-        refused = False
-        for method in impl.methods or []:
-            span = method.static_span
-            if span is None:
-                continue
-            er.emit_with(self.r, ERR.CE4014, span,
-                         perk=perk_name, method=method.name) \
-                .help("declare it as a plain extension method on the type "
-                      "('extend T static name(...)'); a perk contracts instance "
-                      "methods only").emit()
-            refused = True
-        return refused
-
     def _reject_type_params_in_impl(self, impl: ExtendWithDef) -> bool:
         """CE4010: an implementation method declares no type parameters of its own.
 
@@ -1027,8 +1042,8 @@ class PerkCollector:
         list was read by nothing: `@(U)` compiled and did nothing when the rest of the
         signature matched, and named an unknown type `U` when it did not (#704).
 
-        The methods ride the shared `function_def`, which admits the list here for the
-        reason it admits `public` and `static`: so this diagnostic can point at it.
+        The methods ride `impl_method`, which admits the list here for the reason it
+        admits `public`: so this diagnostic can point at it.
         """
         perk_name = impl.perk_name if isinstance(impl.perk_name, str) else "?"
         refused = False
@@ -1357,11 +1372,12 @@ class PerkCollector:
                                         method.name_span or impl.loc):
                 self.refused_pack_bodies.append(method.name)
 
-        # A perk has no `Self` (HANDLES.md R7), so a contract cannot hold a
-        # constructor. The grammar admits the marker here only so this diagnostic can
-        # point at it (#542, ruling R1).
-        if self._reject_static_in_impl(impl, perk_name):
-            return False
+        # A static method has no receiver (CE0134, #1475): neither a receiver mode nor
+        # a `self` in the body. The contract check reads the marker itself (CE4014).
+        for method in impl.methods or []:
+            if method.is_static:
+                _reject_static_receiver(self.r, method)
+                reject_self_in_body(self.r, method.body, method.name)
 
         for method in impl.methods or []:
             reject_variadic_param(self.r, method.params,

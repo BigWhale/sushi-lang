@@ -276,11 +276,13 @@ def _params_signature(params) -> str:
 
 
 def _callable_signature(defn) -> str:
-    """A function or a perk-implementation method: what a CALL SITE has to agree with."""
+    """A function or a perk-implementation method: what a CALL SITE has to agree with. A
+    static perk method has no receiver (#1475)."""
     ret = str(defn.ret) if defn.ret else "~"
     err = f"|{defn.err_type}" if getattr(defn, "err_type", None) else ""
     recv = f"{defn.self_mode} self;" if getattr(defn, "self_mode", None) else ""
-    return (f"fn{_type_params_signature(defn)}"
+    static = "static " if getattr(defn, "is_static", False) else ""
+    return (f"{static}fn{_type_params_signature(defn)}"
             f"({recv}{_params_signature(defn.params)})->{ret}{err}")
 
 
@@ -303,8 +305,10 @@ def _enum_signature(enum) -> str:
 
 
 def _perk_signature(perk) -> str:
-    """Each contract method as a caller sees it, and the superperks (PC15)."""
+    """Each contract method as a caller sees it, its static marker included (PC14), and the
+    superperks (PC15)."""
     methods = ",".join(
+        f"{'static ' if m.is_static else ''}"
         f"{m.name}({_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
         for m in perk.methods

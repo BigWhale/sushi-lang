@@ -1,0 +1,11 @@
+# The unit that an alias binds: a public perk with a static, and its implementation.
+public perk Default:
+    static fn default() Self
+
+public struct Point:
+    i32 x
+    i32 y
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(1, 2)

@@ -217,12 +217,15 @@ def method_record(method) -> dict:
     `FuncDef` alike, so `--lib-info` prints a contract method exactly as it prints the
     implementation of it (#537). `self_mode` is present only when the method declares
     `peek self` / `poke self`: a type string cannot spell the receiver's mode, and a
-    record that spelled the default would claim the author wrote it.
+    record that spelled the default would claim the author wrote it. `static` is present
+    only on a static method (#1475).
     """
     record = {"name": method.name, **signature_record(method)}
     self_mode = getattr(method, "self_mode", None)
     if self_mode is not None:
         record["self_mode"] = self_mode
+    if method.is_static:
+        record["static"] = True
     return with_doc(record, method)
 
 

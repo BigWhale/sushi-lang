@@ -1,0 +1,13 @@
+# A static perk method cannot have the name of a built-in static of its type:
+# `f64.from_bits` is the built-in one.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+perk FromBits:
+    static fn from_bits(u64 bits) Self
+
+extend f64 with FromBits:
+    static fn from_bits(u64 bits) f64:
+        return bits as f64
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

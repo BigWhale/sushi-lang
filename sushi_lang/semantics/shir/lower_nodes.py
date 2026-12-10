@@ -366,7 +366,7 @@ def _names_no_receiver(lw: BodyLowerer, node: a.Name, local: LocalId) -> bool:
     """Is `node` the `self` of a static method? A static has no receiver, and the collect
     pass refuses each mention of `self` in its body (CE0134)."""
     decl = lw.bindings.body
-    return (isinstance(decl, a.ExtendDef) and decl.is_static and node.id == "self"
+    return (isinstance(decl, (a.ExtendDef, a.FuncDef)) and decl.is_static and node.id == "self"
             and local == lw.binder(decl, "self"))
 
 

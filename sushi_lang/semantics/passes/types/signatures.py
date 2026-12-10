@@ -235,7 +235,8 @@ def _validate_method_body(self, target_type, method, synthesized: bool) -> None:
     _enter_body(self, method, name, kind, method.ret, method.err_type,
                 method.err_span or method.name_span)
 
-    _register_self(self, target_type, getattr(method, "self_mode", None))
+    if not method.is_static:
+        _register_self(self, target_type, getattr(method, "self_mode", None))
 
     validate_and_register_parameters(self, method.params)
 

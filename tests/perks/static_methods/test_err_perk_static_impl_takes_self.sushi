@@ -1,0 +1,15 @@
+# A static perk method has no receiver: `poke self` in the implementation is CE0134.
+# EXPECT_ERROR_CODES_EXACT: CE0134
+perk Default:
+    static fn default() Self
+
+struct Crate:
+    i32 n
+
+extend Crate with Default:
+    static fn default(poke self) Crate:
+        return Crate(0)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

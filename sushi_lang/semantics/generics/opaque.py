@@ -71,10 +71,12 @@ def bound_hint(param: TypeParameter, perk: str) -> str:
     return f"'{form.replace('{perk}', bounds)}'"
 
 
-def providing_perks(perks: 'PerkTable', method: str) -> List[str]:
-    """The perks that declare a method of this name, in declaration order."""
+def providing_perks(perks: 'PerkTable', method: str, *, static: bool = False) -> List[str]:
+    """The perks that declare a method of this name, an instance method or with `static`
+    a static method, in declaration order."""
     return [name for name in perks.order
-            if any(m.name == method for m in perks.by_name[name].methods)]
+            if any(m.name == method and m.is_static == static
+                   for m in perks.by_name[name].methods)]
 
 
 def explain_unpromised(builder: 'DiagnosticBuilder', perk: str,

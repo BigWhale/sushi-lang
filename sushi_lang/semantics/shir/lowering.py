@@ -338,7 +338,7 @@ def _owner_type(decl: Declaration, ctx: LoweringContext) -> Optional[TypeRef]:
 def _receiver_type(decl: Declaration, ctx: LoweringContext) -> Optional[TypeRef]:
     """The type of the receiver `self`: the type that a method extends. None for a static
     method, a function and a constant."""
-    if isinstance(decl, ExtendDef) and decl.is_static:
+    if isinstance(decl, (ExtendDef, FuncDef)) and decl.is_static:
         return None
     return _owner_type(decl, ctx)
 

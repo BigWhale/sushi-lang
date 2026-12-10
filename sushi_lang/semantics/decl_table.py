@@ -192,9 +192,10 @@ class _Builder:
                     params: tuple[tuple[str, Type], ...], ret: Optional[Type],
                     err_type: Optional[Type], body: Optional[DeclId]) -> MethodDecl:
         """A method of a perk implementation: the receiver mode and the channel of the
-        method go with it (#327, ruling R1), and its symbol is the perk symbol of the target."""
+        method go with it (#327, ruling R1), and its symbol is the perk symbol of the target.
+        A static perk method has no receiver (#1475)."""
         symbol = method_symbol(target, method.name, None)
-        receiver = target if target else None
+        receiver = target if target and not method.is_static else None
         return MethodDecl(
             name=method.name, symbol=symbol, receiver=receiver,
             by_pointer=_by_pointer(receiver, method.self_mode), params=params, ret=ret,

@@ -1,0 +1,9 @@
+public perk Make:
+    fn make() i32
+
+public struct Dog:
+    i32 v
+
+extend Dog with Make:
+    fn make() i32:
+        return self.v

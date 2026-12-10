@@ -1,0 +1,13 @@
+# An array target can implement a perk that has a static. `i32[].default()` has no
+# spelling; the call through a type parameter is a later step.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+perk Default:
+    static fn default() Self
+
+extend@(T) T[] with Default:
+    static fn default() T[]:
+        return from([])
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

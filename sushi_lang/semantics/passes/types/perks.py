@@ -105,6 +105,10 @@ def validate_perk_implementation(
     if tables is not None and not _is_template_target(impl):
         reject_unmet_superperks(tables, impl, _resolved_target(tables, impl.target_type),
                                 reporter)
+        target = _resolved_target(tables, impl.target_type)
+        for method in impl.methods:
+            if method.is_static:
+                _reject_static_collisions(method, target, tables, reporter)
 
     implemented_methods = {m.name: m for m in impl.methods}
     required_methods = {m.name: m for m in perk_def.methods}
@@ -122,6 +126,10 @@ def validate_perk_implementation(
             continue
 
         contract = required_methods[method_name]
+        if impl_method.is_static != contract.is_static:
+            _reject_static_mismatch(impl_method, contract, perk_def, reporter, tables)
+            valid = False
+            continue
         required_sig = _filled(contract, impl.target_type)
         # The channel arm answers FIRST and with its own code. CE4004 says "the
         # signature does not match" and points nowhere; a channel mismatch is
@@ -139,6 +147,57 @@ def validate_perk_implementation(
             valid = False
 
     return valid
+
+
+def _reject_static_mismatch(impl: FuncDef, contract: PerkMethodSignature, perk_def: PerkDef,
+                            reporter: Reporter, tables: Optional['SymbolTables']) -> None:
+    """CE4014 (PC14): the static marker of the contract and of the implementation do not
+    agree. Relational: a note at the contract."""
+    span = (impl.static_span if impl.is_static else None) or impl.name_span or impl.loc
+    diagnostic = er.emit_with(reporter, er.ERR.CE4014, span, perk=perk_def.name,
+                              method=impl.name)
+    kind = "a static method" if contract.is_static else "an instance method"
+    contract_span = contract.static_span or contract.name_span or contract.loc
+    if contract_span is not None:
+        filename = tables.perks.files.get(perk_def.name) if tables is not None else None
+        diagnostic = diagnostic.note_at(
+            f"perk '{perk_def.name}' declares '{impl.name}' as {kind} here", contract_span,
+            filename)
+    if contract.is_static:
+        diagnostic.help(f"write 'static fn {impl.name}(...)', as the contract does").emit()
+    else:
+        diagnostic.help("remove the 'static' marker: the contract declares an instance "
+                        "method").emit()
+
+
+def _reject_static_collisions(method: FuncDef, target: Optional[Type],
+                              tables: 'SymbolTables', reporter: Reporter) -> None:
+    """A static perk method on a concrete target has one home behind the dot of the type:
+    no variant of the enum has its name (CE2103), and no built-in static of the type has
+    it (CE2097)."""
+    from sushi_lang.semantics.generics.type_display import display_type
+    from sushi_lang.semantics.statics import is_builtin_static
+    from sushi_lang.semantics.typesys import BuiltinType, EnumType
+    if target is None:
+        return
+    span = method.name_span or method.loc
+    if isinstance(target, EnumType) and any(v.name == method.name for v in target.variants):
+        diagnostic = er.emit_with(reporter, er.ERR.CE2103, span, method=method.name,
+                                  enum=display_type(target))
+        declared_at = tables.enums.spans.get(target.name)
+        if declared_at is not None:
+            diagnostic = diagnostic.note_at("the variant is declared here", declared_at,
+                                            tables.enums.files.get(target.name))
+        diagnostic.help("a name behind a type's dot is a variant or a static, never "
+                        "both -- rename the static").emit()
+    owner = target.value if isinstance(target, BuiltinType) else getattr(
+        target, "generic_base", None) or getattr(target, "name", None)
+    if is_builtin_static(owner, method.name):
+        er.emit_with(reporter, er.ERR.CE2097, span, name=method.name,
+                     type=display_type(target)) \
+            .note(f"'{owner}.{method.name}()' is a built-in static") \
+            .help("a built-in static is always chosen first, so this one could never be "
+                  "called -- rename it").emit()
 
 
 def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
@@ -358,8 +417,13 @@ def _same_type(impl_ty, required_ty) -> bool:
 
 def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
     """Check if implementation signature matches requirement, `_filled` already."""
+    # The static marker (PC14). A static has no receiver, and a receiver mode on one is
+    # CE0134, so its mode is not compared.
+    if impl.is_static != required.is_static:
+        return False
+
     # Check receiver mode (#327)
-    if getattr(impl, "self_mode", None) != getattr(required, "self_mode", None):
+    if not required.is_static and impl.self_mode != required.self_mode:
         return False
 
     if len(impl.params) != len(required.params):

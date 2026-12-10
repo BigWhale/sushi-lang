@@ -1,0 +1,28 @@
+# A static perk method on a primitive: every primitive type name can stand before a dot.
+# EXPECT_STDOUT_EXACT: "7 true 200 1.5\n"
+perk Default:
+    static fn default() Self
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+extend bool with Default:
+    static fn default() bool:
+        return true
+
+extend u8 with Default:
+    static fn default() u8:
+        return 200
+
+extend f64 with Default:
+    static fn default() f64:
+        return 1.5
+
+fn main() i32:
+    let i32 n = i32.default()
+    let bool b = bool.default()
+    let u8 u = u8.default()
+    let f64 f = f64.default()
+    println("{n} {b} {u} {f}")
+    return 0

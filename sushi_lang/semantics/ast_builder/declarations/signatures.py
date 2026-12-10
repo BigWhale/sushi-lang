@@ -36,8 +36,9 @@ class SignatureTypes:
     err: Optional[Type] = None
     err_span: Optional[Span] = None
     # Whether a return type was WRITTEN, which a parsed type cannot answer: the type
-    # parser gives None for a malformed one too. Only `function_def` may omit the
-    # return type; the two positions that make it mandatory refuse a missing one.
+    # parser gives None for a malformed one too. Only `function_def` and `impl_method`
+    # may omit the return type; the two positions that make it mandatory refuse a
+    # missing one.
     declares_return: bool = False
     # A `peek T` return (#1229): the mode is read off, and `ret` is the answer with no
     # `peek`. Each declaration decides whether its position takes one.

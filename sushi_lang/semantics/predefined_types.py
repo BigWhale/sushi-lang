@@ -77,11 +77,11 @@ PREDEFINED_ENUMS: tuple[PredefinedEnum, ...] = (
         "Invalid",      # the byte offset of the first bad byte
     ), payloads={"Invalid": (BuiltinType.I64,)}, is_error=True),
     # IoError - the ONE channel every io contract method answers (HANDLES.md, rulings R4
-    # and R20). A perk contract carries one signature and there is no Self type, so
-    # `Reader.read` cannot answer FileError on a File and NetError on a TcpStream. The
-    # detailed enums stay on the concrete constructors, whose variants are the ones this
-    # vocabulary drops -- every FileError and NetError variant with no twin here belongs
-    # to an open, a connect or a bind, and never to a read or a write.
+    # and R20). A perk contract carries one signature, and its channel cannot be `Self`
+    # (CE4023), so `Reader.read` cannot answer FileError on a File and NetError on a
+    # TcpStream. The detailed enums stay on the concrete constructors, whose variants are
+    # the ones this vocabulary drops -- every FileError and NetError variant with no twin
+    # here belongs to an open, a connect or a bind, and never to a read or a write.
     #
     # `Os` carries the raw errno, which is the thread-safe way to keep the detail -- a
     # global last_errno() is not, and that is why the payload arm is here from the start

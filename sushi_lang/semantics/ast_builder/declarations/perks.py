@@ -5,7 +5,8 @@ from lark import Tree, Token
 from sushi_lang.semantics.ast import (
     PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef, FuncDef)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
-    expect, first_name, first_tree, ice, is_type_node, name_tokens, read_public)
+    expect, first_name, first_token, first_tree, ice, is_type_node, name_tokens,
+    read_method_name, read_public)
 from sushi_lang.semantics.ast_builder.declarations.docs import attach_docs
 from sushi_lang.semantics.ast_builder.declarations.signatures import (
     read_signature_types, refuse_borrowed_return, refuse_dont_panic)
@@ -22,23 +23,22 @@ if TYPE_CHECKING:
 def parse_impl_methods(children: List, ast_builder: 'ASTBuilder') -> List[FuncDef]:
     """Build an implementation's methods, and refuse a marker on one (CE6103).
 
-    An implementation body is made of `function_def`, so `public` parses here and used to
+    An implementation body is made of `impl_method`, so `public` parses here and used to
     be stored on the method where nothing read it. Ruling 2 says an implementation has no
     marker of its own.
     """
     from sushi_lang.semantics.ast_builder.declarations.functions import parse_funcdef
 
     methods: List[FuncDef] = []
-    # A `static` marker rides the block, not the shared `function_def`, so it arrives
-    # as a SIBLING token standing just before the method it was written on. Pairing it
-    # here is the only place source order still says which method that is; the refusal
-    # itself is the perk pass's (CE4014, ruling R1).
+    # A `static` marker rides the block, not the method rule, so it arrives as a SIBLING
+    # token standing just before the method it was written on. Pairing it here is the
+    # only place source order still says which method that is.
     pending_static: Optional[Token] = None
     for child in children:
         if isinstance(child, Token) and child.type == "STATIC":
             pending_static = child
             continue
-        if isinstance(child, Tree) and child.data == "function_def":
+        if isinstance(child, Tree) and child.data == "impl_method":
             method = parse_funcdef(child, ast_builder, takes_never=False)
             if method.public_span is not None:
                 ast_builder.recover(
@@ -96,12 +96,11 @@ def parse_perkdef(t: Tree, ast_builder: 'ASTBuilder') -> PerkDef:
 
 
 def parse_perk_method_signature(t: Tree, ast_builder: 'ASTBuilder') -> PerkMethodSignature:
-    """Parse perk_method: FN NAME "(" [parameters] ")" type ["|" type] _NEWLINE"""
+    """Parse perk_method: [STATIC] FN method_name "(" [parameters] ")" type ["|" type] _NEWLINE"""
     t = expect(t, "perk_method")
 
-    name_tok = first_name(t.children)
-    if name_tok is None:
-        ice(t, "missing method NAME")
+    name_tok = read_method_name(t)
+    static_tok = first_token(t.children, "STATIC")
 
     from sushi_lang.semantics.ast_builder.declarations.functions import parse_params, strip_self_param
     params_node = first_tree(t.children, "parameters")
@@ -128,6 +127,7 @@ def parse_perk_method_signature(t: Tree, ast_builder: 'ASTBuilder') -> PerkMetho
         loc=span_of(t),
         name_span=span_of(name_tok),
         ret_span=signature.ret_span,
+        static_span=span_of(static_tok) if static_tok is not None else None,
     )
 
 

@@ -1,0 +1,17 @@
+# An extension static on a primitive that had no spelling before a dot: `i32.zero()`.
+# EXPECT_STDOUT_EXACT: "0 9 false 3\n"
+extend i32 static zero() i32:
+    return 0
+
+extend u64 static nine() u64:
+    return 9
+
+extend bool static no() bool:
+    return false
+
+extend i16 static three() i16:
+    return 3
+
+fn main() i32:
+    println("{i32.zero()} {u64.nine()} {bool.no()} {i16.three()}")
+    return 0

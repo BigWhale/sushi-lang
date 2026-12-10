@@ -1,0 +1,17 @@
+# One namespace behind the dot of an enum: a static perk method cannot have the name of
+# a variant (CE2103).
+# EXPECT_ERROR_CODES_EXACT: CE2103
+perk Lowest:
+    static fn Low() Self
+
+enum Level:
+    Low
+    High
+
+extend Level with Lowest:
+    static fn Low() Level:
+        return Level.Low
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

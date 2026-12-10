@@ -45,8 +45,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "checks one written block against the extensions",
     ("semantics/passes/types/perks.py", "_reject_name_conflicts", "methods"):
         "checks one written block against the extensions",
-    ("semantics/passes/collect/perks.py", "PerkCollector._reject_static_in_impl", "methods"):
-        "checks one written block",
     ("semantics/passes/collect/perks.py", "PerkCollector._reject_type_params_in_impl", "methods"):
         "checks one written block",
     ("semantics/passes/collect/perks.py", "PerkCollector._reject_shared_name", "methods"):

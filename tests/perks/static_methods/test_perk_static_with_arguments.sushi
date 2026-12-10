@@ -1,0 +1,17 @@
+# A static perk method takes arguments, as a function does.
+# EXPECT_STDOUT_EXACT: "3 4\n"
+perk Make:
+    static fn of(i32 x, i32 y) Self
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Make:
+    static fn of(i32 x, i32 y) Point:
+        return Point(x, y)
+
+fn main() i32:
+    let Point p = Point.of(3, 4)
+    println("{p.x} {p.y}")
+    return 0

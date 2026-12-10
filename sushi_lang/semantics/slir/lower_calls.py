@@ -165,13 +165,14 @@ def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee
 
 def user_method(low: Lowering, callee: Method | Static, resolved: ResolvedCall) -> st.Direct:
     """An extension method or a static by its symbol and its written name `<type>.<method>`,
-    and a perk method by the perk symbol of the implementation of the receiver type."""
-    owner = (callee.ty if isinstance(callee, Static)
-             else deref_type(arrays.used_type(low, callee.recv)))
+    and a perk method, instance or static, by the perk symbol of the implementation of the
+    type."""
+    static = isinstance(callee, Static)
+    owner = callee.ty if static else deref_type(arrays.used_type(low, callee.recv))
     name = low.decls.name_of(callee.decl)
     method = unqualified(name)
-    if (isinstance(callee, Method) and owner is not None
-            and low.tables.perk_impls.get_method(owner, method) is not None):
+    if (owner is not None
+            and low.tables.perk_impls.get_method(owner, method, static=static) is not None):
         return st.Direct(method_symbol(owner, method, None), name)
 
     def in_unit(unit: Optional[str]) -> str:

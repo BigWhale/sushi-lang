@@ -417,7 +417,8 @@ def _impl_line(impl: dict, p: Palette) -> str:
 
 
 def _method_line(method: dict, p: Palette) -> str:
-    return f"    fn {_render_signature(method, p)}"
+    static = "static " if method.get('static') else ""
+    return f"    {static}fn {_render_signature(method, p)}"
 
 
 def _extension_line(ext: dict, p: Palette) -> str:

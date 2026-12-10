@@ -124,7 +124,8 @@ from sushi_lang.semantics.passes.types.visit.list_methods import check_list_meth
 from sushi_lang.semantics.passes.types.visit.method_templates import (
     UserMethod, resolve_user_method)
 from sushi_lang.semantics.passes.types.visit.own_methods import check_own_method
-from sushi_lang.semantics.passes.types.visit.perk_calls import check_perk_call
+from sushi_lang.semantics.passes.types.visit.perk_calls import (
+    check_perk_call, check_perk_static_call)
 from sushi_lang.semantics.passes.types.visit.results import reject_unknown_variant
 from sushi_lang.semantics.passes.types.visit.signature_methods import check_signature_method
 from sushi_lang.semantics.passes.types.visit.user_callees import user_callee
@@ -329,7 +330,8 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
     """`T.m(args)`: the static method `m` of the type `T` (#542).
 
     A type whose dot holds no static `m` is CE2102, and an enum CE2045. A static of a
-    primitive type name (`f64.from_bits`) is a `BuiltinStatic`. A static of a generic type
+    primitive type name (`f64.from_bits`) is a `BuiltinStatic`. A static perk method is
+    asked before the extension statics (#1475). A static of a generic type
     has the instance that its arguments and its position solve (`generic_static_owner`).
     A static of a type whose name the unit lost is an internal error.
     """
@@ -341,6 +343,8 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
     owner = built.instance
     if owner is None:
         return None
+    if validator.perk_impl_table.get_method(owner, target.name, static=True) is not None:
+        return check_perk_static_call(validator, node, owner, target.name, built.typed)
     found = resolve_user_method(validator, node, owner, target.name, static=True)
     if found.method is RESOLUTION_REPORTED:
         return None

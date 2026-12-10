@@ -1066,7 +1066,10 @@ fn print_method_list(MsgValue methods, bool pending, Opts o) bool:
             foreach(m in items.iter()):
                 p := open_record(p)
                 let string sig = render_signature(m, o)
-                println("    {sig}")
+                let string marker = ""
+                if (get_bool(m, "static")):
+                    marker := "static "
+                println("    {marker}{sig}")
                 p := print_doc(m, "      ", o)
             return p
         _ ->

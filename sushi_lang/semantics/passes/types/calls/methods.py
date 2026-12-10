@@ -434,10 +434,9 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
             return template, target_copy_args(template, receiver_type), template.is_static
     perk_templates = validator.tables.generic_perk_impls
     for perk_template in perk_templates.templates(base):
-        if (len(perk_template.type_params) == len(args)
-                and next(perk_templates.template_methods(perk_template, name=method_name),
-                         None) is not None):
-            return perk_template, args, False
+        method = next(perk_templates.template_methods(perk_template, name=method_name), None)
+        if len(perk_template.type_params) == len(args) and method is not None:
+            return perk_template, args, method.is_static
     return None
 
 
@@ -453,13 +452,13 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     Returns a `ResolvedMethod`, None, or RESOLUTION_REPORTED. The `foreach` protocol and
     the static path read it, and the point of one function is that a third cannot drift.
 
-    `static` skips the perk rung outright: a perk holds no static (CE4014), so a
-    contract can never answer a call written on the type name.
+    `static` asks for the other callable shape, a call written on the type name: the
+    perk rung answers a static perk method (#1475), then the extension statics.
     """
-    if not static:
-        perk_method = validator.perk_impl_table.get_method(receiver_type, method_name)
-        if perk_method is not None:
-            return ResolvedMethod(method=perk_method)
+    perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
+                                                       static=static)
+    if perk_method is not None:
+        return ResolvedMethod(method=perk_method)
 
     method = resolve_extension_method(validator, receiver_type, method_name,
                                       report=report, static=static)

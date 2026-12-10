@@ -1296,6 +1296,20 @@ REPORT_EXTRA_CASES = (
                line="  extend Box@(string) with Describe:",
                absent=("  extend Box@(i32) with Count:",
                        "  extend Box@(Hidden) with Describe:")),
+    # A static perk method prints its marker, in the contract and in the implementation
+    # (#1475).
+    ReportCase(name="perk_static",
+               library=("public perk Default:\n"
+                        "    static fn default() Self\n"
+                        "\n"
+                        "public struct Towel:\n"
+                        "    i32 size\n"
+                        "\n"
+                        "extend Towel with Default:\n"
+                        "    static fn default() Towel:\n"
+                        "        return Towel(1)\n"),
+               line="    static fn default() Self",
+               also=("    static fn default() Towel",)),
 )
 
 
