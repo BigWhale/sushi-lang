@@ -1230,7 +1230,8 @@ fn print_impls_at(MsgValue templates, string key, bool pending, Opts o) bool:
             return pending
 
 ##:
-Prints each implementation record, with its doc record and its methods.
+Prints each implementation record, with its doc record and its methods. A header-only
+implementation has no methods, so its header has no last colon.
 
 - Parameter impls: The array of implementation records.
 - Parameter pending: True when the record before this one printed a block.
@@ -1245,7 +1246,10 @@ fn print_impl_records(MsgValue impls, bool pending, Opts o) bool:
                 p := open_record(p)
                 let string target = render_impl_target(r)
                 let string contract = get_str(r, "perk")
-                println("  {target} with {contract}:")
+                if (len_at(r, "methods") == 0):
+                    println("  {target} with {contract}")
+                else:
+                    println("  {target} with {contract}:")
                 p := print_doc(r, "    ", o)
                 p := print_methods(r, p, o)
             return p

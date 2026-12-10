@@ -1,0 +1,28 @@
+# A SOURCE library exports a perk with `Self`, a superperk, a static and a default. The
+# consumer implements the superperk and the perk, omits the default, and calls the
+# generic functions of the library, the default and the static.
+# BUILD_LIB: perks_lib.sushi
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "42\npoint <point>\n<point>\n1\n"
+use <lib/perks_lib>
+
+struct Point:
+    i32 x
+
+extend Point with Named:
+    fn name() string:
+        return "point"
+
+extend Point with Shape:
+    fn grow(Self other) Self:
+        return Point(self.x + other.x)
+    static fn unit() Point:
+        return Point(1)
+
+fn main() i32:
+    let Point p = grown(Point(41))
+    println("{p.x}")
+    println(show(p))
+    println(p.describe())
+    println("{Point.unit().x}")
+    return 0

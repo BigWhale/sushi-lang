@@ -1,0 +1,15 @@
+# A library that exports a perk with `Self`, a superperk of another unit of the library
+# (written with its qualifier), a static and a default, and two generic functions over it.
+use "perks_named" as base
+
+public perk Shape: base.Named:
+    fn grow(Self other) Self
+    static fn unit() Self
+    fn describe() string:
+        return "<{self.name()}>"
+
+public fn grown@(T: Shape)(T x) T:
+    return x.grow(T.unit())
+
+public fn show@(T: Shape)(T x) string:
+    return "{x.name()} {x.describe()}"

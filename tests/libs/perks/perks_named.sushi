@@ -1,0 +1,4 @@
+# The unit of the library `perks_lib` that holds the superperk `Named`.
+
+public perk Named:
+    fn name() string

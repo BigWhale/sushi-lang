@@ -1327,6 +1327,59 @@ REPORT_EXTRA_CASES = (
                line="    fn describe() string (default)",
                also=("    fn label() string", "  extend Towel with Describe:"),
                absent=("    fn describe() string",)),
+    # A contract method prints `Self` in a parameter, in the return and nested in a type
+    # (#1473).
+    ReportCase(name="perk_self",
+               library=("public perk Merge:\n"
+                        "    fn merge(Self other) Self\n"
+                        "    fn pick(Self[] options) Maybe@(Self)\n"),
+               line="    fn merge(Self other) Self",
+               also=("    fn pick(Self[] options) Maybe@(Self)",)),
+    # A perk prints its superperks as the library writes them, the qualifier of a
+    # superperk of another unit included (#1474).
+    ReportCase(name="perk_superperk",
+               library=("use <io/contracts> as io\n"
+                        "\n"
+                        "public perk Named:\n"
+                        "    fn name() string\n"
+                        "\n"
+                        "public perk Loud: Named:\n"
+                        "    fn shout() string\n"
+                        "\n"
+                        "public perk Source: io.Reader:\n"
+                        "    fn origin() string\n"),
+               line="  perk Loud: Named:",
+               also=("  perk Source: io.Reader:",),
+               absent=("  perk Source: Reader:",)),
+    # A bundle and its header-only implementation print with no last colon (#1474).
+    ReportCase(name="perk_bundle",
+               library=("public perk Key: Hashable + Eq\n"
+                        "\n"
+                        "public struct Towel:\n"
+                        "    i32 size\n"
+                        "\n"
+                        "extend Towel with Key\n"),
+               line="  perk Key: Hashable + Eq",
+               also=("  extend Towel with Key",),
+               absent=("  perk Key: Hashable + Eq:", "  extend Towel with Key:")),
+    # One perk with `Self`, a superperk, a static and a default: the library of
+    # `tests/libs/perks/` in one unit (#1477).
+    ReportCase(name="perk_contract",
+               library=("public perk Named:\n"
+                        "    fn name() string\n"
+                        "\n"
+                        "public perk Shape: Named:\n"
+                        "    fn grow(Self other) Self\n"
+                        "    static fn unit() Self\n"
+                        "    fn describe() string:\n"
+                        "        return \"<{self.name()}>\"\n"
+                        "\n"
+                        "public fn grown@(T: Shape)(T x) T:\n"
+                        "    return x.grow(T.unit())\n"),
+               line="  perk Shape: Named:",
+               also=("    fn grow(Self other) Self", "    static fn unit() Self",
+                     "    fn describe() string (default)",
+                     "  fn grown@(T: Shape)(T x) T")),
 )
 
 

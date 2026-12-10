@@ -312,12 +312,14 @@ def serialize_perk(perk: "PerkDef") -> dict:
 
     The methods travel as records (#537): a contract is what a consumer can be asked to
     satisfy, and `--lib-info` prints each method's signature and block from here. The
-    superperks travel as names (PC15), and only when the perk has one.
+    superperks travel as the library writes them (PC15), with the qualifier of a perk of
+    another unit (`p.Named`), and only when the perk has one. No consumer reads them: a
+    consumer of a source library resolves the superperk in the source.
     """
     record = {
         "name": perk.name,
         "methods": [method_record(m) for m in perk.methods],
     }
     if perk.parents:
-        record["parents"] = [parent.name for parent in perk.parents]
+        record["parents"] = [parent.written for parent in perk.parents]
     return with_doc(record, perk)

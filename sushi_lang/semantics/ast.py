@@ -467,6 +467,11 @@ class PerkParent:
     namespace: Optional[str] = None
     span: Optional[Span] = None
 
+    @property
+    def written(self) -> str:
+        """The superperk as the program writes it: `p.Named` or `Named`."""
+        return self.name if self.namespace is None else f"{self.namespace}.{self.name}"
+
 @dataclass(slots=True)
 class PerkDef(Node):
     """Perk definition (trait/interface)."""

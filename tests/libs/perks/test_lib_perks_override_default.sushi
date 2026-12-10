@@ -1,0 +1,29 @@
+# A SOURCE library exports a perk with `Self`, a superperk, a static and a default. The
+# consumer overrides the default. The override runs in a direct call and through the
+# generic function of the library.
+# BUILD_LIB: perks_lib.sushi
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "12\nline [line]\n[line]\n"
+use <lib/perks_lib>
+
+struct Line:
+    i32 n
+
+extend Line with Named:
+    fn name() string:
+        return "line"
+
+extend Line with Shape:
+    fn grow(Line other) Line:
+        return Line(self.n + other.n)
+    static fn unit() Self:
+        return Line(2)
+    fn describe() string:
+        return "[{self.name()}]"
+
+fn main() i32:
+    let Line l = grown(Line(10))
+    println("{l.n}")
+    println(show(l))
+    println(l.describe())
+    return 0

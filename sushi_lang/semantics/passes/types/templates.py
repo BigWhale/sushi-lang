@@ -254,8 +254,7 @@ def check_default_bodies(validator: TypeValidator, perk: str, perk_span: Optiona
 
     unit = validator.current_unit_name
     bound = BoundedTypeParam(RECEIVER_NAME, [perk], loc=perk_span)
-    parents = [f"{edge.namespace}.{edge.name}" if edge.namespace else edge.name
-               for edge in validator.perk_table.direct_superperks(perk)]
+    parents = [edge.written for edge in validator.perk_table.direct_superperks(perk)]
     form = f"perk {perk}: {' + '.join([*parents, '{perk}'])}:"
     receiver = opaque_type_params([bound], unit, perk, {RECEIVER_NAME: form},
                                   perks=validator.perk_table)[RECEIVER_NAME]

@@ -413,7 +413,9 @@ def _perk_line(perk: dict, p: Palette) -> str:
 
 
 def _impl_line(impl: dict, p: Palette) -> str:
-    return f"  {_render_impl_target(impl)} with {impl['perk']}:"
+    """`extend Towel with Named:`; a header-only implementation has no last colon."""
+    head = f"  {_render_impl_target(impl)} with {impl['perk']}"
+    return f"{head}:" if impl.get('methods') else head
 
 
 def _method_line(method: dict, p: Palette) -> str:
