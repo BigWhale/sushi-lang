@@ -34,8 +34,8 @@ Out of scope:
 | Predefined `Ord: Eq` | 2.2 | done (#1474) |
 | Statics on a concrete type | 2.3 | done (#1475, step (a)): the declaration, the implementation, the call on a struct, an enum, a type behind an alias and every primitive; an array target implements a perk with a static |
 | Statics on a type parameter, a generic base, an array target | 2.3 | done (#1475, step (b)): `T.default()` (the superperk closure included), `Self.x()` in an implementation, the #573 rule for `Box.default()`, an array and a generic instance as the type argument; a type parameter named `Self` is CE4023 (PC23) |
-| Default bodies | 2.4 | the syntax and the check one time at the perk: done (#1476, step (a)). The copy for an implementation that omits a default: planned (step (b)); until then the omitted method is [CE4005](../error-catalog.md#ce4005) |
-| Header-only implementation | 2.4 | done for PC3 (#1474); a header-only implementation with default bodies comes with them |
+| Default bodies | 2.4 | done (#1476): the syntax and the check one time at the perk (step (a)); the copy for an implementation that omits a default, for the four shapes, and the default slot of the table (step (b)) |
+| Header-only implementation | 2.4 | done: for a bundle (PC3, #1474) and for a perk whose methods all have a default (#1476) |
 
 ## 1. The rulings
 
@@ -309,6 +309,16 @@ It is a template over the implementing type.
 - **One helper cuts them all.** One helper, `materialize_default_methods`, serves four shapes: a
   concrete implementation, a concrete instance of a generic implementation that nothing reached
   before, a generic-target template (the early cut and the late cut), and an array-target template.
+  Done (#1476, step (b)): `semantics/generics/default_methods.py`. The copies of one
+  implementation are one synthesized `ExtendWithDef` in the unit of the perk, and each copy
+  carries the identity of its default (`perk_default_template_id`), so a refused default mutes
+  its copies. The block goes into the default slot of `PerkImplementationTable`
+  (`register_defaults`); `held` yields it directly after the implementation, so every reader of
+  the table (`get_method`, `providing_perk`, the SLIR call check) sees the copies. A template
+  cut goes through `monomorphize_perk_impl`, the one cut that the early cut and `PerkCopies`
+  share. In a template check, a template answers an omitted default with the contract and the
+  opaque instance in the place of `Self`. An implementation that misses a method with no default gets
+  no copies: its CE4005 is the one fault.
 - **The static receiver.** `T.x()` in a body names a type, not a value. The monomorphizer
   substitutes the type argument into the call node (`DotCall.receiver_type`), because a type such
   as `Box@(i32)` or `i32[]` has no bare-name spelling. In the template check, the receiver is the

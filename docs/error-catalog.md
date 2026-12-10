@@ -3088,7 +3088,7 @@ The implementation method signature must exactly match the signature declared in
 
 **Message:** `missing required method {method} for perk {perk}`
 
-The perk implementation is missing a required method. All methods declared in the perk must be implemented. A method that has a default body in the perk is required too, for now: the copy of a default for an implementation that omits it is planned (#1476).
+The perk implementation is missing a required method. Each method that the perk declares with no default body must be implemented. A method with a default body is not required: an implementation that omits it gets a copy of the default. So a header-only implementation `extend T with P` (no colon, no methods) is valid only when each method of `P` has a default. Write the missing method, or give it a default body in the perk.
 
 ### CE4006 {#ce4006}
 
@@ -3104,7 +3104,7 @@ A type constraint requires the type to implement a specific perk. Add an impleme
 
 **Message:** `method {method} conflicts with perk method from {perk}`
 
-A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity.
+A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method. For an omitted default, the caret is at the perk name of the implementation.
 
 ### CE4010 {#ce4010}
 
@@ -3161,6 +3161,8 @@ Write the marker of the contract: add `static` to the implementation, or remove 
 A name has exactly one home on a type (see [the method-resolution design](design/method-resolution.md)). Two perks that each provide a method of one name on one type leave a call of that name naming neither implementation, and the two bodies would take one symbol. The note points at the first one. Rename the method of one perk, or implement only one of them. A derived method is not a home: a type that derives `compare` from `Ord` may still implement a user perk that provides `compare`, and an explicit call then reads the implementation. The rule holds for a type parameter too: two constraints of one parameter that both declare a method of one name give it two homes, and the body cannot call the method. Remove one constraint, or rename the method of one perk. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 A method also has one home in a hierarchy of perks ([Perk contracts](design/perk-contracts.md), PC13). A subperk cannot declare a method of one of its superperks again (`perk Loud: Named:` with a second `fn name()`), with a default body or without one. Two perks of one closure cannot declare one name (`perk Both: Named + Titled`, where both perks declare `name`). The compiler reports each case at the perk definition. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure, so the methods of `A` have one home and there is no error. A constraint `T: Loud + Named` reaches `Named` two times, directly and through `Loud`, and that is not an error.
+
+Every method of a perk counts on a type, also a method with a default body that the implementation omits: two perks that each give a type one name are this error when the type writes neither method. For an omitted default, the caret is at the perk name of the implementation, and the note is at the default in the perk.
 
 ### CE4016 {#ce4016}
 

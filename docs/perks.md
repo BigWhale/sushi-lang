@@ -111,7 +111,9 @@ A `{` in a string literal opens an interpolation hole. For a literal brace, writ
 `\{` (and `\}` for the closing brace).
 
 **Implementation Rules:**
-- All methods defined in the perk must be implemented ([CE4005](error-catalog.md#ce4005))
+- Each method of the perk with no default body must be implemented
+  ([CE4005](error-catalog.md#ce4005)). A method with a default body can be omitted: see
+  [Default method bodies](#default-method-bodies)
 - Method signatures must match exactly: parameters, modes, return type ([CE4004](error-catalog.md#ce4004)) and error
   channel ([CE0133](error-catalog.md#ce0133))
 - Can implement multiple perks for the same type
@@ -278,10 +280,12 @@ fn main() i32:
 
 ### Default method bodies
 
-A perk method, instance or static, can have a body: a default. The compiler checks each
-default one time, at the perk, also when no type implements the perk. In the body, `Self` is
-one opaque type: the body knows of it what the perk and its superperks promise, and nothing
-more. A fault in a default is reported one time, at the perk.
+A perk method, instance or static, can have a body: a default. An implementation that omits
+the method gets a copy of the default, with `Self` replaced by its type. An implementation that
+writes the method overrides the default. The compiler checks each default one time, at the
+perk, also when no type implements the perk. In the body, `Self` is one opaque type: the body
+knows of it what the perk and its superperks promise, and nothing more. A fault in a default is
+reported one time, at the perk; the copies give no second diagnostic.
 
 ```sushi
 error ParseError:
@@ -297,20 +301,40 @@ perk FromStr:
     static fn parse_or(string s, nom Self fallback) Self:
         return Self.parse(s).realise(fallback)
 
+perk Tagged:
+    fn tag() string:
+        return "tagged"
+
 struct Point:
     i32 x
+
+struct Line:
+    i32 n
 
 extend Point with Describe:
     fn label() string:
         return "point"
+
+extend Line with Describe:
+    fn label() string:
+        return "line"
     fn describe() string:
         return "[{self.label()}]"
 
+extend Point with Tagged
+
 fn main() i32:
     let Point p = Point(1)
-    println(p.describe())
+    let Line l = Line(2)
+    println(p.describe())       # <point>: the copy of the default
+    println(l.describe())       # [line]: the override
+    println(p.tag())            # tagged
     return 0
 ```
+
+`extend Point with Tagged` has no body: it is a header-only implementation. It is valid when
+each method of the perk has a default. A method with no default that the implementation does
+not write is [CE4005](error-catalog.md#ce4005).
 
 **Rules:**
 - A default calls the other methods of its perk (`self.label()`, `Self.parse(s)`), the methods
@@ -327,11 +351,18 @@ fn main() i32:
 - A doc block can stand first in the body of a default, as in a function.
 - Only the perk that declares a method gives its default. A subperk that writes the name of a
   method of a superperk is [CE4015](error-catalog.md#ce4015), with a body or without one.
-- An implementation that writes the method overrides the default.
-- **Planned:** an implementation that omits a method with a default gets a copy of the default,
-  and a header-only `extend Point with Describe` takes all the defaults. Until then, each
-  implementation writes every method, and an omitted method is
-  [CE4005](error-catalog.md#ce4005).
+- An implementation that writes the method overrides the default. The override cannot call
+  the default that it replaces, and there is no `override` marker. Put shared logic in a
+  public function.
+- Dispatch is static. A default that calls another method of the perk calls the override of
+  the implementation, if it writes one.
+- The copy of a default lives in the unit of the perk. So a default calls a private function
+  of that unit also for a private type of another unit.
+- The methods with a default are methods of the implementation, also when it omits them. An
+  extension method of the same name on the type is [CE4007](error-catalog.md#ce4007), and a
+  second perk that gives the type the same name is [CE4015](error-catalog.md#ce4015). The
+  caret is at the perk name of the implementation.
+- The predefined perks have no default bodies.
 
 ### Error Channels on Perk Methods
 
@@ -960,7 +991,7 @@ Perk-related compiler errors:
 | [CE4002](error-catalog.md#ce4002) | Type already implements perk | Two `extend Point with Hashable:` blocks, or `extend@(T) T[] with P` and `extend i32[] with P` |
 | [CE4003](error-catalog.md#ce4003) | Unknown perk, or a perk out of the unit's scope | `extend Point with UnknownPerk:`, or `@(T: Named)` where only another unit imports `Named` |
 | [CE4004](error-catalog.md#ce4004) | Method signature mismatch | Wrong parameter types, modes or return type; also a template header that does not match for every `T` |
-| [CE4005](error-catalog.md#ce4005) | Missing required method | Perk defines `hash()` but implementation lacks it |
+| [CE4005](error-catalog.md#ce4005) | Missing required method | Perk defines `hash()` with no default body, and the implementation lacks it |
 | [CE4006](error-catalog.md#ce4006) | Type doesn't implement required perk | `Container@(T: Hashable)` used with a type that is not `Hashable`. Reported one time, at the type that names the instantiation, with a note at the constraint |
 | [CE4017](error-catalog.md#ce4017) | `Clone` implemented by hand | `extend Point with Clone:`; the compiler decides `Clone` |
 | [CE4018](error-catalog.md#ce4018) | Clone of a type parameter with no `Clone` | `x.clone()` in `fn f@(T)(T x)` |
@@ -1005,14 +1036,7 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. A Default Is Not Copied Yet
-
-A perk method can have a default body, and the compiler checks it at the perk (see
-[Default method bodies](#default-method-bodies)). An implementation still writes every method
-of the perk: an omitted method is [CE4005](error-catalog.md#ce4005). The copy of a default for
-an implementation that omits it is planned.
-
-### 3. No `Self(...)`, and No Static on an Array Type Name
+### 2. No `Self(...)`, and No Static on an Array Type Name
 
 A body cannot construct a value with `Self(...)`; it writes the type name. An array type has no
 spelling before a dot (`i32[].default()`): a static of an array target is called through a type

@@ -365,6 +365,7 @@ section. `--lib-info` reads the other keys.
         #       "name": str,
         #       **SIG,
         #       "self_mode": str,      # "peek" | "poke", only when declared
+        #       "default": bool,       # True, only for a perk method with a default body
         #       "doc": DOC             # If documented
         #   }
         # "parents" names the direct superperks (`perk Loud: Named:`), only when the

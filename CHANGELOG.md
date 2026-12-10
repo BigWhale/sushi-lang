@@ -107,7 +107,7 @@ All notable changes to Sushi Lang will be documented in this file.
     they are now the variants of the enum.
   - A static perk method on a template target with the name of a variant or of a built-in
     static compiled; it is now CE2103 or CE2097.
-- **A default body in a perk (#1476, step (a)).** A perk method, instance or static, can end
+- **A default body in a perk (#1476).** A perk method, instance or static, can end
   in `:` and a body. The compiler checks the body one time, at the perk, also when no type
   implements the perk. In the body `Self` is one opaque type that the perk and its superperks
   bound: the body calls `self.x()`, `Self.x()`, the methods and the operators of the
@@ -117,12 +117,30 @@ All notable changes to Sushi Lang will be documented in this file.
   Each fault is reported one time, at the perk. `dont_panic` stands on a perk method with a
   body. A doc block can stand first in a default body, and `--warn-unused` reads the names
   that a default body uses. An implementation that writes the method overrides the default.
-  The copy of a default for an implementation that omits the method is planned: until then
-  the omitted method is still CE4005.
-- **BREAKING changes of #1476, step (a).** Each of these gave another diagnostic before:
+  An implementation that omits the method gets a copy of the default, with `Self` replaced
+  by its type, and the copy runs. This is true for a concrete target, an instance of a
+  generic type, a generic-target template (`extend@(T) Box@(T) with P`) and an array-target
+  template (`extend@(T) T[] with P`). The copy lives in the unit of the perk, so it calls the
+  private functions of that unit also for a private type of another unit. Dispatch is
+  static: a default that calls another method of the perk calls the override of the
+  implementation. A header-only implementation `extend Point with Tagged` is valid when each
+  method of the perk has a default. A fault in a default is reported one time, at the perk,
+  also when a type implements the perk: the copies give no second diagnostic. The interface
+  digest of a perk holds the digest of each default body, so an edit of a default body
+  rebuilds each unit that implements the perk. The library manifest marks a perk method with
+  a default (`"default": true`), and `--lib-info` prints `(default)` after it.
+- **BREAKING changes of #1476.** Each of these gave another diagnostic before:
   - A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body.
   - The message of CE6111 for a perk method names "a perk method with no body" (before: "a
     perk contract method"), and the help also says to give the method a default body.
+  - An implementation that omits a method with a default body was CE4005; it now gets a
+    copy of the default. A header-only implementation of a perk whose methods all have a
+    default was CE4005 too; it is now valid.
+  - An extension method with the name of an omitted default on the same type compiled; it
+    is now CE4007, with the caret at the perk name of the implementation.
+  - Two perks that each give a type one name through an omitted default compiled until the
+    two copies met; it is now CE4015 at the perk name of the second implementation.
+  - The manifest METHOD record has a new optional key, `"default"`.
 
 ## [0.18.1] - 2026-12-10
 

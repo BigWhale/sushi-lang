@@ -171,7 +171,7 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   diamond is valid. A cycle is CE4021, `Drop` as a superperk is CE4024. A superperk is a
   constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has the
   superperk `Eq`: `@(T: Ord)` gives `==` and `!=`, and an explicit `Ord` with no `Eq` is CE4022.
-- A perk method (instance or static) can have a default body (#1476, step (a)): `fn x() T:` and
+- A perk method (instance or static) can have a default body (#1476): `fn x() T:` and
   a block. It is checked ONE time at the perk, also with no implementor, with `Self` as one
   opaque type parameter bounded by the perk and its closure (`Perk.method` is its template
   id; a fault refuses it). In it: `self.x()`, `Self.x()`, the superperk methods and operators,
@@ -179,9 +179,15 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   with no `Clone` in the closure (CE4018), `return self` as an owning `Self` (CE2411), `??`
   in a bare default (CE0131), `self` in a static default (CE0134). `dont_panic` only with a
   body (CE6111 without one). A subperk that writes a superperk method name is CE4015, with or
-  without a body. The COPY for an implementation that omits a default is PLANNED (step (b)):
-  today the omitted method is still CE4005, and a header-only `extend X with P` takes no
-  default.
+  without a body. An implementation that omits a defaulted method gets a COPY of the default
+  (`Self` -> its type), cut by ONE helper (`materialize_default_methods`) and placed in the
+  PERK's unit (PC18: the private helpers of that unit resolve, also for a private type of
+  another unit). A written method overrides; an override cannot call the default; no
+  `override` marker. Static dispatch: a default reaches the override of another method.
+  CE4005 counts only the methods with no default, so a header-only `extend X with P` is
+  valid when every method has a default. CE4007 and CE4015 read ALL the methods of the perk
+  (an omitted default has its caret at the perk name of the implementation). A refused
+  default mutes its copies (one diagnostic, at the perk). No defaults on predefined perks.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,

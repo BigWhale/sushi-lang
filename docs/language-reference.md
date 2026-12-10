@@ -3548,9 +3548,20 @@ error channel. The rules of the contract:
   [`CE0134`](error-catalog.md#ce0134). `dont_panic` stands only on a method with a body
   ([`CE6111`](error-catalog.md#ce6111)). A subperk that writes the name of a method of a
   superperk is [`CE4015`](error-catalog.md#ce4015), with a body or without one. An
-  implementation that writes the method overrides the default. Planned: an implementation
-  that omits the method gets a copy of the default; until then the omitted method is
-  [`CE4005`](error-catalog.md#ce4005).
+  implementation that writes the method overrides the default, and the override cannot call
+  the default. An implementation that omits the method gets a copy of the default, with
+  `Self` replaced by its type. The copy lives in the unit of the perk, so it calls the
+  private functions of that unit also for a private type of another unit. Dispatch is
+  static: a default that calls another method of the perk calls the override of the
+  implementation, if there is one. A method with no default that the implementation does
+  not write is [`CE4005`](error-catalog.md#ce4005). The predefined perks have no defaults.
+- **A header-only implementation** `extend T with P` ends at the newline, with no colon and
+  no methods. It is valid when each method of `P` has a default body; a method with no
+  default is [`CE4005`](error-catalog.md#ce4005).
+- An omitted default is a method of the implementation: an extension method of its name on
+  the type is [`CE4007`](error-catalog.md#ce4007), and a second perk that gives the type the
+  name is [`CE4015`](error-catalog.md#ce4015). The caret is at the perk name of the
+  implementation.
 - **A static perk method** (`static fn default() Self`) has no receiver. The implementation
   writes `static fn` too; a disagreement of the two markers is
   [`CE4014`](error-catalog.md#ce4014), with a note at the contract. A receiver mode or a `self`
@@ -3608,7 +3619,7 @@ The second colon opens the body. A **bundle** has superperks and no body:
   (`D: B + C`, `B: A`, `C: A`) is valid.
 - A bundle is nominal. A type writes a header-only implementation,
   `extend Point with Key`, with no colon and no body. A header-only implementation of a perk
-  that declares a method is [`CE4005`](error-catalog.md#ce4005).
+  that declares a method with no default body is [`CE4005`](error-catalog.md#ce4005).
 - The predefined `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. An explicit `Ord` with no `Eq`, written or derived, is [`CE4022`](error-catalog.md#ce4022).
 
 The guide is [Perks](perks.md).

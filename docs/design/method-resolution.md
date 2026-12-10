@@ -181,6 +181,12 @@ extend Point with Hashable:
         return 999999 as u64
 ```
 
+A method with a default body in a perk is a method of each implementation of the perk, also
+when the implementation does not write it (#1476). The implementation that omits it gets a copy
+of the default, and the copy is in the default slot of `PerkImplementationTable`. So the perk
+rung answers a call of the method as it answers a written method, and the name has its one
+home there: an extension method of the same name on the type is [`CE4007`](../error-catalog.md#ce4007).
+
 Perk implementations are collected into `PerkImplementationTable` and never enter
 `ExtensionTable`, so [`CE2097`](../error-catalog.md#ce2097) cannot see them. That is a structural property, not a special
 case in the check -- and it is pinned by a test so a future refactor merging the two tables

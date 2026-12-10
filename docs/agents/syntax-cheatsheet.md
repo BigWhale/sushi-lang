@@ -154,6 +154,9 @@ extend Crate static weighing(i32 weight) Crate:
 # Every primitive type name stands before a dot: `i32.zero()`, `bool.default()`.
 # A PERK can hold a static too (#1475): `static fn default() Self` in the perk, and
 # `static fn default() Crate:` in `extend Crate with Default:`. Call: `Crate.default()`.
+# A perk method can have a DEFAULT body (#1476): `fn describe() string:` and a block in the
+# perk. An implementation that omits it gets a copy; one that writes it overrides it. When
+# every method has a default, the implementation is header-only: `extend Crate with Tagged`.
 
 # The opt-in error channel `| E`: the call yields Result@(T, E), ?? is
 # legal in the body, and BOTH constructors are spelled, as in a free function: a bare
