@@ -180,6 +180,8 @@ sequences: ESC is a control character and takes 0, but the bytes after it are co
 
 ### Truncation and padding
 
+- The built-in `string.pad_left(n, fill)` counts code points. The free `pad_left(text, cols)`
+  of `<cli/term>` counts screen columns.
 - They measure with `visible_width`, so painted text pads and cuts correctly.
 - A cut never splits a grapheme cluster. When a wide cluster does not fit at the edge, the
   result is one column short; a pad after it fills that column:
@@ -197,17 +199,19 @@ sequences: ESC is a control character and takes 0, but the bytes after it are co
 
 ## The Unicode data
 
-The data comes from the unit `<cli/unicode_tables>`, which is generated from the Unicode
-Character Database by `toolchain/bin/unicode-tables` (see `toolchain/README.md`). The
-version of Unicode is the constant `UNICODE_VERSION` of that unit:
+The data comes from a unit that is generated from the Unicode Character Database by
+`toolchain/bin/unicode-tables` (see `toolchain/README.md`). Only `<cli/term>` uses that
+unit. The function `unicode_version` gives the version of Unicode of the table:
 
 ```sushi
-use <cli/unicode_tables>
+use <cli/term>
 
 fn main() i32:
-    println(UNICODE_VERSION)
+    println(unicode_version())
     return 0
 ```
+
+This prints `18.0.0`.
 
 ## Known limits
 

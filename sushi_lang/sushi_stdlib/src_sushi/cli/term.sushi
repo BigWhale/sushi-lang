@@ -503,6 +503,23 @@ public fn width(string text) i64:
     return cluster_width(text, false)
 
 ##:
+Gives the version of Unicode of the table that `<cli/term>` uses.
+
+- Returns: The version, for example `18.0.0`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(unicode_version())
+      return 0
+  ```
+  This prints `18.0.0`.
+:##
+public fn unicode_version() string:
+    return UNICODE_VERSION.clone()
+
+##:
 Gives the columns that a text takes on a terminal with an East Asian font. The rules are
 the rules of `width`, but an East Asian Ambiguous character takes 2 columns.
 
@@ -1203,9 +1220,12 @@ fn window_field(i32 fd, i64 offset) Maybe@(i64):
         return Maybe.None()
     let ptr ws = libc.malloc(8)
     let i32 rc = libc.ioctl(fd, TIOCGWINSZ as u64, ws)
+    if (rc != 0):
+        libc.free(ws)
+        return Maybe.None()
     let i64 value = ws.load_u16(offset) as i64
     libc.free(ws)
-    if (rc != 0 or value == 0):
+    if (value == 0):
         return Maybe.None()
     return Maybe.Some(value)
 

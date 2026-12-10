@@ -1,6 +1,6 @@
 # Design: `<cli/term>`, the terminal module
 
-**Status:** design, for approval. FUTURE.md 4.4, second part. `<cli/args>` is done
+**Status:** implemented on feat/cli-term, 2026-12-11. FUTURE.md 4.4, second part. `<cli/args>` is done
 (`docs/design/cli-args.md`). `<cli/log>` is a separate design.
 
 ## 1. Intent

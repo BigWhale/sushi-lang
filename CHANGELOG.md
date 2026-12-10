@@ -6,15 +6,16 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
-- **The module `<cli/term>`.** `Term` is one output stream: `Term.stdout(choice)` and
-  `Term.stderr(choice)` make the colour decision one time (`always`, `never`, or `auto`,
-  which reads `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and `isatty`), and `width()` and
-  `height()` give the size of the window now. `Term.plain()` and `Term.forced()` read no
-  environment. `Style` and `Colour` describe the look of a text, and `paint` writes the SGR
-  codes. `graphemes` gives the grapheme clusters of a text (UAX #29); `width`, `width_cjk`
-  and `visible_width` give the columns that a text takes; `truncate`, `truncate_with`,
-  `pad_right` and `pad_left` cut and pad by columns, and keep the escape sequences of a
-  painted text. The Unicode data is generated (Unicode 18.0.0).
+- **The module `<cli/term>`.** `Term` is one output stream. `Term.stdout(choice)` and
+  `Term.stderr(choice)` decide one time if colour is on. The choice is `always`, `never`
+  or `auto`. With `auto`, they read `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and `isatty`.
+  `width()` and `height()` give the size of the window now. `Term.plain()` and
+  `Term.forced()` read no environment. `Style` and `Colour` describe the look of a text.
+  `paint` writes the SGR codes. `graphemes` gives the grapheme clusters of a text
+  (UAX #29). `width`, `width_cjk` and `visible_width` give the columns that a text takes.
+  `truncate`, `truncate_with`, `pad_right` and `pad_left` cut and pad by columns. They keep
+  the escape sequences of a painted text. `unicode_version` gives the version of the
+  generated Unicode data (18.0.0).
 - **The tool `unicode-tables`** (`toolchain/bin/unicode-tables`) and the module
   `<toolchain/unicode>`. The tool writes the Unicode table of `<cli/term>` and its
   conformance fixture from the Unicode Character Database files.

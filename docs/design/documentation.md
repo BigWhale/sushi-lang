@@ -1127,7 +1127,7 @@ command-line parser (R50); the flag is nearly free once one exists, and it lets 
 force colour without setting a variable for the whole process.
 
 The ladder is ONE function on each side: `internals/styling.py:should_colour` and the
-tool's `want_colour`. Three sites read it -- the diagnostics in `report.py`, the banner in
+`Term.stdout` of `<cli/term>`. Three sites read it -- the diagnostics in `report.py`, the banner in
 `version.py:print_banner`, and the report -- so one environment gives one answer in all
 three. `--color` reaches all three through a process-wide override installed once from `main()` --
 a CLI flag IS process-wide, and threading it through every call in the compiler to change
