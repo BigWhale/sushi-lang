@@ -1,0 +1,37 @@
+# create_temp makes a new file, 0o600, with a random suffix, and refuses a prefix with a slash.
+# TEST_ENV: TMPDIR=.
+# EXPECT_STDOUT_EXACT: "prefix: true\nlength: 9\ntext: x\nbits: 384\ndifferent: true\nslash: InvalidInput\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/fs>
+use <io/path>
+use <io/files>
+
+fn body() i32 | IoError:
+    let (File f, string p) = create_temp("mh_")??
+    let string name = basename(p)
+    println("prefix: {name.starts_with("mh_")}")
+    println("length: {name.len()}")
+    f.write("x")??
+    f.close()??
+    let string text = read_to_string(p)??
+    println("text: {text}")
+    let i32 bits = mode(p)?? & 0o777
+    println("bits: {bits}")
+    let (File g, string q) = create_temp("mh_")??
+    g.close()??
+    println("different: {p != q}")
+    match create_temp("../x"):
+        Result.Ok(_) -> println("slash: Ok")
+        Result.Err(IoError.InvalidInput) -> println("slash: InvalidInput")
+        Result.Err(_) -> println("slash: other")
+    if (exists("../x")):
+        println("outside: made")
+    remove(p)??
+    remove(q)??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

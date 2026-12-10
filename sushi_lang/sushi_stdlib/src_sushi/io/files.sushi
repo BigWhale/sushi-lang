@@ -15,6 +15,11 @@ unsafe external "C" as libc because "the path and descriptor calls of the C libr
     fn rmdir(string path) i32 = "rmdir"
     fn mkdir(string path, i32 mode) i32 = "mkdir"
     fn rename(string old_path, string new_path) i32 = "rename"
+    fn symlink(string target, string link) i32 = "symlink"
+    fn readlink(string path, poke u8[] buf, i64 size) i64 = "readlink"
+    fn chmod(string path, i32 mode) i32 = "chmod"
+    fn mkstemp(poke u8[] template) i32 = "mkstemp"
+    fn mkdtemp(poke u8[] template) Maybe@(ptr) = "mkdtemp"
     fn open(string path, i32 flags, ...) i32 = "open"
     fn lseek(i32 fd, i64 offset, i32 whence) i64 = "lseek"
     fn dup(i32 fd) i32 = "dup"
@@ -154,6 +159,176 @@ public fn rename(string old_path, string new_path) i32 | FileError:
     if (rc == 0):
         return Result.Ok(0)
     return Result.Err(FileError.from_errno(code))
+
+##:
+Makes a symbolic link.
+
+The function calls `symlink()`. The target is stored as written: it is not read, and it
+does not have to exist.
+
+- Parameter target: The text that the link holds.
+- Parameter link: The path of the new link.
+- Errors: FileError, when the link cannot be made (for example `FileError.AlreadyExists`
+  or `FileError.PermissionDenied`).
+- Example:
+  ```sushi
+  match symlink("t.txt", "/no/such/dir/l"):
+      Result.Ok(_) -> println("made")
+      Result.Err(_) -> println("not made")
+  ```
+  This prints `not made`.
+:##
+public fn symlink(string target, string link) ~ | FileError:
+    let i32 rc = libc.symlink(target, link)
+    let i32 code = errno()
+    if (rc == 0):
+        return Result.Ok(~)
+    return Result.Err(FileError.from_errno(code))
+
+##:
+Reads the target of a symbolic link, as the exact bytes.
+
+The function calls `readlink()` with a buffer of `PATH_MAX` bytes. A target that is longer
+is cut by the system.
+
+- Parameter path: The path of the link.
+- Returns: The bytes of the target, with no 0 byte at the end.
+- Errors: FileError, when the path cannot be read as a link (for example
+  `FileError.NotFound`, or an error for a path that is not a link).
+- Example:
+  ```sushi
+  match readlink_bytes("/no/such/link"):
+      Result.Ok(_) -> println("read")
+      Result.Err(_) -> println("not read")
+  ```
+  This prints `not read`.
+:##
+public fn readlink_bytes(string path) u8[] | FileError:
+    let u8[] buf = from([0; PATH_MAX])
+    let i64 n = libc.readlink(path, poke buf, PATH_MAX as i64)
+    let i32 code = errno()
+    if (n < 0 as i64):
+        return Result.Err(FileError.from_errno(code))
+    return Result.Ok(buf[0..n as i32].clone())
+
+##:
+Reads the target of a symbolic link, as a string.
+
+Each bad byte sequence in the target becomes U+FFFD. Use `readlink_bytes` for the exact
+bytes.
+
+- Parameter path: The path of the link.
+- Returns: The target of the link.
+- Errors: FileError, as `readlink_bytes`.
+- Example:
+  ```sushi
+  match readlink("/no/such/link"):
+      Result.Ok(_) -> println("read")
+      Result.Err(_) -> println("not read")
+  ```
+  This prints `not read`.
+:##
+public fn readlink(string path) string | FileError:
+    let u8[] raw = readlink_bytes(path)??
+    return Result.Ok(__sushi_string_repaired(nom raw))
+
+##:
+Sets the permission bits of a path.
+
+The function calls `chmod()`. It follows a symbolic link, so it changes the target.
+
+- Parameter path: The path to change.
+- Parameter mode: The new bits, in octal (for example `0o644`).
+- Errors: FileError, when the bits cannot be set (for example `FileError.NotFound` or
+  `FileError.PermissionDenied`).
+- Example:
+  ```sushi
+  match chmod("/no/such/file", 0o644):
+      Result.Ok(_) -> println("changed")
+      Result.Err(_) -> println("not changed")
+  ```
+  This prints `not changed`.
+:##
+public fn chmod(string path, i32 mode) ~ | FileError:
+    let i32 rc = libc.chmod(path, mode)
+    let i32 code = errno()
+    if (rc == 0):
+        return Result.Ok(~)
+    return Result.Err(FileError.from_errno(code))
+
+##:
+Gives the bytes of a template and one 0 byte, as the C library reads them.
+
+- Parameter template: The template of the path.
+- Returns: The buffer that `mkstemp()` and `mkdtemp()` write into.
+:##
+fn template_buffer(string template) u8[]:
+    let u8[] buf = template.to_bytes()
+    buf.push(0 as u8)
+    return buf
+
+##:
+Gives the path that the C library wrote into a template buffer.
+
+- Parameter buf: The buffer, with the 0 byte at the end.
+- Returns: The path, repaired.
+:##
+fn template_path(u8[] buf) string:
+    let u8[] raw = buf[0..buf.len() - 1].clone()
+    return __sushi_string_repaired(nom raw)
+
+##:
+Makes a new file with a unique name, and opens it.
+
+The function calls `mkstemp()`. The file is new, has the permission bits 0o600, and is open
+for reading and writing. The caller owns the descriptor and removes the file.
+
+- Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
+- Returns: The descriptor and the path of the new file.
+- Errors: FileError, when the file cannot be made (for example `FileError.Other` for a
+  template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing directory).
+- Example:
+  ```sushi
+  match fd_mkstemp("/no/such/dir/mhXXXXXX"):
+      Result.Ok(_) -> println("made")
+      Result.Err(_) -> println("not made")
+  ```
+  This prints `not made`.
+:##
+public fn fd_mkstemp(string template) (i32, string) | FileError:
+    let u8[] buf = template_buffer(template)
+    let i32 fd = libc.mkstemp(poke buf)
+    let i32 code = errno()
+    if (fd < 0):
+        return Result.Err(FileError.from_errno(code))
+    return Result.Ok((fd, template_path(buf)))
+
+##:
+Makes a new directory with a unique name.
+
+The function calls `mkdtemp()`. The directory is new and has the permission bits 0o700. The
+caller removes it.
+
+- Parameter template: A path that ends with `XXXXXX`. The six characters are replaced.
+- Returns: The path of the new directory.
+- Errors: FileError, when the directory cannot be made (for example `FileError.Other`
+  for a template that does not end with `XXXXXX`, or `FileError.NotFound` for a missing
+  parent).
+- Example:
+  ```sushi
+  match mkdtemp("/no/such/dir/mhXXXXXX"):
+      Result.Ok(_) -> println("made")
+      Result.Err(_) -> println("not made")
+  ```
+  This prints `not made`.
+:##
+public fn mkdtemp(string template) string | FileError:
+    let u8[] buf = template_buffer(template)
+    let Maybe@(ptr) made = libc.mkdtemp(poke buf)
+    let i32 code = errno()
+    match made:
+        Maybe.Some(_) -> return Result.Ok(template_path(buf))
+        Maybe.None -> return Result.Err(FileError.from_errno(code))
 
 ##:
 Gives the `open()` flags of an intent of `fd_open`.

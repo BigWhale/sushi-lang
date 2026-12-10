@@ -1,0 +1,45 @@
+# symlink makes a link, readlink and readlink_bytes read its target, and the errors map.
+# EXPECT_STDOUT_EXACT: "target: t.txt\nbytes: 5\nis link: true\nagain: AlreadyExists\nnot a link: Err\nmissing: NotFound\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/files>
+use <io/fs>
+
+fn put(string path) bool:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return true
+        Result.Err(_) -> return false
+
+fn body() i32 | FileError:
+    if (not put("t.txt")):
+        return Result.Ok(1)
+    symlink("t.txt", "l")??
+
+    let string target = readlink("l")??
+    println("target: {target}")
+    let u8[] raw = readlink_bytes("l")??
+    println("bytes: {raw.len()}")
+    let bool link = is_symlink("l")??
+    println("is link: {link}")
+
+    match symlink("t.txt", "l"):
+        Result.Ok(_) -> println("again: Ok")
+        Result.Err(FileError.AlreadyExists) -> println("again: AlreadyExists")
+        Result.Err(_) -> println("again: other")
+
+    match readlink("t.txt"):
+        Result.Ok(_) -> println("not a link: Ok")
+        Result.Err(_) -> println("not a link: Err")
+
+    match readlink("missing"):
+        Result.Ok(_) -> println("missing: Ok")
+        Result.Err(FileError.NotFound) -> println("missing: NotFound")
+        Result.Err(_) -> println("missing: other")
+
+    remove("l")??
+    remove("t.txt")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

@@ -1,0 +1,36 @@
+# The one-shot helpers answer IoError: a missing file, bad UTF-8, a directory, a missing directory.
+# EXPECT_STDOUT_EXACT: "missing: NotFound\nbad utf8 at: 2\ndir: Err\nwrite missing dir: NotFound\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+
+fn setup() ~ | IoError:
+    write_bytes("b.bin", from([104, 105, 255]))??
+    return Result.Ok(~)
+
+fn main() i32:
+    match read_to_string("missing.txt"):
+        Result.Ok(_) -> println("missing: Ok")
+        Result.Err(IoError.NotFound) -> println("missing: NotFound")
+        Result.Err(_) -> println("missing: other")
+
+    if (setup().is_err()):
+        return 1
+    match read_to_string("b.bin"):
+        Result.Ok(_) -> println("bad utf8: Ok")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("bad utf8 at: {at}")
+        Result.Err(_) -> println("bad utf8: other")
+    if (remove("b.bin").is_err()):
+        return 1
+
+    match read_to_string("."):
+        Result.Ok(_) -> println("dir: Ok")
+        Result.Err(_) -> println("dir: Err")
+
+    match write_string("no/such/dir/x.txt", "x"):
+        Result.Ok(_) -> println("write missing dir: Ok")
+        Result.Err(IoError.NotFound) -> println("write missing dir: NotFound")
+        Result.Err(_) -> println("write missing dir: other")
+    return 0

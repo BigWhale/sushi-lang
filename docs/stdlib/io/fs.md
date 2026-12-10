@@ -169,6 +169,210 @@ fn main() i32:
     return 0
 ```
 
+### `copy_tree(string src, string dst) ~ | FileError`
+
+Copy a directory tree to a path that does not exist.
+
+- `src` must be a directory, else `FileError.InvalidPath`. A missing `src` is
+  `FileError.NotFound`.
+- `dst` must not exist, else `FileError.AlreadyExists`.
+- A `dst` inside `src` is `FileError.InvalidPath`, because the copy would never end. The
+  function checks this before it copies. It compares the real path of `src` with the real
+  path of the parent of `dst` plus the last name of `dst`, so a link or an absolute spelling
+  is caught. When a path cannot be resolved, the later `mkdir` gives the error. The check
+  stops a mistake. It does not stop another process that changes the paths during the copy.
+- A `src` that is itself a symbolic link is not followed. It gives `FileError.InvalidPath`.
+- Each file keeps its permission bits. Each directory gets the bits of its source directory.
+  A symbolic link is made again as a link with the same target.
+- A file of any other type (a FIFO, a device) gives `FileError.Other`.
+- A failure leaves the part that was copied.
+- A name that is not UTF-8 is not copied correctly. The names come from `read_dir`, as for
+  `walk`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | FileError:
+    mkdir("from", 0o755)??
+    match write_string("from/a.txt", "a"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Ok(1)
+    copy_tree("from", "to")??
+    println("copied: {exists("to/a.txt")}")
+    remove_all("from")??
+    remove_all("to")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+
+This prints `copied: true`.
+
+## One-shot helpers
+
+Each helper opens a file, does one job, and closes the file. All of them answer `IoError`,
+the channel of `open()` and of each read and write. Each one calls `close()` and checks
+the answer, so a failed close is an error and not a lost result. The helpers write and
+read the whole file in memory.
+
+### `read_to_string(string path) string | IoError`
+
+Read a whole file as text. A file that is not UTF-8 gives `IoError.InvalidUtf8` with the
+offset of the first bad byte. A directory gives an error.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_to_string("note.txt"):
+        Result.Ok(text) -> println("read: {text.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+
+### `read_bytes(string path) u8[] | IoError`
+
+Read a whole file as bytes, in parts of 64 KiB. Any content is valid.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> return 1
+    match read_bytes("data.bin"):
+        Result.Ok(data) -> println("read: {data.len()} bytes")
+        Result.Err(_) -> println("read failed")
+    return 0
+```
+
+### `write_string(string path, string text) ~ | IoError`
+
+Write text to a file. The function creates the file, or cuts it to zero bytes when it
+exists. A new file gets the permission bits `0o644`. A missing directory in the path gives
+`IoError.NotFound`.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_string("note.txt", "Mostly Harmless\n"):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+
+### `write_bytes(string path, u8[] data) ~ | IoError`
+
+Write bytes to a file, on the same terms as `write_string`. The `File` method of the same
+name writes to an open handle; this function takes a path.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match write_bytes("data.bin", from([104, 105, 255])):
+        Result.Ok(_) -> println("written")
+        Result.Err(_) -> println("write failed")
+    return 0
+```
+
+### `append_string(string path, string text) ~ | IoError`
+
+Add text to the end of a file. The function creates the file when it does not exist.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    match append_string("log.txt", "42\n"):
+        Result.Ok(_) -> println("appended")
+        Result.Err(_) -> println("append failed")
+    return 0
+```
+
+## Temporary files
+
+The names are made by the C library (`mkstemp()` and `mkdtemp()`), in the directory of
+`temp_dir()`. Each name is the prefix and six random characters. The prefix has no `/`.
+
+`create_temp` leaves the file: the caller removes it. `TempDir` removes its whole tree when
+its owner leaves scope.
+
+### `temp_dir() string`
+
+The directory for temporary files: `$TMPDIR` when it is set and not empty, else `/tmp`. The
+answer has no `/` at the end. The function cannot fail.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    println("{temp_dir().len() > 0}")
+    return 0
+```
+
+This prints `true`.
+
+### `create_temp(string prefix) (File, string) | IoError`
+
+Make a new file with the permission bits 0o600, and open it for reading and writing. The
+answer is the open handle and the path. A prefix with a `/` gives `IoError.InvalidInput`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() i32 | IoError:
+    let (File f, string path) = create_temp("mh_")??
+    println("made: {exists(path)}")
+    f.close()??
+    remove(path)??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
+```
+
+This prints `made: true`.
+
+### `TempDir`
+
+A directory that removes itself and everything under it. The struct is `opaque`: a program
+cannot make one over a path of its own, so a `TempDir` cannot remove a directory that it did
+not make.
+
+- `path() string` gives a copy of the path. It is empty after `remove()`.
+- `remove(nom self) ~ | FileError` removes the tree and gives the error. It consumes the
+  handle, so the drop after it does nothing. A failed removal cannot be tried again with the
+  same `TempDir`.
+- The drop removes the tree and loses the error.
+
+### `create_temp_dir(string prefix) TempDir | FileError`
+
+Make a new directory with the permission bits 0o700. A prefix with a `/` gives
+`FileError.InvalidPath`.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn main() i32:
+    match create_temp_dir("mh_"):
+        Result.Ok(dir) ->
+            println("made: {is_dir(dir.path())}")
+        Result.Err(_) -> println("not made")
+    return 0
+```
+
+This prints `made: true`. The directory is gone after the call.
+
 ## Extension methods
 
 One extension method on a predefined enum is public. This module is the home of

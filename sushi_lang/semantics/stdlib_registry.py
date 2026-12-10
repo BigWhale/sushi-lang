@@ -50,6 +50,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "io/error": _SRC_SUSHI_ROOT / "io" / "error.sushi",
     "io/files": _SRC_SUSHI_ROOT / "io" / "files.sushi",
     "io/fs": _SRC_SUSHI_ROOT / "io" / "fs.sushi",
+    "io/glob": _SRC_SUSHI_ROOT / "io" / "glob.sushi",
     "io/path": _SRC_SUSHI_ROOT / "io" / "path.sushi",
     "math": _SRC_SUSHI_ROOT / "math.sushi",
     "net/dns": _SRC_SUSHI_ROOT / "net" / "dns.sushi",
@@ -65,6 +66,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "sys/process": _SRC_SUSHI_ROOT / "sys" / "process.sushi",
     "text/ascii": _SRC_SUSHI_ROOT / "text" / "ascii.sushi",
     "time": _SRC_SUSHI_ROOT / "time.sushi",
+    "time/date": _SRC_SUSHI_ROOT / "time" / "date.sushi",
     "toolchain/slib": _SRC_SUSHI_ROOT / "toolchain" / "slib.sushi",
 }
 # A per-platform module is an ordinary source module on a host that has its file. On

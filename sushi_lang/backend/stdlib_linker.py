@@ -106,6 +106,7 @@ class StdlibLinker:
         "io/error",
         "io/files",
         "io/fs",
+        "io/glob",
         "io/path",
         "math",
         "net/dns",
@@ -122,6 +123,7 @@ class StdlibLinker:
         "sys/process",
         "text/ascii",
         "time",
+        "time/date",
         "toolchain/slib",
     }
 

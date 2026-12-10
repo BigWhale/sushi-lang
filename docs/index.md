@@ -49,7 +49,7 @@ compiler internals in one place.
 combinators); I/O (console, files, errors, the `Reader`/`Writer`/`Seek` contracts, buffered
 I/O, path algebra, file-system operations); networking (errors, sockets, TCP, UDP, DNS, IP
 addresses, URLs); MessagePack, zlib compression and the `.slib` reader; and `math`, `time`,
-`random`, `env`, `process`, `platform`. See the **Standard library** section in the
+`date`, `random`, `env`, `process`, `platform`. See the **Standard library** section in the
 navigation.
 
 ## Internals

@@ -1,0 +1,20 @@
+# The Display form of a DateTime is RFC 3339 in UTC with `Z`: a fraction only when the
+# nanoseconds are not 0, without trailing zeros; a year above 9999 with all its digits and
+# a negative year with a `-` and 4 digits. A time before 1970 rounds down.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1970-01-01T00:00:00Z\n1969-12-31T23:59:59Z\n1969-12-31T23:59:59.999999999Z\n1970-01-01T00:00:01.5Z\n1970-01-01T00:00:00.001000001Z\n2000-02-29T00:00:00Z\n10000-01-01T00:00:00Z\n-0001-12-31T23:59:59Z\n1970-01-01T00:00:00Z\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn main() i32:
+    println("{DateTime.from_unix(0)}")
+    println("{DateTime.from_unix(-1)}")
+    println("{DateTime.from_unix_nanos(-1)}")
+    println("{DateTime.from_unix_nanos(1_500_000_000)}")
+    println("{DateTime.from_unix_nanos(1_000_001)}")
+    println("{DateTime.from_unix(951782400)}")
+    println("{DateTime.from_unix(253402300800)}")
+    println("{DateTime.from_unix(-62167219201)}")
+    println(DateTime.from_unix(0).to_rfc3339())
+    return 0

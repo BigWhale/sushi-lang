@@ -1,0 +1,19 @@
+# Duration arithmetic saturates at the i64 limits of the nanoseconds; it does not wrap.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "9223372036854775807\n-9223372036854775808\n9223372036854775807\ntrue\n9223372036854775807\n9223372036854775807\n-9223372036854775808\n-9223372036.854775808s\n-1.5s\n2500\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+
+fn main() i32:
+    println(Duration.from_secs(9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_secs(-9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_nanos(9_223_372_036_854_775_807).plus(Duration.from_nanos(1)).as_nanos())
+    println(Duration.from_secs(1).times(-9_223_372_036_854_775_807).is_negative())
+    println(Duration.from_millis(9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_micros(9_223_372_036_854_775_807).as_nanos())
+    println(Duration.from_nanos(-9_223_372_036_854_775_807).minus(Duration.from_secs(1)).as_nanos())
+    println("{Duration.from_nanos(-9_223_372_036_854_775_807).minus(Duration.from_nanos(1))}")
+    println("{Duration.from_millis(-1500)}")
+    println(Duration.from_micros(2500).as_micros())
+    return 0

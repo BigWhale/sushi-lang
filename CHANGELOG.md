@@ -4,6 +4,325 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
+  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
+  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
+  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
+  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
+  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
+  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
+  any other place (a function, a plain extension, a struct field, the target of an
+  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
+  are the new error CE4023. Before, `Self` in a user perk was CE2001, and a declaration
+  named `Self` was legal (BREAKING). A `Self(...)`
+  constructor call is not in the language. `substitute_receiver` and `contains_receiver`
+  (`semantics/receiver.py`) are the one substitution and the one predicate.
+- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
+  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
+  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
+  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
+  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
+  satisfies each direct superperk, through a written implementation or a derived contract;
+  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is refused with no CE4006. An instance that no unit reaches is judged as if it were used. A bundle has
+  superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type writes the
+  new header-only implementation `extend Point with Key`. A header-only implementation of a
+  perk with a method is CE4005. A cycle of superperks is the new error CE4021, and `Drop` as
+  a superperk is the new error CE4024. CE4015 also reports a subperk that declares a method
+  of a superperk, and two perks of one closure that declare one method name; a diamond is
+  valid. A superperk follows the rules of a constraint (CE4003, CE4011, and CE3010, whose
+  message says "extends" for a superperk). The cache key and the library manifest
+  (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
+  `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
+  predefined `Ord` has no superperk yet: `@(T: Ord)` does not give `==`.
+
+## [0.18.1] - 2026-12-10
+
+Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`
+nanoseconds, and `Instant`, a point on the monotonic clock. The new module `<time/date>`
+has `DateTime`, an instant in UTC with its civil parts, and RFC 3339 text in both
+directions. One `sleep(Duration)` replaces the four sleeps of `<time>`, so a program that
+calls `sleep`, `msleep`, `usleep` or `nanosleep` needs a change.
+
+### Added
+
+- **`Duration`, `Instant` and `now_ns()` in `<time>`.** `Duration` is a signed span of
+  time in `i64` nanoseconds (about 292 years in each direction). Make one with
+  `Duration.zero()`, `from_secs`, `from_millis`, `from_micros` or `from_nanos`. `plus`,
+  `minus`, `times` and the `from_*` statics saturate at the `i64` limits: they never wrap
+  and never stop the program. `as_secs`, `as_millis`, `as_micros` and `subsec_nanos`
+  truncate toward zero; `as_nanos`, `as_secs_f64` and `is_negative` complete the set. A
+  `Duration` prints in seconds with the fraction (`1.5s`, `0s`, `-0.25s`), and `==` and
+  `<` compare two durations. `Instant` is a point on the monotonic clock:
+  `Instant.now()`, `elapsed()`, `since(earlier)` (it can be negative) and `plus(d)`.
+  `now_ns()` reads the wall clock in nanoseconds. Both structs are opaque.
+- **The module `<time/date>` with a UTC `DateTime`.** A `DateTime` is an instant: the unix
+  seconds and the nanoseconds of the second, always UTC. Local time zones are not in this
+  version. Make one with `DateTime.now()`, `from_unix(secs)`, `from_unix_nanos(nanos)`
+  (the division rounds down, so `-1` is 1969-12-31 23:59:59.999999999) or
+  `from_civil(year, month, day, hour, minute, second, nanosecond)`, which gives
+  `DateError.OutOfRange` for a part out of its range (February 29 only in a leap year).
+  `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond()`,
+  `weekday()` and `unix()` give the parts in the proleptic Gregorian calendar. `plus`,
+  `minus` and `since` take or give a `Duration` and saturate. `==` and `<` compare two
+  instants. `public enum Weekday` has `Monday` to `Sunday`. `to_rfc3339()` and `"{t}"`
+  write RFC 3339 text in UTC with `Z` (`2026-12-09T20:55:00.5Z`; the fraction has no
+  trailing zeros). `DateTime.parse_rfc3339(text)` reads `YYYY-MM-DDTHH:MM:SS`, an optional
+  fraction of 1 to 9 digits, and `Z` or an offset `+HH:MM` / `-HH:MM`, and converts to UTC.
+  It gives `DateError.Syntax(at)` with the byte offset of the first byte that does not fit,
+  and `DateError.OutOfRange` for a part out of its range (second 60 included).
+
+### Changed
+
+- **The four sleeps of `<time>` are one `sleep(Duration)`.** `sleep(Duration d)` answers
+  `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is complete, the
+  remaining time when a signal stops it, and `StdError.Error` for a negative duration.
+  `nanosleep`, `msleep`, `usleep` and the old `sleep(i64)` are removed. To change old code:
+  `sleep(n)` becomes `sleep(Duration.from_secs(n))`, `msleep(n)` becomes
+  `sleep(Duration.from_millis(n))`, `usleep(n)` becomes `sleep(Duration.from_micros(n))`,
+  and `nanosleep(s, ns)` becomes `sleep(Duration.from_secs(s).plus(Duration.from_nanos(ns)))`.
+  The remaining time is a `Duration`: compare it with `Duration.zero()`, not with `0`. It
+  no longer stops at the `i32` maximum of microseconds. BREAKING.
+
+## [0.18.0] - 2026-12-09
+
+Strings are UTF-8 values with views. Every `string` holds valid UTF-8. A slice `s[a..b]`
+and each string method that answers a part of its receiver give a borrowed view with no
+copy. The new `char` type is one Unicode scalar value: `s[i]` gives a `char`, and a
+single-quoted literal writes a `char`. `split`, `lines`, `split_whitespace` and `chars`
+answer lazy iterators. An iterator has `next()`, six new adapters and extension methods,
+and a `List@(T)` takes a slice. Each length, count and index is an `i64`. The default
+overflow mode is `wrap`, and `--overflow=trap` is a check mode. A program can link a C
+library with a `link` clause, and `!` marks a function that never returns. Most of the
+stdlib is now Sushi source, and `<io/fs>` has one-shot helpers, temporary files and
+`copy_tree`, beside the new `<io/glob>`. A `.slib` is always a source library, and a
+`.slib` of 0.17 needs a rebuild. Many of these changes are breaking: each such entry is
+marked BREAKING.
+
+### Added
+
+- **The module `<io/glob>` with `matches(pattern, path)` and `glob(pattern)`.** The pattern is
+  split at `/`. In a component, `*` matches zero or more characters, `?` matches one
+  character, and a component that is exactly `**` matches zero or more whole components. A
+  `*`, a `?` or a `**` does not match a name that starts with `.`. The time of `matches` is
+  O(n * m) at most. `glob` walks the file system and gives the sorted matching paths with no
+  duplicate. A `**` does not go through a symbolic link to a directory.
+- **`copy_tree(src, dst)` in `<io/fs>`.** It copies a directory tree to a path that does not
+  exist. A file keeps its permission bits, a directory gets the bits of its source, and a
+  symbolic link is made again as a link. A source that is not a directory, a destination
+  inside the source, and a destination that exists are refused before any copy.
+- **Temporary files in `<io/fs>` and `<io/files>`.** `temp_dir()` gives `$TMPDIR` or `/tmp`.
+  `create_temp(prefix)` makes a file with the bits 0o600 and gives the open `File` and its
+  path; the caller removes it. `create_temp_dir(prefix)` gives a `TempDir`, an opaque struct
+  that removes its tree when it is dropped, or at once with `remove()`. The primitives are
+  `fd_mkstemp` and `mkdtemp` in `<io/files>`. A prefix with a `/` is refused.
+- **One-shot file helpers in `<io/fs>`.** `read_to_string`, `read_bytes`, `write_string`,
+  `write_bytes` and `append_string` take a path, do one job, and close the file. All of
+  them answer `IoError`, and a close that fails is an error. `read_to_string` gives
+  `IoError.InvalidUtf8` with the offset of the first bad byte.
+- **`symlink`, `readlink`, `readlink_bytes` and `chmod` in `<io/files>`.** `symlink` makes a
+  link, `readlink` gives its target with each bad byte sequence repaired to U+FFFD,
+  `readlink_bytes` gives the exact bytes, and `chmod` sets the permission bits. All of them
+  answer `FileError`.
+- **The test runner can find a read or a write outside a heap block (#1399).** The new
+  fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
+  guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program
+  allocates comes from `mmap`, ends exactly at the end of its last page, and the next page
+  is `PROT_NONE`. A read or a write one byte past the end stops the program, and the runner
+  reports a failure that names the guard mode. The leak count and the double-free report
+  do not change in the mode. The mode costs one `mmap` for each allocation, so a fixture
+  opts in: the fixture of #1396 and 17 fixtures that index, slice or grow strings and
+  dynamic arrays. If the fix of #1396 is reverted, its fixture fails in the guard mode.
+- **The test runner can run the corpus at one optimization level (#1403).** `python tests/run_tests.py --opt O2` builds each fixture at `O2`, unless the fixture spells `--opt` or has the new directive `NO_OPT_FLAG`. At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is not applicable. A nightly workflow runs the corpus at `O2` on Linux.
+- **`fd_write_parts`, `fd_pwrite_parts` (`<io/files>`) and `sock_send_part` (`<net/socket>`) take the part size as an argument (#1386).** `fd_write`, `fd_pwrite` and `sock_send` call them with the 1 GiB limit of one system call. A fixture calls them with a part of a few bytes, so the suite now tests the loop over the parts. A part less than 1 stops the program with RE2026.
+- **Checked, saturating and wrapping methods on each integer type (#1449).**
+  `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`
+  give `Maybe@(T)`: `Maybe.None()` on an overflow, on a division by zero and on the smallest
+  signed value over -1. `saturating_add`, `saturating_sub` and `saturating_mul` clamp the
+  result to the range of the type. `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
+  `wrapping_neg` lose the bits that leave the type. Each method gives the same result in
+  `--overflow=trap` and in `--overflow=wrap`, and no method stops the program. They need no
+  `use`.
+- **`s.is_ascii()` of a `string`.** It answers `true` when every byte of the string is below
+  0x80, and `true` for the empty string. When the ASCII bit of the string is set, the answer
+  comes with no scan. Else the method reads 8 bytes at a time and stops at the first byte
+  at or above 0x80. It needs no `use`.
+- **`StringBuilder.push_char(c)`** appends one `char` as its 1 to 4 UTF-8 bytes. See the
+  `StringBuilder` entry under Changed.
+- **The error codes CE3024, CE3025 and CE0165.** CE3024: an `opaque` marker on a struct
+  outside a bundled stdlib module. CE3025: a construction with fields, or a field read,
+  write or destructure, of an `opaque` struct outside its unit. CE0165: a call of a
+  stdlib-only intrinsic (`__sushi_string_repaired`, `__sushi_string_from_valid_bytes`)
+  outside a bundled stdlib module.
+- **`it.next()` reads one item of an `Iterator@(T)`.** It answers `Maybe@(T)`: the next
+  item, or `None` at the end and at each call after the end. It moves the cursor, so the
+  receiver is a `let` or a `poke` parameter. A plain parameter is CE2422 and a `peek`
+  parameter is CE2408, because each is read-only. A call on a temporary
+  (`a.iter().next()`) is CE2429; before, it was CE2008. Over a `peek` item the answer is a
+  borrow, as the item of a walk is.
+  - Over an iterator that borrows a container (`xs.iter()`), the answer borrows the
+    container. A change of the container while the answer lives is CE2412. Two calls in
+    one statement are legal.
+  - Over an iterator that owns what it walks (for example, the iterator that a function
+    answers), the answer borrows the iterator. A second `next()` while the first answer
+    lives is CE2412, and two calls in one statement are CE2403.
+  - When a `foreach` walks a `let` or a `poke` parameter that holds an iterator, the body
+    can call `next()` on that iterator, and the walk and the body take turns. The call
+    ends the item of the round: a use of the item after the call is CE2412.
+  - An item that lends one part and owns a resource in another part (a `zip` of
+    `xs.iter()` and a `map`) is CE2419. Call `.clone_each()` first, and call `next()` on
+    that iterator.
+- **`extend Iterator@(T)` is a legal extension target.** After `use <collections/iter>`, a
+  program can write an extension method on an iterator: `extend Iterator@(i64) sum(nom
+  self) i64:`. Before, the target was CE2001. A bare or a bounded name as the item
+  (`Iterator@(T)`, `Iterator@(T: Display)`) is a template: it applies to every iterator,
+  in each item mode, and `T` is the value type of the item. A call makes the copy of the
+  template. Any other item names one iterator type, its item mode included:
+  `extend Iterator@(peek string)` does not apply to `Iterator@(string)`. A template and a
+  concrete target of one name in one unit are CE0101.
+  - A `nom self` receiver takes a lent iterator, as a `nom Iterator@(T)` parameter does.
+    The call holds the owners of the iterator, so an argument of the same call that
+    changes an owner is CE2407. The body can walk `self`, adapt it and give it on. Every
+    other escape of `self` (a store, an owned return, a push, a capture) is CE2411.
+  - A `poke self` receiver can call `self.next()`, and the caller walks on from where the
+    method stopped.
+  - A static method on an iterator target is CE2104: `Iterator.name()` reaches only the
+    built-in statics, so no call can reach it.
+  - A built-in method is always chosen first, so an extension of an iterator named
+    `next`, `clone` or the name of an adapter (the six new adapters below included) is
+    CE2097.
+- **Six lazy adapters: `take`, `skip`, `step_by`, `chain`, `take_while` and `flat_map`.**
+  An iterator now has fourteen built-in adapters, and they need no import. Each new
+  adapter answers a new iterator and does no work until a walk asks for an item.
+  - `it.take(n)` gives the first `n` items, and `it.skip(n)` gives the items after the
+    first `n`. `it.step_by(n)` gives the first item, then each n-th item. The count takes
+    each integer type. No adapter stops the program: `take(n)` with `n` of 0 or less
+    gives no item, and `skip(n)` with `n` of 0 or less skips none. A step of `step_by`
+    that the compiler can read (a literal, a constant, or an expression of them) and that
+    is 0 or less is the new CE2131. A step below one that the compiler cannot read takes
+    a step of 1.
+  - `it.chain(nom other)` gives the items of `it`, then the items of `other`. The two
+    iterators give items in one mode: `Iterator@(peek string)` chained with
+    `Iterator@(string)` is CE2006. A `chain` of two borrowed iterators borrows the owners
+    of both.
+  - `it.take_while(nom pred)` gives the items up to the first item for which `pred`
+    answers `false`.
+  - `it.flat_map(nom f)` gives the items of each iterator that `f` answers, one iterator
+    after the other. The items are owned, because `flat_map` drops each inner iterator
+    when it ends. `f` must answer an owned iterator: an iterator that borrows (`xs.iter()`
+    of a captured list) is CE2411. An inner iterator with `peek` items of an owning type
+    is CE2129: write `.clone_each()` at the end of the function.
+  - `take`, `skip`, `step_by`, `chain` and `take_while` keep the item mode of the
+    receiver. An adapter over a borrowed iterator borrows the same owners.
+
+- **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
+  `'a'`, `'é'`, `'\n'`, `'\u00e9'`. A char literal takes the escapes of a string. An empty
+  literal and a literal of two or more characters are CE6018. A char compares by code
+  point (`== != < > <= >=`), is a `match` scrutinee with char arms and ranges
+  (`'a'..='z'`), is a HashMap key, and prints as the character. A char in a struct or a
+  container prints in single quotes. It is no number: `c + 1` is CE2518. `c as u32` gives
+  the code point, and `char.from_u32(v)` answers a `Maybe@(char)`: `None` for a surrogate
+  and for a value above `0x10FFFF`. The methods are `is_ascii`, `is_whitespace`,
+  `is_digit(base)`, `is_ascii_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
+  `to_str`. A char does not cross the C boundary (CE5003), and the help gives `c as u32`
+  and `char.from_u32(v)`. `char` is now a type name, so a function or a local with the name
+  `char` is CE6001. BREAKING.
+
+- **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
+  `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
+  CE2123 now gives this form.
+
+- **A string literal can stand in an interpolation hole.** `"{parts.join(", ")}"` is
+  legal. The lexer reads each hole, so the quote that opens a string in a hole does not end
+  the outer literal, and a brace or a quote in that string does not close the hole.
+  Strings in holes go three deep. A fourth string is a parse error, and the help says
+  that strings in holes go only three deep. When a string in a hole has no closing quote,
+  the help says that the hole has no closing `}`. A diagnostic in a hole points at its own
+  line and column in the file. Before, a double-quoted string in a hole ended the outer
+  literal, and the help said to use single quotes in the hole.
+
+- **`s.get(i)` reads the char at character index `i` and never stops the program.** It
+  answers a `Maybe@(char)`: `Some` of the char, or `None` when `i` is outside
+  `0 <= i < len()`. It is the twin of `s[i]`, and its index takes each integer type, as
+  the index of `s[i]` does.
+
+- **`s.get(a, b)` reads the characters `a..b` of a string and never stops the program.**
+  It answers a `Maybe@(string)`: `Some` of a view of the string, or `None` when
+  `0 <= a <= b <= len()` is false. `a == b` gives an empty view. The bounds are character
+  indexes, and each takes each integer type. The payload follows the rules of the other
+  string views (under Changed), and `.realise("")` gives an owned copy. It is the twin of
+  the slice `s[a..b]`. The count of the arguments selects `get(i)` or `get(a, b)`, and
+  CE2009 gives both counts.
+
+- **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
+  an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
+  a start outside `0 <= a <= len()` stops the program with RE2028. On a string the start
+  is a character index, and the end is the end of the bytes, so no scan finds the end.
+  `rest := rest[n..]` replaces `rest := rest[n..rest.len()]`. A range with no end is legal
+  only in the index of `[]`: `x[a..=]` and `foreach(i in 5..)` are CE6001.
+- **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
+  `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
+  at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of
+  a `T[]` method when no method of the `List` has the name (`xs.min()`). The lend copies
+  nothing and is a borrow, as a slice is. It is never at a `nom` or a `poke` position
+  (CE2006 at a parameter, CE2008 at a receiver, each with the lend rule as help), and never
+  across element types. Each combinator of `<collections/iter>` now has one body, on `T[]`:
+  the free functions take a `T[]` (and `zip` a `U[]`, `unzip` a `(T, U)[]`), so they take
+  a list and an array alike (`zip(xs, arr)`). A function value of the type
+  `fn(List@(T), ...)` no longer takes them: `let fn(List@(i32)) -> i32 g = total` is now
+  CE2002. BREAKING.
+
+- **A `nom Iterator@(T)` parameter of a user function takes a borrowed iterator.** The
+  caller gives it with `nom`: `count(nom names.iter())`, and a `let` that held it is spent.
+  An owned iterator (`nom 0..3`) is legal too. The callee can walk the parameter, adapt it,
+  give it on and drop it. A store in a field, a return as an owned value, a returned clone,
+  a push into a container and a capture are CE2411, with a help that names the parameter.
+  A `peek` return can give back the parameter or a lazy adapter over it, and the answer
+  borrows the owner of the caller's argument (`evens(nom xs.iter())` freezes `xs`); an owned
+  argument gives no owner. The call holds the owners of the argument, because the callee
+  walks their storage: an argument of the same call that changes an owner is CE2407
+  (`sum_into(nom xs.iter(), poke xs)`). Only a `nom` parameter whose WRITTEN type is
+  `Iterator@(...)` takes a borrowed iterator: a generic `nom T` does not, also at
+  `T = Iterator@(...)` (CE2411 at the call), and such a generic cannot become a function
+  value of type `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function
+  refused a borrowed iterator with CE2411.
+
+- **A program can link a C library.** A `link` clause on an `unsafe external` block names
+  the C libraries that the block needs: `unsafe external "C" link "z" as zlib because
+  "...":`. The compiler collects the clauses of every block of the program and gives each
+  library to the linker one time (`-lz`). The new flag `sushic -L <dir>` adds a search
+  directory. A name is the name for `-l`: CE5017 refuses an empty name, a `/`, white space
+  and a leading `-`, CE5018 refuses a file name (`libz.so`), and CE5019 refuses a name two
+  times in one clause. When the linker cannot find a library, CE3008 has a note at each
+  clause that asked for it. `link` stays an identifier everywhere else. The
+  `-lm` of the driver is now a library of the C runtime in the link plan (`m` on Linux), and
+  `<math>` writes `link "m"`.
+
+- **`!` marks a function that never returns.** `fn fail(string msg) !:` and the extern
+  `fn exit(i32 code) ! = "exit"`. A statement that calls a `!` function ends the path: the
+  function needs no `return` after it (no CE0107), a statement after it is CE0140, and no
+  drop runs after it. A `!` body that can reach its end is CE0159, and a `return` in it is
+  CE0160. `!` is a return marker and not a type: every other position is CE0161, and
+  `! | E` is CE0162. A `!` call is legal only as a statement (CE0164), and a `!` function
+  is not a value (CE0163). In an expression, `!` is still the NOT operator. The design record is
+  `docs/design/never-return.md` (#1325).
+- **`exit` of `<sys/process>` is Sushi source**, declared `public fn exit(i32 code) !`. A
+  function that ends with `exit(...)` needs no `return` after it. A statement after
+  `exit(...)` in its block is now CE0140, and a call of `exit` in a value position is
+  CE0164. BREAKING. The compiler keeps no list of the functions that never return. An own
+  `exit` in a unit with a flat `use <sys/process>` now gets the warning CW3002; that is not
+  a breaking change.
+- **`FileError.from_errno(i32 code) FileError`** in `<io/error>`: the one map from an
+  errno number to a `FileError` variant in Sushi source, for a wrapper of the C library.
+- **`--overflow=trap|wrap`.** In the mode `trap`, at run time, an integer `+`, `-`, `*` or
+  unary minus whose result the type cannot hold stops the program with `RE2032`, which names the operator and the type (`integer overflow: '+' on i32`).
+  `.add_up()` on an integer array follows the same rule. `--overflow=wrap` is the default (see
+  #1450 under Changed), and keeps the behaviour of 0.17: the bits that leave the type are lost, and the smallest signed value over -1
+  gives that value for `/` and 0 for `%`. A division by zero stops the program in both
+  modes. The arithmetic that the compiler makes (the count of a range) is not checked. The
+  mode is part of the cache key. See `docs/adr/0002-overflow-mode.md` (#1299).
+
 ### Changed
 
 - **A nested tuple literal in a `match` scrutinee builds no tuple either (#1470).** Ruling 3
@@ -436,7 +755,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `min` and `max` are methods of the eight integer types, `f32` and `f64`. The argument has
   the type of the receiver. The methods need no import. The free functions `abs`, `min` and
   `max` are removed, with no alias. `abs` of the smallest signed value follows `--overflow`:
-  the default `trap` stops the program with `RE2032`, and `wrap` keeps the value. A float
+  `trap` stops the program with `RE2032`, and the default `wrap` keeps the value. A float
   `min` or `max` ignores a NaN on one side. The free functions `sqrt`, `pow` and the others,
   and the constants `PI`, `E` and `TAU`, still need `use <math>`. BREAKING.
 - **`len()`, `size()`, `capacity()`, `index_of`, `find` and the counts answer `i64`.** The
@@ -446,10 +765,10 @@ All notable changes to Sushi Lang will be documented in this file.
   and `find_last` of a string, answer `Maybe@(i64)`. A bare literal stays `i32`, so
   `let i32 n = xs.len()` needs `as i32` (docs/adr/0001-index-width-i64.md). BREAKING
   (#1306).
-- **A shift count at or above the width follows the overflow mode.** In the default mode
+- **A shift count at or above the width follows the overflow mode.** In the mode
   `trap`, a computed count of `<<` or `>>` that is equal to or larger than the width of the
   value, or a negative count, stops the program with `RE2034`, which names the count, the
-  operator and the type. With `--overflow=wrap` the count is masked to the width
+  operator and the type. In the default mode `wrap`, the count is masked to the width
   (`x << (n & (W - 1))`), as Rust does. This replaces the Go rule, which gave 0 or the sign
   fill. A count that the compiler can read is still `CE2512`. BREAKING (#1304).
 - **`divmod` is a method of each integer type, and it answers a bare `(T, T)`.** Write
@@ -465,7 +784,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `string` take a value of any integer type, so a `u8` or an `i64` needs no `as i32`. A
   bare literal there is an `i64`. The bounds check compares the index and the length at 64
   bits, so a negative index and an index of 2^32 both stop the program with `RE2020`, which
-  prints the 64-bit index. A range bound is still `i32`, and `len()` still answers `i32`
+  prints the 64-bit index. A range takes the type of its bounds
   (docs/adr/0001-index-width-i64.md, #1298).
 - **`trim()`, `tleft()` and `tright()` also remove `\v` (11) and `\f` (12).** White space
   is now the bytes 9 to 13 and 32, the same set as `split_whitespace()` (the C `isspace`
@@ -600,6 +919,13 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A literal-bound `string` that a loop moves and reassigns on some paths gives CE2405
+  (#1479).** The borrow pass found the facts of a loop body in one discovery round. A
+  `string` bound from a literal is a copy until a reassignment gives it heap; when that
+  happened on one path only, the move that it caused in the next round did not come round
+  the back edge, and the compiler stopped with the internal error CE0000. Discovery now
+  runs again while the literal-bound facts change.
+
 - **`match nom` copies a `string` part that is bound from a literal (#1471).** Such a
   binding owns no heap, so the borrow pass does not move it, and it stays usable after the
   match, as after `take(nom s)`. In `match nom (s, n): (nom x, 2) -> println(x)` followed
@@ -631,9 +957,6 @@ All notable changes to Sushi Lang will be documented in this file.
   to the `write_bytes` of the handle and clears it after the write. Before, each flush made
   a copy of the whole buffer, because the borrow rule of a `poke self` receiver (now
   retired, #1456) refused the sibling field.
-||||||| parent of 10121863e (Read a bool from C as the byte != 0)
-||||||| parent of 6d3f518f0 (Let a literal at a parameter that is not generic take the type of that parameter)
-||||||| parent of a1994e75d (Give a refused lend at a receiver the new CE2134)
 - **A refused lend at a receiver is the new CE2134 (#1391).** `xs.fill(0)` on a
   `List@(i32)` gave CE2008 "undefined function", but the method exists: `i32[].fill`
   writes its receiver, and a `List@(T)` is lent as a `T[]` only to read it. The new text
@@ -793,237 +1116,6 @@ All notable changes to Sushi Lang will be documented in this file.
   now joins the path that skips it with the path through it, as for the two blocks of an
   `if`. The local is freed one time on each path. Before, a program such as
   `if (n < 3 and take(nom s)):` stopped with an internal error `CE0000`.
-
-### Added
-
-- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
-  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
-  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
-  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
-  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
-  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
-  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
-  any other place (a function, a plain extension, a struct field, the target of an
-  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
-  are the new error CE4023. Before, `Self` in a user perk was CE2001, and a declaration
-  named `Self` was legal (BREAKING). A `Self(...)`
-  constructor call is not in the language. `substitute_receiver` and `contains_receiver`
-  (`semantics/receiver.py`) are the one substitution and the one predicate.
-- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
-  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
-  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
-  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
-  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
-  satisfies each direct superperk, through a written implementation or a derived contract;
-  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is refused with no CE4006. An instance that no unit reaches is judged as if it were used. A bundle has
-  superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type writes the
-  new header-only implementation `extend Point with Key`. A header-only implementation of a
-  perk with a method is CE4005. A cycle of superperks is the new error CE4021, and `Drop` as
-  a superperk is the new error CE4024. CE4015 also reports a subperk that declares a method
-  of a superperk, and two perks of one closure that declare one method name; a diamond is
-  valid. A superperk follows the rules of a constraint (CE4003, CE4011, and CE3010, whose
-  message says "extends" for a superperk). The cache key and the library manifest
-  (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
-  `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
-  predefined `Ord` has no superperk yet: `@(T: Ord)` does not give `==`.
-- **The test runner can find a read or a write outside a heap block (#1399).** The new
-  fixture directive `EXPECT_NO_OVERREAD` runs the interposer run of the leak gate in a
-  guard mode (`SUSHI_LEAKCHECK_GUARD=1`). In that mode each block that the program
-  allocates comes from `mmap`, ends exactly at the end of its last page, and the next page
-  is `PROT_NONE`. A read or a write one byte past the end stops the program, and the runner
-  reports a failure that names the guard mode. The leak count and the double-free report
-  do not change in the mode. The mode costs one `mmap` for each allocation, so a fixture
-  opts in: the fixture of #1396 and 17 fixtures that index, slice or grow strings and
-  dynamic arrays. If the fix of #1396 is reverted, its fixture fails in the guard mode.
-- **The test runner can run the corpus at one optimization level (#1403).** `python tests/run_tests.py --opt O2` builds each fixture at `O2`, unless the fixture spells `--opt` or has the new directive `NO_OPT_FLAG`. At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is not applicable. A nightly workflow runs the corpus at `O2` on Linux.
-- **`fd_write_parts`, `fd_pwrite_parts` (`<io/files>`) and `sock_send_part` (`<net/socket>`) take the part size as an argument (#1386).** `fd_write`, `fd_pwrite` and `sock_send` call them with the 1 GiB limit of one system call. A fixture calls them with a part of a few bytes, so the suite now tests the loop over the parts. A part less than 1 stops the program with RE2026.
-- **Checked, saturating and wrapping methods on each integer type (#1449).**
-  `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem` and `checked_neg`
-  give `Maybe@(T)`: `Maybe.None()` on an overflow, on a division by zero and on the smallest
-  signed value over -1. `saturating_add`, `saturating_sub` and `saturating_mul` clamp the
-  result to the range of the type. `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
-  `wrapping_neg` lose the bits that leave the type. Each method gives the same result in
-  `--overflow=trap` and in `--overflow=wrap`, and no method stops the program. They need no
-  `use`.
-- **`s.is_ascii()` of a `string`.** It answers `true` when every byte of the string is below
-  0x80, and `true` for the empty string. When the ASCII bit of the string is set, the answer
-  comes with no scan. Else the method reads 8 bytes at a time and stops at the first byte
-  at or above 0x80. It needs no `use`.
-- **`StringBuilder.push_char(c)`** appends one `char` as its 1 to 4 UTF-8 bytes. See the
-  `StringBuilder` entry under Changed.
-- **The error codes CE3024, CE3025 and CE0165.** CE3024: an `opaque` marker on a struct
-  outside a bundled stdlib module. CE3025: a construction with fields, or a field read,
-  write or destructure, of an `opaque` struct outside its unit. CE0165: a call of a
-  stdlib-only intrinsic (`__sushi_string_repaired`, `__sushi_string_from_valid_bytes`)
-  outside a bundled stdlib module.
-- **`it.next()` reads one item of an `Iterator@(T)`.** It answers `Maybe@(T)`: the next
-  item, or `None` at the end and at each call after the end. It moves the cursor, so the
-  receiver is a `let` or a `poke` parameter. A plain parameter is CE2422 and a `peek`
-  parameter is CE2408, because each is read-only. A call on a temporary
-  (`a.iter().next()`) is CE2429; before, it was CE2008. Over a `peek` item the answer is a
-  borrow, as the item of a walk is.
-  - Over an iterator that borrows a container (`xs.iter()`), the answer borrows the
-    container. A change of the container while the answer lives is CE2412. Two calls in
-    one statement are legal.
-  - Over an iterator that owns what it walks (for example, the iterator that a function
-    answers), the answer borrows the iterator. A second `next()` while the first answer
-    lives is CE2412, and two calls in one statement are CE2403.
-  - When a `foreach` walks a `let` or a `poke` parameter that holds an iterator, the body
-    can call `next()` on that iterator, and the walk and the body take turns. The call
-    ends the item of the round: a use of the item after the call is CE2412.
-  - An item that lends one part and owns a resource in another part (a `zip` of
-    `xs.iter()` and a `map`) is CE2419. Call `.clone_each()` first, and call `next()` on
-    that iterator.
-- **`extend Iterator@(T)` is a legal extension target.** After `use <collections/iter>`, a
-  program can write an extension method on an iterator: `extend Iterator@(i64) sum(nom
-  self) i64:`. Before, the target was CE2001. A bare or a bounded name as the item
-  (`Iterator@(T)`, `Iterator@(T: Display)`) is a template: it applies to every iterator,
-  in each item mode, and `T` is the value type of the item. A call makes the copy of the
-  template. Any other item names one iterator type, its item mode included:
-  `extend Iterator@(peek string)` does not apply to `Iterator@(string)`. A template and a
-  concrete target of one name in one unit are CE0101.
-  - A `nom self` receiver takes a lent iterator, as a `nom Iterator@(T)` parameter does.
-    The call holds the owners of the iterator, so an argument of the same call that
-    changes an owner is CE2407. The body can walk `self`, adapt it and give it on. Every
-    other escape of `self` (a store, an owned return, a push, a capture) is CE2411.
-  - A `poke self` receiver can call `self.next()`, and the caller walks on from where the
-    method stopped.
-  - A static method on an iterator target is CE2104: `Iterator.name()` reaches only the
-    built-in statics, so no call can reach it.
-  - A built-in method is always chosen first, so an extension of an iterator named
-    `next`, `clone` or the name of an adapter (the six new adapters below included) is
-    CE2097.
-- **Six lazy adapters: `take`, `skip`, `step_by`, `chain`, `take_while` and `flat_map`.**
-  An iterator now has fourteen built-in adapters, and they need no import. Each new
-  adapter answers a new iterator and does no work until a walk asks for an item.
-  - `it.take(n)` gives the first `n` items, and `it.skip(n)` gives the items after the
-    first `n`. `it.step_by(n)` gives the first item, then each n-th item. The count takes
-    each integer type. No adapter stops the program: `take(n)` with `n` of 0 or less
-    gives no item, and `skip(n)` with `n` of 0 or less skips none. A step of `step_by`
-    that the compiler can read (a literal, a constant, or an expression of them) and that
-    is 0 or less is the new CE2131. A step below one that the compiler cannot read takes
-    a step of 1.
-  - `it.chain(nom other)` gives the items of `it`, then the items of `other`. The two
-    iterators give items in one mode: `Iterator@(peek string)` chained with
-    `Iterator@(string)` is CE2006. A `chain` of two borrowed iterators borrows the owners
-    of both.
-  - `it.take_while(nom pred)` gives the items up to the first item for which `pred`
-    answers `false`.
-  - `it.flat_map(nom f)` gives the items of each iterator that `f` answers, one iterator
-    after the other. The items are owned, because `flat_map` drops each inner iterator
-    when it ends. `f` must answer an owned iterator: an iterator that borrows (`xs.iter()`
-    of a captured list) is CE2411. An inner iterator with `peek` items of an owning type
-    is CE2129: write `.clone_each()` at the end of the function.
-  - `take`, `skip`, `step_by`, `chain` and `take_while` keep the item mode of the
-    receiver. An adapter over a borrowed iterator borrows the same owners.
-
-- **The `char` type.** A `char` is one Unicode scalar value, written in single quotes:
-  `'a'`, `'é'`, `'\n'`, `'\u00e9'`. A char literal takes the escapes of a string. An empty
-  literal and a literal of two or more characters are CE6018. A char compares by code
-  point (`== != < > <= >=`), is a `match` scrutinee with char arms and ranges
-  (`'a'..='z'`), is a HashMap key, and prints as the character. A char in a struct or a
-  container prints in single quotes. It is no number: `c + 1` is CE2518. `c as u32` gives
-  the code point, and `char.from_u32(v)` answers a `Maybe@(char)`: `None` for a surrogate
-  and for a value above `0x10FFFF`. The methods are `is_ascii`, `is_whitespace`,
-  `is_digit(base)`, `is_ascii_alphabetic`, `to_ascii_lower`, `to_ascii_upper`, `utf8_len` and
-  `to_str`. A char does not cross the C boundary (CE5003), and the help gives `c as u32`
-  and `char.from_u32(v)`. `char` is now a type name, so a function or a local with the name
-  `char` is CE6001. BREAKING.
-
-- **The escapes `\{` and `\}` give a literal brace.** `"\{x\}"` is the text `{x}`, and a
-  `\{` never opens a hole. A match arm takes them too (`"\{x\}" ->`), and the help of
-  CE2123 now gives this form.
-
-- **A string literal can stand in an interpolation hole.** `"{parts.join(", ")}"` is
-  legal. The lexer reads each hole, so the quote that opens a string in a hole does not end
-  the outer literal, and a brace or a quote in that string does not close the hole.
-  Strings in holes go three deep. A fourth string is a parse error, and the help says
-  that strings in holes go only three deep. When a string in a hole has no closing quote,
-  the help says that the hole has no closing `}`. A diagnostic in a hole points at its own
-  line and column in the file. Before, a double-quoted string in a hole ended the outer
-  literal, and the help said to use single quotes in the hole.
-
-- **`s.get(i)` reads the char at character index `i` and never stops the program.** It
-  answers a `Maybe@(char)`: `Some` of the char, or `None` when `i` is outside
-  `0 <= i < len()`. It is the twin of `s[i]`, and its index takes each integer type, as
-  the index of `s[i]` does.
-
-- **`s.get(a, b)` reads the characters `a..b` of a string and never stops the program.**
-  It answers a `Maybe@(string)`: `Some` of a view of the string, or `None` when
-  `0 <= a <= b <= len()` is false. `a == b` gives an empty view. The bounds are character
-  indexes, and each takes each integer type. The payload follows the rules of the other
-  string views (under Changed), and `.realise("")` gives an owned copy. It is the twin of
-  the slice `s[a..b]`. The count of the arguments selects `get(i)` or `get(a, b)`, and
-  CE2009 gives both counts.
-
-- **The open slice `x[a..]`.** `x[a..]` is a view of the elements from `a` to the end, on
-  an array, a `List@(T)` and a `string`. The end is `len()`, and only the start is checked:
-  a start outside `0 <= a <= len()` stops the program with RE2028. On a string the start
-  is a character index, and the end is the end of the bytes, so no scan finds the end.
-  `rest := rest[n..]` replaces `rest := rest[n..rest.len()]`. A range with no end is legal
-  only in the index of `[]`: `x[a..=]` and `foreach(i in 5..)` are CE6001.
-- **A slice of a `List@(T)`, and the lend of a `List@(T)` as a `T[]`.** `xs[a..b]` on a
-  `List@(T)` gives a borrowed `T[]`, as on an array. A whole `List@(T)` is lent as a `T[]`
-  at a plain or a `peek` parameter of the type `T[]`, and at the plain or `peek` receiver of
-  a `T[]` method when no method of the `List` has the name (`xs.min()`). The lend copies
-  nothing and is a borrow, as a slice is. It is never at a `nom` or a `poke` position
-  (CE2006 at a parameter, CE2008 at a receiver, each with the lend rule as help), and never
-  across element types. Each combinator of `<collections/iter>` now has one body, on `T[]`:
-  the free functions take a `T[]` (and `zip` a `U[]`, `unzip` a `(T, U)[]`), so they take
-  a list and an array alike (`zip(xs, arr)`). A function value of the type
-  `fn(List@(T), ...)` no longer takes them: `let fn(List@(i32)) -> i32 g = total` is now
-  CE2002. BREAKING.
-
-- **A `nom Iterator@(T)` parameter of a user function takes a borrowed iterator.** The
-  caller gives it with `nom`: `count(nom names.iter())`, and a `let` that held it is spent.
-  An owned iterator (`nom 0..3`) is legal too. The callee can walk the parameter, adapt it,
-  give it on and drop it. A store in a field, a return as an owned value, a returned clone,
-  a push into a container and a capture are CE2411, with a help that names the parameter.
-  A `peek` return can give back the parameter or a lazy adapter over it, and the answer
-  borrows the owner of the caller's argument (`evens(nom xs.iter())` freezes `xs`); an owned
-  argument gives no owner. The call holds the owners of the argument, because the callee
-  walks their storage: an argument of the same call that changes an owner is CE2407
-  (`sum_into(nom xs.iter(), poke xs)`). Only a `nom` parameter whose WRITTEN type is
-  `Iterator@(...)` takes a borrowed iterator: a generic `nom T` does not, also at
-  `T = Iterator@(...)` (CE2411 at the call), and such a generic cannot become a function
-  value of type `fn(nom Iterator@(...)) -> ...` (CE2093). Before, every user function
-  refused a borrowed iterator with CE2411.
-
-- **A program can link a C library.** A `link` clause on an `unsafe external` block names
-  the C libraries that the block needs: `unsafe external "C" link "z" as zlib because
-  "...":`. The compiler collects the clauses of every block of the program and gives each
-  library to the linker one time (`-lz`). The new flag `sushic -L <dir>` adds a search
-  directory. A name is the name for `-l`: CE5017 refuses an empty name, a `/`, white space
-  and a leading `-`, CE5018 refuses a file name (`libz.so`), and CE5019 refuses a name two
-  times in one clause. When the linker cannot find a library, CE3008 has a note at each
-  clause that asked for it. `link` stays an identifier everywhere else. The
-  `-lm` of the driver is now a library of the C runtime in the link plan (`m` on Linux), and
-  `<math>` writes `link "m"`.
-
-- **`!` marks a function that never returns.** `fn fail(string msg) !:` and the extern
-  `fn exit(i32 code) ! = "exit"`. A statement that calls a `!` function ends the path: the
-  function needs no `return` after it (no CE0107), a statement after it is CE0140, and no
-  drop runs after it. A `!` body that can reach its end is CE0159, and a `return` in it is
-  CE0160. `!` is a return marker and not a type: every other position is CE0161, and
-  `! | E` is CE0162. A `!` call is legal only as a statement (CE0164), and a `!` function
-  is not a value (CE0163). In an expression, `!` is still the NOT operator. The design record is
-  `docs/design/never-return.md` (#1325).
-- **`exit` of `<sys/process>` is Sushi source**, declared `public fn exit(i32 code) !`. A
-  function that ends with `exit(...)` needs no `return` after it. A statement after
-  `exit(...)` in its block is now CE0140, and a call of `exit` in a value position is
-  CE0164. BREAKING. The compiler keeps no list of the functions that never return. An own
-  `exit` in a unit with a flat `use <sys/process>` now gets the warning CW3002; that is not
-  a breaking change.
-- **`FileError.from_errno(i32 code) FileError`** in `<io/error>`: the one map from an
-  errno number to a `FileError` variant in Sushi source, for a wrapper of the C library.
-- **`--overflow=trap|wrap`, and integer overflow traps by default.** At run time, an
-  integer `+`, `-`, `*` or unary minus whose result the type cannot hold stops the program
-  with `RE2032`, which names the operator and the type (`integer overflow: '+' on i32`).
-  `.add_up()` on an integer array follows the same rule. `--overflow=wrap` keeps the old
-  behaviour: the bits that leave the type are lost, and the smallest signed value over -1
-  gives that value for `/` and 0 for `%`. A division by zero stops the program in both
-  modes. The arithmetic that the compiler makes (the count of a range) is not checked. The
-  mode is part of the cache key. See `docs/adr/0002-overflow-mode.md` (#1299).
 
 ## [0.17.0] - 2026-11-11
 

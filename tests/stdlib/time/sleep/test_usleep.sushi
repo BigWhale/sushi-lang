@@ -1,17 +1,12 @@
-# EXPECT_STDOUT_EXACT: "Testing usleep for 250000 microseconds (250ms)...\nSleep completed successfully\nSleep was not interrupted\n"
+# EXPECT_STDOUT_EXACT: "Testing sleep for 50000 microseconds (50ms)...\nSleep completed successfully\nRemaining: 0s\n"
 # EXPECT_RUNTIME_EXIT: 0
 use <time>
 
 fn run_test() i32 | StdError:
-    println("Testing usleep for 250000 microseconds (250ms)...")
-    let i32 result = usleep(250000 as i64)??
+    println("Testing sleep for 50000 microseconds (50ms)...")
+    let Duration left = sleep(Duration.from_micros(50000))??
     println("Sleep completed successfully")
-
-    if (result == 0):
-        println("Sleep was not interrupted")
-    else:
-        println("Sleep was interrupted")
-
+    println("Remaining: {left}")
     return Result.Ok(0)
 
 fn main() i32:

@@ -1,0 +1,10 @@
+# temp_dir reads TMPDIR and drops the trailing slash.
+# TEST_ENV: TMPDIR=tmp_here/
+# EXPECT_STDOUT_EXACT: "dir: tmp_here\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/fs>
+
+fn main() i32:
+    println("dir: {temp_dir()}")
+    return 0

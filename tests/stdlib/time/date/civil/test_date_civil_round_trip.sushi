@@ -1,0 +1,31 @@
+# from_civil of the civil parts of a day gives the same unix time again: a wide sweep of
+# days, and each day of 1999 to 2001 (the month ends and the leap day).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "round trip: ok\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn same(i64 days) bool:
+    let DateTime t = DateTime.from_unix(days * 86400)
+    match DateTime.from_civil(t.year(), t.month(), t.day(), 0, 0, 0, 0):
+        Result.Ok(back) -> return back.unix() == t.unix()
+        Result.Err(_) -> return false
+
+fn main() i32:
+    let i64 days = -1_000_000
+    while (days <= 1_000_000):
+        if (not same(days)):
+            println("round trip: fails at {days}")
+            return 1
+        days := days + 997
+    let i64 first = 10592
+    let i64 last = 11687
+    days := first
+    while (days <= last):
+        if (not same(days)):
+            println("round trip: fails at {days}")
+            return 1
+        days := days + 1
+    println("round trip: ok")
+    return 0

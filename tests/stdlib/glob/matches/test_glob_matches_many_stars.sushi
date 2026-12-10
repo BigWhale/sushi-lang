@@ -1,0 +1,19 @@
+# Many stars against a long name answer false fast, with no exponential backtrack.
+# TIMEOUT_SECONDS: 5
+# EXPECT_STDOUT_EXACT: "stars: false\ndouble stars: false\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/glob>
+
+fn repeat(string unit, i32 count) string:
+    let List@(string) parts = List.new()
+    foreach(_ in 0..count):
+        parts.push(unit.clone())
+    return "".join(parts)
+
+fn main() i32:
+    let string longa = repeat("a", 2000)
+    println("stars: {matches("a*a*a*a*a*a*a*a*b", longa)}")
+    let string deep = repeat("d/", 200).concat("y")
+    println("double stars: {matches("**/**/**/**/**/**/x", deep)}")
+    return 0

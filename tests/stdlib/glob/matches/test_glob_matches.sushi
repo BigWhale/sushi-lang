@@ -1,0 +1,28 @@
+# matches() follows the glob grammar: `*`, `?`, `**`, and the hidden-name rule.
+# EXPECT_STDOUT_EXACT: "*.sushi a.sushi -> true\n*.sushi dir/a.sushi -> false\n?.txt é.txt -> true\n?.txt ab.txt -> false\n**/*.sushi a.sushi -> true\n**/*.sushi x/y/z/a.sushi -> true\ntests/** tests -> true\ntests/** tests/a/b -> true\na/**/b a/b -> true\na/**/b a/x/y/b -> true\na/**/b a/x/y/c -> false\n* .hidden -> false\n.* .hidden -> true\n**/*.md .git/x.md -> false\nabc abc -> true\n  -> true\n*  -> true\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/glob>
+
+fn show(string pattern, string path) ~:
+    println("{pattern} {path} -> {matches(pattern, path)}")
+
+fn main() i32:
+    show("*.sushi", "a.sushi")
+    show("*.sushi", "dir/a.sushi")
+    show("?.txt", "é.txt")
+    show("?.txt", "ab.txt")
+    show("**/*.sushi", "a.sushi")
+    show("**/*.sushi", "x/y/z/a.sushi")
+    show("tests/**", "tests")
+    show("tests/**", "tests/a/b")
+    show("a/**/b", "a/b")
+    show("a/**/b", "a/x/y/b")
+    show("a/**/b", "a/x/y/c")
+    show("*", ".hidden")
+    show(".*", ".hidden")
+    show("**/*.md", ".git/x.md")
+    show("abc", "abc")
+    show("", "")
+    show("*", "")
+    return 0

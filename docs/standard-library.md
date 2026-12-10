@@ -34,6 +34,7 @@ Complete reference for Sushi's standard library modules and types.
 - [File I/O](stdlib/io/files.md) - File operations with error handling
 - [Path algebra](stdlib/io/path.md) - Lexical path manipulation (join, basename, dirname, extension, split, split_extension, normalize)
 - [File-system ops](stdlib/io/fs.md) - stat, recursive walk, mkdir_all, remove_all
+- [Glob](stdlib/io/glob.md) - Glob patterns (matches, glob)
 - [I/O contracts](stdlib/io/contracts.md) - `Reader`, `Writer`, `Seek`: what a handle can do
 - [I/O errors](stdlib/io/error.md) - `IoError` and `FileError`, the error vocabulary of the io modules
 - [Buffered I/O](stdlib/io/buf.md) - `BufReader`, `BufWriter`: one system call per window
@@ -52,7 +53,8 @@ Complete reference for Sushi's standard library modules and types.
 ### System Modules
 - [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, and the `divmod` method)
 - [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand)
-- [Time](stdlib/system/time.md) - Sleep functions, the wall clock and the monotonic clock
+- [Time](stdlib/system/time.md) - Sleep, the wall clock, the monotonic clock, `Duration` and `Instant`
+- [Date](stdlib/system/date.md) - `DateTime`, an instant in UTC with its calendar date
 - [Environment](stdlib/system/env.md) - Environment variables and system information
 - [Process Control](stdlib/system/process.md) - Process management (getcwd, chdir, exit, getpid, getuid)
 - [Platform](stdlib/system/platform.md) - Platform detection and OS-specific utilities
@@ -84,6 +86,7 @@ use <io/contracts>         # Reader, Writer, Seek (re-exports <io/error>)
 use <io/error>             # IoError, FileError -- brought by <io/fs>, <io/buf>, <io/files>
 use <io/files>             # the path utilities and the fd_* primitives
 use <io/path>              # Lexical path manipulation
+use <io/glob>              # Glob patterns: matches, glob
 use <io/fs>                # File, open, stdin/stdout/stderr, stat, walk, mkdir_all
 use <net/socket>           # the raw socket calls
 use <net/error>            # NetError -- brought by <net/tcp>, <net/udp>, <net/dns>, <net/ip>
@@ -95,7 +98,8 @@ use <net/url>              # split a URL
 use <toolchain/slib>       # read the header and metadata of a .slib
 use <math>                 # Math functions
 use <random>               # Random number generation
-use <time>                 # Sleep and clock functions
+use <time>                 # sleep, the clocks, Duration, Instant
+use <time/date>            # DateTime in UTC
 use <sys/env>              # Environment variables
 use <sys/process>          # Process control
 ```
@@ -334,18 +338,50 @@ type-suffixed variants):
 
 The module is Sushi source (`src_sushi/time.sushi`).
 
-Sleep functions:
-- `sleep(i64)` - Sleep for N seconds
-- `msleep(i64)` - Sleep for N milliseconds
-- `usleep(i64)` - Sleep for N microseconds
-- `nanosleep(i64, i64)` - Nanosecond precision
+Sleep:
+- `sleep(Duration)` - Sleep for a duration, for example `sleep(Duration.from_millis(50))`
 
 Clocks:
 - `now()` - Wall-clock time, in seconds since the Unix epoch (`i64`)
+- `now_ns()` - Wall-clock time, in nanoseconds since the Unix epoch (`i64`)
 - `monotonic_ns()` - A monotonic clock in nanoseconds (`i64`), for intervals
 
-Each sleep function answers `Result@(i32, StdError)`. The clocks answer a bare `i64`. If
-`clock_gettime()` fails, the program stops with `RE2026`.
+Types:
+- `Duration` - A signed span of time in `i64` nanoseconds. Make it with
+  `Duration.zero()`, `from_secs`, `from_millis`, `from_micros` or `from_nanos`. Read it
+  with `as_secs()`, `as_millis()`, `as_micros()`, `as_nanos()`, `subsec_nanos()`,
+  `as_secs_f64()` and `is_negative()`. `plus`, `minus` and `times` saturate at the limits.
+  `"{d}"` writes the seconds, for example `1.5s`
+- `Instant` - A point on the monotonic clock: `Instant.now()`, `elapsed()`,
+  `since(Instant)` and `plus(Duration)`
+
+`sleep()` answers `Result@(Duration, StdError)`: `Duration.zero()` when the sleep is
+complete, the remaining time when a signal stops it, and `StdError.Error` for a negative
+duration. The clocks answer a bare `i64`. If `clock_gettime()` fails, the program stops
+with `RE2026`.
+
+See [Time](stdlib/system/time.md).
+
+### Date (`use <time/date>`)
+
+The module is Sushi source (`src_sushi/time/date.sushi`). A `DateTime` is an instant in
+UTC: the unix seconds and the nanoseconds of the second. Local time zones are not in this
+version.
+
+- `DateTime.now()`, `DateTime.from_unix(i64)`, `DateTime.from_unix_nanos(i64)`
+- `DateTime.from_civil(year, month, day, hour, minute, second, nanosecond)` - answers
+  `Result@(DateTime, DateError)`; `DateError.OutOfRange` when a part is out of its range
+- `unix()`, `nanosecond()`, `year()`, `month()`, `day()`, `hour()`, `minute()`,
+  `second()`, `weekday()` - the parts of the instant
+- `plus(Duration)`, `minus(Duration)`, `since(DateTime)` - saturate at the limits
+- `to_rfc3339()` - the RFC 3339 text in UTC, for example `2026-12-09T20:55:00Z`; `"{t}"`
+  gives the same text
+- `DateTime.parse_rfc3339(string)` - answers `Result@(DateTime, DateError)` and converts
+  an offset to UTC; `DateError.Syntax(at)` gives the byte offset of the first byte that
+  does not fit
+- `Weekday` - `Monday` to `Sunday`; `DateError` - `Syntax(i64)` and `OutOfRange`
+
+See [Date](stdlib/system/date.md).
 
 ### Random (`use <random>`)
 
@@ -389,6 +425,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `<io/path>` - Lexical path functions: `join`, `basename`, `dirname`, `extension`,
   `split`, `split_extension`, `normalize`. See [Path algebra](stdlib/io/path.md)
+- `<io/glob>` - Glob patterns: `matches`, `glob`. See [Glob](stdlib/io/glob.md)
 - `<io/contracts>` - The perks `Reader`, `Writer` and `Seek`. See
   [I/O contracts](stdlib/io/contracts.md)
 

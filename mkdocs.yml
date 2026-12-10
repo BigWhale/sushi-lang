@@ -159,6 +159,7 @@ nav:
           - Math: stdlib/system/math.md
           - Random: stdlib/system/random.md
           - Time: stdlib/system/time.md
+          - Date: stdlib/system/date.md
           - Environment: stdlib/system/env.md
           - Process: stdlib/system/process.md
           - Platform: stdlib/system/platform.md

@@ -1,0 +1,38 @@
+# The one-shot helpers write, append and read a whole file in one call.
+# EXPECT_STDOUT_EXACT: "text: Mostly Harmless\n42\n\nbytes: 3 255\nempty: 0\ncut: short\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+
+fn run() ~ | IoError:
+    write_string("a.txt", "Mostly Harmless\n")??
+    append_string("a.txt", "42\n")??
+    let string text = read_to_string("a.txt")??
+    println("text: {text}")
+
+    write_bytes("b.bin", from([104, 105, 255]))??
+    let u8[] data = read_bytes("b.bin")??
+    println("bytes: {data.len()} {data[2]}")
+
+    write_string("e.txt", "")??
+    let string empty = read_to_string("e.txt")??
+    println("empty: {empty.len()}")
+
+    write_string("a.txt", "short")??
+    let string cut = read_to_string("a.txt")??
+    println("cut: {cut}")
+
+    remove("a.txt")??
+    remove("b.bin")??
+    remove("e.txt")??
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) ->
+            println("failed")
+            return 1

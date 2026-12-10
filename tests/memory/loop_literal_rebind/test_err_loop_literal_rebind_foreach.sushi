@@ -1,0 +1,14 @@
+# The same in a counted loop.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn take(nom string s) i32:
+    println(s)
+    return 0
+
+fn main() i32:
+    let string base = "k"
+    let string s = "a"
+    foreach (i in 0..3):
+        take(nom s)
+        if (i == 1):
+            s := "{base}b"
+    return 0
