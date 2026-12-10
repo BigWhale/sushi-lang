@@ -1,0 +1,21 @@
+# A perk with a static and an instance method of one name: a name has one home, in the
+# contract and in the implementation (CE0101, with a note at the first one).
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE0101
+perk Make:
+    static fn make() Self
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with Make:
+    static fn make() Point:
+        return Point(1)
+
+    fn make() i32:
+        return 2
+
+fn main() i32:
+    let Point p = Point.make()
+    println("{p.x}")
+    return 0

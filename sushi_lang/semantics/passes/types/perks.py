@@ -176,20 +176,16 @@ def _reject_static_collisions(method: FuncDef, target: Optional[Type],
     no variant of the enum has its name (CE2103), and no built-in static of the type has
     it (CE2097)."""
     from sushi_lang.semantics.generics.type_display import display_type
+    from sushi_lang.semantics.passes.collect.utils import emit_variant_collision
     from sushi_lang.semantics.statics import is_builtin_static
     from sushi_lang.semantics.typesys import BuiltinType, EnumType
     if target is None:
         return
     span = method.name_span or method.loc
     if isinstance(target, EnumType) and any(v.name == method.name for v in target.variants):
-        diagnostic = er.emit_with(reporter, er.ERR.CE2103, span, method=method.name,
-                                  enum=display_type(target))
-        declared_at = tables.enums.spans.get(target.name)
-        if declared_at is not None:
-            diagnostic = diagnostic.note_at("the variant is declared here", declared_at,
-                                            tables.enums.files.get(target.name))
-        diagnostic.help("a name behind a type's dot is a variant or a static, never "
-                        "both -- rename the static").emit()
+        emit_variant_collision(reporter, method.name, span, display_type(target),
+                               tables.enums.spans.get(target.name),
+                               tables.enums.files.get(target.name))
     owner = target.value if isinstance(target, BuiltinType) else getattr(
         target, "generic_base", None) or getattr(target, "name", None)
     if is_builtin_static(owner, method.name):
@@ -417,12 +413,8 @@ def _same_type(impl_ty, required_ty) -> bool:
 
 def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
     """Check if implementation signature matches requirement, `_filled` already."""
-    # The static marker (PC14). A static has no receiver, and a receiver mode on one is
-    # CE0134, so its mode is not compared.
-    if impl.is_static != required.is_static:
-        return False
-
-    # Check receiver mode (#327)
+    # Check receiver mode (#327). The caller compared the static marker (CE4014); a static
+    # has no receiver, and a receiver mode on one is CE0134, so its mode is not compared.
     if not required.is_static and impl.self_mode != required.self_mode:
         return False
 

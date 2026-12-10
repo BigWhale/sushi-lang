@@ -516,8 +516,12 @@ A method of Result@(T, E) or Maybe@(T) has no row of its family: the typecheck p
 - `a method is found on the receiver's type, so no import can choose between the two; rename one of them`
 - `a method is found on the receiver's type, so no alias can choose between the two; rename one of them, or put the method behind a perk`
 - `Sushi has no specialization: make both targets fully concrete, or implement a perk on the concrete target -- a perk implementation outranks an extension method by design.`
+- `a method name has one home in a perk, static or instance: rename one of the two`
 
-Two functions share the same name in a compilation unit.
+Two functions share the same name in a compilation unit. A perk contract and a perk
+implementation follow the same rule: two methods of one name in one perk, or in one
+implementation, are this error, whether each is static or an instance method. The name is
+`<perk>.<method>`, and a note points at the first one.
 
 ### CE0102 {#ce0102}
 
@@ -1687,7 +1691,7 @@ A constant is emitted as a read-only global (.rodata), so a write that would rea
 
 **Error** · type
 
-**Message:** `extension method '{name}()' conflicts with the built-in '{type}.{name}()'`
+**Message:** `method '{name}()' collides with the built-in '{type}.{name}()'`
 
 **Help:**
 

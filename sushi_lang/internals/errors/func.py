@@ -16,7 +16,7 @@ from sushi_lang.internals.errors.registry import (
 # Function/header errors
 _add(ErrorMessage("CE0101", Severity.ERROR,
     "duplicate function '{name}'",
-    Category.FUNC, "Two functions share the same name in a compilation unit."))
+    Category.FUNC, "Two functions share the same name in a compilation unit. A perk contract and a perk implementation follow the same rule (#1475): two methods of one name in one perk, or in one implementation, are this error, whether each is static or an instance method. The name is `<perk>.<method>`, and a note points at the first one. A name has one home on a type, so rename one of the two."))
 
 _add(ErrorMessage("CE0102", Severity.ERROR,
     "duplicate parameter '{name}'",

@@ -1,0 +1,14 @@
+# A static contract method called on a value of a type parameter is CE2008. The help says
+# that the method is a static of the perk; it does not say that no perk declares it, and
+# it does not offer a call on the type parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_STDERR_CONTAINS: "'default' is a static method of 'Default': a value does not call it"
+perk Default:
+    static fn default() Self
+
+fn mk@(T: Default)(T x) T:
+    return x.default()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -321,6 +321,19 @@ def reject_misplaced_expands(reporter, body: Any, pack_values: AbstractSet[str],
     return refused
 
 
+def emit_variant_collision(reporter, name: str, span: Any, enum: str, declared_at: Any,
+                           filename: Optional[str]) -> None:
+    """CE2103: a static, of an extension or of a perk, has the name of a variant of its enum
+    (#542, Q1; #1475). Relational: a note at the enum that declares the variant."""
+    from sushi_lang.internals import errors as er
+    diagnostic = er.emit_with(reporter, er.ERR.CE2103, span, method=name, enum=enum)
+    if declared_at is not None:
+        diagnostic = diagnostic.note_at(f"enum '{enum}' declares the variant '{name}' here",
+                                        declared_at, filename=filename)
+    diagnostic.help("a name behind a type's dot is a variant or a static, never both -- "
+                    "rename the static").emit()
+
+
 def reject_self_in_body(reporter, body: Any, name: str) -> None:
     """Reject every mention of `self` in a STATIC method body (CE0134, #542).
 

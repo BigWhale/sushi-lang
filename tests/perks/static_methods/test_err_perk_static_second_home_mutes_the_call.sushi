@@ -1,0 +1,24 @@
+# Perk A gives `Point` a static `make`, and perk B an instance `make`: CE4015 at B. The
+# refused second home is the one diagnostic, so the call `p.make()` reports nothing more.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk A:
+    static fn make() Self
+
+perk B:
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    static fn make() Point:
+        return Point(1)
+
+extend Point with B:
+    fn make() i32:
+        return 2
+
+fn main() i32:
+    let Point p = Point.make()
+    println("{p.make()}")
+    return 0

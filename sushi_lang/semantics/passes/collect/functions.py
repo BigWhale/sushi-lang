@@ -52,9 +52,9 @@ from sushi_lang.semantics.visibility import (
     warn_shadowed_export,
 )
 
-from .utils import (extract_type_param_names, param_from_node, reject_reference_in,
-                    reject_misplaced_expands, reject_self_in_body, reject_try_in_body,
-                    reject_type_pack_param, reject_variadic_param)
+from .utils import (emit_variant_collision, extract_type_param_names, param_from_node,
+                    reject_reference_in, reject_misplaced_expands, reject_self_in_body,
+                    reject_try_in_body, reject_type_pack_param, reject_variadic_param)
 from sushi_lang.semantics.generics.extension_targets import (
     CONCRETE_EXTENSION_TARGETS, ITERATOR_BASE_KEY, RefusalRecord, classify_extension_target,
     element_base_key, reject_bound_on_type, reject_mixed_target, reject_undeclared_target_names,
@@ -1462,14 +1462,10 @@ class FunctionCollector:
             return False
         if not any(v.name == name for v in enum_ty.variants):
             return False
-        diag = er.emit_with(self.r, ERR.CE2103, name_span, method=name, enum=base)
-        declared_at = self.enums.spans.get(base) or self.generic_enums.spans.get(base)
-        if declared_at is not None:
-            diag.note_at("the variant is declared here", declared_at,
-                         filename=(self.enums.files.get(base)
-                                   or self.generic_enums.files.get(base)))
-        diag.help("a name behind a type's dot is a variant or a static, never both -- "
-                  "rename the static").emit()
+        emit_variant_collision(
+            self.r, name, name_span, base,
+            self.enums.spans.get(base) or self.generic_enums.spans.get(base),
+            self.enums.files.get(base) or self.generic_enums.files.get(base))
         return True
 
     def _emit_duplicate_extension(self, name_text, name_span: Optional[Span],

@@ -3,7 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import (
-    TYPE_CHECKING, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple)
+    TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple)
 
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
@@ -637,6 +637,30 @@ def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
         self_mode_span=sig.self_mode_span, static_span=sig.static_span)
 
 
+def _drop_second_names(reporter: Reporter, perk_name: str, methods: list,
+                       filename: Optional[str]) -> list:
+    """CE0101 for a second method of one name in one perk or one implementation, static or
+    instance: a name has one home (#1475). The note is at the first one. The answer keeps
+    the first method of each name, so no later pass reads two."""
+    first: Dict[str, Any] = {}
+    kept = []
+    for method in methods:
+        earlier = first.get(method.name)
+        if earlier is None:
+            first[method.name] = method
+            kept.append(method)
+            continue
+        diagnostic = er.emit_with(reporter, ERR.CE0101, method.name_span or method.loc,
+                                  name=f"{perk_name}.{method.name}")
+        earlier_span = earlier.name_span or earlier.loc
+        if earlier_span is not None:
+            diagnostic = diagnostic.note_at(f"'{method.name}' is first declared here",
+                                            earlier_span, filename)
+        diagnostic.help("a method name has one home in a perk, static or instance: "
+                        "rename one of the two").emit()
+    return kept
+
+
 def _reject_static_receiver(reporter: Reporter, method) -> None:
     """CE0134: a static perk method, in a contract or an implementation, declares a
     receiver mode (#1475)."""
@@ -991,6 +1015,9 @@ class PerkCollector:
             reject_variadic_param(self.r, method.params, name_span, "a perk method")
             if method.is_static:
                 _reject_static_receiver(self.r, method)
+        if perk.methods:
+            perk.methods[:] = _drop_second_names(self.r, name, perk.methods,
+                                                 self.current_unit_file)
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a
         # plain function returning one (CE2417, #314): the implementation would hand out a
@@ -1372,6 +1399,10 @@ class PerkCollector:
                                         method.name_span or impl.loc):
                 self.refused_pack_bodies.append(method.name)
 
+        if impl.methods:
+            impl.methods[:] = _drop_second_names(self.r, perk_name, impl.methods,
+                                                 self.current_unit_file)
+
         # A static method has no receiver (CE0134, #1475): neither a receiver mode nor
         # a `self` in the body. The contract check reads the marker itself (CE4014).
         for method in impl.methods or []:
@@ -1438,6 +1469,11 @@ class PerkCollector:
             return False
 
         if self._reject_second_home(impl, type_name):
+            # The one diagnostic of the fault: a call of a refused method stays silent.
+            from sushi_lang.semantics.generics.types import GenericTypeRef
+            self._refuse_methods(target_type.base_name
+                                 if isinstance(target_type, GenericTypeRef)
+                                 else type_name, impl)
             return False
 
         if not self.perk_impls.register(impl, type_name,

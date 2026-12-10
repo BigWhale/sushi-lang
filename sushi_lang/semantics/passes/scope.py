@@ -566,8 +566,10 @@ class ScopeAnalyzer:
         self.reporter.enter_body(method)
         self._push_scope()
 
-        # Add implicit 'self' parameter - represents the target type instance.
-        # `poke self` (#327) makes it rebindable, as in extension methods.
+        # The implicit 'self' parameter: the target type instance. `poke self` (#327)
+        # makes it rebindable, as in extension methods. A static method has no receiver;
+        # `self` is declared for it only so that a `self` in its body is the one error
+        # CE0134 of the collect pass, and not CE1001 too (as for an extension static).
         self._self_is_poke = receiver_mode(method.self_mode) is ParamMode.POKE
         self._declare_variable(method, "self", None)
 

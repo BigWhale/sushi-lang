@@ -189,7 +189,7 @@ trips over it.
 ## [CE2097](../error-catalog.md#ce2097)
 
 ```
-error [CE2097]: extension method 'hash()' conflicts with the built-in 'P.hash()'.
+error [CE2097]: method 'hash()' collides with the built-in 'P.hash()'.
   | extend P hash() u64:
   `          --+--
   = note: 'P.hash()' is defined by the compiler
