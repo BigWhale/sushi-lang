@@ -464,6 +464,9 @@ class TypeSubstitutor:
             case MemberAccess():
                 result = copy.copy(expr)
                 result.receiver = self.substitute_expr(expr.receiver, substitution)
+                if expr.receiver_type is not None:
+                    result.receiver_type = self.substitute_type(expr.receiver_type,
+                                                                substitution)
                 return result
             case EnumConstructor():
                 result = copy.copy(expr)

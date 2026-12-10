@@ -523,7 +523,10 @@ A local of the name wins. A name rewrite cannot carry the type of a copy, becaus
 `Box@(i32)`, `i32[]` and a type behind an alias have no bare-name spelling. So the call holds
 the type in `DotCall.receiver_type`: the AST builder writes `Self` there, the collect pass puts
 the target type in the place of `Self` (`normalize_method`), and the monomorphizer writes the
-type argument of a copy. SHIR lowering gives `Static(type, name)`. In a template check, the
+type argument of a copy. SHIR lowering gives `Static(type, name)`. One decision there
+(`HeldType.variant_of`, `shir/lower_nodes.py`) reads `Self` as the written name of its target
+(the base name of a generic target), so on an enum `Self.Some(1)` and `Self.Nothing` are the
+variants that the name gives; a type parameter names no variant, and its call is a static. In a template check, the
 opaque `T` has the statics that its constraints promise (`get_method(..., static=True)` on a
 `TypeParameter`); in a copy, the type argument is the owner, and the static rung order above
 applies to it.

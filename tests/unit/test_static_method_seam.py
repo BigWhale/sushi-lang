@@ -76,4 +76,3 @@ def test_the_type_a_receiver_name_stands_for_is_a_field_of_the_call():
     from dataclasses import fields
     from sushi_lang.semantics.ast import DotCall
     assert "receiver_type" in {f.name for f in fields(DotCall)}
-

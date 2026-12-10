@@ -426,6 +426,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
             for arg in expr.args:
                 yield from _expr_types(arg)
         case a.MemberAccess():
+            if expr.receiver_type is not None:
+                yield expr.receiver_type, expr.receiver.loc or expr.loc
             yield from _expr_types(expr.receiver)
         case a.EnumConstructor():
             for arg in expr.args:

@@ -226,7 +226,11 @@ type (`Box@(i32)`) or an array (`i32[]`). An array type has no spelling before a
 `T.default()` is the only call of a static on an array target.
 
 In a perk implementation, `Self.make()` is a static call on the implementing type. On a
-generic target (`extend@(T) Box@(T) with P`) `Self` is `Box@(T)`.
+generic target (`extend@(T) Box@(T) with P`) `Self` is `Box@(T)`. On an enum target, `Self`
+before a dot also names the variants, as the enum name does: in `extend Opt with P`,
+`Self.Some(1)` is `Opt.Some(1)` and `Self.Nothing` is `Opt.Nothing`. On a generic enum target
+the position gives the instance, as for `Opt.Nothing`. A type parameter (`T.Fast()`) names no
+variant: its call is always a static.
 
 A static on a generic base (`Box.default()`) follows the rule of an extension static: first
 the arguments, then the declared type of the position. The bound of the implementation must

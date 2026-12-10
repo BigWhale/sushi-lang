@@ -61,6 +61,19 @@ def receiver_before_dot(receiver: object) -> Optional[Type]:
     return None
 
 
+def written_name_of(ty: Optional[Type]) -> Optional[str]:
+    """The type NAME that `Self` spells before a dot (#1475): the target (`Opt`), or the
+    base of a generic target (`Opt` of `Opt@(T)`, of its instance in a copy). None for a
+    type with no name (`T[]`)."""
+    from sushi_lang.semantics.typesys import BuiltinType, UnknownType
+    if isinstance(ty, UnknownType):
+        return ty.name
+    if isinstance(ty, BuiltinType):
+        return ty.value
+    return (getattr(ty, "base_name", None) or getattr(ty, "generic_base", None)
+            or getattr(ty, "name", None))
+
+
 def _reached(place: str, name: str) -> None:
     er.raise_internal_error(
         "CE0000", detail=f"the 'Self' of a perk contract reached {place}: '{name}'")

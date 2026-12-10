@@ -933,7 +933,17 @@ class ScopeAnalyzer:
         emitter as CE0056.
         """
         receiver = expr.receiver
-        if isinstance(receiver, Name) and self._is_namespace(receiver.id):
+        if (isinstance(receiver, Name) and expr.receiver_type is not None
+                and not self._is_bound_local(receiver.id)):
+            # `Self.Nothing` in a perk implementation (#1475): `Self` is the target, so
+            # the member is a variant when the target is an enum, as `Opt.Nothing` is.
+            # Any other target is a type where a value belongs, as `Point.x` is.
+            from sushi_lang.semantics.receiver import written_name_of
+            name = written_name_of(expr.receiver_type)
+            if name is None or not self._names_an_enum(name):
+                self._reject_type_as_value(receiver.id, receiver.loc)
+            self._resolve(receiver, receiver.id, BareName.TYPE)
+        elif isinstance(receiver, Name) and self._is_namespace(receiver.id):
             self._resolve(receiver, receiver.id, BareName.NAMESPACE)
         elif isinstance(receiver, Name) and self._names_an_enum(receiver.id):
             self._resolve(receiver, receiver.id, BareName.TYPE)

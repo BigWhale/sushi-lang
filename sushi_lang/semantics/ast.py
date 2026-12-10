@@ -958,6 +958,8 @@ class MemberAccess(Node):
     receiver: "Expr"    # The struct expression (p in p.x)
     member: str
     member_span: Optional[Span] = None  # the `.member` postfix; `loc` is the whole read
+    # The type that a `Self` receiver stands for (`Self.Nothing`, #1475); see `DotCall`.
+    receiver_type: Optional["Type"] = None
 
 @dataclass(slots=True)
 class EnumConstructor(Node):
