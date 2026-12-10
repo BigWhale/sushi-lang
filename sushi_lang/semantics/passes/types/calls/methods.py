@@ -834,6 +834,27 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
                   f"of its constraints and nothing more")
 
 
+def _marker_refused(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
+    """An implementation gives the type `method_name` with the other static marker than
+    the contract of its perk: the contract check refused it (CE4014) and said so there.
+    A call that asks for the contract's marker (in a copy of a template whose constraint
+    promised it) adds nothing (#1475). Read from the tables, so the order of the checks
+    does not matter."""
+    from sushi_lang.semantics.generics.types import TypeParameter
+    if isinstance(receiver_type, TypeParameter):
+        return False
+    table = validator.perk_impl_table
+    for static in (True, False):
+        if table.get_method(receiver_type, method_name, static=static) is None:
+            continue
+        perk = validator.perk_table.get(
+            table.providing_perk(receiver_type, method_name, static=static) or "")
+        if perk is not None and any(m.name == method_name and m.is_static != static
+                                    for m in perk.methods):
+            return True
+    return False
+
+
 def declaration_was_refused(validator: 'TypeValidator', receiver_type,
                             method_name: str) -> bool:
     """The collect pass refused this method's declaration, and said so there.
@@ -844,6 +865,8 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
     """
     from sushi_lang.semantics.generics.extension_targets import element_base_key
     from sushi_lang.semantics.type_predicates import generic_base_of
+    if _marker_refused(validator, receiver_type, method_name):
+        return True
     bases = {generic_base_of(receiver_type) or display_type(receiver_type),
              element_base_key(receiver_type)} - {None}
     return any(record.was_refused(base, method_name)

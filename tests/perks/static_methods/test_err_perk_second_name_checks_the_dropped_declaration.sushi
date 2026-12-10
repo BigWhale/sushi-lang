@@ -1,0 +1,18 @@
+# A contract declares `make` twice (a static, then an instance method). The instance
+# implementation is judged against the dropped instance declaration: a wrong return is
+# CE4004, beside the CE0101 of the contract.
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE4004
+perk A:
+    static fn make() Self
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() Self:
+        return Point(1)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

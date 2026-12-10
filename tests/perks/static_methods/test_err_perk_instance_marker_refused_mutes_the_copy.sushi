@@ -1,0 +1,20 @@
+# The implementation of an instance contract method is static (CE4014). A generic
+# function whose constraint promises the method calls `t.make()` with that type: the
+# CE4014 is the one diagnostic (no CE2008 in the copy, no CE0149).
+# EXPECT_ERROR_CODES_EXACT: CE4014
+perk A:
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    static fn make() i32:
+        return 1
+
+fn mk@(T: A)(T t) i32:
+    return t.make()
+
+fn main() i32:
+    println(mk(Point(1)))
+    return 0
