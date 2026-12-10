@@ -19,9 +19,10 @@ There is no string here for packaging to get wrong.
 A provider may RE-EXPORT (section 8.1, Ruling 7): `public use X` in U makes X's public
 names U's own, so U's provider answers them after its own and U's importers get them in
 the same place as U's -- flat behind a flat `use "U"`, behind the dot of `use "U" as u`.
-Composition is one walk, `Provider.reaches`, over the chain of re-exports with a visited
-set, and both halves of the answer read it: `lookup`/`members` for the dot, and the pass's
-`_scope_of` for the flat scope.
+Composition is one walk of the chain of re-exports, `_reach` in `passes/namespaces.py`.
+The pass hands its answer to the provider as a flat `reexports`, and `Provider.reaches`
+reads it: `lookup`/`members` for the dot, and the pass's `_scope_of` for the flat scope.
+The units of the same walk (`units_reached`) are the stdlib reach of CW3002.
 """
 from __future__ import annotations
 
@@ -40,7 +41,7 @@ V = TypeVar("V")
 # a process-global set five test files had to reset (section 4.3.1).
 #
 # A module may also be a Sushi-source unit: `<collections/iter>` brings the name
-# `Iterator` beside its own declarations (`passes/namespaces.py:_stdlib_provider`).
+# `Iterator` beside its own declarations (`passes/namespaces.py:_reach`).
 GENERIC_UNIT_TYPES = {
     "collections/hashmap": "HashMap",
     "collections/iter": "Iterator",
@@ -192,10 +193,11 @@ class Provider:
     resolver reads it to pick the emitter, and the AST carries it beside the origin so the
     back end needs no table of its own.
 
-    `reexports` is what the provider's `public use` statements name (section 8.1). A
+    `reexports` is every provider that the provider's `public use` chain reaches (section
+    8.1), flat, in the order of the one walk (`_reach`, `passes/namespaces.py`). A
     subclass answers its OWN names through `_lookup_own` / `_own_members`; `lookup` and
     `members` here compose them with the re-exports, own first, then each re-export in
-    written order, then theirs. A binding a re-export answers carries the re-export's
+    the order of the walk. A binding a re-export answers carries the re-export's
     provider, never this one, so a call through `sh.origin` still routes to the unit that
     declares `origin`.
     """
@@ -215,21 +217,18 @@ class Provider:
         return self._own_members()
 
     def reaches(self) -> Iterable["Provider"]:
-        """This provider, then every one its re-exports reach, each ONCE, in order.
+        """This provider, then every one it re-exports, each ONCE, in order.
 
-        A cycle of `public use` is legal and stops here: a provider is identified by
-        its kind and origin, so the second arrival at one is skipped.
+        `reexports` is the whole answer of the one walk of the `public use` chain
+        (`_reach`, `passes/namespaces.py`), flat and in its order, and a re-exported
+        provider holds its own names only. So this reads the walk and walks nothing.
         """
         seen: set[Tuple[str, str]] = set()
-        queue = [self]
-        while queue:
-            provider = queue.pop(0)
+        for provider in (self, *self.reexports):
             key = (provider.namespace_kind, provider.origin)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield provider
-            queue.extend(provider.reexports)
+            if key not in seen:
+                seen.add(key)
+                yield provider
 
     def lookup(self, name: str) -> Optional[Binding]:
         for provider in self.reaches():
