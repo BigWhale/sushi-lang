@@ -6,5 +6,6 @@ use <cli/term>
 
 fn main() i32:
     let Term t = Term.stdout("AUTO")
-    println(t.colour())
-    return 0
+    if (t.colour()):
+        return 3
+    return 4
