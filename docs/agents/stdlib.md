@@ -9,7 +9,7 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 
 ## Modules
 
-Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<time/date>`, `<math>`,
+Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<default>`, `<time>`, `<time/date>`, `<math>`,
 `<random>`, `<random/secure>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
 `<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
 `<compression/zlib>`, `<crypto/hmac>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
@@ -136,6 +136,13 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   library through a private `unsafe external` block. `getentropy()` gives at most 256 bytes
   for each call, so `fill_secure` fills a 256-byte scratch buffer for each chunk and copies it
   into the target. A negative count and a failure of `getentropy()` give `StdError.Error`.
+- **`<default>` is Sushi source**: `src_sushi/default.sushi` (a `SOURCE_STDLIB_MODULES` row
+  and a `_virtual_units` row) declares `public perk Default: static fn default() Self` and
+  implements it for the ten number types (0), `bool` (`false`), `char` (`'\0'`), `string`
+  (`""`), `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` (empty). The generic
+  implementations have no bound. The module imports `<collections/hashmap>`. There is no
+  derive, and `Default` is not a predefined perk. Without `use <default>`, `i32.default()`
+  is CE2102.
 - **`<time>` is Sushi source**: `src_sushi/time.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `_virtual_units` row) calls `nanosleep()` and `clock_gettime()` of the C library through an
   `unsafe external` block, and reads the clock ids, `TIMESPEC_SIZE` and `EINTR` from

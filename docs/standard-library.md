@@ -7,6 +7,8 @@ Complete reference for Sushi's standard library modules and types.
 ### Core Types
 - [Result@(T, E)](stdlib/core/result.md) - Error handling for fallible operations
 - [Maybe@(T)](stdlib/core/maybe.md) - Optional values
+- [Default](stdlib/core/default.md) - The perk `Default` (`static fn default() Self`) and its
+  implementations for the standard types (`use <default>`)
 - `Own@(T)` - One value on the heap, with one owner (`Own.alloc`, `get`, `destroy`,
   `clone`). No import is necessary. See [Memory Management](memory-management.md).
 
@@ -85,6 +87,7 @@ use <collections/iter>     # The free combinators (map/filter/fold/compose/enume
 use <compression/zlib>     # DEFLATE and the zlib container
 use <crypto/hmac>          # HMAC-SHA-256 and HMAC-SHA-512
 use <crypto/sha2>          # SHA-256 and SHA-512 digests of bytes
+use <default>              # The perk Default: T.default()
 use <encoding/base64>      # Base64 encode and decode
 use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode

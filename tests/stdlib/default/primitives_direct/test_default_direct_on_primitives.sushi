@@ -1,0 +1,10 @@
+# The direct form `i32.default()` for each primitive type of `<default>`.
+# EXPECT_STDOUT_EXACT: "0 0 0 0 0 0 0 0 0 0\nfalse 0 [] 0\n"
+use <default>
+
+fn main() i32:
+    println("{i8.default()} {i16.default()} {i32.default()} {i64.default()} {u8.default()} {u16.default()} {u32.default()} {u64.default()} {f32.default()} {f64.default()}")
+    let char ch = char.default()
+    let string s = string.default()
+    println("{bool.default()} {ch as u32} [{s}] {s.len()}")
+    return 0

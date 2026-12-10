@@ -1,0 +1,218 @@
+##:
+default -- the Default perk: a type that has a default value.
+
+The module declares one perk, `Default`, with one static method, `default()`. It implements
+the perk for the ten number types, `bool`, `char`, `string`, `T[]`, `Maybe@(T)`, `List@(T)`
+and `HashMap@(K, V)`. There is no derive: a user type writes its own
+`extend Point with Default`.
+
+A generic function asks for the bound and calls the static on its type parameter.
+
+- Example:
+  ```sushi
+  use <default>
+
+  fn make@(T: Default)() T:
+      return T.default()
+
+  fn main() i32:
+      let i32 n = make@(i32)()
+      let string s = make@(string)()
+      println("{n} [{s}] {f64.default()}")
+      return 0
+  ```
+  This prints `0 [] 0`.
+:##
+
+use <collections/hashmap>
+
+##:
+A type that has a default value.
+
+The default is the value that a new, empty slot of the type holds: zero for a number, `false`
+for `bool`, the empty text, the empty container. Call it on a type name (`i32.default()`,
+`Point.default()`), on a generic base (`Box.default()`, with the type argument from the
+declared type) or on a type parameter (`T.default()`).
+:##
+public perk Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: A new value of the type.
+    :##
+    static fn default() Self
+
+##: The default of `i8` is 0. :##
+extend i8 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() i8:
+        return 0
+
+##: The default of `i16` is 0. :##
+extend i16 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() i16:
+        return 0
+
+##: The default of `i32` is 0. :##
+extend i32 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() i32:
+        return 0
+
+##: The default of `i64` is 0. :##
+extend i64 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() i64:
+        return 0
+
+##: The default of `u8` is 0. :##
+extend u8 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() u8:
+        return 0
+
+##: The default of `u16` is 0. :##
+extend u16 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() u16:
+        return 0
+
+##: The default of `u32` is 0. :##
+extend u32 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() u32:
+        return 0
+
+##: The default of `u64` is 0. :##
+extend u64 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.
+    :##
+    static fn default() u64:
+        return 0
+
+##: The default of `f32` is 0.0. :##
+extend f32 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.0.
+    :##
+    static fn default() f32:
+        return 0.0
+
+##: The default of `f64` is 0.0. :##
+extend f64 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: 0.0.
+    :##
+    static fn default() f64:
+        return 0.0
+
+##: The default of `bool` is `false`. :##
+extend bool with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `false`.
+    :##
+    static fn default() bool:
+        return false
+
+##:
+The default of `char` is `'\0'`, the character with the code point 0.
+
+A `char` has no empty value, so the default is the lowest code point, as for a number. It is
+the default of Rust and of Swift too. Thus `char.default() as u32` is 0.
+:##
+extend char with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `'\0'`.
+    :##
+    static fn default() char:
+        return '\0'
+
+##: The default of `string` is the empty string `""`. :##
+extend string with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `""`.
+    :##
+    static fn default() string:
+        return ""
+
+##: The default of an array `T[]` is the empty array. `T` needs no bound. :##
+extend@(T) T[] with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: An empty array.
+    :##
+    static fn default() T[]:
+        return from([])
+
+##: The default of `Maybe@(T)` is `Maybe.None`. `T` needs no bound. :##
+extend@(T) Maybe@(T) with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `Maybe.None`.
+    :##
+    static fn default() Maybe@(T):
+        return Maybe.None()
+
+##: The default of `List@(T)` is the empty list. `T` needs no bound. :##
+extend@(T) List@(T) with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: An empty list.
+    :##
+    static fn default() List@(T):
+        return List.new()
+
+##: The default of `HashMap@(K, V)` is the empty map. `K` and `V` need no bound. :##
+extend@(K, V) HashMap@(K, V) with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: An empty map.
+    :##
+    static fn default() HashMap@(K, V):
+        return HashMap.new()

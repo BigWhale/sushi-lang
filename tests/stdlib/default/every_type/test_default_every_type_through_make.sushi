@@ -1,0 +1,25 @@
+# `T.default()` through a generic function, for each number type, `bool`, `char` and
+# `string` of `<default>`.
+# EXPECT_STDOUT_EXACT: "0 0 0 0 0 0 0 0 0 0\nfalse 0 []\n"
+use <default>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i8 a = make@(i8)()
+    let i16 b = make@(i16)()
+    let i32 c = make@(i32)()
+    let i64 d = make@(i64)()
+    let u8 e = make@(u8)()
+    let u16 f = make@(u16)()
+    let u32 g = make@(u32)()
+    let u64 h = make@(u64)()
+    let f32 x = make@(f32)()
+    let f64 y = make@(f64)()
+    println("{a} {b} {c} {d} {e} {f} {g} {h} {x} {y}")
+    let bool flag = make@(bool)()
+    let char ch = make@(char)()
+    let string s = make@(string)()
+    println("{flag} {ch as u32} [{s}]")
+    return 0

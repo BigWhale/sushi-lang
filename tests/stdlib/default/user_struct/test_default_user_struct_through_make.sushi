@@ -1,0 +1,21 @@
+# A user type implements `Default` with its own `extend Point with Default`.
+# EXPECT_STDOUT_EXACT: "1 2\n1 2\n"
+use <default>
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(1, 2)
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Point p = make@(Point)()
+    println("{p.x} {p.y}")
+    let Point q = Point.default()
+    println("{q.x} {q.y}")
+    return 0

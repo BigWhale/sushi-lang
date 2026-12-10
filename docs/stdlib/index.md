@@ -4,7 +4,7 @@ The standard library is in nine sections. Each section has a landing page that l
 
 ## Sections
 
-- [Core types](core/index.md) - `Result` and `Maybe`
+- [Core types](core/index.md) - `Result`, `Maybe` and the perk `Default`
 - [Collections](collections/index.md) - arrays, `List`, `HashMap`, strings, sorting and iteration
 - [Text](text/index.md) - ASCII byte tools
 - [Encoding and compression](encoding/index.md) - Base64, binary, CRC-32, hex, MessagePack and zlib

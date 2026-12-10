@@ -6,6 +6,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<default>` (#1477).** `public perk Default: static fn default() Self`. The
+  ten number types give zero, `bool` gives `false`, `char` gives `'\0'`, `string` gives
+  `""`, and `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` give an empty
+  value. Call it as `i32.default()`, `List.default()` or `T.default()` under the bound
+  `T: Default`. There is no derive: a user type writes `extend Point with Default`.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
