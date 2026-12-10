@@ -76,6 +76,9 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `random` (`src_sushi/random.sushi`) — all of `<random>`: `rand`, `rand_f64`,
   `rand_range` and `srand`, over `random()` and `srandom()` of the C library
   through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
+- `random/secure` (`src_sushi/random/secure.sushi`) — all of `<random/secure>`:
+  `fill_secure`, `secure_bytes` and `secure_u64`, over `getentropy()` of the C library
+  through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
 - `time` (`src_sushi/time.sushi`) — all of `<time>`: `sleep`, `now`,
   `monotonic_ns`, `now_ns`, `Duration` and `Instant`, over `nanosleep()` and
   `clock_gettime()` of the C library through an `unsafe external` block. It
@@ -96,9 +99,15 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
   reads `EINTR` and the `fseek` whences, from `<sys/platform>`. It has no
   `.bc`, so it is in `_virtual_units`.
+- `crypto/hmac` (`src_sushi/crypto/hmac.sushi`) — HMAC-SHA-256 and HMAC-SHA-512 of
+  RFC 2104, and `tags_equal` for a check of two tags with no early exit.
+- `crypto/sha2` (`src_sushi/crypto/sha2.sushi`) — the SHA-256 and SHA-512 digests of
+  FIPS 180-4, one-shot and in pieces.
 - `encoding/binary` (`src_sushi/encoding/binary.sushi`) — fixed-width
   unsigned integers in a `u8[]` and back, in either byte order, as extension
   methods on `u8[]`.
+- `encoding/crc32` (`src_sushi/encoding/crc32.sushi`) — the CRC-32 of gzip, zip and
+  PNG, from a 256-entry table.
 - `encoding/hex` and `encoding/base64` (`src_sushi/encoding/hex.sushi`,
   `src_sushi/encoding/base64.sushi`) — the two text codecs of bytes.
 - `io/fs` (`src_sushi/io/fs.sushi`) — composed file-system operations:

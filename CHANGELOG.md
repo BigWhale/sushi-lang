@@ -6,6 +6,23 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
+  `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
+  SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
+  cryptography. `rand` and `srand` do not change.
+- **The module `<random/secure>`.** `fill_secure(poke u8[] buf)`, `secure_bytes(i64 n)` and
+  `secure_u64()` give random bytes from the operating system (`getentropy()`), safe for
+  cryptography. A negative count and a failure of `getentropy()` give `StdError.Error`.
+- **The module `<crypto/hmac>`.** `hmac_sha256(u8[] key, u8[] message)` and
+  `hmac_sha512(u8[] key, u8[] message)` give the HMAC tags of RFC 2104 as 32 and 64 bytes.
+  `tags_equal(u8[] a, u8[] b)` checks two tags with no early exit.
+- **The module `<crypto/sha2>`.** `sha256(u8[] data)` and `sha512(u8[] data)` give the
+  SHA-256 and SHA-512 digests of FIPS 180-4 as 32 and 64 bytes. `Sha256` and `Sha512` take
+  the bytes in pieces: `Sha256.new()` or `Sha512.new()`, `update`, and `finish`.
+- **The module `<encoding/crc32>`.** `crc32(u8[] data) u32` gives the CRC-32 of gzip, zip
+  and PNG. `crc32_update(u32 crc, u8[] data) u32` continues a CRC over more bytes, with
+  the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
+
 - **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
   the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
   too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`

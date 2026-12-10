@@ -138,6 +138,12 @@ Linking a C library (zlib) with a `link "z"` clause: `crc32` and `adler32` of
 "Mostly Harmless". Shows that the namespace links nothing, and that two blocks can name
 one library. See [../ffi.md](../ffi.md#linking-an-external-library).
 
+## Cryptography
+
+### 32-sha2.sushi
+SHA-256 and SHA-512 digests with `<crypto/sha2>`: the digest in one call, and a streaming
+`Sha256` that takes the bytes in parts (`new`, `update`, `finish`).
+
 ---
 
 **Tip**: Examples are numbered for suggested reading order, but feel free to explore based on your interests!

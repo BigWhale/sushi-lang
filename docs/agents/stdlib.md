@@ -10,9 +10,9 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 ## Modules
 
 Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<time/date>`, `<math>`,
-`<random>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
+`<random>`, `<random/secure>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
 `<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
-`<compression/zlib>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
+`<compression/zlib>`, `<crypto/hmac>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
 `<net/ip>`, `<net/url>`, `<net/error>`, `<net/handle>`, `<text/ascii>`, `<toolchain/slib>`. API details: `docs/stdlib/**`.
 An import brings a module's NAMES; a method of a built-in type needs NO import (`s.len()`,
 `s.lines()`, `xs.map(f)`, `b.is_ascii_digit()`, `.sort()`), see Extension visibility in
@@ -131,6 +131,11 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `unsafe external` block. `rand()` gives 64 bits, `rand_f64()` gives `[0, 1)` with 53 bits,
   and `rand_range(min, max)` gives `[min, max)` with no bias (rejection sampling). When
   `min >= max`, `rand_range` stops with RE2026 (an `assert` in the module).
+- **`<random/secure>` is Sushi source**: `src_sushi/random/secure.sushi` (a
+  `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) calls `getentropy()` of the C
+  library through a private `unsafe external` block. `getentropy()` gives at most 256 bytes
+  for each call, so `fill_secure` fills a 256-byte scratch buffer for each chunk and copies it
+  into the target. A negative count and a failure of `getentropy()` give `StdError.Error`.
 - **`<time>` is Sushi source**: `src_sushi/time.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `_virtual_units` row) calls `nanosleep()` and `clock_gettime()` of the C library through an
   `unsafe external` block, and reads the clock ids, `TIMESPEC_SIZE` and `EINTR` from

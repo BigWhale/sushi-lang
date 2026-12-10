@@ -1,0 +1,43 @@
+# Example 32: SHA-2 digests
+#
+# Demonstrates:
+# - `sha256` and `sha512` from <crypto/sha2>: the digest of bytes in one call
+# - `encode` from <encoding/hex>: a digest as a hex string
+# - A streaming `Sha256`: `new`, then `update` for each part, then `finish`
+# - `finish` consumes the hasher (`nom self`): it cannot take more bytes after it
+#
+# Use the one-call form when all the bytes are in memory. Use the streaming form when
+# the bytes come in parts, for example from a file or a socket. `Sha512` has the same
+# methods as `Sha256`.
+
+use <crypto/sha2>
+use <encoding/hex>
+
+# The digest of all the bytes in one call.
+fn one_call(string text) ~:
+    println("sha256: {encode(sha256(text.as_bytes()))}")
+    println("sha512: {encode(sha512(text.as_bytes()))}")
+
+# The digest of the same bytes, given to the hasher in parts of 8 bytes.
+fn streamed(u8[] data) string:
+    let Sha256 h = Sha256.new()
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 end = at + 8
+        if (end > data.len()):
+            end := data.len()
+        h.update(data[at..end].clone())
+        at := end
+    return encode(h.finish())
+
+fn main() i32:
+    one_call("Mostly Harmless")
+
+    let u8[] data = "The answer is 42. The question is not known.".as_bytes()
+    let string parts = streamed(data)
+    let string whole = encode(sha256(data))
+    println("streamed: {parts}")
+    println("whole:    {whole}")
+    if (parts == whole):
+        println("same digest")
+    return 0

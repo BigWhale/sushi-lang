@@ -6,6 +6,7 @@ Convert data between byte and text forms, and compress it.
 
 - [Base64](base64.md) - Base64 text of bytes and back (RFC 4648)
 - [Binary](binary.md) - Fixed-width integers in a byte array, in either byte order
+- [CRC-32](crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](hex.md) - Hexadecimal text of bytes and back
 - [MessagePack](msgpack.md) - MessagePack decoder
 - [Compression (zlib)](../compression/zlib.md) - DEFLATE and the zlib container (RFC 1950/1951)

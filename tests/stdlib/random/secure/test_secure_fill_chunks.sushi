@@ -1,0 +1,27 @@
+# fill_secure fills a buffer of 1000 bytes: each part of 256 bytes (the last has 232) holds
+# a byte that is not 0. An empty buffer gives Ok.
+# EXPECT_STDOUT_EXACT: "filled\ntrue\ntrue\ntrue\ntrue\nOk\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn has_nonzero(u8[] buf, i64 from_index, i64 to_index) bool:
+    foreach(i in from_index..to_index):
+        if (buf[i] != 0):
+            return true
+    return false
+
+fn main() i32:
+    let u8[] buf = from([0; 1000])
+    match fill_secure(poke buf):
+        Result.Ok(_) -> println("filled")
+        Result.Err(_) -> println("Err")
+    println(has_nonzero(buf, 0, 256))
+    println(has_nonzero(buf, 256, 512))
+    println(has_nonzero(buf, 512, 768))
+    println(has_nonzero(buf, 768, 1000))
+    let u8[] empty = "".as_bytes().clone()
+    match fill_secure(poke empty):
+        Result.Ok(_) -> println("Ok")
+        Result.Err(_) -> println("Err")
+    return 0

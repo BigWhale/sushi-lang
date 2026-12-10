@@ -2,7 +2,8 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-Provides basic pseudo-random number generation for non-cryptographic use cases.
+The module `<random>` gives basic pseudo-random numbers for non-cryptographic use cases.
+The module `<random/secure>` gives random bytes that are safe for cryptography.
 
 ## Import
 
@@ -10,9 +11,12 @@ Provides basic pseudo-random number generation for non-cryptographic use cases.
 use <random>
 ```
 
-Each function returns a bare value, not a `Result`. The signature lines below give the
-parameter and return types; they are not Sushi declarations (a declared `fn` returns a
+Each function of `<random>` returns a bare value, not a `Result`. The signature lines below
+give the parameter and return types; they are not Sushi declarations (a declared `fn` returns a
 `Result`).
+
+For random bytes that are safe for cryptography, see
+[Secure random](#secure-random) below.
 
 ## Functions
 
@@ -210,6 +214,95 @@ fn main() i32:
         Result.Err(_) -> println("no level")
     return 0
 ```
+
+## Seedable generator
+
+`Rng` is a generator with its own state. It is in `<random>`. The algorithm is xoshiro256**
+of Blackman and Vigna. `Rng.from_seed` fills the four state words with SplitMix64, the
+method of the authors. Two `Rng` values do not share state, and `rand` and `srand` do not
+change an `Rng`. `Rng` is not safe for cryptography.
+
+A seed gives the same sequence on every platform and in every version of the compiler. A
+change of the algorithm is a breaking change.
+
+### Rng.from_seed(u64 seed) -> Rng
+
+Makes a generator. Every seed is valid, 0 too. For a seed from the operating system, use
+`<random/secure>`: `Rng.from_seed(secure_u64()??)`.
+
+### next_u64(poke self) -> u64
+
+Gives the next value, with 64 random bits.
+
+### next_f64(poke self) -> f64
+
+Gives a value in [0, 1). The value has 53 random bits.
+
+### range(poke self, i64 min, i64 max) -> i64
+
+Gives a value in [min, max). Each value has the same probability. The range can be as wide
+as the full `i64` range, and the function never overflows. `min >= max` stops the program
+with RE2026, as `rand_range` does.
+
+### fill(poke self, poke u8[] buf) -> ~
+
+Fills the buffer. Each `u64` of `next_u64()` gives 8 bytes, the low byte first
+(little-endian). The last `u64` can be cut.
+
+```sushi
+use <random>
+
+fn main() i32:
+    let Rng r = Rng.from_seed(0)
+    println(r.next_u64())
+    let i64 die = r.range(1, 7)
+    println("{die >= 1 and die < 7}")
+    return 0
+```
+
+This prints `11091344671253066420` and `true`.
+
+## Secure random
+
+### Import
+
+```sushi
+use <random/secure>
+```
+
+`<random/secure>` is a Sushi-source module. It calls `getentropy()` of the C library, which
+reads the random generator of the operating system. The bytes are safe for cryptography.
+`getentropy()` gives at most 256 bytes for each call, so the module asks in chunks. Each
+function can fail, so each gives a `Result` with `StdError`.
+
+### fill_secure(poke u8[] buf) -> ~ | StdError
+
+Fills the buffer with random bytes. An empty buffer gives `Ok`. `StdError.Error` means that
+`getentropy()` failed.
+
+### secure_bytes(i64 n) -> u8[] | StdError
+
+Gives an array of `n` random bytes. `0` gives an empty array. `StdError.Error` means that `n`
+is negative, or that `getentropy()` failed.
+
+### secure_u64() -> u64 | StdError
+
+Gives a random `u64` with 64 random bits. `StdError.Error` means that `getentropy()` failed.
+
+The example makes a token of 32 bytes and prints it as hex text.
+
+```sushi
+use <random/secure>
+use <encoding/hex>
+
+fn main() i32:
+    match secure_bytes(32):
+        Result.Ok(token) -> println(encode(token))
+        Result.Err(_) -> println("no entropy")
+    return 0
+```
+
+This prints 64 hex digits. The digits are different each time.
 
 ## See Also
 

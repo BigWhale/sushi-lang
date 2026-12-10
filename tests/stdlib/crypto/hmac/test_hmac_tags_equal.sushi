@@ -1,0 +1,15 @@
+# `tags_equal` is true for equal tags and for two empty arrays. It is false for tags that
+# differ in the first byte, in the last byte, or in length.
+# EXPECT_STDOUT_EXACT: "true\nfalse\nfalse\nfalse\ntrue\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/hmac>
+
+fn main() i32:
+    let u8[] a = from([1, 2, 3, 4])
+    println(tags_equal(a, from([1, 2, 3, 4])))
+    println(tags_equal(a, from([9, 2, 3, 4])))
+    println(tags_equal(a, from([1, 2, 3, 9])))
+    println(tags_equal(a, from([1, 2, 3])))
+    println(tags_equal("".as_bytes(), "".as_bytes()))
+    return 0

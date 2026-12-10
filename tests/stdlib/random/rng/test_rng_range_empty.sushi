@@ -1,0 +1,12 @@
+# An empty range has no value to give, so Rng.range(5, 5) stops the program, as rand_range does.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: "before\n"
+# EXPECT_STDERR_CONTAINS: "Runtime Error RE2026: assertion failed at "
+use <random>
+
+fn main() i32:
+    let Rng r = Rng.from_seed(1)
+    println("before")
+    let i64 x = r.range(5, 5)
+    println("after {x}")
+    return 0

@@ -25,9 +25,14 @@ Complete reference for Sushi's standard library modules and types.
 - [Compression (zlib)](stdlib/compression/zlib.md) - DEFLATE and the zlib container (RFC 1950/1951)
 - [Base64](stdlib/encoding/base64.md) - Base64 text of bytes and back (RFC 4648)
 - [Binary](stdlib/encoding/binary.md) - Fixed-width integers in a byte array, in either byte order
+- [CRC-32](stdlib/encoding/crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](stdlib/encoding/hex.md) - Hexadecimal text of bytes and back
 - [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
+
+### Cryptography
+- [HMAC](stdlib/crypto/hmac.md) - HMAC-SHA-256 and HMAC-SHA-512 tags (RFC 2104)
+- [SHA-2](stdlib/crypto/sha2.md) - The SHA-256 and SHA-512 digests of bytes (FIPS 180-4)
 
 ### I/O Operations
 - [Console I/O](stdlib/io/console.md) - println, print, stdin/stdout/stderr
@@ -52,7 +57,7 @@ Complete reference for Sushi's standard library modules and types.
 
 ### System Modules
 - [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, and the `divmod` method)
-- [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand)
+- [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand) and secure random bytes
 - [Time](stdlib/system/time.md) - Sleep, the wall clock, the monotonic clock, `Duration` and `Instant`
 - [Date](stdlib/system/date.md) - `DateTime`, an instant in UTC with its calendar date
 - [Environment](stdlib/system/env.md) - Environment variables and system information
@@ -78,7 +83,10 @@ use <collections/strings>  # StringBuilder
 use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
 use <compression/zlib>     # DEFLATE and the zlib container
+use <crypto/hmac>          # HMAC-SHA-256 and HMAC-SHA-512
+use <crypto/sha2>          # SHA-256 and SHA-512 digests of bytes
 use <encoding/base64>      # Base64 encode and decode
+use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode
 use <encoding/msgpack>     # MessagePack decoder
 use <io/buf>               # BufReader, BufWriter: buffered over any handle
@@ -98,6 +106,7 @@ use <net/url>              # split a URL
 use <toolchain/slib>       # read the header and metadata of a .slib
 use <math>                 # Math functions
 use <random>               # Random number generation
+use <random/secure>        # Random bytes from the operating system
 use <time>                 # sleep, the clocks, Duration, Instant
 use <time/date>            # DateTime in UTC
 use <sys/env>              # Environment variables
@@ -392,7 +401,19 @@ The module is Sushi source (`src_sushi/random.sushi`).
   `min >= max`, the program stops with `RE2026`
 - `rand_f64()` - A pseudo-random `f64` in `[0, 1)`, with 53 random bits
 - `srand(u64 seed)` - Seed the generator
+- `Rng` - A generator with its own state (xoshiro256**): `Rng.from_seed(u64)`, `next_u64`,
+  `next_f64`, `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. A seed gives a fixed
+  sequence. Not safe for cryptography
 - Each function answers a bare value, not a `Result`. See [Random](stdlib/system/random.md)
+
+### Secure random (`use <random/secure>`)
+
+The module is Sushi source (`src_sushi/random/secure.sushi`). The bytes come from
+`getentropy()`, and they are safe for cryptography.
+
+- `fill_secure(poke u8[] buf)` - Fill the buffer with random bytes; `StdError.Error` when `getentropy()` fails
+- `secure_bytes(i64 n)` - An array of `n` random bytes; `StdError.Error` when `n` is negative or `getentropy()` fails
+- `secure_u64()` - A random `u64` with 64 random bits; `StdError.Error` when `getentropy()` fails
 
 ### Environment (`use <sys/env>`)
 
@@ -412,6 +433,25 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `read_u16_le(i64 at)` ... `read_u64_be(i64 at)` - Read a fixed-width unsigned integer from a `u8[]` at an offset, in either byte order; `Maybe.None()` when it does not fit
 - `push_u16_le(v)` ... `push_u64_be(v)` - Append the bytes of a fixed-width unsigned integer to a `u8[]`, in either byte order
+
+### Cryptography (`use <crypto/hmac>`)
+
+- `hmac_sha256(u8[] key, u8[] message)` - The HMAC-SHA-256 tag, 32 bytes
+- `hmac_sha512(u8[] key, u8[] message)` - The HMAC-SHA-512 tag, 64 bytes
+- `tags_equal(u8[] a, u8[] b)` - Checks two tags with no early exit; do not compare a tag with `==`
+
+### Cryptography (`use <crypto/sha2>`)
+
+- `sha256(u8[] data)` - The SHA-256 digest of the bytes, 32 bytes
+- `sha512(u8[] data)` - The SHA-512 digest of the bytes, 64 bytes
+- `Sha256` and `Sha512`: `new()`, `update(u8[] data)`, `finish()` - The same digests, in pieces; `finish` consumes the value
+- A digest is not a password hash. To compare a digest or a tag with a secret value, use `tags_equal` of `<crypto/hmac>`, never `==`.
+
+### Encoding (`use <encoding/crc32>`)
+
+- `crc32(u8[] data)` - The CRC-32 of the bytes (gzip, zip and PNG), as a `u32`
+- `crc32_update(u32 crc, u8[] data)` - Continue a CRC-32 over more bytes; start with 0
+- A CRC finds accidental changes. It is not a digest.
 
 ### Encoding (`use <encoding/msgpack>`)
 
