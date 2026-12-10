@@ -1,0 +1,18 @@
+# A repeated flag counts its uses, in short groups and in the long form.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4\n0\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return Command.new("p", "A tool").flag("verbose", "More output").short('v').repeat()
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) -> println(m.count("verbose"))
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "-vvv", "--verbose"]))
+    show(from(["p"]))
+    return 0

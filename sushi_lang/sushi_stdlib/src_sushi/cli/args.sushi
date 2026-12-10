@@ -1,0 +1,680 @@
+##:
+cli/args -- a command-line parser with the GNU rules.
+
+A program declares its command line once, as a table: a `Command` with flags, options and
+positionals. `parse` reads the words, checks them against the table and gives a `Matches`
+that the program reads by name, or an `ArgsError`. A fault in the table, or a read that the
+table does not allow, is a fault in the program: it stops the program with RE2026 and a
+message that names the level and the item. A word that the user gets wrong is never a
+fault: it is a usage error.
+:##
+
+##: The kind of a flag. :##
+const i32 KIND_FLAG = 0
+##: The kind of an option that takes a value. :##
+const i32 KIND_OPTION = 1
+##: The kind of a positional. :##
+const i32 KIND_POSITIONAL = 2
+
+##: One flag, option or positional of a level, with its modifiers. :##
+struct Item:
+    ##: The kind: a flag, an option or a positional. :##
+    i32 kind
+    ##: The long name, or the name of a positional. :##
+    string long
+    ##: The name of the value in the usage line. :##
+    string metavar
+    ##: The text for the help. :##
+    string help
+    ##: The code point of the short form, or -1 when there is none. :##
+    i64 short
+    ##: True when the item can occur more than once. :##
+    bool repeat
+    ##: True when an option must be given. :##
+    bool required
+    ##: True when a positional can be absent. :##
+    bool optional
+    ##: True when the item has a default value. :##
+    bool has_default
+    ##: The default value, when has_default is true. :##
+    string default_value
+    ##: The allowed values, or an empty array when any value is allowed. :##
+    string[] choices
+    ##: True when the value must be an integer. :##
+    bool integer
+
+##:
+The table of one level of a command line: its name, its flags, options and positionals,
+and its commands. The struct is opaque: build it with `Command.new()` and the methods.
+:##
+public opaque struct Command:
+    ##: The program name at the root, or the word that selects the command. :##
+    string name
+    ##: The one-line description of the level. :##
+    string about
+    ##: The flags, options and positionals, in the order of their declaration. :##
+    Item[] items
+    ##: The commands of the level. :##
+    List@(Command) commands
+    ##: True when a modifier has an item to change. :##
+    bool has_last
+
+##:
+What `parse` read from the words, for one level. Read it by name with `flag` and `count`.
+The struct is opaque.
+:##
+public opaque struct Matches:
+    ##: The name of the level, for the messages of a fault. :##
+    string path
+    ##: The declared items of the level. :##
+    Item[] items
+    ##: How many times each item was given. :##
+    i64[] counts
+
+##:
+What a usage error carries. The user made the error, so the program does not stop on it.
+`Help` holds the whole help text of the level. `Usage` holds the message line, which starts
+with the path of the level and a colon, and the usage line of the level.
+:##
+public error ArgsError:
+    ##: The help of the level was asked. The payload is the whole help text. :##
+    Help(string)
+    ##: The user made an error. The payloads are the message line and the usage line. :##
+    Usage(string, string)
+
+##:
+Gives the text that a program prints for the error. A `Usage` gives three lines: the
+message, the usage line, and `Try '<path> --help' for more information.` The path is the
+text of the message line before its first colon. A `Help` gives its text as it is.
+
+- Returns: The text, with no newline at the end.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v')
+  match table.parse(from(["p", "-x"])):
+      Result.Ok(_) -> println("ok")
+      Result.Err(e) -> println(e.text())
+  ```
+  This prints `p: unknown option: -x`, then `usage: p [-v]`, then
+  `Try 'p --help' for more information.`
+:##
+public extend ArgsError text() string:
+    match self:
+        ArgsError.Help(text) -> return text.clone()
+        ArgsError.Usage(message, usage) ->
+            let string path = message.clone()
+            match message.find(": "):
+                Maybe.Some(at) -> path := message.sleft(at).clone()
+                Maybe.None() -> path := message.clone()
+            return "{message}\n{usage}\nTry '{path} --help' for more information."
+
+##:
+Gives the code point of a character.
+
+- Parameter c: The character.
+- Returns: The code point.
+:##
+fn char_code(char c) i64:
+    return (c as u32) as i64
+
+##:
+Tells if a code point is an ASCII letter or digit.
+
+- Parameter code: The code point.
+- Returns: True for a letter or a digit of ASCII.
+:##
+fn is_short_char(i64 code) bool:
+    return (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+
+##:
+Gives the index of the item with a long name, or -1.
+
+- Parameter items: The items of a level.
+- Parameter name: The long name.
+- Returns: The index, or -1 when no item has the name.
+:##
+fn find_long(Item[] items, string name) i64:
+    foreach(i in 0..items.len()):
+        if (items[i].long == name):
+            return i
+    return -1
+
+##:
+Gives the index of the item with a short code, or -1.
+
+- Parameter items: The items of a level.
+- Parameter code: The code point of the short form.
+- Returns: The index, or -1 when no item has the short form.
+:##
+fn find_short(Item[] items, i64 code) i64:
+    foreach(i in 0..items.len()):
+        if (items[i].short == code):
+            return i
+    return -1
+
+##:
+Gives the name of an item as the messages of a fault show it.
+
+- Parameter item: The item.
+- Returns: The text that names the item: `--name` or `<name>`.
+:##
+fn item_label(Item item) string:
+    if (item.kind == KIND_POSITIONAL):
+        return "<{item.long}>"
+    return "--{item.long}"
+
+##:
+Stops the program when the default of an item breaks its choices or its integer check.
+
+- Parameter path: The name of the level.
+- Parameter item: The item.
+:##
+fn check_value_rules(string path, Item item) ~:
+    if (item.has_default):
+        if (item.choices.len() > 0):
+            assert(item.choices.contains(item.default_value), "{path}: {item_label(item)}: the default is not one of the choices")
+        if (item.integer):
+            assert(item.default_value.parse_i64(10).is_some(), "{path}: {item_label(item)}: the default is not an integer")
+
+##:
+Stops the program when the first count positionals are in a wrong order.
+
+- Parameter cmd: The level.
+- Parameter count: How many positionals, from the first, the check reads.
+:##
+fn check_positionals(Command cmd, i64 count) ~:
+    let bool seen_optional = false
+    let bool seen_repeat = false
+    let i64 seen = 0
+    foreach(i in 0..cmd.items.len()):
+        if (cmd.items[i].kind == KIND_POSITIONAL):
+            if (seen < count):
+                assert(not seen_repeat, "{cmd.name}: <{cmd.items[i].long}>: a positional cannot follow a repeated positional")
+                let bool is_optional = cmd.items[i].optional or cmd.items[i].has_default
+                assert(is_optional or not seen_optional, "{cmd.name}: <{cmd.items[i].long}>: a required positional cannot follow an optional positional")
+                seen_optional := seen_optional or is_optional
+                seen_repeat := cmd.items[i].repeat
+            seen := seen + 1
+
+##:
+Counts the positionals of a level.
+
+- Parameter cmd: The level.
+- Returns: The count of positionals.
+:##
+fn positional_count(Command cmd) i64:
+    let i64 total = 0
+    foreach(i in 0..cmd.items.len()):
+        if (cmd.items[i].kind == KIND_POSITIONAL):
+            total := total + 1
+    return total
+
+##:
+Adds an item to a level, after the checks of its name.
+
+- Parameter cmd: The level.
+- Parameter kind: The kind of the item.
+- Parameter long: The long name, or the name of a positional.
+- Parameter metavar: The name of the value.
+- Parameter help: The text for the help.
+:##
+fn declare(poke Command cmd, i32 kind, string long, string metavar, string help) ~:
+    assert(long != "", "{cmd.name}: an item has an empty name")
+    if (kind != KIND_POSITIONAL):
+        assert(long != "help", "{cmd.name}: --help: the name is reserved, every level has --help")
+    assert(find_long(cmd.items, long) < 0, "{cmd.name}: {long}: declared twice")
+    if (kind == KIND_POSITIONAL):
+        check_positionals(cmd, positional_count(cmd))
+    cmd.items.push(Item(kind, long.clone(), metavar.clone(), help.clone(), -1, false, false, false, false, "", from([]), false))
+    cmd.has_last := true
+
+##:
+Gives the index of the item that a modifier changes, or stops the program when there is none.
+
+- Parameter cmd: The level.
+- Parameter modifier: The name of the modifier, for the message.
+- Returns: The index of the last item.
+:##
+fn last_index(Command cmd, string modifier) i64:
+    assert(cmd.has_last, "{cmd.name}: .{modifier}(): there is no flag, option or positional to change")
+    return cmd.items.len() - 1
+
+##:
+Makes the table of a level. At the root, `name` is the program name; below the root it is
+the word that selects the command.
+
+- Parameter name: The name of the level.
+- Parameter about: The one-line description of the level.
+- Returns: A table with no items and no commands.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool")
+  println("ok")
+  ```
+  This prints `ok`.
+:##
+public extend Command static new(string name, string about) Command:
+    let Item[] items = from([])
+    return Command(name.clone(), about.clone(), items, List.new(), false)
+
+##:
+Declares a flag, an option with no value. The next modifiers change this flag.
+
+- Parameter long: The long name. It is the key for the reads, and the user writes `--long`.
+- Parameter help: The text for the help.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output")
+  println("ok")
+  ```
+  This prints `ok`. A name that the level declares already, or `help`, stops the program with RE2026.
+:##
+public extend Command flag(nom self, string long, string help) Command:
+    declare(poke self, KIND_FLAG, long, "", help)
+    return self
+
+##:
+Declares an option that takes a value. The next modifiers change this option.
+
+- Parameter long: The long name. It is the key for the reads, and the user writes `--long value`.
+- Parameter metavar: The name of the value in the usage line and the help.
+- Parameter help: The text for the help.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").option("jobs", "N", "Parallel jobs")
+  println("ok")
+  ```
+  This prints `ok`.
+:##
+public extend Command option(nom self, string long, string metavar, string help) Command:
+    declare(poke self, KIND_OPTION, long, metavar, help)
+    return self
+
+##:
+Declares a positional. The positionals are taken in the order of their declaration. The next
+modifiers change this positional. A positional is required, unless it has `optional` or a
+default.
+
+- Parameter name: The name, for the reads, the usage line and the help.
+- Parameter help: The text for the help.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").positional("file", "The input file")
+  println("ok")
+  ```
+  This prints `ok`. A positional after a repeated positional stops the program with RE2026.
+:##
+public extend Command positional(nom self, string name, string help) Command:
+    declare(poke self, KIND_POSITIONAL, name, "", help)
+    return self
+
+##:
+Adds a command to the level. After this call no modifier has an item to change.
+
+- Parameter cmd: The table of the command. The method copies it.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool")
+      .command(Command.new("run", "Run it"))
+  println("ok")
+  ```
+  This prints `ok`. Two commands with one name stop the program with RE2026.
+:##
+public extend Command command(nom self, Command cmd) Command:
+    check_positionals(self, positional_count(self))
+    foreach(i in 0..self.commands.len()):
+        match self.commands.get(i):
+            Maybe.Some(other) -> assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
+            Maybe.None() -> assert(false, "{self.name}: a command is missing")
+    self.commands.push(cmd.clone())
+    self.has_last := false
+    return self
+
+##:
+Gives the last flag or option a short form, `-c`.
+
+- Parameter c: An ASCII letter or digit. It is not `h`, and no other item of the level has it.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v')
+  println("ok")
+  ```
+  This prints `ok`. A positional, a bad character or a second use of the letter stops the
+  program with RE2026.
+:##
+public extend Command short(nom self, char c) Command:
+    let i64 at = last_index(self, "short")
+    let i64 code = char_code(c)
+    let string label = item_label(self.items[at])
+    assert(self.items[at].kind != KIND_POSITIONAL, "{self.name}: {label}: a positional has no short form")
+    assert(is_short_char(code), "{self.name}: {label}: a short form is an ASCII letter or digit")
+    assert(code != 104, "{self.name}: {label}: -h is reserved, every level has -h")
+    assert(find_short(self.items, code) < 0, "{self.name}: {label}: the short form is used twice")
+    self.items[at].short := code
+    return self
+
+##:
+Lets the last item occur more than once. A flag counts its uses, an option keeps each value,
+and a positional takes all the positionals that are left.
+
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output").repeat()
+  println("ok")
+  ```
+  This prints `ok`. A repeated positional must be the last positional, and it has no default.
+:##
+public extend Command repeat(nom self) Command:
+    let i64 at = last_index(self, "repeat")
+    assert(not (self.items[at].kind == KIND_POSITIONAL and self.items[at].has_default), "{self.name}: {item_label(self.items[at])}: a repeated positional has no default")
+    self.items[at].repeat := true
+    return self
+
+##:
+Makes the last option required: a usage error when the user does not give it.
+
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").option("name", "NAME", "The name").required()
+  println("ok")
+  ```
+  This prints `ok`. A flag or a positional stops the program with RE2026.
+:##
+public extend Command required(nom self) Command:
+    let i64 at = last_index(self, "required")
+    assert(self.items[at].kind == KIND_OPTION, "{self.name}: {item_label(self.items[at])}: only an option can be required")
+    self.items[at].required := true
+    return self
+
+##:
+Makes the last positional optional: the user can leave it out.
+
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").positional("file", "The file").optional()
+  println("ok")
+  ```
+  This prints `ok`. A flag or an option stops the program with RE2026.
+:##
+public extend Command optional(nom self) Command:
+    let i64 at = last_index(self, "optional")
+    assert(self.items[at].kind == KIND_POSITIONAL, "{self.name}: {item_label(self.items[at])}: only a positional can be optional")
+    self.items[at].optional := true
+    return self
+
+##:
+Gives the last option or positional a value for when the user gives none. A positional with
+a default is optional.
+
+- Parameter value: The default. It is one of the choices, and an integer when `integer` is set.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").option("jobs", "N", "Parallel jobs").default("4")
+  println("ok")
+  ```
+  This prints `ok`. A flag, a repeated positional, or a value that breaks a check stops the
+  program with RE2026.
+:##
+public extend Command default(nom self, string value) Command:
+    let i64 at = last_index(self, "default")
+    let string label = item_label(self.items[at])
+    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {label}: a flag has no default")
+    assert(not (self.items[at].kind == KIND_POSITIONAL and self.items[at].repeat), "{self.name}: {label}: a repeated positional has no default")
+    self.items[at].has_default := true
+    self.items[at].default_value := value.clone()
+    check_value_rules(self.name, self.items[at])
+    return self
+
+##:
+Limits the value of the last option or positional to a list of words.
+
+- Parameter words: The allowed values. The list has at least one word.
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").option("color", "WHEN", "Use colour")
+      .choices(from(["always", "never"])).default("never")
+  println("ok")
+  ```
+  This prints `ok`. A flag, an empty list, or a default that is not in the list stops the
+  program with RE2026.
+:##
+public extend Command choices(nom self, string[] words) Command:
+    let i64 at = last_index(self, "choices")
+    let string label = item_label(self.items[at])
+    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {label}: a flag has no choices")
+    assert(words.len() > 0, "{self.name}: {label}: the list of choices is empty")
+    self.items[at].choices := words.clone()
+    check_value_rules(self.name, self.items[at])
+    return self
+
+##:
+Makes the value of the last option or positional a decimal integer in the range of `i64`.
+
+- Returns: The table, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").option("jobs", "N", "Parallel jobs").integer()
+  println("ok")
+  ```
+  This prints `ok`. A flag, or a default that is not an integer, stops the program with
+  RE2026.
+:##
+public extend Command integer(nom self) Command:
+    let i64 at = last_index(self, "integer")
+    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {item_label(self.items[at])}: a flag has no integer value")
+    self.items[at].integer := true
+    check_value_rules(self.name, self.items[at])
+    return self
+
+##:
+Gives the short form of an item for the usage line, or the long form when there is no short form.
+
+- Parameter item: The item.
+- Returns: The text `-c`, or `--name` when the item has no short form.
+:##
+fn short_label(Item item) string:
+    if (item.short >= 0):
+        return "-{char.from_u32(item.short as u32).realise('?')}"
+    return "--{item.long}"
+
+##:
+Builds the usage line of a level.
+
+- Parameter cmd: The level.
+- Returns: The usage line.
+:##
+fn usage_line(Command cmd) string:
+    let string line = "usage: {cmd.name}"
+    foreach(i in 0..cmd.items.len()):
+        let Item item = cmd.items[i].clone()
+        if (item.kind != KIND_POSITIONAL):
+            let string form = short_label(item)
+            if (item.kind == KIND_OPTION):
+                form := "{form} {item.metavar}"
+            if (not item.required):
+                form := "[{form}]"
+            if (item.repeat):
+                form := "{form}..."
+            line := "{line} {form}"
+    foreach(i in 0..cmd.items.len()):
+        let Item item = cmd.items[i].clone()
+        if (item.kind == KIND_POSITIONAL):
+            let string form = "<{item.long}>"
+            if (item.optional or item.has_default):
+                form := "[{form}]"
+            if (item.repeat):
+                form := "{form}..."
+            line := "{line} {form}"
+    if (cmd.commands.len() > 0):
+        line := "{line} <command>"
+    return line
+
+##:
+Builds the usage error of a level from a message.
+
+- Parameter cmd: The level.
+- Parameter message: The words after the path of the level.
+- Returns: The error.
+:##
+fn usage_error(Command cmd, string message) ArgsError:
+    return ArgsError.Usage("{cmd.name}: {message}", usage_line(cmd))
+
+##:
+Reads the words of a command line against the table.
+
+The first word, `args[0]`, is the program name, and the parser skips it. The parser never
+prints and never stops the program. A flag is `--name` or `-n`, and `-abc` is `-a -b -c`.
+`--` ends the options: each word after it is a positional. A single `-` is a positional.
+
+- Parameter args: The words, with the program name first.
+- Returns: The matches of the level.
+- Errors: `ArgsError.Usage` for an unknown option, a value on a flag, or a word that the
+  level cannot take.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v')
+  match table.parse(from(["p", "-v"])):
+      Result.Ok(m) -> println(m.flag("verbose"))
+      Result.Err(e) -> println(e.text())
+  ```
+  This prints `true`.
+:##
+public extend Command parse(string[] args) Matches | ArgsError:
+    check_positionals(self, positional_count(self))
+    let i64[] counts = from([0; self.items.len()])
+    let bool only_words = false
+    foreach(n in 1..args.len()):
+        let string word = args[n].clone()
+        if (not only_words and word == "--"):
+            only_words := true
+        elif (not only_words and word.starts_with("--")):
+            let string name = word.get(2, word.len()).realise("")
+            let bool has_value = false
+            match word.find("="):
+                Maybe.Some(eq) ->
+                    name := word.get(2, eq).realise("")
+                    has_value := true
+                Maybe.None() -> has_value := false
+            let i64 at = find_long(self.items, name)
+            if (at < 0):
+                return Result.Err(usage_error(self, "unknown option: --{name}"))
+            assert(self.items[at].kind == KIND_FLAG, "{self.name}: {item_label(self.items[at])}: options with values are not parsed yet")
+            if (has_value):
+                return Result.Err(usage_error(self, "--{name} takes no value"))
+            bump(self, poke counts, at)
+        elif (not only_words and word.starts_with("-") and word != "-"):
+            foreach(i in 1..word.len()):
+                let char c = word[i]
+                let i64 at = find_short(self.items, char_code(c))
+                if (at < 0):
+                    return Result.Err(usage_error(self, "unknown option: -{c}"))
+                assert(self.items[at].kind == KIND_FLAG, "{self.name}: {item_label(self.items[at])}: options with values are not parsed yet")
+                bump(self, poke counts, at)
+        else:
+            if (positional_count(self) == 0 and self.commands.len() == 0):
+                return Result.Err(usage_error(self, "too many arguments: {word}"))
+            assert(false, "{self.name}: positionals and commands are not parsed yet")
+    return Result.Ok(Matches(self.name.clone(), self.items.clone(), counts))
+
+##:
+Counts one use of a flag. A flag that is not repeated counts one time at most.
+
+- Parameter cmd: The level.
+- Parameter counts: The count of uses of each item.
+- Parameter at: The index of the flag.
+:##
+fn bump(Command cmd, poke i64[] counts, i64 at) ~:
+    if (cmd.items[at].repeat or counts[at] == 0):
+        counts[at] := counts[at] + 1
+
+##:
+Gives the index of a flag, or stops the program when the name is not a flag of the level.
+
+- Parameter m: The matches.
+- Parameter name: The long name of the flag.
+- Parameter read: The name of the read, for the message.
+- Returns: The index of the flag.
+:##
+fn flag_index(Matches m, string name, string read) i64:
+    let i64 at = find_long(m.items, name)
+    assert(at >= 0, "{m.path}: {name}: .{read}() reads a name that the level does not declare")
+    assert(m.items[at].kind == KIND_FLAG, "{m.path}: {name}: .{read}() reads a flag, and this is not a flag")
+    return at
+
+##:
+Tells if the user gave a flag.
+
+- Parameter name: The long name of the flag.
+- Returns: True when the flag was given at least once.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output")
+  match table.parse(from(["p", "--verbose"])):
+      Result.Ok(m) -> println(m.flag("verbose"))
+      Result.Err(_) -> println("error")
+  ```
+  This prints `true`. A name that the level does not declare, or a name of an option, stops
+  the program with RE2026.
+:##
+public extend Matches flag(string name) bool:
+    return self.counts[flag_index(self, name, "flag")] > 0
+
+##:
+Counts how many times the user gave a flag. Without `repeat`, the count is 1 for one use
+and for more uses.
+
+- Parameter name: The long name of the flag.
+- Returns: The count, or 0 when the flag was not given.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").flag("verbose", "More output").short('v').repeat()
+  match table.parse(from(["p", "-vv"])):
+      Result.Ok(m) -> println(m.count("verbose"))
+      Result.Err(_) -> println("error")
+  ```
+  This prints `2`.
+:##
+public extend Matches count(string name) i64:
+    return self.counts[flag_index(self, name, "count")]

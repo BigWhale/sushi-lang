@@ -1,0 +1,14 @@
+# A fault in the table stops the program with RE2026: flag on an option.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: this is not a flag
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").option("jobs", "N", "A").default("1")
+    match t.parse(from(["p"])):
+        Result.Ok(m) ->
+            if (m.flag("jobs")):
+                return 5
+            return 6
+        Result.Err(_) -> return 4

@@ -1,0 +1,23 @@
+# The usage errors for flags: the three lines of the text.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "p: unknown option: --verbos\nusage: p [-v] [-q]\nTry 'p --help' for more information.\np: unknown option: -x\nusage: p [-v] [-q]\nTry 'p --help' for more information.\np: --verbose takes no value\nusage: p [-v] [-q]\nTry 'p --help' for more information.\np: unknown option: -é\nusage: p [-v] [-q]\nTry 'p --help' for more information.\np: unknown option: --é\nusage: p [-v] [-q]\nTry 'p --help' for more information.\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More output").short('v')
+        .flag("quiet", "Less output").short('q'))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "--verbos"]))
+    show(from(["p", "-x"]))
+    show(from(["p", "--verbose=yes"]))
+    show(from(["p", "-é"]))
+    show(from(["p", "--é"]))
+    return 0

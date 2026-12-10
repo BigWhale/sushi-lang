@@ -1,0 +1,11 @@
+# A fault in the table stops the program with RE2026: two commands with one name.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: the command is declared twice
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").command(Command.new("run", "A")).command(Command.new("run", "B"))
+    match t.parse(from(["p"])):
+        Result.Ok(_) -> return 3
+        Result.Err(_) -> return 4
