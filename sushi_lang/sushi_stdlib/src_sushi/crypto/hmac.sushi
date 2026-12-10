@@ -50,6 +50,7 @@ Computes the HMAC-SHA-256 tag of a message.
 - Returns: The tag, 32 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   println(encode(hmac_sha256("Jefe".as_bytes(), "what do ya want for nothing?".as_bytes())))
   ```
 :##
@@ -64,6 +65,7 @@ Computes the HMAC-SHA-512 tag of a message.
 - Returns: The tag, 64 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   println(encode(hmac_sha512("Jefe".as_bytes(), "what do ya want for nothing?".as_bytes())))
   ```
 :##
@@ -79,7 +81,9 @@ the function reads every pair of bytes and has no early exit.
 - Returns: `true` if the tags have the same length and the same bytes.
 - Example:
   ```sushi
-  let u8[] tag = hmac_sha256(key, message)
+  let u8[] key = "secret".as_bytes()
+  let u8[] tag = hmac_sha256(key, "message".as_bytes())
+  let u8[] received = hmac_sha256(key, "message".as_bytes())
   if (tags_equal(tag, received)):
       println("valid")
   ```

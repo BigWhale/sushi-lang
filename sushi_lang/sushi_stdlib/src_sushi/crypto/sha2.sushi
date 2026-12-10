@@ -206,6 +206,7 @@ Starts a SHA-256 computation.
 - Returns: A `Sha256` with no bytes taken.
 - Example:
   ```sushi
+  use <encoding/hex>
   let Sha256 h = Sha256.new()
   h.update("abc".as_bytes())
   println(encode(h.finish()))
@@ -246,6 +247,7 @@ bytes.
 - Returns: The digest, 32 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   let Sha256 h = Sha256.new()
   h.update("abc".as_bytes())
   println(encode(h.finish()))
@@ -267,6 +269,7 @@ Gives the SHA-256 digest of a byte array.
 - Returns: The digest, 32 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   println(encode(sha256("abc".as_bytes())))
   ```
 :##
@@ -331,6 +334,7 @@ Starts a SHA-512 computation.
 - Returns: A `Sha512` with no bytes taken.
 - Example:
   ```sushi
+  use <encoding/hex>
   let Sha512 h = Sha512.new()
   h.update("abc".as_bytes())
   println(encode(h.finish()))
@@ -371,6 +375,7 @@ bytes.
 - Returns: The digest, 64 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   let Sha512 h = Sha512.new()
   h.update("abc".as_bytes())
   println(encode(h.finish()))
@@ -392,6 +397,7 @@ Gives the SHA-512 digest of a byte array.
 - Returns: The digest, 64 bytes.
 - Example:
   ```sushi
+  use <encoding/hex>
   println(encode(sha512("abc".as_bytes())))
   ```
 :##
