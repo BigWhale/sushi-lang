@@ -726,18 +726,29 @@ fn usage_error(Command cmd, string path, string message) ArgsError:
     return ArgsError.Usage("{path}: {message}", "{usage_line(cmd, path)}\nTry '{path} --help' for more information.")
 
 ##:
-Tells if a help word follows a position. The scan stops at `--`.
+Tells if a help word follows a position. The scan stops at `--`. A help word is `-h`,
+`--help`, or the letter `h` in a short group; a letter that takes a value ends the group.
 
+- Parameter cmd: The level.
 - Parameter args: All the words.
 - Parameter first: The index of the first word to read.
-- Returns: True when `-h` or `--help` is in the words.
+- Returns: True when a help word is in the words.
 :##
-fn help_follows(string[] args, i64 first) bool:
+fn help_follows(Command cmd, string[] args, i64 first) bool:
     foreach(i in first..args.len()):
-        if (args[i] == "--"):
+        let string word = args[i].clone()
+        if (word == "--"):
             return false
-        if (args[i] == "-h" or args[i] == "--help"):
+        if (word == "--help"):
             return true
+        if (word.starts_with("-") and not word.starts_with("--")):
+            foreach(k in 1..word.len()):
+                let i64 code = char_code(word[k])
+                if (code == 104):
+                    return true
+                let i64 at = find_short(cmd.items, code)
+                if (at >= 0 and cmd.items[at].kind != KIND_FLAG):
+                    break
     return false
 
 ##:
@@ -752,7 +763,7 @@ the help of the level.
 - Returns: The `Help` error, or the `Usage` error.
 :##
 fn fail(Command cmd, string[] args, i64 at, string path, string message) ArgsError:
-    if (help_follows(args, at + 1)):
+    if (help_follows(cmd, args, at + 1)):
         return ArgsError.Help(help_text(cmd, path))
     return usage_error(cmd, path, message)
 
@@ -936,9 +947,11 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                 if (pending >= 0):
                     return Result.Err(fail(cmd, args, n, path, "missing value for {item_label(cmd.items[pending])}"))
                 let string lacking = first_absent(cmd, counts)
-                if (lacking != ""):
-                    return Result.Err(fail(cmd, args, n, path, lacking))
                 let Command chosen = cmd.commands.get(found).realise(cmd.clone())
+                if (lacking != ""):
+                    match parse_level(chosen, args, n + 1, "{path} {word}"):
+                        Result.Err(ArgsError.Help(text)) -> return Result.Err(ArgsError.Help(text.clone()))
+                        _ -> return Result.Err(usage_error(cmd, path, lacking))
                 match parse_level(chosen, args, n + 1, "{path} {word}"):
                     Result.Err(e) -> return Result.Err(e.clone())
                     Result.Ok(sub) ->

@@ -1,0 +1,26 @@
+# A help letter in a short group wins over a wrong word before it, unless a letter that takes a value comes first.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "A tool\nA tool\np: unknown option: -y\np: --jobs needs an integer: h\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More").short('v')
+        .option("jobs", "N", "Jobs").short('j').integer())
+
+fn first_line(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            let string text = e.text()
+            match text.find("\n"):
+                Maybe.Some(at) -> println(text.sleft(at))
+                Maybe.None() -> println(text)
+
+fn main() i32:
+    first_line(from(["p", "-y", "-vh"]))
+    first_line(from(["p", "-y", "-hv"]))
+    first_line(from(["p", "-y", "-jh"]))
+    first_line(from(["p", "-jh"]))
+    return 0
