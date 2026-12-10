@@ -80,7 +80,8 @@ The receiver `self` is a borrow by default too. A method that changes its receiv
 - Methods can access `self` implicitly
 - Methods can take parameters in any of the four parameter modes
 - Multiple methods can be defined in a single perk
-- A perk cannot hold a static method ([CE4014](error-catalog.md#ce4014))
+- A perk method can be static (`static fn`): it has no receiver, and the call names the type. See
+  [Static perk methods](#static-perk-methods)
 
 ## Implementing Perks
 
@@ -167,6 +168,57 @@ Self`), a struct field and the target of an implementation. The error channel of
 method cannot be `Self` (`fn f() i32 | Self`), and a struct, an enum, an error type or a
 perk cannot have the name `Self`. A body cannot construct a value with `Self(...)`; it
 writes the type name (`Point(...)`).
+
+### Static perk methods
+
+`static fn` in a perk declares a method with no receiver. The implementation writes `static fn`
+too. A call writes the type name before the dot: a struct, an enum, a type behind an alias
+(`geo.Point.default()`), or a primitive (`i32.default()`).
+
+```sushi
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(0, 0)
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+fn main() i32:
+    let Point p = Point.default()
+    println("{p.x} {p.y} {i32.default()}")
+    return 0
+```
+
+**Rules:**
+- The marker is required in the perk and in the implementation. A perk method with no
+  parameters is an instance method. A disagreement of the two markers is
+  [CE4014](error-catalog.md#ce4014), with a note at the contract.
+- A static perk method has no `self`: `peek self`, `poke self` or `nom self` in its signature, and
+  `self` in its body, are [CE0134](error-catalog.md#ce0134).
+- A static perk method on an enum cannot have the name of a variant
+  ([CE2103](error-catalog.md#ce2103)). It cannot have the name of a built-in static of its type
+  (`f64.from_bits`, `string.from_bytes`, `char.from_u32`, `List.new`;
+  [CE2097](error-catalog.md#ce2097)).
+- A name has one home on a type: a static perk method beside an extension static of one name is
+  [CE4007](error-catalog.md#ce4007), and two perks that give one static name to one type are
+  [CE4015](error-catalog.md#ce4015).
+- A static method called on a value is [CE2008](error-catalog.md#ce2008); the help names the
+  call on the type. An instance method called on the type is [CE2102](error-catalog.md#ce2102).
+- An array target can implement a perk that has a static (`extend@(T) T[] with Default`).
+  `i32[].default()` has no spelling.
+- The perk rung is asked before the extension statics
+  ([Method resolution](design/method-resolution.md)).
+
+A call on a type parameter (`T.default()`, `Self.default()`) and on a generic base
+(`Box.default()`) is planned (see [Known Limitations](#known-limitations)).
 
 ### Error Channels on Perk Methods
 
@@ -811,7 +863,7 @@ Perk-related compiler errors:
 | [CE4021](error-catalog.md#ce4021) | A cycle of superperks | `perk A: B:` and `perk B: A:` |
 | [CE4022](error-catalog.md#ce4022) | A superperk that the target does not satisfy | `extend Dog with Loud:` with `perk Loud: Named` and no `Named` for `Dog` |
 | [CE4024](error-catalog.md#ce4024) | `Drop` as a superperk | `perk Gone: Drop:` |
-| [CE4014](error-catalog.md#ce4014) | Static method in a perk | `static fn get() i32` in an implementation |
+| [CE4014](error-catalog.md#ce4014) | The static marker of the contract and of the implementation do not agree | `static fn get() i32` in an implementation of `fn get() i32` |
 | [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self` |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |
 | [CE2110](error-catalog.md#ce2110) | Function type as the target | `extend fn(i32) -> i32 with Show:` |
@@ -845,10 +897,12 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 Each implementation must write every method of the perk. A perk method has no body in the
 perk declaration.
 
-### 3. No Static Method and No `Self(...)`
+### 3. Static Methods on a Concrete Type Only, and No `Self(...)`
 
-A perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#ce4014)). A
-body cannot construct a value with `Self(...)`; it writes the type name.
+A static perk method is called on a concrete type (`Point.default()`, `i32.default()`). A call on
+a type parameter (`T.default()`, `Self.default()` in a body) and on a generic base
+(`Box.default()`) is planned. Today `T.default()` is [CE1001](error-catalog.md#ce1001). A body
+cannot construct a value with `Self(...)`; it writes the type name.
 
 ## Best Practices
 

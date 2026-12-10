@@ -736,7 +736,7 @@ The '| E' channel is part of a perk method's signature, so a contract that decla
 - `` a static is called on the type name; drop the receiver, or drop the `static` marker to get an instance method ``
 - `` a static has no receiver: take what it needs as a parameter, or drop the `static` marker ``
 
-A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter.
+A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter. The rule is the same for a static perk method: a receiver mode in the contract (`static fn default(peek self) Self`) or in the implementation, and `self` in the body of the implementation.
 
 ### CE0135 {#ce0135}
 
@@ -1125,6 +1125,7 @@ Variable declaration with 'let' requires an explicit type annotation.
 - `no perk declares '{method}'; a type parameter has the methods of its constraints and nothing more`
 - `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
 - `did you mean '{namespace}.{closest}'?`
+- `'{method}' is a static method: call it as '{type}.{method}(...)'`
 
 Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
@@ -1688,9 +1689,12 @@ A constant is emitted as a read-only global (.rodata), so a write that would rea
 
 **Message:** `extension method '{name}()' conflicts with the built-in '{type}.{name}()'`
 
-**Help:** `a built-in method is always chosen before an extension method, so this one could never be called -- rename it, or provide '{method}()' through a perk implementation ('extend {type} with <Perk>'), which does take precedence`
+**Help:**
 
-Method resolution always considers built-in methods before extension methods -- during type validation, during type inference, and again during code generation -- so an extension method whose name collides with one is compiled and then never called. The built-in families are: the hash() and clone() the compiler derives for every struct and enum; the primitive and string methods (to\_str, hash, to\_bits, len, trim, ...); the array methods; and the methods of the built-in containers Result, Maybe, Own, List and HashMap. A perk implementation is the supported way to replace a built-in: it takes precedence at every layer, by design.
+- `a built-in method is always chosen before an extension method, so this one could never be called -- rename it, or provide '{method}()' through a perk implementation ('extend {type} with <Perk>'), which does take precedence`
+- `a built-in static is always chosen first, so this one could never be called -- rename it`
+
+Method resolution always considers built-in methods before extension methods -- during type validation, during type inference, and again during code generation -- so an extension method whose name collides with one is compiled and then never called. The built-in families are: the hash() and clone() the compiler derives for every struct and enum; the primitive and string methods (to\_str, hash, to\_bits, len, trim, ...); the array methods; and the methods of the built-in containers Result, Maybe, Own, List and HashMap. A perk implementation is the supported way to replace a built-in: it takes precedence at every layer, by design. A built-in STATIC is different: a static perk method that has the name of a built-in static of its type (`f64.from_bits`, `f32.from_bits`, `string.from_bytes`, `char.from_u32`, `List.new`) is this error, because the built-in static is always chosen first. Rename the static perk method.
 
 ### CE2098 {#ce2098}
 
@@ -1756,7 +1760,7 @@ A name behind a type's dot is a MEMBER of that type: a variant, or a static meth
 
 **Help:** `a name behind a type's dot is a variant or a static, never both -- rename the static`
 
-One namespace sits behind a type's dot: a name there is a variant or a static method, never both. A variant always wins at the call site, so a static of that name is compiled and then never called -- the hazard [CE2097](#ce2097) refuses for a built-in. Relational: the primary sits at the static declaration and a note at the variant. Rename the static.
+One namespace sits behind a type's dot: a name there is a variant or a static method, never both. A variant always wins at the call site, so a static of that name is compiled and then never called -- the hazard [CE2097](#ce2097) refuses for a built-in. Relational: the primary sits at the static declaration and a note at the variant. Rename the static. A static perk method on an enum follows the same rule.
 
 ### CE2104 {#ce2104}
 
@@ -3124,11 +3128,21 @@ This is the orphan rule, narrowed to one perk: only the unit that declares a typ
 
 **Error** · perk
 
-**Message:** `perk '{perk}' cannot hold the static method '{method}'`
+**Message:** `the static marker of the contract and of the implementation of '{perk}.{method}' do not agree`
 
-**Help:** `declare it as a plain extension method on the type ('extend T static name(...)'); a perk contracts instance methods only`
+**Help:**
 
-A perk contract holds instance methods only; a static method in a perk is planned ([Perk contracts](design/perk-contracts.md), section 2.3). The compiler refuses a `static` in a perk implementation and points at the marker. Declare the static as a plain extension method on the type (`extend Vec static at(...)`) -- it is as visible as the type either way -- and leave the perk to the instance methods it can contract.
+- `write 'static fn {method}(...)', as the contract does`
+- `remove the 'static' marker: the contract declares an instance method`
+
+`static fn` in a perk declares a method with no receiver, and the implementation writes
+`static fn` too ([Perk contracts](design/perk-contracts.md), PC14). The marker is required in
+both places: a perk method with no parameters is an instance method (`fn to_str() string`), so
+the compiler cannot infer that a method is static. A static implementation of an instance
+contract method is this error, and an instance implementation of a static contract method is
+this error too. The caret is at the implementation, and a note is at the contract method.
+
+Write the marker of the contract: add `static` to the implementation, or remove it.
 
 ### CE4015 {#ce4015}
 

@@ -173,7 +173,9 @@ Some rules:
   static cannot have the name of a variant ([`CE2103`](../error-catalog.md#ce2103)). On all types, a static cannot have
   the name of an instance method ([`CE0101`](../error-catalog.md#ce0101)).
 - An array target cannot have a static ([`CE2104`](../error-catalog.md#ce2104)): `i32[].empty()` has no spelling.
-- A perk implementation cannot hold a static ([`CE4014`](../error-catalog.md#ce4014)).
+- A perk can hold a static: `static fn default() Self` in the perk, and `static fn` in the
+  implementation too. A disagreement of the two markers is
+  [`CE4014`](../error-catalog.md#ce4014).
 
 `new` is a good name for a static: `extend Box static new(i32 n) Box:`. A *free* function
 cannot have the name `new`.
@@ -366,7 +368,9 @@ Perks are simple on purpose. Know these limits:
   `@(T: Ord)` allows `==`.
 - **No default implementations.** Each type implements every method of the perk. A perk
   cannot give a fallback body.
-- **No static methods** ([`CE4014`](../error-catalog.md#ce4014)). A contract cannot hold a constructor.
+- **Statics on a concrete type only.** A perk can hold a static method, and
+  `Point.default()` calls it. A call on a type parameter, `T.default()`, is not in the
+  language yet ([`CE1001`](../error-catalog.md#ce1001)).
 - **One home for a name.** A perk method and an extension method with the same name on the
   same type is an error ([`CE4007`](../error-catalog.md#ce4007)). A name is a contract method or a convenience method,
   never both.

@@ -122,9 +122,15 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 
 ## Method resolution ([`docs/design/method-resolution.md`](../design/method-resolution.md))
 - A name behind a TYPE's dot is a variant or a STATIC method, never both (#542). A static has
-  no receiver: a receiver mode or a `self` in it is one error, and a `static` in a perk
-  implementation is refused. `static` is a reserved word; `new` is a legal static name and
-  not a legal free-function name.
+  no receiver: a receiver mode or a `self` in it is one error (CE0134). `static` is a reserved
+  word; `new` is a legal static name and not a legal free-function name. Every primitive type
+  name can stand before a dot (`i32.zero()`); an array type cannot.
+- A perk can hold a static (#1475): `static fn` in the contract AND in the implementation; a
+  disagreement of the markers is CE4014. The call is on a concrete type (`Point.default()`); the
+  perk rung is asked before the extension statics. A static perk method cannot have the name of
+  a variant (CE2103) or of a built-in static of its type (CE2097). A static called on a value is
+  CE2008, an instance method called on a type CE2102. `T.default()` on a type parameter is not
+  built yet (CE1001).
 - A static beside an instance method of one name on one type is the duplicate-function
   error; a static that spells a VARIANT is refused; a type whose dot holds no such member has
   its own error (the fault is the position, not the name).

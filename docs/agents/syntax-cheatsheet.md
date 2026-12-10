@@ -151,6 +151,9 @@ extend Crate static empty() Crate:
 extend Crate static weighing(i32 weight) Crate:
     return Crate(weight)
 # let Crate c = Crate.weighing(42) -- and `List.new()` is the same rule, built in
+# Every primitive type name stands before a dot: `i32.zero()`, `bool.default()`.
+# A PERK can hold a static too (#1475): `static fn default() Self` in the perk, and
+# `static fn default() Crate:` in `extend Crate with Default:`. Call: `Crate.default()`.
 
 # The opt-in error channel `| E`: the call yields Result@(T, E), ?? is
 # legal in the body, and BOTH constructors are spelled, as in a free function: a bare

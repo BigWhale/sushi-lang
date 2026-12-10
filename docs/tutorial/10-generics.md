@@ -603,7 +603,7 @@ These limits are true today. Each one has a diagnostic.
 |---|---|---|
 | A perk with type parameters, `perk Conv@(T):` | [CE4010](../error-catalog.md#ce4010) | Constrain the function: `@(T: Conv)` |
 | A method-level type parameter in a perk method, `fn make@(U)(...)` | [CE6001](../error-catalog.md#ce6001) (parse error) | Use a generic free function |
-| A static method in a perk | [CE4014](../error-catalog.md#ce4014) | Put the static on the type with `extend` |
+| A static perk method called on a type parameter, `T.default()` | [CE1001](../error-catalog.md#ce1001) | Take a value of `T` as an argument, or call the static on a concrete type |
 | A lambda with a bare parameter as a generic argument, `apply(\|x\| x + 1, 3)` | [CE2060](../error-catalog.md#ce2060) (function), [CE2063](../error-catalog.md#ce2063) (method) | Write the parameter type: `\|i32 x\|` |
 | `@(...)` on a method call, `b.get@(i32)()` | [CE6102](../error-catalog.md#ce6102) | Let inference find the type |
 | A `T` that only the return type contains, with no type arguments | [CE2060](../error-catalog.md#ce2060) | Write them: `empty_list@(i32)()` |

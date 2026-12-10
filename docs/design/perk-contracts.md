@@ -32,8 +32,8 @@ Out of scope:
 | Inheritance | 2.2 | done (#1474) |
 | Bundles | 2.2 | done (#1474) |
 | Predefined `Ord: Eq` | 2.2 | done (#1474) |
-| Statics on a concrete type | 2.3 | planned |
-| Statics on a type parameter, a generic base, an array target | 2.3 | planned |
+| Statics on a concrete type | 2.3 | done (#1475, step (a)): the declaration, the implementation, the call on a struct, an enum, a type behind an alias and every primitive; an array target implements a perk with a static |
+| Statics on a type parameter, a generic base, an array target | 2.3 | planned (#1475, step (b)): `T.default()`, `Self.default()`, the #573 rule for `Box.default()` |
 | Default bodies | 2.4 | planned |
 | Header-only implementation | 2.4 | done for PC3 (#1474); a header-only implementation with default bodies comes with them |
 
@@ -54,7 +54,7 @@ Out of scope:
 | **PC11** | `Reader` gets default bodies (`read_all`, and `read_text` where the contract allows it). This is a consumer of the rules, in the last phase |
 | **PC12** | `Default` is a perk of a Sushi-source stdlib module `<default>`. This is a consumer of the rules, in the last phase |
 | **PC13** | A method has one home: the perk that declares it. A subperk that writes the name of a superperk method is [CE4015](../error-catalog.md#ce4015), with a body or without one |
-| **PC14** | The `static fn` marker is required, in the perk and in the implementation. A perk method with no parameters is an instance method (`fn to_str() string`), so "static" cannot be inferred. A disagreement is CE4014 (planned meaning) |
+| **PC14** | The `static fn` marker is required, in the perk and in the implementation. A perk method with no parameters is an instance method (`fn to_str() string`), so "static" cannot be inferred. A disagreement is [CE4014](../error-catalog.md#ce4014) |
 | **PC15** | The supertrait spelling is the colon: `perk Loud: Named:` (with a body) and `perk Key: Hashable + Eq` (header-only) |
 | **PC16** | An implementation of a subperk needs an explicit implementation of each direct superperk. A derived contract counts. There is no implied implementation |
 | **PC17** | `Drop` cannot be a supertrait ([CE4024](../error-catalog.md#ce4024)). A `P: Drop` bound would make `drop()` callable through `T: P`, which [CE4020](../error-catalog.md#ce4020) forbids |
@@ -211,7 +211,7 @@ let i32[] xs = make@(i32[])()             # type parameter, an array target
 ```
 
 - `static fn` in a perk declares a method with no receiver. The implementation writes `static fn`
-  (PC14). A disagreement in either direction is CE4014 (planned meaning), with a note at the
+  (PC14). A disagreement in either direction is [CE4014](../error-catalog.md#ce4014), with a note at the
   contract.
 - A static perk method takes no `self`: `peek self`, `poke self`, `nom self`, and `self` in a body
   are [CE0134](../error-catalog.md#ce0134).
@@ -228,8 +228,9 @@ let i32[] xs = make@(i32[])()             # type parameter, an array target
   perks that declare `static fn x`.
 - A local variable named `T` hides the type parameter `T` in `T.foo()`. The local wins.
 
-Today `T.x()` on a type parameter is [CE1001](../error-catalog.md#ce1001), and a static in a
-perk implementation is CE4014 with its old meaning. Both change with this work.
+The declaration, the implementation and the call on a concrete type are done (#1475, step (a)).
+Today `T.x()` on a type parameter is still [CE1001](../error-catalog.md#ce1001); the type-parameter
+receiver and the generic base are step (b).
 
 ### 2.4 Default bodies
 
@@ -333,7 +334,7 @@ adds the seam. The list is in [One-seam rules](../agents/one-seam-rules.md) when
 
 | Code | Status | Meaning |
 |---|---|---|
-| CE4014 | planned, new meaning | The static marker of the contract and of the implementation do not agree. Relational: a note at the contract. Today the code means "a perk implementation cannot hold a static" |
+| [CE4014](../error-catalog.md#ce4014) | done, new meaning (#1475) | The static marker of the contract and of the implementation do not agree. Relational: a note at the contract. Before #1475 the code meant "a perk implementation cannot hold a static" |
 | [CE4015](../error-catalog.md#ce4015) | done, wider (#1474) | Also: a subperk declares a method of a superperk; two perks of one closure declare one name |
 | [CE4021](../error-catalog.md#ce4021) | done (#1474) | A cycle of perks. Relational: a note at each edge of the cycle |
 | [CE4022](../error-catalog.md#ce4022) | done (#1474) | `extend X with A`, and `X` does not satisfy a superperk `B` of `A`. Relational: a note at `perk A: B` |

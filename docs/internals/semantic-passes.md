@@ -98,7 +98,9 @@ Collect global definitions before analyzing function bodies.
    one type (C5); one unit cannot (C1, [`CE0101`](../error-catalog.md#ce0101)). The two refusals a static
    brings are structural and so are decided here: a receiver named in the signature or
    the body is [`CE0134`](../error-catalog.md#ce0134), and a static spelling a variant of the enum it extends is
-   [`CE2103`](../error-catalog.md#ce2103). A `static` inside a perk implementation is [`CE4014`](../error-catalog.md#ce4014), in the perk collector.
+   [`CE2103`](../error-catalog.md#ce2103). A static perk method with a receiver is
+   [`CE0134`](../error-catalog.md#ce0134), in the perk collector; the static marker against the
+   contract ([`CE4014`](../error-catalog.md#ce4014)) is the `typecheck` pass's contract check.
 6a. **The `dont_panic` gate.** `passes/collect/dont_panic.py` reads the marker once, at the
    header of a function, a static, an extension method, a perk implementation method or a
    conversion, so there is one [`CE0152`](../error-catalog.md#ce0152) per declaration and

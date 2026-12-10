@@ -3442,11 +3442,12 @@ function cannot have ([`CE6001`](error-catalog.md#ce6001)).
 
 A static has **no `self`**, and the two places that could name one are one refusal:
 a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of
-`self` in the body are both [`CE0134`](error-catalog.md#ce0134). A `static` inside a perk implementation is
-[`CE4014`](error-catalog.md#ce4014): a contract cannot hold a constructor.
+`self` in the body are both [`CE0134`](error-catalog.md#ce0134). A perk can hold a static
+method too (`static fn default() Self`); see [Perks](#perks).
 
 The target may be a struct, an enum, a primitive (`extend f64 static of_int(i32 v)
-f64:`) or a generic type; an ARRAY target is [`CE2104`](error-catalog.md#ce2104), because an array type has no
+f64:`) or a generic type. Each primitive type name can stand before a dot: the ten number
+types, `bool`, `char` and `string` (`i32.zero()`, `bool.default()`); an ARRAY target is [`CE2104`](error-catalog.md#ce2104), because an array type has no
 spelling in an expression position and the declaration could never be called. On a
 generic target there is no receiver to read the type argument from. The compiler reads
 it from an argument whose parameter names the type parameter, or else from the declared
@@ -3533,8 +3534,16 @@ error channel. The rules of the contract:
   `use` in another unit does not bring it. The predefined perks are in every scope.
 - A perk has no type parameters and no default implementations. A perk
   that declares `@(...)`, and an implementation method that declares its own type
-  parameters, are both [`CE4010`](error-catalog.md#ce4010). A `static` in a perk implementation is [`CE4014`](error-catalog.md#ce4014): a
-  contract cannot hold a constructor.
+  parameters, are both [`CE4010`](error-catalog.md#ce4010).
+- **A static perk method** (`static fn default() Self`) has no receiver. The implementation
+  writes `static fn` too; a disagreement of the two markers is
+  [`CE4014`](error-catalog.md#ce4014), with a note at the contract. A receiver mode or a `self`
+  in a static is [`CE0134`](error-catalog.md#ce0134). The call writes a concrete type before
+  the dot: `Point.default()`, `geo.Point.default()`, `Mode.default()`, `i32.default()`. The
+  perk rung is asked before the extension statics. A static perk method cannot have the name
+  of a variant of its enum ([`CE2103`](error-catalog.md#ce2103)) or of a built-in static of its
+  type ([`CE2097`](error-catalog.md#ce2097)). A call on a type parameter (`T.default()`) is
+  planned.
 - **`Self`** names the implementing type. In a perk definition, it can be a parameter type,
   the return type and a part of a type (`Maybe@(Self)`, `Self[]`, `List@(Self)`,
   `(Self, Self)`, a function type, `peek Self`, `poke Self`). In `extend T with P:`, `Self`

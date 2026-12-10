@@ -39,6 +39,22 @@ All notable changes to Sushi Lang will be documented in this file.
   with an explicit `Ord` and no `Eq`, written or derived, is now CE4022. BREAKING too: a
   constraint or a subperk that adds a perk with a method `eq` beside `Ord` is now CE4015,
   because `Eq` is in the closure of `Ord` and declares `eq`.
+- **A static method in a perk, called on a concrete type (#1475, step (a)).** `static fn` in a
+  perk declares a method with no receiver: `static fn default() Self`. The implementation
+  writes `static fn` too, and a call names the type: `Point.default()`, `geo.Point.default()`
+  through an alias, an enum, and a primitive. A static perk method is asked before the
+  extension statics. CE4014 has a new meaning: the static marker of the contract and of the
+  implementation do not agree, in either direction, with a note at the contract (before, a
+  `static` in a perk implementation was always CE4014). A receiver mode or `self` in a static
+  perk method is CE0134; a static perk method with the name of a variant is CE2103, and with
+  the name of a built-in static of its type (`f64.from_bits`) CE2097. A static called on a
+  value is CE2008 with the help `call it as 'T.name(...)'`. An array target can implement a
+  perk that has a static. Each primitive type name can now stand before a dot (the ten number
+  types, `bool`, `char`, `string`), so an extension static on any primitive can be called:
+  `extend i32 static zero() i32` gives `i32.zero()`. `static fn new() Self` is writable in a
+  perk and in an implementation. The cache key and the library manifest (`"static"` on a
+  method record) carry the marker, and `--lib-info` prints `static fn`. A call on a type
+  parameter (`T.default()`) and on a generic base is a later step.
 
 ## [0.18.1] - 2026-12-10
 

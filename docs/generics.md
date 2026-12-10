@@ -1134,7 +1134,7 @@ let Box@(bool) b3 = Box(value: true)
 |---|---|
 | A perk cannot have type parameters (`perk Conv@(T):`) | [`CE4010`](error-catalog.md#ce4010) |
 | A perk method cannot declare its own type parameters: in the perk declaration the parser refuses `fn make@(U)`, and in an implementation the compiler refuses `fn show@(U)` | [`CE6001`](error-catalog.md#ce6001) (perk), [`CE4010`](error-catalog.md#ce4010) (implementation) |
-| A perk has no default implementation and no static method (both are planned); `Self` is valid only in a perk and in a perk implementation | [`CE4014`](error-catalog.md#ce4014) for a static, [`CE4023`](error-catalog.md#ce4023) for a misplaced `Self` |
+| A perk has no default implementation (planned); a static perk method is called on a concrete type, and `T.default()` on a type parameter is planned; `Self` is valid only in a perk and in a perk implementation | [`CE1001`](error-catalog.md#ce1001) for `T.default()`, [`CE4023`](error-catalog.md#ce4023) for a misplaced `Self` |
 | A bare-parameter lambda to a generic cannot be inferred; declare its parameter types (`\|i32 x\| ...`) | [`CE2060`](error-catalog.md#ce2060) (function), [`CE2063`](error-catalog.md#ce2063) (method-level parameter) |
 | A method call has no explicit `@(...)` slot | [`CE6102`](error-catalog.md#ce6102) |
 | Explicit type arguments are all or nothing | [`CE2062`](error-catalog.md#ce2062) |
