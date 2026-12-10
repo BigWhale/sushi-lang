@@ -4,6 +4,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **The module `<encoding/crc32>`.** `crc32(u8[] data) u32` gives the CRC-32 of gzip, zip
+  and PNG. `crc32_update(u32 crc, u8[] data) u32` continues a CRC over more bytes, with
+  the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
+
 ## [0.18.1] - 2026-12-10
 
 Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`

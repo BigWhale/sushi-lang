@@ -132,6 +132,7 @@ nav:
           - stdlib/encoding/index.md
           - Base64: stdlib/encoding/base64.md
           - Binary: stdlib/encoding/binary.md
+          - CRC-32: stdlib/encoding/crc32.md
           - Hex: stdlib/encoding/hex.md
           - MessagePack: stdlib/encoding/msgpack.md
           - Compression (zlib): stdlib/compression/zlib.md

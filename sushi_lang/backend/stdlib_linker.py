@@ -99,6 +99,7 @@ class StdlibLinker:
         "compression/zlib",
         "encoding/base64",
         "encoding/binary",
+        "encoding/crc32",
         "encoding/hex",
         "encoding/msgpack",
         "io/buf",

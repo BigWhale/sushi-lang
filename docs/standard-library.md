@@ -25,6 +25,7 @@ Complete reference for Sushi's standard library modules and types.
 - [Compression (zlib)](stdlib/compression/zlib.md) - DEFLATE and the zlib container (RFC 1950/1951)
 - [Base64](stdlib/encoding/base64.md) - Base64 text of bytes and back (RFC 4648)
 - [Binary](stdlib/encoding/binary.md) - Fixed-width integers in a byte array, in either byte order
+- [CRC-32](stdlib/encoding/crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](stdlib/encoding/hex.md) - Hexadecimal text of bytes and back
 - [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
@@ -79,6 +80,7 @@ use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
 use <compression/zlib>     # DEFLATE and the zlib container
 use <encoding/base64>      # Base64 encode and decode
+use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode
 use <encoding/msgpack>     # MessagePack decoder
 use <io/buf>               # BufReader, BufWriter: buffered over any handle
@@ -412,6 +414,12 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `read_u16_le(i64 at)` ... `read_u64_be(i64 at)` - Read a fixed-width unsigned integer from a `u8[]` at an offset, in either byte order; `Maybe.None()` when it does not fit
 - `push_u16_le(v)` ... `push_u64_be(v)` - Append the bytes of a fixed-width unsigned integer to a `u8[]`, in either byte order
+
+### Encoding (`use <encoding/crc32>`)
+
+- `crc32(u8[] data)` - The CRC-32 of the bytes (gzip, zip and PNG), as a `u32`
+- `crc32_update(u32 crc, u8[] data)` - Continue a CRC-32 over more bytes; start with 0
+- A CRC finds accidental changes. It is not a digest.
 
 ### Encoding (`use <encoding/msgpack>`)
 
