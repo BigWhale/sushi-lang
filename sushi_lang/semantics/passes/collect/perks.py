@@ -896,6 +896,7 @@ class PerkCollector:
                     name="compare", params=[Param(name="other", ty=ReceiverType())],
                     ret=BuiltinType.I32)],
                 is_public=True,
+                parents=(PerkParent(self.EQ_PERK),),
             ),
             PerkDef(
                 loc=None,

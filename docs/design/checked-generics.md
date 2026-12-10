@@ -34,7 +34,7 @@ language before this work.
 | **(b)** | A template is checked once, where it is written, with each type parameter opaque. An operation on `T` is legal only when a constraint promises it (2026-09-28) | 2 |
 | **R1** | An extension or a perk implementation on `Box@(T)` INHERITS every bound that `Box` declares. It may ADD bounds in its target: `extend@(T: Clone) List@(T) filter(...)` | 5 |
 | **R2** | `==`/`!=` need `Eq`, and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
-| **R3** | A bundle (`perk Key: Hashable + Eq`) names a set of perks, and a constraint promises the superperks of each perk ([perk-contracts.md](perk-contracts.md), PC4, PC15). `Ord` does not give `Eq` | 3.4 |
+| **R3** | A bundle (`perk Key: Hashable + Eq`) names a set of perks, and a constraint promises the superperks of each perk ([perk-contracts.md](perk-contracts.md), PC4, PC15). `Ord` has the superperk `Eq` (PC5), so `T: Ord` gives `==` | 3.4 |
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
 | **R5** | `.clone()` on `T` is opt-in, through a new predefined structural perk `Clone`. Every type that holds no resource satisfies it. A handle does not, and `.share()` stays. An opaque `T` always moves | 3.3, 8 |
 | **R6** | An element of a pack is opaque and carries the constraints of the pack. The body of an `expand` is checked once | 6 |
@@ -225,9 +225,9 @@ fn main() i32:
 
 - For a CONCRETE type argument, `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay
   structural: the derived contract satisfies them, and an implementation is the override.
-- For an OPAQUE `T`, a perk is satisfied only when `T` declares it. `T: Ord` does not
-  give `==` ([CE2514](../error-catalog.md#ce2514)), so write `@(T: Eq + Ord)`.
-  Planned: `Ord: Eq` changes this rule; see [perk-contracts.md](perk-contracts.md).
+- For an OPAQUE `T`, a perk is satisfied only when `T` declares it. `T: Ord` gives `==`
+  and `!=` too, because the predefined `Ord` has the superperk `Eq` (PC5 of
+  [perk-contracts.md](perk-contracts.md)).
 - A constraint promises the superperks of its perk too (PC15 of
   [perk-contracts.md](perk-contracts.md)). A bundle `perk Key: Hashable + Eq` names the
   set: `@(T: Key)` gives `hash()` and `==`. The bundle stays NOMINAL for a concrete type:
@@ -731,8 +731,8 @@ it.
 
 - **No generic numbers.** Arithmetic, a numeric literal as a `T` and a zero or one of `T`
   have no constraint (R2). Write the function for a numeric type.
-- **`Ord` does not give `Eq`** (R3). `@(T: Eq + Ord)` is written in full, or a bundle
-  (`perk Sorted: Eq + Ord`) names the set.
+- **`Ord` gives `Eq`** (R3, PC5). `@(T: Ord)` allows `==` and `!=`. `@(T: Eq + Ord)` and a
+  bundle (`perk Sorted: Eq + Ord`) stay valid: `Eq` is one time in the closure.
 - **No static on `T`.** A perk has no static method, so no constraint promises
   `T.make()`.
 - **A user cannot implement `Clone`** ([CE4017](../error-catalog.md#ce4017)). Allowing it later breaks no program.

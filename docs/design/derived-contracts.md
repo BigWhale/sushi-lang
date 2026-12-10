@@ -178,6 +178,10 @@ and still get the derived `Ord`. An explicit `a.compare(b)` reads the implementa
 because the `contract` method family yields to a perk (`beats_perk=False`). `a < b` still
 reads `Ord`, because the operator asks the contract and not the method name.
 
+The predefined `Ord` has the superperk `Eq` (PC5 of [perk-contracts.md](perk-contracts.md)).
+An explicit `extend X with Ord` needs an `Eq` for `X`, written or derived (CE4022 if there is
+none). A struct or an enum derives `Eq`, so the explicit `Ord` of one is valid with no `Eq`.
+
 ### 12. A library's implementations are units of the consumer
 
 A `.slib` is source, so its implementations of `Hashable`, `Eq`, `Ord` and `Display` are

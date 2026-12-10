@@ -833,10 +833,12 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. `Ord` Does Not Imply `Eq`
+### 2. `Ord` Implies `Eq`
 
-The predefined `Ord` has no superperk yet. A body with `@(T: Ord)` cannot use `==`; write
-`@(T: Ord + Eq)`.
+The predefined `Ord` has the superperk `Eq`. A body with `@(T: Ord)` can use `==` and `!=`.
+A type with an explicit `Ord` and no `Eq` (written or derived) is
+[CE4022](error-catalog.md#ce4022); a struct or an enum derives `Eq`, so it is valid there.
+You keep `compare` and `==` consistent: the compiler does not check it.
 
 ### 3. No Default Implementations
 

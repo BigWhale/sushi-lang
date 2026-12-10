@@ -1,0 +1,16 @@
+# `==` and `!=` on `T: Ord` with a struct, an enum, a string and an integer.
+# EXPECT_STDOUT_EXACT: "true false false true true false true false\n"
+struct Score:
+    i32 v
+
+enum Color:
+    Red()
+    Blue()
+
+fn both@(T: Ord)(T a, T b) string:
+    return "{a == b} {a != b}"
+
+fn main() i32:
+    let string line = "{both(Score(1), Score(1))} {both(Color.Red(), Color.Blue())}"
+    println("{line} {both("a", "a")} {both(3, 3)}")
+    return 0

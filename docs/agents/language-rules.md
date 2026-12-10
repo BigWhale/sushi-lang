@@ -155,8 +155,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   superperk satisfied, written or derived (CE4022); there is no implied implementation.
   `T: A` promises the whole closure. A method has one home in a hierarchy (CE4015); a
   diamond is valid. A cycle is CE4021, `Drop` as a superperk is CE4024. A superperk is a
-  constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has NO
-  superperk yet: `@(T: Ord)` does not give `==`.
+  constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has the
+  superperk `Eq`: `@(T: Ord)` gives `==` and `!=`, and an explicit `Ord` with no `Eq` is CE4022.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,

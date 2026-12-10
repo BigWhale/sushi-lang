@@ -31,7 +31,7 @@ Out of scope:
 | `Self` | 2.1 | done (#1473) |
 | Inheritance | 2.2 | done (#1474) |
 | Bundles | 2.2 | done (#1474) |
-| Predefined `Ord: Eq` | 2.2 | planned |
+| Predefined `Ord: Eq` | 2.2 | done (#1474) |
 | Statics on a concrete type | 2.3 | planned |
 | Statics on a type parameter, a generic base, an array target | 2.3 | planned |
 | Default bodies | 2.4 | planned |
@@ -155,11 +155,12 @@ fn shout@(T: Loud)(T x) string:
   CE4015.
 - A perk with no methods must name a superperk (PC4). A bundle is nominal.
 - `Drop` as a supertrait is [CE4024](../error-catalog.md#ce4024) (PC17).
-- Planned: the predefined `Ord: Eq` (PC5). Then `@(T: Ord)` allows `==`. A type with an explicit `Ord` and no
-  `Eq` (written or derived) is CE4022. The user keeps `compare` and `==` consistent.
+- The predefined `Ord` has the superperk `Eq` (PC5). `@(T: Ord)` allows `==` and `!=`. A type
+  with an explicit `Ord` and no `Eq` (written or derived) is CE4022. A struct or an enum
+  derives `Eq` from its fields, so `extend Score with Ord` on it is valid. The user keeps
+  `compare` and `==` consistent; the compiler does not check it.
 
-R3 of [Checked generics](checked-generics.md) now allows bundles (PC4). It still says that `Ord`
-does not give `Eq`; PC5 changes that when it is built.
+R3 of [Checked generics](checked-generics.md) allows bundles (PC4), and `Ord` gives `Eq` (PC5).
 
 The compiler implements these rules as follows. The collect pass reads the superperks of each
 perk of a unit after it collects the definitions of the unit, and before any closure walk: a

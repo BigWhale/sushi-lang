@@ -3266,7 +3266,7 @@ Anything else on a `T` is the diagnostic of the same fault on a concrete type, a
 template, with a note at `T` and a help that names the constraint: a method is
 [`CE2008`](error-catalog.md#ce2008), a comparison [`CE2514`](error-catalog.md#ce2514), a hole [`CE2035`](error-catalog.md#ce2035), `.clone()` [`CE4018`](error-catalog.md#ce4018). Arithmetic on a
 `T` has no constraint and is [`CE2518`](error-catalog.md#ce2518); a field of `T` is [`CE2106`](error-catalog.md#ce2106) and a cast is
-[`CE2014`](error-catalog.md#ce2014). `Ord` does not include `Eq` yet: `T: Ord` gives no `==`. A call, a written
+[`CE2014`](error-catalog.md#ce2014). `Ord` includes `Eq`: `T: Ord` gives `==` and `!=`. A call, a written
 type or a constructor that passes `T` to another generic needs the constraints of the
 callee among the constraints of `T` ([`CE4006`](error-catalog.md#ce4006)).
 
@@ -3575,7 +3575,7 @@ The second colon opens the body. A **bundle** has superperks and no body:
 - A bundle is nominal. A type writes a header-only implementation,
   `extend Point with Key`, with no colon and no body. A header-only implementation of a perk
   that declares a method is [`CE4005`](error-catalog.md#ce4005).
-- The predefined `Ord` has no superperk: `@(T: Ord)` does not give `==`.
+- The predefined `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. An explicit `Ord` with no `Eq`, written or derived, is [`CE4022`](error-catalog.md#ce4022).
 
 The guide is [Perks](perks.md).
 

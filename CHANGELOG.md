@@ -35,7 +35,8 @@ All notable changes to Sushi Lang will be documented in this file.
   message says "extends" for a superperk). The cache key and the library manifest
   (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
   `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
-  predefined `Ord` has no superperk yet: `@(T: Ord)` does not give `==`.
+  predefined `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. BREAKING: a type
+  with an explicit `Ord` and no `Eq`, written or derived, is now CE4022.
 
 ## [0.18.1] - 2026-12-10
 
