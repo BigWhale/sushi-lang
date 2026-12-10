@@ -1,0 +1,214 @@
+##:
+crypto/sha2 -- the SHA-2 digests of FIPS 180-4, opt in with `use <crypto/sha2>`.
+
+`sha256` gives the digest of a whole byte array. A `Sha256` takes the bytes in pieces:
+`update` as often as needed, then `finish`. A digest is bytes; use `<encoding/hex>` `encode`
+to make text of it.
+
+A digest is not a password hash: it is fast, and it has no salt. The code does not run in
+constant time. Do not use it to compare secrets.
+:##
+
+##: The round constant of each of the 64 rounds of SHA-256. :##
+const u32[64] K256 = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]
+
+##: The start state of SHA-256. :##
+const u32[8] H256 = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c,
+    0x1f83d9ab, 0x5be0cd19
+]
+
+##:
+A SHA-256 computation in progress. The struct is opaque: use `new`, `update` and `finish`.
+:##
+public opaque struct Sha256:
+    ##: The eight words of the state. :##
+    u32[] state
+    ##: The bytes of a block that is not full yet. :##
+    u8[] block
+    ##: The count of bytes in `block`. :##
+    i64 used
+    ##: The count of bytes taken so far. :##
+    u64 total
+
+##:
+Rotates a word to the right.
+
+- Parameter x: The word.
+- Parameter n: The count of bits, from 1 to 31.
+- Returns: The rotated word.
+:##
+fn rotr(u32 x, u32 n) u32:
+    return (x >> n) | (x << (32 - n))
+
+##:
+Copies bytes from `data` into the free part of a block buffer.
+
+- Parameter block: The block buffer.
+- Parameter used: The count of bytes in the buffer.
+- Parameter data: The source bytes.
+- Parameter at: The offset of the first source byte to copy.
+- Returns: The count of bytes copied: the smaller of the free space and the bytes left.
+:##
+fn fill(poke u8[] block, i64 used, u8[] data, i64 at) i64:
+    let i64 take = (block.len() as i64) - used
+    if ((data.len() as i64) - at < take):
+        take := (data.len() as i64) - at
+    foreach(i in 0..take):
+        block[used + i] := data[at + i]
+    return take
+
+##:
+Makes the padding of a message: one `0x80` byte, zero bytes, and the length of the message
+in bits, big-endian, so that the message and the padding fill whole blocks.
+
+- Parameter total: The count of bytes in the message.
+- Parameter block: The size of a block in bytes.
+- Parameter width: The size of the length field in bytes, from 8 to 16.
+- Returns: The padding bytes.
+:##
+fn padding(u64 total, i64 block, i64 width) u8[]:
+    let i64 rest = ((total % (block as u64)) as i64)
+    let i64 zeros = block - width - 1 - rest
+    if (zeros < 0):
+        zeros := zeros + block
+    let u8[] out = from([0; 1 + zeros + width])
+    out[0] := 0x80
+    let u64 bits = total.wrapping_mul(8)
+    let i64 last = (out.len() as i64) - 1
+    foreach(i in 0..8):
+        out[last - (i as i64)] := ((bits >> ((8 * i) as u64)) & 0xff) as u8
+    return out
+
+##:
+Runs the SHA-256 compression function on one block.
+
+- Parameter state: The eight words of the state. The function changes them.
+- Parameter block: The 64 bytes of the block.
+:##
+fn compress256(poke u32[] state, u8[] block) ~:
+    let u32[] w = from([0; 64])
+    foreach(t in 0..16):
+        w[t] := ((block[4 * t] as u32) << 24) | ((block[4 * t + 1] as u32) << 16) | ((block[4 * t + 2] as u32) << 8) | (block[4 * t + 3] as u32)
+    foreach(t in 16..64):
+        let u32 s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >> 3)
+        let u32 s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >> 10)
+        w[t] := w[t - 16].wrapping_add(s0).wrapping_add(w[t - 7]).wrapping_add(s1)
+    let u32 a = state[0]
+    let u32 b = state[1]
+    let u32 c = state[2]
+    let u32 d = state[3]
+    let u32 e = state[4]
+    let u32 f = state[5]
+    let u32 g = state[6]
+    let u32 h = state[7]
+    foreach(t in 0..64):
+        let u32 big1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
+        let u32 ch = (e & f) ^ ((e ^ 0xFFFFFFFF) & g)
+        let u32 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K256[t]).wrapping_add(w[t])
+        let u32 big0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
+        let u32 maj = (a & b) ^ (a & c) ^ (b & c)
+        let u32 t2 = big0.wrapping_add(maj)
+        h := g
+        g := f
+        f := e
+        e := d.wrapping_add(t1)
+        d := c
+        c := b
+        b := a
+        a := t1.wrapping_add(t2)
+    state[0] := state[0].wrapping_add(a)
+    state[1] := state[1].wrapping_add(b)
+    state[2] := state[2].wrapping_add(c)
+    state[3] := state[3].wrapping_add(d)
+    state[4] := state[4].wrapping_add(e)
+    state[5] := state[5].wrapping_add(f)
+    state[6] := state[6].wrapping_add(g)
+    state[7] := state[7].wrapping_add(h)
+
+##:
+Starts a SHA-256 computation.
+
+- Returns: A `Sha256` with no bytes taken.
+- Example:
+  ```sushi
+  let Sha256 h = Sha256.new()
+  h.update("abc".as_bytes())
+  println(encode(h.finish()))
+  ```
+:##
+public extend Sha256 static new() Sha256:
+    let u32[] state = from([0; 8])
+    foreach(i in 0..8):
+        state[i] := H256[i]
+    return Sha256(state, from([0; 64]), 0, 0)
+
+##:
+Takes more bytes into the computation.
+
+- Parameter data: The next bytes. An empty array changes nothing.
+- Example:
+  ```sushi
+  let Sha256 h = Sha256.new()
+  h.update("ab".as_bytes())
+  h.update("c".as_bytes())
+  ```
+:##
+public extend Sha256 update(poke self, u8[] data) ~:
+    self.total := self.total + (data.len() as u64)
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 took = fill(poke self.block, self.used, data, at)
+        self.used := self.used + took
+        at := at + took
+        if (self.used == 64):
+            compress256(poke self.state, self.block)
+            self.used := 0
+
+##:
+Ends the computation and gives the digest. The `Sha256` is consumed: it cannot take more
+bytes.
+
+- Returns: The digest, 32 bytes.
+- Example:
+  ```sushi
+  let Sha256 h = Sha256.new()
+  h.update("abc".as_bytes())
+  println(encode(h.finish()))
+  ```
+:##
+public extend Sha256 finish(nom self) u8[]:
+    let u8[] pad = padding(self.total, 64, 8)
+    self.update(pad)
+    let u8[] out = from([0; 32])
+    foreach(i in 0..8):
+        foreach(j in 0..4):
+            out[4 * i + j] := ((self.state[i] >> (24 - 8 * j) as u32) & 0xff) as u8
+    return out
+
+##:
+Gives the SHA-256 digest of a byte array.
+
+- Parameter data: The bytes.
+- Returns: The digest, 32 bytes.
+- Example:
+  ```sushi
+  println(encode(sha256("abc".as_bytes())))
+  ```
+:##
+public fn sha256(u8[] data) u8[]:
+    let Sha256 h = Sha256.new()
+    h.update(data)
+    return h.finish()

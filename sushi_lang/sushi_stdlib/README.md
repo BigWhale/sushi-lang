@@ -96,6 +96,8 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
   reads `EINTR` and the `fseek` whences, from `<sys/platform>`. It has no
   `.bc`, so it is in `_virtual_units`.
+- `crypto/sha2` (`src_sushi/crypto/sha2.sushi`) — the SHA-2 digests of FIPS 180-4
+  (SHA-256 for now), one-shot and in pieces.
 - `encoding/binary` (`src_sushi/encoding/binary.sushi`) — fixed-width
   unsigned integers in a `u8[]` and back, in either byte order, as extension
   methods on `u8[]`.

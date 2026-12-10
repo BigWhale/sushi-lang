@@ -136,6 +136,9 @@ nav:
           - Hex: stdlib/encoding/hex.md
           - MessagePack: stdlib/encoding/msgpack.md
           - Compression (zlib): stdlib/compression/zlib.md
+      - Cryptography:
+          - stdlib/crypto/index.md
+          - SHA-2: stdlib/crypto/sha2.md
       - Files and I/O:
           - stdlib/io/index.md
           - Console: stdlib/io/console.md

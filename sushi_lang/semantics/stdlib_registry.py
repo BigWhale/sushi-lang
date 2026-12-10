@@ -41,6 +41,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "collections/sort": _SRC_SUSHI_ROOT / "collections" / "sort.sushi",
     "collections/strings": _SRC_SUSHI_ROOT / "collections" / "strings.sushi",
     "compression/zlib": _SRC_SUSHI_ROOT / "compression" / "zlib.sushi",
+    "crypto/sha2": _SRC_SUSHI_ROOT / "crypto" / "sha2.sushi",
     "encoding/base64": _SRC_SUSHI_ROOT / "encoding" / "base64.sushi",
     "encoding/binary": _SRC_SUSHI_ROOT / "encoding" / "binary.sushi",
     "encoding/crc32": _SRC_SUSHI_ROOT / "encoding" / "crc32.sushi",

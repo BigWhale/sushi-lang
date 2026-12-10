@@ -6,6 +6,8 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<crypto/sha2>`.** `sha256(u8[] data)` gives the SHA-256 digest of FIPS 180-4
+  as 32 bytes. `Sha256` takes the bytes in pieces: `Sha256.new()`, `update`, and `finish`.
 - **The module `<encoding/crc32>`.** `crc32(u8[] data) u32` gives the CRC-32 of gzip, zip
   and PNG. `crc32_update(u32 crc, u8[] data) u32` continues a CRC over more bytes, with
   the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
