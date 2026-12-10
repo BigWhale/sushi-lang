@@ -1,0 +1,3 @@
+# The unit that an alias binds: a struct and no perk.
+public struct Spot:
+    i32 x

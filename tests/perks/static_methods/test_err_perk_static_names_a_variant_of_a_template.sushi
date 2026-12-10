@@ -1,0 +1,18 @@
+# A static perk method on a generic enum template cannot have the name of a variant
+# (CE2103): `Opt.Some()` is the variant for every instance, so the static could never be
+# called.
+# EXPECT_ERROR_CODES_EXACT: CE2103
+enum Opt@(T):
+    Some(T)
+    Nothing
+
+perk Make:
+    static fn Some() Self
+
+extend@(T) Opt@(T) with Make:
+    static fn Some() Opt@(T):
+        return Opt.Nothing()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -893,9 +893,11 @@ class ScopeAnalyzer:
             # name, so the receiver is a variable use.
             if self._is_bound_local(receiver_name):
                 self._check_expression(expr.receiver)
-            elif expr.receiver_type is not None:
-                # A type parameter in a copy of a template, or `Self` (#1475): the field
-                # holds the type, so the name is a type whatever the tables hold.
+            elif expr.receiver_type is not None or receiver_name in self._type_params:
+                # A type parameter, or `Self` (#1475). In a copy of a template the field
+                # holds the type; in the template the name is a type parameter of the
+                # body. The type parameter is the nearer binding, so it wins over a
+                # namespace alias of the name too, in the template and in the copy alike.
                 self._resolve(expr.receiver, receiver_name, BareName.TYPE)
             elif self._is_namespace(receiver_name):
                 self._resolve(expr.receiver, receiver_name, BareName.NAMESPACE)

@@ -1,0 +1,26 @@
+# `Self.x()` in an array-target implementation (`extend@(T) T[] with P`) is a static call
+# on `T[]`: in a static method and in an instance method.
+# EXPECT_STDOUT_EXACT: "0 0\n"
+perk Default:
+    static fn default() Self
+    static fn twice() Self
+    fn fresh() Self
+
+extend@(T) T[] with Default:
+    static fn default() T[]:
+        return from([])
+
+    static fn twice() T[]:
+        return Self.default()
+
+    fn fresh() T[]:
+        return Self.default()
+
+fn make@(T: Default)() T:
+    return T.twice()
+
+fn main() i32:
+    let i32[] xs = make@(i32[])()
+    let i32[] ys = xs.fresh()
+    println("{xs.len()} {ys.len()}")
+    return 0

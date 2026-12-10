@@ -133,8 +133,9 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   constraint of `T` (or a superperk of one) declares the static, else CE2102 with a help that
   names the perks; a local named `T` wins. `Self.make()` in a perk implementation is a static
   of the implementing type (CE4023 elsewhere); on an enum target `Self.Some(1)` and
-  `Self.Nothing` are its variants (the written-name path), a type parameter names none. A copy holds the type in `DotCall.receiver_type`
-  (no bare-name spelling for `Box@(i32)` or `i32[]`). A perk static on a generic base
+  `Self.Nothing` are its variants (the written-name path), a type parameter names none. A
+  copy holds the type in `DotCall.receiver_type` (no bare-name spelling for `Box@(i32)` or
+  `i32[]`). A perk static on a generic base
   (`Box.default()`) follows #573: arguments, then the declared type, else CE2060; a failed
   bound of the implementation is CE4006.
 - A static beside an instance method of one name on one type is the duplicate-function

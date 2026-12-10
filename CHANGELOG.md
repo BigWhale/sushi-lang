@@ -67,7 +67,26 @@ All notable changes to Sushi Lang will be documented in this file.
   `T`). A local named `T` hides the type parameter. A static method of a perk called on a value
   of a type parameter (CE2008) now has the help `call it as 'T.default(...)'`. A type
   parameter named `Self` (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`) is
-  now CE4023 at the type parameter, with a help to rename it.
+  now CE4023 at the type parameter, with a help to rename it. In an implementation on an enum,
+  `Self.Some(1)` and `Self.Nothing` are the variants, as `Opt.Some(1)` and `Opt.Nothing` are
+  (on a generic enum target too). A static perk method on a template target
+  (`extend@(T) Opt@(T) with P`, `extend@(T) List@(T) with P`) is judged on the base name:
+  the name of a variant is CE2103, the name of a built-in static (`List.new`) CE2097.
+- **BREAKING changes of #1475.** Each of these compiled before, or gave another code:
+  - A type parameter named `Self` (`fn f@(Self)()`, `struct Box@(Self)`) compiled; it is
+    now CE4023 at the type parameter.
+  - A perk contract or a perk implementation with two methods of one name compiled; it is
+    now CE0101 at the second one.
+  - A type parameter in a value position (`let i32 y = T`) was CE1001; it is now CE2105
+    ("'T' is a type, not a value"). `Self.x` on a target that is no enum (a struct, an
+    array, a primitive) is CE2105 too.
+  - The message of CE2097 is neutral for every collision with a built-in, an extension
+    method included: "method 'hash()' collides with the built-in 'i32.hash()'" (before:
+    "extension method 'hash()' conflicts with ...").
+  - `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
+    they are now the variants of the enum.
+  - A static perk method on a template target with the name of a variant or of a built-in
+    static compiled; it is now CE2103 or CE2097.
 
 ## [0.18.1] - 2026-12-10
 

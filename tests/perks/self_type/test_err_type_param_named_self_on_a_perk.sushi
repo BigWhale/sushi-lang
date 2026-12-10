@@ -1,0 +1,9 @@
+# A perk takes no type parameter at all, so `perk P@(Self):` is the one CE4010; the name
+# `Self` adds no CE4023.
+# EXPECT_ERROR_CODES_EXACT: CE4010
+perk P@(Self):
+    fn f() i32
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

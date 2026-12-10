@@ -85,7 +85,7 @@ from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
 from sushi_lang.semantics.passes.types.calls.methods import (
-    RESOLUTION_REPORTED, extension_answering, extension_call_result_type, reject_uncloneable,
+    RESOLUTION_REPORTED, declaration_was_refused, extension_answering, extension_call_result_type, reject_uncloneable,
     reject_unhandled_channel_chain)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
@@ -358,6 +358,11 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
     if found.method is RESOLUTION_REPORTED:
         return None
     if found.method is None:
+        if declaration_was_refused(validator, owner, name):
+            # The collect pass refused the declaration of this static (CE4015) and said
+            # so there: the call adds nothing.
+            validator.refused_before = True
+            return None
         if isinstance(owner, EnumType):
             reject_missing_variant(validator, node.loc, name, display_type(owner))
         else:

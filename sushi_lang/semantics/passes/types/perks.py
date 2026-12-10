@@ -105,7 +105,11 @@ def validate_perk_implementation(
     if tables is not None and not _is_template_target(impl):
         reject_unmet_superperks(tables, impl, _resolved_target(tables, impl.target_type),
                                 reporter)
-        target = _resolved_target(tables, impl.target_type)
+    if tables is not None:
+        # A template target (`extend@(T) Opt@(T) with P`) is judged on its base name: the
+        # dot of `Opt` holds its variants and `List.new` for every instance.
+        target = (impl.target_type if _is_template_target(impl)
+                  else _resolved_target(tables, impl.target_type))
         for method in impl.methods:
             if method.is_static:
                 _reject_static_collisions(method, target, tables, reporter)
@@ -126,6 +130,9 @@ def validate_perk_implementation(
             continue
 
         contract = required_methods[method_name]
+        if (tables is not None
+                and (perk_def.name, method_name) in tables.perks.second_names):
+            continue
         if impl_method.is_static != contract.is_static:
             _reject_static_mismatch(impl_method, contract, perk_def, reporter, tables)
             valid = False
@@ -172,22 +179,29 @@ def _reject_static_mismatch(impl: FuncDef, contract: PerkMethodSignature, perk_d
 
 def _reject_static_collisions(method: FuncDef, target: Optional[Type],
                               tables: 'SymbolTables', reporter: Reporter) -> None:
-    """A static perk method on a concrete target has one home behind the dot of the type:
-    no variant of the enum has its name (CE2103), and no built-in static of the type has
-    it (CE2097)."""
+    """A static perk method has one home behind the dot of its target: no variant of the
+    enum has its name (CE2103), and no built-in static of the type has it (CE2097). The
+    BASE name is what is looked up, so a template target (`Opt@(T)`, `List@(T)`) and an
+    instance of a generic type are judged as the concrete type is."""
     from sushi_lang.semantics.generics.type_display import display_type
     from sushi_lang.semantics.passes.collect.utils import emit_variant_collision
     from sushi_lang.semantics.statics import is_builtin_static
-    from sushi_lang.semantics.typesys import BuiltinType, EnumType
+    from sushi_lang.semantics.typesys import BuiltinType
     if target is None:
         return
     span = method.name_span or method.loc
-    if isinstance(target, EnumType) and any(v.name == method.name for v in target.variants):
-        emit_variant_collision(reporter, method.name, span, display_type(target),
-                               tables.enums.spans.get(target.name),
-                               tables.enums.files.get(target.name))
-    owner = target.value if isinstance(target, BuiltinType) else getattr(
-        target, "generic_base", None) or getattr(target, "name", None)
+    owner = (target.value if isinstance(target, BuiltinType)
+             else getattr(target, "base_name", None) or getattr(target, "generic_base", None)
+             or getattr(target, "name", None))
+    if owner is None:
+        return
+    enum = tables.enums.by_name.get(owner) or tables.generic_enums.by_name.get(owner)
+    if enum is not None and any(v.name == method.name for v in enum.variants):
+        emit_variant_collision(reporter, method.name, span, owner,
+                               tables.enums.spans.get(owner)
+                               or tables.generic_enums.spans.get(owner),
+                               tables.enums.files.get(owner)
+                               or tables.generic_enums.files.get(owner))
     if is_builtin_static(owner, method.name):
         er.emit_with(reporter, er.ERR.CE2097, span, name=method.name,
                      type=display_type(target)) \
@@ -308,7 +322,7 @@ def validate_template_header(validator, impl: ExtendWithDef) -> None:
     """
     perk_def = validator.perk_table.by_name.get(impl.perk_name)
     if perk_def is not None and not reject_unnamable_implemented_perk(validator, impl):
-        validate_perk_implementation(impl, perk_def, validator.reporter)
+        validate_perk_implementation(impl, perk_def, validator.reporter, validator.tables)
         existing = _template_extensions_beside(impl, validator.tables)
         if existing is not None:
             _reject_name_conflicts(impl, existing, validator.reporter)

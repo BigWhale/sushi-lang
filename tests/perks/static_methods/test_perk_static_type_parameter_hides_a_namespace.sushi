@@ -1,0 +1,19 @@
+# A namespace alias with the name of a type parameter: in `T.default()` the type parameter
+# is the nearer binding, in the template check and in each copy alike.
+# EXPECT_STDOUT_EXACT: "7 1\n"
+use "helpers/spots" as T
+
+perk Default:
+    static fn default() Self
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let T.Spot s = T.Spot(1)
+    println("{make@(i32)()} {s.x}")
+    return 0

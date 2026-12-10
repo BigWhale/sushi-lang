@@ -526,8 +526,8 @@ the target type in the place of `Self` (`normalize_method`), and the monomorphiz
 type argument of a copy. SHIR lowering gives `Static(type, name)`. One decision there
 (`HeldType.variant_of`, `shir/lower_nodes.py`) reads `Self` as the written name of its target
 (the base name of a generic target), so on an enum `Self.Some(1)` and `Self.Nothing` are the
-variants that the name gives; a type parameter names no variant, and its call is a static. In a template check, the
-opaque `T` has the statics that its constraints promise (`get_method(..., static=True)` on a
+variants that the name gives; a type parameter names no variant, and its call is a static.
+In a template check, the opaque `T` has the statics that its constraints promise (`get_method(..., static=True)` on a
 `TypeParameter`); in a copy, the type argument is the owner, and the static rung order above
 applies to it.
 

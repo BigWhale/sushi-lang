@@ -1792,7 +1792,7 @@ A static is called on the TYPE name, and an array type has no spelling in an exp
 - `a value of an enum is one of its variants`
 - `` a value of a struct is a construction or a static: `{name}(...)` ``
 
-A type name is written in a TYPE position -- a declaration, an annotation, a constraint -- and behind its own dot, where it names a member. It is not a value, so a value position cannot hold it. The fault is the POSITION and not the name. Write a value of the type: a variant for an enum, a construction or a static for a struct.
+A type name is written in a TYPE position -- a declaration, an annotation, a constraint -- and behind its own dot, where it names a member. It is not a value, so a value position cannot hold it. The fault is the POSITION and not the name. Write a value of the type: a variant for an enum, a construction or a static for a struct. A type parameter of the body is a type name too: `T` in a value position is this error, and `T.default()` is a static call. `Self` before a dot in a perk implementation is the target: a member read (`Self.x`) on a target that is no enum is this error, as `Point.x` is.
 
 ### CE2106 {#ce2106}
 

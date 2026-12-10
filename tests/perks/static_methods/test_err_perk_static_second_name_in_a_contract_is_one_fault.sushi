@@ -1,0 +1,17 @@
+# A contract that declares one name twice (a static, then an instance method) is CE0101.
+# An implementation of the dropped shape is the same fault: no CE4014 beside it.
+# EXPECT_ERROR_CODES_EXACT: CE0101
+perk A:
+    static fn make() Self
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() i32:
+        return 1
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

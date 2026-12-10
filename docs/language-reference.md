@@ -3548,8 +3548,8 @@ error channel. The rules of the contract:
   copy calls the static of its type argument, an array (`i32[]`) and a generic instance
   (`Box@(i32)`) included. A local named `T` hides the type parameter. In a perk implementation,
   `Self.make()` is a static call on the implementing type; on an enum target `Self.Some(1)` and
-  `Self.Nothing` are the variants, as `Opt.Some(1)` and `Opt.Nothing` are. A static of a perk template on a
-  generic base (`Box.default()`) takes its type arguments from the arguments first, then from
+  `Self.Nothing` are the variants, as `Opt.Some(1)` and `Opt.Nothing` are. A static of a
+  perk template on a generic base (`Box.default()`) takes its type arguments from the arguments first, then from
   the declared type of the position ([`CE2060`](error-catalog.md#ce2060) when neither gives
   one), and the bound of the implementation must hold
   ([`CE4006`](error-catalog.md#ce4006)).

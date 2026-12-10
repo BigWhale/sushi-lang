@@ -368,9 +368,11 @@ Perks are simple on purpose. Know these limits:
   `@(T: Ord)` allows `==`.
 - **No default implementations.** Each type implements every method of the perk. A perk
   cannot give a fallback body.
-- **Statics on a concrete type only.** A perk can hold a static method, and
-  `Point.default()` calls it. A call on a type parameter, `T.default()`, is not in the
-  language yet ([`CE1001`](../error-catalog.md#ce1001)).
+- **Statics through a perk.** A perk can hold a static method. `Point.default()` calls
+  it on a concrete type, and `T.default()` calls it on a type parameter whose constraints
+  promise it (else [`CE2102`](../error-catalog.md#ce2102)). An array type has no spelling
+  before a dot: `i32[].default()` is not in the language, and `T.default()` with `T = i32[]`
+  is the call.
 - **One home for a name.** A perk method and an extension method with the same name on the
   same type is an error ([`CE4007`](../error-catalog.md#ce4007)). A name is a contract method or a convenience method,
   never both.

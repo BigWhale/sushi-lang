@@ -81,6 +81,10 @@ class PerkTable:
     unmet: UnmetSuperperks = field(default_factory=UnmetSuperperks, repr=False)
     # The edges a cycle check cut (CE4021), as (perk, superperk). No walk reads them.
     _cut: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # Each (perk, method) whose contract declared the name twice (CE0101, #1475). The
+    # second one was dropped, so an implementation of that shape is the same fault and
+    # is not judged against the first one again (CE4014).
+    second_names: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.
     _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
 
@@ -536,8 +540,13 @@ class PerkImplementationTable:
         from sushi_lang.semantics.generics.extensions import substitute_header
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.constraints import target_bounds_hold
-        base = getattr(target_type, "generic_base", None)
-        args = getattr(target_type, "generic_args", None) or ()
+        from sushi_lang.semantics.generics.extension_targets import (
+            element_base_key, target_element)
+        # An array target (`extend@(T) T[] with P`) is keyed by the element base key, and
+        # its one argument is the element (#1475: `Self.x()` in such a body).
+        base = element_base_key(target_type) or getattr(target_type, "generic_base", None)
+        args = ((target_element(target_type),) if element_base_key(target_type) is not None
+                else getattr(target_type, "generic_args", None) or ())
         templates = self.templates
         holds = self.holds_bound
         if (templates is None or holds is None or base is None
@@ -1016,8 +1025,10 @@ class PerkCollector:
             if method.is_static:
                 _reject_static_receiver(self.r, method)
         if perk.methods:
-            perk.methods[:] = _drop_second_names(self.r, name, perk.methods,
-                                                 self.current_unit_file)
+            kept = _drop_second_names(self.r, name, perk.methods, self.current_unit_file)
+            self.perks.second_names.update(
+                (name, method.name) for method in perk.methods if method not in kept)
+            perk.methods[:] = kept
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a
         # plain function returning one (CE2417, #314): the implementation would hand out a

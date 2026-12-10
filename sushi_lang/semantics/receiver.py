@@ -238,7 +238,9 @@ def _receiver_type_params(program: "Program"):
     """Each written type parameter named `Self`, with its declaration: (param, decl)."""
     from sushi_lang.semantics.ast_walk import is_written
 
-    for decl in (*program.structs, *program.enums, *program.perks, *program.functions,
+    # A perk is not walked: it takes no type parameter at all, and CE4010 is that one
+    # fault (`perk P@(Self):`).
+    for decl in (*program.structs, *program.enums, *program.functions,
                  *program.extensions, *program.generic_extensions, *program.perk_impls,
                  *program.generic_perk_impls):
         if not is_written(decl):

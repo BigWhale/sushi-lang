@@ -13,7 +13,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.statics import (static_template)
-from sushi_lang.semantics.typesys import IteratorType, Type
+from sushi_lang.semantics.typesys import ArrayType, DynamicArrayType, IteratorType, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.types import TypeValidator
@@ -176,6 +176,10 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     elif resolve_method(validator, target, method) is not None:
         diag.help(f"'{method}' is an instance method here: call it on a value "
                   f"of '{display_type(target)}', not on the type name")
+    elif isinstance(target, (ArrayType, DynamicArrayType)):
+        diag.help(f"an array type takes a static only from a perk "
+                  f"('extend@(T) T[] with P' with 'static fn {method}'), and a type "
+                  f"parameter calls it ('T.{method}()')")
     elif isinstance(target, IteratorType):
         diag.help("an iterator has no static method but 'Iterator.new': write a free "
                   "function")
