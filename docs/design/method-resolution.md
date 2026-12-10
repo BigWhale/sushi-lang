@@ -514,6 +514,24 @@ a static perk method beside an extension static of one name is
 [CE4007](../error-catalog.md#ce4007), and the order cannot decide between the two. It decides
 only which table answers first.
 
+### A type parameter and `Self` before the dot (#1475)
+
+A type parameter of the body (`T.default()`) and `Self` in a perk implementation
+(`Self.make()`) stand before a dot as a type. The scope pass reads the type parameters of the
+body in progress (`ScopeAnalyzer.is_type`); `names_a_type` stays a question about the tables.
+A local of the name wins. A name rewrite cannot carry the type of a copy, because
+`Box@(i32)`, `i32[]` and a type behind an alias have no bare-name spelling. So the call holds
+the type in `DotCall.receiver_type`: the AST builder writes `Self` there, the collect pass puts
+the target type in the place of `Self` (`normalize_method`), and the monomorphizer writes the
+type argument of a copy. SHIR lowering gives `Static(type, name)`. In a template check, the
+opaque `T` has the statics that its constraints promise (`get_method(..., static=True)` on a
+`TypeParameter`); in a copy, the type argument is the owner, and the static rung order above
+applies to it.
+
+A static of a perk template on a generic base (`Box.default()`) follows #573: the arguments
+first, then the declared type of the position, else CE2060. The call judges the bound of the
+template (CE4006), and `PerkCopies` cuts the copy.
+
 The refusal for a type whose dot holds no such member is **[CE2102](../error-catalog.md#ce2102)**. The fault is the
 POSITION, not the name: the scope pass lets a type name through in a receiver position and
 leaves the answer to the pass that has the method tables.
@@ -549,9 +567,10 @@ outnumbers a static call 22 to 1 (10,469 to 479).
 
 - **No `::`.** A second path operator to disambiguate what a dot already means is a
   bigger change than the feature, and on a struct the dot is not ambiguous at all.
-- **No static call on a type parameter, for now.** A perk can hold a static method (#1475),
-  and a call on a concrete type reaches it. The call on a type parameter (`T.default()`,
-  `Self.default()`) is planned ([Perk contracts](perk-contracts.md), section 2.3).
+- **No static call on a type parameter that no constraint promises.** A perk can hold a
+  static method (#1475). A call on a type parameter (`T.default()`) reaches it when a
+  constraint of `T` (or a superperk of one) declares it; else the call is
+  [CE2102](../error-catalog.md#ce2102) ([Perk contracts](perk-contracts.md), section 2.3).
 - **No overloading.** A name has one home; both collisions above are refusals.
 
 A static exports through a library, as an instance method does: a `.slib` ships the

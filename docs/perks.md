@@ -217,8 +217,59 @@ fn main() i32:
 - The perk rung is asked before the extension statics
   ([Method resolution](design/method-resolution.md)).
 
-A call on a type parameter (`T.default()`, `Self.default()`) and on a generic base
-(`Box.default()`) is planned (see [Known Limitations](#known-limitations)).
+#### A static through a type parameter, `Self`, and a generic base
+
+A generic body calls a static on its type parameter: `T.default()`. The constraints of `T`
+must promise the static (a superperk of a constraint counts). Each copy of the body calls the
+implementation of its type argument: a primitive, a struct, an enum, an instance of a generic
+type (`Box@(i32)`) or an array (`i32[]`). An array type has no spelling before a dot, so
+`T.default()` is the only call of a static on an array target.
+
+In a perk implementation, `Self.make()` is a static call on the implementing type. On a
+generic target (`extend@(T) Box@(T) with P`) `Self` is `Box@(T)`.
+
+A static on a generic base (`Box.default()`) follows the rule of an extension static: first
+the arguments, then the declared type of the position. The bound of the implementation must
+hold for the type arguments.
+
+```sushi
+perk Default:
+    static fn default() Self
+
+struct Box@(T):
+    T item
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+extend@(T: Default) Box@(T) with Default:
+    static fn default() Box@(T):
+        return Box(T.default())
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i32 n = make@(i32)()
+    let Box@(i32) b = Box.default()
+    let Box@(i32) c = make@(Box@(i32))()
+    println("{n} {b.item} {c.item}")
+    return 0
+```
+
+**Rules:**
+- `T.x()` where no constraint of `T` gives a static `x` is [CE2102](error-catalog.md#ce2102),
+  with a note at `T` and a help that names the perks that declare `static fn x`.
+- A local variable named `T` hides the type parameter: `T.x()` is then a method call on the
+  local.
+- On a generic base, a type argument that neither an argument nor the position gives is
+  [CE2060](error-catalog.md#ce2060). A type argument that does not satisfy the bound of the
+  implementation is [CE4006](error-catalog.md#ce4006).
+- A static contract method called on a value of `T` is [CE2008](error-catalog.md#ce2008); the
+  help says to call it as `T.name(...)`.
+- `Self` before a dot outside a perk implementation is [CE4023](error-catalog.md#ce4023), and
+  so is a type parameter named `Self`.
 
 ### Error Channels on Perk Methods
 
@@ -864,7 +915,7 @@ Perk-related compiler errors:
 | [CE4022](error-catalog.md#ce4022) | A superperk that the target does not satisfy | `extend Dog with Loud:` with `perk Loud: Named` and no `Named` for `Dog` |
 | [CE4024](error-catalog.md#ce4024) | `Drop` as a superperk | `perk Gone: Drop:` |
 | [CE4014](error-catalog.md#ce4014) | The static marker of the contract and of the implementation do not agree | `static fn get() i32` in an implementation of `fn get() i32` |
-| [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self` |
+| [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self`, `fn f@(Self)()`, `Self.make()` in a function |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |
 | [CE2110](error-catalog.md#ce2110) | Function type as the target | `extend fn(i32) -> i32 with Show:` |
 | [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint or superperk list | `public fn f@(T: MyPrivatePerk)(T x) ~`, `public perk Loud: MyPrivatePerk:` |
@@ -897,12 +948,11 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 Each implementation must write every method of the perk. A perk method has no body in the
 perk declaration.
 
-### 3. Static Methods on a Concrete Type Only, and No `Self(...)`
+### 3. No `Self(...)`, and No Static on an Array Type Name
 
-A static perk method is called on a concrete type (`Point.default()`, `i32.default()`). A call on
-a type parameter (`T.default()`, `Self.default()` in a body) and on a generic base
-(`Box.default()`) is planned. Today `T.default()` is [CE1001](error-catalog.md#ce1001). A body
-cannot construct a value with `Self(...)`; it writes the type name.
+A body cannot construct a value with `Self(...)`; it writes the type name. An array type has no
+spelling before a dot (`i32[].default()`): a static of an array target is called through a type
+parameter (`T.default()`).
 
 ## Best Practices
 

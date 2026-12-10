@@ -53,8 +53,21 @@ All notable changes to Sushi Lang will be documented in this file.
   types, `bool`, `char`, `string`), so an extension static on any primitive can be called:
   `extend i32 static zero() i32` gives `i32.zero()`. `static fn new() Self` is writable in a
   perk and in an implementation. The cache key and the library manifest (`"static"` on a
-  method record) carry the marker, and `--lib-info` prints `static fn`. A call on a type
-  parameter (`T.default()`) and on a generic base is a later step.
+  method record) carry the marker, and `--lib-info` prints `static fn`.
+- **A static perk method through a type parameter, `Self` and a generic base (#1475, step
+  (b)).** A generic body calls `T.default()` when a constraint of `T`, or a superperk of one,
+  declares the static. Each copy calls the static of its type argument: a primitive, a struct,
+  an enum, a type behind an alias, an instance of a generic type (`Box@(i32)`) and an array
+  (`i32[]`, which has no spelling before a dot). `Self.make()` in a perk implementation is a
+  static call on the implementing type (`Box@(T)` on a generic target); `Self.x()` in any other
+  body is CE4023. `Box.default()` on a perk template takes its type arguments from the
+  arguments, then from the declared type (CE2060 when neither gives one), and the bound of
+  the implementation is checked (CE4006). `T.x()` that no constraint promises is CE2102, with
+  a note at `T` and a help that names the perks that declare `static fn x` (before, CE1001 at
+  `T`). A local named `T` hides the type parameter. A static method of a perk called on a value
+  of a type parameter (CE2008) now has the help `call it as 'T.default(...)'`. A type
+  parameter named `Self` (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`) is
+  now CE4023 at the type parameter, with a help to rename it.
 
 ## [0.18.1] - 2026-12-10
 

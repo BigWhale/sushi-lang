@@ -3542,8 +3542,16 @@ error channel. The rules of the contract:
   the dot: `Point.default()`, `geo.Point.default()`, `Mode.default()`, `i32.default()`. The
   perk rung is asked before the extension statics. A static perk method cannot have the name
   of a variant of its enum ([`CE2103`](error-catalog.md#ce2103)) or of a built-in static of its
-  type ([`CE2097`](error-catalog.md#ce2097)). A call on a type parameter (`T.default()`) is
-  planned.
+  type ([`CE2097`](error-catalog.md#ce2097)). A generic body calls a static on its type
+  parameter (`T.default()`): a constraint of `T` (or a superperk of one) must declare it, else
+  [`CE2102`](error-catalog.md#ce2102), with a help that names the perks that declare it. Each
+  copy calls the static of its type argument, an array (`i32[]`) and a generic instance
+  (`Box@(i32)`) included. A local named `T` hides the type parameter. In a perk implementation,
+  `Self.make()` is a static call on the implementing type. A static of a perk template on a
+  generic base (`Box.default()`) takes its type arguments from the arguments first, then from
+  the declared type of the position ([`CE2060`](error-catalog.md#ce2060) when neither gives
+  one), and the bound of the implementation must hold
+  ([`CE4006`](error-catalog.md#ce4006)).
 - **`Self`** names the implementing type. In a perk definition, it can be a parameter type,
   the return type and a part of a type (`Maybe@(Self)`, `Self[]`, `List@(Self)`,
   `(Self, Self)`, a function type, `peek Self`, `poke Self`). In `extend T with P:`, `Self`
@@ -3552,7 +3560,7 @@ error channel. The rules of the contract:
   constraint `@(T: P)`, `Self` is `T`, so a method of `P` that returns `Self` answers `T`.
   `Self` in any other place (a function, a plain extension, a struct field, the target of
   an implementation) is [`CE4023`](error-catalog.md#ce4023), and so are `| Self` in the channel of a perk
-  method and a declaration named `Self`. A body constructs a value with the type name, not
+  method, a declaration named `Self` and a type parameter named `Self` (`fn f@(Self)()`). A body constructs a value with the type name, not
   with `Self(...)`.
 
 A **perk method** takes the error channel, and the perk states it in the contract:

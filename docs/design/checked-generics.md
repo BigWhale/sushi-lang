@@ -146,10 +146,13 @@ again.
 | `Hashable` | `x.hash()` |
 | `Clone` | `x.clone()`, and `.clone()` of a type that holds `T` (`List@(T)`, `Box@(T)`, `Maybe@(T)`) |
 | `Hashable + Eq` | a `HashMap@(T, V)` key |
+| a user perk | each method that it or a superperk declares: `x.m()` for an instance method, `T.m()` for a static method (`static fn m() Self`, #1475) |
 
 A refusal reuses the code of the same fault on a concrete type: [CE2514](../error-catalog.md#ce2514) for a
 comparison, [CE2035](../error-catalog.md#ce2035) for a hole, [CE2115](../error-catalog.md#ce2115) for `print`, [CE2008](../error-catalog.md#ce2008) for a method,
-[CE2100](../error-catalog.md#ce2100) for `contains`, [CE2054](../error-catalog.md#ce2054) and [CE2055](../error-catalog.md#ce2055) for a key. `.clone()` has its own code,
+[CE2100](../error-catalog.md#ce2100) for `contains`, [CE2054](../error-catalog.md#ce2054) and [CE2055](../error-catalog.md#ce2055) for a key,
+[CE2102](../error-catalog.md#ce2102) for a static (`T.make()`) that no constraint promises, with
+a help that names the perks that declare `static fn make`. `.clone()` has its own code,
 [CE4018](../error-catalog.md#ce4018) (3.3).
 
 ```sushi
@@ -178,7 +181,6 @@ fn main() i32:
 | a field (`x.weight`) | [CE2106](../error-catalog.md#ce2106) | a perk has no fields |
 | a cast (`x as i32`, `v as T`) | [CE2014](../error-catalog.md#ce2014) | a cast reads the concrete type |
 | a `T` where a concrete type is expected: an argument, a `return`, a `let` of a concrete type | [CE2006](../error-catalog.md#ce2006), [CE2003](../error-catalog.md#ce2003), [CE2002](../error-catalog.md#ce2002) | `T` is not `i32` in every copy. These are the ordinary type mismatches: they name `T` and carry no note at it (CE2002 notes the `let`) |
-| a static (`T.make()`) | [CE1001](../error-catalog.md#ce1001) ("use of undeclared identifier") | a perk has no static ([Perks, Known Limitations](../perks.md#known-limitations)) |
 | a method of a built-in family (`len`, `push`, `to_bits`) | [CE2008](../error-catalog.md#ce2008) | no family claims an opaque receiver |
 
 <!-- docs-sweep: error CE2518 -->
@@ -700,6 +702,7 @@ layout for it.
 | Code | In a template |
 |---|---|
 | [CE2008](../error-catalog.md#ce2008) | a method that no constraint promises; the help names the perks that declare it |
+| [CE2102](../error-catalog.md#ce2102) | a static on `T` (`T.make()`) that no constraint promises; the help names the perks that declare `static fn make` |
 | [CE2514](../error-catalog.md#ce2514) | `==`/`!=` with no `Eq` and no `Ord`, `<` with no `Ord` |
 | [CE2518](../error-catalog.md#ce2518) | arithmetic on a type parameter |
 | [CE2035](../error-catalog.md#ce2035), [CE2115](../error-catalog.md#ce2115) | a hole, `print` or `println` with no `Display` |
@@ -733,8 +736,9 @@ it.
   have no constraint (R2). Write the function for a numeric type.
 - **`Ord` gives `Eq`** (R3, PC5). `@(T: Ord)` allows `==` and `!=`. `@(T: Eq + Ord)` and a
   bundle (`perk Sorted: Eq + Ord`) stay valid: `Eq` is one time in the closure.
-- **No static on `T`.** A perk has no static method, so no constraint promises
-  `T.make()`.
+- **A static on `T` only through a perk.** `T.make()` is legal when a constraint (or a
+  superperk of one) declares `static fn make` (#1475). There is no static of a built-in
+  family on `T` (`T.new()`, `T.from_bits(...)`).
 - **A user cannot implement `Clone`** ([CE4017](../error-catalog.md#ce4017)). Allowing it later breaks no program.
 - **A consumed library is not checked again.** A library that an older compiler built,
   and that `--ignore-compiler-version` lets in, keeps the per-instance behaviour at the

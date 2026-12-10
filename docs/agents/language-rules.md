@@ -129,8 +129,13 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   disagreement of the markers is CE4014. The call is on a concrete type (`Point.default()`); the
   perk rung is asked before the extension statics. A static perk method cannot have the name of
   a variant (CE2103) or of a built-in static of its type (CE2097). A static called on a value is
-  CE2008, an instance method called on a type CE2102. `T.default()` on a type parameter is not
-  built yet (CE1001).
+  CE2008, an instance method called on a type CE2102. A generic body calls `T.default()` when a
+  constraint of `T` (or a superperk of one) declares the static, else CE2102 with a help that
+  names the perks; a local named `T` wins. `Self.make()` in a perk implementation is a static
+  of the implementing type (CE4023 elsewhere). A copy holds the type in `DotCall.receiver_type`
+  (no bare-name spelling for `Box@(i32)` or `i32[]`). A perk static on a generic base
+  (`Box.default()`) follows #573: arguments, then the declared type, else CE2060; a failed
+  bound of the implementation is CE4006.
 - A static beside an instance method of one name on one type is the duplicate-function
   error; a static that spells a VARIANT is refused; a type whose dot holds no such member has
   its own error (the fault is the position, not the name).
@@ -150,8 +155,9 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   override (#696).
 - `Self` names the implementing type in a perk definition and in `extend T with P:` (signatures
   and bodies; the written `T` stays valid; with `extend@(T) Box@(T) with P` it is `Box@(T)`).
-  Through `@(T: P)` it is `T`. Anywhere else, `| Self` in a perk channel and a declaration
-  named `Self` are CE4023. No `Self(...)` constructor: write the type name.
+  Through `@(T: P)` it is `T`. Anywhere else, `| Self` in a perk channel, a declaration
+  named `Self` and a type parameter named `Self` (at the parameter) are CE4023. No
+  `Self(...)` constructor: write the type name.
 - No specialization: a template and a concrete target of one perk on one base are CE4002,
   in either order. A name has exactly ONE home: a perk method beside an extension method of
   the same name on one type is an error.

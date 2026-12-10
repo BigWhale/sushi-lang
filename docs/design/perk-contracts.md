@@ -33,7 +33,7 @@ Out of scope:
 | Bundles | 2.2 | done (#1474) |
 | Predefined `Ord: Eq` | 2.2 | done (#1474) |
 | Statics on a concrete type | 2.3 | done (#1475, step (a)): the declaration, the implementation, the call on a struct, an enum, a type behind an alias and every primitive; an array target implements a perk with a static |
-| Statics on a type parameter, a generic base, an array target | 2.3 | planned (#1475, step (b)): `T.default()`, `Self.default()`, the #573 rule for `Box.default()` |
+| Statics on a type parameter, a generic base, an array target | 2.3 | done (#1475, step (b)): `T.default()` (the superperk closure included), `Self.x()` in an implementation, the #573 rule for `Box.default()`, an array and a generic instance as the type argument; a type parameter named `Self` is CE4023 (PC23) |
 | Default bodies | 2.4 | planned |
 | Header-only implementation | 2.4 | done for PC3 (#1474); a header-only implementation with default bodies comes with them |
 
@@ -63,6 +63,7 @@ Out of scope:
 | **PC20** | A constructor call `Self(...)` is not in this work. A body writes the type name to construct. An opaque `Self` (a default body) cannot construct in any case |
 | **PC21** | A perk static is asked before an extension static: the rule "built-in beats perk beats extension" of [Method resolution](method-resolution.md) holds |
 | **PC22** | Every primitive type name can stand before a dot: the ten number types, `bool`, `char` and `string` (`i32.default()`, `bool.default()`). Before this rule, only `f32`, `f64`, `string` and `char` could. Rust (`i32::default()`) and Swift (`Int.zero`) accept every type name |
+| **PC23** | A type parameter cannot be named `Self` (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`): [CE4023](../error-catalog.md#ce4023) at the type parameter, with a help to rename it. A use of `Self` in that declaration gets no second CE4023 (ruling of 2026-12-10) |
 
 ### Other languages
 
@@ -229,8 +230,11 @@ let i32[] xs = make@(i32[])()             # type parameter, an array target
 - A local variable named `T` hides the type parameter `T` in `T.foo()`. The local wins.
 
 The declaration, the implementation and the call on a concrete type are done (#1475, step (a)).
-Today `T.x()` on a type parameter is still [CE1001](../error-catalog.md#ce1001); the type-parameter
-receiver and the generic base are step (b).
+The type-parameter receiver, `Self.x()` and the generic base are done too (step (b)). The call
+holds the type that its receiver name stands for (`DotCall.receiver_type`): `Self` is written
+there by the AST builder and filled by the collect pass, and a copy of a template gets its type
+argument there from the monomorphizer, because `Box@(i32)`, `i32[]` and a type behind an alias
+have no bare-name spelling. See [Method resolution](method-resolution.md).
 
 ### 2.4 Default bodies
 

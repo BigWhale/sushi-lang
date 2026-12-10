@@ -1130,8 +1130,9 @@ Variable declaration with 'let' requires an explicit type annotation.
 - `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
 - `did you mean '{namespace}.{closest}'?`
 - `'{method}' is a static method: call it as '{type}.{method}(...)'`
+- `'{method}' is a static method of {perks}: call it as '{param}.{method}(...)'`
 
-Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more. A static method of a perk called on a value of a type parameter is this error too, and the help says to call it on the type parameter: `T.default()`.
 
 ### CE2009 {#ce2009}
 
@@ -1453,7 +1454,7 @@ Dynamic arrays are not allowed as HashMap keys due to memory management constrai
 - `bind the result to a declared type ('let {base}@(...) x = {base}.{method}(...)'), or name {params} in a parameter so the argument solves it`
 - `a static whose return does not name '{base}' has no declared type to read from -- name {params} in a parameter, or make it a generic free function ('fn {method}@(T)(...)'), which takes explicit type arguments`
 
-Type inference failed for a generic call. A generic FREE function solves its type parameters from its arguments, and a parameter named only in the return has no source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that names no type parameter solves nothing, and the argument check types it at that parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64`. A literal at a type parameter takes no type from its sibling: `same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in two steps, as one resolution: from the arguments, for every target type parameter a parameter names, then from the declared type at the binding site for the rest. A parameter neither step reaches is this error, and the text names both sources and the parameter. When the unifier knows why an argument does not fit, the reason names it: a fixed-size parameter takes an array of that size alone, so `T[3]` against an `i32[4]` says 'the parameter is 'T\[3\]', the argument is 'i32\[4\]''.
+Type inference failed for a generic call. A generic FREE function solves its type parameters from its arguments, and a parameter named only in the return has no source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that names no type parameter solves nothing, and the argument check types it at that parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64`. A literal at a type parameter takes no type from its sibling: `same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in two steps, as one resolution: from the arguments, for every target type parameter a parameter names, then from the declared type at the binding site for the rest. A parameter neither step reaches is this error, and the text names both sources and the parameter. A static method of a perk template on a generic base (`extend@(T) Box@(T) with Default`, then `Box.default()`) follows the same two steps. When the unifier knows why an argument does not fit, the reason names it: a fixed-size parameter takes an array of that size alone, so `T[3]` against an `i32[4]` says 'the parameter is 'T\[3\]', the argument is 'i32\[4\]''.
 
 ### CE2061 {#ce2061}
 
@@ -1753,8 +1754,11 @@ An array extension target's element position takes exactly two spellings: a bare
 
 - `'{method}' is an instance method here: call it on a value of '{type}', not on the type name`
 - `declare it as 'extend {type} static {method}(...)'`
+- `{perks} declares 'static fn {method}': add a constraint, {bound}`
+- `'{method}' is an instance method: call it on a value of '{param}', not on the type parameter`
+- `no perk declares 'static fn {method}'; a type parameter has the statics of its constraints and nothing more`
 
-A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type.
+A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type. On a type parameter (`T.make()`), the type has the statics that its constraints promise, the superperks included, and nothing more: a note points at the declaration of the parameter, and the help names the perks that declare `static fn make`. Add one of them to the constraints.
 
 ### CE2103 {#ce2103}
 
@@ -3228,11 +3232,14 @@ The compiler runs the `drop()` method of the predefined `Drop` perk at the scope
 
 **Message:** `'Self' cannot stand in {place}`
 
-**Help:** `'Self' names the implementing type in a perk definition and in a perk implementation ('extend T with P:'); write the type name here`
+**Help:**
+
+- `'Self' names the implementing type in a perk definition and in a perk implementation ('extend T with P:'); write the type name here`
+- `'Self' is a reserved type name; rename the type parameter ('@(T)')`
 
 `Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T`, in the signatures and in the bodies. The written `T` stays valid beside it. With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there.
 
-The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1 and PC2.
+The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name, and a type parameter cannot either (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`): the error is at the type parameter, and a use of `Self` in that declaration is not reported again. `Self.make()` is a static call on the implementing type in a perk implementation, and this error in every other body. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1 and PC2.
 
 ### CE4024 {#ce4024}
 
