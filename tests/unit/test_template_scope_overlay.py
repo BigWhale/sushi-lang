@@ -95,7 +95,7 @@ def test_the_promised_methods_stay_in_the_overlay():
     overlay = template_scope(program).tables
     promised = TypeParameter("T", owner=TemplateId("main", "f"), constraints=("Hashable",))
     assert overlay.perk_impls.get_method(promised, "hash") is not None
-    assert overlay.perk_impls.implementations is program.perk_impls.implementations
+    assert overlay.perk_impls.implementations is not program.perk_impls.implementations
     assert overlay.perk_impls.promised
     assert program.perk_impls.promised is None
     assert program.perk_impls.get_method(promised, "hash") is not None

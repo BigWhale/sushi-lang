@@ -64,20 +64,17 @@ class TemplateScope:
         intern_generic_type_refs(self.tables, self.monomorphizer, self.reporter, (ty,))
 
 
-def template_scope(tables: 'SymbolTables', *, isolated: bool = False) -> TemplateScope:
+def template_scope(tables: 'SymbolTables') -> TemplateScope:
     """A fresh overlay over the program tables, for the check of one template.
 
     Every table that a check copy writes is a scratch one: the struct and enum tables
     (instances and their derived methods), the late interner, and the extension queues.
-    A late function request is not made at all. The perk-implementation table is a copy
-    that shares the program's implementations and keeps the methods it answers for an
-    opaque type in a table of its own. Every other table is the program's, and the check
-    copy only reads it.
-
-    `isolated` is for a question about a concrete instance that no unit reaches (CE4022,
-    #1474): the perk-implementation table then has the implementations in dicts of its
-    own and its own cut-on-miss hook, so a template copy that the question cuts stays in
-    the overlay and is never adopted or checked.
+    A late function request is not made at all. The perk-implementation table has the
+    program's implementations in dicts of its own, a promise table of its own and a
+    cut-on-miss hook of its own: a body under check can name a concrete instance, and the
+    template copy that the question cuts stays in the overlay, so the program never adopts
+    or checks it (#1474). Every other table is the program's, and the check copy only
+    reads it.
     """
     from sushi_lang.semantics.generics.monomorphize import Monomorphizer
 
@@ -85,8 +82,7 @@ def template_scope(tables: 'SymbolTables', *, isolated: bool = False) -> Templat
     funcs = FunctionTable()
     overlay = dataclasses.replace(
         tables, structs=overlay_structs(tables.structs), enums=overlay_enums(tables.enums),
-        perk_impls=(_isolated_perk_impls(tables.perk_impls) if isolated
-                    else dataclasses.replace(tables.perk_impls, promised={})),
+        perk_impls=tables.perk_impls.detached(promised={}),
         request_function_instance=None, pending_extension_instantiations=[],
         queued_extension_keys=set(), refused_extension_keys=set())
     monomorphizer = Monomorphizer(
@@ -98,22 +94,14 @@ def template_scope(tables: 'SymbolTables', *, isolated: bool = False) -> Templat
         tables=overlay, sites={})
     scope = TemplateScope(overlay, monomorphizer, funcs, reporter)
     overlay.intern_generic_ref = scope.intern
-    if isolated:
-        _arm_overlay_copies(tables.perk_impls, overlay, monomorphizer)
+    _arm_overlay_copies(tables.perk_impls, overlay, monomorphizer)
     return scope
-
-
-def _isolated_perk_impls(table):
-    """The perk-implementation table of an isolated overlay: the program's implementations
-    as of now, in dicts of its own, and a promise table of its own. A copy that a question
-    in the overlay cuts is registered here alone, and it is dropped with the overlay."""
-    return table.detached(promised={})
 
 
 def _arm_overlay_copies(program_table, overlay, monomorphizer) -> None:
     """The overlay cuts on a miss when the program does, into the overlay alone.
 
-    The analyzer installs the program's hook (`PerkCopies`); an isolated overlay of the
+    The analyzer installs the program's hook (`PerkCopies`); an overlay of the
     program tables gets a `PerkCopies` over the overlay, so a copy it cuts is never adopted or
     checked. With no program hook, a miss stays a miss here too.
     """
