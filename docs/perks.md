@@ -276,6 +276,63 @@ fn main() i32:
 - `Self` before a dot outside a perk implementation is [CE4023](error-catalog.md#ce4023), and
   so is a type parameter named `Self`.
 
+### Default method bodies
+
+A perk method, instance or static, can have a body: a default. The compiler checks each
+default one time, at the perk, also when no type implements the perk. In the body, `Self` is
+one opaque type: the body knows of it what the perk and its superperks promise, and nothing
+more. A fault in a default is reported one time, at the perk.
+
+```sushi
+error ParseError:
+    Empty
+
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+perk FromStr:
+    static fn parse(string s) Self | ParseError
+    static fn parse_or(string s, nom Self fallback) Self:
+        return Self.parse(s).realise(fallback)
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+    fn describe() string:
+        return "[{self.label()}]"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.describe())
+    return 0
+```
+
+**Rules:**
+- A default calls the other methods of its perk (`self.label()`, `Self.parse(s)`), the methods
+  and the operators of the superperks (`==` of `Eq`, `"{self}"` of `Display`), and the private
+  functions of the unit of the perk.
+- A default cannot read a field of `self` ([CE2106](error-catalog.md#ce2106)). It clones `Self`
+  only when `Clone` is in the closure of the perk ([CE4018](error-catalog.md#ce4018)). The
+  receiver is borrowed, so `return self` as an owning `Self` is
+  [CE2411](error-catalog.md#ce2411).
+- `??` in a default with no channel is [CE0131](error-catalog.md#ce0131). `self` in a static
+  default is [CE0134](error-catalog.md#ce0134).
+- `dont_panic` stands on a method with a body. On a method with no body it is
+  [CE6111](error-catalog.md#ce6111).
+- A doc block can stand first in the body of a default, as in a function.
+- Only the perk that declares a method gives its default. A subperk that writes the name of a
+  method of a superperk is [CE4015](error-catalog.md#ce4015), with a body or without one.
+- An implementation that writes the method overrides the default.
+- **Planned:** an implementation that omits a method with a default gets a copy of the default,
+  and a header-only `extend Point with Describe` takes all the defaults. Until then, each
+  implementation writes every method, and an omitted method is
+  [CE4005](error-catalog.md#ce4005).
+
 ### Error Channels on Perk Methods
 
 A perk method can declare an error channel `| E`. The contract and every implementation
@@ -948,10 +1005,12 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. No Default Implementations
+### 2. A Default Is Not Copied Yet
 
-Each implementation must write every method of the perk. A perk method has no body in the
-perk declaration.
+A perk method can have a default body, and the compiler checks it at the perk (see
+[Default method bodies](#default-method-bodies)). An implementation still writes every method
+of the perk: an omitted method is [CE4005](error-catalog.md#ce4005). The copy of a default for
+an implementation that omits it is planned.
 
 ### 3. No `Self(...)`, and No Static on an Array Type Name
 

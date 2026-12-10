@@ -3532,9 +3532,25 @@ error channel. The rules of the contract:
   `public use` chain. An aliased import gives `extend Dog with p.Named` and
   `@(T: p.Named)`. A perk out of scope is [`CE4003`](error-catalog.md#ce4003), with the import in the help; a plain
   `use` in another unit does not bring it. The predefined perks are in every scope.
-- A perk has no type parameters and no default implementations. A perk
+- A perk has no type parameters. A perk
   that declares `@(...)`, and an implementation method that declares its own type
   parameters, are both [`CE4010`](error-catalog.md#ce4010).
+- **A default body.** A perk method, instance or static, can end in `:` and a body instead of
+  the newline:
+  `[static] fn name(params) Ret [| E] [dont_panic because "..."] (NEWLINE | ":" block)`.
+  The compiler checks the body one time, at the perk, with `Self` as one opaque type that the
+  perk and its superperks bound. The body calls the methods of the perk and of its superperks
+  (`self.x()`, `Self.x()`), their operators, and the private functions of its unit. A field of
+  `self` is [`CE2106`](error-catalog.md#ce2106), a clone of `Self` with no `Clone` in the
+  closure [`CE4018`](error-catalog.md#ce4018), `return self` as an owning `Self`
+  [`CE2411`](error-catalog.md#ce2411), `??` in a default with no channel
+  [`CE0131`](error-catalog.md#ce0131), and `self` in a static default
+  [`CE0134`](error-catalog.md#ce0134). `dont_panic` stands only on a method with a body
+  ([`CE6111`](error-catalog.md#ce6111)). A subperk that writes the name of a method of a
+  superperk is [`CE4015`](error-catalog.md#ce4015), with a body or without one. An
+  implementation that writes the method overrides the default. Planned: an implementation
+  that omits the method gets a copy of the default; until then the omitted method is
+  [`CE4005`](error-catalog.md#ce4005).
 - **A static perk method** (`static fn default() Self`) has no receiver. The implementation
   writes `static fn` too; a disagreement of the two markers is
   [`CE4014`](error-catalog.md#ce4014), with a note at the contract. A receiver mode or a `self`

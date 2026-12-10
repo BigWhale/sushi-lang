@@ -719,7 +719,7 @@ The AST grew a statement or expression node the scope checker does not dispatch 
 - `handle the value in the body (match, .realise(default)), or write '| E' in the signature`
 - `a conversion is bare, so handle the Result in the body (match, .realise(default))`
 
-A callable has an error channel only when its signature writes '| E' or returns an explicit Result@(T, E). See [the error-channel design](design/error-channel.md). A BARE function, method or lambda returns the value itself ([CE2091](#ce2091)), so a '??' has no Result return to propagate into. Handle the Result in the body with match or .realise(default), or write '| E' in the signature. For a written function or method body the collect pass emits it, so it fires once per declaration and covers templates nobody instantiates. A lambda takes its channel from its type, so the typecheck pass emits it there; a ?? inside a lambda whose type writes '| E' is legal in any body. 'main' is bare, so a ?? in main is this error too.
+A callable has an error channel only when its signature writes '| E' or returns an explicit Result@(T, E). See [the error-channel design](design/error-channel.md). A BARE function, method or lambda returns the value itself ([CE2091](#ce2091)), so a '??' has no Result return to propagate into. Handle the Result in the body with match or .realise(default), or write '| E' in the signature. For a written function or method body the collect pass emits it, so it fires once per declaration and covers templates nobody instantiates. A lambda takes its channel from its type, so the typecheck pass emits it there; a ?? inside a lambda whose type writes '| E' is legal in any body. 'main' is bare, so a ?? in main is this error too. A default body of a perk method follows the rule of a method: a ?? in a default whose signature has no channel is this error, at the perk.
 
 ### CE0133 {#ce0133}
 
@@ -740,7 +740,7 @@ The '| E' channel is part of a perk method's signature, so a contract that decla
 - `` a static is called on the type name; drop the receiver, or drop the `static` marker to get an instance method ``
 - `` a static has no receiver: take what it needs as a parameter, or drop the `static` marker ``
 
-A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter. The rule is the same for a static perk method: a receiver mode in the contract (`static fn default(peek self) Self`) or in the implementation, and `self` in the body of the implementation.
+A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter. The rule is the same for a static perk method: a receiver mode in the contract (`static fn default(peek self) Self`) or in the implementation, and `self` in the body of the implementation or of a static default in the perk.
 
 ### CE0135 {#ce0135}
 
@@ -3088,7 +3088,7 @@ The implementation method signature must exactly match the signature declared in
 
 **Message:** `missing required method {method} for perk {perk}`
 
-The perk implementation is missing a required method. All methods declared in the perk must be implemented.
+The perk implementation is missing a required method. All methods declared in the perk must be implemented. A method that has a default body in the perk is required too, for now: the copy of a default for an implementation that omits it is planned (#1476).
 
 ### CE4006 {#ce4006}
 
@@ -3160,7 +3160,7 @@ Write the marker of the contract: add `static` to the implementation, or remove 
 
 A name has exactly one home on a type (see [the method-resolution design](design/method-resolution.md)). Two perks that each provide a method of one name on one type leave a call of that name naming neither implementation, and the two bodies would take one symbol. The note points at the first one. Rename the method of one perk, or implement only one of them. A derived method is not a home: a type that derives `compare` from `Ord` may still implement a user perk that provides `compare`, and an explicit call then reads the implementation. The rule holds for a type parameter too: two constraints of one parameter that both declare a method of one name give it two homes, and the body cannot call the method. Remove one constraint, or rename the method of one perk. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
-A method also has one home in a hierarchy of perks ([Perk contracts](design/perk-contracts.md), PC13). A subperk cannot declare a method of one of its superperks again (`perk Loud: Named:` with a second `fn name()`). Two perks of one closure cannot declare one name (`perk Both: Named + Titled`, where both perks declare `name`). The compiler reports each case at the perk definition. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure, so the methods of `A` have one home and there is no error. A constraint `T: Loud + Named` reaches `Named` two times, directly and through `Loud`, and that is not an error.
+A method also has one home in a hierarchy of perks ([Perk contracts](design/perk-contracts.md), PC13). A subperk cannot declare a method of one of its superperks again (`perk Loud: Named:` with a second `fn name()`), with a default body or without one. Two perks of one closure cannot declare one name (`perk Both: Named + Titled`, where both perks declare `name`). The compiler reports each case at the perk definition. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure, so the methods of `A` have one home and there is no error. A constraint `T: Loud + Named` reaches `Named` two times, directly and through `Loud`, and that is not an error.
 
 ### CE4016 {#ce4016}
 
@@ -3184,7 +3184,7 @@ The orphan rule of [CE4012](#ce4012), at a type no unit declares: a primitive, a
 
 **Message:** `cannot clone '{type}': the type parameter '{param}' has no constraint 'Clone'`
 
-A generic body is checked one time, where it is written. A type parameter is opaque there: the body knows only what its constraints promise. `.clone()` makes a deep copy, and a deep copy of a value that holds a resource is a second handle. So a body can clone a value of a type parameter, or of a type that holds one (a `List@(T)`, a `Box@(T)`), only when the parameter declares the constraint `Clone`. Every type that holds no resource satisfies `Clone`. A handle does not; `.share()` is the way to get a second owner of a handle. Add `Clone` to the constraints: `@(T: Clone)`. The note points at the type parameter. [CE2431](#ce2431) is the refusal of a concrete type that holds a resource. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+A generic body is checked one time, where it is written. A type parameter is opaque there: the body knows only what its constraints promise. `.clone()` makes a deep copy, and a deep copy of a value that holds a resource is a second handle. So a body can clone a value of a type parameter, or of a type that holds one (a `List@(T)`, a `Box@(T)`), only when the parameter declares the constraint `Clone`. A default body of a perk method is checked the same way, with `Self` as its one opaque type parameter: it clones `Self` only when `Clone` is in the closure of the perk. Every type that holds no resource satisfies `Clone`. A handle does not; `.share()` is the way to get a second owner of a handle. Add `Clone` to the constraints: `@(T: Clone)`. The note points at the type parameter. [CE2431](#ce2431) is the refusal of a concrete type that holds a resource. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 ### CE4019 {#ce4019}
 
@@ -3649,10 +3649,10 @@ A bound stands in the type-parameter list of a declaration: `fn f@(T: Clone)`, `
 **Help:**
 
 - `write the marker on a named function that holds the loop`
-- `write the marker on the implementation method`
+- `write the marker on the implementation method, or give the perk method a default body`
 - `remove the marker; a C function has no index for Sushi to uncheck`
 
-The `dont_panic because "<reason>"` marker removes the bounds check of each `[]` in the body of the declaration that carries it. So it stands only on a named declaration with a body: a free function, a static, an extension method, a perk implementation method and a conversion. A perk contract method and an extern have no body, and the marker on one would remove nothing. A lambda is refused because the lift pass makes it a function of its own, which can run after the marked function returned, outside the guards that the `because` text states. The marker also does not reach a lambda in a marked body: the indexes there keep their check. See [the dont_panic design](design/dont-panic.md).
+The `dont_panic because "<reason>"` marker removes the bounds check of each `[]` in the body of the declaration that carries it. So it stands only on a named declaration with a body: a free function, a static, an extension method, a perk implementation method, a perk method with a default body and a conversion. A perk method with no body and an extern have no body, and the marker on one would remove nothing. A lambda is refused because the lift pass makes it a function of its own, which can run after the marked function returned, outside the guards that the `because` text states. The marker also does not reach a lambda in a marked body: the indexes there keep their check. See [the dont_panic design](design/dont-panic.md).
 
 ## CE7xxx: Documentation block errors {#ce7xxx}
 

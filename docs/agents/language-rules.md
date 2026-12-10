@@ -171,6 +171,17 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   diamond is valid. A cycle is CE4021, `Drop` as a superperk is CE4024. A superperk is a
   constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has the
   superperk `Eq`: `@(T: Ord)` gives `==` and `!=`, and an explicit `Ord` with no `Eq` is CE4022.
+- A perk method (instance or static) can have a default body (#1476, step (a)): `fn x() T:` and
+  a block. It is checked ONE time at the perk, also with no implementor, with `Self` as one
+  opaque type parameter bounded by the perk and its closure (`Perk.method` is its template
+  id; a fault refuses it). In it: `self.x()`, `Self.x()`, the superperk methods and operators,
+  the private helpers of the perk's unit. Not: a field of `self` (CE2106), `self.clone()`
+  with no `Clone` in the closure (CE4018), `return self` as an owning `Self` (CE2411), `??`
+  in a bare default (CE0131), `self` in a static default (CE0134). `dont_panic` only with a
+  body (CE6111 without one). A subperk that writes a superperk method name is CE4015, with or
+  without a body. The COPY for an implementation that omits a default is PLANNED (step (b)):
+  today the omitted method is still CE4005, and a header-only `extend X with P` takes no
+  default.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,

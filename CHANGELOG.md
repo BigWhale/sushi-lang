@@ -107,6 +107,22 @@ All notable changes to Sushi Lang will be documented in this file.
     they are now the variants of the enum.
   - A static perk method on a template target with the name of a variant or of a built-in
     static compiled; it is now CE2103 or CE2097.
+- **A default body in a perk (#1476, step (a)).** A perk method, instance or static, can end
+  in `:` and a body. The compiler checks the body one time, at the perk, also when no type
+  implements the perk. In the body `Self` is one opaque type that the perk and its superperks
+  bound: the body calls `self.x()`, `Self.x()`, the methods and the operators of the
+  superperks, and the private functions of the unit of the perk. A field of `self` is CE2106,
+  `self.clone()` with no `Clone` in the closure CE4018, `return self` as an owning `Self`
+  CE2411, `??` in a default with no channel CE0131, and `self` in a static default CE0134.
+  Each fault is reported one time, at the perk. `dont_panic` stands on a perk method with a
+  body. A doc block can stand first in a default body, and `--warn-unused` reads the names
+  that a default body uses. An implementation that writes the method overrides the default.
+  The copy of a default for an implementation that omits the method is planned: until then
+  the omitted method is still CE4005.
+- **BREAKING changes of #1476, step (a).** Each of these gave another diagnostic before:
+  - A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body.
+  - The message of CE6111 for a perk method names "a perk method with no body" (before: "a
+    perk contract method"), and the help also says to give the method a default body.
 
 ## [0.18.1] - 2026-12-10
 

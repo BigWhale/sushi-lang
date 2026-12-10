@@ -34,7 +34,7 @@ Out of scope:
 | Predefined `Ord: Eq` | 2.2 | done (#1474) |
 | Statics on a concrete type | 2.3 | done (#1475, step (a)): the declaration, the implementation, the call on a struct, an enum, a type behind an alias and every primitive; an array target implements a perk with a static |
 | Statics on a type parameter, a generic base, an array target | 2.3 | done (#1475, step (b)): `T.default()` (the superperk closure included), `Self.x()` in an implementation, the #573 rule for `Box.default()`, an array and a generic instance as the type argument; a type parameter named `Self` is CE4023 (PC23) |
-| Default bodies | 2.4 | planned |
+| Default bodies | 2.4 | the syntax and the check one time at the perk: done (#1476, step (a)). The copy for an implementation that omits a default: planned (step (b)); until then the omitted method is [CE4005](../error-catalog.md#ce4005) |
 | Header-only implementation | 2.4 | done for PC3 (#1474); a header-only implementation with default bodies comes with them |
 
 ## 1. The rulings
@@ -294,7 +294,13 @@ It is a template over the implementing type.
 - **The check, one time.** The compiler checks each default at the perk. `Self` is ONE opaque type
   parameter. Its owner is the perk, its constraint is the perk, and its implied bounds are the
   superperks of the perk. The check uses the check-copy mechanism of Checked generics
-  (section 10.2). A fault enters the refused set, so the copies stay quiet.
+  (section 10.2). A fault enters the refused set, so the copies stay quiet. Done (#1476, step
+  (a)): the AST keeps the body on the perk method (`PerkMethodSignature.body`), and
+  `PerkMethodSignature.default` is the same body as a declaration of its own, which the scope
+  pass, SHIR lowering and the check read. The identity of each default is `Perk.method` in the
+  unit of the perk (`perk_default_template_id`). The check is `check_perk_default_bodies`, beside
+  `check_perk_template`; its overlay maps `Self` to the opaque parameter
+  (`TemplateValidator.written_type`).
 - **The copies, in the unit of the perk (PC18).** For each implementation that omits a default,
   the compiler cuts one copy with `Self` replaced by the implementing type. The copy lives in the
   unit of the perk, so the names of the body resolve in that unit: its private helpers and its
