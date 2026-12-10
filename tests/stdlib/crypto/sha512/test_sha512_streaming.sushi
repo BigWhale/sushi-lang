@@ -1,0 +1,36 @@
+# `update` in pieces gives the digest of `hashlib`, for pieces of 1, 3, 127, 128 and 129 bytes,
+# with an empty `update` first and last. The test prints the first piece size that fails.
+# EXPECT_STDOUT_EXACT: "streaming: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/sha2>
+use <encoding/hex>
+
+fn by_pieces(u8[] data, i64 size) string:
+    let Sha512 h = Sha512.new()
+    h.update(data[0..0])
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 end = at + size
+        if (end > data.len()):
+            end := data.len()
+        h.update(data[at..end])
+        at := end
+    h.update(data[0..0])
+    return encode(h.finish())
+
+fn main() i32:
+    let u8[] data = from([0; 300])
+    foreach(i in 0..300):
+        data[i] := (i % 256) as u8
+    let string want = "f1dca2eb677b303265b0b9baff0e061202818f35c1470a69bbaa9bb66025e948d90e565e69642506c6213aef3cf9e929357a59da263deb34d1236dbdcda279b3"
+    if (encode(sha512(data)) != want):
+        println("streaming: one-shot fails")
+        return 0
+    let i64[] sizes = from([1, 3, 127, 128, 129])
+    foreach(k in 0..sizes.len()):
+        if (by_pieces(data, sizes[k]) != want):
+            println("streaming: fails at {sizes[k]}")
+            return 0
+    println("streaming: ok")
+    return 0

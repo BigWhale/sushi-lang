@@ -1,0 +1,14 @@
+# One million bytes of `a`, in pieces of 1000, give the digest of FIPS 180-4 (from `hashlib`).
+# EXPECT_STDOUT_EXACT: "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/sha2>
+use <encoding/hex>
+
+fn main() i32:
+    let u8[] piece = from([97; 1000])
+    let Sha512 h = Sha512.new()
+    foreach(_ in 0..1000):
+        h.update(piece)
+    println(encode(h.finish()))
+    return 0
