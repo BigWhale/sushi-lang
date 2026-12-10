@@ -1,0 +1,25 @@
+# graphemes gives each extended grapheme cluster of a text, in order.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2 [0065 0301][0078]\n1 [000D 000A]\n0 \n1 [1F468 200D 1F469 200D 1F467]\n1 [1F1F8 1F1EE]\n1 [0915 094D 0937]\n3 [0061][0062][0063]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+use <collections/strings>
+
+fn show(string text) string:
+    let List@(string) parts = List.new()
+    foreach(g in graphemes(text)):
+        let List@(string) cps = List.new()
+        foreach(ch in g.chars()):
+            cps.push((ch as u32).to_hex_width(4).upper())
+        parts.push("[{" ".join(cps)}]")
+    return "{parts.len()} {"".join(parts)}"
+
+fn main() i32:
+    println(show("e\u0301x"))
+    println(show("\r\n"))
+    println(show(""))
+    println(show("👨‍👩‍👧"))
+    println(show("🇸🇮"))
+    println(show("क्ष"))
+    println(show("abc"))
+    return 0

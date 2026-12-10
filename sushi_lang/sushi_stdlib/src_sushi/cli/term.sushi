@@ -1,0 +1,491 @@
+##:
+cli/term -- the terminal: the width of text on the screen and its grapheme clusters.
+
+`graphemes` gives the extended grapheme clusters of a text (UAX #29). `width` gives the
+columns that a text takes on a terminal: a CJK character and most emoji take two columns,
+a combining mark and a control character take none. `width_cjk` is the same, but an East
+Asian Ambiguous character takes two columns. The data comes from `<cli/unicode_tables>`,
+which is generated from the Unicode Character Database.
+:##
+
+use <cli/unicode_tables>
+use <collections/iter>
+
+##: The sets of the Unicode table, copied once from the constant arrays. :##
+struct Tables:
+    ##: The first code point of each range of the wide set. :##
+    u32[] wide_lo
+    ##: The last code point of each range of the wide set. :##
+    u32[] wide_hi
+    ##: The first code point of each range of the ambiguous set. :##
+    u32[] ambiguous_lo
+    ##: The last code point of each range of the ambiguous set. :##
+    u32[] ambiguous_hi
+    ##: The first code point of each range of the zero-width set. :##
+    u32[] zero_lo
+    ##: The last code point of each range of the zero-width set. :##
+    u32[] zero_hi
+    ##: The first code point of each range of the `Emoji` set. :##
+    u32[] emoji_lo
+    ##: The last code point of each range of the `Emoji` set. :##
+    u32[] emoji_hi
+    ##: The first code point of each range of the Prepend set. :##
+    u32[] prepend_lo
+    ##: The last code point of each range of the Prepend set. :##
+    u32[] prepend_hi
+    ##: The first code point of each range of the grapheme break classes. :##
+    u32[] gcb_lo
+    ##: The last code point of each range of the grapheme break classes. :##
+    u32[] gcb_hi
+    ##: The grapheme break class of each range. :##
+    u8[] gcb_class
+    ##: The first code point of each range of the `Extended_Pictographic` set. :##
+    u32[] pict_lo
+    ##: The last code point of each range of the `Extended_Pictographic` set. :##
+    u32[] pict_hi
+    ##: The first code point of each range of the Indic conjunct break classes. :##
+    u32[] incb_lo
+    ##: The last code point of each range of the Indic conjunct break classes. :##
+    u32[] incb_hi
+    ##: The Indic conjunct break class of each range. :##
+    u8[] incb_class
+
+##:
+Copies the sets of the Unicode table into dynamic arrays. Each constant array is read one
+time, so a lookup never copies a whole array (#1487).
+
+- Returns: The sets.
+:##
+fn load_tables() Tables:
+    let u32[] wide_lo = from([])
+    wide_lo.extend(WIDE_LO)
+    let u32[] wide_hi = from([])
+    wide_hi.extend(WIDE_HI)
+    let u32[] ambiguous_lo = from([])
+    ambiguous_lo.extend(AMBIGUOUS_LO)
+    let u32[] ambiguous_hi = from([])
+    ambiguous_hi.extend(AMBIGUOUS_HI)
+    let u32[] zero_lo = from([])
+    zero_lo.extend(ZERO_LO)
+    let u32[] zero_hi = from([])
+    zero_hi.extend(ZERO_HI)
+    let u32[] emoji_lo = from([])
+    emoji_lo.extend(EMOJI_LO)
+    let u32[] emoji_hi = from([])
+    emoji_hi.extend(EMOJI_HI)
+    let u32[] prepend_lo = from([])
+    prepend_lo.extend(PREPEND_LO)
+    let u32[] prepend_hi = from([])
+    prepend_hi.extend(PREPEND_HI)
+    let u32[] gcb_lo = from([])
+    gcb_lo.extend(GCB_LO)
+    let u32[] gcb_hi = from([])
+    gcb_hi.extend(GCB_HI)
+    let u8[] gcb_class = from([])
+    gcb_class.extend(GCB_CLASS)
+    let u32[] pict_lo = from([])
+    pict_lo.extend(EXT_PICT_LO)
+    let u32[] pict_hi = from([])
+    pict_hi.extend(EXT_PICT_HI)
+    let u32[] incb_lo = from([])
+    incb_lo.extend(INCB_LO)
+    let u32[] incb_hi = from([])
+    incb_hi.extend(INCB_HI)
+    let u8[] incb_class = from([])
+    incb_class.extend(INCB_CLASS)
+    return Tables(wide_lo, wide_hi, ambiguous_lo, ambiguous_hi, zero_lo, zero_hi,
+        emoji_lo, emoji_hi, prepend_lo, prepend_hi, gcb_lo, gcb_hi, gcb_class,
+        pict_lo, pict_hi, incb_lo, incb_hi, incb_class)
+
+##:
+Gives the index of the range that holds a code point, with a binary search.
+
+- Parameter lo: The first code point of each range, sorted.
+- Parameter hi: The last code point of each range.
+- Parameter cp: The code point.
+- Returns: The index of the range, or -1 when no range holds `cp`.
+:##
+fn find(u32[] lo, u32[] hi, u32 cp) i64:
+    let i64 a = 0
+    let i64 b = lo.len()
+    while (a < b):
+        let i64 m = (a + b) / 2
+        if (cp < lo[m]):
+            b := m
+        elif (cp > hi[m]):
+            a := m + 1
+        else:
+            return m
+    return -1
+
+##:
+Gives the number of bytes of the UTF-8 sequence that starts with a byte.
+
+- Parameter lead: The first byte of the sequence.
+- Returns: 1, 2, 3 or 4.
+:##
+fn seq_len(u8 lead) i64:
+    if (lead < 0x80):
+        return 1
+    if (lead < 0xE0):
+        return 2
+    if (lead < 0xF0):
+        return 3
+    return 4
+
+##:
+Gives the code point of the UTF-8 sequence at a byte offset.
+
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter i: The offset of the first byte of the sequence.
+- Returns: The code point.
+:##
+fn decode(u8[] b, i64 i) u32:
+    let u32 c = b[i] as u32
+    if (c < 0x80):
+        return c
+    if (c < 0xE0):
+        return ((c & 0x1F) << 6) | ((b[i + 1] as u32) & 0x3F)
+    if (c < 0xF0):
+        return ((c & 0x0F) << 12) | (((b[i + 1] as u32) & 0x3F) << 6) | ((b[i + 2] as u32) & 0x3F)
+    return ((c & 0x07) << 18) | (((b[i + 1] as u32) & 0x3F) << 12) | (((b[i + 2] as u32) & 0x3F) << 6) | ((b[i + 3] as u32) & 0x3F)
+
+##:
+Gives the grapheme break class of a code point. ASCII and the Hangul syllables need no
+lookup.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: The class number (`GCB_OTHER` to `GCB_LVT`).
+:##
+fn gcb_of(Tables t, u32 cp) u8:
+    if (cp < 0x80):
+        if (cp >= 0x20 and cp < 0x7F):
+            return GCB_OTHER
+        if (cp == 0x0D):
+            return GCB_CR
+        if (cp == 0x0A):
+            return GCB_LF
+        return GCB_CONTROL
+    if (cp >= 0xAC00 and cp <= 0xD7A3):
+        if ((cp - 0xAC00) % 28 == 0):
+            return GCB_LV
+        return GCB_LVT
+    let i64 i = find(t.gcb_lo, t.gcb_hi, cp)
+    if (i < 0):
+        return GCB_OTHER
+    return t.gcb_class[i]
+
+##:
+Gives the Indic conjunct break class of a code point.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: The class number (`INCB_NONE` to `INCB_LINKER`).
+:##
+fn incb_of(Tables t, u32 cp) u8:
+    if (cp < 0x80):
+        return INCB_NONE
+    let i64 i = find(t.incb_lo, t.incb_hi, cp)
+    if (i < 0):
+        return INCB_NONE
+    return t.incb_class[i]
+
+##:
+Tells if a code point is `Extended_Pictographic`.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: True when the code point has the property.
+:##
+fn is_pict(Tables t, u32 cp) bool:
+    if (cp < 0x80):
+        return false
+    return find(t.pict_lo, t.pict_hi, cp) >= 0
+
+##:
+Tells if the rules GB3 to GB13 of UAX #29 keep two code points in one cluster.
+
+- Parameter prev: The class of the code point before the position.
+- Parameter cur: The class of the code point after the position.
+- Parameter pict: 2 when the cluster ends with `Extended_Pictographic Extend* ZWJ`.
+- Parameter conj: 2 when the cluster ends with an Indic linker and its extends.
+- Parameter ri: The count of Regional Indicators at the end of the cluster.
+- Parameter cur_pict: True when the code point after the position is `Extended_Pictographic`.
+- Parameter cur_incb: The Indic conjunct break class of the code point after the position.
+- Returns: True when there is no break between the two code points.
+:##
+fn joins(u8 prev, u8 cur, i32 pict, i32 conj, i64 ri, bool cur_pict, u8 cur_incb) bool:
+    if (prev == GCB_CR and cur == GCB_LF):
+        return true
+    if (prev == GCB_CONTROL or prev == GCB_CR or prev == GCB_LF):
+        return false
+    if (cur == GCB_CONTROL or cur == GCB_CR or cur == GCB_LF):
+        return false
+    if (prev == GCB_L and (cur == GCB_L or cur == GCB_V or cur == GCB_LV or cur == GCB_LVT)):
+        return true
+    if ((prev == GCB_LV or prev == GCB_V) and (cur == GCB_V or cur == GCB_T)):
+        return true
+    if ((prev == GCB_LVT or prev == GCB_T) and cur == GCB_T):
+        return true
+    if (cur == GCB_EXTEND or cur == GCB_ZWJ or cur == GCB_SPACINGMARK):
+        return true
+    if (prev == GCB_PREPEND):
+        return true
+    if (conj == 2 and cur_incb == INCB_CONSONANT):
+        return true
+    if (prev == GCB_ZWJ and pict == 2 and cur_pict):
+        return true
+    if (prev == GCB_REGIONAL_INDICATOR and cur == GCB_REGIONAL_INDICATOR):
+        return ri % 2 == 1
+    return false
+
+##:
+Gives the state of rule GB11 after a code point.
+
+- Parameter pict: The state before the code point.
+- Parameter cls: The grapheme break class of the code point.
+- Parameter is_pict: True when the code point is `Extended_Pictographic`.
+- Returns: 1 after `Extended_Pictographic Extend*`, 2 after its `ZWJ`, else 0.
+:##
+fn next_pict(i32 pict, u8 cls, bool is_pict) i32:
+    if (is_pict):
+        return 1
+    if (pict == 1 and cls == GCB_EXTEND):
+        return 1
+    if (pict == 1 and cls == GCB_ZWJ):
+        return 2
+    return 0
+
+##:
+Gives the state of rule GB9c after a code point. In Unicode 18, the rule is
+`InCB=Linker [InCB=Extend InCB=Linker]* x InCB=Consonant`.
+
+- Parameter conj: The state before the code point.
+- Parameter incb: The Indic conjunct break class of the code point.
+- Returns: 2 after a linker and the extends or linkers after it, else 0.
+:##
+fn next_conj(i32 conj, u8 incb) i32:
+    if (incb == INCB_LINKER):
+        return 2
+    if (conj == 2 and incb == INCB_EXTEND):
+        return 2
+    return 0
+
+##:
+Gives the end of the grapheme cluster that starts at a byte offset.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the cluster.
+- Returns: The offset of the byte after the cluster.
+:##
+fn cluster_end(Tables t, u8[] b, i64 start) i64:
+    let i64 n = b.len()
+    if (start >= n):
+        return n
+    let u32 first = decode(b, start)
+    let u8 prev = gcb_of(t, first)
+    let i32 pict = next_pict(0, prev, is_pict(t, first))
+    let i32 conj = next_conj(0, incb_of(t, first))
+    let i64 ri = 0
+    if (prev == GCB_REGIONAL_INDICATOR):
+        ri := 1
+    let i64 at = start + seq_len(b[start])
+    while (at < n):
+        let u32 cp = decode(b, at)
+        let u8 cur = gcb_of(t, cp)
+        let bool cur_pict = is_pict(t, cp)
+        let u8 cur_incb = incb_of(t, cp)
+        if (not joins(prev, cur, pict, conj, ri, cur_pict, cur_incb)):
+            return at
+        pict := next_pict(pict, cur, cur_pict)
+        conj := next_conj(conj, cur_incb)
+        if (cur == GCB_REGIONAL_INDICATOR):
+            ri := ri + 1
+        else:
+            ri := 0
+        prev := cur
+        at := at + seq_len(b[at])
+    return n
+
+##:
+Gives the columns of one code point, by the width rules of a code point alone.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: 0, 1 or 2.
+:##
+fn code_point_width(Tables t, u32 cp, bool cjk) i64:
+    if (cp < 0x7F):
+        return 1
+    if (find(t.zero_lo, t.zero_hi, cp) >= 0):
+        return 0
+    if (find(t.wide_lo, t.wide_hi, cp) >= 0):
+        return 2
+    if (cjk and find(t.ambiguous_lo, t.ambiguous_hi, cp) >= 0):
+        return 2
+    return 1
+
+##:
+Gives the columns of the grapheme cluster between two byte offsets.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the cluster.
+- Parameter end: The offset of the byte after the cluster.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: 0, 1 or 2.
+:##
+fn span_width(Tables t, u8[] b, i64 start, i64 end, bool cjk) i64:
+    let u32 first = decode(b, start)
+    let u32 base = first
+    let bool has_base = false
+    let u32 prev = 0
+    let i64 regional = 0
+    let bool emoji_style = false
+    let bool text_style = false
+    let i64 at = start
+    while (at < end):
+        let u32 cp = decode(b, at)
+        if (cp < 0x20 or (cp >= 0x7F and cp <= 0x9F)):
+            return 0
+        if (cp >= 0x1F1E6 and cp <= 0x1F1FF):
+            regional := regional + 1
+        if (cp == 0xFE0F and at > start and find(t.emoji_lo, t.emoji_hi, prev) >= 0):
+            emoji_style := true
+        if (cp == 0xFE0E):
+            text_style := true
+        if (not has_base and (cp < 0x80 or find(t.prepend_lo, t.prepend_hi, cp) < 0)):
+            base := cp
+            has_base := true
+        prev := cp
+        at := at + seq_len(b[at])
+    if (regional >= 2 or emoji_style):
+        return 2
+    if (text_style):
+        return 1
+    return code_point_width(t, base, cjk)
+
+##:
+Gives the columns of an ASCII text: one for each printable character.
+
+- Parameter text: An ASCII text.
+- Returns: The count of the bytes from 0x20 to 0x7E.
+:##
+fn ascii_width(string text) i64:
+    let u8[] b = text.as_bytes()
+    let i64 total = 0
+    foreach(i in 0..b.len()):
+        if (b[i] >= 0x20 and b[i] < 0x7F):
+            total := total + 1
+    return total
+
+##:
+Gives the columns of a grapheme cluster. A text of more clusters gives the sum of the
+columns of its clusters.
+
+- Parameter cluster: The cluster.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: The columns.
+:##
+fn cluster_width(string cluster, bool cjk) i64:
+    if (cluster.is_ascii()):
+        return ascii_width(cluster)
+    let Tables t = load_tables()
+    let u8[] b = cluster.as_bytes()
+    let i64 total = 0
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = cluster_end(t, b, at)
+        total := total + span_width(t, b, at, end, cjk)
+        at := end
+    return total
+
+##: The state of the iterator of `graphemes`. :##
+struct Graphemes:
+    ##: The text. :##
+    string text
+    ##: The offset of the first byte of the next cluster. :##
+    i64 at
+    ##: The sets. :##
+    Tables t
+
+##:
+Gives the next grapheme cluster of the text.
+
+- Returns: The cluster, or `None` at the end of the text.
+:##
+extend Graphemes next(poke self) Maybe@(string):
+    let u8[] b = self.text.as_bytes()
+    if (self.at >= b.len()):
+        return Maybe.None
+    let i64 end = cluster_end(self.t, b, self.at)
+    let u8[] out = b.s(self.at, end)
+    self.at := end
+    return Maybe.Some(string.from_bytes(nom out).realise(""))
+
+##:
+Gives the extended grapheme clusters of a text, in order (UAX #29). A cluster is what a
+reader sees as one character: a letter with its accents, an emoji with its modifiers, a
+flag, or `\r\n`.
+
+- Parameter text: The text.
+- Returns: An iterator over the clusters. An empty text gives no cluster.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      foreach(g in graphemes("éx")):
+          println("[{g}]")
+      return 0
+  ```
+  This prints two lines: the letter `e` with its accent, then `x`.
+:##
+public fn graphemes(string text) Iterator@(string):
+    return Iterator.new(nom Graphemes(text.clone(), 0, load_tables()))
+
+##:
+Gives the columns that a text takes on a terminal. It is the sum of the widths of the
+grapheme clusters of the text. A cluster with a control character takes 0 columns, a flag
+takes 2, a cluster with U+FE0F after an `Emoji` code point takes 2 and a cluster with
+U+FE0E takes 1. Any other cluster takes the width of its first code point that is not
+Prepend: 0 for a combining mark, a format character (U+00AD takes 1), U+200B and a Hangul
+Jungseong or Jongseong; 2 for East Asian Wide, Fullwidth and `Emoji_Presentation`; 1 for
+all other code points. An East Asian Ambiguous character takes 1 column.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(width("abc"))
+      return 0
+  ```
+  This prints `3`.
+:##
+public fn width(string text) i64:
+    return cluster_width(text, false)
+
+##:
+Gives the columns that a text takes on a terminal with an East Asian font. The rules are
+the rules of `width`, but an East Asian Ambiguous character takes 2 columns.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(width_cjk("¡"))
+      return 0
+  ```
+  This prints `2`.
+:##
+public fn width_cjk(string text) i64:
+    return cluster_width(text, true)
