@@ -93,6 +93,7 @@ class StdlibLinker:
     # SOURCE_STDLIB_MODULES): it is merged as a compilation unit and monomorphized
     # inline, so like the generic-provider units it resolves to no .bc.
     _virtual_units = {
+        "cli/args",
         "collections/hashmap",
         "collections/iter",
         "collections/sort",

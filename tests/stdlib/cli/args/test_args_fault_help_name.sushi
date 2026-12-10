@@ -1,0 +1,11 @@
+# A fault in the table stops the program with RE2026: a flag named help.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: --help: the name is reserved
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").flag("help", "A")
+    match t.parse(from(["p"])):
+        Result.Ok(_) -> return 3
+        Result.Err(_) -> return 4

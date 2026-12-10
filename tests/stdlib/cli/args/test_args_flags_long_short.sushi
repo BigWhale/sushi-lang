@@ -1,0 +1,23 @@
+# Long and short flags, a group of short flags, and a flag that is given twice.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "false false\ntrue false\nfalse true\ntrue true\ntrue false\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More output").short('v')
+        .flag("quiet", "Less output").short('q'))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) -> println("{m.flag("verbose")} {m.flag("quiet")}")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p"]))
+    show(from(["p", "--verbose"]))
+    show(from(["p", "-q"]))
+    show(from(["p", "-vq"]))
+    show(from(["p", "-v", "-v"]))
+    return 0

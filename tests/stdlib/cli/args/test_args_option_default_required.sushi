@@ -1,0 +1,29 @@
+# A default is the value when the option is absent; a required option must be given.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "name=x level=3\nname=x level=9\np: missing option: --name\nusage: p -n NAME [-l LEVEL] [--note TEXT]\nTry 'p --help' for more information.\nnone\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .option("name", "NAME", "The name").short('n').required()
+        .option("level", "LEVEL", "The level").short('l').default("3")
+        .option("note", "TEXT", "A note"))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) ->
+            println("name={m.value("name").realise("")} level={m.value("level").realise("")}")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "-n", "x"]))
+    show(from(["p", "-n", "x", "-l", "9"]))
+    show(from(["p"]))
+    match table().parse(from(["p", "-n", "x"])):
+        Result.Ok(m) ->
+            match m.value("note"):
+                Maybe.Some(v) -> println(v)
+                Maybe.None() -> println("none")
+        Result.Err(e) -> println(e.text())
+    return 0

@@ -37,6 +37,7 @@ def platform_source(module_path: str) -> Optional[Path]:
 
 
 SOURCE_STDLIB_MODULES: Dict[str, Path] = {
+    "cli/args": _SRC_SUSHI_ROOT / "cli" / "args.sushi",
     "collections/iter": _SRC_SUSHI_ROOT / "collections" / "iter.sushi",
     "collections/sort": _SRC_SUSHI_ROOT / "collections" / "sort.sushi",
     "collections/strings": _SRC_SUSHI_ROOT / "collections" / "strings.sushi",

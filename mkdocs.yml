@@ -136,6 +136,9 @@ nav:
           - Hex: stdlib/encoding/hex.md
           - MessagePack: stdlib/encoding/msgpack.md
           - Compression (zlib): stdlib/compression/zlib.md
+      - Command line:
+          - stdlib/cli/index.md
+          - Args: stdlib/cli/args.md
       - Cryptography:
           - stdlib/crypto/index.md
           - HMAC: stdlib/crypto/hmac.md

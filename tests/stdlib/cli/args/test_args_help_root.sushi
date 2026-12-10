@@ -1,0 +1,24 @@
+# The help of the root level: the commands and the options.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "The Sushi package manager\n\nusage: nori [-v]... [--color WHEN] <command>\n\nCommands:\n  install           Install a package\n  registry          Work with a registry\n\nOptions:\n  -v, --verbose     Print more (can repeat)\n      --color WHEN  Use colour: always, never or auto (one of always|never|auto, default: auto)\n  -h, --help        Print this help\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("nori", "The Sushi package manager")
+        .flag("verbose", "Print more").short('v').repeat()
+        .option("color", "WHEN", "Use colour: always, never or auto")
+            .choices(from(["always", "never", "auto"])).default("auto")
+        .command(Command.new("install", "Install a package")
+            .option("jobs", "N", "Parallel jobs").short('j').integer().default("4")
+            .option("include", "DIR", "A search directory").short('I').repeat()
+            .positional("package", "The package name"))
+        .command(Command.new("registry", "Work with a registry")
+            .command(Command.new("login", "Log in to a registry")
+                .positional("url", "The registry URL"))))
+
+fn main() i32:
+    match table().parse(from(["nori", "-h"])):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(e.text())
+    return 0

@@ -166,6 +166,13 @@ Each of these compiled before, or gave another diagnostic:
 
 ### Added
 
+- **The module `<cli/args>`.** A command-line parser with the GNU rules. A program declares
+  a `Command` table (flags, options, positionals, commands and subcommands). `parse` gives
+  `Matches` or an `ArgsError`, and `parse_or_exit` prints the help or the usage error and
+  stops. The help and the usage errors come from the table.
+- **`slib-info` reads its command line with `<cli/args>`.** The help and the usage errors
+  have the new form. `--color WHEN` (two words) is now correct, as is `--color=WHEN`. The
+  exit codes and the report are the same.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for

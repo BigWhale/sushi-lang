@@ -1,0 +1,11 @@
+# A fault in the table stops the program with RE2026: a default outside the choices.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: the default is not one of the choices
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").option("color", "W", "A").choices(from(["a", "b"])).default("c")
+    match t.parse(from(["p"])):
+        Result.Ok(_) -> return 3
+        Result.Err(_) -> return 4

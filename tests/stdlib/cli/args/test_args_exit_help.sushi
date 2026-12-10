@@ -1,0 +1,10 @@
+# parse_or_exit writes the help to stdout and stops with 0.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_CONTAINS: "usage: p"
+# EXPECT_STDERR_EMPTY: true
+use <cli/args>
+
+fn main() i32:
+    let Matches m = Command.new("p", "A tool").flag("verbose", "More").parse_or_exit(from(["p", "--help"]))
+    println(m.flag("verbose"))
+    return 0
