@@ -2,7 +2,7 @@
 from __future__ import annotations
 import functools
 from pathlib import Path
-from typing import TYPE_CHECKING, AbstractSet, Any, Optional, Dict, Sequence
+from typing import TYPE_CHECKING, AbstractSet, Any, Optional, Dict, Mapping, Sequence
 import re
 
 from sushi_lang.internals.host import host_key
@@ -244,33 +244,24 @@ def source_stdlib_module_of(filename: str) -> Optional[str]:
     return _source_stdlib_modules_by_path().get(resolved)
 
 
-def flat_stdlib_reach(units: Sequence[Any]) -> "StdlibReach":
+def flat_stdlib_reach(units: Sequence[Any], all_units: Mapping[str, Any]) -> "StdlibReach":
     """The bundled stdlib units that the flat scope of each unit of the build reaches.
 
-    A flat `use <m>` reaches `m`, and what `m` re-exports with a `public use`, to the end
-    of the chain.
+    A flat `use` reaches what it names, and what that re-exports with a `public use`, to
+    the end of the chain, through user, library and stdlib units alike. The walk is
+    `units_reached` of the namespaces pass, the one the flat scope reads, so CW3002 sees
+    the reach that name resolution sees.
     """
+    from sushi_lang.semantics.passes.namespaces import units_reached
     from sushi_lang.semantics.visibility import StdlibReach
 
-    by_name = {unit.name: unit for unit in units}
     stdlib = frozenset(unit.name for unit in units
                        if unit.provenance is not None and not unit.from_library)
-
-    def reexports(module_path: str) -> list:
-        unit = by_name.get(module_path)
-        if unit is not None and unit.ast is not None:
-            return [use.path for use in unit.ast.uses if use.is_stdlib and use.is_public]
-        return []
-
+    by_name = dict(all_units)
     flat = {}
     for unit in units:
-        todo = ([use.path for use in unit.ast.uses if use.is_stdlib and use.alias is None]
-                if unit.ast is not None else [])
-        seen: set = set()
-        while todo:
-            module_path = todo.pop()
-            if module_path not in seen:
-                seen.add(module_path)
-                todo.extend(reexports(module_path))
-        flat[unit.name] = frozenset(seen)
+        uses = unit.ast.uses if unit.ast is not None else ()
+        flat[unit.name] = frozenset(
+            name for use in uses or () if use.alias is None
+            for name in units_reached(use, unit, by_name) if name in stdlib)
     return StdlibReach(stdlib_units=stdlib, flat=flat)

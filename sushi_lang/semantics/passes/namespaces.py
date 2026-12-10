@@ -103,7 +103,7 @@ def build_namespaces(reporter: Reporter, unit: Unit, tables: SymbolTables, *,
             er.emit(reporter, er.ERR.CW3004,
                     use_stmt.alias_span or use_stmt.loc, alias=alias)
 
-    table.scope = _scope_of(unit.name, flat, units, aliased)
+    table.scope = _scope_of(unit, flat, units, aliased)
     return table
 
 
@@ -119,14 +119,15 @@ class MethodInterfaceNamespace(UnitNamespace):
         super().__init__(module_path, functions={}, constants={}, others=homed)
 
 
-def _scope_of(unit_name: str, flat: Iterable[Tuple[UseStatement, Provider]],
+def _scope_of(unit: Unit, flat: Iterable[Tuple[UseStatement, Provider]],
               units: Dict[str, Unit],
               aliased: Iterable[Tuple[UseStatement, Provider]] = ()) -> UnitScope:
     """What this unit may write with no qualifier, from its FLAT imports alone.
 
-    An import brings what it names AND what that re-exports (section 8.1): the walk is
-    `Provider.reaches`, the same one the dot reads, so `use "shapes"` puts `geometry`'s
-    unit into this scope when `shapes` says `public use "geometry"`.
+    An import brings what it names AND what that re-exports (section 8.1): the units come
+    from `units_reached`, the walk that CW3002 reads too, and the generics from
+    `Provider.reaches`, so `use "shapes"` puts `geometry`'s unit into this scope when
+    `shapes` says `public use "geometry"`.
 
     A LIBRARY import names the whole artifact: a `.slib` has no syntax for naming one
     of its units, so scoping the import to the matched unit would leave a multi-unit
@@ -143,29 +144,60 @@ def _scope_of(unit_name: str, flat: Iterable[Tuple[UseStatement, Provider]],
         for reached in provider.reaches():
             if reached.namespace_kind == "generic":
                 generics.extend(reached.members())
-        scoped_units.extend(_units_reached(use_stmt, provider, units))
+        scoped_units.extend(units_reached(use_stmt, unit, units))
     aliased_units: list[str] = []
-    for use_stmt, provider in aliased:
-        aliased_units.extend(_units_reached(use_stmt, provider, units))
-    return UnitScope(unit=unit_name, units=tuple(dict.fromkeys(scoped_units)),
+    for use_stmt, _ in aliased:
+        aliased_units.extend(units_reached(use_stmt, unit, units))
+    return UnitScope(unit=unit.name, units=tuple(dict.fromkeys(scoped_units)),
                      generics=tuple(dict.fromkeys(generics)), everything=False,
                      aliased_units=tuple(dict.fromkeys(aliased_units)))
 
 
-def _units_reached(use_stmt: UseStatement, provider: Provider,
-                   units: Dict[str, Unit]) -> list[str]:
-    """Every compilation unit one import reaches: the unit, and its `public use` chain.
+def units_reached(use_stmt: UseStatement, host: Optional[Unit],
+                  units: Dict[str, Unit]) -> list[str]:
+    """Every compilation unit one import of `host` reaches: the unit, and its `public use` chain.
+
+    This is the ONE reach of an import. The flat scope reads it, and so does the collect
+    pass, through `flat_stdlib_reach`, to decide whether an own declaration shadows a
+    stdlib export (CW3002). It reads the `use` statements of the units alone, and no
+    table, so the collect pass can read it before any provider exists. The order is the
+    order of `Provider.reaches`: breadth first, each unit once, so a cycle of `public use`
+    stops. A `public use` of a user unit, of a library unit and of a stdlib module all
+    count. A built-in generic is no unit and is not in the answer.
 
     A LIBRARY import names the whole artifact, so it reaches every unit of the library.
     """
     found: list[str] = []
-    for reached in provider.reaches():
-        if reached.namespace_kind != "unit":
+    queue: list[Tuple[UseStatement, Optional[Unit]]] = [(use_stmt, host)]
+    while queue:
+        statement, writer = queue.pop(0)
+        name = _unit_named(statement, writer, units)
+        if name is None or name in found:
             continue
-        found.append(reached.origin)
-    if use_stmt.is_library and provider.namespace_kind == "unit":
-        found.extend(_library_units(provider.origin, units))
+        found.append(name)
+        reached = units.get(name)
+        program = getattr(reached, "ast", None)
+        if program is not None:
+            queue.extend((use, reached) for use in program.uses or ()
+                         if use.is_public and use.alias is None)
+    if use_stmt.is_library and found:
+        found.extend(_library_units(found[0], units))
     return found
+
+
+def _unit_named(use_stmt: UseStatement, host: Optional[Unit],
+                units: Dict[str, Unit]) -> Optional[str]:
+    """The unit one `use` names, as `_provider_for` finds it; None for a built-in generic."""
+    from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
+
+    if use_stmt.is_library:
+        return (_library_unit(use_stmt.path, units, use_stmt.library_name)
+                or use_stmt.path)
+    if use_stmt.is_stdlib:
+        if is_source_stdlib_module(use_stmt.path) or use_stmt.path not in GENERIC_UNIT_TYPES:
+            return use_stmt.path
+        return None
+    return _imported_unit(use_stmt.path, host, units)
 
 
 def _library_units(unit_name: str, units: Dict[str, Unit]) -> Iterable[str]:
@@ -381,6 +413,16 @@ def _library_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
     names, or its only unit: a `.slib` built under another name than its unit's is the
     same library. Without the stamp, the unit is matched on the last segment alone.
     """
+    matched = _library_unit(path, units, library_name)
+    if matched is not None:
+        return _unit_provider(matched, tables, units=units, visited=visited)
+
+    return UnitNamespace(path, functions={}, constants={})
+
+
+def _library_unit(path: str, units: Dict[str, Unit],
+                  library_name: Optional[str]) -> Optional[str]:
+    """The source-library unit a library `use` names, or None when it names no one unit."""
     wanted = path.rsplit("/", 1)[-1]
 
     source_units = [name for name, unit in units.items()
@@ -391,12 +433,8 @@ def _library_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
         matched = _one_of(own, lambda name: name.rsplit("/", 1)[-1] == wanted)
         if matched is None and len(own) == 1:
             matched = own[0]
-    else:
-        matched = _one_of(source_units, lambda name: name.rsplit("/", 1)[-1] == wanted)
-    if matched is not None:
-        return _unit_provider(matched, tables, units=units, visited=visited)
-
-    return UnitNamespace(path, functions={}, constants={})
+        return matched
+    return _one_of(source_units, lambda name: name.rsplit("/", 1)[-1] == wanted)
 
 
 def _one_of(items: Iterable[str], predicate: Callable[[str], bool]) -> Optional[str]:

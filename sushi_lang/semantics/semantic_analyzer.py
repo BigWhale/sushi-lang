@@ -466,7 +466,7 @@ class SemanticAnalyzer:
         collector = CollectorPass(
             self.reporter,
             library_units={u.name for u in compilation_order if u.provenance is not None},
-            stdlib_reach=flat_stdlib_reach(compilation_order),
+            stdlib_reach=flat_stdlib_reach(compilation_order, self.unit_manager.units),
         )
         # The collect pass fills ONE set of tables, in place, once per unit -- so what
         # it holds IS the whole program's answer and nothing copies it into a second

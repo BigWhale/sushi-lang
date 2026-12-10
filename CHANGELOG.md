@@ -154,6 +154,14 @@ All notable changes to Sushi Lang will be documented in this file.
     omitted methods); it is now CE4015 at the perk name of the second implementation.
   - The manifest METHOD record has a new optional key, `"default"`.
 
+### Fixed
+
+- **CW3002 sees a stdlib export that a user unit re-exports.** A unit that imports a user
+  unit or a library unit with `public use <collections/iter>`, and declares its own `filter`,
+  now gets CW3002, as with a direct `use <collections/iter>`. The warning reads the same
+  reach as name resolution: a chain of `public use` through user, library and stdlib units.
+  BREAKING: a program that compiled with no warning can now get CW3002 and exit 1.
+
 ## [0.18.1] - 2026-12-10
 
 Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`

@@ -1,0 +1,15 @@
+# The helper unit re-exports `<collections/iter>`, which declares the generic
+# `filter@(T: Clone)`. The unit's own `filter` takes the bare call and shadows
+# the export (CW3002), and the `Clone` constraint is never judged against a
+# string (#963).
+# EXPECT_ERROR_CODE: CW3002
+# EXPECT_STDOUT_EXACT: "3\n"
+use "helpers/reexport_iter_filter"
+use <collections/strings>
+
+fn filter(string path) i32:
+    return path.len() as i32
+
+fn main() i32:
+    println(filter("abc"))
+    return 0
