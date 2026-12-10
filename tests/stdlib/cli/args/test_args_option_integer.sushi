@@ -1,0 +1,33 @@
+# An integer option takes a decimal i64 and never traps on a big value.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4\n-12\n0\n9223372036854775807\n-9223372036854775808\n7\np: --jobs needs an integer: x\np: --jobs needs an integer: +5\np: --jobs needs an integer: 0x10\np: --jobs needs an integer: 1_000\np: --jobs needs an integer: \np: --jobs needs an integer:  4\np: --jobs needs an integer: 9223372036854775808\np: --jobs needs an integer: -9223372036854775809\np: --jobs needs an integer: 99999999999999999999999\np: --jobs needs an integer: -\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn show(string word) ~:
+    let Command table = Command.new("p", "A tool").option("jobs", "N", "Jobs").integer()
+    match table.parse(from(["p", "--jobs", word.clone()])):
+        Result.Ok(m) -> println(m.int("jobs").realise(-1))
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+
+fn main() i32:
+    show("4")
+    show("-12")
+    show("-0")
+    show("9223372036854775807")
+    show("-9223372036854775808")
+    show("0007")
+    show("x")
+    show("+5")
+    show("0x10")
+    show("1_000")
+    show("")
+    show(" 4")
+    show("9223372036854775808")
+    show("-9223372036854775809")
+    show("99999999999999999999999")
+    show("-")
+    return 0

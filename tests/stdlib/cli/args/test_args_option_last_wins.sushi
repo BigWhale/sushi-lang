@@ -1,0 +1,12 @@
+# An option that is given twice, without repeat, keeps the last value.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "b 1\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn main() i32:
+    let Command table = Command.new("p", "A tool").option("format", "F", "The format")
+    match table.parse(from(["p", "--format", "a", "--format", "b"])):
+        Result.Ok(m) -> println("{m.value("format").realise("none")} {m.values("format").len()}")
+        Result.Err(e) -> println(e.text())
+    return 0

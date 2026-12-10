@@ -1,0 +1,16 @@
+# The value of an option must be one of the choices.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "never\np: --color must be one of always, never, auto: sometimes\nusage: p [--color WHEN]\nTry 'p --help' for more information.\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn show(string[] words) ~:
+    let Command table = Command.new("p", "A tool").option("color", "WHEN", "Use colour").choices(from(["always", "never", "auto"]))
+    match table.parse(words):
+        Result.Ok(m) -> println(m.value("color").realise(""))
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(from(["p", "--color", "never"]))
+    show(from(["p", "--color", "sometimes"]))
+    return 0

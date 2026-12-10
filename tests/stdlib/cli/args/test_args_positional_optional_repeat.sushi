@@ -1,0 +1,36 @@
+# A repeated positional takes the rest; an optional one can be absent; a default fills in.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3 a c\np: missing argument: <files>\n0\na.out\nb.out\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn files(bool optional) Command:
+    if (optional):
+        return Command.new("p", "A tool").positional("files", "The files").repeat().optional()
+    return Command.new("p", "A tool").positional("files", "The files").repeat()
+
+fn out() Command:
+    return Command.new("p", "A tool").positional("out", "The output").default("a.out")
+
+fn main() i32:
+    match files(false).parse(from(["p", "a", "b", "c"])):
+        Result.Ok(m) ->
+            let List@(string) all = m.values("files")
+            println("{all.len()} {all.get(0).realise("")} {all.get(2).realise("")}")
+        Result.Err(e) -> println(e.text())
+    match files(false).parse(from(["p"])):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+    match files(true).parse(from(["p"])):
+        Result.Ok(m) -> println(m.values("files").len())
+        Result.Err(e) -> println(e.text())
+    match out().parse(from(["p"])):
+        Result.Ok(m) -> println(m.value("out").realise(""))
+        Result.Err(e) -> println(e.text())
+    match out().parse(from(["p", "b.out"])):
+        Result.Ok(m) -> println(m.value("out").realise(""))
+        Result.Err(e) -> println(e.text())
+    return 0

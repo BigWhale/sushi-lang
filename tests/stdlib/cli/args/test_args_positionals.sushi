@@ -1,0 +1,27 @@
+# Positionals are taken in order, and they mix with the options.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b false\np: missing argument: <dst>\np: too many arguments: c\na b true\na b true\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More output").short('v')
+        .positional("src", "The source")
+        .positional("dst", "The destination"))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) -> println("{m.value("src").realise("")} {m.value("dst").realise("")} {m.flag("verbose")}")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+
+fn main() i32:
+    show(from(["p", "a", "b"]))
+    show(from(["p", "a"]))
+    show(from(["p", "a", "b", "c"]))
+    show(from(["p", "a", "-v", "b"]))
+    show(from(["p", "-v", "a", "b"]))
+    return 0

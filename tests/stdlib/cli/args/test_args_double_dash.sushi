@@ -1,0 +1,21 @@
+# A negative number is an unknown option; after -- it is a positional. A single - is a positional.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "calc: unknown option: -5\n-5\n-\n--verbose\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn show(string[] words) ~:
+    let Command table = Command.new("calc", "A tool").flag("verbose", "More output").positional("n", "The number")
+    match table.parse(words):
+        Result.Ok(m) -> println(m.value("n").realise(""))
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(message, _) -> println(message)
+                ArgsError.Help(_) -> println("help")
+
+fn main() i32:
+    show(from(["calc", "-5"]))
+    show(from(["calc", "--", "-5"]))
+    show(from(["calc", "-"]))
+    show(from(["calc", "--", "--verbose"]))
+    return 0
