@@ -179,11 +179,14 @@ refuses each of them in both halves (`REPORT_ABSENT`, `tests/run_tests.py`).
 
 ## 12. The command line and the colour decision
 
-`run_tool` reads the command line in one pass. A flag is a flag in each position, and the
-one bare word is the path. `--help` is answered when the tool sees it, so it wins over each
-other word. The help goes to stdout with exit code 0, because help that the user asked for
-is an answer and not an error. `USAGE` is the one spelling of the summary line, for
-`--help` and for each usage error: two spellings drift when a person edits one of them.
+`command_line` declares the command line as a `<cli/args>` table: the flag `--docs`, the
+option `--color WHEN` (the choices `always`, `never` and `auto`, the default `auto`) and the
+path as a positional. `run_tool` calls `parse_or_exit`. `--help` is answered when the parser
+sees it, so it wins over each other word. The help goes to stdout with exit code 0, because
+help that the user asked for is an answer and not an error. The help and the usage errors
+come from the table, so they cannot drift from what the parser accepts. A usage error goes
+to stderr with exit code 2. `--color WHEN` and `--color=WHEN` are both correct. The
+`.slib` suffix check (CE3516) stays in `run_tool`.
 
 `want_colour` is the one colour decision, in the order of R41: `--color`, then `NO_COLOR`,
 then `CLICOLOR_FORCE`, then `TERM=dumb`, then whether stdout is a terminal. These are the
