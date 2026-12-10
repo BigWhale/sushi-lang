@@ -1,0 +1,25 @@
+# secure_bytes gives the asked length, two calls differ, and secure_u64 differs between calls.
+# EXPECT_STDOUT_EXACT: "32\ntrue\n0\ntrue\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn same(u8[] a, u8[] b) bool:
+    if (a.len() != b.len()):
+        return false
+    foreach(i in 0..(a.len() as i64)):
+        if (a[i] != b[i]):
+            return false
+    return true
+
+fn main() i32:
+    let u8[] a = secure_bytes(32).realise(from([0; 1]))
+    let u8[] b = secure_bytes(32).realise(from([0; 1]))
+    let u8[] empty = secure_bytes(0).realise(from([0; 1]))
+    println(a.len())
+    println(not same(a, b))
+    println(empty.len())
+    let u64 x = secure_u64().realise(0)
+    let u64 y = secure_u64().realise(0)
+    println(x != y)
+    return 0

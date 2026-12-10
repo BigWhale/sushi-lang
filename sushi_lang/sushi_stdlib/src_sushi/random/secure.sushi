@@ -1,0 +1,79 @@
+##:
+random/secure -- random bytes that are safe for cryptography.
+
+The functions call `getentropy()` of the C library. The source is the random generator of
+the operating system. `getentropy()` gives at most 256 bytes for each call, so the module
+asks for the bytes in chunks. A negative count and a failure of `getentropy()` give
+`StdError.Error`.
+:##
+
+unsafe external "C" as libc because "the entropy call of the C library":
+    fn getentropy(poke u8[] buf, i64 size) i32 = "getentropy"
+
+##:
+Fills a buffer with random bytes from the operating system. The function asks for 256 bytes
+or less in each call.
+
+- Parameter buf: The buffer. Each byte is replaced.
+- Errors: `StdError.Error` when `getentropy()` fails.
+- Example:
+  ```sushi
+  let u8[] buf = from([0; 16])
+  fill_secure(poke buf)??
+  println(buf.len())
+  ```
+  This prints `16`.
+:##
+public fn fill_secure(poke u8[] buf) ~ | StdError:
+    let i64 total = buf.len() as i64
+    let u8[] chunk = from([0; 256])
+    let i64 done = 0
+    while (done < total):
+        let i64 take = total - done
+        if (take > 256):
+            take := 256
+        if (libc.getentropy(poke chunk, take) != 0):
+            return Result.Err(StdError.Error)
+        foreach(i in 0..take):
+            buf[done + i] := chunk[i]
+        done := done + take
+    return Result.Ok(~)
+
+##:
+Makes an array of random bytes from the operating system.
+
+- Parameter n: The count of bytes. Zero gives an empty array.
+- Returns: An array of `n` random bytes.
+- Errors: `StdError.Error` when `n` is negative, or when `getentropy()` fails.
+- Example:
+  ```sushi
+  let u8[] token = secure_bytes(32)??
+  println(token.len())
+  ```
+  This prints `32`.
+:##
+public fn secure_bytes(i64 n) u8[] | StdError:
+    if (n < 0):
+        return Result.Err(StdError.Error)
+    let u8[] out = from([0; n])
+    fill_secure(poke out)??
+    return Result.Ok(out)
+
+##:
+Gives a random unsigned 64-bit integer from the operating system. All 64 bits are random.
+
+- Returns: A value in the range [0, 2^64 - 1].
+- Errors: `StdError.Error` when `getentropy()` fails.
+- Example:
+  ```sushi
+  let u64 seed = secure_u64()??
+  println("{seed >= 0}")
+  ```
+  This prints `true`.
+:##
+public fn secure_u64() u64 | StdError:
+    let u8[] bytes = secure_bytes(8)??
+    let u64 value = 0
+    foreach(i in 0..8):
+        value := (value << 8) | (bytes[i] as u64)
+    return Result.Ok(value)

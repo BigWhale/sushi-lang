@@ -1,0 +1,11 @@
+# secure_bytes of a negative count gives Err.
+# EXPECT_STDOUT_EXACT: "Err\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn main() i32:
+    match secure_bytes(-1):
+        Result.Ok(_) -> println("Ok")
+        Result.Err(_) -> println("Err")
+    return 0

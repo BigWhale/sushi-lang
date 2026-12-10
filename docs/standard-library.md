@@ -57,7 +57,7 @@ Complete reference for Sushi's standard library modules and types.
 
 ### System Modules
 - [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, and the `divmod` method)
-- [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand)
+- [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand) and secure random bytes
 - [Time](stdlib/system/time.md) - Sleep, the wall clock, the monotonic clock, `Duration` and `Instant`
 - [Date](stdlib/system/date.md) - `DateTime`, an instant in UTC with its calendar date
 - [Environment](stdlib/system/env.md) - Environment variables and system information
@@ -106,6 +106,7 @@ use <net/url>              # split a URL
 use <toolchain/slib>       # read the header and metadata of a .slib
 use <math>                 # Math functions
 use <random>               # Random number generation
+use <random/secure>        # Random bytes from the operating system
 use <time>                 # sleep, the clocks, Duration, Instant
 use <time/date>            # DateTime in UTC
 use <sys/env>              # Environment variables
@@ -401,6 +402,15 @@ The module is Sushi source (`src_sushi/random.sushi`).
 - `rand_f64()` - A pseudo-random `f64` in `[0, 1)`, with 53 random bits
 - `srand(u64 seed)` - Seed the generator
 - Each function answers a bare value, not a `Result`. See [Random](stdlib/system/random.md)
+
+### Secure random (`use <random/secure>`)
+
+The module is Sushi source (`src_sushi/random/secure.sushi`). The bytes come from
+`getentropy()`, and they are safe for cryptography.
+
+- `fill_secure(poke u8[] buf)` - Fill the buffer with random bytes; `StdError.Error` when `getentropy()` fails
+- `secure_bytes(i64 n)` - An array of `n` random bytes; `StdError.Error` when `n` is negative or `getentropy()` fails
+- `secure_u64()` - A random `u64` with 64 random bits; `StdError.Error` when `getentropy()` fails
 
 ### Environment (`use <sys/env>`)
 

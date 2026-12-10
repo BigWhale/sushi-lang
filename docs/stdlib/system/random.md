@@ -14,6 +14,9 @@ Each function returns a bare value, not a `Result`. The signature lines below gi
 parameter and return types; they are not Sushi declarations (a declared `fn` returns a
 `Result`).
 
+For random bytes that are safe for cryptography, see
+[Secure random](#secure-random) below.
+
 ## Functions
 
 ### rand()
@@ -210,6 +213,48 @@ fn main() i32:
         Result.Err(_) -> println("no level")
     return 0
 ```
+
+## Secure random
+
+### Import
+
+```sushi
+use <random/secure>
+```
+
+`<random/secure>` is a Sushi-source module. It calls `getentropy()` of the C library, which
+reads the random generator of the operating system. The bytes are safe for cryptography.
+`getentropy()` gives at most 256 bytes for each call, so the module asks in chunks. Each
+function can fail, so each gives a `Result` with `StdError`.
+
+### fill_secure(poke u8[] buf) -> ~ | StdError
+
+Fills the buffer with random bytes. An empty buffer gives `Ok`. `StdError.Error` means that
+`getentropy()` failed.
+
+### secure_bytes(i64 n) -> u8[] | StdError
+
+Gives an array of `n` random bytes. `0` gives an empty array. `StdError.Error` means that `n`
+is negative, or that `getentropy()` failed.
+
+### secure_u64() -> u64 | StdError
+
+Gives a random `u64` with 64 random bits. `StdError.Error` means that `getentropy()` failed.
+
+The example makes a token of 32 bytes and prints it as hex text.
+
+```sushi
+use <random/secure>
+use <encoding/hex>
+
+fn main() i32:
+    match secure_bytes(32):
+        Result.Ok(token) -> println(encode(token))
+        Result.Err(_) -> println("no entropy")
+    return 0
+```
+
+This prints 64 hex digits. The digits are different each time.
 
 ## See Also
 

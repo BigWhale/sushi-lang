@@ -76,6 +76,9 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `random` (`src_sushi/random.sushi`) — all of `<random>`: `rand`, `rand_f64`,
   `rand_range` and `srand`, over `random()` and `srandom()` of the C library
   through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
+- `random/secure` (`src_sushi/random/secure.sushi`) — all of `<random/secure>`:
+  `fill_secure`, `secure_bytes` and `secure_u64`, over `getentropy()` of the C library
+  through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
 - `time` (`src_sushi/time.sushi`) — all of `<time>`: `sleep`, `now`,
   `monotonic_ns`, `now_ns`, `Duration` and `Instant`, over `nanosleep()` and
   `clock_gettime()` of the C library through an `unsafe external` block. It

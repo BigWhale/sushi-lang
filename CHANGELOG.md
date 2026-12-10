@@ -6,6 +6,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<random/secure>`.** `fill_secure(poke u8[] buf)`, `secure_bytes(i64 n)` and
+  `secure_u64()` give random bytes from the operating system (`getentropy()`), safe for
+  cryptography. A negative count and a failure of `getentropy()` give `StdError.Error`.
 - **The module `<crypto/hmac>`.** `hmac_sha256(u8[] key, u8[] message)` and
   `hmac_sha512(u8[] key, u8[] message)` give the HMAC tags of RFC 2104 as 32 and 64 bytes.
   `tags_equal(u8[] a, u8[] b)` checks two tags with no early exit.

@@ -121,6 +121,7 @@ class StdlibLinker:
         "net/udp",
         "net/url",
         "random",
+        "random/secure",
         "sys/env",
         "sys/platform",
         "sys/process",

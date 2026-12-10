@@ -65,6 +65,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "net/udp": _SRC_SUSHI_ROOT / "net" / "udp.sushi",
     "net/url": _SRC_SUSHI_ROOT / "net" / "url.sushi",
     "random": _SRC_SUSHI_ROOT / "random.sushi",
+    "random/secure": _SRC_SUSHI_ROOT / "random" / "secure.sushi",
     "sys/env": _SRC_SUSHI_ROOT / "sys" / "env.sushi",
     "sys/process": _SRC_SUSHI_ROOT / "sys" / "process.sushi",
     "text/ascii": _SRC_SUSHI_ROOT / "text" / "ascii.sushi",
