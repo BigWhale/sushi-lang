@@ -64,7 +64,9 @@ What `parse` read from the words, for one level. Read it by name with `flag`, `c
 `value`, `values` and `int`. The struct is opaque.
 :##
 public opaque struct Matches:
-    ##: The name of the level, for the messages of a fault. :##
+    ##: The word that selected the level, or the program name at the root. :##
+    string name
+    ##: The full path of the level, for the messages. :##
     string path
     ##: The declared items of the level. :##
     Item[] items
@@ -74,6 +76,17 @@ public opaque struct Matches:
     i64[] given_at
     ##: The text of each value that the user gave, in the order given. :##
     string[] given_text
+    ##: The matches of the command that the user chose: no item, or one. :##
+    List@(Matches) children
+
+##:
+The command that the user chose at a level, with the matches of that command.
+:##
+public struct Subcommand:
+    ##: The word of the command. :##
+    string name
+    ##: What the parser read at the level of the command. :##
+    Matches matches
 
 ##:
 What a usage error carries. The user made the error, so the program does not stop on it.
@@ -548,10 +561,11 @@ fn short_label(Item item) string:
 Builds the usage line of a level.
 
 - Parameter cmd: The level.
+- Parameter path: The full path of the level.
 - Returns: The usage line.
 :##
-fn usage_line(Command cmd) string:
-    let string line = "usage: {cmd.name}"
+fn usage_line(Command cmd, string path) string:
+    let string line = "usage: {path}"
     foreach(i in 0..cmd.items.len()):
         let Item item = cmd.items[i].clone()
         if (item.kind != KIND_POSITIONAL):
@@ -580,11 +594,45 @@ fn usage_line(Command cmd) string:
 Builds the usage error of a level from a message.
 
 - Parameter cmd: The level.
+- Parameter path: The full path of the level.
 - Parameter message: The words after the path of the level.
 - Returns: The error.
 :##
-fn usage_error(Command cmd, string message) ArgsError:
-    return ArgsError.Usage("{cmd.name}: {message}", usage_line(cmd))
+fn usage_error(Command cmd, string path, string message) ArgsError:
+    return ArgsError.Usage("{path}: {message}", usage_line(cmd, path))
+
+##:
+Builds the line that lists the commands of a level.
+
+- Parameter cmd: The level.
+- Returns: The text `commands: ` and the names, with a comma between them.
+:##
+fn command_list(Command cmd) string:
+    let string line = "commands: "
+    foreach(i in 0..cmd.commands.len()):
+        match cmd.commands.get(i):
+            Maybe.Some(c) ->
+                if (i > 0):
+                    line := "{line}, "
+                line := "{line}{c.name}"
+            Maybe.None() -> line := line.clone()
+    return line
+
+##:
+Finds a command of a level by its word.
+
+- Parameter cmd: The level.
+- Parameter word: The word.
+- Returns: The index of the command, or -1.
+:##
+fn find_command(Command cmd, string word) i64:
+    foreach(i in 0..cmd.commands.len()):
+        match cmd.commands.get(i):
+            Maybe.Some(c) ->
+                if (c.name == word):
+                    return i
+            Maybe.None() -> return -1
+    return -1
 
 ##:
 Reads the words of a command line against the table.
@@ -614,19 +662,34 @@ is a positional. Options and positionals can mix. An option that is given twice,
   This prints `4`.
 :##
 public extend Command parse(string[] args) Matches | ArgsError:
-    check_positionals(self, positional_count(self))
-    let i64[] counts = from([0; self.items.len()])
+    match parse_level(self, args, 1, self.name):
+        Result.Ok(m) -> return Result.Ok(m.clone())
+        Result.Err(e) -> return Result.Err(e.clone())
+
+##:
+Reads the words of one level, from a start index, and goes down into a command.
+
+- Parameter cmd: The level.
+- Parameter args: All the words.
+- Parameter start: The index of the first word of the level.
+- Parameter path: The full path of the level.
+- Returns: The matches of the level, with the matches of the chosen command inside.
+- Errors: `ArgsError.Usage` for the errors of `parse`, an unknown command, or a missing command.
+:##
+fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | ArgsError:
+    check_positionals(cmd, positional_count(cmd))
+    let i64[] counts = from([0; cmd.items.len()])
     let i64[] given_at = from([])
     let string[] given_text = from([])
     let bool only_words = false
     let i64 pending = -1
     let i64 taken = 0
-    foreach(n in 1..args.len()):
+    foreach(n in start..args.len()):
         let string word = args[n].clone()
         if (pending >= 0):
-            let string problem = take(self, poke counts, poke given_at, poke given_text, pending, word)
+            let string problem = take(cmd, poke counts, poke given_at, poke given_text, pending, word)
             if (problem != ""):
-                return Result.Err(usage_error(self, problem))
+                return Result.Err(usage_error(cmd, path, problem))
             pending := -1
         elif (not only_words and word == "--"):
             only_words := true
@@ -640,17 +703,17 @@ public extend Command parse(string[] args) Matches | ArgsError:
                     inline_value := word.get(eq + 1, word.len()).realise("")
                     has_value := true
                 Maybe.None() -> has_value := false
-            let i64 at = find_long(self.items, name)
+            let i64 at = find_long(cmd.items, name)
             if (at < 0):
-                return Result.Err(usage_error(self, "unknown option: --{name}"))
-            if (self.items[at].kind == KIND_FLAG):
+                return Result.Err(usage_error(cmd, path, "unknown option: --{name}"))
+            if (cmd.items[at].kind == KIND_FLAG):
                 if (has_value):
-                    return Result.Err(usage_error(self, "--{name} takes no value"))
-                bump(self, poke counts, at)
+                    return Result.Err(usage_error(cmd, path, "--{name} takes no value"))
+                bump(cmd, poke counts, at)
             elif (has_value):
-                let string problem = take(self, poke counts, poke given_at, poke given_text, at, inline_value)
+                let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, inline_value)
                 if (problem != ""):
-                    return Result.Err(usage_error(self, problem))
+                    return Result.Err(usage_error(cmd, path, problem))
             else:
                 pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
@@ -658,36 +721,53 @@ public extend Command parse(string[] args) Matches | ArgsError:
             foreach(i in 1..word.len()):
                 if (not done):
                     let char c = word[i]
-                    let i64 at = find_short(self.items, char_code(c))
+                    let i64 at = find_short(cmd.items, char_code(c))
                     if (at < 0):
-                        return Result.Err(usage_error(self, "unknown option: -{c}"))
-                    if (self.items[at].kind == KIND_FLAG):
-                        bump(self, poke counts, at)
+                        return Result.Err(usage_error(cmd, path, "unknown option: -{c}"))
+                    if (cmd.items[at].kind == KIND_FLAG):
+                        bump(cmd, poke counts, at)
                     else:
                         done := true
                         if (i + 1 < word.len()):
                             let string rest = word.get(i + 1, word.len()).realise("")
-                            let string problem = take(self, poke counts, poke given_at, poke given_text, at, rest)
+                            let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
                             if (problem != ""):
-                                return Result.Err(usage_error(self, problem))
+                                return Result.Err(usage_error(cmd, path, problem))
                         else:
                             pending := at
         else:
-            let i64 at = positional_slot(self.items, taken)
+            let i64 at = positional_slot(cmd.items, taken)
             if (at < 0):
-                if (self.commands.len() == 0):
-                    return Result.Err(usage_error(self, "too many arguments: {word}"))
-                assert(false, "{self.name}: commands are not parsed yet")
-            let string problem = take(self, poke counts, poke given_at, poke given_text, at, word)
+                if (cmd.commands.len() == 0 or only_words):
+                    return Result.Err(usage_error(cmd, path, "too many arguments: {word}"))
+                let i64 found = find_command(cmd, word)
+                if (found < 0):
+                    return Result.Err(usage_error(cmd, path, "unknown command: {word}\n{command_list(cmd)}"))
+                if (pending >= 0):
+                    return Result.Err(usage_error(cmd, path, "missing value for {item_label(cmd.items[pending])}"))
+                let string lacking = first_absent(cmd, counts)
+                if (lacking != ""):
+                    return Result.Err(usage_error(cmd, path, lacking))
+                let Command chosen = cmd.commands.get(found).realise(cmd.clone())
+                match parse_level(chosen, args, n + 1, "{path} {word}"):
+                    Result.Err(e) -> return Result.Err(e.clone())
+                    Result.Ok(sub) ->
+                        let List@(Matches) children = List.new()
+                        children.push(sub.clone())
+                        return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+            let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word)
             if (problem != ""):
-                return Result.Err(usage_error(self, problem))
+                return Result.Err(usage_error(cmd, path, problem))
             taken := taken + 1
     if (pending >= 0):
-        return Result.Err(usage_error(self, "missing value for {item_label(self.items[pending])}"))
-    let string absent = first_absent(self, counts)
+        return Result.Err(usage_error(cmd, path, "missing value for {item_label(cmd.items[pending])}"))
+    let string absent = first_absent(cmd, counts)
     if (absent != ""):
-        return Result.Err(usage_error(self, absent))
-    return Result.Ok(Matches(self.name.clone(), self.items.clone(), counts, given_at, given_text))
+        return Result.Err(usage_error(cmd, path, absent))
+    if (cmd.commands.len() > 0):
+        return Result.Err(usage_error(cmd, path, "missing command\n{command_list(cmd)}"))
+    let List@(Matches) none = List.new()
+    return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, none))
 
 ##:
 Tells if a text is a decimal integer in the range of `i64`. The check reads the digits
@@ -977,4 +1057,27 @@ public extend Matches int(string name) Maybe@(i64):
     assert(self.items[at].integer, "{self.path}: {name}: .int() reads an item that has .integer(), and this item has not")
     match self.value(name):
         Maybe.Some(v) -> return v.parse_i64(10)
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the command that the user chose at this level.
+
+- Returns: `Some` of the command and its matches, or `None` when the level has no commands.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Command table = Command.new("p", "A tool").command(Command.new("run", "Run it"))
+  match table.parse(from(["p", "run"])):
+      Result.Ok(m) ->
+          match m.subcommand():
+              Maybe.Some(sub) -> println(sub.name)
+              Maybe.None() -> println("none")
+      Result.Err(e) -> println(e.text())
+  ```
+  This prints `run`. A level with commands never gives `None` after a good parse.
+:##
+public extend Matches subcommand() Maybe@(Subcommand):
+    match self.children.get(0):
+        Maybe.Some(child) -> return Maybe.Some(Subcommand(child.name.clone(), child.clone()))
         Maybe.None() -> return Maybe.None()
