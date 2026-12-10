@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-10
+
+Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`
+nanoseconds, and `Instant`, a point on the monotonic clock. The new module `<time/date>`
+has `DateTime`, an instant in UTC with its civil parts, and RFC 3339 text in both
+directions. One `sleep(Duration)` replaces the four sleeps of `<time>`, so a program that
+calls `sleep`, `msleep`, `usleep` or `nanosleep` needs a change.
+
 ### Added
 
 - **`Duration`, `Instant` and `now_ns()` in `<time>`.** `Duration` is a signed span of
