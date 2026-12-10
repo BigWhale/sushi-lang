@@ -1,6 +1,6 @@
 # A help word wins over a wrong word, and the words before it set the level.
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_STDOUT_EXACT: "Install a package\nInstall a package\nThe Sushi package manager\nWork with a registry\nok\n"
+# EXPECT_STDOUT_EXACT: "Install a package\nInstall a package\nThe Sushi package manager\nWork with a registry\nok\nnori install: too many arguments: b\nnori install: too many arguments: -h\n"
 # EXPECT_NO_LEAKS: true
 use <cli/args>
 
@@ -32,4 +32,6 @@ fn main() i32:
     first_line(from(["nori", "bogus", "--help"]))
     first_line(from(["nori", "registry", "--help"]))
     first_line(from(["nori", "install", "--include", "--help", "x"]))
+    first_line(from(["nori", "install", "--", "a", "b", "--help"]))
+    first_line(from(["nori", "install", "--", "a", "-h"]))
     return 0

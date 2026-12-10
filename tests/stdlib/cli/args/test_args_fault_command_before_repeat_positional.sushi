@@ -1,0 +1,11 @@
+# A fault in the table stops the program with RE2026: a command, then a repeated positional.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: p: <files>: a level with commands cannot have an optional or repeated positional
+use <cli/args>
+
+fn main() i32:
+    let Command t = Command.new("p", "A tool").command(Command.new("run", "Run")).positional("files", "Files").repeat()
+    match t.parse(from(["p", "run"])):
+        Result.Ok(_) -> return 3
+        Result.Err(_) -> return 4

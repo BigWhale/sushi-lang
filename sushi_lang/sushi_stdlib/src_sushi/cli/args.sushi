@@ -195,6 +195,18 @@ fn check_value_rules(string path, Item item) ~:
             assert(item.default_value.parse_i64(10).is_some(), "{path}: {item_label(item)}: the default is not an integer")
 
 ##:
+Stops the program when a level has commands and a positional that is optional, has a default,
+or repeats. Such a positional would take the word of a command.
+
+- Parameter cmd: The level.
+- Parameter item: The item.
+- Parameter has_commands: True when the level has a command.
+:##
+fn check_open_positional(Command cmd, Item item, bool has_commands) ~:
+    if (has_commands and item.kind == KIND_POSITIONAL):
+        assert(not (item.optional or item.has_default or item.repeat), "{cmd.name}: {item_label(item)}: a level with commands cannot have an optional or repeated positional")
+
+##:
 Stops the program when the first count positionals are in a wrong order.
 
 - Parameter cmd: The level.
@@ -377,6 +389,8 @@ Adds a command to the level. After this call no modifier has an item to change.
 :##
 public extend Command command(nom self, Command cmd) Command:
     check_positionals(self, positional_count(self))
+    foreach(i in 0..self.items.len()):
+        check_open_positional(self, self.items[i], true)
     foreach(i in 0..self.commands.len()):
         match self.commands.get(i):
             Maybe.Some(other) -> assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
@@ -429,6 +443,7 @@ public extend Command repeat(nom self) Command:
     let i64 at = last_index(self, "repeat")
     assert(not (self.items[at].kind == KIND_POSITIONAL and self.items[at].has_default), "{self.name}: {item_label(self.items[at])}: a repeated positional has no default")
     self.items[at].repeat := true
+    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -470,6 +485,7 @@ public extend Command optional(nom self) Command:
     let i64 at = last_index(self, "optional")
     assert(self.items[at].kind == KIND_POSITIONAL, "{self.name}: {item_label(self.items[at])}: only a positional can be optional")
     self.items[at].optional := true
+    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -497,6 +513,7 @@ public extend Command default(nom self, string value) Command:
     self.items[at].has_default := true
     self.items[at].default_value := value.clone()
     check_value_rules(self.name, self.items[at])
+    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -522,6 +539,7 @@ public extend Command choices(nom self, string[] words) Command:
     assert(words.len() > 0, "{self.name}: {label}: the list of choices is empty")
     self.items[at].choices := words.clone()
     check_value_rules(self.name, self.items[at])
+    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -543,6 +561,7 @@ public extend Command integer(nom self) Command:
     assert(self.items[at].kind != KIND_FLAG, "{self.name}: {item_label(self.items[at])}: a flag has no integer value")
     self.items[at].integer := true
     check_value_rules(self.name, self.items[at])
+    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -773,11 +792,12 @@ the help of the level.
 - Parameter args: All the words.
 - Parameter at: The index of the wrong word.
 - Parameter path: The full path of the level.
+- Parameter only_words: True after `--`; a help word there is a positional.
 - Parameter message: The words after the path of the level.
 - Returns: The `Help` error, or the `Usage` error.
 :##
-fn fail(Command cmd, string[] args, i64 at, string path, string message) ArgsError:
-    if (help_follows(cmd, args, at + 1)):
+fn fail(Command cmd, string[] args, i64 at, string path, bool only_words, string message) ArgsError:
+    if (not only_words and help_follows(cmd, args, at + 1)):
         return ArgsError.Help(help_text(cmd, path))
     return usage_error(cmd, path, message)
 
@@ -829,7 +849,8 @@ is a positional. Options and positionals can mix. An option that is given twice,
 - Returns: The matches of the level.
 - Errors: `ArgsError.Usage` for an unknown option, a value on a flag, a missing value, a
   value that breaks the choices or the integer check, a missing required option or
-  positional, or a word that the level cannot take.
+  positional, or a word that the level cannot take. `ArgsError.Help` with the help text
+  for `-h` or `--help`.
 - Example:
   ```sushi
   use <cli/args>
@@ -898,7 +919,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
         if (pending >= 0):
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, pending, word)
             if (problem != ""):
-                return Result.Err(fail(cmd, args, n, path, problem))
+                return Result.Err(fail(cmd, args, n, path, only_words, problem))
             pending := -1
         elif (not only_words and word == "--"):
             only_words := true
@@ -914,19 +935,19 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                 Maybe.None() -> has_value := false
             if (name == "help"):
                 if (has_value):
-                    return Result.Err(fail(cmd, args, n, path, "--help takes no value"))
+                    return Result.Err(fail(cmd, args, n, path, only_words, "--help takes no value"))
                 return Result.Err(ArgsError.Help(help_text(cmd, path)))
             let i64 at = find_long(cmd.items, name)
             if (at < 0):
-                return Result.Err(fail(cmd, args, n, path, "unknown option: --{name}"))
+                return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: --{name}"))
             if (cmd.items[at].kind == KIND_FLAG):
                 if (has_value):
-                    return Result.Err(fail(cmd, args, n, path, "--{name} takes no value"))
+                    return Result.Err(fail(cmd, args, n, path, only_words, "--{name} takes no value"))
                 bump(cmd, poke counts, at)
             elif (has_value):
                 let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, inline_value)
                 if (problem != ""):
-                    return Result.Err(fail(cmd, args, n, path, problem))
+                    return Result.Err(fail(cmd, args, n, path, only_words, problem))
             else:
                 pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
@@ -940,7 +961,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                     if (at < 0):
                         if (group_has_help(cmd, word, i + 1)):
                             return Result.Err(ArgsError.Help(help_text(cmd, path)))
-                        return Result.Err(fail(cmd, args, n, path, "unknown option: -{c}"))
+                        return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: -{c}"))
                     if (cmd.items[at].kind == KIND_FLAG):
                         bump(cmd, poke counts, at)
                     else:
@@ -949,34 +970,35 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                             let string rest = word.get(i + 1, word.len()).realise("")
                             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
                             if (problem != ""):
-                                return Result.Err(fail(cmd, args, n, path, problem))
+                                return Result.Err(fail(cmd, args, n, path, only_words, problem))
                         else:
                             pending := at
         else:
             let i64 at = positional_slot(cmd.items, taken)
             if (at < 0):
                 if (cmd.commands.len() == 0 or only_words):
-                    return Result.Err(fail(cmd, args, n, path, "too many arguments: {word}"))
+                    return Result.Err(fail(cmd, args, n, path, only_words, "too many arguments: {word}"))
                 let i64 found = find_command(cmd, word)
                 if (found < 0):
-                    return Result.Err(fail(cmd, args, n, path, "unknown command: {word}\n{command_list(cmd)}"))
-                if (pending >= 0):
-                    return Result.Err(fail(cmd, args, n, path, "missing value for {item_label(cmd.items[pending])}"))
+                    return Result.Err(fail(cmd, args, n, path, only_words, "unknown command: {word}\n{command_list(cmd)}"))
                 let string lacking = first_absent(cmd, counts)
-                let Command chosen = cmd.commands.get(found).realise(cmd.clone())
+                let List@(Matches) children = List.new()
+                match cmd.commands.get(found):
+                    Maybe.Some(chosen) ->
+                        match parse_level(chosen, args, n + 1, "{path} {word}"):
+                            Result.Err(ArgsError.Help(text)) -> return Result.Err(ArgsError.Help(text.clone()))
+                            Result.Err(e) ->
+                                if (lacking != ""):
+                                    return Result.Err(usage_error(cmd, path, lacking))
+                                return Result.Err(e.clone())
+                            Result.Ok(sub) -> children.push(sub.clone())
+                    Maybe.None() -> return Result.Err(usage_error(cmd, path, "{word}: the command is missing"))
                 if (lacking != ""):
-                    match parse_level(chosen, args, n + 1, "{path} {word}"):
-                        Result.Err(ArgsError.Help(text)) -> return Result.Err(ArgsError.Help(text.clone()))
-                        _ -> return Result.Err(usage_error(cmd, path, lacking))
-                match parse_level(chosen, args, n + 1, "{path} {word}"):
-                    Result.Err(e) -> return Result.Err(e.clone())
-                    Result.Ok(sub) ->
-                        let List@(Matches) children = List.new()
-                        children.push(sub.clone())
-                        return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+                    return Result.Err(usage_error(cmd, path, lacking))
+                return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word)
             if (problem != ""):
-                return Result.Err(fail(cmd, args, n, path, problem))
+                return Result.Err(fail(cmd, args, n, path, only_words, problem))
             taken := taken + 1
     if (pending >= 0):
         return Result.Err(usage_error(cmd, path, "missing value for {item_label(cmd.items[pending])}"))
@@ -987,44 +1009,6 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
         return Result.Err(usage_error(cmd, path, "missing command\n{command_list(cmd)}"))
     let List@(Matches) none = List.new()
     return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, none))
-
-##:
-Tells if a text is a decimal integer in the range of `i64`. The check reads the digits
-and never converts a value that is out of the range, so it cannot overflow.
-
-- Parameter text: The text.
-- Returns: True for an optional `-` and one or more ASCII digits that fit in `i64`.
-:##
-fn is_integer(string text) bool:
-    let bool negative = text.starts_with("-")
-    let string digits = text.clone()
-    if (negative):
-        digits := text.get(1, text.len()).realise("")
-    if (digits == ""):
-        return false
-    foreach(i in 0..digits.len()):
-        let i64 code = char_code(digits[i])
-        if (code < 48 or code > 57):
-            return false
-    let i64 start = 0
-    while (start < digits.len() - 1 and digits[start] == '0'):
-        start := start + 1
-    let string trimmed = digits.get(start, digits.len()).realise("")
-    if (trimmed.len() > 19):
-        return false
-    if (trimmed.len() < 19):
-        return true
-    let string limit = "9223372036854775807"
-    if (negative):
-        limit := "9223372036854775808"
-    foreach(i in 0..19):
-        let i64 have = char_code(trimmed[i])
-        let i64 top = char_code(limit[i])
-        if (have < top):
-            return true
-        if (have > top):
-            return false
-    return true
 
 ##:
 Writes the choices of an item as one text, with a comma and a space between them.
@@ -1050,7 +1034,7 @@ Checks a value against the choices and the integer rule of an item.
 fn value_problem(Item item, string text) string:
     if (item.choices.len() > 0 and not item.choices.contains(text)):
         return "{item_label(item)} must be one of {choice_list(item)}: {text}"
-    if (item.integer and not is_integer(text)):
+    if (item.integer and not text.parse_i64(10).is_some()):
         return "{item_label(item)} needs an integer: {text}"
     return ""
 

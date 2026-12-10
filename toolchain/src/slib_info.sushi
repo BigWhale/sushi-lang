@@ -1675,7 +1675,7 @@ Makes the table of the command line.
 fn command_line() Command:
     return (Command.new("slib-info", "Print the metadata report of a .slib library.")
         .flag("docs", "Print the documentation block of every symbol that has one.")
-        .option("color", "WHEN", "always, never, or auto (the default). With auto: NO_COLOR, CLICOLOR_FORCE, TERM=dumb, then the terminal.")
+        .option("color", "WHEN", "When to use colour. --color outranks NO_COLOR. With auto: NO_COLOR, CLICOLOR_FORCE, TERM=dumb, then the terminal.")
             .choices(from(["always", "never", "auto"])).default("auto")
         .positional("file", "The .slib file to read."))
 

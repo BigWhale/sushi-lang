@@ -168,6 +168,9 @@ A multi-line chain after `return` needs parentheses.
 - A positional is required, unless it has `.optional()` or `.default`. A repeated
   positional takes one value or more; with `.optional()` it takes zero or more. A repeated
   positional cannot have a default (fault, 5.4).
+- **A level with commands has no optional or repeated positional.** Such a positional
+  would take the word of a command, so the table is a fault (5.4). This holds in either
+  order of declaration. A required positional before the commands is legal.
 - **Commands and positionals at one level.** A level can have both. The positionals of the
   level come first; the first word after them that is not an option is the command. At a
   level with commands, a command must be given: when none is, it is a usage error, and its
@@ -237,6 +240,8 @@ message that names the problem. The program finds it at its first run. These are
 - A `default` that is not in the `choices`, or that is not an integer when `.integer()` is
   set.
 - A positional after a repeated positional; a required positional after an optional one.
+- An optional, defaulted or repeated positional at a level that has commands (the message
+  names the level and the positional).
 - A read with a name that the level does not declare, or a read of the wrong kind
   (`flag` on an option, `int` on an option without `.integer()`).
 - Two commands with the same name at one level.

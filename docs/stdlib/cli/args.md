@@ -85,7 +85,9 @@ items; `command(cmd)` adds a command. A modifier changes the item that was decla
 
 A positional is required, unless it has `optional` or a default. A level can have both
 positionals and commands: the positionals come first, and the first word after them that is
-not an option is the command. At a level with commands, a command must be given.
+not an option is the command. At a level with commands, a command must be given, and a
+positional of the level must be required: `.optional()`, a default or `.repeat()` on a
+positional of a level with commands is a fault.
 
 ## Parse and read
 
@@ -116,6 +118,7 @@ the level and the item. These are faults:
 - A modifier with nothing to change, or on a kind that it does not apply to.
 - A default that is not in the choices, or that is not an integer when `.integer()` is set.
 - A positional after a repeated positional; a required positional after an optional one.
+- An optional, defaulted or repeated positional at a level with commands.
 - A read of a name that the level does not declare, or of the wrong kind.
 - Two commands with one name at one level.
 
