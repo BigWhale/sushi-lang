@@ -1,0 +1,4 @@
+public perk Describe:
+    fn label() string
+    fn describe() string:
+        return "[{self.label()}]"

@@ -1,0 +1,19 @@
+# A header-only implementation (`extend T with P`, no methods) of a perk whose methods
+# all have a default: each method is a copy of its default.
+# EXPECT_STDOUT_EXACT: "tagged\ntagged!\n"
+perk Tagged:
+    fn tag() string:
+        return "tagged"
+    fn loud() string:
+        return "{self.tag()}!"
+
+struct Point:
+    i32 x
+
+extend Point with Tagged
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.tag())
+    println(p.loud())
+    return 0

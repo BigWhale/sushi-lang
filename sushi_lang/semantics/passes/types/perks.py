@@ -117,7 +117,10 @@ def validate_perk_implementation(
     implemented_methods = {m.name: m for m in impl.methods}
     required_methods = {m.name: m for m in perk_def.methods}
 
-    missing = set(required_methods.keys()) - set(implemented_methods.keys())
+    # A method with a default body is never missing: the implementation gets a copy of
+    # the default (#1476).
+    from sushi_lang.semantics.passes.collect.perks import missing_methods_of
+    missing = missing_methods_of(perk_def, set(implemented_methods))
     if missing:
         for method_name in missing:
             er.emit(reporter, er.ERR.CE4005, impl.loc,
@@ -336,7 +339,7 @@ def validate_template_header(validator, impl: ExtendWithDef) -> None:
         validate_perk_implementation(impl, perk_def, validator.reporter, validator.tables)
         existing = _template_extensions_beside(impl, validator.tables)
         if existing is not None:
-            _reject_name_conflicts(impl, existing, validator.reporter)
+            _reject_name_conflicts(impl, existing, validator.tables, validator.reporter)
 
 
 def _answer(sig) -> tuple:
@@ -477,7 +480,7 @@ def check_no_conflicts_with_regular_methods(
     `validate_unreached_header`.
     """
     return _reject_name_conflicts(
-        perk_impl, _extensions_beside(resolved_type, perk_impl, tables), reporter)
+        perk_impl, _extensions_beside(resolved_type, perk_impl, tables), tables, reporter)
 
 
 def _existing_beside(impl: ExtendWithDef, tables: 'SymbolTables',
@@ -496,7 +499,9 @@ def meets_an_extension(impl: ExtendWithDef, tables: 'SymbolTables', template: bo
     its target? The typecheck pass of the unit of `impl` then reports CE4007, so the answer
     depends on the other units of the program."""
     existing = _existing_beside(impl, tables, template) or {}
-    return bool({method.name for method in impl.methods} & set(existing))
+    names = {method.name for method in impl.methods}
+    names.update(sig.name for sig in tables.perk_impls.omitted_defaults(impl))
+    return bool(names & set(existing))
 
 
 def _extensions_beside(target, perk_impl: ExtendWithDef, tables: 'SymbolTables') -> dict:
@@ -510,21 +515,23 @@ def _extensions_beside(target, perk_impl: ExtendWithDef, tables: 'SymbolTables')
     from sushi_lang.semantics.generics.extension_targets import instantiation_key
     from sushi_lang.semantics.generics.extensions import target_methods_of
     from sushi_lang.semantics.generics.types import GenericTypeRef
+    # Every method of the perk: the written ones and the defaults it omits (#1476).
+    names = [method.name for method in perk_impl.methods]
+    names += [sig.name for sig in tables.perk_impls.omitted_defaults(perk_impl)]
     if isinstance(target, GenericTypeRef):
         key = instantiation_key(target.base_name, tuple(target.type_args))
         existing = {}
-        for method in perk_impl.methods:
-            found = tables.generic_extensions.find_applicable(target.base_name, method.name,
-                                                              key)
+        for name in names:
+            found = tables.generic_extensions.find_applicable(target.base_name, name, key)
             if found is not None:
-                existing[method.name] = found
+                existing[name] = found
         return existing
     existing = dict(tables.extensions.first_by_name(target))
-    for method in perk_impl.methods:
-        if method.name not in existing:
-            found = target_methods_of(tables.generic_extensions, target, method.name, tables)
+    for name in names:
+        if name not in existing:
+            found = target_methods_of(tables.generic_extensions, target, name, tables)
             if found:
-                existing[method.name] = found[0]
+                existing[name] = found[0]
     return existing
 
 
@@ -566,26 +573,34 @@ def validate_unreached_header(tables, impl: ExtendWithDef, reporter: Reporter) -
     if perk_def is None:
         return
     validate_perk_implementation(impl, perk_def, reporter, tables)
-    _reject_name_conflicts(impl, _extensions_beside(impl.target_type, impl, tables), reporter)
+    _reject_name_conflicts(impl, _extensions_beside(impl.target_type, impl, tables), tables,
+                           reporter)
 
 
 def _reject_name_conflicts(perk_impl: ExtendWithDef, existing_methods: dict,
-                           reporter: Reporter) -> bool:
-    """One CE4007 for each perk method that an extension method of one name meets."""
-    conflicts = {m.name for m in perk_impl.methods} & set(existing_methods)
+                           tables: 'SymbolTables', reporter: Reporter) -> bool:
+    """One CE4007 for each perk method that an extension method of one name meets.
+
+    Every method of the perk counts: a written one, with the caret at it, and a default
+    that the implementation omits, with the caret at the perk name (#1476).
+    """
+    given = [(m.name, m.loc) for m in perk_impl.methods]
+    given += [(sig.name, perk_impl.perk_name_span or perk_impl.loc)
+              for sig in tables.perk_impls.omitted_defaults(perk_impl)]
+    conflicts = {name for name, _span in given} & set(existing_methods)
     if not conflicts:
         return True
 
-    for method in perk_impl.methods:
-        if method.name in conflicts:
-            existing = existing_methods[method.name]
+    for name, span in given:
+        if name in conflicts:
+            existing = existing_methods[name]
             # Relational: the perk method is only a conflict BECAUSE the extension
             # exists. Point at it -- the table already carries its span.
-            diag = er.emit_with(reporter, er.ERR.CE4007, method.loc,
-                                method=method.name, perk=perk_impl.perk_name)
+            diag = er.emit_with(reporter, er.ERR.CE4007, span,
+                                method=name, perk=perk_impl.perk_name)
             prev_span = existing.name_span or existing.loc
             if prev_span is not None:
-                diag.note_at(f"extension method '{method.name}' is defined here", prev_span,
+                diag.note_at(f"extension method '{name}' is defined here", prev_span,
                              filename=getattr(existing, "filename", None))
             diag.emit()
 

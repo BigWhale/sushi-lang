@@ -76,6 +76,9 @@ class PerkTable:
     # The unit each perk was defined in. A PerkDef is an AST node and carries no file,
     # and a duplicate is reported while ANOTHER unit is being collected (#473).
     files: Dict[str, Optional[str]] = field(default_factory=dict)
+    # The name of the unit of each perk: the home of the copies of its default bodies
+    # (PC18). None for a predefined perk.
+    units: Dict[str, Optional[str]] = field(default_factory=dict)
 
     # The CE4022 faults reported and the constraint refusals muted for them.
     unmet: UnmetSuperperks = field(default_factory=UnmetSuperperks, repr=False)
@@ -306,11 +309,13 @@ class GenericPerkImplTable(RefusalRecord):
 
 @dataclass(frozen=True)
 class HeldImpl:
-    """One implementation the table holds: a written one, or the copy of a template."""
+    """One implementation the table holds: a written one, the copy of a template, or the
+    block of default copies of an implementation (`is_default`, in the unit of the perk)."""
     type_name: str
     perk_name: str
     impl: ExtendWithDef
     unit_name: Optional[str]
+    is_default: bool = False
 
 
 @dataclass(frozen=True)
@@ -334,6 +339,12 @@ class PerkImplementationTable:
     # (decision 11 of `docs/design/visibility.md`). A library manifest record has no
     # declaring unit, so the answer may be None.
     units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
+
+    # The default slot (#1476): for each (type, perk), the block of copies of the default
+    # bodies that the implementation omits, and the unit of the perk that holds it.
+    # `materialize_default_methods` makes each block.
+    defaults: Dict[Tuple[str, str], ExtendWithDef] = field(default_factory=dict)
+    default_units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
                  *, unit_name: Optional[str] = None) -> bool:
@@ -367,7 +378,45 @@ class PerkImplementationTable:
         previous = self.implementations.get(key)
         self.implementations[key] = impl
         self.units[key] = unit_name
+        # The default copies of the displaced implementation go with it.
+        self.defaults.pop(key, None)
+        self.default_units.pop(key, None)
         return previous
+
+    def register_defaults(self, block: ExtendWithDef, type_name: str,
+                          *, unit_name: Optional[str] = None) -> bool:
+        """Put the block of default copies of the implementation of `type_name` in the
+        default slot. False when the slot holds a block already, or when no
+        implementation of the pair is held."""
+        key = (type_name, block.perk_name)
+        if key in self.defaults or key not in self.implementations:
+            return False
+        self.defaults[key] = block
+        self.default_units[key] = unit_name
+        return True
+
+    def has_defaults(self, type_name: str, perk_name: str) -> bool:
+        """Does the default slot hold a block for this pair?"""
+        return (type_name, perk_name) in self.defaults
+
+    def omitted_defaults(self, impl: ExtendWithDef) -> List[PerkMethodSignature]:
+        """The methods of the perk of `impl` that have a default body and that `impl` does
+        not write, in the order of the perk (#1476). A perk that the table does not know
+        gives none."""
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        if perk is None:
+            return []
+        written = {method.name for method in impl.methods}
+        return [method for method in perk.methods
+                if method.default is not None and method.name not in written]
+
+    def missing_methods(self, impl: ExtendWithDef) -> List[str]:
+        """The methods of the perk of `impl` with no default that `impl` does not write:
+        its CE4005 (`missing_methods_of`)."""
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        if perk is None:
+            return []
+        return missing_methods_of(perk, {method.name for method in impl.methods})
 
     def detached(self, **changes) -> 'PerkImplementationTable':
         """A copy with the implementations in dicts of its own and no cut-on-miss hook:
@@ -377,7 +426,8 @@ class PerkImplementationTable:
             self, implementations=dict(self.implementations),
             by_type={name: set(perks) for name, perks in self.by_type.items()},
             by_perk={name: set(types) for name, types in self.by_perk.items()},
-            units=dict(self.units), on_perk_miss=None, **changes)
+            units=dict(self.units), defaults=dict(self.defaults),
+            default_units=dict(self.default_units), on_perk_miss=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
@@ -457,7 +507,8 @@ class PerkImplementationTable:
         """Each held implementation, of one type or one perk when it is given.
 
         With no type, in the order of registration; with a type, in the order of the
-        type's perk set, which `get_method` and `providing_perk` take the first of.
+        type's perk set, which `get_method` and `providing_perk` take the first of. The
+        block of default copies of an implementation comes directly after it.
         """
         if type_name is None:
             keys = list(self.implementations)
@@ -469,6 +520,10 @@ class PerkImplementationTable:
             impl = self.implementations.get(key)
             if impl is not None:
                 yield HeldImpl(key[0], key[1], impl, self.units.get(key))
+            block = self.defaults.get(key)
+            if block is not None:
+                yield HeldImpl(key[0], key[1], block, self.default_units.get(key),
+                               is_default=True)
 
     def methods_of(self, type_name: Optional[str] = None, *, name: Optional[str] = None,
                    perk: Optional[str] = None,
@@ -524,10 +579,25 @@ class PerkImplementationTable:
         base = getattr(target_type, "generic_base", None)
         if self.templates is not None and base is not None:
             for template in self.templates.templates(base):
-                if next(self.templates.template_methods(template, name=method_name,
-                                                        static=static), None) is not None:
+                if self.template_gives(template, method_name, static=static):
                     return template.impl.perk_name
         return None
+
+    def template_gives(self, template: GenericPerkImpl, method_name: str, *,
+                       static: Optional[bool] = None) -> bool:
+        """Does the template give its instances `method_name`: a method it writes, or a
+        default of its perk that it omits (#1476)?"""
+        if self.templates is not None and next(self.templates.template_methods(
+                template, name=method_name, static=static), None) is not None:
+            return True
+        return self._template_default(template, method_name, static) is not None
+
+    def _template_default(self, template: GenericPerkImpl, method_name: str,
+                          static: Optional[bool]) -> Optional[PerkMethodSignature]:
+        """The default of the perk of `template` that it omits, of this name and marker."""
+        return next((sig for sig in self.omitted_defaults(template.impl)
+                     if sig.name == method_name
+                     and (static is None or sig.is_static == static)), None)
 
     def _template_method(self, target_type: 'Type', method_name: str,
                          static: bool = False) -> Optional[FuncDef]:
@@ -566,6 +636,11 @@ class PerkImplementationTable:
                     return substitute_header(
                         method, dict(zip(template.type_params, args, strict=True)),
                         Block(loc=method.loc, statements=[]))
+                # A default of the perk that the template omits (#1476): its contract,
+                # with the instance in the place of `Self`.
+                default = self._template_default(template, method_name, static)
+                if default is not None:
+                    return _as_implementation(default, target_type)
             return None
 
         return self._remembered((target_type, (), method_name, static), build)
@@ -622,6 +697,13 @@ class PerkImplementationTable:
                 static: bool = False) -> Optional['FuncDef']:
         found = next(self.methods_of(type_name, name=method_name, static=static), None)
         return found.method if found is not None else None
+
+
+def missing_methods_of(perk: PerkDef, written: Set[str]) -> List[str]:
+    """The methods of `perk` that an implementation that writes `written` misses, in the
+    order of the perk: each method with no default body that it does not write (#1476)."""
+    return [method.name for method in perk.methods
+            if method.default is None and method.name not in written]
 
 
 def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
@@ -1046,6 +1128,7 @@ class PerkCollector:
 
         if self.perks.register(perk):
             self.perks.files[name] = self.current_unit_file
+            self.perks.units[name] = self.current_unit_name
         else:
             if self._reject_library_clash(name, name_span):
                 return
@@ -1176,24 +1259,35 @@ class PerkCollector:
         return self._reject_shared_name(impl, others)
 
     def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written]) -> bool:
-        """One CE4015 for the first method name another perk's implementation gives."""
+        """One CE4015 for the first method name another perk's implementation gives.
+
+        Each side gives ALL the methods of its perk: the written ones, and the defaults
+        that it omits (#1476). An omitted default has its caret at the perk name of the
+        implementation, and its note at the default in the perk.
+        """
+        given: List[Tuple[str, Optional[Span]]] = [
+            (m.name, m.name_span or m.loc) for m in impl.methods or []]
+        given += [(sig.name, impl.perk_name_span or impl.loc)
+                  for sig in self.perk_impls.omitted_defaults(impl)]
         for other in others:
             other_perk = other.impl.perk_name
             if other_perk == impl.perk_name:
                 continue
-            taken = {m.name: m for m in other.impl.methods}
-            for method in impl.methods or []:
-                previous = taken.get(method.name)
+            taken: Dict[str, Tuple[Any, Optional[str]]] = {
+                m.name: (m, other.filename) for m in other.impl.methods}
+            perk_file = self.perks.files.get(other_perk)
+            taken.update((sig.name, (sig, perk_file))
+                         for sig in self.perk_impls.omitted_defaults(other.impl))
+            for name, span in given:
+                previous = taken.get(name)
                 if previous is None:
                     continue
-                diag = er.emit_with(self.r, ERR.CE4015,
-                                    method.name_span or method.loc,
-                                    method=method.name, perk=impl.perk_name,
-                                    other=other_perk)
-                prev_span = previous.name_span or previous.loc
+                diag = er.emit_with(self.r, ERR.CE4015, span,
+                                    method=name, perk=impl.perk_name, other=other_perk)
+                prev_span = previous[0].name_span or previous[0].loc
                 if prev_span is not None:
-                    diag.note_at(f"perk '{other_perk}' provides '{method.name}' here",
-                                 prev_span, other.filename)
+                    diag.note_at(f"perk '{other_perk}' provides '{name}' here",
+                                 prev_span, previous[1])
                 diag.emit()
                 return True
         return False

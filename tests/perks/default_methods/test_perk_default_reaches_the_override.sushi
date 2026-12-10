@@ -1,0 +1,32 @@
+# A default calls a required method and another default. When the implementation
+# overrides the other default, the override runs (static dispatch, PC19).
+# EXPECT_STDOUT_EXACT: "<a>!\n[b]!\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+    fn shout() string:
+        return "{self.describe()}!"
+
+struct A:
+    i32 n
+
+struct B:
+    i32 n
+
+extend A with Describe:
+    fn label() string:
+        return "a"
+
+extend B with Describe:
+    fn label() string:
+        return "b"
+    fn describe() string:
+        return "[{self.label()}]"
+
+fn main() i32:
+    let A a = A(1)
+    let B b = B(2)
+    println(a.shout())
+    println(b.shout())
+    return 0

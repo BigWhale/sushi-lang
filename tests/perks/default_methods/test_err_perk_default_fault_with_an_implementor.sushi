@@ -1,0 +1,16 @@
+# A fault in a default body is reported one time, at the perk. The copy for an
+# implementation that omits the method gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE2106
+perk Sized:
+    fn size() i32:
+        return self.n
+
+struct Point:
+    i32 n
+
+extend Point with Sized
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.size())
+    return 0

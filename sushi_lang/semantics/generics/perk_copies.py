@@ -29,13 +29,14 @@ def template_base(target: Type) -> Tuple[Optional[str], tuple]:
             tuple(getattr(target, "generic_args", None) or ()))
 
 
-def answering_templates(templates: Any, base: str, *, perk: Optional[str] = None,
+def answering_templates(perk_impls: Any, templates: Any, base: str, *,
+                        perk: Optional[str] = None,
                         method: Optional[str] = None) -> List[Any]:
-    """The templates of `base` that give `perk`, or that give `method`."""
+    """The templates of `base` that give `perk`, or that give `method` (a method they
+    write, or a default of their perk that they omit)."""
     return [template for template in templates.templates(base)
             if (perk is None or template.impl.perk_name == perk)
-            and (method is None
-                 or next(templates.template_methods(template, name=method), None) is not None)]
+            and (method is None or perk_impls.template_gives(template, method))]
 
 
 class PerkCopies:
@@ -44,8 +45,12 @@ class PerkCopies:
     def __init__(self, tables: Any, substitutor: Any) -> None:
         self.tables = tables
         self.substitutor = substitutor
-        # (template, copy) pairs whose body is not placed and checked yet.
+        # (template, copy) pairs whose body is not placed and checked yet. The copy is a
+        # `PerkImplCopy`: the block of default copies goes with it.
         self.pending: List[Tuple[Any, Any]] = []
+        # The blocks of default copies of a WRITTEN implementation, cut on a miss, whose
+        # bodies are not placed and checked yet (#1476).
+        self.pending_defaults: List[Any] = []
         # The (type, perk) pairs already asked about: a second miss is a real miss.
         self._asked: Set[Tuple[str, str]] = set()
 
@@ -64,13 +69,13 @@ class PerkCopies:
         type_name = perk_type_name(target)
         if type_name is None:
             return False
+        cut = method is not None and self._cut_written_defaults(target, type_name, method)
         base, type_args = template_base(target)
         if base is None:
-            return False
+            return cut
 
         perk_impls = self.tables.perk_impls
-        cut = False
-        for template in answering_templates(self.tables.generic_perk_impls, base,
+        for template in answering_templates(perk_impls, self.tables.generic_perk_impls, base,
                                             perk=perk, method=method):
             perk_name = template.impl.perk_name
             if (type_name, perk_name) in self._asked:
@@ -81,12 +86,46 @@ class PerkCopies:
                 continue
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
-            if perk_impls.register(copy, type_name, unit_name=template.unit_name):
+            if perk_impls.register(copy.impl, type_name, unit_name=template.unit_name):
+                if copy.defaults is not None and not perk_impls.register_defaults(
+                        copy.defaults, type_name,
+                        unit_name=self.tables.perks.units.get(perk_name)):
+                    copy = copy._replace(defaults=None)
                 self.pending.append((template, copy))
+                cut = True
+        return cut
+
+    def _cut_written_defaults(self, target: Type, type_name: str, method: str) -> bool:
+        """The default copies of a written implementation of `type_name` whose perk gives
+        `method` as a default that it omits (#1476). The analyzer cuts them for each
+        implementation it holds; an instance that the typecheck pass reaches late (an
+        inferred generic call) is asked here first."""
+        from sushi_lang.semantics.ast_walk import is_written
+        from sushi_lang.semantics.generics.default_methods import materialize_default_methods
+
+        perk_impls = self.tables.perk_impls
+        cut = False
+        for held in list(perk_impls.held(type_name=type_name)):
+            key = (type_name, held.perk_name)
+            if (held.is_default or not is_written(held.impl)
+                    or perk_impls.has_defaults(*key)
+                    or not any(sig.name == method
+                               for sig in perk_impls.omitted_defaults(held.impl))):
+                continue
+            block = materialize_default_methods(held.impl, target, self.tables,
+                                                self.substitutor)
+            if block is not None and perk_impls.register_defaults(
+                    block, type_name, unit_name=self.tables.perks.units.get(held.perk_name)):
+                self.pending_defaults.append(block)
                 cut = True
         return cut
 
     def take_pending(self) -> List[Tuple[Any, Any]]:
         """Hand over the copies cut since the last call."""
         pending, self.pending = self.pending, []
+        return pending
+
+    def take_pending_defaults(self) -> List[Any]:
+        """Hand over the blocks of default copies cut since the last call."""
+        pending, self.pending_defaults = self.pending_defaults, []
         return pending

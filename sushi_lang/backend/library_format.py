@@ -231,6 +231,7 @@ MANIFEST_SCHEMA: Tuple[Tuple[str, str, str, str], ...] = (
     ("method", "params", "[]param", "no"),
     ("method", "self_mode", "str", "no"),
     ("method", "static", "bool", "no"),
+    ("method", "default", "bool", "no"),
     ("method", "has_channel", "bool", "yes"),
     ("method", "error_type", "str", "no"),
     ("method", "doc", "@doc", "no"),

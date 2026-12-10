@@ -221,7 +221,7 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     header = monomorphize_perk_impl(
         dataclasses.replace(template, impl=dataclasses.replace(
             template.impl, methods=[_with_no_body(method) for method in template.impl.methods])),
-        target, args, scope.monomorphizer.substitutor)
+        target, args, scope.monomorphizer.substitutor, with_defaults=False).impl
     # The header IS the template: written, and no copy of a template for the mute.
     header.is_synthesized = False
     for method in header.methods:

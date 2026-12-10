@@ -1,0 +1,21 @@
+# An implementation that omits a method with a default still gives the type that
+# method. An extension method of the same name on the type is CE4007.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+extend Point describe() string:
+    return "an extension"
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

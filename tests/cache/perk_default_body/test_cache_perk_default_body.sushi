@@ -1,0 +1,15 @@
+# The interface of a perk holds the digest of each default body. When `v2/` edits the
+# body of a default alone, the unit `point` implements the perk and omits the method:
+# it is rebuilt, and it runs the new body. `other` does not import `shapes`, so it stays
+# cached.
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "<point>\nother\n"
+# EXPECT_STDOUT_EXACT: "[point]\nother\n"
+# EXPECT_REBUILT: shapes, point, test_cache_perk_default_body
+# EXPECT_CACHED: other
+use "point"
+use "other"
+
+fn main() i32:
+    println(describe_point())
+    println(other())
+    return 0

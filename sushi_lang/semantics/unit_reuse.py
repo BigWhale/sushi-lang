@@ -169,7 +169,7 @@ class BodyRecord:
         if table.templates is None or holds_opaque(ty):
             return
         base, _args = template_base(ty)
-        if base is not None and answering_templates(table.templates, base, perk=perk,
+        if base is not None and answering_templates(table, table.templates, base, perk=perk,
                                                     method=method):
             self.refuse(f"a perk template can answer a question about {ty}")
 

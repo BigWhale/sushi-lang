@@ -2,7 +2,7 @@
 from __future__ import annotations
 from contextlib import nullcontext
 from dataclasses import replace
-from typing import Callable, Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
+from typing import Any, Callable, Dict, Iterator, NamedTuple, Optional, Tuple, Set, TYPE_CHECKING
 
 from sushi_lang.semantics.ast import ExtendDef
 from sushi_lang.semantics.typesys import DynamicArrayType, EnumType, Type, StructType
@@ -280,12 +280,21 @@ def judge_error_arguments(generic_extensions, instances, substitutor: "TypeSubst
                               instance.name, substitutor)
 
 
+class PerkImplCopy(NamedTuple):
+    """The copy of a template for one type, and the block of the copies of the defaults
+    of its perk that the template omits (#1476), or None."""
+    impl: Any
+    defaults: Any
+
+
 def monomorphize_perk_impl(
     template,
     concrete_target_type: StructType | EnumType | Type,
     type_args: Tuple[Type, ...],
     substitutor: "TypeSubstitutor",
-):
+    *,
+    with_defaults: bool = True,
+) -> PerkImplCopy:
     """One instantiation's copy of a generic-target perk implementation.
 
     `substitute_signature` applied to every method of the implementation, and the
@@ -293,6 +302,10 @@ def monomorphize_perk_impl(
     typecheck pass, the backend and the perk-impl table read it as one -- and it carries
     `is_synthesized`, so a walk over a unit's DECLARATIONS can tell it from the one a
     person wrote (#657).
+
+    The early cut per instantiation and the cut on a miss (`PerkCopies`) both take this
+    one cut, so the copies of the defaults that the template omits come with it
+    (`materialize_default_methods`, #1476). The header of a template check takes none.
     """
     substitution = _type_substitution(template.type_params, type_args)
     with _cutting(substitutor, template.filename, concrete_target_type):
@@ -304,13 +317,18 @@ def monomorphize_perk_impl(
     for method in methods:
         method.instance_of = method.name
         method.template_id = template_id
-    return replace(
+    copy = replace(
         template.impl,
         target_type=concrete_target_type,
         methods=methods,
         is_synthesized=True,
         target_params=(),
     )
+    if not with_defaults:
+        return PerkImplCopy(copy, None)
+    from sushi_lang.semantics.generics.default_methods import materialize_default_methods
+    return PerkImplCopy(copy, materialize_default_methods(
+        template.impl, concrete_target_type, substitutor.monomorphizer.tables, substitutor))
 
 
 def monomorphize_all_perk_impls(

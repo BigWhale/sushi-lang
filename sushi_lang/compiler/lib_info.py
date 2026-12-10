@@ -417,8 +417,10 @@ def _impl_line(impl: dict, p: Palette) -> str:
 
 
 def _method_line(method: dict, p: Palette) -> str:
+    """A perk method; a contract method with a default body ends in `(default)`."""
     static = "static " if method.get('static') else ""
-    return f"    {static}fn {_render_signature(method, p)}"
+    default = " (default)" if method.get('default') else ""
+    return f"    {static}fn {_render_signature(method, p)}{default}"
 
 
 def _extension_line(ext: dict, p: Palette) -> str:

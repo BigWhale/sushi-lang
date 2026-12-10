@@ -1,0 +1,26 @@
+# A default gives an owning value back: a string and an array that it builds. The
+# caller owns them, and no path leaks.
+# EXPECT_STDOUT_EXACT: "ab-ab\n2\n"
+# EXPECT_NO_LEAKS: true
+perk Twice:
+    fn part() string
+    fn twice() string:
+        let string one = self.part()
+        return "{one}-{one}"
+    fn parts() string[]:
+        let string[] out = from([self.part(), self.part()])
+        return out
+
+struct Word:
+    string text
+
+extend Word with Twice:
+    fn part() string:
+        return self.text.clone()
+
+fn main() i32:
+    let Word w = Word("a".concat("b"))
+    println(w.twice())
+    let string[] xs = w.parts()
+    println(xs.len())
+    return 0

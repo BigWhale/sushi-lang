@@ -1,0 +1,10 @@
+# A library that exports a perk with a default body. The default calls a private helper
+# of the library.
+
+public perk Describe:
+    fn label() string
+    fn describe() string:
+        return wrap(self.label())
+
+fn wrap(string text) string:
+    return "<{text}>"

@@ -306,11 +306,14 @@ def _enum_signature(enum) -> str:
 
 def _perk_signature(perk) -> str:
     """Each contract method as a caller sees it, its static marker included (PC14), and the
-    superperks (PC15)."""
+    superperks (PC15). A method with a default body is marked, with the digest of the body
+    (#1476): an implementor in another unit gets a copy of it, so an edit of the body alone
+    rebuilds that implementor."""
     methods = ",".join(
         f"{'static ' if m.is_static else ''}"
         f"{m.name}({_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
+        f"{f'=default:{_node_digest(m.body)}' if m.body is not None else ''}"
         for m in perk.methods
     )
     parents = "+".join(parent.name for parent in perk.parents)

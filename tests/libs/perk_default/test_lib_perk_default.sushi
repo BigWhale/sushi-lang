@@ -1,0 +1,29 @@
+# A SOURCE library exports a perk with a default. The consumer implements the perk on
+# two types: one omits the default and runs the copy, one overrides it.
+# BUILD_LIB: perk_default_lib.sushi
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "<point>\n[line]\n"
+use <lib/perk_default_lib>
+
+struct Point:
+    i32 x
+
+struct Line:
+    i32 n
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+extend Line with Describe:
+    fn label() string:
+        return "line"
+    fn describe() string:
+        return "[{self.label()}]"
+
+fn main() i32:
+    let Point p = Point(1)
+    let Line l = Line(2)
+    println(p.describe())
+    println(l.describe())
+    return 0

@@ -1069,7 +1069,10 @@ fn print_method_list(MsgValue methods, bool pending, Opts o) bool:
                 let string marker = ""
                 if (get_bool(m, "static")):
                     marker := "static "
-                println("    {marker}{sig}")
+                let string suffix = ""
+                if (get_bool(m, "default")):
+                    suffix := " (default)"
+                println("    {marker}{sig}{suffix}")
                 p := print_doc(m, "      ", o)
             return p
         _ ->

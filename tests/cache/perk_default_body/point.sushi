@@ -1,0 +1,12 @@
+use "shapes"
+
+public struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+public fn describe_point() string:
+    let Point p = Point(1)
+    return p.describe()

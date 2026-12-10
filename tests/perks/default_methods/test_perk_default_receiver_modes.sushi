@@ -1,0 +1,29 @@
+# A default with `poke self` writes through the receiver, and a default with `nom self`
+# takes the receiver. No path leaks.
+# EXPECT_STDOUT_EXACT: "3\nab!\n"
+# EXPECT_NO_LEAKS: true
+perk Grows:
+    fn grow(poke self) ~
+    fn text() string
+    fn grow_twice(poke self) ~:
+        self.grow()
+        self.grow()
+    fn finish(nom self) string:
+        return "{self.text()}!"
+
+struct Text:
+    string body
+    i32 n
+
+extend Text with Grows:
+    fn grow(poke self) ~:
+        self.n := self.n + 1
+    fn text() string:
+        return self.body.clone()
+
+fn main() i32:
+    let Text t = Text("a".concat("b"), 1)
+    t.grow_twice()
+    println(t.n)
+    println(t.finish())
+    return 0

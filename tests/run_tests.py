@@ -1310,6 +1310,23 @@ REPORT_EXTRA_CASES = (
                         "        return Towel(1)\n"),
                line="    static fn default() Self",
                also=("    static fn default() Towel",)),
+    # A perk method with a default body prints `(default)` in the contract (#1476). The
+    # implementation that omits it lists only the method it writes.
+    ReportCase(name="perk_default",
+               library=("public perk Describe:\n"
+                        "    fn label() string\n"
+                        "    fn describe() string:\n"
+                        "        return \"<{self.label()}>\"\n"
+                        "\n"
+                        "public struct Towel:\n"
+                        "    i32 size\n"
+                        "\n"
+                        "extend Towel with Describe:\n"
+                        "    fn label() string:\n"
+                        "        return \"towel\"\n"),
+               line="    fn describe() string (default)",
+               also=("    fn label() string", "  extend Towel with Describe:"),
+               absent=("    fn describe() string",)),
 )
 
 

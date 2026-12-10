@@ -1,0 +1,21 @@
+# Two perks declare a method of one name, each with a default. A type that implements
+# both and writes neither method gets the name from two perks: CE4015.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Left:
+    fn name() string:
+        return "left"
+
+perk Right:
+    fn name() string:
+        return "right"
+
+struct Point:
+    i32 x
+
+extend Point with Left
+
+extend Point with Right
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

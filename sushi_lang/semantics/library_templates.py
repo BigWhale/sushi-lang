@@ -218,7 +218,8 @@ def method_record(method) -> dict:
     implementation of it (#537). `self_mode` is present only when the method declares
     `peek self` / `poke self`: a type string cannot spell the receiver's mode, and a
     record that spelled the default would claim the author wrote it. `static` is present
-    only on a static method (#1475).
+    only on a static method (#1475), and `default` only on a contract method with a
+    default body (#1476).
     """
     record = {"name": method.name, **signature_record(method)}
     self_mode = getattr(method, "self_mode", None)
@@ -226,6 +227,8 @@ def method_record(method) -> dict:
         record["self_mode"] = self_mode
     if method.is_static:
         record["static"] = True
+    if getattr(method, "default", None) is not None:
+        record["default"] = True
     return with_doc(record, method)
 
 

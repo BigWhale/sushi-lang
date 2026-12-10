@@ -711,6 +711,10 @@ class SemanticAnalyzer:
         self._monomorphize_generic_perk_impls(
             monomorphizer, compilation_order, struct_instantiations, concrete_structs,
             enum_instantiations, concrete_enums, perk_impl_fn_instantiations)
+        # The default copies of each written implementation (#1476), before the late cut,
+        # so that an instance that a copy names gets its perk copies there.
+        self._materialize_written_defaults(monomorphizer, compilation_order,
+                                           fn_instantiations=perk_impl_fn_instantiations)
 
         monomorphizer.monomorphize_all_functions(func_instantiations, compilation_order)
 
@@ -725,6 +729,8 @@ class SemanticAnalyzer:
         # perk-implementation copies and its E3 judge exactly as an early one did (#555).
         self._cut_templates_for_late_instantiations(
             monomorphizer, compilation_order, struct_instantiations, enum_instantiations)
+        # An implementation on an instance that the late cut interned.
+        self._materialize_written_defaults(monomorphizer, compilation_order)
 
         # Every instantiation the program names now exists, so an implementation whose
         # target still names none is one the program never reached.
@@ -936,8 +942,17 @@ class SemanticAnalyzer:
         if self.perk_copies is not None:
             homes += [self._home_unit(template.unit_name, compilation_order)
                       for template, _copy in self.perk_copies.pending]
-        homes += [unit for unit, impl in self._unreached_perk_impls
-                  if not self._names_no_instance(impl)]
+            homes += [self._defaults_home(template.impl.perk_name, compilation_order)
+                      for template, copy in self.perk_copies.pending
+                      if copy.defaults is not None]
+            homes += [self._defaults_home(block.perk_name, compilation_order)
+                      for block in self.perk_copies.pending_defaults]
+        reached = [(unit, impl) for unit, impl in self._unreached_perk_impls
+                   if not self._names_no_instance(impl)]
+        homes += [unit for unit, _impl in reached]
+        homes += [self._defaults_home(impl.perk_name, compilation_order)
+                  for _unit, impl in reached
+                  if self.tables.perk_impls.omitted_defaults(impl)]
         homes += [unit for ast, _fn in (monomorphizer.late_bodies or ())
                   for unit in compilation_order if unit.ast is ast]
         return homes
@@ -1038,7 +1053,7 @@ class SemanticAnalyzer:
             if self._fall_back(homes, monomorphizer):
                 continue
             perk_copies = self._place_perk_copies(monomorphizer, compilation_order)
-            perk_copies += self._place_reached_perk_impls()
+            perk_copies += self._place_reached_perk_impls(monomorphizer, compilation_order)
             batch = self.monomorphized_extensions[checked:]
             functions = self._place_late_functions(monomorphizer, compilation_order)
             self._check_late_instance_clash(compilation_order, functions)
@@ -1167,11 +1182,17 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, impl in self.perk_copies.take_pending():
-            home = self._adopt_perk_copy(template, impl, compilation_order,
-                                         monomorphizer, fn_instantiations)
+        for template, copy in self.perk_copies.take_pending():
+            home = self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
+                                         compilation_order, monomorphizer, fn_instantiations)
             if home is not None:
-                placed.append((home, impl))
+                placed.append((home, copy.impl))
+            if copy.defaults is not None:
+                placed += self._adopt_defaults(copy.defaults, compilation_order,
+                                               monomorphizer, fn_instantiations)
+        for block in self.perk_copies.take_pending_defaults():
+            placed += self._adopt_defaults(block, compilation_order, monomorphizer,
+                                           fn_instantiations)
         if fn_instantiations:
             monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
         return placed
@@ -1282,7 +1303,8 @@ class SemanticAnalyzer:
                                          self.tables.enums.by_name),
                     GenericTypeRef))
 
-    def _place_reached_perk_impls(self) -> list[tuple[Unit, ExtendWithDef]]:
+    def _place_reached_perk_impls(self, monomorphizer, compilation_order: list[Unit]
+                                  ) -> list[tuple[Unit, ExtendWithDef]]:
         """Put back each dropped implementation whose instance a late cut interned.
 
         The typecheck pass cuts an inferred generic call late (ruling E4), so the
@@ -1298,6 +1320,10 @@ class SemanticAnalyzer:
                                       if pair not in placed]
         for unit, impl in placed:
             unit.ast.perk_impls.append(impl)
+        # The defaults that a restored implementation omits (#1476).
+        written = {id(impl) for _unit, impl in placed}
+        placed += self._materialize_written_defaults(
+            monomorphizer, compilation_order, only=written)
         return placed
 
     def _monomorphize_generic_perk_impls(self, monomorphizer, compilation_order,
@@ -1328,27 +1354,88 @@ class SemanticAnalyzer:
         if not copies:
             return
 
-        for (type_name, _perk_name), (template, impl) in copies.items():
-            if not self.tables.perk_impls.register(impl, type_name,
-                                            unit_name=template.unit_name):
+        for (type_name, _perk_name), (template, copy) in copies.items():
+            if not self.tables.perk_impls.register(copy.impl, type_name,
+                                                   unit_name=template.unit_name):
                 continue
-            self._adopt_perk_copy(template, impl, compilation_order, monomorphizer,
-                                  fn_instantiations)
+            self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
+                                  compilation_order, monomorphizer, fn_instantiations)
+            if copy.defaults is not None and self._register_defaults(copy.defaults, type_name):
+                self._adopt_defaults(copy.defaults, compilation_order, monomorphizer,
+                                     fn_instantiations)
 
-    def _adopt_perk_copy(self, template, impl, compilation_order: list[Unit],
-                         monomorphizer, fn_instantiations: set) -> Optional[Unit]:
-        """Put a perk-implementation copy in the home unit of its template.
+    def _materialize_written_defaults(self, monomorphizer, compilation_order: list[Unit],
+                                      only: Optional[set] = None,
+                                      fn_instantiations: Optional[set] = None,
+                                      ) -> list[tuple[Unit, ExtendWithDef]]:
+        """The default copies of each held WRITTEN implementation that omits a default of
+        its perk (#1476), placed in the unit of the perk. An implementation whose target
+        names no instance yet is left for `_place_reached_perk_impls`; one that has its
+        block already is not cut again. `only` keeps the implementations of these ids.
+        The function instances that the copies name go into `fn_instantiations`, or, with
+        none, are cut here. Answers (home, block) for each block placed."""
+        from sushi_lang.semantics.ast_walk import is_written
+        from sushi_lang.semantics.generics.default_methods import materialize_default_methods
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        from sushi_lang.semantics.type_resolution import resolve_unknown_type
+
+        perk_impls = self.tables.perk_impls
+        placed: list[tuple[Unit, ExtendWithDef]] = []
+        requests: set = set() if fn_instantiations is None else fn_instantiations
+        for held in list(perk_impls.held()):
+            if (held.is_default or not is_written(held.impl)
+                    or (only is not None and id(held.impl) not in only)
+                    or perk_impls.has_defaults(held.type_name, held.perk_name)):
+                continue
+            target = resolve_unknown_type(held.impl.target_type, self.tables.structs.by_name,
+                                          self.tables.enums.by_name)
+            if target is None or isinstance(target, GenericTypeRef):
+                continue
+            block = materialize_default_methods(held.impl, target, self.tables,
+                                                monomorphizer.substitutor)
+            if block is None or not self._register_defaults(block, held.type_name):
+                continue
+            placed += self._adopt_defaults(block, compilation_order, monomorphizer, requests)
+        if fn_instantiations is None and requests:
+            monomorphizer.monomorphize_all_functions(requests, compilation_order)
+        return placed
+
+    def _register_defaults(self, block: ExtendWithDef, type_name: str) -> bool:
+        """Put a block of default copies in the default slot of the table."""
+        return self.tables.perk_impls.register_defaults(
+            block, type_name, unit_name=self.tables.perks.units.get(block.perk_name))
+
+    def _defaults_home(self, perk_name: str, compilation_order: list[Unit]) -> Optional[Unit]:
+        """The home of the default copies of a perk: the unit of the perk (PC18)."""
+        return self._home_unit(self.tables.perks.units.get(perk_name), compilation_order)
+
+    def _adopt_defaults(self, block: ExtendWithDef, compilation_order: list[Unit],
+                        monomorphizer, fn_instantiations: set
+                        ) -> list[tuple[Unit, ExtendWithDef]]:
+        """Put a block of default copies in the unit of its perk (PC18)."""
+        perk = block.perk_name
+        home = self._adopt_perk_copy(self.tables.perks.units.get(perk),
+                                     self.tables.perks.files.get(perk), block,
+                                     compilation_order, monomorphizer, fn_instantiations)
+        return [] if home is None else [(home, block)]
+
+    def _adopt_perk_copy(self, unit_name: Optional[str], filename: Optional[str], impl,
+                         compilation_order: list[Unit], monomorphizer,
+                         fn_instantiations: set) -> Optional[Unit]:
+        """Put a perk-implementation copy in its home unit: the unit of its template, or
+        for a block of default copies the unit of the perk. `filename` is the file of
+        that unit.
 
         The function instances its bodies name are added to `fn_instantiations`.
         Answers the home unit.
         """
-        home = self._home_unit(template.unit_name, compilation_order)
+        home = self._home_unit(unit_name, compilation_order)
         if home is not None:
             home.ast.perk_impls.append(impl)
         self._intern_perk_copy_signatures(monomorphizer, impl.methods)
         for method in impl.methods:
             fn_instantiations |= monomorphizer.collect_from_perk_method_body(
-                impl.target_type, method, template.filename)
+                impl.target_type, method, filename)
         return home
 
     def _intern_perk_copy_signatures(self, monomorphizer, methods) -> None:
