@@ -1,0 +1,19 @@
+# The usage line shows an optional positional, and a positional with a default, in brackets.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "usage: tool [-v] <src> [<out>] [<mode>]\nTry 'tool --help' for more information.\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn main() i32:
+    let Command t = (Command.new("tool", "A tool")
+        .flag("verbose", "More").short('v')
+        .positional("src", "The source")
+        .positional("out", "The output").optional()
+        .positional("mode", "The mode").default("fast"))
+    match t.parse(from(["tool", "-x"])):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                ArgsError.Usage(_, rest) -> println(rest)
+                ArgsError.Help(_) -> println("help")
+    return 0
