@@ -259,6 +259,12 @@ def validate_perk_template_bodies(self, target_type, impl: ExtendWithDef) -> Non
         _validate_method_body(self, target_type, method, False)
 
 
+def validate_perk_default_body(self, receiver, header: FuncDef) -> None:
+    """The body of the check of one default body of a perk (#1476). `receiver` is the
+    opaque `Self`: no written type names it, so it takes no type check of its own."""
+    _validate_method_body(self, receiver, header, False)
+
+
 def validate_extension_method(self, ext: ExtendDef) -> None:
     """Validate types within an extension method. The declaration IS the method."""
     synthesized = ext.home_unit is not None

@@ -21,6 +21,7 @@ from sushi_lang.semantics.generics.monomorphize.unroll import (
 from sushi_lang.semantics.name_ladder import BareName, classify
 from sushi_lang.semantics.param_modes import ParamMode, receiver_mode
 from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.receiver import RECEIVER_NAME
 from sushi_lang.semantics.passes.scope_bindings import DECLARED_ANSWERS, BindingsWriter
 from sushi_lang.semantics.shir.bindings import (
     Bindings, Capture, Const, Local, Resolution, Storage,
@@ -144,6 +145,15 @@ class ScopeAnalyzer:
 
         for perk_impl in [*program.perk_impls, *program.generic_perk_impls]:
             self._check_perk_implementation(perk_impl)
+
+        # A default body of a perk is walked as written, as a template is (#1476).
+        for perk in program.perks:
+            for method in perk.methods:
+                if method.default is not None:
+                    with self._reports_of(method.default), \
+                            self._bindings_of(method.default, receiver=True):
+                        self._check_perk_method(method.default,
+                                                type_names=frozenset({RECEIVER_NAME}))
         self.reporter.leave_body()
 
     @contextmanager
@@ -571,12 +581,16 @@ class ScopeAnalyzer:
                 self._check_perk_method(method, perk_impl.target_params)
 
     def _check_perk_method(self, method: FuncDef,
-                           target_params: Tuple[Optional[BoundedTypeParam], ...] = ()) -> None:
+                           target_params: Tuple[Optional[BoundedTypeParam], ...] = (),
+                           type_names: frozenset[str] = frozenset()) -> None:
+        """One method body of a perk implementation, or one default body of a perk.
+        `type_names` holds `Self` for a default body: there it is a type parameter."""
         # Whether this body is one of many copies of one source (#800).
         self.reporter.enter_body(method)
         self._push_scope()
         self._pack_names = ()
-        self._type_params = _written_type_params(method.type_params, target_params)
+        self._type_params = (_written_type_params(method.type_params, target_params)
+                             | type_names)
 
         # The implicit 'self' parameter: the target type instance. `poke self` (#327)
         # makes it rebindable, as in extension methods. A static method has no receiver;

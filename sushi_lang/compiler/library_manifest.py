@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, cast
 
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.semantics.library_templates import (
     doc_record, signature_record, type_string, with_doc,
 )
 from sushi_lang.semantics.type_predicates import contains_foreign_ptr
-from sushi_lang.semantics.ast import Program, VarDef
+from sushi_lang.semantics.ast import (
+    ExtendWithDef, PerkDef, PerkMethodSignature, Program, VarDef)
 from sushi_lang.semantics.ast_walk import bodied_with_owner, is_written
 from sushi_lang.semantics.passes.collect.dont_panic import marked_name
 
@@ -129,8 +130,14 @@ def _private_perk_names(own: list['Unit']) -> set[str]:
 def _marked_declarations(program: Program) -> Iterator[tuple[str, str]]:
     """`(name, reason)` for each written `dont_panic` declaration of one unit."""
     for _kind, decl, owner in bodied_with_owner(program):
-        if is_written(decl) and decl.dont_panic is not None:
-            yield marked_name(decl, owner), decl.dont_panic.reason
+        if not is_written(decl) or decl.dont_panic is None:
+            continue
+        if isinstance(decl, PerkMethodSignature):
+            # A default body of a perk method (#1476) is named `Perk.method`.
+            yield f"{cast(PerkDef, owner).name}.{decl.name}", decl.dont_panic.reason
+        else:
+            yield (marked_name(decl, cast(Optional[ExtendWithDef], owner)),
+                   decl.dont_panic.reason)
 
 
 class LibraryManifestGenerator:

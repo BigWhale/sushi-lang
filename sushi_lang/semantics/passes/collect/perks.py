@@ -1032,6 +1032,7 @@ class PerkCollector:
                 if method not in kept:
                     self.perks.second_names.setdefault((name, method.name), []).append(method)
             perk.methods[:] = kept
+        self._check_default_bodies(perk)
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a
         # plain function returning one (CE2417, #314): the implementation would hand out a
@@ -1055,6 +1056,24 @@ class PerkCollector:
                 diag.note_at("first defined here", prev_span, self.perks.files.get(name))
             diag.emit()
             return
+
+    def _check_default_bodies(self, perk: PerkDef) -> None:
+        """The rules of a default body that read no type (#1476), as for a method of an
+        implementation: the marker gate, CE0131 for a `??` in a bare default, a misplaced
+        `expand`, and CE0134 for `self` in a static default."""
+        from sushi_lang.semantics.channel import has_channel
+        for method in perk.methods:
+            default = method.default
+            if default is None:
+                continue
+            check_dont_panic(self, default)
+            if not has_channel(default):
+                reject_try_in_body(self.r, default.body, "a perk method")
+            if reject_misplaced_expands(self.r, default.body, frozenset(),
+                                        default.name_span or perk.loc):
+                self.refused_pack_bodies.append(default.name)
+            if default.is_static:
+                reject_self_in_body(self.r, default.body, default.name)
 
     def _reject_library_clash(self, name: str, name_span: Optional[Span]) -> bool:
         """CE3011 when a library already took this name PRIVATELY (#705).

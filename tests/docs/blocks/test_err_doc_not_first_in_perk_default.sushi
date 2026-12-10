@@ -1,0 +1,14 @@
+# A doc block first in a default body documents the method. A second block in the body
+# documents nothing (CE7005).
+# EXPECT_ERROR_CODES_EXACT: CE7005
+perk Describe:
+    fn label() string
+    fn describe() string:
+        ##: The label in angle brackets. :##
+        let string text = "<{self.label()}>"
+        ##: Nothing stands here to document. :##
+        return text
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

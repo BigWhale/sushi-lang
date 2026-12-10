@@ -1,0 +1,10 @@
+# A default body clones `Self` only when `Clone` is in the closure of the perk (CE4018).
+# EXPECT_ERROR_CODES_EXACT: CE4018
+perk Twin:
+    fn tag() string
+    fn twin() Self:
+        return self.clone()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

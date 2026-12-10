@@ -447,6 +447,14 @@ class PerkMethodSignature:
     doc: Optional[DocBlock] = None
     # Where the `static` marker was written (#1475): the method has no receiver.
     static_span: Optional[Span] = None
+    # A default body (#1476): the method of each implementation that does not write it.
+    body: Optional["Block"] = None
+    # The `dont_panic` marker of a method with a body; see `FuncDef`.
+    dont_panic: Optional[DontPanicMarker] = None
+    # The default as a declaration of its own: the same parameters and the same block.
+    # The scope pass, SHIR lowering and the check at the perk read a body through it.
+    # None when the method has no body.
+    default: Optional["FuncDef"] = field(default=None, repr=False, compare=False)
 
     @property
     def is_static(self) -> bool:

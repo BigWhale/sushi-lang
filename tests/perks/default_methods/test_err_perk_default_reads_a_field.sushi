@@ -1,0 +1,10 @@
+# A default body knows `Self` only through the perk: a field of `self` is CE2106, one
+# time, at the perk, also when no type implements the perk.
+# EXPECT_ERROR_CODES_EXACT: CE2106
+perk Sized:
+    fn size() i32:
+        return self.n
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

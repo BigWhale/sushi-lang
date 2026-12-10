@@ -104,6 +104,15 @@ def test_the_walk_finds_a_node_behind_a_mixed_list():
     assert _found(a.InterpolatedString(None, ["n=", _marker()])) == [MARKER]
 
 
+def test_the_walk_finds_a_node_in_a_default_body_of_a_perk():
+    """A perk method is a record, and a default body (#1476) is the one node it holds."""
+    method = a.PerkMethodSignature(name="m", params=[], ret=None,
+                                   body=a.Block(None, [a.ExprStmt(None, _marker())]))
+    perk = a.PerkDef(None, "P", [method, a.PerkMethodSignature(name="n", params=[], ret=None)])
+    assert field_kind(method) == "perk method"
+    assert _found(perk) == [MARKER]
+
+
 def test_the_walk_takes_a_list_or_a_tuple_as_its_root():
     assert _found([a.ExprStmt(None, _marker())]) == [MARKER]
     assert _found((a.ExprStmt(None, _marker()),)) == [MARKER]

@@ -3,13 +3,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List, Optional
 from lark import Tree, Token
 from sushi_lang.semantics.ast import (
-    PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef, FuncDef)
+    Block, PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef, FuncDef)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
     expect, first_name, first_token, first_tree, ice, is_type_node, name_tokens,
     read_method_name, read_public)
-from sushi_lang.semantics.ast_builder.declarations.docs import attach_docs
+from sushi_lang.semantics.ast_builder.declarations.docs import attach_docs, lift_body_doc
 from sushi_lang.semantics.ast_builder.declarations.signatures import (
-    read_signature_types, refuse_borrowed_return, refuse_dont_panic)
+    mark_body, read_signature_types, refuse_borrowed_return, refuse_dont_panic)
 from sushi_lang.semantics.ast_builder.types.generics import (
     parse_bounded_type_params, parse_perk_constraints)
 from sushi_lang.internals.diagnostics import SyntaxDiagnostic
@@ -96,7 +96,8 @@ def parse_perkdef(t: Tree, ast_builder: 'ASTBuilder') -> PerkDef:
 
 
 def parse_perk_method_signature(t: Tree, ast_builder: 'ASTBuilder') -> PerkMethodSignature:
-    """Parse perk_method: [STATIC] FN method_name "(" [parameters] ")" type ["|" type] _NEWLINE"""
+    """Parse perk_method: [STATIC] FN method_name "(" [parameters] ")" type ["|" type]
+    [dont_panic], then a newline or `":" block` (a default body, #1476)."""
     t = expect(t, "perk_method")
 
     name_tok = read_method_name(t)
@@ -108,15 +109,21 @@ def parse_perk_method_signature(t: Tree, ast_builder: 'ASTBuilder') -> PerkMetho
     self_mode, self_mode_span, params = strip_self_param(params)
 
     signature = read_signature_types(t.children, ast_builder)
-    refuse_dont_panic(t.children, "perk_method", ast_builder)
+    body_node = first_tree(t.children, "block")
+    body = ast_builder._block(body_node) if body_node is not None else None
+    dont_panic = None
+    if body is None:
+        refuse_dont_panic(t.children, "perk_method", ast_builder)
+    else:
+        dont_panic = mark_body(t.children, body)
     if signature.borrows:
         refuse_borrowed_return(signature.ret_span, "perk_method", ast_builder)
 
-    # A contract has no body, so the grammar makes its return type mandatory.
+    # The grammar makes the return type of a perk method mandatory.
     if not signature.declares_return:
         ice(t, "missing return type")
 
-    return PerkMethodSignature(
+    method = PerkMethodSignature(
         name=str(name_tok),
         params=params,
         ret=signature.ret,
@@ -128,6 +135,32 @@ def parse_perk_method_signature(t: Tree, ast_builder: 'ASTBuilder') -> PerkMetho
         name_span=span_of(name_tok),
         ret_span=signature.ret_span,
         static_span=span_of(static_tok) if static_tok is not None else None,
+        body=body,
+        dont_panic=dont_panic,
+    )
+    if body is not None:
+        method.doc = lift_body_doc(body, ast_builder)
+        method.default = _default_declaration(method, body)
+    return method
+
+
+def _default_declaration(method: PerkMethodSignature, body: Block) -> FuncDef:
+    """The default body of a perk method as a declaration: it shares the parameters, the
+    types and the block of the method (`PerkMethodSignature.default`)."""
+    return FuncDef(
+        name=method.name,
+        params=method.params,
+        ret=method.ret,
+        body=body,
+        err_type=method.err_type,
+        loc=method.loc,
+        name_span=method.name_span,
+        ret_span=method.ret_span,
+        err_span=method.err_span,
+        self_mode=method.self_mode,
+        self_mode_span=method.self_mode_span,
+        static_span=method.static_span,
+        dont_panic=method.dont_panic,
     )
 
 

@@ -50,6 +50,12 @@ def substitute_receiver(ty: Optional[Type], replacement: Type) -> Optional[Type]
         ty, lambda held: replacement if isinstance(held, ReceiverType) else held)
 
 
+def receiver_placeholder() -> Type:
+    """`Self` as written: the type of the receiver of a default body in a perk (#1476).
+    The check at the perk puts the opaque `Self` in its place."""
+    return ReceiverType()
+
+
 def receiver_before_dot(receiver: object) -> Optional[Type]:
     """The type that a receiver EXPRESSION names when it is the bare name `Self`
     (`Self.make()`, #1475), else None. The collect pass puts the target type in its place
@@ -322,9 +328,13 @@ def _a(word: str) -> str:
 
 def _bodies(program: "Program", skipped: set):
     """Each written body of the unit, with its kind, but the methods of an implementation
-    in `skipped` (by identity)."""
+    in `skipped` (by identity) and the default bodies of a perk, where `Self` is the
+    implementing type (#1476)."""
+    from sushi_lang.semantics.ast import PerkDef
     from sushi_lang.semantics.ast_walk import bodied_with_owner, is_written
 
     for kind, node, owner in bodied_with_owner(program):
+        if isinstance(owner, PerkDef):
+            continue
         if is_written(node) and id(owner) not in skipped and id(node) not in skipped:
             yield kind, node

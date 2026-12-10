@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Mapping, Optional
 from sushi_lang.semantics.name_ladder import call_constructs_struct
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.ast import ExtendWithDef
+    from sushi_lang.semantics.ast import ExtendWithDef, PerkDef
     from sushi_lang.semantics.generics.types import (
         GenericEnumType, GenericStructType, TemplateId,
     )
@@ -76,19 +76,24 @@ class DeclLookup:
                    tables.generic_structs.by_name, tables.namespaces, tables.generic_funcs,
                    tables.generic_extensions, tables.generic_perk_impls, tables.funcs, unit)
 
-    def template_of(self, decl: object, owner: Optional[ExtendWithDef]) -> Optional[TemplateId]:
+    def template_of(self, decl: object,
+                    owner: Optional[ExtendWithDef | PerkDef]) -> Optional[TemplateId]:
         """The template that the written body `decl` is, or None for a body of no template.
 
         A function with a type parameter, an extension whose record has a type parameter
-        (of its target, an array target included, or of the method), and a method of a
-        perk implementation on a generic target. A declaration that the collect pass filed
-        no record for, or filed for another body, is no template.
+        (of its target, an array target included, or of the method), a method of a
+        perk implementation on a generic target, and a default body of a perk (#1476). A
+        declaration that the collect pass filed no record for, or filed for another body,
+        is no template.
         """
-        from sushi_lang.semantics.ast import ExtendDef, FuncDef
+        from sushi_lang.semantics.ast import ExtendDef, FuncDef, PerkDef
         from sushi_lang.semantics.generics.extension_targets import (
-            extension_template_id, perk_template_id,
+            extension_template_id, perk_default_template_id, perk_template_id,
         )
         from sushi_lang.semantics.generics.types import TemplateId
+        if isinstance(owner, PerkDef):
+            return (perk_default_template_id(self.unit, owner.name, decl.name)
+                    if isinstance(decl, FuncDef) else None)
         if owner is not None:
             impl = self.generic_perk_impls.record_of(owner)
             return None if impl is None else perk_template_id(impl)

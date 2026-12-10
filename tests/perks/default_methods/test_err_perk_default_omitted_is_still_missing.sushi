@@ -1,0 +1,20 @@
+# Step (a) of #1476: a perk method can carry a default body, but an implementation
+# that omits the method is still CE4005. Step (b) gives the implementation a copy of
+# the default, and this program then runs.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.label())
+    return 0

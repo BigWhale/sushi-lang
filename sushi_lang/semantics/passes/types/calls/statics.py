@@ -181,8 +181,8 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
                   f"('extend@(T) T[] with P' with 'static fn {method}'), and a type "
                   f"parameter or 'Self' calls it ('T.{method}()')")
     elif isinstance(target, ArrayType):
-        diag.help(f"a fixed-size array type takes a static only from a perk on its own "
-                  f"spelling ('extend {display_type(target)} with P' with 'static fn "
+        diag.help(f"a fixed-size array type takes a static only from a perk on the same "
+                  f"array type ('extend {display_type(target)} with P' with 'static fn "
                   f"{method}'), and a type parameter or 'Self' calls it ('T.{method}()' or "
                   f"'Self.{method}()')")
     elif isinstance(target, IteratorType):

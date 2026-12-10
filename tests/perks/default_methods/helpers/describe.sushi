@@ -1,0 +1,7 @@
+public perk Describe:
+    fn label() string
+    fn describe() string:
+        return bracket(self.label())
+
+fn bracket(string text) string:
+    return "<{text}>"

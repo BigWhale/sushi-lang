@@ -42,7 +42,9 @@ enum_variant_fields: type ("," type)*
 # bundle, with superperks and no body (docs/design/perk-contracts.md PC4, PC15).
 perk_def: PUBLIC? PERK NAME [type_params] [perk_constraints] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | perk_method)+ _DEDENT
         | PUBLIC? PERK NAME [type_params] perk_constraints _NEWLINE
-perk_method: STATIC? FN method_name "(" [parameters] ")" type ["|" type] [dont_panic] _NEWLINE
+# A perk method with a body is a default (#1476): an implementation that omits the method
+# gets it. The body is checked one time, at the perk.
+perk_method: STATIC? FN method_name "(" [parameters] ")" type ["|" type] [dont_panic] (_NEWLINE | ":" block)
 
 // Foreign Function Interface (FFI) - unsafe external blocks
 external_block: UNSAFE EXTERNAL STRING [external_link] AS NAME [BECAUSE STRING] ":" _NEWLINE _INDENT (DOC_BLOCK _NEWLINE | extern_decl | extern_var)+ _DEDENT

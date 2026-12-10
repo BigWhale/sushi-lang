@@ -668,3 +668,10 @@ def perk_template_id(template: Any) -> TemplateId:
     """
     return TemplateId(template.unit_name,
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
+
+
+def perk_default_template_id(unit: Optional[str], perk: str, method: str) -> TemplateId:
+    """The identity of a default body of a perk (#1476): one per (perk, method) in a
+    program, `Perk.method` in the unit of the perk. A perk is no type, so no extension
+    identity equals it."""
+    return TemplateId(unit, f"{perk}.{method}")

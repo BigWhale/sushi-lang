@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, TypeVar, cast
+from typing import (
+    TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Protocol, Sequence, TypeVar, cast)
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -35,6 +36,13 @@ if TYPE_CHECKING:
 
 
 _Decl = TypeVar("_Decl")
+
+
+class _Perk(Protocol):
+    """What the check of the default bodies reads of a perk declaration."""
+    name: str
+    name_span: Optional[Span]
+    methods: List[Any]
 
 
 class PackElements:
@@ -83,7 +91,8 @@ class TemplateValidator(TypeValidator):
     in_template_check = True
 
     def __init__(self, *args: Any, scope: 'TemplateScope', opaque: Mapping[str, Any],
-                 pack_elements: Optional[PackElements] = None, **kwargs: Any) -> None:
+                 pack_elements: Optional[PackElements] = None,
+                 receiver: Optional[TypeParameter] = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.pack_elements = pack_elements
         # The header of the check -> the template as written, whose SHIR body is the body
@@ -92,12 +101,18 @@ class TemplateValidator(TypeValidator):
         # The overlay of the check, and the opaque form of each type parameter by name.
         self._scope = scope
         self._opaque = dict(opaque)
+        # The opaque `Self` of the check of a default body of a perk (#1476), or None.
+        self._receiver = receiver
 
     def written_of(self, decl: Any) -> Any:
         return self.written.get(id(decl), decl)
 
     def written_type(self, ty: Any) -> Any:
-        """A type of the template as written, at the opaque type parameters (ir.md 4.3)."""
+        """A type of the template as written, at the opaque type parameters (ir.md 4.3).
+        In a default body of a perk, `Self` is the opaque `Self` of the perk."""
+        if self._receiver is not None:
+            from sushi_lang.semantics.receiver import substitute_receiver
+            ty = substitute_receiver(ty, self._receiver)
         return self._scope.monomorphizer.substitutor.substitute_type(ty, self._opaque)
 
 
@@ -230,6 +245,59 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     return True
 
 
+def check_perk_default_bodies(validator: TypeValidator, perk: _Perk) -> bool:
+    """Check each default body of one perk, one time, at the perk (#1476). Answers
+    whether a body was checked.
+
+    `Self` is ONE opaque type parameter of the perk, bounded by the perk and its
+    superperk closure, so a body knows of `Self` what the perk promises and nothing more.
+    It is checked also when no type implements the perk. Each default is a template of its
+    own (`Perk.method`): a fault refuses that default alone, and its copies report nothing.
+    A perk that the table does not hold (a refused one) is not checked.
+    """
+    from sushi_lang.semantics.generics.extension_targets import perk_default_template_id
+    from sushi_lang.semantics.passes.collect.functions import opaque_type_params
+    from sushi_lang.semantics.receiver import RECEIVER_NAME
+
+    defaults = [method for method in perk.methods if method.default is not None]
+    if not defaults or validator.perk_table.get(perk.name) is not perk:
+        return False
+    unit = validator.current_unit_name
+    bound = BoundedTypeParam(RECEIVER_NAME, [perk.name], loc=perk.name_span)
+    receiver = opaque_type_params([bound], unit, perk.name,
+                                  perks=validator.perk_table)[RECEIVER_NAME]
+    for method in defaults:
+        written = cast(FuncDef, method.default)
+        check = _open(validator)
+        marks = _table_marks(check.scope)
+        header = _default_header(check.scope, written, receiver)
+        _settle(check.scope, marks, [header])
+        checker = _checker(check, {}, receiver=receiver)
+        checker.written[id(header)] = written
+        from .signatures import validate_perk_default_body
+        validate_perk_default_body(checker, receiver, header)
+        _close(check, perk_default_template_id(unit, perk.name, method.name))
+    return True
+
+
+def _default_header(scope: 'TemplateScope', written: FuncDef,
+                    receiver: TypeParameter) -> FuncDef:
+    """The header of the check of one default body: its signature with the opaque `Self`
+    in the place of `Self`, interned in the overlay, and no body."""
+    from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
+    from sushi_lang.semantics.receiver import substitute_receiver
+
+    def opaque(ty: Any) -> Any:
+        if ty is None:
+            return None
+        return scope.monomorphizer.substitutor.substitute_type(
+            substitute_receiver(ty, receiver), {})
+
+    return dataclasses.replace(
+        written, params=[substituted_param(param, opaque(param.ty)) for param in written.params],
+        ret=opaque(written.ret), err_type=opaque(written.err_type), body=Block(None, []))
+
+
 def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
                    method_params: Sequence[BoundedTypeParam] = ()):
     """Open the check of an extension or a perk template: (check, opaque, receiver args).
@@ -314,10 +382,11 @@ def _open(validator: TypeValidator) -> _Check:
 
 
 def _checker(check: _Check, opaque: Mapping[str, Any],
-             pack_elements: Optional[PackElements] = None) -> 'TemplateValidator':
+             pack_elements: Optional[PackElements] = None,
+             receiver: Optional[TypeParameter] = None) -> 'TemplateValidator':
     """The typecheck pass over a template check: the one construction of it. `opaque` is the
     opaque form of each type parameter. A pack template gives the element type of each
-    `expand`."""
+    `expand`, and a default body of a perk its opaque `Self`."""
     validator = check.validator
     return TemplateValidator(
         validator.reporter, check.scope.tables, current_unit_name=validator.current_unit_name,
@@ -325,7 +394,7 @@ def _checker(check: _Check, opaque: Mapping[str, Any],
         in_library_unit=validator.in_library_unit, namespaces=validator.namespaces,
         shir=validator.shir, next_stage=validator.next_stage,
         program_failed=validator.program_failed, marker_gate=validator.marker_gate,
-        scope=check.scope, opaque=opaque, pack_elements=pack_elements)
+        scope=check.scope, opaque=opaque, pack_elements=pack_elements, receiver=receiver)
 
 
 def _close(check: _Check, template_id: TemplateId) -> None:

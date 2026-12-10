@@ -837,6 +837,8 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
 def _marker_refused(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
     """An implementation gives the type `method_name` with the other static marker than
     the contract of its perk: the contract check refused it (CE4014) and said so there.
+    The same is true after CE0101, which drops a second contract method of one name: the
+    kept method can have the other marker.
     A call that asks for the contract's marker (in a copy of a template whose constraint
     promised it) adds nothing (#1475). Read from the tables, so the order of the checks
     does not matter."""

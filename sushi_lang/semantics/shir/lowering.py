@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Mapping, Optional, Sequence, TypeAlias
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ast import (
-    ConstDef, ExtendDef, ExtendWithDef, FuncDef, Param, Program,
+    ConstDef, ExtendDef, ExtendWithDef, FuncDef, Param, PerkDef, Program,
 )
 from sushi_lang.semantics.ast_walk import is_written
 from sushi_lang.semantics.generics.type_display import display_type
@@ -84,6 +84,9 @@ Declaration: TypeAlias = FuncDef | GenericFuncDef | ExtendDef | ConstDef
 #: A parameter of a declaration: the AST's, or the signature's of a generic function.
 AnyParam: TypeAlias = Param | SignatureParam
 
+#: What holds a method: its perk implementation, or the perk of a default body (#1476).
+MethodOwner: TypeAlias = ExtendWithDef | PerkDef
+
 
 @dataclass(frozen=True, slots=True)
 class LoweringContext:
@@ -92,14 +95,14 @@ class LoweringContext:
     `decls` gives each declaration its id, and `holes` records each hole of the program.
     `lookup` reads what a type name or a namespace before a dot holds. `owner` is the perk
     implementation that holds a perk method, because the method has no field that names
-    its receiver type. `stops` is true when a hole is an internal error (`stops_on_hole`).
+    its receiver type, or the perk of a default body, whose receiver is `Self`. `stops` is true when a hole is an internal error (`stops_on_hole`).
     `template` names the template when the body is the body of its template check (ir.md
     4.3).
     """
     decls: DeclNames
     holes: list[Hole]
     lookup: Optional[DeclLookup] = None
-    owner: Optional[ExtendWithDef] = None
+    owner: Optional[MethodOwner] = None
     stops: bool = False
     template: Optional[TemplateId] = None
 
@@ -256,14 +259,15 @@ def lower_copy(lowered: LoweredProgram, home: Unit, copy: Declaration | ExtendWi
     declares the template, and the copy is listed there. `lookup` and `scope_failed` are
     as for `lower_unit`, in the scope of `home`.
     """
-    owners = ({} if not isinstance(copy, ExtendWithDef)
-              else {id(method): copy for method in copy.methods})
+    owners: dict[int, MethodOwner] = (
+        {} if not isinstance(copy, ExtendWithDef)
+        else {id(method): copy for method in copy.methods})
     _lower_tables(lowered, home, tables, owners, set(), lookup,
                   stops_on_hole(scope_failed))
 
 
 def _lower_tables(lowered: LoweredProgram, unit: Unit, tables: Sequence[Bindings],
-                  owners: dict[int, ExtendWithDef], templates: set[int],
+                  owners: dict[int, MethodOwner], templates: set[int],
                   lookup: DeclLookup, stops: bool) -> None:
     """Lower the body of each table and list it in `unit`.
 
@@ -298,7 +302,7 @@ def _is_written_template(decl: object, members: set[int]) -> bool:
     return bool(getattr(decl, "type_params", None)) and getattr(decl, "instance_of", None) is None
 
 
-def _is_written(decl: object, owner: Optional[ExtendWithDef]) -> bool:
+def _is_written(decl: object, owner: Optional[MethodOwner]) -> bool:
     """The source wrote the body: it is no copy, and no method of a copied implementation."""
     if owner is not None and not is_written(owner):
         return False
@@ -307,10 +311,15 @@ def _is_written(decl: object, owner: Optional[ExtendWithDef]) -> bool:
     return is_written(decl) and getattr(decl, "instance_of", None) is None
 
 
-def _perk_owners(program: Program) -> dict[int, ExtendWithDef]:
-    """The perk implementation of each perk method of the unit, keyed by the method."""
-    return {id(method): impl for impl in [*program.perk_impls, *program.generic_perk_impls]
-            for method in impl.methods}
+def _perk_owners(program: Program) -> dict[int, MethodOwner]:
+    """The perk implementation of each perk method of the unit, and the perk of each
+    default body (`PerkMethodSignature.default`), keyed by the method."""
+    owners: dict[int, MethodOwner] = {
+        id(method): impl for impl in [*program.perk_impls, *program.generic_perk_impls]
+        for method in impl.methods}
+    owners.update((id(method.default), perk) for perk in program.perks
+                  for method in perk.methods if method.default is not None)
+    return owners
 
 
 def _lower_block(decl: Declaration, lowerer: BodyLowerer) -> ShirBlock:
@@ -330,9 +339,12 @@ def _owner_type(decl: Declaration, ctx: LoweringContext) -> Optional[TypeRef]:
     """The type that a method extends, or None for a function and a constant."""
     if isinstance(decl, ExtendDef):
         return decl.target_type
-    if isinstance(decl, FuncDef) and ctx.owner is not None:
-        return ctx.owner.target_type
-    return None
+    if not isinstance(decl, FuncDef) or ctx.owner is None:
+        return None
+    if isinstance(ctx.owner, PerkDef):
+        from sushi_lang.semantics.receiver import receiver_placeholder
+        return receiver_placeholder()
+    return ctx.owner.target_type
 
 
 def _receiver_type(decl: Declaration, ctx: LoweringContext) -> Optional[TypeRef]:
@@ -348,9 +360,11 @@ def _owner_type_span(decl: Declaration, ctx: LoweringContext) -> Optional[Span]:
     note about the receiver points."""
     if isinstance(decl, ExtendDef):
         return decl.target_type_span
-    if isinstance(decl, FuncDef) and ctx.owner is not None:
-        return ctx.owner.target_type_span
-    return None
+    if not isinstance(decl, FuncDef) or ctx.owner is None:
+        return None
+    if isinstance(ctx.owner, PerkDef):
+        return ctx.owner.name_span
+    return ctx.owner.target_type_span
 
 
 def _written_name(decl: Declaration, ctx: LoweringContext) -> str:
@@ -360,6 +374,8 @@ def _written_name(decl: Declaration, ctx: LoweringContext) -> str:
     with a type parameter has its type arguments after the name (`i32.pick@(string)`). A
     conversion keeps its target in the same field, and it is no copy: its name stays.
     """
+    if isinstance(ctx.owner, PerkDef):
+        return f"{ctx.owner.name}.{decl.name}"
     owner = _owner_type(decl, ctx)
     if owner is None:
         return decl.name

@@ -31,13 +31,13 @@ from typing import (TYPE_CHECKING, Callable, Iterable, Iterator, List, Optional,
                     Tuple, Union, cast)
 
 from sushi_lang.semantics.ast import (
-    Block, Break, Continue, If, Match, Node, Return, VarDef)
+    Block, Break, Continue, If, Match, Node, PerkDef, PerkMethodSignature, Return, VarDef)
 
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
     from sushi_lang.semantics.ast import (
-        ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef, FuncDef, PerkDef,
-        PerkMethodSignature, Program, StructDef, StructField)
+        ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef, FuncDef, Program,
+        StructDef, StructField)
     from sushi_lang.semantics.typesys import Type
 
     # What each walk here holds, one arm per branch that reaches the site. A wider
@@ -67,8 +67,12 @@ if TYPE_CHECKING:
     TypeParamDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef"]
     TargetDecl = Union["ExtendDef", "ExtendWithDef"]
 
-    # A declaration with a body, which is what `bodied()` answers with.
-    BodiedDecl = Union["FuncDef", "ExtendDef"]
+    # A declaration with a body, which is what `bodied()` answers with. A perk method
+    # is one when it carries a default body (#1476).
+    BodiedDecl = Union["FuncDef", "ExtendDef", "PerkMethodSignature"]
+    # The declaration that owns a method with a body: its perk implementation, or the
+    # perk of a default body.
+    BodyOwner = Union["ExtendWithDef", "PerkDef"]
 
     # One type a body names, and where to point at it. A blank slot yields
     # `(None, span)`; the caller filters.
@@ -129,9 +133,10 @@ def is_template_copy(body: object) -> bool:
 
 
 def bodied_with_owner(program: 'Program') -> Iterator[Tuple[str, BodiedDecl,
-                                                            Optional['ExtendWithDef']]]:
+                                                            Optional[BodyOwner]]]:
     """Every declaration with a body, with the word a diagnostic calls it by, and the
     perk implementation that owns it (None for a declaration that no implementation owns).
+    A perk method with a default body (#1476) is one too, and its owner is its perk.
 
     A body is what lets a declaration hold two blocks, one above it and one first
     inside it, and it is why these come last in both walks. The owner is for a reader
@@ -147,6 +152,10 @@ def bodied_with_owner(program: 'Program') -> Iterator[Tuple[str, BodiedDecl,
             continue
         for method in impl.methods:
             yield "perk method", method, impl
+    for perk in program.perks:
+        for default in perk.methods:
+            if default.body is not None:
+                yield "perk method", default, perk
 
 
 def extension_kind(extension: 'ExtendDef') -> str:
@@ -194,8 +203,10 @@ def declarations(program: 'Program') -> Iterator[Declaration]:
             yield "external declaration", decl
         for var in block.variables:
             yield "external variable", var
-    for kind, node, _owner in bodied_with_owner(program):
-        yield kind, node
+    # A perk method with a default body was yielded with its perk, above.
+    for kind, node, owner in bodied_with_owner(program):
+        if not isinstance(owner, PerkDef):
+            yield kind, node
 
 
 @dataclass(frozen=True)
@@ -538,7 +549,9 @@ def body_types(program: 'Program') -> Iterator[TypeMention]:
 # can hold a node and is not descended here is a node every reader silently misses, so
 # `tests/unit/test_node_walk_is_total.py` measures the claim instead of trusting it: it
 # proves that no leaf value anywhere in a parsed corpus holds a node.
-DESCENDED_FIELD_KINDS = frozenset({"node", "list", "tuple"})
+# A perk method is a plain record, but a default body (#1476) holds a block: the walk
+# descends that block, and no other field of the method.
+DESCENDED_FIELD_KINDS = frozenset({"node", "list", "tuple", "perk method"})
 FIELD_KINDS = DESCENDED_FIELD_KINDS | {"leaf"}
 
 
@@ -548,10 +561,13 @@ def field_kind(value: object) -> str:
     A `leaf` is a span, a typesys `Type`, a plain `ast` record (`Param`, `StructField`,
     `DocBlock`) or a scalar. None of those declares an `Expr`, a `Stmt` or a `Block`, so
     the node graph and the type graph stay separate walks -- `type_walk.py` owns the
-    other one.
+    other one. A `perk method` is a record that can hold a default body (#1476): the walk
+    descends the body alone.
     """
     if isinstance(value, Node):
         return "node"
+    if isinstance(value, PerkMethodSignature):
+        return "perk method"
     if isinstance(value, list):
         return "list"
     if isinstance(value, tuple):
@@ -578,6 +594,8 @@ def nodes_in(value: object) -> Iterator[Node]:
     kind = field_kind(value)
     if kind == "node":
         yield cast(Node, value)
+    elif kind == "perk method":
+        yield from nodes_in(cast("PerkMethodSignature", value).body)
     elif kind in DESCENDED_FIELD_KINDS:
         for item in cast(Iterable[object], value):
             yield from nodes_in(item)

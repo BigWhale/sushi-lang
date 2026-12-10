@@ -144,9 +144,10 @@ _REFUSED_POSITIONS: Dict[RefusedPosition, Tuple[str, str, str]] = {
     "lambda": ("a lambda",
                "a lambda can outlive its function, so its indexes keep their check",
                "write the marker on a named function that holds the loop"),
-    "perk_method": ("a perk contract method",
-                    "a contract method has no body",
-                    "write the marker on the implementation method"),
+    "perk_method": ("a perk method with no body",
+                    "the method has no index to uncheck",
+                    "write the marker on the implementation method, or give the perk "
+                    "method a default body"),
     "extern": ("an extern",
                "an extern has no body",
                "remove the marker; a C function has no index for Sushi to uncheck"),
