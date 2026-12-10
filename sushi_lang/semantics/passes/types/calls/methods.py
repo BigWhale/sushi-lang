@@ -816,7 +816,7 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
     constraint: the help names the perks that declare a method of this name.
     """
     from sushi_lang.semantics.generics.opaque import (
-        bound_hint, note_opaque, providing_perks)
+        bound_hint, bound_word, note_opaque, providing_perks)
     if not (isinstance(receiver_type, TypeParameter) and receiver_type.is_opaque):
         return
     note_opaque(diag, receiver_type)
@@ -824,7 +824,8 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
     statics = providing_perks(validator.perk_table, method_name, static=True)
     if perks:
         choices = " or ".join(bound_hint(receiver_type, perk) for perk in perks)
-        diag.help(f"add a constraint that provides '{method_name}': {choices}")
+        diag.help(f"add a {bound_word(receiver_type)} that provides '{method_name}': "
+                  f"{choices}")
     elif statics:
         owners = " and ".join(f"'{perk}'" for perk in statics)
         diag.help(f"'{method_name}' is a static method of {owners}: call it as "

@@ -1,7 +1,11 @@
 # A default body clones `Self` only when `Clone` is in the closure of the perk (CE4018).
+# `Self` has no type-parameter list, so the help asks for a superperk of the perk.
 # EXPECT_ERROR_CODES_EXACT: CE4018
-perk Twin:
-    fn tag() string
+# EXPECT_STDERR_CONTAINS: "add 'Clone' to the superperks of 'Twin': 'perk Twin: Named + Clone:'"
+perk Named:
+    fn name() string
+
+perk Twin: Named:
     fn twin() Self:
         return self.clone()
 

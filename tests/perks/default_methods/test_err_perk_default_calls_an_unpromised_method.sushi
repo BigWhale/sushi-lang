@@ -1,0 +1,15 @@
+# A default body calls only what the perk and its superperks promise: a method of another
+# perk is CE2008, and the help asks for a superperk of the perk, not a constraint on `Self`.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+# EXPECT_STDERR_CONTAINS: "add a superperk that provides 'other': 'perk P: Q:'"
+perk Q:
+    fn other() i32
+
+perk P:
+    fn get() i32
+    fn twice() i32:
+        return self.other()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

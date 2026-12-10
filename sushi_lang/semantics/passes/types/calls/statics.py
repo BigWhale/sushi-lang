@@ -121,14 +121,16 @@ def _explain_unpromised_static(validator: 'TypeValidator', diag, param, method: 
     """The note and the help of CE2102 on an opaque type parameter (#1475): the parameter
     has the statics that its constraints promise and nothing more, so the fix is a
     constraint, and the help names the perks that declare `static fn method`."""
-    from sushi_lang.semantics.generics.opaque import bound_hint, note_opaque, providing_perks
+    from sushi_lang.semantics.generics.opaque import (
+        bound_hint, bound_word, note_opaque, providing_perks)
     note_opaque(diag, param)
     statics = providing_perks(validator.perk_table, method, static=True)
     if statics:
         owners = " and ".join(f"'{perk}'" for perk in statics)
         choices = " or ".join(bound_hint(param, perk) for perk in statics)
         verb = "declare" if len(statics) > 1 else "declares"
-        diag.help(f"{owners} {verb} 'static fn {method}': add a constraint, {choices}")
+        diag.help(f"{owners} {verb} 'static fn {method}': add a {bound_word(param)}, "
+                  f"{choices}")
     elif providing_perks(validator.perk_table, method):
         diag.help(f"'{method}' is an instance method: call it on a value of "
                   f"'{display_type(param)}', not on the type parameter")

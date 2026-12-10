@@ -590,3 +590,15 @@ def _reject_name_conflicts(perk_impl: ExtendWithDef, existing_methods: dict,
             diag.emit()
 
     return False
+
+
+def check_perk_default_bodies(validator, perk: PerkDef) -> bool:
+    """Check the default bodies of one perk declaration, one time, at the perk (#1476).
+    Answers whether a body was checked. A perk that the table does not hold (a refused
+    one) is not checked: its refusal is the one fault."""
+    defaults = [method.default for method in perk.methods if method.default is not None]
+    if not defaults or validator.perk_table.get(perk.name) is not perk:
+        return False
+    from .templates import check_default_bodies
+    check_default_bodies(validator, perk.name, perk.name_span, defaults)
+    return True

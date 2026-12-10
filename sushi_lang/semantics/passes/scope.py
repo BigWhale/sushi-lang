@@ -149,11 +149,12 @@ class ScopeAnalyzer:
         # A default body of a perk is walked as written, as a template is (#1476).
         for perk in program.perks:
             for method in perk.methods:
-                if method.default is not None:
-                    with self._reports_of(method.default), \
-                            self._bindings_of(method.default, receiver=True):
-                        self._check_perk_method(method.default,
-                                                type_names=frozenset({RECEIVER_NAME}))
+                default = method.default
+                if default is None:
+                    continue
+                with (self._reports_of(default),
+                      self._bindings_of(default, receiver=True)):
+                    self._check_perk_method(default, type_names=frozenset({RECEIVER_NAME}))
         self.reporter.leave_body()
 
     @contextmanager

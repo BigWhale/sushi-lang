@@ -670,8 +670,14 @@ def perk_template_id(template: Any) -> TemplateId:
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
 
 
+def perk_default_name(perk: str, method: str) -> str:
+    """The name of a default body of a perk (#1476): `Perk.method`. The template identity,
+    the SHIR body and the library manifest all name a default with it."""
+    return f"{perk}.{method}"
+
+
 def perk_default_template_id(unit: Optional[str], perk: str, method: str) -> TemplateId:
     """The identity of a default body of a perk (#1476): one per (perk, method) in a
     program, `Perk.method` in the unit of the perk. A perk is no type, so no extension
     identity equals it."""
-    return TemplateId(unit, f"{perk}.{method}")
+    return TemplateId(unit, perk_default_name(perk, method))

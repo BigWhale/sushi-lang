@@ -134,7 +134,9 @@ def _marked_declarations(program: Program) -> Iterator[tuple[str, str]]:
             continue
         if isinstance(decl, PerkMethodSignature):
             # A default body of a perk method (#1476) is named `Perk.method`.
-            yield f"{cast(PerkDef, owner).name}.{decl.name}", decl.dont_panic.reason
+            from sushi_lang.semantics.generics.extension_targets import perk_default_name
+            yield (perk_default_name(cast(PerkDef, owner).name, decl.name),
+                   decl.dont_panic.reason)
         else:
             yield (marked_name(decl, cast(Optional[ExtendWithDef], owner)),
                    decl.dont_panic.reason)

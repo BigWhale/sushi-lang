@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
-from typing import (
-    TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Protocol, Sequence, TypeVar, cast)
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, TypeVar, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -36,13 +35,6 @@ if TYPE_CHECKING:
 
 
 _Decl = TypeVar("_Decl")
-
-
-class _Perk(Protocol):
-    """What the check of the default bodies reads of a perk declaration."""
-    name: str
-    name_span: Optional[Span]
-    methods: List[Any]
 
 
 class PackElements:
@@ -245,29 +237,29 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     return True
 
 
-def check_perk_default_bodies(validator: TypeValidator, perk: _Perk) -> bool:
-    """Check each default body of one perk, one time, at the perk (#1476). Answers
-    whether a body was checked.
+def check_default_bodies(validator: TypeValidator, perk: str, perk_span: Optional[Span],
+                         defaults: Sequence[FuncDef]) -> None:
+    """Check the default bodies of the perk `perk`, each one time, at the perk (#1476).
 
-    `Self` is ONE opaque type parameter of the perk, bounded by the perk and its
-    superperk closure, so a body knows of `Self` what the perk promises and nothing more.
-    It is checked also when no type implements the perk. Each default is a template of its
-    own (`Perk.method`): a fault refuses that default alone, and its copies report nothing.
-    A perk that the table does not hold (a refused one) is not checked.
+    `defaults` are the default bodies as declarations (`PerkMethodSignature.default`);
+    `passes/types/perks.py` reads them off the perk declaration. `Self` is ONE opaque type
+    parameter of the perk, bounded by the perk and its superperk closure, so a body knows of
+    `Self` what the perk promises and nothing more. A help that asks for a bound on it
+    names a superperk of the perk (`perk P: Clone:`). Each default is a template of its own
+    (`Perk.method`): a fault refuses that default alone, and its copies report nothing.
     """
     from sushi_lang.semantics.generics.extension_targets import perk_default_template_id
     from sushi_lang.semantics.passes.collect.functions import opaque_type_params
     from sushi_lang.semantics.receiver import RECEIVER_NAME
 
-    defaults = [method for method in perk.methods if method.default is not None]
-    if not defaults or validator.perk_table.get(perk.name) is not perk:
-        return False
     unit = validator.current_unit_name
-    bound = BoundedTypeParam(RECEIVER_NAME, [perk.name], loc=perk.name_span)
-    receiver = opaque_type_params([bound], unit, perk.name,
+    bound = BoundedTypeParam(RECEIVER_NAME, [perk], loc=perk_span)
+    parents = [f"{edge.namespace}.{edge.name}" if edge.namespace else edge.name
+               for edge in validator.perk_table.direct_superperks(perk)]
+    form = f"perk {perk}: {' + '.join([*parents, '{perk}'])}:"
+    receiver = opaque_type_params([bound], unit, perk, {RECEIVER_NAME: form},
                                   perks=validator.perk_table)[RECEIVER_NAME]
-    for method in defaults:
-        written = cast(FuncDef, method.default)
+    for written in defaults:
         check = _open(validator)
         marks = _table_marks(check.scope)
         header = _default_header(check.scope, written, receiver)
@@ -276,8 +268,7 @@ def check_perk_default_bodies(validator: TypeValidator, perk: _Perk) -> bool:
         checker.written[id(header)] = written
         from .signatures import validate_perk_default_body
         validate_perk_default_body(checker, receiver, header)
-        _close(check, perk_default_template_id(unit, perk.name, method.name))
-    return True
+        _close(check, perk_default_template_id(unit, perk, written.name))
 
 
 def _default_header(scope: 'TemplateScope', written: FuncDef,

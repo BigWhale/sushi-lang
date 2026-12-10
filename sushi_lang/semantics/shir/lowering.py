@@ -95,9 +95,9 @@ class LoweringContext:
     `decls` gives each declaration its id, and `holes` records each hole of the program.
     `lookup` reads what a type name or a namespace before a dot holds. `owner` is the perk
     implementation that holds a perk method, because the method has no field that names
-    its receiver type, or the perk of a default body, whose receiver is `Self`. `stops` is true when a hole is an internal error (`stops_on_hole`).
-    `template` names the template when the body is the body of its template check (ir.md
-    4.3).
+    its receiver type, or the perk of a default body, whose receiver is `Self`. `stops` is
+    true when a hole is an internal error (`stops_on_hole`). `template` names the template
+    when the body is the body of its template check (ir.md 4.3).
     """
     decls: DeclNames
     holes: list[Hole]
@@ -375,7 +375,8 @@ def _written_name(decl: Declaration, ctx: LoweringContext) -> str:
     conversion keeps its target in the same field, and it is no copy: its name stays.
     """
     if isinstance(ctx.owner, PerkDef):
-        return f"{ctx.owner.name}.{decl.name}"
+        from sushi_lang.semantics.generics.extension_targets import perk_default_name
+        return perk_default_name(ctx.owner.name, decl.name)
     owner = _owner_type(decl, ctx)
     if owner is None:
         return decl.name

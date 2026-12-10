@@ -207,8 +207,7 @@ class TypeValidator:
         # a function template, an extension template and a perk template. The copy reads
         # the statement rules too, with the stamps it gets.
         from .templates import (
-            check_extension_template, check_function_template, check_perk_default_bodies,
-            check_perk_template)
+            check_extension_template, check_function_template, check_perk_template)
         checked = self.checked_template_ids
         for func in program.functions:
             if func.type_params:
@@ -226,6 +225,7 @@ class TypeValidator:
             validate_template_header(self, impl)
             if self.checks_templates and check_perk_template(self, impl):
                 checked.add(id(impl))
+        from .perks import check_perk_default_bodies
         for perk in program.perks:
             self.reporter.leave_body()
             if self.checks_templates and check_perk_default_bodies(self, perk):
