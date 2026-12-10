@@ -9,6 +9,9 @@ message that names the level and the item. A word that the user gets wrong is ne
 fault: it is a usage error.
 :##
 
+use <io/fs>
+use <sys/process>
+
 ##: The kind of a flag. :##
 const i32 KIND_FLAG = 0
 ##: The kind of an option that takes a value. :##
@@ -91,18 +94,19 @@ public struct Subcommand:
 ##:
 What a usage error carries. The user made the error, so the program does not stop on it.
 `Help` holds the whole help text of the level. `Usage` holds the message line, which starts
-with the path of the level and a colon, and the usage line of the level.
+with the path of the level and a colon, and the rest: the usage line of the level, then the
+line `Try '<path> --help' for more information.`
 :##
 public error ArgsError:
     ##: The help of the level was asked. The payload is the whole help text. :##
     Help(string)
-    ##: The user made an error. The payloads are the message line and the usage line. :##
+    ##: The user made an error. The payloads are the message line and the usage and Try lines. :##
     Usage(string, string)
 
 ##:
 Gives the text that a program prints for the error. A `Usage` gives three lines: the
-message, the usage line, and `Try '<path> --help' for more information.` The path is the
-text of the message line before its first colon. A `Help` gives its text as it is.
+message, the usage line, and `Try '<path> --help' for more information.` A `Help` gives its
+text as it is.
 
 - Returns: The text, with no newline at the end.
 - Example:
@@ -120,12 +124,7 @@ text of the message line before its first colon. A `Help` gives its text as it i
 public extend ArgsError text() string:
     match self:
         ArgsError.Help(text) -> return text.clone()
-        ArgsError.Usage(message, usage) ->
-            let string path = message.clone()
-            match message.find(": "):
-                Maybe.Some(at) -> path := message.sleft(at).clone()
-                Maybe.None() -> path := message.clone()
-            return "{message}\n{usage}\nTry '{path} --help' for more information."
+        ArgsError.Usage(message, rest) -> return "{message}\n{rest}"
 
 ##:
 Gives the code point of a character.
@@ -370,8 +369,8 @@ Adds a command to the level. After this call no modifier has an item to change.
   ```sushi
   use <cli/args>
 
-  let Command table = Command.new("p", "A tool")
-      .command(Command.new("run", "Run it"))
+  let Command table = (Command.new("p", "A tool")
+      .command(Command.new("run", "Run it")))
   println("ok")
   ```
   This prints `ok`. Two commands with one name stop the program with RE2026.
@@ -509,8 +508,8 @@ Limits the value of the last option or positional to a list of words.
   ```sushi
   use <cli/args>
 
-  let Command table = Command.new("p", "A tool").option("color", "WHEN", "Use colour")
-      .choices(from(["always", "never"])).default("never")
+  let Command table = (Command.new("p", "A tool").option("color", "WHEN", "Use colour")
+      .choices(from(["always", "never"])).default("never"))
   println("ok")
   ```
   This prints `ok`. A flag, an empty list, or a default that is not in the list stops the
@@ -591,6 +590,131 @@ fn usage_line(Command cmd, string path) string:
     return line
 
 ##:
+Pads a text with spaces on the right.
+
+- Parameter text: The text.
+- Parameter width: The width to reach.
+- Returns: The text, at least `width` characters long.
+:##
+fn pad(string text, i64 width) string:
+    let string out = text.clone()
+    while (out.len() < width):
+        out := "{out} "
+    return out
+
+##:
+Writes the left column of a flag or an option in the help.
+
+- Parameter item: The item.
+- Returns: The label: `-j, --jobs N`, or `    --jobs N` when there is no short form.
+:##
+fn option_label(Item item) string:
+    let string label = "    --{item.long}"
+    if (item.short >= 0):
+        label := "{short_label(item)}, --{item.long}"
+    if (item.kind == KIND_OPTION):
+        label := "{label} {item.metavar}"
+    return label
+
+##:
+Writes the notes of an item in parentheses, for the help.
+
+- Parameter item: The item.
+- Returns: The notes, with a space before them, or an empty text when there are none.
+:##
+fn item_notes(Item item) string:
+    let string[] notes = from([])
+    if (item.integer):
+        notes.push("an integer")
+    if (item.choices.len() > 0):
+        let string words = ""
+        foreach(i in 0..item.choices.len()):
+            if (i > 0):
+                words := "{words}|"
+            words := "{words}{item.choices[i]}"
+        notes.push("one of {words}")
+    if (item.required):
+        notes.push("required")
+    if (item.has_default):
+        notes.push("default: {item.default_value}")
+    if (item.repeat):
+        notes.push("can repeat")
+    let string joined = ""
+    foreach(i in 0..notes.len()):
+        if (i > 0):
+            joined := "{joined}, "
+        joined := "{joined}{notes[i]}"
+    if (joined == ""):
+        return ""
+    return " ({joined})"
+
+##:
+Writes one row of the help.
+
+- Parameter label: The left column.
+- Parameter text: The right column.
+- Parameter width: The width of the left column.
+- Returns: The row, with no newline.
+:##
+fn help_row(string label, string text, i64 width) string:
+    if (text == ""):
+        return "  {label}"
+    return "  {pad(label, width)}{text}"
+
+##:
+Gives the width of the left column of the help: the longest label and two spaces.
+
+- Parameter cmd: The level.
+- Returns: The width.
+:##
+fn help_width(Command cmd) i64:
+    let i64 widest = "-h, --help".len()
+    foreach(i in 0..cmd.items.len()):
+        let Item item = cmd.items[i].clone()
+        let i64 size = option_label(item).len()
+        if (item.kind == KIND_POSITIONAL):
+            size := "<{item.long}>".len()
+        if (size > widest):
+            widest := size
+    foreach(i in 0..cmd.commands.len()):
+        match cmd.commands.get(i):
+            Maybe.Some(c) ->
+                if (c.name.len() > widest):
+                    widest := c.name.len()
+            Maybe.None() -> widest := widest
+    return widest + 2
+
+##:
+Builds the help of a level: the description, the usage line, the arguments, the commands
+and the options, in one column. The text never wraps and has no newline at the end.
+
+- Parameter cmd: The level.
+- Parameter path: The full path of the level.
+- Returns: The help text.
+:##
+fn help_text(Command cmd, string path) string:
+    let i64 width = help_width(cmd)
+    let string text = "{cmd.about}\n\n{usage_line(cmd, path)}"
+    if (positional_count(cmd) > 0):
+        text := "{text}\n\nArguments:"
+        foreach(i in 0..cmd.items.len()):
+            let Item item = cmd.items[i].clone()
+            if (item.kind == KIND_POSITIONAL):
+                text := "{text}\n{help_row("<{item.long}>", "{item.help}{item_notes(item)}", width)}"
+    if (cmd.commands.len() > 0):
+        text := "{text}\n\nCommands:"
+        foreach(i in 0..cmd.commands.len()):
+            match cmd.commands.get(i):
+                Maybe.Some(c) -> text := "{text}\n{help_row(c.name, c.about, width)}"
+                Maybe.None() -> text := text.clone()
+    text := "{text}\n\nOptions:"
+    foreach(i in 0..cmd.items.len()):
+        let Item item = cmd.items[i].clone()
+        if (item.kind != KIND_POSITIONAL):
+            text := "{text}\n{help_row(option_label(item), "{item.help}{item_notes(item)}", width)}"
+    return "{text}\n{help_row("-h, --help", "Print this help", width)}"
+
+##:
 Builds the usage error of a level from a message.
 
 - Parameter cmd: The level.
@@ -599,7 +723,38 @@ Builds the usage error of a level from a message.
 - Returns: The error.
 :##
 fn usage_error(Command cmd, string path, string message) ArgsError:
-    return ArgsError.Usage("{path}: {message}", usage_line(cmd, path))
+    return ArgsError.Usage("{path}: {message}", "{usage_line(cmd, path)}\nTry '{path} --help' for more information.")
+
+##:
+Tells if a help word follows a position. The scan stops at `--`.
+
+- Parameter args: All the words.
+- Parameter first: The index of the first word to read.
+- Returns: True when `-h` or `--help` is in the words.
+:##
+fn help_follows(string[] args, i64 first) bool:
+    foreach(i in first..args.len()):
+        if (args[i] == "--"):
+            return false
+        if (args[i] == "-h" or args[i] == "--help"):
+            return true
+    return false
+
+##:
+Builds the result for a wrong word. A help word after the wrong word wins: the result is
+the help of the level.
+
+- Parameter cmd: The level.
+- Parameter args: All the words.
+- Parameter at: The index of the wrong word.
+- Parameter path: The full path of the level.
+- Parameter message: The words after the path of the level.
+- Returns: The `Help` error, or the `Usage` error.
+:##
+fn fail(Command cmd, string[] args, i64 at, string path, string message) ArgsError:
+    if (help_follows(args, at + 1)):
+        return ArgsError.Help(help_text(cmd, path))
+    return usage_error(cmd, path, message)
 
 ##:
 Builds the line that lists the commands of a level.
@@ -667,6 +822,35 @@ public extend Command parse(string[] args) Matches | ArgsError:
         Result.Err(e) -> return Result.Err(e.clone())
 
 ##:
+Reads the words like `parse`, and stops the program when the user asks for help or makes a
+usage error. The help goes to stdout and the program stops with 0. A usage error goes to
+stderr and the program stops with 2. The text is written before the program stops.
+
+- Parameter args: The words, with the program name first.
+- Returns: The matches of the level. The call does not return when it stops the program.
+- Example:
+  ```sushi
+  use <cli/args>
+
+  let Matches m = Command.new("p", "A tool").flag("verbose", "More output").short('v').parse_or_exit(from(["p", "-v"]))
+  println(m.flag("verbose"))
+  ```
+  This prints `true`.
+:##
+public extend Command parse_or_exit(string[] args) Matches:
+    match self.parse(args):
+        Result.Ok(m) -> return m.clone()
+        Result.Err(e) ->
+            let string text = e.text()
+            match e:
+                ArgsError.Help(_) ->
+                    println(text)
+                    exit(0)
+                ArgsError.Usage(_, _) ->
+                    stderr.write("{text}\n")
+                    exit(2)
+
+##:
 Reads the words of one level, from a start index, and goes down into a command.
 
 - Parameter cmd: The level.
@@ -689,7 +873,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
         if (pending >= 0):
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, pending, word)
             if (problem != ""):
-                return Result.Err(usage_error(cmd, path, problem))
+                return Result.Err(fail(cmd, args, n, path, problem))
             pending := -1
         elif (not only_words and word == "--"):
             only_words := true
@@ -703,17 +887,21 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                     inline_value := word.get(eq + 1, word.len()).realise("")
                     has_value := true
                 Maybe.None() -> has_value := false
+            if (name == "help"):
+                if (has_value):
+                    return Result.Err(fail(cmd, args, n, path, "--help takes no value"))
+                return Result.Err(ArgsError.Help(help_text(cmd, path)))
             let i64 at = find_long(cmd.items, name)
             if (at < 0):
-                return Result.Err(usage_error(cmd, path, "unknown option: --{name}"))
+                return Result.Err(fail(cmd, args, n, path, "unknown option: --{name}"))
             if (cmd.items[at].kind == KIND_FLAG):
                 if (has_value):
-                    return Result.Err(usage_error(cmd, path, "--{name} takes no value"))
+                    return Result.Err(fail(cmd, args, n, path, "--{name} takes no value"))
                 bump(cmd, poke counts, at)
             elif (has_value):
                 let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, inline_value)
                 if (problem != ""):
-                    return Result.Err(usage_error(cmd, path, problem))
+                    return Result.Err(fail(cmd, args, n, path, problem))
             else:
                 pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
@@ -721,9 +909,11 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
             foreach(i in 1..word.len()):
                 if (not done):
                     let char c = word[i]
+                    if (char_code(c) == 104):
+                        return Result.Err(ArgsError.Help(help_text(cmd, path)))
                     let i64 at = find_short(cmd.items, char_code(c))
                     if (at < 0):
-                        return Result.Err(usage_error(cmd, path, "unknown option: -{c}"))
+                        return Result.Err(fail(cmd, args, n, path, "unknown option: -{c}"))
                     if (cmd.items[at].kind == KIND_FLAG):
                         bump(cmd, poke counts, at)
                     else:
@@ -732,22 +922,22 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                             let string rest = word.get(i + 1, word.len()).realise("")
                             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
                             if (problem != ""):
-                                return Result.Err(usage_error(cmd, path, problem))
+                                return Result.Err(fail(cmd, args, n, path, problem))
                         else:
                             pending := at
         else:
             let i64 at = positional_slot(cmd.items, taken)
             if (at < 0):
                 if (cmd.commands.len() == 0 or only_words):
-                    return Result.Err(usage_error(cmd, path, "too many arguments: {word}"))
+                    return Result.Err(fail(cmd, args, n, path, "too many arguments: {word}"))
                 let i64 found = find_command(cmd, word)
                 if (found < 0):
-                    return Result.Err(usage_error(cmd, path, "unknown command: {word}\n{command_list(cmd)}"))
+                    return Result.Err(fail(cmd, args, n, path, "unknown command: {word}\n{command_list(cmd)}"))
                 if (pending >= 0):
-                    return Result.Err(usage_error(cmd, path, "missing value for {item_label(cmd.items[pending])}"))
+                    return Result.Err(fail(cmd, args, n, path, "missing value for {item_label(cmd.items[pending])}"))
                 let string lacking = first_absent(cmd, counts)
                 if (lacking != ""):
-                    return Result.Err(usage_error(cmd, path, lacking))
+                    return Result.Err(fail(cmd, args, n, path, lacking))
                 let Command chosen = cmd.commands.get(found).realise(cmd.clone())
                 match parse_level(chosen, args, n + 1, "{path} {word}"):
                     Result.Err(e) -> return Result.Err(e.clone())
@@ -757,7 +947,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                         return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word)
             if (problem != ""):
-                return Result.Err(usage_error(cmd, path, problem))
+                return Result.Err(fail(cmd, args, n, path, problem))
             taken := taken + 1
     if (pending >= 0):
         return Result.Err(usage_error(cmd, path, "missing value for {item_label(cmd.items[pending])}"))

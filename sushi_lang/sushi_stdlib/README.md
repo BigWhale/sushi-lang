@@ -99,6 +99,9 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
   reads `EINTR` and the `fseek` whences, from `<sys/platform>`. It has no
   `.bc`, so it is in `_virtual_units`.
+- `cli/args` (`src_sushi/cli/args.sushi`) — a command-line parser with the GNU rules:
+  a `Command` table, `parse` and `parse_or_exit`, `Matches`, the generated help and the
+  usage errors.
 - `crypto/hmac` (`src_sushi/crypto/hmac.sushi`) — HMAC-SHA-256 and HMAC-SHA-512 of
   RFC 2104, and `tags_equal` for a check of two tags with no early exit.
 - `crypto/sha2` (`src_sushi/crypto/sha2.sushi`) — the SHA-256 and SHA-512 digests of

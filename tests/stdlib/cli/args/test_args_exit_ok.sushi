@@ -1,0 +1,12 @@
+# parse_or_exit gives the matches when the words are right.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Arthur 2\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn main() i32:
+    let Matches m = (Command.new("p", "A tool")
+        .flag("verbose", "More").short('v').repeat()
+        .option("name", "NAME", "The name")).parse_or_exit(from(["p", "-vv", "--name", "Arthur"]))
+    println("{m.value("name").realise("nobody")} {m.count("verbose")}")
+    return 0

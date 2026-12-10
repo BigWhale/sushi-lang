@@ -128,7 +128,7 @@ values stay strings).
 use <cli/args>
 
 fn table() Command:
-    return Command.new("nori", "The Sushi package manager")
+    return (Command.new("nori", "The Sushi package manager")
         .flag("verbose", "Print more").short('v').repeat()
         .option("color", "WHEN", "Use colour: always, never or auto")
             .choices(from(["always", "never", "auto"])).default("auto")
@@ -138,8 +138,10 @@ fn table() Command:
             .positional("package", "The package name"))
         .command(Command.new("registry", "Work with a registry")
             .command(Command.new("login", "Log in to a registry")
-                .positional("url", "The registry URL")))
+                .positional("url", "The registry URL"))))
 ```
+
+A multi-line chain after `return` needs parentheses.
 
 - `Command.new(name, about)`: a level. `name` is the program name at the root, and the
   word that selects the command below the root.
@@ -177,6 +179,7 @@ The builder methods take their arguments by borrow and copy them, so a caller ne
 
 ### 5.3 Parse and read
 
+<!-- docs-sweep: skip (fragment: it uses the function table of section 5.2) -->
 ```sushi
 fn main(string[] args) i32:
     let Matches m = table().parse_or_exit(args)
@@ -184,10 +187,11 @@ fn main(string[] args) i32:
     match m.subcommand():
         Maybe.Some(sub) ->
             if (sub.name == "install"):
-                return install(sub.matches)
-            ...
+                println("install {sub.matches.value("package").realise("")}, loud {loud}")
+            else:
+                println("registry")
         Maybe.None() ->
-            ...
+            println("no command")
     return 0
 ```
 

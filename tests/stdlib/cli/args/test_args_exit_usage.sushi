@@ -1,0 +1,11 @@
+# parse_or_exit writes a usage error to stderr and stops with 2. Nothing goes to stdout.
+# EXPECT_RUNTIME_EXIT: 2
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "p: unknown option: --bogus"
+# EXPECT_STDERR_CONTAINS: "Try 'p --help'"
+use <cli/args>
+
+fn main() i32:
+    let Matches m = Command.new("p", "A tool").flag("verbose", "More").parse_or_exit(from(["p", "--bogus"]))
+    println(m.flag("verbose"))
+    return 0

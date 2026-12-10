@@ -6,6 +6,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<cli/args>`.** A command-line parser with the GNU rules. A program declares
+  a `Command` table (flags, options, positionals, commands and subcommands). `parse` gives
+  `Matches` or an `ArgsError`, and `parse_or_exit` prints the help or the usage error and
+  stops. The help and the usage errors come from the table.
 - **The generator `Rng` in `<random>`.** `Rng.from_seed(u64 seed)`, `next_u64`, `next_f64`,
   `range(i64 min, i64 max)` and `fill(poke u8[] buf)`. The algorithm is xoshiro256** with a
   SplitMix64 seed. A seed gives the same sequence on every platform. `Rng` is not safe for
