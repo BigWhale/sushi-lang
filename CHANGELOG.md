@@ -36,7 +36,9 @@ All notable changes to Sushi Lang will be documented in this file.
   (`"parents"`) carry the superperks, and `--lib-info` prints `perk Loud: Named:`.
   `PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the superperks. The
   predefined `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. BREAKING: a type
-  with an explicit `Ord` and no `Eq`, written or derived, is now CE4022.
+  with an explicit `Ord` and no `Eq`, written or derived, is now CE4022. BREAKING too: a
+  constraint or a subperk that adds a perk with a method `eq` beside `Ord` is now CE4015,
+  because `Eq` is in the closure of `Ord` and declares `eq`.
 
 ## [0.18.1] - 2026-12-10
 

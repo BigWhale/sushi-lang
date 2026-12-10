@@ -45,7 +45,7 @@ Out of scope:
 | **PC2** | `\| Self` in the error channel of a perk method is refused ([CE4023](../error-catalog.md#ce4023)). Revisit it with a perk for error types |
 | **PC3** | A header-only implementation `extend T with P`, that ends at the newline, is valid. If the perk has a required method (a method with no body), it is [CE4005](../error-catalog.md#ce4005) |
 | **PC4** | A perk with no methods of its own is valid when it names at least one superperk (`perk Key: Hashable + Eq`). It is a bundle, and it is NOMINAL: a type writes `extend Point with Key`. A perk with no methods and no superperk stays refused. This amends R3 of [Checked generics](checked-generics.md) |
-| **PC5** | The predefined `Ord` has the superperk `Eq`. `@(T: Ord)` then allows `==`. This amends R3 of Checked generics. It lands in its own phase, after inheritance |
+| **PC5** | The predefined `Ord` has the superperk `Eq`. `@(T: Ord)` then allows `==`. This amends R3 of Checked generics |
 | **PC6** | A perk with a static method can be implemented on an array target. `T.default()` reaches it through monomorphization. A direct call on an array type (`i32[].default()`) has no spelling for now |
 | **PC7** | A perk static on a generic base (`Box.default()`) follows the rule of the extension statics (#573): first the arguments, then the declared type, else [CE2060](../error-catalog.md#ce2060). The bound of the implementation is checked ([CE4006](../error-catalog.md#ce4006)) |
 | **PC8** | A static perk method can have a default body. It calls the other statics through `Self.x()`. `self` in it is [CE0134](../error-catalog.md#ce0134) |
@@ -158,7 +158,9 @@ fn shout@(T: Loud)(T x) string:
 - The predefined `Ord` has the superperk `Eq` (PC5). `@(T: Ord)` allows `==` and `!=`. A type
   with an explicit `Ord` and no `Eq` (written or derived) is CE4022. A struct or an enum
   derives `Eq` from its fields, so `extend Score with Ord` on it is valid. The user keeps
-  `compare` and `==` consistent; the compiler does not check it.
+  `compare` and `==` consistent; the compiler does not check it. `Eq` is in the closure of
+  `Ord`, so a perk that declares `eq` beside `Ord` in one closure (`@(T: Ord + Same)`, or
+  `perk Ranked: Ord:` with `fn eq`) is CE4015. A type can implement both perks.
 
 R3 of [Checked generics](checked-generics.md) allows bundles (PC4), and `Ord` gives `Eq` (PC5).
 
@@ -170,7 +172,7 @@ it checks the one home of each method in the hierarchy (CE4015). `PerkTable.supe
 superperks of its constraints in `TypeParameter.implied`, and `promises` reads both fields.
 `satisfies(X, A)` requires each perk of the closure of `A`, so a call or a type refuses a type
 that lacks a superperk. That refusal gives no CE4006: the fault is the implementation's, and
-CE4022 is its one diagnostic. CE4022 asks whether the target has each direct superperk itself
+CE4022 is its one diagnostic. A type with a DERIVED `Ord` that holds a type with a written `Ord` and no `Eq` has no implementation of its own to blame: the refusal is kept against each type with a written `Ord` and no `Eq`, and the CE4022 at it is the one diagnostic, with no CE4006. CE4022 asks whether the target has each direct superperk itself
 (`holds_own`), so a missing perk is reported one time, at the implementation that names it
 directly (with `C: B` and `B: A`, a missing `A` is reported at `extend X with B`, not at
 `extend X with C`). The typecheck pass reports CE4022 at the implementation, on a

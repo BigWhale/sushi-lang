@@ -1,0 +1,9 @@
+# CE2514 help: `<` on `T: Eq` asks for `Ord`, and the bound keeps `Eq`.
+# EXPECT_ERROR_CODES_EXACT: CE2514
+# EXPECT_STDERR_CONTAINS: "'@(T: Eq + Ord)'"
+fn lt@(T: Eq)(T a, T b) bool:
+    return a < b
+
+fn main() i32:
+    println("{lt(1, 2)}")
+    return 0

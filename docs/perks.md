@@ -455,6 +455,13 @@ The design is in [Derived contracts](design/derived-contracts.md).
   satisfy `Ord`, because a bare bool has no order. A bool FIELD orders `false` before `true`.
 - **Methods:** `a.eq(b)` and `a.compare(b)` exist on every struct, enum and primitive. `x.to_str()`
   exists on every struct and enum. A wrong argument type is **[CE2006](error-catalog.md#ce2006)**.
+- **`Ord` has the superperk `Eq`.** A body with `@(T: Ord)` can use `==` and `!=`. A type
+  with an explicit `Ord` and no `Eq` (written or derived) is
+  **[CE4022](error-catalog.md#ce4022)**; a struct or an enum derives `Eq`, so it is valid
+  there. You keep `compare` and `==` consistent: the compiler does not check it.
+  `Eq` declares `eq`, so a perk with a method `eq` in the same closure as `Ord` is
+  **[CE4015](error-catalog.md#ce4015)** (`@(T: Ord + Same)`, `perk Ranked: Ord:` with
+  `fn eq`). A type can implement both perks.
 - **One home per name.** Two perks that give one type a method of the same name are
   **[CE4015](error-catalog.md#ce4015)**. A derived method is not a home: a type can implement a user perk that provides
   `compare`. An explicit `a.compare(b)` then reads that implementation, and `<` still reads
@@ -833,19 +840,12 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. `Ord` Implies `Eq`
-
-The predefined `Ord` has the superperk `Eq`. A body with `@(T: Ord)` can use `==` and `!=`.
-A type with an explicit `Ord` and no `Eq` (written or derived) is
-[CE4022](error-catalog.md#ce4022); a struct or an enum derives `Eq`, so it is valid there.
-You keep `compare` and `==` consistent: the compiler does not check it.
-
-### 3. No Default Implementations
+### 2. No Default Implementations
 
 Each implementation must write every method of the perk. A perk method has no body in the
 perk declaration.
 
-### 4. No Static Method and No `Self(...)`
+### 3. No Static Method and No `Self(...)`
 
 A perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#ce4014)). A
 body cannot construct a value with `Self(...)`; it writes the type name.

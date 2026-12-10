@@ -1,0 +1,9 @@
+# CE2514 help: `==` on `T: Hashable` asks for `Eq`, and the bound keeps `Hashable`.
+# EXPECT_ERROR_CODES_EXACT: CE2514
+# EXPECT_STDERR_CONTAINS: "'@(T: Hashable + Eq)'"
+fn same@(T: Hashable)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    println("{same(1, 2)}")
+    return 0

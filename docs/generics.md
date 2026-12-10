@@ -474,15 +474,18 @@ constraints promise, and nothing more. The predefined perks give these operation
 | Constraint | What the body may do with a `T` |
 |---|---|
 | `Eq` | `a == b`, `a != b`, `a.eq(b)`, and `contains` / `index_of` on a container of `T` |
-| `Ord` | `a < b`, `a <= b`, `a > b`, `a >= b`, `a.compare(b)` |
+| `Ord` | `a < b`, `a <= b`, `a > b`, `a >= b`, `a.compare(b)`, and all that `Eq` gives |
 | `Display` | a hole `"{x}"`, `print(x)`, `println(x)`, `x.to_str()` |
 | `Hashable` | `x.hash()` |
 | `Clone` | `x.clone()`, and `.clone()` of a `List@(T)`, a `Box@(T)` or a `Maybe@(T)` |
 | `Hashable + Eq` | a `HashMap@(T, V)` key |
 
 A user perk gives its own methods. A bundle (`perk Key: Hashable + Eq`) names a set of
-perks. `T: Ord` gives `==` and `!=` too, because `Ord` has the superperk `Eq`. Arithmetic on
-a `T` has no constraint, and it is refused ([`CE2518`](error-catalog.md#ce2518)). So are a field of `T` ([`CE2106`](error-catalog.md#ce2106)) and a cast of `T` ([`CE2014`](error-catalog.md#ce2014)).
+perks. `T: Ord` gives `==` and `!=` too, because `Ord` has the superperk `Eq`. Arithmetic
+on a `T` has no constraint, and it is refused ([`CE2518`](error-catalog.md#ce2518)). So are
+a field of `T`
+([`CE2106`](error-catalog.md#ce2106)) and a cast of `T`
+([`CE2014`](error-catalog.md#ce2014)).
 
 `Clone` is satisfied by every type that holds no resource. A handle (`File`, `TcpStream`)
 does not satisfy it, because a deep copy of a handle would close one descriptor two times.

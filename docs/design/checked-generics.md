@@ -33,7 +33,7 @@ language before this work.
 |---|---|---|
 | **(b)** | A template is checked once, where it is written, with each type parameter opaque. An operation on `T` is legal only when a constraint promises it (2026-09-28) | 2 |
 | **R1** | An extension or a perk implementation on `Box@(T)` INHERITS every bound that `Box` declares. It may ADD bounds in its target: `extend@(T: Clone) List@(T) filter(...)` | 5 |
-| **R2** | `==`/`!=` need `Eq`, and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
+| **R2** | `==`/`!=` need `Eq` (or `Ord`, which has the superperk `Eq`), and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
 | **R3** | A bundle (`perk Key: Hashable + Eq`) names a set of perks, and a constraint promises the superperks of each perk ([perk-contracts.md](perk-contracts.md), PC4, PC15). `Ord` has the superperk `Eq` (PC5), so `T: Ord` gives `==` | 3.4 |
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
 | **R5** | `.clone()` on `T` is opt-in, through a new predefined structural perk `Clone`. Every type that holds no resource satisfies it. A handle does not, and `.share()` stays. An opaque `T` always moves | 3.3, 8 |
@@ -700,7 +700,7 @@ layout for it.
 | Code | In a template |
 |---|---|
 | [CE2008](../error-catalog.md#ce2008) | a method that no constraint promises; the help names the perks that declare it |
-| [CE2514](../error-catalog.md#ce2514) | `==`/`!=` with no `Eq`, `<` with no `Ord` |
+| [CE2514](../error-catalog.md#ce2514) | `==`/`!=` with no `Eq` and no `Ord`, `<` with no `Ord` |
 | [CE2518](../error-catalog.md#ce2518) | arithmetic on a type parameter |
 | [CE2035](../error-catalog.md#ce2035), [CE2115](../error-catalog.md#ce2115) | a hole, `print` or `println` with no `Display` |
 | [CE2100](../error-catalog.md#ce2100) | `contains`, `index_of` with no `Eq` |

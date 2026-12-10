@@ -230,11 +230,13 @@ class ConstraintValidator:
 
     def _mute_held(self, perk: str, parent: str) -> bool:
         """A derived contract lacks `parent` because a held type has a written `perk` and no
-        `parent`: the written implementation of that type is the one fault (#1474)."""
+        `parent`. Each type with a written `perk` and no `parent` is recorded: one of them
+        is the held type, and each of them is a fault of its own (#1474). An exact blame
+        would walk the fields again."""
         from sushi_lang.semantics.passes.collect.perks import MutedRefusal
         tables = (self.struct_table, self.enum_table)
         muted = False
-        for type_name in self.perk_impl_table.implementers_of(perk):
+        for type_name in sorted({h.type_name for h in self.perk_impl_table.held(perk=perk)}):
             held = next((t.by_name[type_name] for t in tables
                          if t is not None and type_name in t.by_name), None)
             own = self._own_implementation(held, perk) if held is not None else None

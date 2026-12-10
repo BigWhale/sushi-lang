@@ -238,7 +238,10 @@ perk holds and whose superperk does not gives no [`CE4006`](../error-catalog.md#
 `validate_constraint` keeps it in `PerkTable.unmet`, and at the end of `check()` the
 analyzer reports the CE4022 of each kept refusal that no pass reported. The analysis can
 stop after `monomorphize`, before the typecheck pass, so this is the place that always
-runs. A kept refusal in a build with no error is an internal error (`CE0015`).
+runs. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` has no
+implementation to keep the refusal against; it is kept against each type with a written
+`Ord` and no `Eq` (`_mute_held`), and the CE4022 at that type is the one diagnostic. A kept
+refusal in a build with no error is an internal error (`CE0015`).
 
 ### Example
 

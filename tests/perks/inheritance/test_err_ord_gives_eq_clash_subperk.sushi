@@ -1,0 +1,7 @@
+# CE4015: a subperk of `Ord` that declares `eq`, a method of the superperk `Eq`.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Ranked: Ord:
+    fn eq(Self other) bool
+
+fn main() i32:
+    return 0
