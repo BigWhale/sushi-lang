@@ -71,6 +71,11 @@ def resolve_generic_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRe
         type_args = resolve_explicit_type_args(
             tuple(validator.written_type(arg) for arg in written_args),
             validator.struct_table, validator.enum_table)
+        # A written type argument is a written type: the key rule of each HashMap in it
+        # is judged here, one time. The copy of the template judges nothing again.
+        from sushi_lang.semantics.passes.types.utils import reject_unusable_hashmap_keys
+        for arg in type_args:
+            reject_unusable_hashmap_keys(validator, arg, node.target.type_args_loc or ref.loc)
     else:
         if any([reject_misplaced_spread(validator, arg) for arg in node.args]):
             return None

@@ -192,6 +192,14 @@ Each of these compiled before, or gave another diagnostic:
 
 ### Fixed
 
+- **A HashMap key with no hash is one diagnostic.** The key rule of a `HashMap@(K, V)` is
+  judged one time, where the type is written. The copy of a generic function or of a
+  generic implementation does not judge it again. Before, `use <default>` beside a
+  `HashMap@(Bad, i32)` gave CE2054 and CE0149 in `<default>` before the CE2054 of the
+  program, and `fn mk@(T)() List@(T)` called with such a type gave CE0149. A type argument
+  written in a call (`mk@(HashMap@(Bad, i32))()`) is a written type, so its key rule is now
+  judged at the call: one CE2054 there. BREAKING: such a call gave only CE0149 before.
+
 - **CW3002 sees a stdlib export that a user unit re-exports.** A unit that imports a user
   unit or a library unit with `public use <collections/iter>`, and declares its own `filter`,
   now gets CW3002, as with a direct `use <collections/iter>`. The warning reads the same

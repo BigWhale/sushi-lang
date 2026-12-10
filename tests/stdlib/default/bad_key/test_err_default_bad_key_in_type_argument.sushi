@@ -1,0 +1,22 @@
+# A written type argument of a call is a written type: the key rule of a HashMap in it is
+# judged at the call, one time for each call. The copies (`make`, `mk` and the `Default`
+# implementations of `<default>`) judge nothing again, and no CE0149 comes.
+# EXPECT_ERROR_CODES_EXACT: CE2054, CE2054
+# EXPECT_STDERR_CONTAINS: "test_err_default_bad_key_in_type_argument.sushi:20:19"
+# EXPECT_STDERR_CONTAINS: "test_err_default_bad_key_in_type_argument.sushi:21:17"
+use <default>
+use <collections/hashmap>
+
+struct Bad:
+    HashMap@(i32, i32) inner
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn mk@(T)() List@(T):
+    return List.new()
+
+fn main() i32:
+    println(make@(HashMap@(Bad, i32))().len())
+    println(mk@(HashMap@(Bad, i32))().len())
+    return 0

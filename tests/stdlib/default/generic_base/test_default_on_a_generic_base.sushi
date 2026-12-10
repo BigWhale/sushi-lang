@@ -1,0 +1,17 @@
+# The direct call on a generic base: `List.default()`, `HashMap.default()` and
+# `Maybe.default()`. The declared type of the `let` gives the type arguments.
+# EXPECT_STDOUT_EXACT: "0 0 none\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <collections/hashmap>
+
+fn main() i32:
+    let List@(string) names = List.default()
+    let HashMap@(string, i32) counts = HashMap.default()
+    let Maybe@(i32) m = Maybe.default()
+    match m:
+        Maybe.Some(v) ->
+            println("{names.len()} {counts.len()} {v}")
+        Maybe.None ->
+            println("{names.len()} {counts.len()} none")
+    return 0

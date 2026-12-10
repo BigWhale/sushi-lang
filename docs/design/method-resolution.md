@@ -569,7 +569,8 @@ storage, so that "static" means only a function called on a type name.
 Sushi has no static STORAGE.
 
 Java's statics *hide* rather than override, a long-standing confusion. It cannot occur
-here: Sushi has no inheritance.
+here: Sushi has no type inheritance (a perk can name superperks, and a superperk has no
+static to hide).
 
 The Rust route -- no marker, distinguish by an explicit `self` in the parameter list --
 was priced at ~416 declarations in the corpus and rejected. The Go route -- no functions

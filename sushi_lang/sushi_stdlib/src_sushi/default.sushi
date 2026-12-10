@@ -155,8 +155,8 @@ extend bool with Default:
 ##:
 The default of `char` is `'\0'`, the character with the code point 0.
 
-A `char` has no empty value, so the default is the lowest code point, as for a number. It is
-the default of Rust and of Swift too. Thus `char.default() as u32` is 0.
+A `char` has no empty value, so the default is the lowest code point, as for a number. Thus
+`char.default() as u32` is 0.
 :##
 extend char with Default:
     ##:

@@ -1,0 +1,11 @@
+# The same fault inside a `Maybe`: the copies of the `Default` implementations of `Maybe`
+# and of `HashMap` judge nothing again. One CE2054, at the type that the program writes.
+# EXPECT_ERROR_CODES_EXACT: CE2054
+# EXPECT_STDERR_CONTAINS: "test_err_default_bad_hashmap_key_in_maybe.sushi:9:9"
+use <default>
+use <collections/hashmap>
+
+fn main() i32:
+    let Maybe@(HashMap@(HashMap@(i32, i32), i32)) m = Maybe.None()
+    println("{m.is_some()}")
+    return 0

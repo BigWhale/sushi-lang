@@ -38,8 +38,7 @@ public perk Default:
 The generic implementations put no bound on their type parameters: `Maybe@(Socket)` has a
 default when `Socket` has none.
 
-A `char` has no empty value, so its default is the lowest code point, as for a number. Rust
-and Swift use the same default.
+A `char` has no empty value, so its default is the lowest code point, as for a number.
 
 ## The call forms
 
