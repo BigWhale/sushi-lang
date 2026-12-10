@@ -616,7 +616,7 @@ These limits are true today. Each one has a diagnostic.
 | Pack forwarding `inner(xs...)`, pack indexing, tuples | [CE2060](../error-catalog.md#ce2060) and others | Use `expand` in the function that holds the pack |
 | A nested array as an array target, `extend T[][]` | [CE2101](../error-catalog.md#ce2101) | Write `extend@(T) T[]`: `T` is then the inner array type |
 | Arithmetic on a type parameter, `a + b` with `a` of type `T` | [CE2518](../error-catalog.md#ce2518) | Write the function for a numeric type |
-| `==` with only `T: Ord` (`Ord` does not include `Eq` yet) | [CE2514](../error-catalog.md#ce2514) | Write both: `@(T: Eq + Ord)` |
+| `==` on a `T` with no `Eq` and no `Ord` constraint | [CE2514](../error-catalog.md#ce2514) | Add `Eq` or `Ord` to the constraints |
 | A bound outside an `extend` target, `fn f(Box@(T: Clone) b)` | [CE6110](../error-catalog.md#ce6110) | Put the bound in `@(...)` of the declaration |
 
 A perk has no default method bodies yet

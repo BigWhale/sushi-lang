@@ -214,10 +214,13 @@ class ConstraintValidator:
         """
         unmet = self.unmet_superperks(type_arg, constraint_name)
         found = [(self._own_implementation(type_arg, perk), parent) for perk, parent in unmet]
-        if not found or any(impl is None for impl, _parent in found):
+        if not found:
             return False
+        # A derived contract that lacks a superperk has a field with a written `Ord` and
+        # no `Eq`: that field type has the CE4022 already.
+        written = [(impl, parent) for impl, parent in found if impl is not None]
         from sushi_lang.semantics.passes.collect.perks import MutedRefusal
-        for (impl, unit_name, filename), parent in found:
+        for (impl, unit_name, filename), parent in written:
             self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, type_arg,
                                                     parent))
         return True

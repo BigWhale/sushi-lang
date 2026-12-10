@@ -362,8 +362,8 @@ Perks are simple on purpose. Know these limits:
 - **Superperks, not more.** A perk can require other perks: `perk Loud: Named:` means
   that a type with `Loud` also has `Named`, and `T: Loud` gives the methods of both. A
   bundle (`perk Key: Hashable + Eq`) gives one name to a set of perks; a type writes
-  `extend Point with Key`, with no body. The predefined `Ord` does not require `Eq` yet:
-  write `@(T: Ord + Eq)` to use `==`.
+  `extend Point with Key`, with no body. The predefined `Ord` has the superperk `Eq`:
+  `@(T: Ord)` allows `==`.
 - **No default implementations.** Each type implements every method of the perk. A perk
   cannot give a fallback body.
 - **No static methods** ([`CE4014`](../error-catalog.md#ce4014)). A contract cannot hold a constructor.

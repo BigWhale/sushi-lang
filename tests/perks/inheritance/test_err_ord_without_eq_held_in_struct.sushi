@@ -1,0 +1,24 @@
+# One fault, one diagnostic: `X` has an explicit `Ord` and no `Eq` (CE4022), and a struct
+# that holds an `X` and passes to `@(T: Ord)` adds no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct S:
+    X x
+
+fn one() i32:
+    return 1
+
+fn m@(T: Ord)(T a, T b) bool:
+    return a < b
+
+fn main() i32:
+    let S a = S(X(one))
+    let S b = S(X(one))
+    println("{m(a, b)}")
+    return 0

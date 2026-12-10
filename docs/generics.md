@@ -480,8 +480,8 @@ constraints promise, and nothing more. The predefined perks give these operation
 | `Clone` | `x.clone()`, and `.clone()` of a `List@(T)`, a `Box@(T)` or a `Maybe@(T)` |
 | `Hashable + Eq` | a `HashMap@(T, V)` key |
 
-A user perk gives its own methods. There are no bundles: `T: Ord` does not give `==`, so
-write `@(T: Eq + Ord)`. Arithmetic on a `T` has no constraint, and it is refused
+A user perk gives its own methods. A bundle (`perk Key: Hashable + Eq`) names a set of
+perks. `T: Ord` gives `==` and `!=` too, because `Ord` has the superperk `Eq`. Arithmetic on a `T` has no constraint, and it is refused
 ([`CE2518`](error-catalog.md#ce2518)). So are a field of `T` ([`CE2106`](error-catalog.md#ce2106)) and a cast of `T` ([`CE2014`](error-catalog.md#ce2014)).
 
 `Clone` is satisfied by every type that holds no resource. A handle (`File`, `TcpStream`)
@@ -1146,7 +1146,6 @@ let Box@(bool) b3 = Box(value: true)
 | A function type or a tuple type as an extension or perk-implementation target | [`CE2110`](error-catalog.md#ce2110) |
 | A nested array as an array extension target (`extend T[][]`, `extend i32[3][]`); `extend@(T) T[]` covers the nested receiver | [`CE2101`](error-catalog.md#ce2101) |
 | No arithmetic on a type parameter, and no generic numbers (no constraint gives `+` or a numeric literal of type `T`) | [`CE2518`](error-catalog.md#ce2518) |
-| No perk bundles: `T: Ord` does not give `==`; write `@(T: Eq + Ord)` | [`CE2514`](error-catalog.md#ce2514) |
 | `Clone` is decided by the compiler; `extend X with Clone` is refused | [`CE4017`](error-catalog.md#ce4017) |
 | A bound outside the top level of an `extend` target | [`CE6110`](error-catalog.md#ce6110) |
 | A bound in the target of a `Drop` implementation | [`CE4019`](error-catalog.md#ce4019) |
