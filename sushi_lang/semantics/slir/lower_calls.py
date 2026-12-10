@@ -168,7 +168,11 @@ def user_method(low: Lowering, callee: Method | Static, resolved: ResolvedCall) 
     and a perk method, instance or static, by the perk symbol of the implementation of the
     type."""
     static = isinstance(callee, Static)
-    owner = callee.ty if static else deref_type(arrays.used_type(low, callee.recv))
+    owner: Optional[Type]
+    if isinstance(callee, Static):
+        owner = callee.ty
+    else:
+        owner = deref_type(arrays.used_type(low, callee.recv))
     name = low.decls.name_of(callee.decl)
     method = unqualified(name)
     if (owner is not None
