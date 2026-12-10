@@ -238,6 +238,11 @@ public const i32 POLLFD_EVENTS_OFFSET = 4
 ##: The byte offset of `revents`, an `i16`. :##
 public const i32 POLLFD_REVENTS_OFFSET = 6
 
+# Terminals
+
+##: `ioctl` request: read the size of the terminal, a `struct winsize`. :##
+public const i32 TIOCGWINSZ = 21523
+
 # errno numbers
 
 ##: The link name of the C function that gives the address of the `errno` of the thread. :##

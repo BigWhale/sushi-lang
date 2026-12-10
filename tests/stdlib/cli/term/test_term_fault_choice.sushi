@@ -1,0 +1,10 @@
+# A choice that is not always, never or auto is a fault in the program: RE2026. The words are lower case.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDERR_CONTAINS: RE2026
+# EXPECT_STDERR_CONTAINS: the colour choice AUTO is not always, never or auto
+use <cli/term>
+
+fn main() i32:
+    let Term t = Term.stdout("AUTO")
+    println(t.colour())
+    return 0

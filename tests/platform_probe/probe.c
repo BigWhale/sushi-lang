@@ -15,6 +15,7 @@
 #include <poll.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -148,6 +149,9 @@ int main(void) {
     num("POLLFD_FD_OFFSET", offsetof(struct pollfd, fd), "The byte offset of `fd`, an `i32`.");
     num("POLLFD_EVENTS_OFFSET", offsetof(struct pollfd, events), "The byte offset of `events`, an `i16`.");
     num("POLLFD_REVENTS_OFFSET", offsetof(struct pollfd, revents), "The byte offset of `revents`, an `i16`.");
+
+    section("Terminals");
+    num("TIOCGWINSZ", TIOCGWINSZ, "`ioctl` request: read the size of the terminal, a `struct winsize`.");
 
     section("errno numbers");
 #ifdef __APPLE__

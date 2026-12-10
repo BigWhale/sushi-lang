@@ -1,5 +1,12 @@
 ##:
-cli/term -- the terminal: the width of text on the screen and its grapheme clusters.
+cli/term -- the terminal: colour, the size of the window, the width of text on the screen
+and its grapheme clusters.
+
+`Term` is one output stream. It decides one time if colour is on (`always`, `never`, or
+`auto`, which reads `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and if the stream is a terminal),
+and it gives the size of the window now (`width`, `height`). `Style` is a set of
+attributes and colours, and `Colour` is one colour; `Term.paint` puts the codes of a style
+around a text when colour is on.
 
 `graphemes` gives the extended grapheme clusters of a text (UAX #29). `width` gives the
 columns that a text takes on a terminal: a CJK character and most emoji take two columns,
@@ -12,6 +19,14 @@ Unicode Character Database.
 
 use <cli/unicode_tables>
 use <collections/iter>
+use <io/files>
+use <sys/env>
+use <sys/platform>
+
+unsafe external "C" as libc because "the size of the terminal window":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+    fn ioctl(i32 fd, u64 req, ...) i32 = "ioctl"
 
 ##: The sets of the Unicode table, copied once from the constant arrays. :##
 struct Tables:
@@ -604,13 +619,16 @@ fn cut(Tables t, u8[] b, i64 cols, string tail) string:
     let i64 at = 0
     while (at < b.len()):
         let i64 end = piece_end(t, b, at)
-        let i64 w = piece_width(t, b, at, end)
-        if (b[at] == 0x1B or (not done and used + w <= cols)):
+        if (b[at] == 0x1B):
             out.extend_range(b, at as i32, (end - at) as i32)
-            used := used + w
         elif (not done):
-            done := true
-            out.extend_str(tail)
+            let i64 w = piece_width(t, b, at, end)
+            if (used + w <= cols):
+                out.extend_range(b, at as i32, (end - at) as i32)
+                used := used + w
+            else:
+                done := true
+                out.extend_str(tail)
         at := end
     return string.from_bytes(nom out).realise("")
 
@@ -628,8 +646,9 @@ fn at_least_zero(i64 cols) i64:
 ##:
 Gives the columns that a text takes on a terminal, without its escape sequences. The rules
 are the rules of `width`. An escape sequence takes 0 columns: a CSI (`ESC [` to a byte from
-0x40 to 0x7E), an OSC (`ESC ]` to BEL or `ESC \`) and the short form `ESC x`. A sequence
-with no end takes 0 columns up to the end of the text.
+0x40 to 0x7E), an OSC (`ESC ]` to BEL or `ESC \`), and any other form: ESC, zero or more
+intermediate bytes from 0x20 to 0x2F, and one final character (so `ESC x` and `ESC ( B`). A
+sequence with no end takes 0 columns up to the end of the text.
 
 - Parameter text: The text.
 - Returns: The columns. An empty text gives 0.
@@ -670,9 +689,11 @@ public fn truncate(string text, i64 cols) string:
 
 ##:
 Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
-The result, with the tail, fits in the columns. The rules are the rules of `truncate`. A
-text that fits comes back the same, with no tail. When the tail is wider than the columns,
-the result is the start of the tail that fits.
+The result, with the tail, fits in the columns. The rules are the rules of `truncate`. The
+tail goes at the cut, before the escape sequences that are kept after the cut: so the tail
+has the style that is open at the cut, and a reset at the end of a painted text still ends
+the result. A text that fits comes back the same, with no tail. When the tail is wider than
+the columns, the result is the start of the tail that fits.
 
 - Parameter text: The text.
 - Parameter cols: The columns. A value less than 0 is the same as 0.
@@ -747,3 +768,511 @@ public fn pad_left(string text, i64 cols) string:
     if (used >= cols):
         return text.clone()
     return "{" ".repeat(cols - used)}{text}"
+
+##:
+One colour of the terminal: one of the 16 named colours, a colour of the 256-colour
+palette, or a 24-bit colour.
+:##
+public enum Colour:
+    ##: Black, code 30 (fg) or 40 (bg). :##
+    Black
+    ##: Red, code 31 or 41. :##
+    Red
+    ##: Green, code 32 or 42. :##
+    Green
+    ##: Yellow, code 33 or 43. :##
+    Yellow
+    ##: Blue, code 34 or 44. :##
+    Blue
+    ##: Magenta, code 35 or 45. :##
+    Magenta
+    ##: Cyan, code 36 or 46. :##
+    Cyan
+    ##: White, code 37 or 47. :##
+    White
+    ##: Bright black (grey), code 90 or 100. :##
+    BrightBlack
+    ##: Bright red, code 91 or 101. :##
+    BrightRed
+    ##: Bright green, code 92 or 102. :##
+    BrightGreen
+    ##: Bright yellow, code 93 or 103. :##
+    BrightYellow
+    ##: Bright blue, code 94 or 104. :##
+    BrightBlue
+    ##: Bright magenta, code 95 or 105. :##
+    BrightMagenta
+    ##: Bright cyan, code 96 or 106. :##
+    BrightCyan
+    ##: Bright white, code 97 or 107. :##
+    BrightWhite
+    ##: A colour of the 256-colour palette, codes `38;5;n` or `48;5;n`. :##
+    Index(u8)
+    ##: A 24-bit colour: red, green and blue, codes `38;2;r;g;b` or `48;2;r;g;b`. :##
+    Rgb(u8, u8, u8)
+
+##:
+A style of text: the attributes bold, dim, italic, underline and inverse, a foreground
+colour and a background colour. A style does not know about a stream: only `Term.paint`
+decides if its codes go out. The struct is opaque: build it with `Style.new()` and the
+methods.
+:##
+public opaque struct Style:
+    ##: True for bold, code 1. :##
+    bool bold
+    ##: True for dim, code 2. :##
+    bool dim
+    ##: True for italic, code 3. :##
+    bool italic
+    ##: True for underline, code 4. :##
+    bool underline
+    ##: True for inverse, code 7. :##
+    bool inverse
+    ##: The code of the foreground colour, or the empty text when there is none. :##
+    string fg
+    ##: The code of the background colour, or the empty text when there is none. :##
+    string bg
+
+##:
+Gives the slot of a named colour in the 16-colour palette.
+
+- Parameter c: The colour.
+- Returns: 0 to 7 for a colour, 8 to 15 for a bright colour, -1 for `Index` and `Rgb`.
+:##
+fn palette_slot(Colour c) i64:
+    match c:
+        Colour.Black -> return 0
+        Colour.Red -> return 1
+        Colour.Green -> return 2
+        Colour.Yellow -> return 3
+        Colour.Blue -> return 4
+        Colour.Magenta -> return 5
+        Colour.Cyan -> return 6
+        Colour.White -> return 7
+        Colour.BrightBlack -> return 8
+        Colour.BrightRed -> return 9
+        Colour.BrightGreen -> return 10
+        Colour.BrightYellow -> return 11
+        Colour.BrightBlue -> return 12
+        Colour.BrightMagenta -> return 13
+        Colour.BrightCyan -> return 14
+        Colour.BrightWhite -> return 15
+        Colour.Index(_) -> return -1
+        Colour.Rgb(_, _, _) -> return -1
+
+##:
+Gives the SGR parameters of a colour.
+
+- Parameter c: The colour.
+- Parameter base: 30 for the foreground, 40 for the background.
+- Returns: The parameters, for example `31`, `96`, `38;5;208` or `48;2;1;2;3`.
+:##
+fn colour_code(Colour c, i64 base) string:
+    let i64 slot = palette_slot(c)
+    if (slot >= 8):
+        return "{base + 60 + slot - 8}"
+    if (slot >= 0):
+        return "{base + slot}"
+    match c:
+        Colour.Index(n) -> return "{base + 8};5;{n}"
+        Colour.Rgb(r, g, b) -> return "{base + 8};2;{r};{g};{b}"
+        _ -> return ""
+
+##:
+Gives the empty style: no attribute and no colour. `paint` with the empty style gives the
+text with no codes.
+
+- Returns: The empty style.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.forced().paint(Style.new(), "x"))
+      return 0
+  ```
+  This prints `x`.
+:##
+public extend Style static new() Style:
+    return Style(false, false, false, false, false, "", "")
+
+##:
+Sets the foreground colour. A second call replaces the colour of the first.
+
+- Parameter c: The colour.
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().fg(Colour.Red), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[31mx^[[0m`.
+:##
+public extend Style fg(nom self, Colour c) Style:
+    self.fg := colour_code(c, 30)
+    return self
+
+##:
+Sets the background colour. A second call replaces the colour of the first.
+
+- Parameter c: The colour.
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bg(Colour.Index(236)), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[48;5;236mx^[[0m`.
+:##
+public extend Style bg(nom self, Colour c) Style:
+    self.bg := colour_code(c, 40)
+    return self
+
+##:
+Adds the attribute bold (code 1).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bold(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[1mx^[[0m`.
+:##
+public extend Style bold(nom self) Style:
+    self.bold := true
+    return self
+
+##:
+Adds the attribute dim (code 2).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().dim(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[2mx^[[0m`.
+:##
+public extend Style dim(nom self) Style:
+    self.dim := true
+    return self
+
+##:
+Adds the attribute italic (code 3).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().italic(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[3mx^[[0m`.
+:##
+public extend Style italic(nom self) Style:
+    self.italic := true
+    return self
+
+##:
+Adds the attribute underline (code 4).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().underline(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[4mx^[[0m`.
+:##
+public extend Style underline(nom self) Style:
+    self.underline := true
+    return self
+
+##:
+Adds the attribute inverse (code 7): the foreground and background colours change places.
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().inverse(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[7mx^[[0m`.
+:##
+public extend Style inverse(nom self) Style:
+    self.inverse := true
+    return self
+
+##:
+Gives the SGR parameters of a style, in this order: bold, dim, italic, underline, inverse,
+the foreground colour, the background colour.
+
+- Parameter s: The style.
+- Returns: The parameters with `;` between them, or the empty text for the empty style.
+:##
+fn sgr_params(Style s) string:
+    let string out = ""
+    out := add_param(out, s.bold, "1")
+    out := add_param(out, s.dim, "2")
+    out := add_param(out, s.italic, "3")
+    out := add_param(out, s.underline, "4")
+    out := add_param(out, s.inverse, "7")
+    out := add_param(out, s.fg.len() > 0, s.fg)
+    return add_param(out, s.bg.len() > 0, s.bg)
+
+##:
+Adds one SGR parameter to a list of parameters.
+
+- Parameter out: The parameters before, with `;` between them.
+- Parameter on: True to add the parameter.
+- Parameter param: The parameter.
+- Returns: The parameters, with `param` at the end when `on` is true.
+:##
+fn add_param(string out, bool on, string param) string:
+    if (not on):
+        return out.clone()
+    if (out.len() == 0):
+        return param.clone()
+    return "{out};{param}"
+
+##:
+One output stream of the terminal: the colour decision, made one time, and the stream for
+the size of the window. The struct is opaque: make it with `Term.stdout`, `Term.stderr`,
+`Term.plain` or `Term.forced`.
+:##
+public opaque struct Term:
+    ##: The descriptor of the stream, or -1 when the term has no stream. :##
+    i32 fd
+    ##: True when colour is on. :##
+    bool on
+
+##:
+Makes the colour decision for a stream. `always` gives colour and `never` gives no colour.
+`auto` reads, in this order, and the first rung that matches decides: `NO_COLOR` is set (to
+any value, the empty value included): no colour; `CLICOLOR_FORCE` is set and is not `0`:
+colour; `TERM` is `dumb`: no colour; the stream is a terminal: colour; else no colour.
+
+- Parameter choice: `always`, `never` or `auto`.
+- Parameter fd: The descriptor of the stream.
+- Returns: True when colour is on.
+:##
+fn decide(string choice, i32 fd) bool:
+    if (choice == "always"):
+        return true
+    if (choice == "never"):
+        return false
+    assert(choice == "auto", "cli/term: the colour choice {choice} is not always, never or auto")
+    if (getenv("NO_COLOR").is_some()):
+        return false
+    if (getenv("CLICOLOR_FORCE").realise("0") != "0"):
+        return true
+    if (getenv("TERM").realise("") == "dumb"):
+        return false
+    return fd_isatty(fd)
+
+##:
+Makes the term of stdout. The colour decision is made one time, now.
+
+- Parameter choice: `always`, `never` or `auto`. With `auto`, the environment and the
+  stream decide: see the module page for the order of the rungs.
+- Returns: The term.
+- Errors: A `choice` that is not one of the three words (the words are lower case) stops the
+  program with RE2026. The message names the value.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stdout("never").colour())
+      return 0
+  ```
+  This prints `false`.
+:##
+public extend Term static stdout(string choice) Term:
+    return Term(1, decide(choice, 1))
+
+##:
+Makes the term of stderr. The colour decision is made one time, now.
+
+- Parameter choice: `always`, `never` or `auto`, as for `Term.stdout`.
+- Returns: The term.
+- Errors: A `choice` that is not one of the three words stops the program with RE2026.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stderr("always").colour())
+      return 0
+  ```
+  This prints `true`.
+:##
+public extend Term static stderr(string choice) Term:
+    return Term(2, decide(choice, 2))
+
+##:
+Makes a term with colour off. It reads no environment, and its size is `None`.
+
+- Returns: The term.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().paint(Style.new().bold(), "x"))
+      return 0
+  ```
+  This prints `x`.
+:##
+public extend Term static plain() Term:
+    return Term(-1, false)
+
+##:
+Makes a term with colour on. It reads no environment, and its size is `None`. Use it to
+make painted text for a file or a test.
+
+- Returns: The term.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.forced().colour())
+      return 0
+  ```
+  This prints `true`.
+:##
+public extend Term static forced() Term:
+    return Term(-1, true)
+
+##:
+Gives the colour decision of the term.
+
+- Returns: True when colour is on.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stdout("never").colour())
+      return 0
+  ```
+  This prints `false`.
+:##
+public extend Term colour() bool:
+    return self.on
+
+##:
+Reads one `u16` field of the size of the window, with `ioctl(TIOCGWINSZ)`.
+
+- Parameter fd: The descriptor of the stream, or -1.
+- Parameter offset: 0 for the rows, 2 for the columns.
+- Returns: The value, or `None` when the stream is not a terminal, the call fails or the
+  value is 0.
+:##
+fn window_field(i32 fd, i64 offset) Maybe@(i64):
+    if (fd < 0 or not fd_isatty(fd)):
+        return Maybe.None()
+    let ptr ws = libc.malloc(8)
+    let i32 rc = libc.ioctl(fd, TIOCGWINSZ as u64, ws)
+    let i64 value = ws.load_u16(offset) as i64
+    libc.free(ws)
+    if (rc != 0 or value == 0):
+        return Maybe.None()
+    return Maybe.Some(value)
+
+##:
+Gives the width of the terminal window now, in columns. The size is read at each call, so
+it is correct also after the user changes the window. `COLUMNS` is not read.
+
+- Returns: The columns, or `None` when the stream is not a terminal, the call fails or the
+  terminal gives 0, and for `Term.plain()` and `Term.forced()`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().width().realise(80))
+      return 0
+  ```
+  This prints `80`.
+:##
+public extend Term width() Maybe@(i64):
+    return window_field(self.fd, 2)
+
+##:
+Gives the height of the terminal window now, in rows. The size is read at each call. `LINES`
+is not read.
+
+- Returns: The rows, or `None` when the stream is not a terminal, the call fails or the
+  terminal gives 0, and for `Term.plain()` and `Term.forced()`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().height().realise(24))
+      return 0
+  ```
+  This prints `24`.
+:##
+public extend Term height() Maybe@(i64):
+    return window_field(self.fd, 0)
+
+##:
+Puts the codes of a style around a text when colour is on. The result is `ESC [`, the
+parameters of the style with `;` between them, `m`, the text, then `ESC [ 0 m`. The order of
+the parameters is: bold 1, dim 2, italic 3, underline 4, inverse 7, the foreground colour,
+the background colour. A painted text inside another painted text ends the outer style at
+its reset.
+
+- Parameter s: The style.
+- Parameter text: The text.
+- Returns: The text with the codes. The text with no codes when colour is off or the style
+  is empty.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bold().fg(Colour.Red), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[1;31mx^[[0m`.
+:##
+public extend Term paint(Style s, string text) string:
+    if (not self.on):
+        return text.clone()
+    let string params = sgr_params(s)
+    if (params.len() == 0):
+        return text.clone()
+    return "\x1b[{params}m{text}\x1b[0m"

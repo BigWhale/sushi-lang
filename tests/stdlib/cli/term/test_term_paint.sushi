@@ -1,0 +1,20 @@
+# paint writes the SGR codes of a style around the text when colour is on. The order is: the attributes 1;2;3;4;7, then fg, then bg. A second fg replaces the first.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[x]\n[^[[1mx^[[0m]\n[^[[1;4;31mx^[[0m]\n[^[[96;44mx^[[0m]\n[^[[38;5;208mx^[[0m]\n[^[[48;2;1;2;3mx^[[0m]\n[^[[32mx^[[0m]\n[^[[1;2;3;4;7mx^[[0m]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    let Term t = Term.forced()
+    println(show(t.paint(Style.new(), "x")))
+    println(show(t.paint(Style.new().bold(), "x")))
+    println(show(t.paint(Style.new().bold().underline().fg(Colour.Red), "x")))
+    println(show(t.paint(Style.new().fg(Colour.BrightCyan).bg(Colour.Blue), "x")))
+    println(show(t.paint(Style.new().fg(Colour.Index(208)), "x")))
+    println(show(t.paint(Style.new().bg(Colour.Rgb(1, 2, 3)), "x")))
+    println(show(t.paint(Style.new().fg(Colour.Red).fg(Colour.Green), "x")))
+    println(show(t.paint(Style.new().inverse().underline().italic().dim().bold(), "x")))
+    return 0

@@ -132,7 +132,8 @@ gets the value from a `<cli/args>` option with `.choices`, so a bad value is a b
 
 **The size.** `width()` and `height()` call `ioctl(fd, TIOCGWINSZ, ptr)` at each call, so
 they give the size now, also after the user changes the window. They give `None` when the
-stream is not a terminal or the call fails, and for `Term.plain()` and `Term.forced()`.
+stream is not a terminal, the call fails or the value is 0 (a pseudo-terminal with no size
+set gives 0), and for `Term.plain()` and `Term.forced()`.
 `COLUMNS` and `LINES` are not read: they are often stale or not exported. The program
 chooses the fallback (`.realise(80)`). The request number comes from the platform unit:
 `0x40087468` on darwin, `0x5413` on Linux. The `winsize` record is four `u16` values: rows,
@@ -196,7 +197,10 @@ known limit, as in most of these libraries; the docs say so.
 
 **Escape sequences** (for `visible_width`, `truncate`, `truncate_with`, `pad_left` and
 `pad_right`): CSI (`ESC [`, parameters, a final byte `0x40`-`0x7E`), OSC (`ESC ]`, ended by
-BEL or `ESC \`; hyperlinks use it) and a two-byte `ESC x`. They take 0 columns.
+BEL or `ESC \`; hyperlinks use it) and any other form as ECMA-35 gives it: ESC, zero or more
+intermediate bytes `0x20`-`0x2F`, and one final character (so the two-byte `ESC x`, and also
+`ESC ( B`). They take 0 columns. A sequence with no end (a lone ESC at the end, `ESC [` with
+no final byte, an OSC with no BEL or `ESC \`) takes 0 columns up to the end of the text.
 
 **Truncation and padding:**
 - They measure with `visible_width`, so painted text pads and cuts correctly.
@@ -204,8 +208,14 @@ BEL or `ESC \`; hyperlinks use it) and a two-byte `ESC x`. They take 0 columns.
   result is one column short; a pad after it fills that column.
 - `truncate` keeps every escape sequence of `text`, also those after the cut, so a reset at
   the end of a painted text stays in the result.
+- `truncate_with` puts `tail` at the cut, before the escape sequences that are kept after
+  the cut (`ESC[1mabc…ESC[0m`). So the tail has the style that is open at the cut, and the
+  reset still ends the text.
+- A cluster of width 0 at the start of the text fits in 0 columns, so `truncate(text, 0)`
+  keeps it.
 - `cols` less than 0 is the same as 0. A `tail` wider than `cols` gives the start of `tail`
   that fits.
+- A text of 2 GiB or more is not supported.
 
 ## 6. The Unicode table
 

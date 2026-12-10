@@ -58,6 +58,52 @@ Environment variables:
 | tool | source | does |
 |---|---|---|
 | `slib-info` | `src/slib_info.sushi` | print the metadata report of a `.slib` library (`--docs` adds every documentation block, `--color` forces or forbids colour, `--help` explains itself) |
+| `unicode-tables` | `src/unicode_tables.sushi` | write the Unicode table `<cli/unicode_tables>` of `<cli/term>` and the conformance fixture of `graphemes` from the Unicode Character Database files (`--input DIR --output DIR --tests DIR`) |
 
 The design of `slib-info` (the report shape, the renderer rules, the error lines) is in
 `docs/design/slib-info.md`.
+
+## Regenerate the Unicode table
+
+`sushi_lang/sushi_stdlib/src_sushi/cli/unicode_tables.sushi` is generated. Never edit it by
+hand: `tests/unit/test_unicode_table_hash.py` fails when its body does not agree with its
+`# body sha256` line. To move to a new Unicode version:
+
+1. Download the six files of the Unicode Character Database from
+   <https://www.unicode.org/Public/UCD/latest/ucd/> into one directory, and keep the
+   folders of the server:
+
+   ```
+   UCD=/tmp/ucd
+   BASE=https://www.unicode.org/Public/UCD/latest/ucd
+   mkdir -p $UCD/extracted $UCD/emoji $UCD/auxiliary
+   curl -fsSo $UCD/EastAsianWidth.txt $BASE/EastAsianWidth.txt
+   curl -fsSo $UCD/DerivedCoreProperties.txt $BASE/DerivedCoreProperties.txt
+   curl -fsSo $UCD/extracted/DerivedGeneralCategory.txt $BASE/extracted/DerivedGeneralCategory.txt
+   curl -fsSo $UCD/emoji/emoji-data.txt $BASE/emoji/emoji-data.txt
+   curl -fsSo $UCD/auxiliary/GraphemeBreakProperty.txt $BASE/auxiliary/GraphemeBreakProperty.txt
+   curl -fsSo $UCD/auxiliary/GraphemeBreakTest.txt $BASE/auxiliary/GraphemeBreakTest.txt
+   ```
+
+2. Build the tool, and run it. It writes the table and the conformance fixture:
+
+   ```
+   ./toolchain/build.py
+   ./toolchain/bin/unicode-tables --input $UCD \
+       --output sushi_lang/sushi_stdlib/src_sushi/cli \
+       --tests tests/stdlib/cli/term
+   ```
+
+   The exit code is 0 when both files are written, and 2 for a usage error or an input
+   file that is missing or not valid. The same inputs always give the same bytes.
+
+3. Run the hash gate and the fixtures of `<cli/term>`:
+
+   ```
+   python -m pytest -q tests/unit/test_unicode_table_hash.py
+   python tests/run_tests.py --filter cli/term
+   ```
+
+4. Commit `unicode_tables.sushi` and `tests/stdlib/cli/term/test_term_grapheme_conformance.sushi`
+   together. The header of the table names the Unicode version and the SHA-256 of each
+   input file.

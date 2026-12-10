@@ -6,6 +6,20 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The module `<cli/term>`.** `Term` is one output stream: `Term.stdout(choice)` and
+  `Term.stderr(choice)` make the colour decision one time (`always`, `never`, or `auto`,
+  which reads `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and `isatty`), and `width()` and
+  `height()` give the size of the window now. `Term.plain()` and `Term.forced()` read no
+  environment. `Style` and `Colour` describe the look of a text, and `paint` writes the SGR
+  codes. `graphemes` gives the grapheme clusters of a text (UAX #29); `width`, `width_cjk`
+  and `visible_width` give the columns that a text takes; `truncate`, `truncate_with`,
+  `pad_right` and `pad_left` cut and pad by columns, and keep the escape sequences of a
+  painted text. The Unicode data is generated (Unicode 18.0.0).
+- **The tool `unicode-tables`** (`toolchain/bin/unicode-tables`) and the module
+  `<toolchain/unicode>`. The tool writes the Unicode table of `<cli/term>` and its
+  conformance fixture from the Unicode Character Database files.
+- **`TIOCGWINSZ` in `<sys/platform>`.** The `ioctl` request that reads the size of the
+  terminal.
 - **The module `<cli/args>`.** A command-line parser with the GNU rules. A program declares
   a `Command` table (flags, options, positionals, commands and subcommands). `parse` gives
   `Matches` or an `ArgsError`, and `parse_or_exit` prints the help or the usage error and

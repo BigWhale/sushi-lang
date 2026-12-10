@@ -32,6 +32,7 @@ Complete reference for Sushi's standard library modules and types.
 
 ### Command line
 - [Args](stdlib/cli/args.md) - A command-line parser with commands, flags, options, positionals, help and usage errors
+- [Term](stdlib/cli/term.md) - Colour, the size of the window, and the width, truncation and padding of text on the screen
 
 ### Cryptography
 - [HMAC](stdlib/crypto/hmac.md) - HMAC-SHA-256 and HMAC-SHA-512 tags (RFC 2104)
@@ -83,6 +84,7 @@ them with no import. The design record is
 
 ```sushi
 use <cli/args>            # Command-line parser: commands, flags, options, help
+use <cli/term>            # Colour, window size, text width, truncation and padding
 use <collections/strings>  # StringBuilder
 use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
