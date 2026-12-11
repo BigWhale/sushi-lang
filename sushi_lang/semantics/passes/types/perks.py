@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
 from sushi_lang.semantics.receiver import contains_receiver, substitute_receiver
+from sushi_lang.semantics.stdlib_registry import source_stdlib_module_of
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 
@@ -633,7 +634,6 @@ def _stdlib_beside_program(impl_file: Optional[str], extension_file: Optional[st
     """Is the perk implementation in a bundled stdlib module, and the extension method
     outside the stdlib? Then the caret of CE4007 goes to the extension, the declaration
     that the program wrote, and the note to the stdlib."""
-    from sushi_lang.semantics.stdlib_registry import source_stdlib_module_of
     return (impl_file is not None and extension_file is not None
             and source_stdlib_module_of(impl_file) is not None
             and source_stdlib_module_of(extension_file) is None)
