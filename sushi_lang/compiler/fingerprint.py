@@ -283,12 +283,14 @@ def _receiver_signature(decl) -> str:
     return getattr(decl, "self_mode", None) or "self"
 
 
-def _callable_signature(defn) -> str:
-    """A function or a perk-implementation method: what a CALL SITE has to agree with."""
+def _callable_signature(defn, *, method: bool = True) -> str:
+    """A function or a perk-implementation method: what a CALL SITE has to agree with.
+    A free function (`method=False`) has no receiver text."""
+    receiver = f"{_receiver_signature(defn)};" if method else ""
     ret = str(defn.ret) if defn.ret else "~"
     err = f"|{defn.err_type}" if getattr(defn, "err_type", None) else ""
     return (f"fn{_type_params_signature(defn)}"
-            f"({_receiver_signature(defn)};{_params_signature(defn.params)})->{ret}{err}")
+            f"({receiver}{_params_signature(defn.params)})->{ret}{err}")
 
 
 def _struct_signature(struct) -> str:
@@ -358,7 +360,7 @@ def _definition_signature(defn) -> str:
     )
 
     if isinstance(defn, FuncDef):
-        return _callable_signature(defn)
+        return _callable_signature(defn, method=False)
 
     if isinstance(defn, VarDef):
         # Unit-level STORAGE, not a folded value: the address is the interface.
