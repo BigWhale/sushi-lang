@@ -1,0 +1,9 @@
+# A bound on `Writer` with no import: CE4003, and the help names the module that declares
+# the perk (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE4003
+# EXPECT_STDERR_CONTAINS: add `use <io/contracts>`
+fn noop@(W: Writer)() i32:
+    return 0
+
+fn main() i32:
+    return 0

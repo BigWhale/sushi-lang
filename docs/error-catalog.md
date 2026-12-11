@@ -1756,11 +1756,12 @@ An array extension target's element position takes exactly two spellings: a bare
 
 - `'{method}' is an instance method here: call it on a value of '{type}', not on the type name`
 - `declare it as 'extend {type} static {method}(...)'`
+- ``the perk '{perk}' of `<{module}>` declares 'static fn {method}'; add `use <{module}>` above to name it here``
 - `{perks} declares 'static fn {method}': add a constraint, {bound}`
 - `'{method}' is an instance method: call it on a value of '{param}', not on the type parameter`
 - `no perk declares 'static fn {method}'; a type parameter has the statics of its constraints and nothing more`
 
-A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type. On a type parameter (`T.make()`), the type has the statics that its constraints promise, the superperks included, and nothing more: a note points at the declaration of the parameter, and the help names the perks that declare `static fn make`. Add one of them to the constraints.
+A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type. When a perk of a source stdlib module that the unit does not import declares the static (`i32.default()` with no `use <default>`), the help names the import. On a type parameter (`T.make()`), the type has the statics that its constraints promise, the superperks included, and nothing more: a note points at the declaration of the parameter, and the help names the perks that declare `static fn make`. Add one of them to the constraints.
 
 ### CE2103 {#ce2103}
 
@@ -3082,7 +3083,7 @@ A perk can only be implemented once for each type. Remove the duplicate implemen
 - `` '{module}' declares it; add `use <{module}>` above to name it here ``
 - `` library '{library}' declares it; add `use <lib/{library}>` above to name it here ``
 
-The perk is not in the scope of this unit, in an implementation, a constraint or a pack constraint. When no unit declares the perk, define it with 'perk \{perk\}:'. When another unit or a library declares it, the help names the import that brings it: scope is per unit and not transitive, so a plain `use` in another unit does not bring it here. The predefined perks are in every scope.
+The perk is not in the scope of this unit, in an implementation, a constraint or a pack constraint. When no unit declares the perk, define it with 'perk \{perk\}:'. When another unit or a library declares it, the help names the import that brings it: scope is per unit and not transitive, so a plain `use` in another unit does not bring it here. When no unit declares it and a source stdlib module declares it (`Default` of `<default>`, `Writer` of `<io/contracts>`), the help names that import. The predefined perks are in every scope.
 
 ### CE4004 {#ce4004}
 

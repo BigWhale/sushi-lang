@@ -1,0 +1,10 @@
+# A bound on a perk that no stdlib module declares: CE4003 with no import help (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE4003
+# EXPECT_STDERR_LACKS: add `use <
+fn make@(T: Frobnicate)() T:
+    return T.frobnicate()
+
+fn main() i32:
+    let i32 x = make@(i32)()
+    println(x)
+    return 0

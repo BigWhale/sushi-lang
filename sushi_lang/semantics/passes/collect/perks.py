@@ -15,6 +15,7 @@ from sushi_lang.semantics.ast import (
     BoundedTypeParam, Param, PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef,
     FuncDef, Program)
 from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
+from sushi_lang.semantics.stdlib_registry import reject_unknown_perk
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, StructType, EnumType, FunctionType, IteratorType, ReceiverType,
     ReferenceType)
@@ -1686,7 +1687,7 @@ class PerkCollector:
             return _KEPT
 
         if not self.perks.get(perk_name):
-            er.emit(self.r, ERR.CE4003, perk_name_span, perk=perk_name)
+            reject_unknown_perk(self.r, perk_name_span, perk_name)
             return _REFUSED
 
         if perk_name == self.DROP_PERK and _is_built_in(target_type):

@@ -1,0 +1,9 @@
+# A static method that no perk of a stdlib module declares: CE2102 with the help to
+# declare the static, and no import help (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: extend i32 static frobnicate
+# EXPECT_STDERR_LACKS: add `use <
+fn main() i32:
+    let i32 x = i32.frobnicate()
+    println(x)
+    return 0

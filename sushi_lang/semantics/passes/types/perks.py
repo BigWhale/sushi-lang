@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
 from sushi_lang.semantics.receiver import contains_receiver, substitute_receiver
-from sushi_lang.semantics.stdlib_registry import source_stdlib_module_of
+from sushi_lang.semantics.stdlib_registry import reject_unknown_perk, source_stdlib_module_of
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 
@@ -47,7 +47,7 @@ def check_constraint_perks(validator, program) -> None:
         if reject_out_of_scope_perk(validator, site.perk_name, site.span):
             continue
         if validator.perk_table.get(site.perk_name) is None:
-            er.emit(validator.reporter, er.ERR.CE4003, site.span, perk=site.perk_name)
+            reject_unknown_perk(validator.reporter, site.span, site.perk_name)
 
 
 def reject_unnamable_implemented_perk(validator, impl: ExtendWithDef) -> bool:

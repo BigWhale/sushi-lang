@@ -1,0 +1,11 @@
+# A bound on `Default` with no `use <default>`: CE4003, and the help names the import
+# (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE4003
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i32 x = make@(i32)()
+    println(x)
+    return 0

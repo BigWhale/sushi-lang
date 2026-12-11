@@ -248,6 +248,73 @@ def source_stdlib_module_of(filename: str) -> Optional[str]:
     return _source_stdlib_modules_by_path().get(resolved)
 
 
+# The line that starts a perk declaration.
+_DECLARED_PERK = re.compile(r"^(?:public )?perk\s", re.M)
+
+
+@functools.lru_cache(maxsize=1)
+def stdlib_perk_index() -> tuple[tuple[str, str, frozenset], ...]:
+    """Each public perk of a source stdlib module: (module, perk, its static methods).
+
+    The index is read from the module sources, so it cannot go out of step with them. It
+    is built only when a diagnostic asks, one time for each compiler process: a valid
+    program never pays for it. A module whose text has no perk line is not parsed.
+    """
+    from sushi_lang.internals.parser import parse_to_ast
+    from sushi_lang.internals.diagnostics import SushiError
+
+    rows = []
+    for module, path in sorted(SOURCE_STDLIB_MODULES.items()):
+        if not path.exists():
+            continue
+        source = path.read_text(encoding="utf-8")
+        if _DECLARED_PERK.search(source) is None:
+            continue
+        try:
+            program, _ = parse_to_ast(source, dump_parse=False)
+        except SushiError:
+            continue
+        rows.extend((module, perk.name,
+                     frozenset(m.name for m in perk.methods if m.static_span is not None))
+                    for perk in program.perks if perk.is_public)
+    return tuple(rows)
+
+
+def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str] = None,
+                            imported: Any = None) -> Optional[str]:
+    """The help that names the stdlib import for an unknown perk or a missing static.
+
+    `perk` asks which module declares a perk of that name; `static` asks which module
+    declares a perk with that static method. `imported(module)` says whether the unit
+    already imports the module: then the import is not the fix, and the answer is None.
+    None also when no source stdlib module declares it (#1517).
+    """
+    from sushi_lang.semantics.namespaces import import_help, import_target
+
+    for module, name, statics in stdlib_perk_index():
+        if imported is not None and imported(module):
+            continue
+        if perk is not None and name == perk:
+            return import_help(module, stdlib=True)
+        if static is not None and static in statics:
+            written = import_target(module, stdlib=True)
+            return (f"the perk '{name}' of `{written}` declares 'static fn {static}'; "
+                    f"add `use {written}` above to name it here")
+    return None
+
+
+def reject_unknown_perk(reporter: Any, span: Any, perk: str) -> None:
+    """CE4003 for a perk that no unit of the build declares, at an implementation or a
+    constraint. When a source stdlib module declares it, the help names the import."""
+    from sushi_lang.internals import errors as er
+
+    diag = er.emit_with(reporter, er.ERR.CE4003, span, perk=perk)
+    help_line = stdlib_perk_import_help(perk=perk)
+    if help_line is not None:
+        diag = diag.help(help_line)
+    diag.emit()
+
+
 def flat_stdlib_reach(units: Sequence[Any], all_units: Mapping[str, Any]) -> "StdlibReach":
     """The bundled stdlib units that the flat scope of each unit of the build reaches.
 

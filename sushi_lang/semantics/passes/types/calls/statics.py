@@ -171,6 +171,7 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     """
     from sushi_lang.semantics.generics.types import TypeParameter
     from sushi_lang.semantics.passes.types.calls.methods import resolve_method
+    from sushi_lang.semantics.stdlib_registry import stdlib_perk_import_help
 
     diag = er.emit_with(validator.reporter, er.ERR.CE2102, loc,
                         type=display_type(target), method=method)
@@ -191,6 +192,9 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     elif isinstance(target, IteratorType):
         diag.help("an iterator has no static method but 'Iterator.new': write a free "
                   "function")
+    elif (import_line := stdlib_perk_import_help(
+            static=method, imported=validator.scope.brings_methods_of)) is not None:
+        diag.help(import_line)
     else:
         diag.help(f"declare it as 'extend {display_type(target)} static "
                   f"{method}(...)'")

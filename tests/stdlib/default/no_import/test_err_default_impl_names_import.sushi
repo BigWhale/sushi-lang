@@ -1,0 +1,13 @@
+# An implementation of `Default` with no `use <default>`: CE4003, and the help names the
+# import (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE4003
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+struct Point:
+    i32 x
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(x: 0)
+
+fn main() i32:
+    return 0

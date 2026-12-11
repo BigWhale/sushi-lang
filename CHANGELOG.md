@@ -313,6 +313,12 @@ Each of these compiled before, or gave another diagnostic:
   `use <collections/iter>`. It is now CE4025 at the target: an iterator is a target of an
   extension method, but not of a perk implementation. The help writes the method as an
   extension method (#1515).
+- A call `i32.default()` with no `use <default>` is CE2102 as before, but the help now names
+  the import (add `use <default>`) and not an `extend ... static` declaration. The rule
+  applies to each static method of a perk that a source stdlib module declares and the unit
+  does not import. CE4003 for a perk that no unit declares (`@(T: Default)`,
+  `extend Point with Default`, `@(W: Writer)`) gets the same help when a source stdlib
+  module declares the perk. The codes and the positions do not change (#1517).
 
 ### Added
 
