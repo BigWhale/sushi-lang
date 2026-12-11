@@ -170,11 +170,18 @@ def _private_origin(validator: 'TypeValidator', kind: str,
     return origin
 
 
-def _leaked_type(validator: 'TypeValidator', ty: Any) -> Optional[Any]:
-    """The private struct or enum this type hands out, or None."""
+def _leaked_type(validator: 'TypeValidator', site: TypeSite) -> Optional[Any]:
+    """The private struct or enum this type hands out, or None.
+
+    A type parameter of the declaration names the parameter, never a struct or an enum
+    of a unit (#1510).
+    """
     found: list[Any] = []
+    params = site.type_param_names
 
     def is_private(name: str) -> bool:
+        if name in params:
+            return False
         for kind in ("struct", "enum"):
             origin = _private_origin(validator, kind, name)
             if origin is not None:
@@ -183,7 +190,7 @@ def _leaked_type(validator: 'TypeValidator', ty: Any) -> Optional[Any]:
         return False
 
     from sushi_lang.semantics.type_predicates import first_private_name
-    if first_private_name(ty, is_private) is None:
+    if first_private_name(site.ty, is_private) is None:
         return None
     return found[0]
 
@@ -239,7 +246,7 @@ def check_public_signatures(validator: 'TypeValidator', program: 'Program') -> N
         # a public boundary can be seen.
         if (public is True and is_written(site.decl)
                 and site.kind in _LEAK_RULE_KINDS and _leak_position(site)):
-            origin = _leaked_type(validator, site.ty)
+            origin = _leaked_type(validator, site)
             if origin is not None:
                 _note_declaration(er.emit_with(
                     validator.reporter, er.ERR.CE3009, site.span,

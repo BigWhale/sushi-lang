@@ -27,7 +27,7 @@ hold a node (#688).
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
-from typing import (TYPE_CHECKING, Callable, Iterable, Iterator, List, Optional,
+from typing import (TYPE_CHECKING, Callable, FrozenSet, Iterable, Iterator, List, Optional,
                     Tuple, Union, cast)
 
 from sushi_lang.semantics.ast import (
@@ -100,6 +100,13 @@ class TypeSite:
     # The inner node, when the position belongs to one: the method, the field, the
     # variant. A diagnostic names THIS, while visibility comes from `decl`.
     at: Optional[InnerDecl] = None
+
+    @property
+    def type_param_names(self) -> FrozenSet[str]:
+        """The type parameters in scope at this position: those of the declaration (its
+        `@(...)` and its target arguments) and those of the method that holds it."""
+        return frozenset(param.name for owner in (self.decl, self.at)
+                         for param in declared_type_params(owner, methods=False))
 
 
 def is_written(decl: object) -> bool:
@@ -257,14 +264,16 @@ class ConstraintSite:
         return _SITE_WORDS[self.is_superperk][1]
 
 
-def declared_type_params(decl: object) -> List['BoundedTypeParam']:
+def declared_type_params(decl: object, *,
+                         methods: bool = True) -> List['BoundedTypeParam']:
     """The type parameters that one declaration writes, each one time: its `@(...)`
     list, the list of `extend@(...)` (the target arguments), and the list of each method
-    of an implementation."""
+    of an implementation. With `methods=False`, the lists of the methods stay out: a
+    parameter of one method is not in scope in a different method."""
     params: List['BoundedTypeParam'] = [*(getattr(decl, "type_params", None) or ())]
     params.extend(param for param in getattr(decl, "target_params", ()) or ()
                   if param is not None)
-    for method in getattr(decl, "methods", None) or ():
+    for method in (getattr(decl, "methods", None) or ()) if methods else ():
         params.extend(getattr(method, "type_params", None) or ())
     # `extend@(T) Pair@(T, T)` holds one declared parameter at two arguments.
     unique = {id(param): param for param in params}

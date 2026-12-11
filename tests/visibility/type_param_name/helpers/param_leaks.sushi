@@ -1,0 +1,6 @@
+struct T:
+    i32 v
+
+public struct Holder@(U):
+    T inner
+    U other
