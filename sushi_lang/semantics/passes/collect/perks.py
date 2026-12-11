@@ -91,9 +91,10 @@ class PerkTable:
     second_names: Dict[Tuple[str, str], List[PerkMethodSignature]] = field(
         default_factory=dict, repr=False)
     # The CE4015 faults of a hierarchy that the perk definition reported: a method of a
-    # subperk that a superperk declares too, as (subperk, superperk, method). An
-    # implementation of both perks tells the same fault, so it adds nothing (#1493).
-    hierarchy_homes: Set[Tuple[str, str, str]] = field(default_factory=set, repr=False)
+    # subperk that a superperk declares too, as (subperk, method). An implementation of
+    # the subperk and one of a perk in its superperk closure tell the same fault, so they
+    # add nothing, at any depth of the chain (#1493, `same_hierarchy_home`).
+    hierarchy_homes: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The implementations that such a fault refused with no diagnostic, as (type key,
     # perk). CE4022 does not report the perk of one as missing: the user wrote it.
     hierarchy_refused: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
@@ -128,6 +129,13 @@ class PerkTable:
         for parent in perk.parents if perk is not None else ():
             if parent.name in self.by_name and (name, parent.name) not in self._cut:
                 yield parent.name, parent
+
+    def same_hierarchy_home(self, perk: str, other: str, method: str) -> bool:
+        """Is the clash of `perk` and `other` on `method` a fault that a perk definition
+        already reported? One of the two declares the method again over a superperk
+        (`hierarchy_homes`), and the other is in its superperk closure (#1493)."""
+        return any((sub, method) in self.hierarchy_homes and sup in self.superperks_of(sub)
+                   for sub, sup in ((perk, other), (other, perk)))
 
     def superperks_of(self, name: str) -> Tuple[str, ...]:
         """Every superperk of a perk, direct and indirect (PC15).
@@ -960,7 +968,7 @@ class PerkCollector:
             first = homes.get(method.name)
             if first is not None and method.name not in reported:
                 reported.add(method.name)
-                self.perks.hierarchy_homes.add((perk.name, first[0], method.name))
+                self.perks.hierarchy_homes.add((perk.name, method.name))
                 self._emit_second_home(method.name_span or method.loc, perk.name,
                                        method.name, first[0])
 
@@ -1294,7 +1302,6 @@ class PerkCollector:
         second CE4015 (#1493), and records it in `hierarchy_refused` under `key`. A
         different clash is still reported.
         """
-        homes = self.perks.hierarchy_homes
         reported_before = False
         given: List[Tuple[str, Optional[Span]]] = [
             (m.name, m.name_span or m.loc) for m in impl.methods or []]
@@ -1313,8 +1320,7 @@ class PerkCollector:
                 previous = taken.get(name)
                 if previous is None:
                     continue
-                if ((impl.perk_name, other_perk, name) in homes
-                        or (other_perk, impl.perk_name, name) in homes):
+                if self.perks.same_hierarchy_home(impl.perk_name, other_perk, name):
                     reported_before = True
                     continue
                 diag = er.emit_with(self.r, ERR.CE4015, span,

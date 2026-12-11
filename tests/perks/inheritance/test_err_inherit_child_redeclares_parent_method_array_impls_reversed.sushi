@@ -1,0 +1,22 @@
+# `Sub: Base` declares `name` again: CE4015 at the perk definition. The array template
+# of `Sub` comes first, and the one of `Base` is refused with no second CE4015 and no
+# CE4022: the user wrote `Base` (#1493).
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Base:
+    fn name() i32
+
+perk Sub: Base:
+    fn name() i32
+
+extend@(T) T[] with Sub:
+    fn name() i32:
+        return 2
+
+extend@(T) T[] with Base:
+    fn name() i32:
+        return 1
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    println("{a.name()}")
+    return 0

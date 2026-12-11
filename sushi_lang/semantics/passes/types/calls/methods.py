@@ -868,18 +868,24 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
     refused concrete perk implementation is recorded under its instance name, so the
     instance is asked first and the base second (#1492).
     """
+    if _marker_refused(validator, receiver_type, method_name):
+        return True
+    return any(record.was_refused(key, method_name)
+               for key in refusal_keys(receiver_type)
+               for record in (validator.generic_extension_table,
+                              validator.tables.generic_perk_impls))
+
+
+def refusal_keys(receiver_type) -> set:
+    """The keys that a refusal of the collect pass for this type can have: the instance
+    name (#1492), the generic base, and the element base key of an array or an
+    iterator (#1442). `declaration_was_refused` and the CE4022 check read them."""
     from sushi_lang.semantics.generics.extension_targets import element_base_key
     from sushi_lang.semantics.passes.collect.perks import perk_type_name
     from sushi_lang.semantics.type_predicates import generic_base_of
-    if _marker_refused(validator, receiver_type, method_name):
-        return True
-    bases = {perk_type_name(receiver_type),
-             generic_base_of(receiver_type) or display_type(receiver_type),
-             element_base_key(receiver_type)} - {None}
-    return any(record.was_refused(base, method_name)
-               for base in bases
-               for record in (validator.generic_extension_table,
-                              validator.tables.generic_perk_impls))
+    return {perk_type_name(receiver_type),
+            generic_base_of(receiver_type) or display_type(receiver_type),
+            element_base_key(receiver_type)} - {None}
 
 
 # The validation half of each built-in family, in the table's order. The claim is the
