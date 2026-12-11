@@ -15,7 +15,7 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
-The integer helpers (`clamp`, `swap_bytes`) are in the module `<math/int>`
+The integer helpers (`gcd`, `lcm`, `checked_lcm`, `clamp`, `swap_bytes`) are in the module `<math/int>`
 (`sushi_lang/sushi_stdlib/src_sushi/math/int.sushi`). They are methods of the integer
 types too, so they need no import. A program loads `<math/int>` only when it calls one of
 them.
@@ -174,10 +174,15 @@ halves.
 ## Integer Helpers
 
 The module `<math/int>` gives these methods on the eight integer types. They need no
-import.
+import. `T` is the type of the receiver, and `U` is its unsigned twin (`u32` for `i32`, and
+`T` itself for an unsigned `T`). A `gcd` or an `lcm` is a result in `U`, because the
+magnitude of the smallest signed value (for example 2147483648 for `i32`) does not fit `T`.
 
 | Method | Returns | Rule |
 |---|---|---|
+| `a.gcd(T b)` | `U` | The greatest common divisor of the magnitudes. `x.gcd(0)` is the magnitude of `x`; `0.gcd(0)` is 0. It never fails |
+| `a.lcm(T b)` | `U` | The least common multiple of the magnitudes; 0 when one operand is 0. When it does not fit `U`, it follows the overflow mode, as `*` does |
+| `a.checked_lcm(T b)` | `Maybe@(U)` | The least common multiple, or `Maybe.None()` when it does not fit `U`. It never fails |
 | `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails |
 | `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails |
 
@@ -185,6 +190,11 @@ import.
 fn main() i32:
     let i32 n = 42
     let u16 word = 0x1234
+    let i32 lowest = -2147483648
+    let u8 byte = 17
+    println("{lowest.gcd(0)}")           # 2147483648 (a u32)
+    println("{n.lcm(-4)}")               # 84
+    println("{byte.checked_lcm(19).is_none()}")  # true: 323 does not fit a u8
     println("{n.clamp(0, 10)}")          # 10
     println("{n.clamp(100, 50)}")        # 50
     println("{word.swap_bytes()}")       # 13330 (0x3412)

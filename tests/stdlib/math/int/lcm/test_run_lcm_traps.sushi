@@ -1,0 +1,9 @@
+# In the trap mode, an lcm that does not fit its type stops the program, as `*` does.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2032"
+
+fn main(string[] args) i32:
+    let u8 seventeen = 16 + (args.len() as u8)
+    println("{seventeen.lcm(19)}")
+    return 0

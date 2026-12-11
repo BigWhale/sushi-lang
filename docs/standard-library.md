@@ -348,7 +348,8 @@ type-suffixed variants):
 - Exponential / logarithm: `exp()`, `exp2()`, `log()`, `log2()`, `log10()`
 - Utility: `hypot()`
 - Constants: `PI`, `E`, `TAU`
-- Integer helpers (`<math/int>`, no import): `a.clamp(lo, hi)` (the bounds are put in
+- Integer helpers (`<math/int>`, no import): `a.gcd(b)`, `a.lcm(b)` and `a.checked_lcm(b)`
+  (the result is the unsigned twin), `a.clamp(lo, hi)` (the bounds are put in
   order first) and `a.swap_bytes()` on each integer type
 
 ### Time (`use <time>`)

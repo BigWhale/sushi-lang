@@ -1,0 +1,11 @@
+# In the wrap mode, an lcm that does not fit its type loses the high bits, as `*` does.
+# COMPILER_FLAGS: --overflow=wrap
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "67\n128\n"
+
+fn main(string[] args) i32:
+    let u8 seventeen = 16 + (args.len() as u8)
+    println("{seventeen.lcm(19)}")
+    let i8 small = -128
+    println("{small.lcm(3)}")
+    return 0
