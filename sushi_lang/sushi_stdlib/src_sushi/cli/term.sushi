@@ -28,106 +28,6 @@ unsafe external "C" as libc because "the size of the terminal window":
     fn free(ptr p) ~ = "free"
     fn ioctl(i32 fd, u64 req, ...) i32 = "ioctl"
 
-##: The sets of the Unicode table, copied once from the constant arrays. :##
-struct Tables:
-    ##: The first code point of each range of the wide set. :##
-    u32[] wide_lo
-    ##: The last code point of each range of the wide set. :##
-    u32[] wide_hi
-    ##: The first code point of each range of the ambiguous set. :##
-    u32[] ambiguous_lo
-    ##: The last code point of each range of the ambiguous set. :##
-    u32[] ambiguous_hi
-    ##: The first code point of each range of the zero-width set. :##
-    u32[] zero_lo
-    ##: The last code point of each range of the zero-width set. :##
-    u32[] zero_hi
-    ##: The first code point of each range of the `Emoji` set. :##
-    u32[] emoji_lo
-    ##: The last code point of each range of the `Emoji` set. :##
-    u32[] emoji_hi
-    ##: The first code point of each range of the Prepend set. :##
-    u32[] prepend_lo
-    ##: The last code point of each range of the Prepend set. :##
-    u32[] prepend_hi
-    ##: The first code point of each range of the grapheme break classes. :##
-    u32[] gcb_lo
-    ##: The last code point of each range of the grapheme break classes. :##
-    u32[] gcb_hi
-    ##: The grapheme break class of each range. :##
-    u8[] gcb_class
-    ##: The first code point of each range of the `Extended_Pictographic` set. :##
-    u32[] pict_lo
-    ##: The last code point of each range of the `Extended_Pictographic` set. :##
-    u32[] pict_hi
-    ##: The first code point of each range of the Indic conjunct break classes. :##
-    u32[] incb_lo
-    ##: The last code point of each range of the Indic conjunct break classes. :##
-    u32[] incb_hi
-    ##: The Indic conjunct break class of each range. :##
-    u8[] incb_class
-
-##:
-Copies the sets of the Unicode table into dynamic arrays. Each constant array is read one
-time, so a lookup never copies a whole array (#1487).
-
-- Returns: The sets.
-:##
-fn load_tables() Tables:
-    let u32[] wide_lo = from([])
-    wide_lo.extend(WIDE_LO)
-    let u32[] wide_hi = from([])
-    wide_hi.extend(WIDE_HI)
-    let u32[] ambiguous_lo = from([])
-    ambiguous_lo.extend(AMBIGUOUS_LO)
-    let u32[] ambiguous_hi = from([])
-    ambiguous_hi.extend(AMBIGUOUS_HI)
-    let u32[] zero_lo = from([])
-    zero_lo.extend(ZERO_LO)
-    let u32[] zero_hi = from([])
-    zero_hi.extend(ZERO_HI)
-    let u32[] emoji_lo = from([])
-    emoji_lo.extend(EMOJI_LO)
-    let u32[] emoji_hi = from([])
-    emoji_hi.extend(EMOJI_HI)
-    let u32[] prepend_lo = from([])
-    prepend_lo.extend(PREPEND_LO)
-    let u32[] prepend_hi = from([])
-    prepend_hi.extend(PREPEND_HI)
-    let u32[] gcb_lo = from([])
-    gcb_lo.extend(GCB_LO)
-    let u32[] gcb_hi = from([])
-    gcb_hi.extend(GCB_HI)
-    let u8[] gcb_class = from([])
-    gcb_class.extend(GCB_CLASS)
-    let u32[] pict_lo = from([])
-    pict_lo.extend(EXT_PICT_LO)
-    let u32[] pict_hi = from([])
-    pict_hi.extend(EXT_PICT_HI)
-    let u32[] incb_lo = from([])
-    incb_lo.extend(INCB_LO)
-    let u32[] incb_hi = from([])
-    incb_hi.extend(INCB_HI)
-    let u8[] incb_class = from([])
-    incb_class.extend(INCB_CLASS)
-    return Tables(wide_lo, wide_hi, ambiguous_lo, ambiguous_hi, zero_lo, zero_hi,
-        emoji_lo, emoji_hi, prepend_lo, prepend_hi, gcb_lo, gcb_hi, gcb_class,
-        pict_lo, pict_hi, incb_lo, incb_hi, incb_class)
-
-##:
-Gives the sets, or empty sets. An ASCII text needs no lookup, so for an ASCII text the
-constant arrays are not copied.
-
-- Parameter full: True when the text has a code point above U+007F.
-- Returns: The sets, or empty sets when `full` is false.
-:##
-fn tables_if(bool full) Tables:
-    if (full):
-        return load_tables()
-    return Tables(from([]), from([]), from([]), from([]), from([]), from([]), from([]),
-        from([]), from([]), from([]), from([]), from([]), from([]), from([]), from([]),
-        from([]), from([]), from([]))
-
 ##:
 Gives the index of the range that holds a code point, with a binary search.
 
@@ -185,11 +85,10 @@ fn decode(u8[] b, i64 i) u32:
 Gives the grapheme break class of a code point. ASCII and the Hangul syllables need no
 lookup.
 
-- Parameter t: The sets.
 - Parameter cp: The code point.
 - Returns: The class number (`GCB_OTHER` to `GCB_LVT`).
 :##
-fn gcb_of(Tables t, u32 cp) u8:
+fn gcb_of(u32 cp) u8:
     if (cp < 0x80):
         if (cp >= 0x20 and cp < 0x7F):
             return GCB_OTHER
@@ -202,37 +101,35 @@ fn gcb_of(Tables t, u32 cp) u8:
         if ((cp - 0xAC00) % 28 == 0):
             return GCB_LV
         return GCB_LVT
-    let i64 i = find(t.gcb_lo, t.gcb_hi, cp)
+    let i64 i = find(GCB_LO[0..], GCB_HI[0..], cp)
     if (i < 0):
         return GCB_OTHER
-    return t.gcb_class[i]
+    return GCB_CLASS[i]
 
 ##:
 Gives the Indic conjunct break class of a code point.
 
-- Parameter t: The sets.
 - Parameter cp: The code point.
 - Returns: The class number (`INCB_NONE` to `INCB_LINKER`).
 :##
-fn incb_of(Tables t, u32 cp) u8:
+fn incb_of(u32 cp) u8:
     if (cp < 0x80):
         return INCB_NONE
-    let i64 i = find(t.incb_lo, t.incb_hi, cp)
+    let i64 i = find(INCB_LO[0..], INCB_HI[0..], cp)
     if (i < 0):
         return INCB_NONE
-    return t.incb_class[i]
+    return INCB_CLASS[i]
 
 ##:
 Tells if a code point is `Extended_Pictographic`.
 
-- Parameter t: The sets.
 - Parameter cp: The code point.
 - Returns: True when the code point has the property.
 :##
-fn is_pict(Tables t, u32 cp) bool:
+fn is_pict(u32 cp) bool:
     if (cp < 0x80):
         return false
-    return find(t.pict_lo, t.pict_hi, cp) >= 0
+    return find(EXT_PICT_LO[0..], EXT_PICT_HI[0..], cp) >= 0
 
 ##:
 Tells if the rules GB3 to GB13 of UAX #29 keep two code points in one cluster.
@@ -306,28 +203,27 @@ fn next_conj(i32 conj, u8 incb) i32:
 ##:
 Gives the end of the grapheme cluster that starts at a byte offset.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter start: The offset of the first byte of the cluster.
 - Returns: The offset of the byte after the cluster.
 :##
-fn cluster_end(Tables t, u8[] b, i64 start) i64:
+fn cluster_end(u8[] b, i64 start) i64:
     let i64 n = b.len()
     if (start >= n):
         return n
     let u32 first = decode(b, start)
-    let u8 prev = gcb_of(t, first)
-    let i32 pict = next_pict(0, prev, is_pict(t, first))
-    let i32 conj = next_conj(0, incb_of(t, first))
+    let u8 prev = gcb_of(first)
+    let i32 pict = next_pict(0, prev, is_pict(first))
+    let i32 conj = next_conj(0, incb_of(first))
     let i64 ri = 0
     if (prev == GCB_REGIONAL_INDICATOR):
         ri := 1
     let i64 at = start + seq_len(b[start])
     while (at < n):
         let u32 cp = decode(b, at)
-        let u8 cur = gcb_of(t, cp)
-        let bool cur_pict = is_pict(t, cp)
-        let u8 cur_incb = incb_of(t, cp)
+        let u8 cur = gcb_of(cp)
+        let bool cur_pict = is_pict(cp)
+        let u8 cur_incb = incb_of(cp)
         if (not joins(prev, cur, pict, conj, ri, cur_pict, cur_incb)):
             return at
         pict := next_pict(pict, cur, cur_pict)
@@ -343,33 +239,31 @@ fn cluster_end(Tables t, u8[] b, i64 start) i64:
 ##:
 Gives the columns of one code point, by the width rules of a code point alone.
 
-- Parameter t: The sets.
 - Parameter cp: The code point.
 - Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
 - Returns: 0, 1 or 2.
 :##
-fn code_point_width(Tables t, u32 cp, bool cjk) i64:
+fn code_point_width(u32 cp, bool cjk) i64:
     if (cp < 0x7F):
         return 1
-    if (find(t.zero_lo, t.zero_hi, cp) >= 0):
+    if (find(ZERO_LO[0..], ZERO_HI[0..], cp) >= 0):
         return 0
-    if (find(t.wide_lo, t.wide_hi, cp) >= 0):
+    if (find(WIDE_LO[0..], WIDE_HI[0..], cp) >= 0):
         return 2
-    if (cjk and find(t.ambiguous_lo, t.ambiguous_hi, cp) >= 0):
+    if (cjk and find(AMBIGUOUS_LO[0..], AMBIGUOUS_HI[0..], cp) >= 0):
         return 2
     return 1
 
 ##:
 Gives the columns of the grapheme cluster between two byte offsets.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter start: The offset of the first byte of the cluster.
 - Parameter end: The offset of the byte after the cluster.
 - Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
 - Returns: 0, 1 or 2.
 :##
-fn span_width(Tables t, u8[] b, i64 start, i64 end, bool cjk) i64:
+fn span_width(u8[] b, i64 start, i64 end, bool cjk) i64:
     let u32 first = decode(b, start)
     let u32 base = first
     let bool has_base = false
@@ -384,11 +278,11 @@ fn span_width(Tables t, u8[] b, i64 start, i64 end, bool cjk) i64:
             return 0
         if (cp >= 0x1F1E6 and cp <= 0x1F1FF):
             regional := regional + 1
-        if (cp == 0xFE0F and at > start and find(t.emoji_lo, t.emoji_hi, prev) >= 0):
+        if (cp == 0xFE0F and at > start and find(EMOJI_LO[0..], EMOJI_HI[0..], prev) >= 0):
             emoji_style := true
         if (cp == 0xFE0E):
             text_style := true
-        if (not has_base and (cp < 0x80 or find(t.prepend_lo, t.prepend_hi, cp) < 0)):
+        if (not has_base and (cp < 0x80 or find(PREPEND_LO[0..], PREPEND_HI[0..], cp) < 0)):
             base := cp
             has_base := true
         prev := cp
@@ -397,7 +291,7 @@ fn span_width(Tables t, u8[] b, i64 start, i64 end, bool cjk) i64:
         return 2
     if (text_style):
         return 1
-    return code_point_width(t, base, cjk)
+    return code_point_width(base, cjk)
 
 ##:
 Gives the columns of an ASCII text: one for each printable character.
@@ -424,13 +318,12 @@ columns of its clusters.
 fn cluster_width(string cluster, bool cjk) i64:
     if (cluster.is_ascii()):
         return ascii_width(cluster)
-    let Tables t = load_tables()
     let u8[] b = cluster.as_bytes()
     let i64 total = 0
     let i64 at = 0
     while (at < b.len()):
-        let i64 end = cluster_end(t, b, at)
-        total := total + span_width(t, b, at, end, cjk)
+        let i64 end = cluster_end(b, at)
+        total := total + span_width(b, at, end, cjk)
         at := end
     return total
 
@@ -440,8 +333,6 @@ struct Graphemes:
     string text
     ##: The offset of the first byte of the next cluster. :##
     i64 at
-    ##: The sets. :##
-    Tables t
 
 ##:
 Gives the next grapheme cluster of the text.
@@ -452,7 +343,7 @@ extend Graphemes next(poke self) Maybe@(string):
     let u8[] b = self.text.as_bytes()
     if (self.at >= b.len()):
         return Maybe.None
-    let i64 end = cluster_end(self.t, b, self.at)
+    let i64 end = cluster_end(b, self.at)
     let u8[] out = b.s(self.at, end)
     self.at := end
     return Maybe.Some(string.from_bytes(nom out).realise(""))
@@ -476,7 +367,7 @@ flag, or `\r\n`.
   This prints two lines: the letter `e` with its accent, then `x`.
 :##
 public fn graphemes(string text) Iterator@(string):
-    return Iterator.new(nom Graphemes(text.clone(), 0, tables_if(not text.is_ascii())))
+    return Iterator.new(nom Graphemes(text.clone(), 0))
 
 ##:
 Gives the columns that a text takes on a terminal. It is the sum of the widths of the
@@ -579,43 +470,40 @@ fn escape_end(u8[] b, i64 start) i64:
 Gives the end of the piece of a text that starts at a byte offset. A piece is an escape
 sequence when its first byte is ESC, else it is one grapheme cluster.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter start: The offset of the first byte of the piece.
 - Returns: The offset of the byte after the piece.
 :##
-fn piece_end(Tables t, u8[] b, i64 start) i64:
+fn piece_end(u8[] b, i64 start) i64:
     if (b[start] == 0x1B):
         return escape_end(b, start)
-    return cluster_end(t, b, start)
+    return cluster_end(b, start)
 
 ##:
 Gives the columns of a piece of a text. An escape sequence takes 0 columns.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter start: The offset of the first byte of the piece.
 - Parameter end: The offset of the byte after the piece.
 - Returns: The columns.
 :##
-fn piece_width(Tables t, u8[] b, i64 start, i64 end) i64:
+fn piece_width(u8[] b, i64 start, i64 end) i64:
     if (b[start] == 0x1B):
         return 0
-    return span_width(t, b, start, end, false)
+    return span_width(b, start, end, false)
 
 ##:
 Gives the columns of a text without its escape sequences.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Returns: The columns.
 :##
-fn visible_columns(Tables t, u8[] b) i64:
+fn visible_columns(u8[] b) i64:
     let i64 total = 0
     let i64 at = 0
     while (at < b.len()):
-        let i64 end = piece_end(t, b, at)
-        total := total + piece_width(t, b, at, end)
+        let i64 end = piece_end(b, at)
+        total := total + piece_width(b, at, end)
         at := end
     return total
 
@@ -623,23 +511,22 @@ fn visible_columns(Tables t, u8[] b) i64:
 Gives the longest start of a text that fits in a number of columns. Every escape sequence
 of the text stays in the result, also an escape sequence after the cut.
 
-- Parameter t: The sets.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter cols: The columns, 0 or more.
 - Parameter tail: The text to put at the cut. It is not used when no cluster is cut.
 - Returns: The start of the text, with `tail` at the cut.
 :##
-fn cut(Tables t, u8[] b, i64 cols, string tail) string:
+fn cut(u8[] b, i64 cols, string tail) string:
     let u8[] out = from([])
     let i64 used = 0
     let bool done = false
     let i64 at = 0
     while (at < b.len()):
-        let i64 end = piece_end(t, b, at)
+        let i64 end = piece_end(b, at)
         if (b[at] == 0x1B):
             out.extend_range(b, at as i32, (end - at) as i32)
         elif (not done):
-            let i64 w = piece_width(t, b, at, end)
+            let i64 w = piece_width(b, at, end)
             if (used + w <= cols):
                 out.extend_range(b, at as i32, (end - at) as i32)
                 used := used + w
@@ -680,7 +567,7 @@ sequence with no end takes 0 columns up to the end of the text.
   This prints `2`.
 :##
 public fn visible_width(string text) i64:
-    return visible_columns(tables_if(not text.is_ascii()), text.as_bytes())
+    return visible_columns(text.as_bytes())
 
 ##:
 Gives the longest start of a text that fits in a number of columns. The text is measured
@@ -702,7 +589,7 @@ the result, also those after the cut, so a reset at the end of a painted text st
   This prints `[a]`.
 :##
 public fn truncate(string text, i64 cols) string:
-    return cut(tables_if(not text.is_ascii()), text.as_bytes(), at_least_zero(cols), "")
+    return cut(text.as_bytes(), at_least_zero(cols), "")
 
 ##:
 Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
@@ -728,15 +615,14 @@ the columns, the result is the start of the tail that fits.
 :##
 public fn truncate_with(string text, i64 cols, string tail) string:
     let i64 limit = at_least_zero(cols)
-    let Tables t = tables_if(not (text.is_ascii() and tail.is_ascii()))
     let u8[] b = text.as_bytes()
-    if (visible_columns(t, b) <= limit):
+    if (visible_columns(b) <= limit):
         return text.clone()
     let u8[] tb = tail.as_bytes()
-    let i64 tail_cols = visible_columns(t, tb)
+    let i64 tail_cols = visible_columns(tb)
     if (tail_cols > limit):
-        return cut(t, tb, limit, "")
-    return cut(t, b, limit - tail_cols, tail)
+        return cut(tb, limit, "")
+    return cut(b, limit - tail_cols, tail)
 
 ##:
 Gives a text with spaces after it, up to a number of columns. The text is measured with
