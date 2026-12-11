@@ -209,6 +209,12 @@ fn main() i32:
   ([CE2103](error-catalog.md#ce2103)). It cannot have the name of a built-in static of its type
   (`f64.from_bits`, `string.from_bytes`, `char.from_u32`, `List.new`;
   [CE2097](error-catalog.md#ce2097)).
+- A perk method cannot have the name of a built-in method that is chosen before a perk method:
+  a method of a string, of an array or of a built-in container (`string.len`, `i32[].len`,
+  `List@(T).len`; [CE2097](error-catalog.md#ce2097)). A default body that the implementation
+  does not write follows the same rule. A perk method can replace a built-in that yields to a
+  perk: the derived `hash()` and `clone()`, `eq`, `compare`, `to_str`, and the methods of a
+  number.
 - A name has one home on a type: a static perk method beside an extension static of one name is
   [CE4007](error-catalog.md#ce4007), and two perks that give one static name to one type are
   [CE4015](error-catalog.md#ce4015).

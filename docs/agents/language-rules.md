@@ -128,7 +128,11 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 - A perk can hold a static (#1475): `static fn` in the contract AND in the implementation; a
   disagreement of the markers is CE4014. The call is on a concrete type (`Point.default()`); the
   perk rung is asked before the extension statics. A static perk method cannot have the name of
-  a variant (CE2103) or of a built-in static of its type (CE2097). A static called on a value is
+  a variant (CE2103) or of a built-in static of its type (CE2097); an extension static too
+  (#1489). A perk method (written, or a default that the implementation omits) cannot have the
+  name of a built-in that is chosen before a perk (`string.len`, an array `len`,
+  `List@(T).len`): CE2097 (#1504). A built-in that yields to a perk (derived `hash`/`clone`,
+  `eq`/`compare`/`to_str`, the primitive methods) is the sanctioned override. A static called on a value is
   CE2008, an instance method called on a type CE2102. A generic body calls `T.default()` when a
   constraint of `T` (or a superperk of one) declares the static, else CE2102 with a help that
   names the perks; a local named `T` wins. `Self.make()` in a perk implementation is a static

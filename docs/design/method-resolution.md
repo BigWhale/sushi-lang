@@ -108,7 +108,10 @@ family that yields to one. So the seam and the pass read one list:
   It covers every struct and enum, and `eq` and `compare` cover every primitive
 
 A perk implementation changes the claim and not the answer: it is the sanctioned override,
-so an extension of a built-in name is still [CE2097](../error-catalog.md#ce2097). `tests/unit/test_builtin_method_seam.py`
+so an extension of a built-in name is still [CE2097](../error-catalog.md#ce2097). It overrides
+only a family that yields to a perk (`beats_perk` is false). A perk method with the name of a
+built-in of a family that beats a perk could never be called, so it is CE2097 too
+(`builtin_method_beats_perk`, #1504). `tests/unit/test_builtin_method_seam.py`
 holds the seam and the table equal over a matrix of receivers and names, with the names
 read from each family's own table. Two places answering one question drift (*if the same
 question is asked in six places, the fix is a seam, not a fallback*).

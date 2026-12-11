@@ -1,0 +1,17 @@
+# A static default body that an implementation does not write cannot have the name of a
+# built-in static of the target (CE2097): 'f64.from_bits()' is the built-in.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+perk FromBits:
+    static fn from_bits(u64 bits) Self:
+        println(bits)
+        return Self.zero()
+    static fn zero() Self
+
+extend f64 with FromBits:
+    static fn zero() f64:
+        return 0.0
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

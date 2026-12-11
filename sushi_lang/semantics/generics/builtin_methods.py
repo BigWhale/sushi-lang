@@ -28,6 +28,41 @@ def builtin_method_exists(receiver_type: Type | None, method_name: str,
     return METHOD_TYPE_REGISTRY.answers(receiver_type, method_name, derived_methods)
 
 
+def builtin_method_beats_perk(receiver_type: Type | None, method_name: str,
+                              derived_methods: DerivedMethodTable) -> bool:
+    """Is `method_name` a compiler-defined method on `receiver_type` that answers BEFORE a
+    perk implementation (`MethodFamily.beats_perk`)? Then a perk method of that name
+    could never be called (CE2097, #1504). A family that yields to a perk (a derived
+    `hash()`, a primitive `to_str()`) is the sanctioned override, and is not asked."""
+    if receiver_type is None:
+        return False
+    if isinstance(receiver_type, ReferenceType):
+        receiver_type = receiver_type.referenced_type
+    from sushi_lang.semantics.passes.types.method_registry import METHOD_TYPE_REGISTRY
+    return METHOD_TYPE_REGISTRY.answers(receiver_type, method_name, derived_methods,
+                                        beats_perk=True)
+
+
+def reject_builtin_static_shadow(reporter: Any, span: Any, method_name: str, written: str,
+                                 owner: str, *, filename: str | None = None,
+                                 default: tuple[str, Any, str | None] | None = None) -> None:
+    """CE2097 for a user static with the name of a built-in static of its type (#1489).
+
+    The one text for an extension static and a static perk method. `written` is the target
+    as the source wrote it, and `owner` the name that the built-in static is filed under.
+    `default` is (message, span, filename) of a note at a default body of a perk that the
+    implementation does not write.
+    """
+    diagnostic = er.emit_with(reporter, er.ERR.CE2097, span, filename=filename,
+                              name=method_name, type=written)
+    diagnostic.note(f"'{owner}.{method_name}()' is a built-in static")
+    if default is not None and default[1] is not None:
+        message, default_span, default_file = default
+        diagnostic.note_at(message, default_span, default_file)
+    diagnostic.help("a built-in static is always chosen first, so this one could never be "
+                    "called -- rename it").emit()
+
+
 def reject_builtin_miscount(reporter: Any, loc: Any, method: str, given: int, callee: str,
                             arity: Mapping[str, int | tuple[int, ...]]) -> bool:
     """CE2009: a built-in method or static took the wrong number of arguments.

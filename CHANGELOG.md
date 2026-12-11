@@ -103,6 +103,19 @@ the end of this section.
   implementation is in a bundled stdlib module and the extension method is in the program
   (`extend File read_all`), the caret is at the extension method and a note is at the stdlib
   implementation.
+- **CE2097 for a perk method and an extension static (#1489, #1504).** A perk method with
+  the name of a built-in method that is chosen before a perk method (a method of a string, of
+  an array or of a built-in container: `extend string with Sized: fn len() i64`) gave CE0007,
+  an internal error at the stdlib link, or compiled and was never called. It is now CE2097 at
+  the method name, for a concrete target, an array-target template and a generic-target
+  template. A default body that the implementation does not write follows the same rule: the
+  caret is at the perk of the implementation and a note is at the default. An extension
+  static with the name of a built-in static of its type (`extend f64 static from_bits`)
+  compiled and was never called; it is now CE2097, with the text of a static perk method.
+  The collision of a static perk method with a built-in static moved from the `typecheck`
+  pass to the `shadowing` pass. A perk method still replaces a built-in that yields to a
+  perk (the derived `hash()` and `clone()`, `eq`, `compare`, `to_str`, the methods of a
+  number).
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The
@@ -136,6 +149,12 @@ Each of these compiled before, or gave another diagnostic:
 - The message of CE2097 is neutral for every collision with a built-in, an extension method
   included: "method 'hash()' collides with the built-in 'i32.hash()'" (before: "extension
   method 'hash()' conflicts with ...") (#1475).
+- An extension static with the name of a built-in static of its type
+  (`extend f64 static from_bits(u64 bits) f64`, also `f32.from_bits`, `char.from_u32`,
+  `string.from_bytes`) compiled; it is now CE2097 (#1489).
+- A perk method on an array target or a container target with the name of a built-in method
+  (`extend i32[] with Counted: fn len() i32`, `extend@(T) List@(T) with P: fn len() i32`)
+  compiled; it is now CE2097 (#1504). On a string target it gave CE0007.
 - `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
   they are now the variants of the enum, on a generic enum target too (#1475).
 - A static perk method on a template target (`extend@(T) Opt@(T) with P`,

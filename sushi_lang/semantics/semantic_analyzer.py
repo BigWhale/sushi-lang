@@ -239,7 +239,9 @@ class SemanticAnalyzer:
                           under its settled key, then
                           reject an extension over a built-in    _check_extension_shadows_builtin  here
                           or a stdlib method on a built-in
-                          type (C2), then warn where an own
+                          type (C2), then a perk method that a   _check_perk_methods_shadow_builtin here
+                          built-in answers first, then warn
+                          where an own
                           extension hides an imported one (C3)   _warn_hidden_imported_extensions  here
             effects       destroy-effect summary (AST)           _compute_effects                  passes/effects.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
@@ -407,6 +409,7 @@ class SemanticAnalyzer:
         self._derive()
         self._file_iterator_extensions(monomorphizer)
         self._check_extension_shadows_builtin(monomorphizer.sites)
+        self._check_perk_methods_shadow_builtin(compilation_order)
         self._warn_hidden_imported_extensions()
 
         self._start_late_requests(monomorphizer, compilation_order)
@@ -1616,6 +1619,7 @@ class SemanticAnalyzer:
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.type_display import display_type
         from sushi_lang.semantics.generics.types import TypeParameter
+        from sushi_lang.semantics.statics import collides_with_builtin_static
         from sushi_lang.semantics.typesys import Type
 
         collisions: dict = {}
@@ -1624,7 +1628,9 @@ class SemanticAnalyzer:
                     header) -> None:
             stdlib = self._stdlib_method_beside(target_type, method_name, method)
             if stdlib is not None or builtin_method_exists(
-                    target_type, method_name, self.tables.derived_methods):
+                    target_type, method_name, self.tables.derived_methods) or (
+                    method.is_static
+                    and collides_with_builtin_static(target_type, method_name)):
                 key = _written_declaration(method, template_id)
                 collisions.setdefault(key, []).append(
                     (target_type, method_name, method, written, header, stdlib))
@@ -1641,6 +1647,17 @@ class SemanticAnalyzer:
         for instance, template in list(templates_by_instance(
                 self.tables.generic_extensions, instances, self.tables)):
             collide(instance, template.name, template, *copy_identity(template))
+
+        # A static is judged on the base name of its target, with no instance (#1489).
+        for methods in list(self.tables.generic_extensions.by_type.values()):
+            for template in list(methods.values()):
+                decl = template.decl
+                if (template.is_static and decl is not None and decl.target_type is not None
+                        and collides_with_builtin_static(decl.target_type, template.name)):
+                    template_id, written, header = copy_identity(template)
+                    collisions.setdefault(_written_declaration(template, template_id), []) \
+                        .append((decl.target_type, template.name, template, written, header,
+                                 None))
 
         for template, receiver in method_generic_on_concrete(self.tables.generic_extensions):
             collide(receiver, template.name, template, extension_template_id(template),
@@ -1665,6 +1682,108 @@ class SemanticAnalyzer:
                 found, sites, lambda item: getattr(item[0], "name", None),
                 lambda item: (display_type(item[0]),))[0]
             self._reject_builtin_shadow(*first)
+
+    def _check_perk_methods_shadow_builtin(self, compilation_order: list[Unit]) -> None:
+        """Reject a method of a perk implementation that a built-in answers first (CE2097).
+
+        A perk implementation overrides a built-in that yields to a perk (a derived
+        `hash()`, a primitive `to_str()`). A built-in family that answers BEFORE a perk
+        (`string.len()`, an array `len()`, `List@(T).len()`) or a built-in static
+        (`f64.from_bits()`) leaves the perk method with no call, and its symbol can meet
+        the symbol of the stdlib at the link (#1504). Each WRITTEN implementation is
+        judged once: a concrete target on its type, an array-target template on `T[]`,
+        and a generic-target template at the first instance of its target that exists.
+        A default body that the implementation does not write is judged too, with the
+        caret at the perk of the implementation and a note at the default.
+        """
+        from sushi_lang.semantics.ast_walk import is_written
+        from sushi_lang.semantics.generics.extension_targets import (
+            ARRAY_BASE_KEY, element_receiver)
+        from sushi_lang.semantics.generics.opaque import holds_opaque
+        from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
+        from sushi_lang.semantics.type_resolution import resolve_unknown_type
+
+        tables = self.tables
+        files = {unit.name: str(unit.file_path) for unit in compilation_order
+                 if getattr(unit, "file_path", None) is not None}
+        written: dict[int, list[FuncDef]] = {}
+        for found in list(tables.perk_impls.methods_of()):
+            if not found.held.is_default and is_written(found.held.impl):
+                written.setdefault(id(found.held.impl), []).append(found.method)
+        for held in list(tables.perk_impls.held()):
+            if held.is_default or not is_written(held.impl):
+                continue
+            target = resolve_unknown_type(held.impl.target_type, tables.structs.by_name,
+                                          tables.enums.by_name)
+            if target is None or isinstance(target, GenericTypeRef):
+                continue
+            self._reject_perk_shadows(held.impl, written.get(id(held.impl), []), target,
+                                      display_type(target), files.get(held.unit_name))
+
+        templates = tables.perk_impls.templates
+        if templates is None:
+            return
+        instances = [ty for ty in (*tables.structs.by_name.values(),
+                                   *tables.enums.by_name.values())
+                     if not holds_opaque(ty)]
+        for template in list(templates.held()):
+            if not template.type_params:
+                continue
+            if template.base_type_name == ARRAY_BASE_KEY:
+                receiver = element_receiver(ARRAY_BASE_KEY,
+                                            TypeParameter(name=template.type_params[0]))
+            else:
+                receiver = next((ty for ty in instances
+                                 if getattr(ty, "generic_base", None)
+                                 == template.base_type_name), None)
+            self._reject_perk_shadows(template.impl,
+                                      list(templates.template_methods(template)), receiver,
+                                      display_type(template.impl.target_type),
+                                      template.filename,
+                                      static_target=template.impl.target_type)
+
+    def _reject_perk_shadows(self, impl: ExtendWithDef, methods: list, receiver,
+                             written: str, filename: Optional[str],
+                             static_target=None) -> None:
+        """CE2097 for each method of one written perk implementation that a built-in of
+        `receiver` answers first: the `methods` it writes, then the defaults it omits.
+        `static_target` is the target that a static is judged on, when `receiver` is an
+        instance of a template or None."""
+        from sushi_lang.semantics.generics.builtin_methods import (
+            builtin_method_beats_perk, reject_builtin_static_shadow)
+        from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
+
+        static_target = static_target if static_target is not None else receiver
+        perk = impl.perk_name
+        perk_file = self.tables.perks.files.get(perk)
+        judged = [(method.name, method.is_static, method.name_span or method.loc, None)
+                  for method in methods]
+        for sig in self.tables.perk_impls.omitted_defaults(impl):
+            default = sig.default
+            judged.append((sig.name, sig.is_static, impl.perk_name_span or impl.loc,
+                           (f"perk '{perk}' gives '{sig.name}()' this default body",
+                            getattr(default, "name_span", None) or sig.name_span,
+                            perk_file)))
+        for name, is_static, span, default in judged:
+            if is_static:
+                if collides_with_builtin_static(static_target, name):
+                    reject_builtin_static_shadow(self.reporter, span, name, written,
+                                                 static_owner(static_target),
+                                                 filename=filename, default=default)
+                continue
+            if not builtin_method_beats_perk(receiver, name, self.tables.derived_methods):
+                continue
+            diagnostic = er.emit_with(self.reporter, er.ERR.CE2097, span,
+                                      filename=filename, name=name, type=written)
+            diagnostic.note(
+                f"'{display_type(receiver)}.{name}()' is defined by the compiler")
+            if default is not None and default[1] is not None:
+                message, default_span, default_file = default
+                diagnostic.note_at(message, default_span, default_file)
+            diagnostic.help("this built-in method is always chosen before a perk method, "
+                            "so this one could never be called -- rename it").emit()
 
     def _warn_hidden_imported_extensions(self) -> None:
         """CW3007: a unit's own extension hides an imported public one (C3).
@@ -1736,9 +1855,16 @@ class SemanticAnalyzer:
         the stdlib method it collides with, when a Sushi-source module declares it; the
         note then points at that declaration.
         """
+        from sushi_lang.semantics.generics.builtin_methods import reject_builtin_static_shadow
         from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
         from sushi_lang.semantics.typesys import IteratorType
 
+        if method.is_static and collides_with_builtin_static(target_type, method_name):
+            reject_builtin_static_shadow(
+                self.reporter, method.name_span or method.loc, method_name, written,
+                static_owner(target_type), filename=getattr(method, "filename", None))
+            return
         diagnostic = er.emit_with(
             self.reporter, er.ERR.CE2097,
             method.name_span or method.loc,

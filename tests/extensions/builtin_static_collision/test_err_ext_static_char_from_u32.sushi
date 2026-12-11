@@ -1,0 +1,13 @@
+# An extension static cannot have the name of a built-in static of its type (CE2097):
+# the built-in 'char.from_u32()' is always chosen first, so this one could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+extend char static from_u32(u32 v) Maybe@(char):
+    if (v == 0 as u32):
+        return Maybe.None()
+    return Maybe.Some('x')
+
+fn main() i32:
+    let Maybe@(char) x = char.from_u32(65 as u32)
+    println(x.is_some())
+    return 0

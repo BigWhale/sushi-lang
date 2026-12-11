@@ -1,0 +1,16 @@
+# A default body that an implementation does not write is a method of the target too: a
+# default named like a built-in method of the target is CE2097 at the implementation,
+# with a note at the default.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "11:20: error [CE2097]"
+# EXPECT_STDERR_CONTAINS: "default_shadows_string_len.sushi:8:8"
+perk Sized:
+    fn len() i64:
+        return 7
+
+extend string with Sized
+
+fn main() i32:
+    let string s = "abc"
+    println(s.len())
+    return 0

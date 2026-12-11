@@ -194,21 +194,16 @@ def _reject_static_mismatch(impl: FuncDef, contract: PerkMethodSignature, perk_d
 def _reject_static_collisions(method: FuncDef, target: Optional[Type],
                               tables: 'SymbolTables', reporter: Reporter) -> None:
     """A static perk method has one home behind the dot of its target: no variant of the
-    enum has its name (CE2103), and no built-in static of the type has it (CE2097). The
-    BASE name is what is looked up, so a template target (`Opt@(T)`, `List@(T)`) and an
-    instance of a generic type are judged as the concrete type is."""
-    from sushi_lang.semantics.generics.type_display import display_type
+    enum has its name (CE2103). The BASE name is what is looked up, so a template target
+    (`Opt@(T)`) and an instance of a generic type are judged as the concrete type is. The
+    collision with a built-in static (CE2097) is the `shadowing` pass's
+    (`_check_perk_methods_shadow_builtin`)."""
     from sushi_lang.semantics.passes.collect.utils import emit_variant_collision
-    from sushi_lang.semantics.statics import is_builtin_static
-    from sushi_lang.semantics.typesys import BuiltinType
-    if target is None:
-        return
-    span = method.name_span or method.loc
-    owner = (target.value if isinstance(target, BuiltinType)
-             else getattr(target, "base_name", None) or getattr(target, "generic_base", None)
-             or getattr(target, "name", None))
+    from sushi_lang.semantics.statics import static_owner
+    owner = static_owner(target)
     if owner is None:
         return
+    span = method.name_span or method.loc
     enum = tables.enums.by_name.get(owner) or tables.generic_enums.by_name.get(owner)
     if enum is not None and any(v.name == method.name for v in enum.variants):
         emit_variant_collision(reporter, method.name, span, owner,
@@ -216,12 +211,6 @@ def _reject_static_collisions(method: FuncDef, target: Optional[Type],
                                or tables.generic_enums.spans.get(owner),
                                tables.enums.files.get(owner)
                                or tables.generic_enums.files.get(owner))
-    if is_builtin_static(owner, method.name):
-        er.emit_with(reporter, er.ERR.CE2097, span, name=method.name,
-                     type=display_type(target)) \
-            .note(f"'{owner}.{method.name}()' is a built-in static") \
-            .help("a built-in static is always chosen first, so this one could never be "
-                  "called -- rename it").emit()
 
 
 def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,

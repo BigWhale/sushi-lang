@@ -1,0 +1,32 @@
+# A near miss of CE2097 for a perk method: a name that is not a built-in method of the
+# target, the same name on a target with no such built-in, and a built-in that yields
+# to a perk (the derived 'hash()').
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n4\n42\n"
+perk Sized:
+    fn measure() i64
+
+perk Lengthy:
+    fn len() i64:
+        return 4
+
+struct Rope:
+    i32 parts
+
+extend string with Sized:
+    fn measure() i64:
+        return self.len() as i64
+
+extend Rope with Lengthy
+
+extend Rope with Hashable:
+    fn hash() u64:
+        return 42 as u64
+
+fn main() i32:
+    let string s = "abc"
+    println(s.measure())
+    let Rope r = Rope(2)
+    println(r.len())
+    println(r.hash())
+    return 0

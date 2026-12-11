@@ -3570,7 +3570,9 @@ error channel. The rules of the contract:
   the dot: `Point.default()`, `geo.Point.default()`, `Mode.default()`, `i32.default()`. The
   perk rung is asked before the extension statics. A static perk method cannot have the name
   of a variant of its enum ([`CE2103`](error-catalog.md#ce2103)) or of a built-in static of its
-  type ([`CE2097`](error-catalog.md#ce2097)). A generic body calls a static on its type
+  type ([`CE2097`](error-catalog.md#ce2097)); an extension static follows the same rule. A perk
+  method cannot have the name of a built-in method that is chosen before a perk method
+  (`string.len`, an array `len`; [`CE2097`](error-catalog.md#ce2097)). A generic body calls a static on its type
   parameter (`T.default()`): a constraint of `T` (or a superperk of one) must declare it, else
   [`CE2102`](error-catalog.md#ce2102), with a help that names the perks that declare it. Each
   copy calls the static of its type argument, an array (`i32[]`) and a generic instance
