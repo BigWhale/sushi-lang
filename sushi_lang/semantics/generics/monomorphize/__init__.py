@@ -74,12 +74,14 @@ class Monomorphizer:
     # The template of each function copy, by the key of the copy. A refusal that a copy
     # of a refused template names is muted (`in_refused_copy`).
     copy_templates: dict = field(default_factory=dict)
-    # The template and the size of the type arguments of each copy that the growth rule
-    # judged, by key (`generics/instance_growth.py`).
+    # The template, the size of the type arguments and the type arguments of each copy
+    # that the growth rule judged, by key (`generics/instance_growth.py`).
     instance_records: dict = field(default_factory=dict)
-    # The templates of each chain that CE0151 reported. A later refusal of one of them
-    # is the same fault through another link of the chain, and is silent (#1505).
-    growing_templates: Set[object] = field(default_factory=set)
+    # The type arguments of the copies of each cycle that CE0151 reported, each with the
+    # templates of its cycle (`instance_growth.chain_cycle`). A later refusal of one of
+    # those templates on a chain that meets the cycle is the same fault through another
+    # link, and is silent (#1505). A chain that meets no reported cycle is another fault.
+    growing_chains: Dict[object, frozenset] = field(default_factory=dict)
     # How many instantiations a constraint refused. The analyzer STOPS the whole-program
     # analysis after the monomorphize step when this is non-zero (Ruling 4, #579): no copy
     # was cut for a refused instantiation, and the per-unit passes would only read the
@@ -348,18 +350,21 @@ class Monomorphizer:
         call-site fixpoint stopped at its bound.
         """
         from sushi_lang.semantics.generics.instance_growth import (
-            chain_templates, grows_without_end, type_arguments_size)
+            chain_cycle, grows_without_end, on_reported_chain, type_arguments_size)
 
         if key in self._refused:
             return True
         size = type_arguments_size(type_args)
-        self.instance_records[key] = (template, size)
+        self.instance_records[key] = (template, size,
+                                      tuple(str(arg) for arg in type_args))
         if not force and not grows_without_end(key, template, size, self.parents,
                                                self.instance_records):
             return False
-        if template not in self.growing_templates:
-            self.growing_templates |= chain_templates(key, self.parents,
-                                                      self.instance_records)
+        if not on_reported_chain(key, template, self.parents, self.instance_records,
+                                 self.growing_chains):
+            for args, templates in chain_cycle(key, self.parents,
+                                               self.instance_records).items():
+                self.growing_chains[args] = self.growing_chains.get(args, frozenset()) | templates
             span, filename = self.sites.get(key, (None, None))
             builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
                                    kind=kind, name=name, instance=instance)

@@ -15,6 +15,7 @@ written type argument (`wrap(nom Box(5))`) grows one time and stops.
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import Iterable, Mapping
 
 from sushi_lang.semantics.type_walk import walk_named_types
@@ -38,27 +39,61 @@ def type_arguments_size(type_args: Iterable[Type]) -> int:
     return size
 
 
-def chain_templates(key: object, parents: Mapping[object, object],
-                    records: Mapping[object, tuple[object, int]]) -> set:
-    """The templates of the copies in the chain that ends at `key`."""
-    found = set()
+def chain_cycle(key: object, parents: Mapping[object, object],
+                records: Mapping[object, tuple]) -> dict:
+    """The cycle of the chain that ends at `key`: the type arguments of each copy whose
+    template comes back in the chain, each with the set of those templates.
+
+    The template of `key` is always in the set, because a forced refusal counts no
+    earlier copy. A template that the chain names one time only (the generic function
+    that started the chain, say) is not in the cycle: a later chain that grows through it
+    is another fault.
+    """
+    chain = []
     seen: set = set()
     current: object = key
     while current is not None and current not in seen:
         seen.add(current)
         record = records.get(current)
         if record is not None:
-            found.add(record[0])
+            chain.append(record)
         current = parents.get(current)
-    return found
+    if not chain:
+        return {}
+    counts = Counter(record[0] for record in chain)
+    templates = frozenset(template for template, count in counts.items()
+                          if count > 1 or template == chain[0][0])
+    return {record[2]: templates for record in chain if record[0] in templates}
+
+
+def on_reported_chain(key: object, template: object, parents: Mapping[object, object],
+                      records: Mapping[object, tuple],
+                      reported: Mapping[object, frozenset]) -> bool:
+    """Is a refusal of `key` a reported fault through another link (#1505)?
+
+    It is when a copy of its chain has the type arguments of a copy of a reported cycle
+    whose templates hold `template`. Two perk templates that call each other make two
+    such chains on one line of type arguments, and they are one fault. A chain over other
+    type arguments (`Wrap@(string)` beside `Wrap@(i32)`) is a fault of its own.
+    """
+    seen: set = set()
+    current: object = key
+    while current is not None and current not in seen:
+        seen.add(current)
+        record = records.get(current)
+        if record is not None and template in reported.get(record[2], ()):
+            return True
+        current = parents.get(current)
+    return False
 
 
 def grows_without_end(key: object, template: object, size: int,
                       parents: Mapping[object, object],
-                      records: Mapping[object, tuple[object, int]]) -> bool:
+                      records: Mapping[object, tuple]) -> bool:
     """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?
 
-    `records` holds the template and the size of each key that was judged. A parent
+    `records` holds the template, the size and the type arguments of each key that was
+    judged. A parent
     with no record (an extension copy of a written type) counts for nothing.
     """
     smaller = 0

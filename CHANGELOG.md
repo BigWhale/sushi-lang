@@ -160,7 +160,10 @@ the end of this section.
   call each other on a larger instance are one chain and give one CE0151. A default
   body of the perk (`let Wrap@(Self) w`) and an operator (`==` through `Eq`) are in the rule
   too; an operator has its site at the method. A method that uses the larger instance and
-  calls no method of it still compiles.
+  calls no method of it still compiles. A refusal is silent only when its chain meets the
+  cycle of a reported chain on the same type arguments. Two chains of one template over
+  other type arguments (`Wrap@(i32).a` and `Wrap@(string).a`) give one CE0151 each, and a
+  template that only started a reported chain keeps a CE0151 of its own.
 - **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
   derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
   `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against
