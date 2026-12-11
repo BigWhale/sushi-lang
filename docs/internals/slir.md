@@ -92,20 +92,21 @@ frozen and slotted. Every statement and every terminator also carries a required
 
 ### Places
 
-`semantics/slir/places.py`. A place is storage. `Place` is the union of the first seven
+`semantics/slir/places.py`. A place is storage. `Place` is the union of the first eight
 classes.
 
 | Class | Fields | Meaning |
 |---|---|---|
 | `Local` | `id` | A local of the function. |
 | `Global` | `symbol`, `ty` | A unit-level `var`. It is never moved out of. |
+| `Static` | `constant`, `ty` | The read-only home of an aggregate constant. The backend gives it one private global for each module. Nothing writes, moves or drops it. |
 | `Field` | `base`, `index` | A field of a struct or a tuple, or a payload slot. |
 | `Capture` | `base`, `index` | A subclass of `Field`. A slot of the environment of a lifted lambda. |
 | `Index` | `base`, `index` | An element of an array or a `List@(T)`. `index` is an operand. A string has no `Index`: `s[i]` is a view local that `Slice` writes over the byte offsets of the `CharRange(s, i, i + 1)`. |
 | `Downcast` | `base`, `variant` | An enum read as one variant. Valid only under that variant. |
 | `Deref` | `base` | The value behind a pointer (a `peek` or `poke` reference). |
 
-`root_of(place)` gives the local, the `var` or the capture that holds a place.
+`root_of(place)` gives the local, the `var`, the constant or the capture that holds a place.
 `locals_read(place)` gives the locals that a read of the place reads.
 
 ### Operands
@@ -294,6 +295,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | one terminator per block | `verify.py` | A block with no terminator, or a terminator among the statements. |
 | spans | `verify.py` | A statement or a terminator with no span. |
 | no move out of a global | `verify.py` | A `Move` of a `Global`. |
+| no change of a constant | `verify.py` | A write, a `Move`, a `Drop`, an `Inout` argument or a `poke` `Ref` whose root is a `Static`. |
 | no move of an element | `verify.py` | A `Move` of a place that holds an `Index`. |
 | drop of an owning type | `verify.py`, `verify_arrays.py`, `verify_globals.py` | A `Drop` of a type that owns nothing. |
 | bool drop flag | `verify.py` | A `DropIfSet` whose flag is not a `bool` local. A place with two flags. |

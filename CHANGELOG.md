@@ -45,6 +45,12 @@ All notable changes to Sushi Lang will be documented in this file.
   and PNG. `crc32_update(u32 crc, u8[] data) u32` continues a CRC over more bytes, with
   the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
 
+### Fixed
+
+- **A read of a part of a constant no longer copies the constant (#1487).** `TABLE[i]` and
+  `ORIGIN.x` copied the whole constant into a local at each read. They now read the
+  constant in place, from one read-only global of the module.
+
 ## [0.18.1] - 2026-12-10
 
 Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`
