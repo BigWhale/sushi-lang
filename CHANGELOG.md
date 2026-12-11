@@ -108,7 +108,11 @@ the end of this section.
   an array or of a built-in container: `extend string with Sized: fn len() i64`) gave CE0007,
   an internal error at the stdlib link, or compiled and was never called. It is now CE2097 at
   the method name, for a concrete target, an array-target template and a generic-target
-  template. A default body that the implementation does not write follows the same rule: the
+  template. A template is judged on its target over its type parameters (`List@(T)`,
+  `T[]`), so it is refused with no instance of the target, and with an instance that a
+  generic body makes late. A perk method that CE2097 refuses stops the analysis after the
+  `shadowing` pass, so a generic function that calls it through a constraint gives no
+  CE0149. A default body that the implementation does not write follows the same rule: the
   caret is at the perk of the implementation and a note is at the default. An extension
   static with the name of a built-in static of its type (`extend f64 static from_bits`)
   compiled and was never called; it is now CE2097, with the text of a static perk method.

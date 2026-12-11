@@ -171,7 +171,7 @@ def check_extension_template(validator: TypeValidator, ext: ExtendDef) -> bool:
     scope = check.scope
     method_args = tuple(opaque[name] for name in record.method_type_param_names)
     # A concrete receiver (`extend i32 pick@(U)`) is the written target itself.
-    target: Any = (_receiver_instance(scope, record.base_type_name, receiver_args,
+    target: Any = (receiver_instance(scope, record.base_type_name, receiver_args,
                                       ext.target_type)
                    if record.type_params else ext.target_type)
 
@@ -212,7 +212,7 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
         return False
     check, opaque, args = opened
     scope = check.scope
-    target = _receiver_instance(scope, template.base_type_name, args)
+    target = receiver_instance(scope, template.base_type_name, args)
     # PC16 on the opaque target: the bounds the target declares are all it has.
     from .perks import reject_unmet_superperks
     reject_unmet_superperks(scope.tables, impl, target, validator.reporter)
@@ -314,7 +314,7 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     return check, opaque, tuple(opaque[bound.name] for bound in receiver)
 
 
-def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
+def receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
                        written: Any = None):
     """The receiver over opaque parameters: `T[]`, `Iterator@(T)`, or `base@(args)`
     interned in the overlay. An iterator keeps the WRITTEN target's spelling and item
@@ -331,6 +331,23 @@ def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
     scope.intern(ref)
     return resolve_type_recursively(ref, scope.tables.structs.by_name,
                                     scope.tables.enums.by_name)
+
+
+def opaque_perk_receiver(scope: 'TemplateScope', template: Any) -> Any:
+    """The target of a perk template over its opaque receiver parameters (`List@(T)`,
+    `T[]`), interned in the overlay of `scope`: the receiver that the template check
+    reads, with no method parameter and no check open (#1504)."""
+    from sushi_lang.semantics.generics.extension_targets import (
+        perk_template_id, receiver_bounds, target_bound_forms)
+    from sushi_lang.semantics.passes.collect.functions import opaque_type_params
+    tables = scope.tables
+    receiver = receiver_bounds(template, tables.generic_structs, tables.generic_enums)
+    opaque = opaque_type_params(receiver, template.unit_name,
+                                perk_template_id(template).name,
+                                target_bound_forms(template.base_type_name, receiver),
+                                perks=tables.perks)
+    return receiver_instance(scope, template.base_type_name,
+                             tuple(opaque[bound.name] for bound in receiver))
 
 
 def _with_no_body(decl: _Decl) -> _Decl:

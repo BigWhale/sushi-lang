@@ -431,3 +431,7 @@ unknown perk, also for a parent), [CE4011](../error-catalog.md#ce4011) and
 - No default on a predefined perk (PC10).
 - No direct call on an array type (`i32[].default()`, PC6).
 - `| Self` in a perk channel is refused (PC2).
+- A perk method that CE2097 refuses stops the analysis after the `shadowing` pass (#1504): a
+  generic body that calls it through a constraint reads the contract, and its copy reads the
+  built-in, so a later pass would only read the fault back. The other faults of the program show
+  after the rename.

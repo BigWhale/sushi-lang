@@ -412,8 +412,14 @@ class SemanticAnalyzer:
         self._derive()
         self._file_iterator_extensions(monomorphizer)
         self._check_extension_shadows_builtin(monomorphizer.sites)
-        self._check_perk_methods_shadow_builtin(compilation_order)
+        perk_shadows = self._check_perk_methods_shadow_builtin(compilation_order)
         self._warn_hidden_imported_extensions()
+        # A perk method that CE2097 refuses STOPS the analysis here, as CE2095 does above:
+        # a generic body that calls it through a constraint reads the contract, and its
+        # copy reads the built-in, so the per-unit passes would only read the same fault
+        # back as an internal error (CE0149).
+        if perk_shadows:
+            return
 
         self._start_late_requests(monomorphizer, compilation_order)
         self.destroy_effects = self._compute_effects(compilation_order)
@@ -1687,7 +1693,7 @@ class SemanticAnalyzer:
                 lambda item: (display_type(item[0]),))[0]
             self._reject_builtin_shadow(*first)
 
-    def _check_perk_methods_shadow_builtin(self, compilation_order: list[Unit]) -> None:
+    def _check_perk_methods_shadow_builtin(self, compilation_order: list[Unit]) -> bool:
         """Reject a method of a perk implementation that a built-in answers first (CE2097).
 
         A perk implementation overrides a built-in that yields to a perk (a derived
@@ -1695,17 +1701,17 @@ class SemanticAnalyzer:
         (`string.len()`, an array `len()`, `List@(T).len()`) or a built-in static
         (`f64.from_bits()`) leaves the perk method with no call, and its symbol can meet
         the symbol of the stdlib at the link (#1504). Each WRITTEN implementation is
-        judged once: a concrete target on its type, an array-target template on `T[]`,
-        and a generic-target template at the first instance of its target that exists.
-        A default body that the implementation does not write is judged too, with the
-        caret at the perk of the implementation and a note at the default.
+        judged once: a concrete target on its type, and a template on its target over
+        opaque parameters (`T[]`, `List@(T)`), so no instance of the target is needed: an
+        instance can be made late, in a generic body. A default body that the
+        implementation does not write is judged too, with the caret at the perk of the
+        implementation and a note at the default. Answers whether it reported.
         """
         from sushi_lang.semantics.ast_walk import is_written
-        from sushi_lang.semantics.generics.extension_targets import (
-            ARRAY_BASE_KEY, element_receiver)
-        from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.type_display import display_type
-        from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        from sushi_lang.semantics.passes.types.templates import opaque_perk_receiver
+        from sushi_lang.semantics.template_scope import template_scope
         from sushi_lang.semantics.type_resolution import resolve_unknown_type
 
         tables = self.tables
@@ -1715,6 +1721,7 @@ class SemanticAnalyzer:
         for found in list(tables.perk_impls.methods_of()):
             if not found.held.is_default and is_written(found.held.impl):
                 written.setdefault(id(found.held.impl), []).append(found.method)
+        reported = False
         for held in list(tables.perk_impls.held()):
             if held.is_default or not is_written(held.impl):
                 continue
@@ -1722,36 +1729,32 @@ class SemanticAnalyzer:
                                           tables.enums.by_name)
             if target is None or isinstance(target, GenericTypeRef):
                 continue
-            self._reject_perk_shadows(held.impl, written.get(id(held.impl), []), target,
-                                      display_type(target), files.get(held.unit_name))
+            reported |= self._reject_perk_shadows(
+                held.impl, written.get(id(held.impl), []), target, display_type(target),
+                files.get(held.unit_name))
 
         templates = tables.perk_impls.templates
         if templates is None:
-            return
-        instances = [ty for ty in (*tables.structs.by_name.values(),
-                                   *tables.enums.by_name.values())
-                     if not holds_opaque(ty)]
+            return reported
+        # The receiver over opaque parameters is interned in an overlay, so the program
+        # tables keep no instance over a type parameter (CE0148).
+        scope = template_scope(tables)
         for template in list(templates.held()):
             if not template.type_params:
                 continue
-            if template.base_type_name == ARRAY_BASE_KEY:
-                receiver = element_receiver(ARRAY_BASE_KEY,
-                                            TypeParameter(name=template.type_params[0]))
-            else:
-                receiver = next((ty for ty in instances
-                                 if getattr(ty, "generic_base", None)
-                                 == template.base_type_name), None)
-            self._reject_perk_shadows(template.impl,
-                                      list(templates.template_methods(template)), receiver,
-                                      display_type(template.impl.target_type),
-                                      template.filename,
-                                      static_target=template.impl.target_type)
+            receiver = opaque_perk_receiver(scope, template)
+            reported |= self._reject_perk_shadows(
+                template.impl, list(templates.template_methods(template)), receiver,
+                display_type(template.impl.target_type), template.filename,
+                static_target=template.impl.target_type)
+        return reported
 
     def _reject_perk_shadows(self, impl: ExtendWithDef, methods: list, receiver,
                              written: str, filename: Optional[str],
-                             static_target=None) -> None:
+                             static_target=None) -> bool:
         """CE2097 for each method of one written perk implementation that a built-in of
         `receiver` answers first: the `methods` it writes, then the defaults it omits.
+        Answers whether it reported.
         `static_target` is the target that a static is judged on, when `receiver` is an
         instance of a template or None."""
         from sushi_lang.semantics.generics.builtin_methods import (
@@ -1770,15 +1773,18 @@ class SemanticAnalyzer:
                            (f"perk '{perk}' gives '{sig.name}()' this default body",
                             getattr(default, "name_span", None) or sig.name_span,
                             perk_file)))
+        reported = False
         for name, is_static, span, default in judged:
             if is_static:
                 if collides_with_builtin_static(static_target, name):
                     reject_builtin_static_shadow(self.reporter, span, name, written,
                                                  static_owner(static_target),
                                                  filename=filename, default=default)
+                    reported = True
                 continue
             if not builtin_method_beats_perk(receiver, name, self.tables.derived_methods):
                 continue
+            reported = True
             diagnostic = er.emit_with(self.reporter, er.ERR.CE2097, span,
                                       filename=filename, name=name, type=written)
             diagnostic.note(
@@ -1786,6 +1792,7 @@ class SemanticAnalyzer:
             note_default(diagnostic, default)
             diagnostic.help("this built-in method is always chosen before a perk method, "
                             "so this one could never be called -- rename it").emit()
+        return reported
 
     def _warn_hidden_imported_extensions(self) -> None:
         """CW3007: a unit's own extension hides an imported public one (C3).

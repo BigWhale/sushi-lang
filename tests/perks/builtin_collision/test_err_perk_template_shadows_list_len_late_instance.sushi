@@ -1,0 +1,22 @@
+# A generic-target template is judged on the base name of its target: the only instance
+# of 'List' is made late, in a generic body, and the perk method 'len()' is still CE2097.
+# Before the fix, the program compiled and called the built-in.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+perk Counted:
+    fn len() i64
+
+extend@(T) List@(T) with Counted:
+    fn len() i64:
+        return 99
+
+fn count@(T: Counted)(T x) i64:
+    return x.len()
+
+fn make@(U)(nom U v) i64:
+    let List@(U) xs = List.new()
+    xs.push(nom v)
+    return count(xs)
+
+fn main() i32:
+    println(make(nom 1))
+    return 0
