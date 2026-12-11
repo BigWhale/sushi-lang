@@ -24,26 +24,62 @@ def _attributes(node: ast.AST) -> set:
             if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name)}
 
 
-def _reads_both(conditions: list) -> bool:
-    """Do the conditions read `x.is_public` and `x.alias` of one name?"""
+LOOPS = (ast.For, ast.AsyncFor, ast.While)
+# A node that starts its own scope of conditions: a nested loop is judged as its own walk.
+OWN_SCOPE = (*LOOPS, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+
+
+def _reads_both(conditions: list, names: set | None = None) -> bool:
+    """Do the conditions read `x.is_public` and `x.alias` of one name (of `names`, when
+    given)?"""
     read = set()
     for cond in conditions:
         read |= _attributes(cond)
-    names = {name for name, attr in read if attr == "is_public"}
-    return any((name, "alias") in read for name in names)
+    public = {name for name, attr in read if attr == "is_public"
+              and (names is None or name in names)}
+    return any((name, "alias") in read for name in public)
+
+
+def _own_nodes(loop: ast.AST) -> list:
+    """The nodes of the body of one loop, not those of a nested loop or function."""
+    found = []
+    stack = [*loop.body, *loop.orelse]
+    while stack:
+        each = stack.pop()
+        if isinstance(each, OWN_SCOPE):
+            continue
+        found.append(each)
+        stack.extend(ast.iter_child_nodes(each))
+    return found
+
+
+def _own_ifs(loop: ast.AST) -> list:
+    """The `if` tests of the body of one loop, not those of a nested loop or function."""
+    return [each.test for each in _own_nodes(loop) if isinstance(each, ast.If)]
+
+
+def _loop_names(loop: ast.AST) -> set | None:
+    """The names that a `for` loop binds in each round: its item, and each name that its
+    own body assigns. None for a `while` loop, which binds no item."""
+    if isinstance(loop, ast.While):
+        return None
+    targets = [loop.target, *(target for each in _own_nodes(loop)
+                              if isinstance(each, ast.Assign) for target in each.targets)]
+    return {each.id for target in targets for each in ast.walk(target)
+            if isinstance(each, ast.Name)}
 
 
 def _follows_public_use(node: ast.AST) -> bool:
-    """A comprehension filter, or a loop or an `if` inside a loop, that reads
-    `x.is_public` and `x.alias` of one name."""
+    """A comprehension filter, or the `if` tests of one loop, that read `x.is_public` and
+    `x.alias` of one name. In a `for` loop the name is the item of the loop."""
     for sub in ast.walk(node):
         if isinstance(sub, ast.comprehension) and _reads_both(sub.ifs):
             return True
-        if isinstance(sub, (ast.For, ast.AsyncFor, ast.While)):
-            conditions = [inner.test for inner in ast.walk(sub) if isinstance(inner, ast.If)]
+        if isinstance(sub, LOOPS):
+            conditions = _own_ifs(sub)
             if isinstance(sub, ast.While):
                 conditions.append(sub.test)
-            if _reads_both(conditions):
+            if _reads_both(conditions, _loop_names(sub)):
                 return True
     return False
 
