@@ -241,8 +241,10 @@ perk holds and whose superperk does not gives no [`CE4006`](../error-catalog.md#
 analyzer reports the CE4022 of each kept refusal that no pass reported. The analysis can
 stop after `monomorphize`, before the typecheck pass, so this is the place that always
 runs. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` has no
-implementation to keep the refusal against; it is kept against each type with a written
-`Ord` and no `Eq` (`_mute_held`), and the CE4022 at that type is the one diagnostic. A kept
+implementation to keep the refusal against; it is kept against each held type that the
+derived walk of `Ord` answers with a written `Ord` and has no `Eq` (`_mute_held`, #1491), and
+the CE4022 at that type is the one diagnostic. A walk that names no such type keeps it against
+each type with a written `Ord` and no `Eq`. A kept
 refusal in a build with no error is an internal error (`CE0015`).
 
 ### Example

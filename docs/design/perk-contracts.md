@@ -48,13 +48,14 @@ an alias of one name before a dot: now CE3026), #1495 (a false CE4004 for a name
 times), #1496 (the CE4004 help drops `static` and the receiver mode), #1497 (the CE2060 wording
 for a static), #1501 (a refusal by a template of another perk: every refusal path of a perk
 implementation records its methods, the defaults that it omits included), #1504 (a perk
-method with the name of a built-in method gives CE0007) and #1505 (CE0000 for a growing instance
+method with the name of a built-in method gives CE0007), #1505 (CE0000 for a growing instance
 of a generic target: the method copies of a perk template, its default copies included, are
-links of the CE0151 chain).
+links of the CE0151 chain) and #1491 (the mute of a refused derived `Ord` names the held type
+that the derived walk names).
 
-These follow-up issues are open: #1491 (the mute of a refused derived `Ord`), #1498 (the cache
-key of a perk and the receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and
-the array base key) and #1502 (the superperk wording of CE3010 and CE4011).
+These follow-up issues are open: #1498 (the cache key of a perk and the receiver mode), #1499
+(one static ladder), #1500 (`providing_perk` and the array base key) and #1502 (the superperk
+wording of CE3010 and CE4011).
 
 ## 1. The rulings
 
@@ -313,7 +314,10 @@ fn main() i32:
   copy of the default, monomorphized for its type. A written method overrides the default and must
   match the contract ([CE4004](../error-catalog.md#ce4004),
   [CE0133](../error-catalog.md#ce0133), CE4014).
-- A missing method with no default is [CE4005](../error-catalog.md#ce4005).
+- A missing method with no default is [CE4005](../error-catalog.md#ce4005). The collect pass
+  records the missing method in the refusal record of the target (`_refuse_by_target`), so a call
+  of it (`p.name()`, `Point.make()`) gives no second diagnostic. A call of a method that no
+  contract of the type declares is still CE2008.
 - The compiler checks a default body ONE time, at the perk, with an opaque `Self` that the perk and
   its closure bound. It does this when no type implements the perk too. A fault is reported one
   time, at the perk, and the copies are muted.

@@ -126,7 +126,9 @@ A template whose body is correct gives no diagnostic, also when nothing calls it
   argument that has it, with the note that names the library (the behaviour before this
   work). A copy for a type argument that has no fault compiles.
 - **Not a template whose constraint names no perk.** [CE4003](../error-catalog.md#ce4003) is the one fault, and
-  the body would read a promise that does not exist.
+  the body would read a promise that does not exist. The template is refused, so its copies
+  are muted too: `T.default()` with no `use <default>` gives no CE2102 in the copy
+  (`_names_no_perk`).
 
 The statement rules of option (a) run on the written template: [CE0107](../error-catalog.md#ce0107), [CE0140](../error-catalog.md#ce0140),
 [CE2030](../error-catalog.md#ce2030), and the scope lints [CW1001](../error-catalog.md#cw1001) and [CW1002](../error-catalog.md#cw1002). A copy does not report them
