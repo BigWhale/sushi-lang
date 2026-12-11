@@ -1850,7 +1850,8 @@ class SemanticAnalyzer:
         the stdlib method it collides with, when a Sushi-source module declares it; the
         note then points at that declaration.
         """
-        from sushi_lang.semantics.generics.builtin_methods import reject_builtin_static_shadow
+        from sushi_lang.semantics.generics.builtin_methods import (
+            builtin_method_beats_perk, reject_builtin_static_shadow)
         from sushi_lang.semantics.generics.type_display import display_type
         from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
         from sushi_lang.semantics.typesys import IteratorType
@@ -1874,8 +1875,10 @@ class SemanticAnalyzer:
         else:
             diagnostic.note(
                 f"'{display_type(target_type)}.{method_name}()' is defined by the compiler")
-        if isinstance(target_type, IteratorType):
-            # An iterator is no target of a perk implementation.
+        # An iterator is no target of a perk implementation, and a built-in that answers
+        # before a perk refuses a perk method of its name too (#1504).
+        if isinstance(target_type, IteratorType) or builtin_method_beats_perk(
+                target_type, method_name, self.tables.derived_methods):
             diagnostic.help(
                 "a built-in method is always chosen before an extension method, so "
                 "this one could never be called -- rename it").emit()
