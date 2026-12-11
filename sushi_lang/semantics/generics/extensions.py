@@ -315,9 +315,7 @@ def monomorphize_perk_impl(
     # Each copy carries the template's spans, so a diagnostic in its body is told once
     # for all the instances, the rule of a generic function's instance (#648, #800).
     template_id = perk_template_id(template)
-    from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    key = perk_copy_key(perk_type_name(concrete_target_type) or str(concrete_target_type),
-                        template.impl.perk_name)
+    key = perk_copy_key(concrete_target_type, template.impl.perk_name)
     for method in methods:
         method.instance_of = method.name
         method.template_id = template_id
