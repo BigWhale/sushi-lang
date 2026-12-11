@@ -160,7 +160,6 @@ Runs the SHA-256 compression function on one block.
 - Parameter block: The 64 bytes of the block.
 :##
 fn compress256(poke u32[] state, u8[] block) ~:
-    let u32[64] k = K256
     let u32[] w = from([0; 64])
     foreach(t in 0..16):
         w[t] := ((block[4 * t] as u32) << 24) | ((block[4 * t + 1] as u32) << 16) | ((block[4 * t + 2] as u32) << 8) | (block[4 * t + 3] as u32)
@@ -179,7 +178,7 @@ fn compress256(poke u32[] state, u8[] block) ~:
     foreach(t in 0..64):
         let u32 big1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
         let u32 ch = (e & f) ^ ((e ^ 0xFFFFFFFF) & g)
-        let u32 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(k[t]).wrapping_add(w[t])
+        let u32 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K256[t]).wrapping_add(w[t])
         let u32 big0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
         let u32 maj = (a & b) ^ (a & c) ^ (b & c)
         let u32 t2 = big0.wrapping_add(maj)
@@ -285,7 +284,6 @@ Runs the SHA-512 compression function on one block.
 - Parameter block: The 128 bytes of the block.
 :##
 fn compress512(poke u64[] state, u8[] block) ~:
-    let u64[80] k = K512
     let u64[] w = from([0; 80])
     foreach(t in 0..16):
         let u64 word = 0
@@ -307,7 +305,7 @@ fn compress512(poke u64[] state, u8[] block) ~:
     foreach(t in 0..80):
         let u64 big1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41)
         let u64 ch = (e & f) ^ ((e ^ 0xFFFFFFFFFFFFFFFF) & g)
-        let u64 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(k[t]).wrapping_add(w[t])
+        let u64 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K512[t]).wrapping_add(w[t])
         let u64 big0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39)
         let u64 maj = (a & b) ^ (a & c) ^ (b & c)
         let u64 t2 = big0.wrapping_add(maj)
