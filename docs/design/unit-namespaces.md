@@ -1032,8 +1032,8 @@ This document owns these codes:
 |---|---|---|
 | **[CE3012](../error-catalog.md#ce3012)** | an unqualified use | the name is offered by more than one flat import; names every candidate, and says `as` resolves it |
 | **[CE3013](../error-catalog.md#ce3013)** | the `use` statement | the alias is already bound in this unit; the note points at what bound it |
-| **[CE3026](../error-catalog.md#ce3026)** | the type parameter | a type parameter has the name of an alias of its unit (section 8); the note points at the alias |
 | **[CE3014](../error-catalog.md#ce3014)** | the `use` statement | a `use` below a declaration; every import comes first (section 2.1) |
+| **[CE3026](../error-catalog.md#ce3026)** | the type parameter | a type parameter has the name of an alias of its unit (section 8); the note points at the alias |
 | CW3003 (retired) | an `extend` of a foreign type, at `--lib` build time ONLY | RETIRED by epic #1251: under R6 of `extension-visibility.md` a library makes no claim on a type for every consumer (section 8) |
 | **[CW3004](../error-catalog.md#cw3004)** | the `use` statement | `as` bound an empty namespace (section 4.4). A warning because a namespace is empty for three reasons and only one is a mistake. The import still brings the R6 extensions of its unit |
 | **[CE1005](../error-catalog.md#ce1005)** | the second declaration | one unit declares one name twice, in two kinds (section 8); the note points at the first declaration |

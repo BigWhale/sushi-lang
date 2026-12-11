@@ -1,0 +1,16 @@
+# The note of CE3026 points at the alias with its own line and column (a relational
+# diagnostic): the caret is at the type parameter, the note at 'U' of the `use`.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+# EXPECT_STDERR_CONTAINS: "test_err_type_parameter_alias_note_location.sushi:11:20: error [CE3026]"
+# EXPECT_STDERR_CONTAINS: "test_err_type_parameter_alias_note_location.sushi:6:24"
+use "helpers/spots" as U
+
+struct Point:
+    i32 x
+
+extend Point pick@(U)(U v) U:
+    return v
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0
