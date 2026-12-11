@@ -1,0 +1,25 @@
+# A default method of the perk ('twice') calls the method of the template on self, and the
+# template calls the default on a larger instance. A call of a copy in its own body is no
+# link of a chain, so the chain starts at the call in main, and the growth rule refuses
+# the ninth copy of the chain, with eighteen levels. The answer is the same in each run.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_with_a_self_call_in_a_default.sushi:20:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "the copy 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))))))))))).twice'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_with_a_self_call_in_a_default.sushi:24:13"
+perk Deep:
+    fn deep() i32
+    fn twice() i32:
+        return self.deep() + self.deep()
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.twice()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.twice())
+    return 0

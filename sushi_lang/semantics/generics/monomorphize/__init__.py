@@ -343,8 +343,10 @@ class Monomorphizer:
         """A call at `site`, in the body of the copy `parent`, names the copy `key` of a
         perk template. A call in a written body (no parent) starts the chain of `key`: its
         site wins, and `key` has no parent. Else the first call gives the site and the
-        parent as one pair. So the chain does not depend on the order of the bodies."""
-        if key in self._chain_starts:
+        parent as one pair. A call of the copy in its own body (`self.base()`, a default
+        that calls `self.deep()`) is no link of a chain and records nothing. So the chain
+        does not depend on the order of the bodies."""
+        if key in self._chain_starts or parent == key:
             return
         if parent is None:
             self._chain_starts.add(key)
@@ -352,8 +354,11 @@ class Monomorphizer:
             self.parents.pop(key, None)
         elif key not in self.sites:
             self.sites[key] = site
-            if parent != key:
-                self.parents[key] = parent
+            self.parents[key] = parent
+
+    def starts_a_chain(self, key: object) -> bool:
+        """Does a call in a written body name the perk copy `key` (`record_call_site`)?"""
+        return key in self._chain_starts
 
     def chain_start(self, key: object) -> object:
         """The first copy of the chain of `key`: the copy with no parent."""

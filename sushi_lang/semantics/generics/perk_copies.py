@@ -248,7 +248,7 @@ class PerkCopies:
         call)."""
         monomorphizer = self.monomorphizer
         start = monomorphizer.chain_start(key)
-        if start in monomorphizer.sites or not _is_perk_copy_key(start):
+        if monomorphizer.starts_a_chain(start) or not _is_perk_copy_key(start):
             template_id, target, perk = self._unjudged.pop(key)
             self._judge(template_id, target, perk)
 
