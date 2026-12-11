@@ -12,7 +12,7 @@ Any other static on `Iterator` is CE2102 (`reject_iterator_static`).
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -28,7 +28,7 @@ from sushi_lang.semantics.passes.types.arguments import (
     Parameters, check_arguments, marked_type, record_conventions, reject_misplaced_spread)
 from sushi_lang.semantics.passes.types.calls.builtin_signature import settle_builtin_instance
 from sushi_lang.semantics.passes.types.calls.methods import (
-    ResolvedMethod, resolve_extension_method, resolve_method)
+    resolve_extension_method, resolve_method)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.arrays import index_arguments
 from sushi_lang.semantics.passes.types.iterator_adapters import (
@@ -186,10 +186,9 @@ def next_call(validator: TypeValidator, value: e.ShirExpr, owner: Type,
     found = resolve_method(validator, owner, "next", extension_rung=lambda: (
         resolve_extension_method(validator, owner, "next", report=True, static=False,
                                  site=site)))
-    perk = isinstance(found, ResolvedMethod)
-    method = found.method if perk else found
+    method: Any = found.perk.method if found.perk is not None else found.extension
     callee = Method(value, validator.method_decl(owner, "next"),
                     receiver_mode(method.self_mode).convention)
-    if perk:
+    if found.perk is not None:
         return ResolvedCall(callee)
     return user_callee(callee, method, method.method_type_args)

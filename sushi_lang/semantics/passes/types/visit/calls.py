@@ -86,7 +86,7 @@ from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
 from sushi_lang.semantics.passes.types.calls.methods import (
-    RESOLUTION_REPORTED, ResolvedMethod, declaration_was_refused, extension_answering,
+    RESOLUTION_REPORTED, declaration_was_refused, extension_answering,
     extension_call_result_type, reject_uncloneable, reject_unhandled_channel_chain,
     resolve_method)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
@@ -377,13 +377,14 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
     found = resolve_method(
         validator, owner, name, static=True,
         extension_rung=lambda: resolve_user_method(validator, node, owner, name, static=True))
-    if isinstance(found, ResolvedMethod):
+    if found.perk is not None:
         if _refused_perk_method(validator, node, owner, name):
             return None
         return check_perk_static_call(validator, node, owner, name, typed)
-    if found.method is RESOLUTION_REPORTED:
+    user = found.extension
+    if user is None or user.method is RESOLUTION_REPORTED:
         return None
-    if found.method is None:
+    if user.method is None:
         if declaration_was_refused(validator, owner, name):
             # The collect pass refused the declaration of this static (CE4015) and said
             # so there: the call adds nothing.
@@ -395,8 +396,8 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
             reject_missing_static(validator, owner, name, node.loc)
         return None
     callee = Static(owner, validator.method_decl(owner, name))
-    typed = {**typed, **found.typed}
-    return _check_user_method(validator, node, owner, name, found._replace(typed=typed),
+    typed = {**typed, **user.typed}
+    return _check_user_method(validator, node, owner, name, user._replace(typed=typed),
                               callee)
 
 

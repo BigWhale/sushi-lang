@@ -8,8 +8,10 @@ the one function that asks the perk rung and then an extension rung. The arm of 
 call gives it the call-site form of the extension rung.
 
 The scan parses each module of the typecheck pass and finds each function that calls both
-a perk rung (`perk_impl_table.get_method`) and an extension rung
-(`resolve_extension_method` or `resolve_user_method`).
+a perk rung and an extension rung (`resolve_extension_method` or `resolve_user_method`).
+The perk rung has three spellings: `x.perk_impl_table.get_method`, `x.perk_impls.get_method`
+(the table of `validator.tables`), and `get_method` on a local name that holds one of the
+two.
 """
 from __future__ import annotations
 
@@ -23,8 +25,23 @@ STATIC_CALL = ("semantics/passes/types/visit/calls.py", "_check_static_of")
 EXTENSION_RUNGS = ("resolve_extension_method", "resolve_user_method")
 
 
+PERK_TABLES = ("perk_impl_table", "perk_impls")
+
+
+def _names_a_perk_table(value: ast.AST) -> bool:
+    return isinstance(value, ast.Attribute) and value.attr in PERK_TABLES
+
+
+def _perk_table_locals(node: ast.AST) -> set[str]:
+    """The local names that the function binds to a perk table (`table = v.perk_impl_table`)."""
+    return {target.id for each in ast.walk(node)
+            if isinstance(each, ast.Assign) and _names_a_perk_table(each.value)
+            for target in each.targets if isinstance(target, ast.Name)}
+
+
 def _called(node: ast.AST) -> set[str]:
     names = set()
+    tables = _perk_table_locals(node)
     for call in ast.walk(node):
         if not isinstance(call, ast.Call):
             continue
@@ -33,8 +50,9 @@ def _called(node: ast.AST) -> set[str]:
             names.add(func.id)
         elif isinstance(func, ast.Attribute):
             names.add(func.attr)
-            if (func.attr == "get_method" and isinstance(func.value, ast.Attribute)
-                    and func.value.attr == "perk_impl_table"):
+            if func.attr == "get_method" and (
+                    _names_a_perk_table(func.value)
+                    or (isinstance(func.value, ast.Name) and func.value.id in tables)):
                 names.add("perk_impl_table.get_method")
     return names
 

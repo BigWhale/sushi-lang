@@ -5,7 +5,7 @@ extension method and of a static are in `visit/calls.py`.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar, overload
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -244,6 +244,17 @@ class ResolvedMethod:
     method: object
 
 
+RungResult = TypeVar("RungResult")
+
+
+@dataclass(frozen=True)
+class RungAnswer(Generic[RungResult]):
+    """The answer of the ladder with the extension rung of a call site: the method of the
+    perk rung, else the answer of that extension rung. One of the two is None."""
+    perk: Optional[ResolvedMethod]
+    extension: Optional[RungResult]
+
+
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
                              method_name: str, report: bool = True,
                              static: bool = False, site: Optional[Span] = None,
@@ -438,9 +449,21 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     return None
 
 
+@overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False,
-                   extension_rung: Optional[Callable[[], object]] = None):
+                   extension_rung: None = None) -> Any: ...
+
+
+@overload
+def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
+                   report: bool = True, static: bool = False, *,
+                   extension_rung: Callable[[], RungResult]) -> RungAnswer[RungResult]: ...
+
+
+def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
+                   report: bool = True, static: bool = False,
+                   extension_rung: Optional[Callable[[], Any]] = None) -> Any:
     """The whole ladder for a USER-written method: a perk implementation, then extensions.
 
     A perk implementation is the sanctioned override and wins
@@ -456,16 +479,18 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     perk rung answers a static perk method (#1475), then the extension statics.
 
     `extension_rung` is the call-site form of the extension rungs (the report at the site
-    and the copy of a method-generic template). When the perk rung does not answer, the
-    ladder gives its answer as it is. The perk rung always answers a `ResolvedMethod`.
+    and the copy of a method-generic template). With it, the ladder answers a
+    `RungAnswer`: the perk rung's `ResolvedMethod`, else the answer of `extension_rung`.
     `report` is not read when `extension_rung` is given.
     """
     perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
                                                        static=static)
+    if extension_rung is not None:
+        if perk_method is not None:
+            return RungAnswer(perk=ResolvedMethod(method=perk_method), extension=None)
+        return RungAnswer(perk=None, extension=extension_rung())
     if perk_method is not None:
         return ResolvedMethod(method=perk_method)
-    if extension_rung is not None:
-        return extension_rung()
 
     method = resolve_extension_method(validator, receiver_type, method_name,
                                       report=report, static=static)
