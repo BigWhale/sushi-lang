@@ -15,6 +15,12 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
+The integer helpers (`gcd`, `lcm`, `checked_lcm`, `pow` and its checked, saturating and
+wrapping forms, `clamp`, `swap_bytes`) are in the module `<math/int>`
+(`sushi_lang/sushi_stdlib/src_sushi/math/int.sushi`). They are methods of the integer
+types too, so they need no import. A program loads `<math/int>` only when it calls one of
+them.
+
 ## Overview
 
 The math module provides mathematical operations for numeric types. All functions are
@@ -165,6 +171,51 @@ fn main() i32:
 are Sushi source. A method on a type narrower than 64 bits computes the result in a 64-bit
 type and then casts it with `as`. `wrapping_mul` on `u64` and `i64` multiplies the 32-bit
 halves.
+
+## Integer Helpers
+
+The module `<math/int>` gives these methods on the eight integer types. They need no
+import. `T` is the type of the receiver, and `U` is its unsigned twin (`u32` for `i32`, and
+`T` itself for an unsigned `T`). A `gcd` or an `lcm` is a result in `U`, because the
+magnitude of the smallest signed value (for example 2147483648 for `i32`) does not fit `T`.
+
+| Method | Returns | Rule |
+|---|---|---|
+| `a.gcd(T b)` | `U` | The greatest common divisor of the magnitudes. `x.gcd(0)` is the magnitude of `x`; `0.gcd(0)` is 0. It never fails |
+| `a.lcm(T b)` | `U` | The least common multiple of the magnitudes; 0 when one operand is 0. When it does not fit `U`, it follows the overflow mode, as `*` does |
+| `a.checked_lcm(T b)` | `Maybe@(U)` | The least common multiple, or `Maybe.None()` when it does not fit `U`. It never fails |
+| `a.pow(u32 e)` | `T` | The value to the power `e`; `x.pow(0)` is 1. When it does not fit `T`, it follows the overflow mode, as `*` does |
+| `a.checked_pow(u32 e)` | `Maybe@(T)` | The power, or `Maybe.None()` when it does not fit `T`. It never fails |
+| `a.saturating_pow(u32 e)` | `T` | The power, or the limit of `T` nearer to it: the smallest `T` for a negative value and an odd `e`, else the largest. It never fails |
+| `a.wrapping_pow(u32 e)` | `T` | The power modulo 2 to the power of the width of `T`; the result of `pow` in the wrap mode. It never fails |
+| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails |
+| `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails |
+
+```sushi
+fn main() i32:
+    let i32 n = 42
+    let u16 word = 0x1234
+    let i32 lowest = -2147483648
+    let u8 byte = 17
+    println("{lowest.gcd(0)}")           # 2147483648 (a u32)
+    println("{n.lcm(-4)}")               # 84
+    println("{byte.checked_lcm(19).is_none()}")  # true: 323 does not fit a u8
+    let i32 ten = 10
+    println("{ten.pow(9)}")                         # 1000000000
+    println("{ten.checked_pow(10).is_none()}")      # true
+    println("{ten.saturating_pow(10)}")             # 2147483647
+    println("{ten.wrapping_pow(10)}")               # 1410065408
+    println("{n.clamp(0, 10)}")          # 10
+    println("{n.clamp(100, 50)}")        # 50
+    println("{word.swap_bytes()}")       # 13330 (0x3412)
+    return 0
+```
+
+`swap_bytes` compiles to the LLVM intrinsic `llvm.bswap`. The `pow` methods multiply by
+squaring, so a large exponent takes at most 32 steps. They do not square the base after the
+last bit of the exponent, so `2.pow(30)` on an `i32` does not stop the program in the trap
+mode. The exponent is a `u32`, so a negative exponent is a compile error (CE2073 for a
+literal).
 
 ## Floating-Point Functions
 

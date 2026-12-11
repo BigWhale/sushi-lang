@@ -1,0 +1,13 @@
+# A program that calls no method of <math/int> does not load that module: the build
+# reports only the program and <math>, which holds abs.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "4\n"
+# EXPECT_REBUILT: test_run_no_helper_loads_no_module
+# EXPECT_CACHED: math
+
+fn main(string[] args) i32:
+    let i32 x = (args.len() as i32) - 5
+    println("{x.abs()}")
+    return 0

@@ -59,6 +59,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "io/glob": _SRC_SUSHI_ROOT / "io" / "glob.sushi",
     "io/path": _SRC_SUSHI_ROOT / "io" / "path.sushi",
     "math": _SRC_SUSHI_ROOT / "math.sushi",
+    "math/int": _SRC_SUSHI_ROOT / "math" / "int.sushi",
     "net/dns": _SRC_SUSHI_ROOT / "net" / "dns.sushi",
     "net/error": _SRC_SUSHI_ROOT / "net" / "error.sushi",
     "net/handle": _SRC_SUSHI_ROOT / "net" / "handle.sushi",
@@ -91,7 +92,7 @@ SOURCE_STDLIB_MODULES.update({
 # (R2): a name of the module still needs the import.
 BUILTIN_TYPE_METHOD_MODULES = frozenset({
     "collections/iter", "collections/sort", "collections/strings", "encoding/binary",
-    "math", "text/ascii",
+    "math", "math/int", "text/ascii",
 })
 
 

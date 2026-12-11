@@ -1,0 +1,15 @@
+# gcd on a signed type gives its unsigned twin; on an unsigned type, the same type.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6 128 5 4\n"
+
+fn main() i32:
+    let i32 a = -12
+    let u32 g = a.gcd(18)
+    let i8 b = -128
+    let u8 h = b.gcd(0)
+    let i16 c = 10
+    let u16 k = c.gcd(-15)
+    let u64 d = 12
+    let u64 m = d.gcd(8)
+    println("{g} {h} {k} {m}")
+    return 0

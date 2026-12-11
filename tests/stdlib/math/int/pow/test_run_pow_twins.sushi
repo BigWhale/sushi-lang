@@ -1,0 +1,51 @@
+# pow and its twins on the integer types, in the trap mode. pow does not square the base
+# after the last bit of the exponent, so a result that fits never traps. The twins never
+# trap. A large exponent finishes at once.
+# TIMEOUT_SECONDS: 10
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1024\n-8\n1\n0\n1073741824\n-2147483648\n1\n-1\n1073741824\n-2147483648\nNone\nNone\n2147483647\n-2147483648\n2147483647\n1410065408\n-2147483648\n243\nNone\n255\n217\n-13\n9223372036854775808\nNone\n0\n-6289078614652622815\n"
+
+fn show@(T: Display)(Maybe@(T) m) string:
+    match m:
+        Maybe.Some(v) -> return "{v}"
+        Maybe.None() -> return "None"
+
+fn main() i32:
+    let i32 two = 2
+    let i32 minus_two = -2
+    let i32 zero = 0
+    let i32 one = 1
+    let i32 minus_one = -1
+    let i32 ten = 10
+    let i32 minus_three = -3
+    println("{two.pow(10)}")
+    println("{minus_two.pow(3)}")
+    println("{zero.pow(0)}")
+    println("{zero.pow(5)}")
+    println("{two.pow(30)}")
+    println("{minus_two.pow(31)}")
+    println("{one.pow(4294967295)}")
+    println("{minus_one.pow(4294967295)}")
+    println(show(two.checked_pow(30)))
+    println(show(minus_two.checked_pow(31)))
+    println(show(two.checked_pow(31)))
+    println(show(ten.checked_pow(10)))
+    println("{ten.saturating_pow(10)}")
+    println("{minus_three.saturating_pow(21)}")
+    println("{minus_three.saturating_pow(22)}")
+    println("{ten.wrapping_pow(10)}")
+    println("{two.wrapping_pow(31)}")
+    let u8 three = 3
+    println("{three.pow(5)}")
+    println(show(three.checked_pow(6)))
+    println("{three.saturating_pow(6)}")
+    println("{three.wrapping_pow(6)}")
+    let i8 three8 = 3
+    println("{three8.wrapping_pow(5)}")
+    let u64 two64 = 2
+    println("{two64.pow(63)}")
+    println(show(two64.checked_pow(64)))
+    println("{two64.wrapping_pow(64)}")
+    let i64 three64 = 3
+    println("{three64.wrapping_pow(40)}")
+    return 0

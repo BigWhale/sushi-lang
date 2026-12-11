@@ -1,0 +1,14 @@
+# In the wrap mode, a pow that does not fit its type loses the high bits, as `*` does, and
+# gives the result of wrapping_pow.
+# COMPILER_FLAGS: --overflow=wrap
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1410065408\n217\n-2147483648\n"
+
+fn main(string[] args) i32:
+    let i32 ten = 9 + (args.len() as i32)
+    println("{ten.pow(10)}")
+    let u8 three = 2 + (args.len() as u8)
+    println("{three.pow(6)}")
+    let i32 two = 1 + (args.len() as i32)
+    println("{two.pow(31)}")
+    return 0
