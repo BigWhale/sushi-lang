@@ -77,7 +77,8 @@ compiled like user code instead of precompiled to bitcode. Among them:
   block), the constants `PI`, `E` and `TAU`, and the methods `abs`, `min`, `max`
   and `divmod` on the number types. It has no `.bc`, so it is in `_virtual_units`.
 - `math/int` (`src_sushi/math/int.sushi`) — the integer helpers on the eight
-  integer types: `gcd`, `lcm`, `checked_lcm`, `clamp` and `swap_bytes`. They are methods of built-in types, so
+  integer types: `gcd`, `lcm`, `checked_lcm`, the `pow` family, `clamp` and
+  `swap_bytes`. They are methods of built-in types, so
   a program loads the module only when it calls one. It has no `.bc`, so it is
   in `_virtual_units`.
 - `random` (`src_sushi/random.sushi`) — all of `<random>`: `rand`, `rand_f64`,

@@ -13,7 +13,7 @@ overflow mode, and they never stop the program.
 
 unsafe external "C" as llvm because "the LLVM math and saturating intrinsics":
     fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
-    fn pow(f64 base, f64 exponent) f64 = "llvm.pow.f64"
+    fn pow_f64(f64 base, f64 exponent) f64 = "llvm.pow.f64"
     fn floor(f64 x) f64 = "llvm.floor.f64"
     fn ceil(f64 x) f64 = "llvm.ceil.f64"
     fn round(f64 x) f64 = "llvm.round.f64"
@@ -101,7 +101,7 @@ Gives `base` to the power `exponent`.
   This prints `1024`.
 :##
 public fn pow(f64 base, f64 exponent) f64:
-    return llvm.pow(base, exponent)
+    return llvm.pow_f64(base, exponent)
 
 ##:
 Gives the largest whole number that is not more than `x`.

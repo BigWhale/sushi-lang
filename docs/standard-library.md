@@ -349,7 +349,8 @@ type-suffixed variants):
 - Utility: `hypot()`
 - Constants: `PI`, `E`, `TAU`
 - Integer helpers (`<math/int>`, no import): `a.gcd(b)`, `a.lcm(b)` and `a.checked_lcm(b)`
-  (the result is the unsigned twin), `a.clamp(lo, hi)` (the bounds are put in
+  (the result is the unsigned twin), `a.pow(e)` with `checked_pow`, `saturating_pow`
+  and `wrapping_pow` (`e` is a `u32`), `a.clamp(lo, hi)` (the bounds are put in
   order first) and `a.swap_bytes()` on each integer type
 
 ### Time (`use <time>`)
