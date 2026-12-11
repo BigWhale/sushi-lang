@@ -24,15 +24,26 @@ def _attributes(node: ast.AST) -> set:
             if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name)}
 
 
+def _reads_both(conditions: list) -> bool:
+    """Do the conditions read `x.is_public` and `x.alias` of one name?"""
+    read = set()
+    for cond in conditions:
+        read |= _attributes(cond)
+    names = {name for name, attr in read if attr == "is_public"}
+    return any((name, "alias") in read for name in names)
+
+
 def _follows_public_use(node: ast.AST) -> bool:
-    """A comprehension whose filter reads `x.is_public` and `x.alias` of one name."""
+    """A comprehension filter, or a loop or an `if` inside a loop, that reads
+    `x.is_public` and `x.alias` of one name."""
     for sub in ast.walk(node):
-        if isinstance(sub, ast.comprehension):
-            read = set()
-            for cond in sub.ifs:
-                read |= _attributes(cond)
-            names = {name for name, attr in read if attr == "is_public"}
-            if any((name, "alias") in read for name in names):
+        if isinstance(sub, ast.comprehension) and _reads_both(sub.ifs):
+            return True
+        if isinstance(sub, (ast.For, ast.AsyncFor, ast.While)):
+            conditions = [inner.test for inner in ast.walk(sub) if isinstance(inner, ast.If)]
+            if isinstance(sub, ast.While):
+                conditions.append(sub.test)
+            if _reads_both(conditions):
                 return True
     return False
 
