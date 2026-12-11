@@ -1,6 +1,7 @@
 """LLVM backend orchestrator for the Sushi language compiler."""
 from __future__ import annotations
-from typing import TYPE_CHECKING, Callable, Dict, NoReturn, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, NoReturn, Optional
+from weakref import WeakKeyDictionary
 
 from llvmlite import ir
 
@@ -116,6 +117,10 @@ class LLVMCodegen:
         # The out-of-line functions of the derived contracts (`Eq`, `Ord`, `Display`),
         # by symbol. Per module, for the lifecycle caches' reason.
         self._contract_funcs: Dict[str, ir.Function] = {}
+        # The read-only global of each aggregate constant (`static_address`, ir.md 8.4),
+        # for each module. The key is the module, so a module swap needs no save.
+        self.statics: WeakKeyDictionary[ir.Module, Dict[Any, ir.GlobalVariable]] = (
+            WeakKeyDictionary())
 
     # Centralized memory management function declarations.
     # Private: allocate through backend.memory.heap.emit_malloc, which null-checks

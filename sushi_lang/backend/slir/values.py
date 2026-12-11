@@ -22,6 +22,7 @@ reads too.
 from __future__ import annotations
 
 import hashlib
+import struct
 from functools import partial
 from typing import Any, Callable
 
@@ -110,26 +111,44 @@ def global_address(state: FunctionState, symbol: str) -> ir.Value:
 def static_address(state: FunctionState, constant: k.Constant, ty: Type) -> ir.GlobalVariable:
     """The one read-only global of an aggregate constant in the module (ir.md 8.4): private,
     `unnamed_addr` and constant, named by a digest of its initializer, so each value has
-    one global in a module."""
+    one global in a module. The global of each value is kept for its module, so a second
+    read of the value builds no initializer again."""
     if not isinstance(constant, k.Aggregate):
         state.fault(f"the static {constant} is no aggregate constant")
+    module = state.codegen.module
+    known = state.codegen.statics.setdefault(module, {})
+    key = (ty, _static_key(constant))
+    if key in known:
+        return known[key]
     initializer = constant_value(state, constant)
     if initializer.type != state.codegen.types.ll_type(ty):
         state.fault(f"the static {constant} is no value of {ty}")
     text = str(initializer)
     name = _static_name(text)
-    module = state.codegen.module
     found = module.globals.get(name)
     if isinstance(found, ir.GlobalVariable):
         if found.initializer is None or str(found.initializer) != text:
             state.fault(f"the global '{name}' already holds another value")
+        known[key] = found
         return found
     static = ir.GlobalVariable(module, initializer.type, name=name)
     static.linkage = "private"
     static.unnamed_addr = True
     static.global_constant = True
     static.initializer = initializer
+    known[key] = static
     return static
+
+
+def _static_key(constant: k.Constant) -> Any:
+    """The key of `constant` in the memo of `static_address`. A float is its bit pattern,
+    because `0.0 == -0.0` and the two values have two initializers."""
+    match constant:
+        case k.Float(value, ty):
+            return k.Float, ty, struct.pack("<d", value)
+        case k.Aggregate(ty, parts, variant):
+            return k.Aggregate, ty, variant, tuple(_static_key(part) for part in parts)
+    return constant
 
 
 def _static_name(initializer: str) -> str:
