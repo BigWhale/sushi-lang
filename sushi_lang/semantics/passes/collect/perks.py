@@ -1687,7 +1687,7 @@ class PerkCollector:
             return _KEPT
 
         if not self.perks.get(perk_name):
-            reject_unknown_perk(self.r, perk_name_span, perk_name)
+            reject_unknown_perk(self.r, perk_name_span, perk_name, self.perks)
             return _REFUSED
 
         if perk_name == self.DROP_PERK and _is_built_in(target_type):

@@ -1,0 +1,21 @@
+# A user perk `Zero` declares `static fn default`. A call `Q.default()` on a type that does
+# not implement it is CE2102 with the help to declare the static, and no help to import
+# `<default>`: a perk of the build already has the static (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_LACKS: use <default>
+perk Zero:
+    static fn default() Self
+
+struct Point:
+    i32 x
+
+extend Point with Zero:
+    static fn default() Point:
+        return Point(x: 0)
+
+struct Q:
+    i32 y
+
+fn main() i32:
+    let Q q = Q.default()
+    return q.y

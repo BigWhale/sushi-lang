@@ -281,18 +281,28 @@ def stdlib_perk_index() -> tuple[tuple[str, str, frozenset], ...]:
 
 
 def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str] = None,
-                            imported: Any = None) -> Optional[str]:
+                            imported: Any = None, perks: Any = None) -> Optional[str]:
     """The help that names the stdlib import for an unknown perk or a missing static.
 
     `perk` asks which module declares a perk of that name; `static` asks which module
     declares a perk with that static method. `imported(module)` says whether the unit
     already imports the module: then the import is not the fix, and the answer is None.
     None also when no source stdlib module declares it (#1517).
+
+    `perks` is the perk table of the build. A perk that the build declares answers before
+    the stdlib: a stdlib row with the name of a declared perk is skipped (the import would
+    be a duplicate perk), and a declared perk with the static gives no import help.
     """
     from sushi_lang.semantics.namespaces import import_help, import_target
 
+    if static is not None and perks is not None:
+        from sushi_lang.semantics.generics.opaque import providing_perks
+        if providing_perks(perks, static, static=True):
+            return None
     for module, name, statics in stdlib_perk_index():
         if imported is not None and imported(module):
+            continue
+        if perks is not None and perks.get(name) is not None:
             continue
         if perk is not None and name == perk:
             return import_help(module, stdlib=True)
@@ -303,13 +313,13 @@ def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str]
     return None
 
 
-def reject_unknown_perk(reporter: Any, span: Any, perk: str) -> None:
+def reject_unknown_perk(reporter: Any, span: Any, perk: str, perks: Any) -> None:
     """CE4003 for a perk that no unit of the build declares, at an implementation or a
     constraint. When a source stdlib module declares it, the help names the import."""
     from sushi_lang.internals import errors as er
 
     diag = er.emit_with(reporter, er.ERR.CE4003, span, perk=perk)
-    help_line = stdlib_perk_import_help(perk=perk)
+    help_line = stdlib_perk_import_help(perk=perk, perks=perks)
     if help_line is not None:
         diag = diag.help(help_line)
     diag.emit()

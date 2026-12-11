@@ -47,7 +47,8 @@ def check_constraint_perks(validator, program) -> None:
         if reject_out_of_scope_perk(validator, site.perk_name, site.span):
             continue
         if validator.perk_table.get(site.perk_name) is None:
-            reject_unknown_perk(validator.reporter, site.span, site.perk_name)
+            reject_unknown_perk(validator.reporter, site.span, site.perk_name,
+                                validator.perk_table)
 
 
 def reject_unnamable_implemented_perk(validator, impl: ExtendWithDef) -> bool:

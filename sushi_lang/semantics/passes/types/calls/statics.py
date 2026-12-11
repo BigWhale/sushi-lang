@@ -193,7 +193,8 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
         diag.help("an iterator has no static method but 'Iterator.new': write a free "
                   "function")
     elif (import_line := stdlib_perk_import_help(
-            static=method, imported=validator.scope.brings_methods_of)) is not None:
+            static=method, imported=validator.scope.brings_methods_of,
+            perks=validator.perk_table)) is not None:
         diag.help(import_line)
     else:
         diag.help(f"declare it as 'extend {display_type(target)} static "
