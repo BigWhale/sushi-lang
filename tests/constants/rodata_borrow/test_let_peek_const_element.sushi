@@ -1,0 +1,11 @@
+# A `peek` reference to an element of a constant reads it in place (#1487).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n3 2\n"
+
+const i32[3] T = [3, 1, 2]
+
+fn main() i32:
+    println("Mostly Harmless")
+    let peek i32 first = T[0]
+    let peek i32 last = T[2]
+    println("{first} {last}")
+    return 0
