@@ -144,8 +144,9 @@ the end of this section.
   that a template of another perk refuses with CE4015 or CE4002, a template that a concrete
   implementation of another perk refuses with CE4015, CE4016 for `Drop` on `T[]`
   (`extend@(T) T[] with Drop`, then `xs.drop()`), CE4012, the refusal of a private perk of
-  another unit, a duplicate implementation (CE4002) and a reference target (CE2420,
-  `extend peek Point with P`, keyed by `Point`). Each refusal now records the methods
+  another unit, a duplicate implementation (CE4002), a reference target (CE2420,
+  `extend peek Point with P`, keyed by `Point`) and a method with type parameters of its own
+  (CE4010). Each refusal now records the methods
   that the implementation writes and the defaults of its perk that it omits, by the key of
   #1492. A call of a method that the implementation does not declare is still CE2008, and a
   call of a method that another implementation gives is still checked.

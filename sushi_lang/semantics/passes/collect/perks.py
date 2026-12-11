@@ -1252,6 +1252,8 @@ class PerkCollector:
                       "its implementation; a generic method is a plain extension "
                       "method ('extend T name@(U)(...)')").emit()
             refused = True
+        if refused:
+            self._refuse_by_target(impl)
         return refused
 
     def _reject_bad_drop_target(self, impl: ExtendWithDef, target_type: Optional[Type],
@@ -1370,10 +1372,20 @@ class PerkCollector:
         target_type = impl.target_type
         er.emit(self.r, ERR.CE4017, impl.perk_name_span or impl.loc,
                 type=display_type(target_type))
-        type_name = refusal_key(impl, perk_type_name(target_type))
-        if type_name is not None:
-            self._refuse_methods(type_name, impl)
+        self._refuse_by_target(impl)
         return True
+
+    def _refuse_by_target(self, impl: ExtendWithDef, key: Optional[str] = None) -> None:
+        """Record the methods of a refused implementation under `key`, or under the
+        key of its written target (`refusal_key`). A reference target (CE2420) is keyed
+        by its referent, the type of the receiver that a call has (`refusal_keys`)."""
+        if key is None:
+            target = impl.target_type
+            if isinstance(target, ReferenceType):
+                target = target.referenced_type
+            key = refusal_key(impl, perk_type_name(target))
+        if key is not None:
+            self._refuse_methods(key, impl)
 
     def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
         """Record every method of a refused implementation, so its calls stay silent:
@@ -1576,19 +1588,13 @@ class PerkCollector:
         A template is re-filed by the caller: its target names a type parameter, so it
         registers nothing here and one copy per instantiation is registered later.
 
-        The one exit of every refusal: the methods of a refused implementation are
-        recorded, so a call of one gives no second diagnostic (#1501).
+        The methods of a refused implementation are recorded (`_refuse_by_target`, the
+        one writer that the pre-filters of `collect_implementations` call too), so a call
+        of one gives no second diagnostic (#1501).
         """
         filed = self._collect_perk_impl(impl)
         if filed.refused:
-            # A reference target (CE2420) is keyed by its referent, the type of the
-            # receiver that a call has (`refusal_keys`).
-            target = impl.target_type
-            if isinstance(target, ReferenceType):
-                target = target.referenced_type
-            key = filed.key or refusal_key(impl, perk_type_name(target))
-            if key is not None:
-                self._refuse_methods(key, impl)
+            self._refuse_by_target(impl, filed.key)
         return filed.leaves
 
     def _collect_perk_impl(self, impl: ExtendWithDef) -> _Filed:

@@ -1,0 +1,20 @@
+# An implementation that CE4010 refuses records its methods, the omitted defaults
+# included, so a call of one gives no second diagnostic (#1501).
+# EXPECT_ERROR_CODES_EXACT: CE4010
+perk Show:
+    fn show() string
+    fn tag() string:
+        return "t"
+
+struct Point:
+    i32 x
+
+extend Point with Show:
+    fn show@(U)() string:
+        return "p"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.show())
+    println(p.tag())
+    return 0

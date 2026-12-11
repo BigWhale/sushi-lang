@@ -1,0 +1,17 @@
+# A generic-target template that CE4010 refuses records its methods under its base, so a
+# call on an instance gives no second diagnostic (#1501).
+# EXPECT_ERROR_CODES_EXACT: CE4010
+perk Show:
+    fn show() string
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Show:
+    fn show@(U)() string:
+        return "p"
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println(b.show())
+    return 0
