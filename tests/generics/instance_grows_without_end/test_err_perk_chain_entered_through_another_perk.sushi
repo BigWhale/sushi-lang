@@ -1,0 +1,31 @@
+# The program enters the chain of the perk template 'Deep' through the template of another
+# perk: main calls 'p.entry()' on a deep instance, and the copy of 'Entry' calls
+# 'self.deep()'. The copies of 'Entry' for the smaller instances, which only the type
+# arguments name, call 'self.deep()' too, but no call starts their chains. So the note of
+# CE0151 is at the call in main, as for a chain of generic functions with the same bodies.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_entered_through_another_perk.sushi:26:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "= note: this instance is required by the call here"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_entered_through_another_perk.sushi:30:13"
+perk Deep:
+    fn deep() i32
+
+perk Entry:
+    fn entry() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Entry:
+    fn entry() i32:
+        return self.deep()
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.entry())
+    return 0

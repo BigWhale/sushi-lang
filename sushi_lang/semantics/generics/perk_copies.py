@@ -274,23 +274,67 @@ class PerkCopies:
         for key in list(self._unjudged):
             self._judge_when_reached(key)
 
-    def _judge_when_reached(self, key: object) -> None:
-        """Judge the cut copy `key` when its chain starts at a call: a call in a written
+    def _starts(self, key: object) -> bool:
+        """Does a call start the chain of `key` as its record holds it: a call in a written
         body names its first copy, or its first copy is a function copy (made for a
-        call)."""
+        call)?"""
         monomorphizer = self.monomorphizer
         start = monomorphizer.chain_start(key)
-        if monomorphizer.starts_a_chain(start) or not _is_perk_copy_key(start):
+        return monomorphizer.starts_a_chain(start) or not _is_perk_copy_key(start)
+
+    def _is_reached(self, key: object) -> bool:
+        """Does a call start the chain of the copy `key` (`_starts`)?
+
+        A copy for an instance that only a type argument names is cut all the same, and
+        the first call that names a copy can be in such a copy. So when no call starts the
+        chain of `key`, each copy of the chain takes the first other call that names it
+        and whose chain a call starts, if there is one: the chain and the note of CE0151
+        then go to that call, as for a function chain (#1518). Each call of the per-unit
+        loop is recorded before a copy is judged, so the order of the bodies in the loop
+        does not change the answer."""
+        if self._starts(key):
+            return True
+        monomorphizer = self.monomorphizer
+        seen: Set[object] = set()
+        current: object = key
+        while _is_perk_copy_key(current) and current not in seen:
+            seen.add(current)
+            calls = self._other_calls.get(current, [])
+            for position, (asker, method) in enumerate(calls):
+                site, parent = asker
+                if parent is not None and parent not in seen and self._starts(parent):
+                    held = monomorphizer.take_call_site(current, site, parent)
+                    calls[position] = (held, method)
+                    return True
+            current = monomorphizer.parents.get(current)
+        return False
+
+    def _judge_when_reached(self, key: object) -> None:
+        """Judge the cut copy `key` when its chain starts at a call (`_is_reached`)."""
+        if self._is_reached(key):
             template_id, target, perk = self._unjudged.pop(key)
             self._judge(template_id, target, perk)
 
-    def take_judged_pending(self) -> List[Tuple[Any, Any]]:
+    def take_judged_pending(self, *, release: bool = False) -> List[Tuple[Any, Any]]:
         """Hand over the copies cut since the last call that the growth rule does not
-        refuse. A refused copy answers its call, and no body of its chain is placed."""
-        from sushi_lang.semantics.generics.extension_targets import perk_template_id
-        return [(template, copy) for template, copy in self.take_pending()
-                if not self._judge(perk_template_id(template), copy.impl.target_type,
-                                   template.impl.perk_name)]
+        refuse. A refused copy answers its call, and no body of its chain is placed.
+
+        A copy whose chain no call starts yet waits, unless `release`: a copy that the
+        same round checks (a late function copy) can start it, and the note of CE0151 is
+        then at the call that starts it. The analyzer releases the copies that wait when
+        the fixpoint has nothing more to check."""
+        from sushi_lang.semantics.generics.extension_targets import (
+            perk_copy_key, perk_template_id)
+        handed: List[Tuple[Any, Any]] = []
+        waiting: List[Tuple[Any, Any]] = []
+        for template, copy in self.take_pending():
+            target, perk = copy.impl.target_type, template.impl.perk_name
+            if not release and not self._is_reached(perk_copy_key(target, perk)):
+                waiting.append((template, copy))
+            elif not self._judge(perk_template_id(template), target, perk):
+                handed.append((template, copy))
+        self.pending = waiting + self.pending
+        return handed
 
     def refuse_pending(self) -> None:
         """CE0151 with no count for each copy that waits when the copy fixpoint stops at

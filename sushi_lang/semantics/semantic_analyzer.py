@@ -1084,7 +1084,10 @@ class SemanticAnalyzer:
                                            drop_type_names(self.tables.perk_impls)),
                         monomorphizer):
                     continue
-                break
+                perk_copies = self._place_perk_copies(monomorphizer, compilation_order,
+                                                      release=True)
+                if not perk_copies:
+                    break
             checked = len(self.monomorphized_extensions)
             units = {u.name: u for u in compilation_order if u.ast is not None}
             copies: list[tuple[Unit, Any]] = [
@@ -1192,9 +1195,10 @@ class SemanticAnalyzer:
         if fn_instantiations:
             monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
 
-    def _place_perk_copies(self, monomorphizer, compilation_order: list[Unit]
-                                 ) -> list[tuple[Unit, ExtendWithDef]]:
-        """Put each perk copy cut since the last round in its home unit.
+    def _place_perk_copies(self, monomorphizer, compilation_order: list[Unit], *,
+                           release: bool = False) -> list[tuple[Unit, ExtendWithDef]]:
+        """Put each perk copy cut since the last round in its home unit. With `release`,
+        also each copy whose chain no call starts yet (`PerkCopies.take_judged_pending`).
 
         A copy is cut on demand (`generics/perk_copies.py`), at any point from the
         `monomorphize` stage on, and its body waits until here: placed during the
@@ -1204,7 +1208,7 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, copy in self.perk_copies.take_judged_pending():
+        for template, copy in self.perk_copies.take_judged_pending(release=release):
             home = self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
                                          compilation_order, monomorphizer, fn_instantiations)
             if home is not None:

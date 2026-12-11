@@ -1177,7 +1177,11 @@ the type and the perk and no method: a copy holds every method, so a chain of co
 chain of the whole implementation. The record of a copy holds one call (its site and the copy
 that makes it); the rule keeps each other call that names the copy, and when the copy is
 refused it judges the chain through each such call that is in another copy. A call that grows
-is another fault, with a CE0151 at its own site (#1518). A perk implementation
+is another fault, with a CE0151 at its own site (#1518). A copy that waits for its place is
+judged only when a call starts its chain, or when the fixpoint has nothing more to check; and
+when no call starts the chain of a copy, a copy of that chain takes another call that names it
+and whose chain a call starts. So a chain that main enters through a generic function or
+through the template of another perk has its note at the call in main. A perk implementation
 on one instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
 dropped before the per-unit loop; when a late cut interns the instance, the copy fixpoint puts
 the implementation back into its unit and checks it as it checks a perk copy. No path of

@@ -365,6 +365,16 @@ class Monomorphizer:
             return False
         return True
 
+    def take_call_site(self, key: object, site: tuple, parent: object) -> tuple:
+        """Give the copy `key`, not a chain start, the call at `site` in the copy `parent`
+        as its site and parent, in place of the call that its record holds. Answers the
+        call that the record held, as (site, parent). `PerkCopies` takes a call that
+        starts a chain in place of one that no call starts (#1518)."""
+        held = (self.sites.get(key), self.parents.get(key))
+        self.sites[key] = site
+        self.parents[key] = parent
+        return held
+
     def starts_a_chain(self, key: object) -> bool:
         """Does a call in a written body name the perk copy `key` (`record_call_site`)?"""
         return key in self._chain_starts

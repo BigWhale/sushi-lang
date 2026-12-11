@@ -178,6 +178,13 @@ the end of this section.
   growth rule said nothing. The rule now judges each other call that names a refused copy,
   and a call that grows is a CE0151 at its own site. Two calls in one copy that name the
   same larger copy (`w.deep() + w.deep()`) are still one fault, as for a generic function.
+- **The note of a perk chain that a function or another perk enters is at the call in
+  main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
+  or calls a method of another perk template that calls it, the CE0151 had no note, or a
+  note at the call in the template. The copy that no call reaches now waits until the
+  copies of the same round are checked, and a copy that only a type argument names gives
+  its place in the chain to a call that main starts. The note is now at the call in main,
+  as for a chain of generic functions.
 - **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
   derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
   `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against
