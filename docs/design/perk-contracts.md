@@ -49,9 +49,9 @@ times), #1496 (the CE4004 help drops `static` and the receiver mode), #1497 (the
 for a static) and #1504 (a perk method with the name of a built-in method gives CE0007).
 
 These follow-up issues are open: #1491 (the mute of a refused derived `Ord`), #1498 (the cache
-key of a perk and the receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and the array base key), #1501
-(a refusal by a template of another perk), #1502 (the superperk wording of CE3010 and CE4011),
-#1505 (CE0000 for a growing instance of a generic target).
+key of a perk and the receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and
+the array base key), #1501 (a refusal by a template of another perk), #1502 (the superperk
+wording of CE3010 and CE4011), #1505 (CE0000 for a growing instance of a generic target).
 
 ## 1. The rulings
 
