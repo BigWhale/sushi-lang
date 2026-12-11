@@ -60,7 +60,7 @@ Complete reference for Sushi's standard library modules and types.
 - [URLs](stdlib/net/url.md) - lexical URL splitting
 
 ### System Modules
-- [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, and the `divmod` method)
+- [Math](stdlib/system/math.md) - Mathematical operations (abs, min, max, sqrt, pow, trig, the `divmod` method, and the integer helpers of `<math/int>`)
 - [Random](stdlib/system/random.md) - Pseudo-random number generation (rand, rand_range, rand_f64, srand) and secure random bytes
 - [Time](stdlib/system/time.md) - Sleep, the wall clock, the monotonic clock, `Duration` and `Instant`
 - [Date](stdlib/system/date.md) - `DateTime`, an instant in UTC with its calendar date
@@ -348,6 +348,8 @@ type-suffixed variants):
 - Exponential / logarithm: `exp()`, `exp2()`, `log()`, `log2()`, `log10()`
 - Utility: `hypot()`
 - Constants: `PI`, `E`, `TAU`
+- Integer helpers (`<math/int>`, no import): `a.clamp(lo, hi)` (the bounds are put in
+  order first) and `a.swap_bytes()` on each integer type
 
 ### Time (`use <time>`)
 

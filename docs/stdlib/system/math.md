@@ -15,6 +15,11 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
+The integer helpers (`clamp`, `swap_bytes`) are in the module `<math/int>`
+(`sushi_lang/sushi_stdlib/src_sushi/math/int.sushi`). They are methods of the integer
+types too, so they need no import. A program loads `<math/int>` only when it calls one of
+them.
+
 ## Overview
 
 The math module provides mathematical operations for numeric types. All functions are
@@ -165,6 +170,28 @@ fn main() i32:
 are Sushi source. A method on a type narrower than 64 bits computes the result in a 64-bit
 type and then casts it with `as`. `wrapping_mul` on `u64` and `i64` multiplies the 32-bit
 halves.
+
+## Integer Helpers
+
+The module `<math/int>` gives these methods on the eight integer types. They need no
+import.
+
+| Method | Returns | Rule |
+|---|---|---|
+| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails |
+| `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails |
+
+```sushi
+fn main() i32:
+    let i32 n = 42
+    let u16 word = 0x1234
+    println("{n.clamp(0, 10)}")          # 10
+    println("{n.clamp(100, 50)}")        # 50
+    println("{word.swap_bytes()}")       # 13330 (0x3412)
+    return 0
+```
+
+`swap_bytes` compiles to the LLVM intrinsic `llvm.bswap`.
 
 ## Floating-Point Functions
 

@@ -1,0 +1,11 @@
+# The integer helpers of <math/int> are methods of the built-in types, so a program calls
+# them with no `use`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "13330\n10\n"
+
+fn main() i32:
+    let u16 a = 0x1234
+    println("{a.swap_bytes()}")
+    let i32 b = 42
+    println("{b.clamp(0, 10)}")
+    return 0

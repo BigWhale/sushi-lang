@@ -1,0 +1,294 @@
+##:
+math/int -- integer helpers on the eight integer types.
+
+The methods of this module are methods of the built-in integer types, so they need no
+`use`. A program loads the module only when it calls one of them.
+
+- `a.clamp(lo, hi)`: the value, kept between the two bounds. It never fails.
+- `a.swap_bytes()`: the bytes in the reverse order. It never fails.
+:##
+
+unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
+    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
+    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
+    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i8 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i8 clamp(i8 lo, i8 hi) i8:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i16 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i16 clamp(i16 lo, i16 hi) i16:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i32 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i32 clamp(i32 lo, i32 hi) i32:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i64 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i64 clamp(i64 lo, i64 hi) i64:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u8 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u8 clamp(u8 lo, u8 hi) u8:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u16 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u16 clamp(u16 lo, u16 hi) u16:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u32 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u32 clamp(u32 lo, u32 hi) u32:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u64 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u64 clamp(u64 lo, u64 hi) u64:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i8 n = -5
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-5`.
+:##
+public extend i8 swap_bytes() i8:
+    return self
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i16 n = 255
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-256`.
+:##
+public extend i16 swap_bytes() i16:
+    return llvm.bswap_u16(self as u16) as i16
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i32 n = 1
+  println("{n.swap_bytes()}")
+  ```
+  This prints `16777216`.
+:##
+public extend i32 swap_bytes() i32:
+    return llvm.bswap_u32(self as u32) as i32
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i64 n = -1
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-1`.
+:##
+public extend i64 swap_bytes() i64:
+    return llvm.bswap_u64(self as u64) as i64
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u8 n = 0xAB
+  println("{n.swap_bytes()}")
+  ```
+  This prints `171`.
+:##
+public extend u8 swap_bytes() u8:
+    return self
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u16 n = 0x1234
+  println("{n.swap_bytes()}")
+  ```
+  This prints `13330`.
+:##
+public extend u16 swap_bytes() u16:
+    return llvm.bswap_u16(self)
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u32 n = 0x12345678
+  println("{n.swap_bytes()}")
+  ```
+  This prints `2018915346`.
+:##
+public extend u32 swap_bytes() u32:
+    return llvm.bswap_u32(self)
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u64 n = 0x0102030405060708
+  println("{n.swap_bytes()}")
+  ```
+  This prints `578437695752307201`.
+:##
+public extend u64 swap_bytes() u64:
+    return llvm.bswap_u64(self)
