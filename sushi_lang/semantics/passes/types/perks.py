@@ -234,8 +234,18 @@ def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
     perks = tables.perks
     validator = tables.bound_validator()
     for edge in perks.direct_superperks(impl.perk_name):
-        if not validator.holds_own(target, edge.name):
+        if (not validator.holds_own(target, edge.name)
+                and not _refused_for_a_hierarchy(perks, target, edge.name)):
             _emit_unmet(perks, impl, target, edge, reporter, filename)
+
+
+def _refused_for_a_hierarchy(perks, target: Type, perk_name: str) -> bool:
+    """The written implementation of `perk_name` on the target was refused with no
+    diagnostic, for a hierarchy fault that the perk definition reported (#1493)."""
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    from sushi_lang.semantics.type_predicates import generic_base_of
+    keys = {perk_type_name(target), generic_base_of(target)} - {None}
+    return any((key, perk_name) in perks.hierarchy_refused for key in keys)
 
 
 def _emit_unmet(perks, impl: ExtendWithDef, target: Type, edge, reporter: Reporter,

@@ -134,6 +134,11 @@ the end of this section.
   `extend Box@(i32) with P`) muted a call of its methods on every instance of `Box`. A call
   on `Box@(f64)`, which has no implementation, gave no diagnostic. It is now CE2008. A
   refused template (`extend@(T) Box@(T) with P`) still mutes the calls on every instance.
+- **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
+  `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
+  a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022
+  too. The CE4015 at the perk definition is now the one diagnostic. A clash with a perk of
+  another hierarchy is still CE4015 at the implementation.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The

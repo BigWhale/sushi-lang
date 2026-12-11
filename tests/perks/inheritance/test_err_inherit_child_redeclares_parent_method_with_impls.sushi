@@ -1,0 +1,24 @@
+# `Sub: Base` declares `name` again: CE4015 at the perk definition. `Point` implements
+# both perks; the implementation of `Sub` tells the same fault, so it adds nothing (#1493).
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Base:
+    fn name() i32
+
+perk Sub: Base:
+    fn name() i32
+
+struct Point:
+    i32 x
+
+extend Point with Base:
+    fn name() i32:
+        return 1
+
+extend Point with Sub:
+    fn name() i32:
+        return 2
+
+fn main() i32:
+    let Point p = Point(1)
+    println("{p.x}")
+    return 0

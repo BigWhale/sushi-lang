@@ -1,0 +1,24 @@
+# `Sub: Base` declares `make` again, as a static: CE4015 at the perk definition. `Point`
+# implements both perks; the implementation of `Sub` adds nothing (#1493).
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Base:
+    fn make() i32
+
+perk Sub: Base:
+    static fn make() Self
+
+struct Point:
+    i32 x
+
+extend Point with Base:
+    fn make() i32:
+        return 1
+
+extend Point with Sub:
+    static fn make() Point:
+        return Point(2)
+
+fn main() i32:
+    let Point p = Point(1)
+    println("{p.x}")
+    return 0

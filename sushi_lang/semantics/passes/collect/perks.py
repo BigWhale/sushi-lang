@@ -90,6 +90,13 @@ class PerkTable:
     # that one (channel and signature), and gets no CE4014 against the kept one.
     second_names: Dict[Tuple[str, str], List[PerkMethodSignature]] = field(
         default_factory=dict, repr=False)
+    # The CE4015 faults of a hierarchy that the perk definition reported: a method of a
+    # subperk that a superperk declares too, as (subperk, superperk, method). An
+    # implementation of both perks tells the same fault, so it adds nothing (#1493).
+    hierarchy_homes: Set[Tuple[str, str, str]] = field(default_factory=set, repr=False)
+    # The implementations that such a fault refused with no diagnostic, as (type key,
+    # perk). CE4022 does not report the perk of one as missing: the user wrote it.
+    hierarchy_refused: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.
     _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
 
@@ -953,6 +960,7 @@ class PerkCollector:
             first = homes.get(method.name)
             if first is not None and method.name not in reported:
                 reported.add(method.name)
+                self.perks.hierarchy_homes.add((perk.name, first[0], method.name))
                 self._emit_second_home(method.name_span or method.loc, perk.name,
                                        method.name, first[0])
 
@@ -1254,30 +1262,40 @@ class PerkCollector:
         call of it naming neither, and both bodies would take one symbol.
         """
         held = sorted(self.perk_impls.held(type_name=type_name), key=lambda h: h.perk_name)
-        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held])
+        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held],
+                                        type_name)
 
     def _reject_second_home_on_base(self, impl: ExtendWithDef, base: str, *,
-                                    template: bool) -> bool:
+                                    template: bool, key: Optional[str] = None) -> bool:
         """CE4015 where a template takes part: the template and every type it covers.
 
         A perk's method names are its contract's, so one implementation of each other
         perk on the base is enough to read. A template meets the templates and the
         concrete implementations of its base; a concrete one meets the templates.
+        `key` is the type key of a concrete implementation (`perk_type_name`).
         """
         others = [_Written(t.impl, t.filename, t.unit_name)
                   for t in self.generic_perk_impls.templates(base)]
         if template:
             others += [w for (b, _perk), w in sorted(self._concretes.items())
                        if b == base]
-        return self._reject_shared_name(impl, others)
+        return self._reject_shared_name(impl, others, key or base)
 
-    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written]) -> bool:
+    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written],
+                            key: str) -> bool:
         """One CE4015 for the first method name another perk's implementation gives.
 
         Each side gives ALL the methods of its perk: the written ones, and the defaults
         that it omits (#1476). An omitted default has its caret at the perk name of the
         implementation, and its note at the default in the perk.
+
+        A clash that the perk definition already reported (a subperk that declares a
+        method of its superperk, `hierarchy_homes`) refuses the implementation with no
+        second CE4015 (#1493), and records it in `hierarchy_refused` under `key`. A
+        different clash is still reported.
         """
+        homes = self.perks.hierarchy_homes
+        reported_before = False
         given: List[Tuple[str, Optional[Span]]] = [
             (m.name, m.name_span or m.loc) for m in impl.methods or []]
         given += [(sig.name, impl.perk_name_span or impl.loc)
@@ -1295,6 +1313,10 @@ class PerkCollector:
                 previous = taken.get(name)
                 if previous is None:
                     continue
+                if ((impl.perk_name, other_perk, name) in homes
+                        or (other_perk, impl.perk_name, name) in homes):
+                    reported_before = True
+                    continue
                 diag = er.emit_with(self.r, ERR.CE4015, span,
                                     method=name, perk=impl.perk_name, other=other_perk)
                 prev_span = previous[0].name_span or previous[0].loc
@@ -1303,7 +1325,9 @@ class PerkCollector:
                                  prev_span, previous[1])
                 diag.emit()
                 return True
-        return False
+        if reported_before:
+            self.perks.hierarchy_refused.add((key, impl.perk_name))
+        return reported_before
 
     def _reject_clone_impl(self, impl: ExtendWithDef) -> bool:
         """CE4017: `Clone` is structural, and the compiler decides it.
@@ -1602,7 +1626,8 @@ class PerkCollector:
         base = covering_base(target_type)
         if base is not None and (
                 self._reject_overlap(impl, target_type, base, template=False)
-                or self._reject_second_home_on_base(impl, base, template=False)):
+                or self._reject_second_home_on_base(impl, base, template=False,
+                                                    key=type_name)):
             return False
 
         if self._reject_second_home(impl, type_name):
