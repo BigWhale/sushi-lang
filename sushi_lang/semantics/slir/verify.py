@@ -7,7 +7,8 @@ the statement, that names the function and the rule.
 
 The structure comes first, statement by statement: a span on each statement and terminator,
 one terminator for each block, blocks that exist, a type for each local and for each
-projection of a place, a `Move` out of no `Global`, a `Drop` of an owning type, a `bool`
+projection of a place, a `Move` out of no `Global`, no write, `poke` reference, `Move`,
+`Inout` argument or drop of a part of a `Static`, a `Drop` of an owning type, a `bool`
 flag for a `DropIfSet`, no `and` or `or` in a `Binary`, a `Cast` between two numeric types
 or of one type, an `Int` constant in the range of its type, a `SwitchInt` on an integer or a
 `bool` whose cases its type holds, each one time, a tag of its enum for each case of a switch
@@ -38,7 +39,7 @@ A `Drop` of a field, an element or a payload is the drop of a part: its root is 
 is no view, and its type owns. A `Drop` through a `Deref` is refused, because a reference owns
 nothing. A `DropIfSet` is of a local alone, because its flag guards a local. An element of a
 `List@(T)` has the type `T`, which the verifier reads from the symbol tables. A projection of
-a `Global` is typed from the type that the `Global` carries.
+a `Global` or of a `Static` is typed from the type that the place carries.
 """
 from __future__ import annotations
 
@@ -73,19 +74,20 @@ from sushi_lang.semantics.slir.verify_arrays import (
 from sushi_lang.semantics.slir.verify_flow import Flow, successors
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
-from sushi_lang.semantics.slir.verify_regions import check_regions
+from sushi_lang.semantics.slir.verify_regions import changes, check_regions
 from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
 from sushi_lang.semantics.slir.verify_rules import CONVENTIONS as CONVENTIONS
 from sushi_lang.semantics.slir.verify_rules import (
     ARRAY_VALUE, BOOL_FLAG, CONSTANT_RANGE, ELEMENT_MOVE, ENUM_VALUE, GLOBAL_MOVE,
     INTEGER_SWITCH, KNOWN_BLOCKS, NUMERIC_CAST, ONE_TERMINATOR, OWNING_DROP, PEEK_RETURN,
-    SHORT_CIRCUIT, SPANS, STRUCT_VALUE, TAG_SWITCH, TRAP, TYPED_LOCALS, TYPED_PLACES, VIEW,
+    READ_ONLY, SHORT_CIRCUIT, SPANS, STRUCT_VALUE, TAG_SWITCH, TRAP, TYPED_LOCALS,
+    TYPED_PLACES, VIEW,
 )
 from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 from sushi_lang.semantics.typesys import (
-    ArrayType, FunctionType, BuiltinType, DynamicArrayType, EnumType, PointerType, ReferenceType,
-    StructType, Type, UnknownType, owns_resource,
+    ArrayType, BorrowMode, FunctionType, BuiltinType, DynamicArrayType, EnumType, PointerType,
+    ReferenceType, StructType, Type, UnknownType, owns_resource,
 )
 from sushi_lang.semantics.type_predicates import BUILTIN_NUMERIC_TYPES, is_instance_of
 
@@ -151,7 +153,7 @@ class _Payload:
 class _Typed:
     """The root of a place, its type, the operand of each `Index` in it, and whether it is
     read through a `Deref`."""
-    root: p.Local | p.Global
+    root: p.Local | p.Global | p.Static
     ty: Type | _Payload
     indexes: tuple[p.Operand, ...] = ()
     through_reference: bool = False
@@ -242,6 +244,7 @@ class Check:
                 er.raise_internal_error("CE0000", span=span,
                                         detail=f"the SLIR verifier has no row for the class "
                                                f"{type(stmt).__name__}")
+            self.read_only(stmt)
             arm(self, stmt)
         term = block.terminator
         if not isinstance(term, _TERMINATORS):
@@ -351,7 +354,7 @@ class Check:
 
     def place(self, place: p.Place, span: Span) -> _Typed:
         """The root and the type of `place`; each projection must fit the type of its base."""
-        if isinstance(place, p.Global):
+        if isinstance(place, (p.Global, p.Static)):
             return _Typed(place, place.ty)
         arm = _PLACES.get(type(place))
         if arm is None:
@@ -450,6 +453,18 @@ class Check:
             self.no_copy_into_return_slot(stmt)
         if isinstance(stmt.rvalue, (r.CharRange, r.CharDecode)):
             char_range_target(self, stmt)
+
+    def read_only(self, stmt: st.SlirStatement) -> None:
+        """A `Static` is the one home of a constant: no statement writes, moves, drops or
+        gives a part of it to an `Inout` argument, and no `poke` reference points into it."""
+        changed = list(changes(stmt))
+        if isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref) \
+                and stmt.rvalue.mode is BorrowMode.POKE:
+            changed.append((stmt.rvalue.place, "lends with poke"))
+        for place, what in changed:
+            if isinstance(p.root_of(place), p.Static):
+                self.fail(READ_ONLY, f"a statement {what} {show(place)}, which is a "
+                                     f"constant", stmt.span)
 
     def no_view_copy(self, stmt: st.Assign) -> None:
         """A view goes into no owning local: that local would drop storage it does not own."""

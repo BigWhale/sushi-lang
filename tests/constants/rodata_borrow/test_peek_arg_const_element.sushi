@@ -1,0 +1,13 @@
+# An element of a constant is read-only storage with a stable address, so a `peek`
+# argument of it reads it in place (#1487).
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n1\n"
+
+const i32[3] T = [3, 1, 2]
+
+fn show(peek i32 x) ~:
+    println("{x}")
+
+fn main() i32:
+    println("Mostly Harmless")
+    show(peek T[1])
+    return 0

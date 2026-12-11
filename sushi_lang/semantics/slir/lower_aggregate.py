@@ -3,7 +3,8 @@
 A construction evaluates its fields in the written order (ruling R1), then builds ONE
 `Aggregate` with the parts in the declaration order. A field is a `Field` projection of a
 place, an element an `Index` projection and a slice a view (`lower_arrays.py`); a base that
-is no place goes into a temporary of the statement first. A field write and an element
+is a constant is read in its read-only home (`Static`), and any other base that is no place
+goes into a temporary of the statement first. A field write and an element
 write store into the projection. A destructure gives one `Field` place for each target. Each arm
 is a free function that takes the `Lowering` of `lower.py` first; the tables of `lower.py`
 name them. This module reads `lower.py` for its types only. It and `lower_arrays.py` import
@@ -121,7 +122,8 @@ def _reads_a_call(low: Lowering, expr: e.ShirExpr) -> bool:
 def place_of(low: Lowering,
              expr: e.LocalRef | e.StorageRef | e.Field | e.Index | e.Slice) -> p.Place:
     """The place of a local, a `var`, a field, an element or a slice: one projection for
-    each step of the walk to its root, from the root out. A root that is no place goes into
+    each step of the walk to its root, from the root out. A part of a constant is read in
+    its home (`Lowering.constant_place`). Any other root that is no place goes into
     a temporary of the statement, which drops it at its end, after its part is read; the
     root that a view of a `let` keeps goes into a hidden owner local (`lower_views.py`)."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX)
@@ -132,6 +134,8 @@ def place_of(low: Lowering,
         place = low.local_place(root.local, root.loc)
     elif isinstance(root, e.StorageRef):
         place = globals_.global_place(low, root)
+    elif isinstance(root, e.ConstRef) and steps:
+        place = low.constant_place(root, held=root.shir_id == low.holder)
     elif isinstance(root, ShirNode) and steps:
         base = cast(e.ShirExpr, root)
         place = p.Local(low.temporary(low.value(base), low.type_of(base), base.loc,

@@ -1,0 +1,12 @@
+# A `poke` argument of an element of a constant writes read-only storage, so it is
+# CE2400 at the name of the constant (#1487).
+# EXPECT_ERROR_CODE: CE2400
+
+const i32[3] T = [3, 1, 2]
+
+fn set(poke i32 x) ~:
+    x := 4
+
+fn main() i32:
+    set(poke T[1])
+    return 0

@@ -195,6 +195,7 @@ PRINTERS: dict[type, Render] = {
     # places and operands (ir.md 8.4)
     p.Local: lambda n: _local(n.id),
     p.Global: lambda n: f"@{n.symbol}",
+    p.Static: lambda n: f"(static {show(n.constant)})",
     p.Field: lambda n: f"({show(n.base)}.{n.index})",
     p.Capture: lambda n: f"({show(n.base)}.{n.index})",
     p.Index: lambda n: f"({show(n.base)}[{show(n.index)}])",

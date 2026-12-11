@@ -39,15 +39,15 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
 
     A borrow of a field is counted on the ROOT of the place, at its field place
     (`field_path`): a borrow of a sibling field is no conflict (#1461). A constant is read-only storage that the program keeps, so it
-    has an address and no borrow state: a `peek` of it or of its field reads it, and a
-    `poke` is CE2400 at the name of the constant, bare or behind an alias. A stdlib
+    has an address and no borrow state: a `peek` of it or of its field or element reads it,
+    and a `poke` is CE2400 at the name of the constant, bare or behind an alias. A stdlib
     constant has no record and no storage, so both modes are CE2400
     (`reject_borrow_of_constant`). A `var` is storage with an address: a borrow of it or
     of its field is counted on its state (`storage_state`), and a `poke` of it changes it
     for each `let`-borrow of it. A call result, a literal and a
     construction are temporaries and have no address, and nor does a field of one: CE2404.
-    An element has no stable address either, because a growth of its array can move it:
-    CE2404. A slice is a view of its array (`_borrow_slice`). The scope pass refuses a borrow
+    An element of an array that is no constant has no stable address either, because a growth
+    of its array can move it: CE2404. A slice is a view of its array (`_borrow_slice`). The scope pass refuses a borrow
     of the bare name of a function (CE2400).
     """
     is_poke = mode is BorrowMode.POKE
@@ -113,9 +113,11 @@ def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Sp
 
 
 def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode) -> bool:
-    """Is the root of `place` a constant? A `peek` of it reads it, and a `poke` is CE2400
-    at the name of the constant (`reject_borrow_of_constant`). True when the root is one."""
-    root = walk_place(place, Step.MEMBER).node
+    """Is the root of `place` a constant? The walk crosses a field and an element, because
+    both are parts of the one read-only object. A `peek` of it reads it, and a `poke` is
+    CE2400 at the name of the constant (`reject_borrow_of_constant`). True when the root is
+    one."""
+    root = walk_place(place, Step.MEMBER | Step.INDEX).node
     if not isinstance(root, e.ConstRef):
         return False
     name = checker.decl_name(root.const_id).rpartition(".")[2]

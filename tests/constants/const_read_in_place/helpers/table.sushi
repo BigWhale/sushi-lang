@@ -1,0 +1,9 @@
+# The unit that owns the table of the cross-unit fixture, and reads it in a
+# loop of its own.
+public const u32[4] TABLE = [10, 20, 30, 40]
+
+public fn own_sum(i32 n) u32:
+    let u32 total = 0
+    foreach(i in 0..n):
+        total := total + TABLE[i & 3]
+    return total

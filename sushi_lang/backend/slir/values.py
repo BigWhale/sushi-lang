@@ -21,6 +21,8 @@ reads too.
 """
 from __future__ import annotations
 
+import hashlib
+import struct
 from functools import partial
 from typing import Any, Callable
 
@@ -64,7 +66,8 @@ from sushi_lang.semantics.typesys import (
 
 
 def place_address(state: FunctionState, place: p.Place) -> ir.Value:
-    """The address of a place: the storage of a local, the global of a `var`, a payload
+    """The address of a place: the storage of a local, the global of a `var` or of a
+    constant, a payload
     field of a variant, a field of a struct or a tuple, an element of an array or a
     string, or the pointee of a pointer (the payload of an `Own@(T)`)."""
     match place:
@@ -72,6 +75,8 @@ def place_address(state: FunctionState, place: p.Place) -> ir.Value:
             return state.storage_of(local)
         case p.Global(symbol):
             return global_address(state, symbol)
+        case p.Static(constant, ty):
+            return static_address(state, constant, ty)
         case p.Field(p.Downcast(base, variant), index):
             types = _payload_types(state, base, variant, index)
             offsets = state.codegen.types.payload_field_offsets(types)
@@ -103,11 +108,59 @@ def global_address(state: FunctionState, symbol: str) -> ir.Value:
     return found
 
 
+def static_address(state: FunctionState, constant: k.Constant, ty: Type) -> ir.GlobalVariable:
+    """The one read-only global of an aggregate constant in the module (ir.md 8.4): private,
+    `unnamed_addr` and constant, named by a digest of its initializer, so each value has
+    one global in a module. The global of each value is kept for its module, so a second
+    read of the value builds no initializer again."""
+    if not isinstance(constant, k.Aggregate):
+        state.fault(f"the static {constant} is no aggregate constant")
+    module = state.codegen.module
+    known = state.codegen.statics.setdefault(module, {})
+    key = (ty, _static_key(constant))
+    if key in known:
+        return known[key]
+    initializer = constant_value(state, constant)
+    if initializer.type != state.codegen.types.ll_type(ty):
+        state.fault(f"the static {constant} is no value of {ty}")
+    text = str(initializer)
+    name = _static_name(text)
+    found = module.globals.get(name)
+    if isinstance(found, ir.GlobalVariable):
+        if found.initializer is None or str(found.initializer) != text:
+            state.fault(f"the global '{name}' already holds another value")
+        known[key] = found
+        return found
+    static = ir.GlobalVariable(module, initializer.type, name=name)
+    static.linkage = "private"
+    static.unnamed_addr = True
+    static.global_constant = True
+    static.initializer = initializer
+    known[key] = static
+    return static
+
+
+def _static_key(constant: k.Constant) -> Any:
+    """The key of `constant` in the memo of `static_address`. A float is its bit pattern,
+    because `0.0 == -0.0` and the two values have two initializers."""
+    match constant:
+        case k.Float(value, ty):
+            return k.Float, ty, struct.pack("<d", value)
+        case k.Aggregate(ty, parts, variant):
+            return k.Aggregate, ty, variant, tuple(_static_key(part) for part in parts)
+    return constant
+
+
+def _static_name(initializer: str) -> str:
+    """The name of the global of a constant: a digest of the text of its initializer."""
+    return f".const.{hashlib.sha1(initializer.encode('utf-8')).hexdigest()[:16]}"
+
+
 def type_of_place(state: FunctionState, place: p.Place) -> Type:
     match place:
         case p.Local(local):
             return state.type_of(local)
-        case p.Global(_, ty):
+        case p.Global(_, ty) | p.Static(_, ty):
             return ty
         case p.Field(p.Downcast(base, variant), index):
             return _payload_types(state, base, variant, index)[index]

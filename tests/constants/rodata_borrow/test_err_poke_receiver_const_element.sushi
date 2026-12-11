@@ -1,0 +1,15 @@
+# A `poke self` method on an element of a constant writes read-only storage, so it is
+# CE2400 at the name of the constant (#1487).
+# EXPECT_ERROR_CODE: CE2400
+
+struct P:
+    i32 x
+
+extend P bump(poke self) ~:
+    self.x := self.x + 1
+
+const P[2] NS = [P(x: 1), P(x: 3)]
+
+fn main() i32:
+    NS[0].bump()
+    return 0

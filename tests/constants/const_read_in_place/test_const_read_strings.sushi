@@ -1,0 +1,31 @@
+# Each element of a constant array of strings is read in place in a loop. A
+# string of a constant owns no heap, so a read frees nothing (#1487). The loop of
+# `print_words` stores no copy of the array. The twin `print_words_copy` copies
+# the constant on purpose.
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "Mostly\nHarmless\n!\nMostly\nHarmless\n!\nMostly Harmless !\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_IR_LACKS: print_words store [3 x { ptr, i64, i8 }]
+# EXPECT_IR_HOLDS: print_words_copy store [3 x { ptr, i64, i8 }]
+
+const string[3] WORDS = ["Mostly", "Harmless", "!"]
+
+fn print_words(i32 n) ~:
+    foreach(i in 0..n):
+        println(WORDS[i])
+
+fn print_words_copy(i32 n) ~:
+    let string[3] words = WORDS.clone()
+    foreach(i in 0..n):
+        println(words[i])
+
+fn main() i32:
+    print_words(3)
+    print_words_copy(3)
+    let string line = ""
+    foreach(i in 0..3):
+        if (i > 0):
+            line := "{line} "
+        line := "{line}{WORDS[i]}"
+    println(line)
+    return 0
