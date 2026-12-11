@@ -171,6 +171,13 @@ the end of this section.
   names `Wrap@(...)` with nine levels, not about eighteen. In a chain of two templates, or
   of a template and a generic function, the CE0151 can now name the other template, at its
   own call.
+- **Each growing call of a perk template gets its own CE0151 (#1518).** Two methods of one
+  generic-target perk implementation that each call themselves on a larger instance gave
+  one CE0151, and the second fault was not shown. The copy of the template is the same for
+  the two methods, so the second chain met a copy that the first chain refused, and the
+  growth rule said nothing. The rule now judges each other call that names a refused copy,
+  and a call that grows is a CE0151 at its own site. Two calls in one copy that name the
+  same larger copy (`w.deep() + w.deep()`) are still one fault, as for a generic function.
 - **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
   derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
   `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against

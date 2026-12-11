@@ -100,10 +100,12 @@ def _is_perk_copy_key(key: object) -> bool:
 
 
 def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: str,
-                    method: Optional[str], *, force: bool = False) -> bool:
+                    method: Optional[str], *, force: bool = False,
+                    call: Optional[Tuple[tuple, object]] = None) -> bool:
     """The growth rule (CE0151) for the copy of a perk template for `target`: `template`
     is its identity (`perk_template_id`), and `method` the method that the call asks for,
-    or None. True when refused."""
+    or None. `call` is another call that names the refused copy
+    (`Monomorphizer.refuses_growth`). True when refused."""
     from sushi_lang.semantics.generics.extension_targets import perk_copy_key
     from sushi_lang.semantics.generics.type_display import display_type
     kind, name = (("method", method) if method is not None
@@ -111,7 +113,7 @@ def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: st
     instance = display_type(target) + (f".{method}" if method is not None else "")
     return monomorphizer.refuses_growth(perk_copy_key(target, perk), template,
                                         template_base(target)[1], kind, name, instance,
-                                        force=force)
+                                        force=force, call=call)
 
 
 class PerkCopies:
@@ -139,6 +141,12 @@ class PerkCopies:
         self._asked: Set[Tuple[str, str]] = set()
         # The method of the first call of each copy, by key: the text of its CE0151.
         self._methods: Dict[object, str] = {}
+        # The calls that name each copy and that its record does not hold, by key, as
+        # (asker, method): the growth rule judges each one when the copy is refused (#1518).
+        self._other_calls: Dict[object, List[Tuple[Tuple[tuple, object], Optional[str]]]] = {}
+        # The template identity, the target and the perk of each copy that the growth rule
+        # judged, by key: a later call of a refused copy is judged with them.
+        self._judged: Dict[object, Tuple[object, Type, str]] = {}
         # The copies that the analyzer cut for each instance before the per-unit loop, as
         # (template identity, target, perk). `judge_cut_copies` takes them.
         self.cut_copies: List[Tuple[object, Type, str]] = []
@@ -203,7 +211,10 @@ class PerkCopies:
         if not self.judges_growth:
             return
         site, parent = asker
-        self.monomorphizer.record_call_site(key, site, parent)
+        if not self.monomorphizer.record_call_site(key, site, parent):
+            self._other_calls.setdefault(key, []).append((asker, method))
+            if self.monomorphizer.was_refused(key):
+                self._judge_other_calls(key)
         if method is not None:
             self._methods.setdefault(key, method)
         if self._loop_done and key in self._unjudged:
@@ -217,9 +228,30 @@ class PerkCopies:
         if not self.judges_growth:
             return False
         from sushi_lang.semantics.generics.extension_targets import perk_copy_key
-        method = self._methods.get(perk_copy_key(target, perk))
-        return judge_perk_copy(self.monomorphizer, template_id, target, perk, method,
-                               force=force)
+        key = perk_copy_key(target, perk)
+        self._judged[key] = (template_id, target, perk)
+        refused = judge_perk_copy(self.monomorphizer, template_id, target, perk,
+                                  self._methods.get(key), force=force)
+        if refused:
+            self._judge_other_calls(key)
+        return refused
+
+    def _judge_other_calls(self, key: object) -> None:
+        """The growth rule for each call that names the refused copy `key` and that its
+        record does not hold, one time each: another growing call is CE0151 at its own
+        site (#1518). A call in the copy that the record holds as the parent is the same
+        link of the chain (`w.deep() + w.deep()`), and one fault, as for a function."""
+        judged = self._judged.get(key)
+        if judged is None:
+            return
+        template_id, target, perk = judged
+        held = self.monomorphizer.parents.get(key)
+        for asker, method in self._other_calls.pop(key, ()):
+            if asker[1] == held:
+                continue
+            judge_perk_copy(self.monomorphizer, template_id, target, perk,
+                            method if method is not None else self._methods.get(key),
+                            call=asker)
 
     def judge_cut_copies(self) -> None:
         """Judge the copies that the analyzer cut for each instance, after the per-unit

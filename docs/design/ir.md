@@ -1172,8 +1172,13 @@ target comes from the miss hook of the perk-implementation table, which also cut
 an array target (`on_perk_miss`, `PerkCopies`, `semantics/generics/perk_copies.py`): a hook of
 a table, and no shape of the IR. The first lookup that misses cuts the copy for that perk or
 that method, and the copy fixpoint places its body in the home unit of its template and
-checks it. A perk implementation on one
-instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
+checks it. The growth rule (CE0151) judges a perk copy by the key of the copy, which holds
+the type and the perk and no method: a copy holds every method, so a chain of copies is a
+chain of the whole implementation. The record of a copy holds one call (its site and the copy
+that makes it); the rule keeps each other call that names the copy, and when the copy is
+refused it judges the chain through each such call that is in another copy. A call that grows
+is another fault, with a CE0151 at its own site (#1518). A perk implementation
+on one instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
 dropped before the per-unit loop; when a late cut interns the instance, the copy fixpoint puts
 the implementation back into its unit and checks it as it checks a perk copy. No path of
 `typecheck` types an AST expression, and a family row of `METHOD_TYPE_REGISTRY` holds its

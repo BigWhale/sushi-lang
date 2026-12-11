@@ -1,0 +1,25 @@
+# The method 'a' of a perk template calls the method 'b' on a larger instance of the target.
+# The copy of the template for each instance has the two methods, so the copy for the larger
+# instance calls 'b' on a larger instance again: the copies grow without end. One growing
+# call, so one CE0151, at the call 'w.b()', with a note at the call in main.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_method_calls_another_method_on_a_larger_instance.sushi:18:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_method_calls_another_method_on_a_larger_instance.sushi:24:13"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 2)
+        return w.b()
+    fn b() i32:
+        return self.n + 1
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(4)
+    println(w.a())
+    return 0

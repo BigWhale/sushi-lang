@@ -1,8 +1,8 @@
 """The monomorphize pass: every generic definition becomes concrete instances."""
 from __future__ import annotations
-from collections import Counter
+from collections import ChainMap, Counter
 from contextlib import contextmanager, nullcontext
-from typing import Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
+from typing import Dict, Iterator, Mapping, Optional, Tuple, Set, TYPE_CHECKING
 from dataclasses import dataclass, field
 
 from sushi_lang.semantics.generics.types import GenericEnumType, GenericStructType
@@ -269,7 +269,8 @@ class Monomorphizer:
                 params, args, key=key, template_file=template_file,
                 site=(span, filename), report=report)
 
-    def required_by(self, key: object) -> Optional[tuple]:
+    def required_by(self, key: object,
+                    parents: Optional[Mapping[object, object]] = None) -> Optional[tuple]:
         """The note at the written site that started the chain of `key`, or None.
 
         A nested instantiation was named in the body of a copy, and that copy was named
@@ -277,16 +278,17 @@ class Monomorphizer:
         site. When that key is not `key`, its site is the code that the user wrote, and
         the note stands there. A function key names a call. A type key names a written
         type, because the copy of an extension or a perk method is cut for each instance
-        of its target type.
+        of its target type. `parents` is the chain to read, `self.parents` by default.
         """
+        parents = self.parents if parents is None else parents
         root = None
         seen = {key}
-        current = self.parents.get(key)
+        current = parents.get(key)
         while current is not None and current not in seen:
             seen.add(current)
             if self.sites.get(current, (None, None))[0] is not None:
                 root = current
-            current = self.parents.get(current)
+            current = parents.get(current)
         if root is None:
             return None
         span, filename = self.sites[root]
@@ -339,15 +341,19 @@ class Monomorphizer:
         if parent is not None and parent != key:
             self.parents.setdefault(key, parent)
 
-    def record_call_site(self, key: object, site: tuple, parent: object) -> None:
+    def record_call_site(self, key: object, site: tuple, parent: object) -> bool:
         """A call at `site`, in the body of the copy `parent`, names the copy `key` of a
         perk template. A call in a written body (no parent) starts the chain of `key`: its
         site wins, and `key` has no parent. Else the first call gives the site and the
         parent as one pair. A call of the copy in its own body (`self.base()`, a default
         that calls `self.deep()`) is no link of a chain and records nothing. So the chain
-        does not depend on the order of the bodies."""
-        if key in self._chain_starts or parent == key:
-            return
+        does not depend on the order of the bodies. False for a call in a copy that the
+        record of `key` does not hold: the growth rule can judge the chain through it
+        (`refuses_growth`, #1518)."""
+        if parent == key:
+            return True
+        if key in self._chain_starts:
+            return parent is None
         if parent is None:
             self._chain_starts.add(key)
             self.sites[key] = site
@@ -355,6 +361,9 @@ class Monomorphizer:
         elif key not in self.sites:
             self.sites[key] = site
             self.parents[key] = parent
+        else:
+            return False
+        return True
 
     def starts_a_chain(self, key: object) -> bool:
         """Does a call in a written body name the perk copy `key` (`record_call_site`)?"""
@@ -370,7 +379,8 @@ class Monomorphizer:
         return current
 
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
-                       kind: str, name: str, instance: str, force: bool = False) -> bool:
+                       kind: str, name: str, instance: str, force: bool = False,
+                       call: Optional[Tuple[tuple, object]] = None) -> bool:
         """CE0151 when the copy `key` makes its chain grow without end. True when refused.
 
         The one emitter of the rule in `generics/instance_growth.py`, for a function copy
@@ -380,33 +390,45 @@ class Monomorphizer:
         later reach of the key is refused in silence, and the analysis stops. `instance`
         is the copy as the user spells it. `force` refuses the copy with no count: the
         call-site fixpoint stopped at its bound.
+
+        `call`, as ((span, file), parent), is a call in the copy `parent` that names the
+        REFUSED copy `key`, and that the record of `key` does not hold (#1518). The rule
+        judges the chain through that call: when it grows, the call is another growing
+        call, CE0151 at its site, unless a reported cycle holds that site.
         """
         from sushi_lang.semantics.generics.instance_growth import (
             cycle_copies, grows_without_end, type_arguments_size)
 
-        if key in self._refused:
+        if call is None and key in self._refused:
             return True
         size = type_arguments_size(type_args)
-        self.instance_records[key] = (template, size)
-        if not force and not grows_without_end(key, template, size, self.parents,
+        parents: Mapping[object, object] = self.parents
+        sites: Mapping[object, tuple] = self.sites
+        if call is None:
+            self.instance_records[key] = (template, size)
+        else:
+            parents = ChainMap({key: call[1]}, self.parents)
+            sites = ChainMap({key: call[0]}, self.sites)
+        if not force and not grows_without_end(key, template, size, parents,
                                                self.instance_records):
             return False
-        site = _site_id(self.sites.get(key))
+        site = _site_id(sites.get(key))
         if site is None or site not in self.growing_sites:
             self.growing_sites.update(
-                _site_id(self.sites.get(copy))
-                for copy in cycle_copies(key, self.parents, self.instance_records))
+                _site_id(sites.get(copy))
+                for copy in cycle_copies(key, parents, self.instance_records))
             self.growing_sites.discard(None)
-            span, filename = self.sites.get(key, (None, None))
+            span, filename = sites.get(key, (None, None))
             builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
                                    kind=kind, name=name, instance=instance)
-            note = self.required_by(key)
+            note = self.required_by(key, parents)
             # A chain that no earlier call started has no note at its own site again.
             if note is not None and (note[1], note[2]) != (span, filename):
                 builder.note_at(note[0], note[1], note[2])
             builder.emit()
-        self.constraint_violations += 1
-        self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
+        if call is None:
+            self.constraint_violations += 1
+            self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
         return True
 
     @contextmanager

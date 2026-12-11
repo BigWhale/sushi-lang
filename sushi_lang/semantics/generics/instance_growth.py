@@ -56,17 +56,25 @@ def chain_records(key: object, parents: Mapping[object, object],
 
 def cycle_copies(key: object, parents: Mapping[object, object],
                  records: Mapping[object, tuple]) -> list:
-    """The copies of the chain that ends at `key` whose template comes back in the chain.
+    """The copies of one turn of the cycle of the chain that ends at `key`: from `key` up
+    to the nearest earlier copy of its template, that copy not included.
 
-    The template of `key` is always in, because a forced refusal counts no earlier copy.
-    A template that the chain names one time only (the generic function that started the
-    chain, say) is not in the cycle: a later chain that grows through it is another fault.
+    Each copy of the turn has the site of one growing call of the cycle. A turn of one copy
+    is a template that calls itself: a second call of that template that grows is another
+    fault, also when a chain mixes the two calls (#1518). When no earlier copy of the
+    template of `key` is in the chain (a forced refusal counts none), the cycle is each copy
+    whose template comes back in the chain, and `key`. A template that the chain names one
+    time only (the generic function that started the chain, say) is not in the cycle: a
+    later chain that grows through it is another fault.
     """
     chain = list(chain_records(key, parents, records))
     if not chain:
         return []
-    counts = Counter(record[0] for _copy, record in chain)
     first = chain[0][1][0]
+    for position, (_copy, record) in enumerate(chain[1:], start=1):
+        if record[0] == first:
+            return [copy for copy, _record in chain[:position]]
+    counts = Counter(record[0] for _copy, record in chain)
     return [copy for copy, record in chain if counts[record[0]] > 1 or record[0] == first]
 
 
