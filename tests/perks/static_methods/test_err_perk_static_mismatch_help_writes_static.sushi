@@ -1,0 +1,17 @@
+# The implementation of the static `make` has the wrong parameters: CE4004. The help
+# writes the contract as the source must write it, with `static` (#1496).
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: "'A' requires static fn make() Point"
+perk A:
+    static fn make() Self
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    static fn make(i32 x) Point:
+        return Point(x)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

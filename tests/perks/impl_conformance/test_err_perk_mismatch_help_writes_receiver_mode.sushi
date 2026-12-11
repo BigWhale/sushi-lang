@@ -1,0 +1,17 @@
+# The implementation of `join` has the wrong parameter type: CE4004. The help writes the
+# contract as the source must write it, with the receiver `poke self` (#1496).
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: "'A' requires fn join(poke self, Point other) Point"
+perk A:
+    fn join(poke self, Self other) Self
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn join(poke self, i32 other) Point:
+        return Point(other)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

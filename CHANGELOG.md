@@ -145,6 +145,10 @@ the end of this section.
   another one and got a CE4004. Each declaration as written is now a candidate, so such an
   implementation adds nothing. An implementation that agrees with no declaration is still
   CE4004.
+- **The help of CE4004 writes the contract method as the source must write it (#1496).**
+  The help dropped the `static` marker and the receiver mode. It now says
+  `'A' requires static fn make() Point` and `'A' requires fn join(poke self, Point other)
+  Point`, and it writes `nom` before a parameter that the contract takes with `nom`.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The

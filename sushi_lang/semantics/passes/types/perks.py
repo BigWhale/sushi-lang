@@ -423,10 +423,17 @@ def _names_receiver(required: PerkMethodSignature) -> bool:
 
 
 def _contract_spelling(required: PerkMethodSignature) -> str:
-    """The contract as the implementation must write it: `_filled` gives the target."""
+    """The contract as the implementation must write it: `_filled` gives the target.
+
+    The `static` marker, a written receiver mode and a `nom` parameter are part of it
+    (#1496). `peek` and `poke` of a parameter ride on its type."""
     from sushi_lang.semantics.generics.type_display import display_type
-    params = ", ".join(f"{display_type(p.ty)} {p.name}" for p in required.params)
-    spelling = f"fn {required.name}({params}) {display_type(required.ret)}"
+    params = [f"{required.self_mode} self"] if required.self_mode else []
+    params += [f"{'nom ' if p.is_nom else ''}{display_type(p.ty)} {p.name}"
+               for p in required.params]
+    marker = "static " if required.is_static else ""
+    spelling = (f"{marker}fn {required.name}({', '.join(params)}) "
+                f"{display_type(required.ret)}")
     if required.err_type is not None:
         spelling += f" | {display_type(required.err_type)}"
     return spelling
