@@ -1,0 +1,38 @@
+# The implementation of `keep` adds a `nom` that the contract does not have: CE4004. The
+# direct call follows the contract. CE4004 is the one diagnostic: the call of the refused
+# method adds no CE2427. The same holds for a type mismatch and its CE2006, for a static
+# method, and for a template target.
+# EXPECT_ERROR_CODES_EXACT: CE4004, CE4004, CE4004, CE4004
+perk Keeper:
+    fn keep(peek self, string s) i32
+    fn size(peek self, i64 k) i64
+    static fn make(nom string s) Self
+
+struct Shelf:
+    i32 n
+
+extend Shelf with Keeper:
+    fn keep(peek self, nom string s) i32:
+        return self.n + (s.len() as i32)
+    fn size(peek self, i32 k) i64:
+        return k as i64
+    static fn make(string s) Shelf:
+        return Shelf(s.len() as i32)
+
+perk Holder:
+    fn hold(peek self, nom string s) i32
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Holder:
+    fn hold(peek self, string s) i32:
+        return s.len() as i32
+
+fn main() i32:
+    let Shelf sh = Shelf.make(nom "ab".concat(""))
+    let string s = "Mostly Harmless"
+    let i64 k = 3
+    let Box@(i32) b = Box(1)
+    println("{sh.keep(s)} {sh.size(k)} {b.hold(nom s)}")
+    return 0

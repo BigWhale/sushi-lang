@@ -1,6 +1,7 @@
 """Perk (trait) validation for Sushi compiler."""
 
 from sushi_lang.semantics.ast import ExtendWithDef, PerkDef, FuncDef, PerkMethodSignature
+from enum import Enum, auto
 from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
@@ -134,29 +135,50 @@ def validate_perk_implementation(
         if method_name not in required_methods:
             continue
 
-        contract = _contract_of_marker(required_methods[method_name], impl_method, perk_def,
-                                       tables, impl.target_type)
-        if impl_method.is_static != contract.is_static:
+        verdict, contract, required_sig = _verdict(
+            impl_method, required_methods[method_name], perk_def, tables, impl.target_type)
+        if verdict is _Verdict.STATIC:
             _reject_static_mismatch(impl_method, contract, perk_def, reporter, tables)
-            valid = False
-            continue
-        required_sig = _filled(contract, impl.target_type)
-        # The channel arm answers FIRST and with its own code. CE4004 says "the
-        # signature does not match" and points nowhere; a channel mismatch is
-        # relational, and CE0133 is the code that carries the note.
-        if _reject_channel_mismatch(impl_method, required_sig, perk_def, reporter):
-            valid = False
-            continue
-
-        if not _signatures_match(impl_method, required_sig):
+        elif verdict is _Verdict.CHANNEL:
+            # The channel arm answers FIRST and with its own code. CE4004 says "the
+            # signature does not match" and points nowhere; a channel mismatch is
+            # relational, and CE0133 is the code that carries the note.
+            _reject_channel_mismatch(impl_method, required_sig, perk_def, reporter)
+        elif verdict is _Verdict.SIGNATURE:
             diag = er.emit_with(reporter, er.ERR.CE4004, impl_method.loc,
                                 method=method_name, perk=perk_def.name)
             if _names_receiver(contract) or _modes_differ(impl_method, required_sig):
                 diag.help(f"'{perk_def.name}' requires {_contract_spelling(required_sig)}")
             diag.emit()
-            valid = False
+        valid = valid and verdict is _Verdict.MATCH
 
     return valid
+
+
+class _Verdict(Enum):
+    """The judgment of one implementation method against its contract."""
+
+    MATCH = auto()
+    STATIC = auto()       # CE4014
+    CHANNEL = auto()      # CE0133
+    SIGNATURE = auto()    # CE4004
+
+
+def _verdict(impl_method: FuncDef, contract: PerkMethodSignature, perk_def: PerkDef,
+             tables: Optional['SymbolTables'], target: Optional[Type]):
+    """THE judgment of one implementation method: the verdict, the contract that judged
+    it and the contract with the target filled in (None for a static mismatch).
+    `validate_perk_implementation` reports it, and `refuse_mismatched_methods` records
+    the CE4004 methods, so the two cannot disagree."""
+    contract = _contract_of_marker(contract, impl_method, perk_def, tables, target)
+    if impl_method.is_static != contract.is_static:
+        return _Verdict.STATIC, contract, None
+    required_sig = _filled(contract, target)
+    if _channels_differ(impl_method, required_sig):
+        return _Verdict.CHANNEL, contract, required_sig
+    if not _signatures_match(impl_method, required_sig):
+        return _Verdict.SIGNATURE, contract, required_sig
+    return _Verdict.MATCH, contract, required_sig
 
 
 def _contract_of_marker(contract: PerkMethodSignature, impl: FuncDef, perk_def: PerkDef,
@@ -377,6 +399,13 @@ def _channel_phrase(answer: tuple) -> str:
     return f"the error channel '| {display_type(answer[2])}'"
 
 
+def _channels_differ(impl: FuncDef, required: PerkMethodSignature) -> bool:
+    """The channel of the implementation is not the channel of the contract (ruling R1)."""
+    impl_answer = _answer(impl)
+    required_answer = _answer(required)
+    return (impl_answer[0], impl_answer[2]) != (required_answer[0], required_answer[2])
+
+
 def _reject_channel_mismatch(impl: FuncDef, required: PerkMethodSignature,
                              perk_def: PerkDef, reporter: Reporter) -> bool:
     """CE0133: the implementation's channel must be the contract's channel (ruling R1).
@@ -386,11 +415,10 @@ def _reject_channel_mismatch(impl: FuncDef, required: PerkMethodSignature,
     not got, are the same mismatch read from opposite ends. Either spelling of the
     channel counts, `| E` or an explicit `Result@(T, E)`.
     """
+    if not _channels_differ(impl, required):
+        return False
     impl_answer = _answer(impl)
     required_answer = _answer(required)
-    if (impl_answer[0], impl_answer[2]) == (required_answer[0], required_answer[2]):
-        return False
-
     diag = er.emit_with(
         reporter, er.ERR.CE0133,
         getattr(impl, "name_span", None) or getattr(impl, "loc", None),
@@ -479,18 +507,13 @@ def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
     if _modes_differ(impl, required):
         return False
 
-    impl_answer = _answer(impl)
-    required_answer = _answer(required)
-    if not _same_type(impl_answer[1], required_answer[1]):
+    if not _same_type(_answer(impl)[1], _answer(required)[1]):
         return False
 
     # The channel is part of the signature (ruling R1). `_reject_channel_mismatch`
     # owns the diagnostic; the predicate stays total so no other reader of it can
     # call a mismatched pair a match.
-    if (impl_answer[0], impl_answer[2]) != (required_answer[0], required_answer[2]):
-        return False
-
-    return True
+    return not _channels_differ(impl, required)
 
 
 def check_no_conflicts_with_regular_methods(
@@ -660,3 +683,51 @@ def check_perk_default_bodies(validator, perk: PerkDef) -> bool:
     from .templates import check_default_bodies
     check_default_bodies(validator, perk.name, perk.name_span, defaults)
     return True
+
+
+def refuse_mismatched_methods(tables: 'SymbolTables') -> None:
+    """Record each written implementation method that CE4004 refuses, in the refusal
+    record of the perk implementations (`declaration_was_refused` reads it).
+
+    The CE4004 at the implementation is the one diagnostic of the fault: a call of the
+    method, direct or in the copy of a generic body that reached it through a constraint,
+    adds nothing. The typecheck pass reports CE4004 per unit, after the bodies of the
+    unit, so the record is written for the whole program before the first unit. The
+    judgment is `_verdict`, the one that reports, and the guards are those of
+    `validate_perk_implementation`.
+    """
+    from sushi_lang.semantics.ast_walk import is_written
+    from sushi_lang.semantics.passes.collect.perks import refusal_key
+    record = tables.generic_perk_impls
+    if record is None:
+        return
+    blocks = []
+    for held in tables.perk_impls.held():
+        if held.is_default or not is_written(held.impl):
+            continue
+        written = [found.method for found in tables.perk_impls.methods_of(
+            held.type_name, perk=held.perk_name) if found.held.impl is held.impl]
+        blocks.append((held.impl, written, refusal_key(held.impl, held.type_name)))
+    for template in record.held():
+        blocks.append((template.impl, list(record.template_methods(template)),
+                       refusal_key(template.impl, None)))
+    for block, written, key in blocks:
+        perk_def = tables.perks.by_name.get(block.perk_name)
+        if perk_def is None or key is None:
+            continue
+        for name in _mismatched(block, written, perk_def, tables):
+            record.refuse(key, name)
+
+
+def _mismatched(block: ExtendWithDef, written: list, perk_def: PerkDef,
+                tables: 'SymbolTables') -> list:
+    """The names of the methods of one written block that CE4004 refuses. None when the
+    block misses a method: CE4005 is then its one diagnostic, and no method is judged."""
+    from sushi_lang.semantics.passes.collect.perks import missing_methods_of
+    if missing_methods_of(perk_def, {method.name for method in written}):
+        return []
+    contracts = {sig.name: sig for sig in perk_def.methods}
+    return [method.name for method in written
+            if method.name in contracts
+            and _verdict(method, contracts[method.name], perk_def, tables,
+                         block.target_type)[0] is _Verdict.SIGNATURE]

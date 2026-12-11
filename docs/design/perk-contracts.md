@@ -317,6 +317,15 @@ fn main() i32:
   tables (`_contract_missed`) whether an implementation that the receiver has misses the method.
   A template answers only for an instance that meets its target bounds. A call of a method that
   no contract of the type declares is still CE2008.
+- A written method that does not match its contract is [CE4004](../error-catalog.md#ce4004) (the
+  type, the receiver mode or the mode of a parameter, #1511). A call of it gives no second
+  diagnostic, direct or in the copy of a generic body that calls it through a constraint (before,
+  that copy gave the internal error CE0149). `refuse_mismatched_methods`
+  (`passes/types/perks.py`) records each such method in the refusal record of the perk
+  implementations, for the whole program before the first unit, with the one judgment
+  (`_verdict`) that reports CE4004; `declaration_was_refused` reads the record at the call. The
+  arguments of the call are still checked, and a call of a method that matches keeps its own
+  diagnostics.
 - The compiler checks a default body ONE time, at the perk, with an opaque `Self` that the perk and
   its closure bound. It does this when no type implements the perk too. A fault is reported one
   time, at the perk, and the copies are muted.

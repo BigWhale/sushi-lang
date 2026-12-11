@@ -3092,7 +3092,7 @@ The perk is not in the scope of this unit, in an implementation, a constraint or
 
 **Help:** `'{perk}' requires {contract}`
 
-The implementation method signature must exactly match the signature declared in the perk definition. The modes are part of the signature: the receiver mode and the mode of each parameter. A parameter that the contract takes with `nom` must have `nom` in the implementation, and a parameter that the contract borrows must not have it. The help prints the contract with the target type in the place of `Self`, and with the mode of each parameter.
+The implementation method signature must exactly match the signature declared in the perk definition. The modes are part of the signature: the receiver mode and the mode of each parameter. A parameter that the contract takes with `nom` must have `nom` in the implementation, and a parameter that the contract borrows must not have it. The help prints the contract with the target type in the place of `Self`, and with the mode of each parameter. The CE4004 is the one diagnostic of the fault: a call of the refused method adds nothing, direct or in the copy of a generic body that calls it through a constraint. The arguments of such a call are still checked.
 
 ### CE4005 {#ce4005}
 

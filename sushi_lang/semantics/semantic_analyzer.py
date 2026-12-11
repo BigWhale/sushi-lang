@@ -266,7 +266,10 @@ class SemanticAnalyzer:
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
         stage, which lowers nothing while the program has an error (docs/design/ir.md 7.9).
-        `effects` runs on the AST before the loop, because `borrow` reads its summary. A
+        `effects` runs on the AST before the loop, because `borrow` reads its summary.
+        `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
+        perk method that CE4004 refuses, so that no call of it in any unit adds a
+        diagnostic (#1511). A
         bundled stdlib unit or a source library unit that `unit_reuse.py` reuses skips the loop: it replays its
         record, and it runs its body passes after all when the copy fixpoint gives it a
         copy or changes its key (docs/internals/semantic-passes.md). The
@@ -429,6 +432,10 @@ class SemanticAnalyzer:
         if self.reuse is not None:
             self.reuse.decide(compilation_order, self.tables, self.monomorphized_extensions,
                               drop_type_names(self.tables.perk_impls))
+        # A method that CE4004 refuses is recorded for the whole program before the
+        # first unit, so no call of it adds a diagnostic (#1511).
+        from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
+        refuse_mismatched_methods(self.tables)
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()

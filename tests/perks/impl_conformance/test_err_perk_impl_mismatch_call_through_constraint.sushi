@@ -1,0 +1,23 @@
+# The implementation of `keep` drops the `nom` of the contract: CE4004 (#1511). A generic
+# body calls `keep` through the constraint, and its copy for `Shelf` reaches the refused
+# method. CE4004 is the one diagnostic: no internal error, no second error at the call.
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_LACKS: "CE0149"
+perk Keeper:
+    fn keep(peek self, nom string s) i32
+
+struct Shelf:
+    i32 n
+
+extend Shelf with Keeper:
+    fn keep(peek self, string s) i32:
+        return self.n + (s.len() as i32)
+
+fn go@(T: Keeper)(peek T t) i32:
+    let string s = "Mostly Harmless"
+    return t.keep(nom s)
+
+fn main() i32:
+    let Shelf sh = Shelf(1)
+    println("{go(peek sh)}")
+    return 0

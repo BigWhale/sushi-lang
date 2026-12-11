@@ -315,6 +315,8 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
                                                                receiver):
         return None
     if answer.rung is MethodRung.PERK:
+        if _refused_perk_method(validator, node, receiver, target.name):
+            return None
         return check_perk_call(validator, node, target, receiver)
     if not _takes_user_methods(validator, receiver):
         visit.unhandled(validator, node)
@@ -332,6 +334,19 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     convention = receiver_mode(found.method.self_mode).convention
     callee = Method(target.recv, validator.method_decl(receiver, target.name), convention)
     return _check_user_method(validator, node, receiver, target.name, found, callee)
+
+
+def _refused_perk_method(validator: TypeValidator, node: e.Call, receiver: Type,
+                         name: str) -> bool:
+    """The perk method that the call names was refused at its implementation (CE4004,
+    `refuse_mismatched_methods`), and said so there: the call adds nothing. Each argument
+    is still checked for its own faults, with no position type."""
+    if not declaration_was_refused(validator, receiver, name):
+        return False
+    for arg in node.args:
+        visit.check_expr(validator, arg.value)
+    validator.refused_before = True
+    return True
 
 
 def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
@@ -363,6 +378,8 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
         validator, owner, name, static=True,
         extension_rung=lambda: resolve_user_method(validator, node, owner, name, static=True))
     if isinstance(found, ResolvedMethod):
+        if _refused_perk_method(validator, node, owner, name):
+            return None
         return check_perk_static_call(validator, node, owner, name, typed)
     if found.method is RESOLUTION_REPORTED:
         return None
