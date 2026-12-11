@@ -16,7 +16,7 @@ from sushi_lang.semantics.ast import (
     FuncDef, Program)
 from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
 from sushi_lang.semantics.typesys import (
-    Type, BuiltinType, StructType, EnumType, FunctionType, ReceiverType)
+    Type, BuiltinType, StructType, EnumType, FunctionType, ReceiverType, ReferenceType)
 from sushi_lang.semantics.generics.extension_targets import RefusalRecord
 
 from .dont_panic import MarkerGate, check_dont_panic
@@ -1581,7 +1581,12 @@ class PerkCollector:
         """
         filed = self._collect_perk_impl(impl)
         if filed.refused:
-            key = filed.key or refusal_key(impl, perk_type_name(impl.target_type))
+            # A reference target (CE2420) is keyed by its referent, the type of the
+            # receiver that a call has (`refusal_keys`).
+            target = impl.target_type
+            if isinstance(target, ReferenceType):
+                target = target.referenced_type
+            key = filed.key or refusal_key(impl, perk_type_name(target))
             if key is not None:
                 self._refuse_methods(key, impl)
         return filed.leaves
