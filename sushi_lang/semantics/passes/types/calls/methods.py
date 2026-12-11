@@ -875,12 +875,19 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
     instance is asked first and the base second (#1492).
     """
     if (_marker_refused(validator, receiver_type, method_name)
+            or _bound_names_no_perk(receiver_type)
             or _contract_missed(validator, receiver_type, method_name)):
         return True
     return any(record.was_refused(key, method_name)
                for key in refusal_keys(receiver_type)
                for record in (validator.generic_extension_table,
                               validator.tables.generic_perk_impls))
+
+
+def _bound_names_no_perk(receiver_type) -> bool:
+    """A constraint of the opaque parameter names no perk: CE4003 at the bound is the one
+    fault, and a call on the parameter reads a promise that does not exist."""
+    return isinstance(receiver_type, TypeParameter) and receiver_type.bound_names_no_perk
 
 
 def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:

@@ -101,7 +101,8 @@ def opaque_type_params(type_params, unit: Optional[str], template: str,
     return {tp.name: TypeParameter(tp.name, owner=owner,
                                    constraints=tuple(tp.constraints or ()),
                                    implied=_implied(perks, tp.constraints),
-                                   span=tp.loc, bound_form=forms.get(tp.name))
+                                   span=tp.loc, bound_form=forms.get(tp.name),
+                                   bound_names_no_perk=_names_no_perk(perks, tp.constraints))
             for tp in type_params
             if isinstance(tp, BoundedTypeParam) and not tp.is_pack}
 
@@ -118,7 +119,13 @@ def opaque_pack_element(pack: BoundedTypeParam, unit: Optional[str], template: s
     return TypeParameter(pack.name, owner=TemplateId(unit, template),
                          constraints=tuple(pack.constraints or ()),
                          implied=_implied(perks, pack.constraints), span=pack.loc,
+                         bound_names_no_perk=_names_no_perk(perks, pack.constraints),
                          element=element, binder=binder, binder_span=binder_span)
+
+
+def _names_no_perk(perks: 'PerkTable', constraints) -> bool:
+    """A constraint names no perk: CE4003 at the bound is its one fault."""
+    return any(perks.get(name) is None for name in constraints or ())
 
 
 def _implied(perks: 'PerkTable', constraints) -> Tuple[str, ...]:

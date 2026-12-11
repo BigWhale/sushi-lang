@@ -1,0 +1,11 @@
+# `Nmd` names no perk: CE4003 at the bound is the one diagnostic. A hole, `clone()`, `<`
+# and `==` on a value of `T` read a promise that does not exist, and add nothing.
+# EXPECT_ERROR_CODES_EXACT: CE4003
+fn m@(T: Nmd)(T a, T b) bool:
+    println("{a}")
+    let T c = a.clone()
+    return a < b and a == c
+
+fn main() i32:
+    println("{m(1, 2)}")
+    return 0

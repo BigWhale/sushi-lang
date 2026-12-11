@@ -1,0 +1,12 @@
+# Near miss: `Nmd` names no perk (CE4003). The body of the template has a fault that does
+# not involve the bound (`let i32 y = "s"`), so it is still CE2002. CW1001 is the unused `x`.
+# EXPECT_ERROR_CODES_EXACT: CE4003, CW1001, CE2002
+# EXPECT_STDERR_CONTAINS: test_err_unknown_bound_body_fault_still_shows.sushi:6:17: error [CE2002]
+fn show@(T: Nmd)(T x) string:
+    let i32 y = "s"
+    println("{y}")
+    return "a"
+
+fn main() i32:
+    println(show(1))
+    return 0

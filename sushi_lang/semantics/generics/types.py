@@ -64,6 +64,9 @@ class TypeParameter:
     # The binder name and its span, for the note of a refusal. Not identity.
     binder: Optional[str] = field(default=None, compare=False)
     binder_span: Optional['Span'] = field(default=None, compare=False)
+    # A constraint names no perk (CE4003 at the bound). The parameter then promises every
+    # perk, so the check of the template adds no fault for a promise that does not exist.
+    bound_names_no_perk: bool = field(default=False, compare=False)
     # A bare parameter is never a pack; `BoundedTypeParam` carries the field that can be.
     is_pack: ClassVar[bool] = False
 
@@ -74,9 +77,11 @@ class TypeParameter:
     def promises(self, perk: str) -> bool:
         """The ONE answer to "does a constraint of this opaque parameter promise `perk`".
 
-        A constraint promises its superperks too (`implied`).
+        A constraint promises its superperks too (`implied`). A parameter with a constraint
+        that names no perk promises every perk: CE4003 at the bound is the one fault.
         """
-        return self.is_opaque and (perk in self.constraints or perk in self.implied)
+        return self.is_opaque and (self.bound_names_no_perk or perk in self.constraints
+                                   or perk in self.implied)
 
     def written(self) -> str:
         """The name as the source writes it: `...Ts` for an element of a pack."""

@@ -125,10 +125,12 @@ A template whose body is correct gives no diagnostic, also when nothing calls it
   are not checked at the consumer either: a template fault shows in a copy, for the type
   argument that has it, with the note that names the library (the behaviour before this
   work). A copy for a type argument that has no fault compiles.
-- **Not a template whose constraint names no perk.** [CE4003](../error-catalog.md#ce4003) is the one fault, and
-  the body would read a promise that does not exist. The template is refused, so its copies
-  are muted too: `T.default()` with no `use <default>` gives no CE2102 in the copy
-  (`_names_no_perk`).
+- **Also a template whose constraint names no perk.** [CE4003](../error-catalog.md#ce4003) is the one fault of
+  the bound. The opaque parameter promises every perk (`TypeParameter.bound_names_no_perk`), so a
+  call, a hole, `clone()` or an operator on it adds nothing, and a call of a method or a static
+  on it is muted (`declaration_was_refused`). Every other fault of the body is reported. The
+  template is refused (`_refuse_unknown_bound`), so its copies, where the parameter is a
+  concrete type, report nothing: `T.default()` with no `use <default>` gives no CE2102.
 
 The statement rules of option (a) run on the written template: [CE0107](../error-catalog.md#ce0107), [CE0140](../error-catalog.md#ce0140),
 [CE2030](../error-catalog.md#ce2030), and the scope lints [CW1001](../error-catalog.md#cw1001) and [CW1002](../error-catalog.md#cw1002). A copy does not report them
@@ -658,8 +660,8 @@ The typecheck pass checks each template on a CHECK COPY, then discards it
 (`passes/types/templates.py`: `check_function_template`, `check_extension_template`,
 `check_perk_template`):
 
-1. Find the record of the template. Stop for a refused declaration, or a constraint that
-   names no perk.
+1. Find the record of the template. Stop for a refused declaration. A template with a
+   constraint that names no perk is refused, and it is checked (section 2.3).
 2. Refuse a method that two constraints give a second home ([CE4015](../error-catalog.md#ce4015)).
 3. Open an OVERLAY of the program tables (`semantics/template_scope.py`). A read goes
    through to the program table, and a write stays in the overlay. A scratch

@@ -774,8 +774,8 @@ A lambda in a generic body is cut once for each instance, with the symbol of the
 as its prefix. The `borrow` pass checks a template on its check copy
 (see "The template check"), and its per-unit walk skips a written template that the
 `typecheck` pass checked (`BorrowChecker.run(..., skip=)` reads `checked_template_ids`). A
-written template that the driver did not check (a constraint that names no perk, a
-template of a consumed library unit) is walked as written, as before.
+written template that the driver did not check (a template of a consumed library unit) is
+walked as written, as before.
 
 ### The substitution walk is total
 

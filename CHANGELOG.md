@@ -178,9 +178,11 @@ the end of this section.
   that fails the target bound of a template implementation are still CE2008.
 - **A bound that names no perk gives one CE4003.** With no `use <default>`,
   `fn mk@(T: Default)() T` gave CE4003 at the bound and then CE2102 for `T.default()` in the
-  copy `mk@(i32)`. A bound such as `T: Nmd` gave CE4003 and then CE2008 for `x.name()`. The
-  template is now refused, so its copies report nothing, as the copies of a template whose
-  check reported an error. A fault outside the template still shows.
+  copy `mk@(i32)`. A bound such as `T: Nmd` gave CE4003 and then CE2008 for `x.name()`. A
+  parameter with such a bound now promises every perk in the check of the template, so a
+  call, a hole, `clone()` or an operator on it adds nothing, and the copies report nothing.
+  The template is now checked, so a fault of its body that does not involve the bound
+  (`let i32 y = "s"`) still shows.
 - **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
   `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022
