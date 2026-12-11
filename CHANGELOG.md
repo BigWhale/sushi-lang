@@ -344,6 +344,9 @@ Each of these compiled before, or gave another diagnostic:
 - **A read of a part of a constant no longer copies the constant (#1487).** `TABLE[i]` and
   `ORIGIN.x` copied the whole constant into a local at each read. They now read the
   constant in place, from one read-only global of the module.
+- **`<cli/term>` no longer copies its Unicode table (#1508).** A call on a text with a
+  non-ASCII character copied the whole table into dynamic arrays. The module now reads
+  the constant arrays in place.
 
 ## [0.18.1] - 2026-12-10
 
