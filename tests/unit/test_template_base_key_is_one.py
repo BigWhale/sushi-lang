@@ -9,7 +9,8 @@ and the type arguments.
 
 The scan parses each module under `sushi_lang/` and finds each function that reads the
 perk templates of a key (`.templates(...)`). Such a function must not read the key of a
-type itself: no `generic_base` and no `ARRAY_BASE_KEY`.
+type itself, in any spelling: no `generic_base`, no `generic_base_of`, no
+`element_base_key`, no `ARRAY_BASE_KEY` and no `ITERATOR_BASE_KEY`.
 """
 from __future__ import annotations
 
@@ -24,13 +25,19 @@ TABLE_READERS = {
 }
 
 
+KEY_SPELLINGS = frozenset({
+    "generic_base", "generic_base_of", "element_base_key", "ARRAY_BASE_KEY",
+    "ITERATOR_BASE_KEY",
+})
+
+
 def _reads_a_key(node: ast.AST) -> bool:
     for each in ast.walk(node):
-        if isinstance(each, ast.Attribute) and each.attr == "generic_base":
+        if isinstance(each, ast.Attribute) and each.attr in KEY_SPELLINGS:
             return True
-        if isinstance(each, ast.Constant) and each.value == "generic_base":
+        if isinstance(each, ast.Constant) and each.value in KEY_SPELLINGS:
             return True
-        if isinstance(each, ast.Name) and each.id == "ARRAY_BASE_KEY":
+        if isinstance(each, ast.Name) and each.id in KEY_SPELLINGS:
             return True
     return False
 

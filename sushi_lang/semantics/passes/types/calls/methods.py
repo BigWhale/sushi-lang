@@ -417,30 +417,41 @@ def _answer_from_template(validator: 'TypeValidator', receiver_type, method_name
                                            dict(zip(names, args, strict=True)))
 
 
-def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
-    """The template that gives this receiver the method: (template, its arguments, static).
-
-    An extension template first, then a perk template of the same base. A
-    method-generic template is not one: its call solves the method arguments first. A
-    generic-target template is the one lookup's (`target_templates_of`), in the order
-    that the calling unit reads them.
-    """
+def _extension_template(validator: 'TypeValidator', receiver_type, method_name: str,
+                        args: tuple):
+    """The extension template that gives this receiver the method: (template, its
+    arguments, static), or None. A `T[]` or an `Iterator@(T)` reads the templates of its
+    element; any other type reads the generic-target templates (`target_templates_of`),
+    in the order that the calling unit reads them."""
     from sushi_lang.semantics.generics.extensions import target_copy_args, target_templates_of
-    from sushi_lang.semantics.generics.perk_copies import template_base
-    base, args = template_base(receiver_type)
     if element_base_key(receiver_type) is not None:
         template = _element_template(validator, receiver_type, method_name)
         if (template is not None and not template.method_type_params
                 and len(template.type_params) == len(args)):
             return template, args, template.is_static
-    else:
-        if base is None:
-            return None
-        candidates = target_templates_of(validator.generic_extension_table, receiver_type,
-                                         method_name)
-        template = next(iter(in_reach_order(validator, candidates, receiver_type)), None)
-        if template is not None:
-            return template, target_copy_args(template, receiver_type), template.is_static
+        return None
+    candidates = target_templates_of(validator.generic_extension_table, receiver_type,
+                                     method_name)
+    template = next(iter(in_reach_order(validator, candidates, receiver_type)), None)
+    if template is not None:
+        return template, target_copy_args(template, receiver_type), template.is_static
+    return None
+
+
+def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
+    """The template that gives this receiver the method: (template, its arguments, static).
+
+    An extension template first (`_extension_template`), then a perk template of the base
+    that `template_base` gives (#1500). A method-generic template is not one: its call
+    solves the method arguments first.
+    """
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    base, args = template_base(receiver_type)
+    if base is None:
+        return None
+    found = _extension_template(validator, receiver_type, method_name, args)
+    if found is not None:
+        return found
     perk_templates = validator.tables.generic_perk_impls
     for perk_template in perk_templates.templates(base):
         method = next(perk_templates.template_methods(perk_template, name=method_name), None)
