@@ -581,8 +581,7 @@ class FunctionMonomorphizer:
         saved_key = self._asking_key
         self._asking_unit = None
         self._asking_file = filename
-        self._asking_key = (getattr(method, "instance_key", None)
-                            or getattr(target_type, "name", None))
+        self._asking_key = getattr(target_type, "name", None)
         self._collect_block_instantiations(method.body)
         self._asking_unit, self._asking_key = saved_unit, saved_key
         from sushi_lang.semantics.ast import ExtendWithDef

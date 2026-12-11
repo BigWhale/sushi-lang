@@ -140,7 +140,8 @@ the end of this section.
   that a template of another perk refuses with CE4015 or CE4002, a template that a concrete
   implementation of another perk refuses with CE4015, CE4016 for `Drop` on `T[]`
   (`extend@(T) T[] with Drop`, then `xs.drop()`), CE4012, the refusal of a private perk of
-  another unit and a duplicate implementation (CE4002). Each refusal now records the methods
+  another unit, a duplicate implementation (CE4002) and a reference target (CE2420,
+  `extend peek Point with P`, keyed by `Point`). Each refusal now records the methods
   that the implementation writes and the defaults of its perk that it omits, by the key of
   #1492. A call of a method that the implementation does not declare is still CE2008, and a
   call of a method that another implementation gives is still checked.
@@ -150,7 +151,8 @@ the end of this section.
   `extend@(T) Wrap@(T) with P`) made copies with no end. The compiler stopped with an
   internal error (CE0000) in the emitter, and an array target (`T[][]` in `extend@(T) T[]
   with P`) did not stop. It is now CE0151 at the call that asks for the larger copy, with a
-  note at the written type that started the chain, as for a generic function. A default
+  note at the first call of the chain, as for a generic function. Two perk templates that
+  call each other on a larger instance are one chain and give one CE0151. A default
   body of the perk (`let Wrap@(Self) w`) and an operator (`==` through `Eq`) are in the rule
   too; an operator has its site at the method. A method that uses the larger instance and
   calls no method of it still compiles.

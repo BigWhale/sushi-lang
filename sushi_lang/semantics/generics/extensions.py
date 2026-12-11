@@ -315,7 +315,9 @@ def monomorphize_perk_impl(
     # Each copy carries the template's spans, so a diagnostic in its body is told once
     # for all the instances, the rule of a generic function's instance (#648, #800).
     template_id = perk_template_id(template)
-    key = _perk_copy_key(substitutor, concrete_target_type, template.impl.perk_name)
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    key = perk_copy_key(perk_type_name(concrete_target_type) or str(concrete_target_type),
+                        template.impl.perk_name)
     for method in methods:
         method.instance_of = method.name
         method.template_id = template_id
@@ -330,23 +332,8 @@ def monomorphize_perk_impl(
     if not with_defaults:
         return PerkImplCopy(copy, None)
     from sushi_lang.semantics.generics.default_methods import materialize_default_methods
-    defaults = materialize_default_methods(
-        template.impl, concrete_target_type, substitutor.monomorphizer.tables, substitutor)
-    for method in defaults.methods if defaults is not None else ():
-        method.instance_key = key
-    return PerkImplCopy(copy, defaults)
-
-
-def _perk_copy_key(substitutor: "TypeSubstitutor", target: Type, perk: str) -> tuple:
-    """The key of a perk copy (`perk_copy_key`). A copy that no body asked for has the
-    instance of its target as its parent, so the growth rule finds the written site
-    that started the chain (`Monomorphizer.required_by`)."""
-    from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    key = perk_copy_key(perk_type_name(target) or str(target), perk)
-    monomorphizer = getattr(substitutor, "monomorphizer", None)
-    if monomorphizer is not None and isinstance(target, (StructType, EnumType)):
-        monomorphizer.parents.setdefault(key, target.name)
-    return key
+    return PerkImplCopy(copy, materialize_default_methods(
+        template.impl, concrete_target_type, substitutor.monomorphizer.tables, substitutor))
 
 
 def monomorphize_all_perk_impls(

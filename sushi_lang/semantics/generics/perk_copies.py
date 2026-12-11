@@ -16,7 +16,9 @@ after the per-unit loop, so no body is checked twice.
 A copy whose target grows without end (`extend@(T) Wrap@(T) with P` whose method calls a
 method of `Wrap@(Wrap@(T))`) is CE0151 at the call that asked for it (#1505): the growth
 rule of a generic function judges it (`generics/instance_growth.py`). The call is the
-`asker` (`asked_at`): its site, and the key of the copy whose body makes the call.
+`asker` (`asked_at`): its site, and the key of the copy whose body makes the call. A call
+that a copy already answers records the same two (`record_perk_call`), so the chain of
+copies goes up to the first call.
 """
 from __future__ import annotations
 
@@ -45,12 +47,21 @@ def answering_templates(perk_impls: Any, templates: Any, base: str, *,
             and (method is None or perk_impls.template_gives(template, method))]
 
 
+def _program_hook(table: Any) -> Optional["PerkCopies"]:
+    """The `PerkCopies` of a perk-implementation table, or None (no hook is armed)."""
+    from sushi_lang.semantics.passes.collect.perks import PerkImplementationTable
+    if not isinstance(table, PerkImplementationTable):
+        return None
+    hook = table.on_perk_miss
+    return hook if isinstance(hook, PerkCopies) else None
+
+
 @contextmanager
 def asked_at(validator: Any, span: Any) -> Iterator[None]:
     """A miss of the perk table of `validator` in this block is asked at `span`, in the
     body that the validator checks: the copy `body_instance_key`, or a written body."""
-    hook = getattr(getattr(validator, "perk_impl_table", None), "on_perk_miss", None)
-    if not isinstance(hook, PerkCopies):
+    hook = _program_hook(validator.perk_impl_table)
+    if hook is None:
         yield
         return
     saved = hook.asker
@@ -61,6 +72,25 @@ def asked_at(validator: Any, span: Any) -> Iterator[None]:
         hook.asker = saved
 
 
+def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> None:
+    """A call at `span` that a perk implementation answers: the copy of that perk for the
+    receiver gets the call as its site and the asking copy as its parent, the first ones
+    only. So the note of CE0151 is at the first call of the chain (#1505)."""
+    table = validator.perk_impl_table
+    hook = _program_hook(table)
+    if hook is None or not hook.judges_growth:
+        return
+    from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    perk = table.providing_perk(receiver, method)
+    type_name = perk_type_name(receiver)
+    if perk is None or type_name is None:
+        return
+    hook.monomorphizer.record_copy_site(perk_copy_key(type_name, perk),
+                                        (span, validator.reporter.filename),
+                                        validator.body_instance_key)
+
+
 class PerkCopies:
     """The `on_perk_miss` hook: cut the templates that answer one question.
 
@@ -68,9 +98,11 @@ class PerkCopies:
     it cuts is never placed, so it makes no chain.
     """
 
-    def __init__(self, tables: Any, substitutor: Any, *, judges_growth: bool = True) -> None:
+    def __init__(self, tables: Any, monomorphizer: Any, *,
+                 judges_growth: bool = True) -> None:
         self.tables = tables
-        self.substitutor = substitutor
+        self.monomorphizer = monomorphizer
+        self.substitutor = monomorphizer.substitutor
         self.judges_growth = judges_growth
         # The call that asks now, as ((span, file), key of the asking copy), or None.
         self.asker: Optional[Tuple[tuple, object]] = None
@@ -132,19 +164,16 @@ class PerkCopies:
                         force: bool = False) -> bool:
         """CE0151 when the copy of `template` for `target` makes its chain grow without
         end (#1505), or with `force` (the copy fixpoint stopped at its bound)."""
-        monomorphizer = getattr(self.substitutor, "monomorphizer", None)
-        if not self.judges_growth or monomorphizer is None:
+        if not self.judges_growth:
             return False
+        monomorphizer = self.monomorphizer
         from sushi_lang.semantics.generics.extension_targets import (
             perk_copy_key, perk_template_id)
         from sushi_lang.semantics.generics.type_display import display_type
         perk = template.impl.perk_name
         key = perk_copy_key(type_name, perk)
         if self.asker is not None:
-            site, parent = self.asker
-            monomorphizer.sites.setdefault(key, site)
-            if parent is not None and parent != key:
-                monomorphizer.parents.setdefault(key, parent)
+            monomorphizer.record_copy_site(key, *self.asker)
         kind, name = (("method", method) if method is not None
                       else ("implementation of the perk", perk))
         instance = display_type(target) + (f".{method}" if method is not None else "")

@@ -786,7 +786,7 @@ class SemanticAnalyzer:
         # The perk copies are cut on demand from here on (#699): the
         # constraint check of the next stage is the first reader that can miss.
         from sushi_lang.semantics.generics.perk_copies import PerkCopies
-        self.perk_copies = PerkCopies(self.tables, monomorphizer.substitutor)
+        self.perk_copies = PerkCopies(self.tables, monomorphizer)
         self.tables.perk_impls.on_perk_miss = self.perk_copies
         return monomorphizer
 
@@ -1126,9 +1126,7 @@ class SemanticAnalyzer:
     @staticmethod
     def _record_copy_request(monomorphizer, request) -> None:
         """Give the key of a queued copy its site and its parent, the first ones only."""
-        monomorphizer.sites.setdefault(request.key, request.site)
-        if request.parent is not None:
-            monomorphizer.parents.setdefault(request.key, request.parent)
+        monomorphizer.record_copy_site(request.key, request.site, request.parent)
 
     @staticmethod
     def _refuses_copy(monomorphizer, request, force: bool = False) -> bool:

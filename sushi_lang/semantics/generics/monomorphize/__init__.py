@@ -77,6 +77,9 @@ class Monomorphizer:
     # The template and the size of the type arguments of each copy that the growth rule
     # judged, by key (`generics/instance_growth.py`).
     instance_records: dict = field(default_factory=dict)
+    # The templates of each chain that CE0151 reported. A later refusal of one of them
+    # is the same fault through another link of the chain, and is silent (#1505).
+    growing_templates: Set[object] = field(default_factory=set)
     # How many instantiations a constraint refused. The analyzer STOPS the whole-program
     # analysis after the monomorphize step when this is non-zero (Ruling 4, #579): no copy
     # was cut for a refused instantiation, and the per-unit passes would only read the
@@ -323,6 +326,15 @@ class Monomorphizer:
         self.constraint_violations += 1
         return False
 
+    def record_copy_site(self, key: object, site: Optional[tuple],
+                         parent: object) -> None:
+        """Give the copy `key` its site, (span, file), and the copy whose body named it,
+        the first ones only. The growth rule reads both (CE0151)."""
+        if site is not None:
+            self.sites.setdefault(key, site)
+        if parent is not None and parent != key:
+            self.parents.setdefault(key, parent)
+
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
                        kind: str, name: str, instance: str, force: bool = False) -> bool:
         """CE0151 when the copy `key` makes its chain grow without end. True when refused.
@@ -336,7 +348,7 @@ class Monomorphizer:
         call-site fixpoint stopped at its bound.
         """
         from sushi_lang.semantics.generics.instance_growth import (
-            grows_without_end, type_arguments_size)
+            chain_templates, grows_without_end, type_arguments_size)
 
         if key in self._refused:
             return True
@@ -345,13 +357,17 @@ class Monomorphizer:
         if not force and not grows_without_end(key, template, size, self.parents,
                                                self.instance_records):
             return False
-        span, filename = self.sites.get(key, (None, None))
-        builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
-                               kind=kind, name=name, instance=instance)
-        note = self.required_by(key)
-        if note is not None:
-            builder.note_at(note[0], note[1], note[2])
-        builder.emit()
+        if template not in self.growing_templates:
+            self.growing_templates |= chain_templates(key, self.parents,
+                                                      self.instance_records)
+            span, filename = self.sites.get(key, (None, None))
+            builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
+                                   kind=kind, name=name, instance=instance)
+            note = self.required_by(key)
+            # A chain that no earlier call started has no note at its own site again.
+            if note is not None and (note[1], note[2]) != (span, filename):
+                builder.note_at(note[0], note[1], note[2])
+            builder.emit()
         self.constraint_violations += 1
         self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
         return True

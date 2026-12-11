@@ -1,0 +1,29 @@
+# Two perk templates call each other on a larger instance of the target: 'a' calls
+# 'w.b()' and 'b' calls 'w.a()'. This is one chain that grows without end, so it gives
+# one CE0151, with a note at the first call in main.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_two_perk_templates_grow_together.sushi:19:16: error [CE0151]
+# EXPECT_STDERR_CONTAINS: test_err_two_perk_templates_grow_together.sushi:28:13
+perk A:
+    fn a() i32
+
+perk B:
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.b()
+
+extend@(T) Wrap@(T) with B:
+    fn b() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    return 0

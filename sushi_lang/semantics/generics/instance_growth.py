@@ -38,6 +38,21 @@ def type_arguments_size(type_args: Iterable[Type]) -> int:
     return size
 
 
+def chain_templates(key: object, parents: Mapping[object, object],
+                    records: Mapping[object, tuple[object, int]]) -> set:
+    """The templates of the copies in the chain that ends at `key`."""
+    found = set()
+    seen: set = set()
+    current: object = key
+    while current is not None and current not in seen:
+        seen.add(current)
+        record = records.get(current)
+        if record is not None:
+            found.add(record[0])
+        current = parents.get(current)
+    return found
+
+
 def grows_without_end(key: object, template: object, size: int,
                       parents: Mapping[object, object],
                       records: Mapping[object, tuple[object, int]]) -> bool:
