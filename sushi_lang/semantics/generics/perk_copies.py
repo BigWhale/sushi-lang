@@ -96,14 +96,6 @@ def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> 
                      validator.body_method_name)
 
 
-def _template_of(key: object) -> Optional[Tuple[str, str]]:
-    """The (base, perk) of the perk copy `key`, or None for another key."""
-    if not _is_perk_copy_key(key):
-        return None
-    assert isinstance(key, tuple)
-    return str(key[1]).split("<", 1)[0], str(key[2])
-
-
 def _on_one_cycle(calls: Set[Tuple[str, str]], first: Tuple[Optional[str], Optional[str]],
                   second: Tuple[Optional[str], Optional[str]]) -> bool:
     """Are the calls `first` and `second`, each (calling method, called method), on one
@@ -187,10 +179,10 @@ class PerkCopies:
         # The method and the calling method of the call that the record of each copy
         # holds, by key.
         self._held_calls: Dict[object, Tuple[Optional[str], Optional[str]]] = {}
-        # The calls between the methods of one perk template, by (base, perk), as
-        # (calling method, called method): a call in a copy of the template that names a
-        # copy of the same template.
-        self._method_calls: Dict[Tuple[str, str], Set[Tuple[str, str]]] = {}
+        # Each call between two perk copies, as (called copy, calling copy, calling method,
+        # called method). The template of each copy is the one in its growth record
+        # (`Monomorphizer.instance_records`), read when the calls are judged.
+        self._method_calls: Set[Tuple[object, object, str, str]] = set()
         # The template identity, the target and the perk of each copy that the growth rule
         # judged, by key: a later call of a refused copy is judged with them.
         self._judged: Dict[object, Tuple[object, Type, str]] = {}
@@ -259,10 +251,9 @@ class PerkCopies:
         if not self.judges_growth:
             return
         site, parent = asker
-        template = _template_of(key)
-        if (template is not None and template == _template_of(parent)
+        if (_is_perk_copy_key(parent) and parent != key
                 and method is not None and caller is not None):
-            self._method_calls.setdefault(template, set()).add((caller, method))
+            self._method_calls.add((key, parent, caller, method))
         if self.monomorphizer.record_call_site(key, site, parent):
             if parent is not None and parent != key:
                 self._held_calls.setdefault(key, (method, caller))
@@ -304,7 +295,7 @@ class PerkCopies:
         template_id, target, perk = judged
         held = self.monomorphizer.parents.get(key)
         held_method, held_caller = self._held_calls.get(key, (None, None))
-        calls = self._method_calls.get(_template_of(key) or ("", ""), set())
+        calls = self._calls_between_methods(template_id)
         for asker, method, caller in self._other_calls.pop(key, ()):
             if asker[1] == held and method == held_method:
                 continue
@@ -313,6 +304,17 @@ class PerkCopies:
             judge_perk_copy(self.monomorphizer, template_id, target, perk,
                             method if method is not None else self._methods.get(key),
                             call=asker)
+
+    def _calls_between_methods(self, template: object) -> Set[Tuple[str, str]]:
+        """The calls between the methods of the perk template `template` (its identity), as
+        (calling method, called method): each call in a copy of the template that names a
+        copy of the same template. The template of a copy is the one of its growth record,
+        so an array template and a generic-struct template of one perk each have their own
+        calls."""
+        records = self.monomorphizer.instance_records
+        return {(caller, method) for called, calling, caller, method in self._method_calls
+                if records.get(called, (None,))[0] == template
+                and records.get(calling, (None,))[0] == template}
 
     def judge_cut_copies(self) -> None:
         """Judge the copies that the analyzer cut for each instance, after the per-unit
