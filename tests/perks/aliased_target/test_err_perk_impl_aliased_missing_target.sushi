@@ -1,0 +1,14 @@
+# The alias does not hold the target: one CE2001, with the help of the namespace.
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: "declares no 'Missing'"
+use "helpers/shapes" as sh
+
+perk Local:
+    fn tag() i32
+
+extend sh.Missing with Local:
+    fn tag() i32:
+        return 9
+
+fn main() i32:
+    return 0

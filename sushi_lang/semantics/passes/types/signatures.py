@@ -303,7 +303,7 @@ def validate_perk_implementation_method(self, impl: ExtendWithDef) -> None:
             resolved_type, impl, self.tables, self.reporter)
 
     synthesized = not is_written(impl)
-    _validate_target_type(self, resolved_type, impl.target_type_span, synthesized)
+    _validate_target_type(self, impl.target_type, impl.target_type_span, synthesized)
 
     for method in impl.methods:
         _validate_method_body(self, resolved_type, method, synthesized)

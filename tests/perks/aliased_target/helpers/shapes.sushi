@@ -1,0 +1,8 @@
+public struct Opt:
+    i32 v
+
+public struct Box@(T):
+    T v
+
+public perk Make:
+    fn tag() i32

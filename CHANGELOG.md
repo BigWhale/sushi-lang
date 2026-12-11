@@ -116,6 +116,11 @@ the end of this section.
   pass to the `shadowing` pass. A perk method still replaces a built-in that yields to a
   perk (the derived `hash()` and `clone()`, `eq`, `compare`, `to_str`, the methods of a
   number).
+- **A perk implementation names its target through a namespace alias (#1490).**
+  `extend sh.Opt with P:` gave CE2001 "unknown type 'Opt'", with a help to add the import
+  that was already there. The target is now checked as it is written, as the target of a
+  plain extension is, so the program compiles. A target that the alias does not hold
+  (`extend sh.Missing with P:`) is still CE2001, with the help of the namespace.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The

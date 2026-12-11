@@ -1,0 +1,13 @@
+# A generic perk implementation names its target through a namespace alias.
+# EXPECT_STDOUT_EXACT: "10 9\n"
+use "helpers/shapes" as sh
+
+extend@(T) sh.Box@(T) with sh.Make:
+    fn tag() i32:
+        return 9
+
+fn main() i32:
+    let sh.Box@(i32) b = sh.Box(1)
+    let sh.Box@(bool) c = sh.Box(true)
+    println("{b.tag() + b.v} {c.tag()}")
+    return 0
