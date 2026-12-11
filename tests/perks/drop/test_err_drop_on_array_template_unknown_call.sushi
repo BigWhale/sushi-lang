@@ -1,0 +1,12 @@
+# A call of a method that no declaration gives on an array is a different fault: the
+# refusal of `Drop` on `T[]` does not mute it.
+# EXPECT_ERROR_CODES_EXACT: CE4016, CE2008
+
+extend@(T) T[] with Drop:
+    fn drop(poke self) ~:
+        println("released")
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    xs.release()
+    return 0

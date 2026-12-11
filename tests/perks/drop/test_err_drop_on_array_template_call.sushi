@@ -1,0 +1,12 @@
+# `Drop` on `T[]` is refused (CE4016). The refused implementation still declares 'drop'
+# for the name lookup, so a call of it on an array gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4016
+
+extend@(T) T[] with Drop:
+    fn drop(poke self) ~:
+        println("released")
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    xs.drop()
+    return 0

@@ -784,12 +784,16 @@ def refusal_key(impl: ExtendWithDef, type_name: Optional[str]) -> Optional[str]:
     """The key of the refusal record for a refused implementation (#1492).
 
     A template (`extend@(T) Box@(T) with P`) is keyed by its base, so that a call on
-    every instance stays silent. A concrete target is keyed by the instance it names,
-    so that a refusal for `Box@(i32)` does not mute a call on `Box@(f64)`.
+    every instance stays silent; an array template (`extend@(T) T[] with P`) by the
+    element base key (#1501). A concrete target is keyed by the instance it names, so
+    that a refusal for `Box@(i32)` does not mute a call on `Box@(f64)`.
     """
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
     from sushi_lang.semantics.generics.types import GenericTypeRef
-    if isinstance(impl.target_type, GenericTypeRef) and any(impl.target_params):
-        return impl.target_type.base_name
+    if any(impl.target_params):
+        if isinstance(impl.target_type, GenericTypeRef):
+            return impl.target_type.base_name
+        return element_base_key(impl.target_type) or type_name
     return type_name
 
 
@@ -850,6 +854,25 @@ class _Written:
     impl: ExtendWithDef
     filename: Optional[str]
     unit_name: Optional[str]
+
+
+@dataclass(frozen=True)
+class _Filed:
+    """How the collect pass filed one perk implementation (`_file_perk_impl`).
+
+    `leaves`: the implementation leaves `perk_impls` (a template, or one refused whole).
+    `refused`: a rule refused it, so its methods are recorded under `key`, or under
+    `refusal_key` when `key` is None (#1501).
+    """
+    leaves: bool = False
+    refused: bool = False
+    key: Optional[str] = None
+
+
+_KEPT = _Filed()
+_TEMPLATE = _Filed(leaves=True)
+_REFUSED = _Filed(refused=True)
+_REFUSED_WHOLE = _Filed(leaves=True, refused=True)
 
 
 def covering_base(ty: Optional[Type]) -> Optional[str]:
@@ -1012,7 +1035,7 @@ class PerkCollector:
                         or self._reject_function_target(impl, impl.target_type)
                         or self._reject_clone_impl(impl)):
                     refused.append(impl)
-                elif self._collect_perk_impl(impl):
+                elif self._file_perk_impl(impl):
                     moved.append(impl)
             if moved or refused:
                 dropped = {id(i) for i in (*moved, *refused)}
@@ -1353,11 +1376,14 @@ class PerkCollector:
         return True
 
     def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
-        """Record every method of a refused implementation, so its calls stay silent.
+        """Record every method of a refused implementation, so its calls stay silent:
+        the methods it writes, and the defaults of its perk that it omits (#1501).
 
         `key` is a base name or an instance name (`refusal_key`)."""
         for method in impl.methods or []:
             self.generic_perk_impls.refuse(key, method.name)
+        for sig in self.perk_impls.omitted_defaults(impl):
+            self.generic_perk_impls.refuse(key, sig.name)
 
     def _reject_function_target(self, impl: ExtendWithDef,
                                 target_type: Optional[Type]) -> bool:
@@ -1381,17 +1407,17 @@ class PerkCollector:
         return True
 
     def _register_generic_template(self, impl: ExtendWithDef,
-                                   target_type: Optional[Type]) -> bool:
-        """Register a GENERIC-target implementation as a template. True when it is one.
+                                   target_type: Optional[Type]) -> Optional[_Filed]:
+        """Register a GENERIC-target implementation as a template. None when the target
+        is not one.
 
         The signature of every method is rewritten in `TypeParameter`s over the names
         the target declares, exactly as `_collect_extension_def` does for a generic
         extension method, so one substitution answers the whole signature later.
 
-        True also when the target was REFUSED. The implementation then leaves
-        `perk_impls` and registers nowhere, and its methods are recorded by the base
-        name, which is what keeps one fault to one diagnostic: a call of one adds no
-        CE2008 (#860).
+        A REFUSED template leaves `perk_impls` and registers nowhere, and its methods
+        are recorded by the base name, which is what keeps one fault to one diagnostic:
+        a call of one adds no CE2008 (#860).
         """
         from sushi_lang.semantics.generics.extension_targets import (
             classify_extension_target, reject_bound_on_type, reject_mixed_target,
@@ -1399,30 +1425,29 @@ class PerkCollector:
         from sushi_lang.semantics.generics.types import GenericTypeRef
 
         if not isinstance(target_type, GenericTypeRef):
-            return False
+            return None
+        refused = _Filed(leaves=True, refused=True, key=target_type.base_name)
         span = impl.target_type_span or impl.perk_name_span
         if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
                                            self.is_declared_type, span)
                 or reject_bound_on_type(self.r, target_type, impl.target_params,
                                         self.is_declared_type, span)):
-            self._refuse_methods(target_type.base_name, impl)
-            return True
+            return refused
         shape = classify_extension_target(target_type, self.is_declared_type,
                                           impl.target_params)
         if (reject_mixed_target(self.r, target_type, shape, span, "perk-implementation")
                 or reject_unwritable_target(self.r, shape, self.is_declared_type, span)
                 or self._reject_drop_bound(impl, target_type, shape)):
-            self._refuse_methods(target_type.base_name, impl)
-            return True
+            return refused
         if not shape.param_names:
-            return False
+            return None
         if (self._reject_overlap(impl, target_type, target_type.base_name, template=True)
                 or self._reject_second_home_on_base(impl, target_type.base_name,
                                                     template=True)):
-            return True
+            return refused
 
         self._add_template(impl, target_type.base_name, shape.param_names, shape.bounds)
-        return True
+        return _TEMPLATE
 
     def _reject_drop_bound(self, impl: ExtendWithDef, target_type, shape) -> bool:
         """CE4019: a `Drop` implementation adds no bound to its target (#1070).
@@ -1447,13 +1472,14 @@ class PerkCollector:
         return False
 
     def _register_array_template(self, impl: ExtendWithDef,
-                                 target_type: Optional[Type]) -> bool:
-        """Register an `extend T[] with P` implementation as a template. True when it is one.
+                                 target_type: Optional[Type]) -> Optional[_Filed]:
+        """Register an `extend T[] with P` implementation as a template. None when the
+        target is not one.
 
         The element position reads as an array extension's does: a declared parameter name
         is the type parameter, a declared or built-in name is ONE array type and
-        registers as it stands, and anything else is CE2101. True also when the target
-        was refused.
+        registers as it stands, and anything else is CE2101. A refused target is
+        refused whole, and its methods are recorded by the element base key.
         """
         from sushi_lang.semantics.generics.extension_targets import (
             ARRAY_BASE_KEY, classify_array_extension_target, reject_array_target,
@@ -1461,26 +1487,26 @@ class PerkCollector:
         from sushi_lang.semantics.typesys import DynamicArrayType
 
         if not isinstance(target_type, DynamicArrayType):
-            return False
+            return None
+        refused = _Filed(leaves=True, refused=True, key=ARRAY_BASE_KEY)
         element = target_type.base_type
         span = impl.target_type_span or impl.perk_name_span
         if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
                                            self.is_declared_type, span)
                 or reject_bound_on_type(self.r, target_type, impl.target_params,
                                         self.is_declared_type, span)):
-            self._refuse_methods(ARRAY_BASE_KEY, impl)
-            return True
+            return refused
         shape = classify_array_extension_target(element, self.is_declared_type,
                                                 impl.target_params)
         if reject_array_target(self.r, shape, element, span) or shape is None:
-            return True
+            return _REFUSED_WHOLE
         if not shape.param_names:
-            return False
+            return None
         if (self._reject_overlap(impl, target_type, ARRAY_BASE_KEY, template=True)
                 or self._reject_second_home_on_base(impl, ARRAY_BASE_KEY, template=True)):
-            return True
+            return refused
         self._add_template(impl, ARRAY_BASE_KEY, shape.param_names, shape.bounds)
-        return True
+        return _TEMPLATE
 
     def _add_template(self, impl: ExtendWithDef, base_type_name: str,
                       type_params: Tuple[str, ...],
@@ -1543,12 +1569,25 @@ class PerkCollector:
         diag.help("Sushi has no specialization: implement the perk once, on the "
                   "template or on each concrete target").emit()
 
-    def _collect_perk_impl(self, impl: ExtendWithDef) -> bool:
-        """Collect one perk implementation. Answers True when it is a TEMPLATE.
+    def _file_perk_impl(self, impl: ExtendWithDef) -> bool:
+        """File one perk implementation (`_collect_perk_impl`). Answers True when it leaves
+        `perk_impls`: a TEMPLATE, or an implementation refused whole.
 
         A template is re-filed by the caller: its target names a type parameter, so it
         registers nothing here and one copy per instantiation is registered later.
+
+        The one exit of every refusal: the methods of a refused implementation are
+        recorded, so a call of one gives no second diagnostic (#1501).
         """
+        filed = self._collect_perk_impl(impl)
+        if filed.refused:
+            key = filed.key or refusal_key(impl, perk_type_name(impl.target_type))
+            if key is not None:
+                self._refuse_methods(key, impl)
+        return filed.leaves
+
+    def _collect_perk_impl(self, impl: ExtendWithDef) -> _Filed:
+        """Judge one perk implementation, and register it when no rule refuses it."""
         # `Self` is the target type in the signatures and the bodies (PC1).
         from sushi_lang.semantics.receiver import normalize_method
         for method in impl.methods or []:
@@ -1556,7 +1595,7 @@ class PerkCollector:
 
         perk_name = impl.perk_name
         if not isinstance(perk_name, str):
-            return False
+            return _KEPT
 
         # A `??` has no error channel in a BARE perk-impl body (CE0131, #398), the
         # rule every bare body has.
@@ -1593,29 +1632,26 @@ class PerkCollector:
         if reject_reference_in(self.r, target_type,
                                impl.target_type_span
                                or impl.loc, ERR.CE2420):
-            return False
+            return _REFUSED
 
         type_name = perk_type_name(target_type)
         if type_name is None:
-            return False
+            return _KEPT
 
         if not self.perks.get(perk_name):
-            # The one diagnostic of the fault. Its calls stay silent.
             er.emit(self.r, ERR.CE4003, perk_name_span, perk=perk_name)
-            self._refuse_methods(refusal_key(impl, type_name), impl)
-            return False
+            return _REFUSED
 
         if perk_name == self.DROP_PERK and _is_built_in(target_type):
             # Refused whole: it leaves `perk_impls`, so no later pass reads its target.
             from sushi_lang.semantics.generics.type_display import display_type
             er.emit(self.r, ERR.CE4016, impl.target_type_span or perk_name_span,
                     type=display_type(target_type))
-            self._refuse_methods(type_name, impl)
-            return True
+            return _REFUSED_WHOLE
 
         if perk_name == self.DROP_PERK and self._reject_bad_drop_target(
                 impl, target_type, type_name, perk_name_span):
-            return False
+            return _REFUSED
 
         # Ruling 3: a private perk keeps its CONTRACT, so another unit may not implement
         # it. The method it provides stays callable, which is the rest of the ruling.
@@ -1623,23 +1659,22 @@ class PerkCollector:
                 self.r, self.visibility, perk_name, perk_name_span,
                 action="implement", current_unit=self.current_unit_name,
                 filename=self.current_unit_file):
-            return False
+            return _REFUSED
 
-        if (self._register_generic_template(impl, target_type)
-                or self._register_array_template(impl, target_type)):
-            return True
+        filed = (self._register_generic_template(impl, target_type)
+                 or self._register_array_template(impl, target_type))
+        if filed is not None:
+            return filed
 
         base = covering_base(target_type)
         if base is not None and (
                 self._reject_overlap(impl, target_type, base, template=False)
                 or self._reject_second_home_on_base(impl, base, template=False,
                                                     key=type_name)):
-            return False
+            return _REFUSED
 
         if self._reject_second_home(impl, type_name):
-            # The one diagnostic of the fault: a call of a refused method stays silent.
-            self._refuse_methods(type_name, impl)
-            return False
+            return _REFUSED
 
         if not self.perk_impls.register(impl, type_name,
                                         unit_name=self.current_unit_name):
@@ -1651,9 +1686,9 @@ class PerkCollector:
                     impl, target_type,
                     _Written(first, self.current_unit_file, owner)
                     if first is not None and owner == self.current_unit_name else None)
-                return False
+                return _REFUSED
             previous = self.perk_impls.replace(impl, type_name,
                                                unit_name=self.current_unit_name)
             if previous is not None:
                 self.shadowed_impls.append(previous)
-        return False
+        return _KEPT

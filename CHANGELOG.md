@@ -134,6 +134,16 @@ the end of this section.
   `extend Box@(i32) with P`) muted a call of its methods on every instance of `Box`. A call
   on `Box@(f64)`, which has no implementation, gave no diagnostic. It is now CE2008. A
   refused template (`extend@(T) Box@(T) with P`) still mutes the calls on every instance.
+- **Each refused perk implementation mutes the calls of its methods (#1501).** Some refusal
+  paths did not record the methods of the refused implementation, so a call of one gave a
+  second diagnostic (CE2008) for the same fault. The paths were a concrete implementation
+  that a template of another perk refuses with CE4015 or CE4002, a template that a concrete
+  implementation of another perk refuses with CE4015, CE4016 for `Drop` on `T[]`
+  (`extend@(T) T[] with Drop`, then `xs.drop()`), CE4012, the refusal of a private perk of
+  another unit and a duplicate implementation (CE4002). Each refusal now records the methods
+  that the implementation writes and the defaults of its perk that it omits, by the key of
+  #1492. A call of a method that the implementation does not declare is still CE2008, and a
+  call of a method that another implementation gives is still checked.
 - **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
   `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022
