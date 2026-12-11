@@ -176,8 +176,10 @@ the end of this section.
   one CE0151, and the second fault was not shown. The copy of the template is the same for
   the two methods, so the second chain met a copy that the first chain refused, and the
   growth rule said nothing. The rule now judges each other call that names a refused copy,
-  and a call that grows is a CE0151 at its own site. Two calls in one copy that name the
-  same larger copy (`w.deep() + w.deep()`) are still one fault, as for a generic function.
+  and a call that grows is a CE0151 at its own site. Two methods that each call themselves
+  on the same larger instance (`w.a()` in `a`, `w.b()` in `b`) are two faults. As for a
+  generic function, two calls of one method (`w.deep() + w.deep()`) are one fault, and two
+  methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one fault.
 - **The note of a perk chain that a function or another perk enters is at the call in
   main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
   or calls a method of another perk template that calls it, the CE0151 had no note, or a

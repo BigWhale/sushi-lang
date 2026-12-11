@@ -69,12 +69,13 @@ def asked_at(validator: Any, span: Any) -> Iterator[None]:
     if hook is None:
         yield
         return
-    saved = hook.asker
+    saved = hook.asker, hook.caller
     hook.asker = ((span, validator.reporter.filename), validator.body_instance_key)
+    hook.caller = validator.body_method_name
     try:
         yield
     finally:
-        hook.asker = saved
+        hook.asker, hook.caller = saved
 
 
 def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> None:
@@ -91,7 +92,41 @@ def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> 
     if perk is None:
         return
     hook.record_call(perk_copy_key(receiver, perk), method,
-                     ((span, validator.reporter.filename), validator.body_instance_key))
+                     ((span, validator.reporter.filename), validator.body_instance_key),
+                     validator.body_method_name)
+
+
+def _template_of(key: object) -> Optional[Tuple[str, str]]:
+    """The (base, perk) of the perk copy `key`, or None for another key."""
+    if not _is_perk_copy_key(key):
+        return None
+    assert isinstance(key, tuple)
+    return str(key[1]).split("<", 1)[0], str(key[2])
+
+
+def _on_one_cycle(calls: Set[Tuple[str, str]], first: Tuple[Optional[str], Optional[str]],
+                  second: Tuple[Optional[str], Optional[str]]) -> bool:
+    """Are the calls `first` and `second`, each (calling method, called method), on one
+    cycle of the `calls` between the methods of one template: the method that `first`
+    calls reaches the method that makes `second`, and the other way? Two calls from one
+    method to the same method are on one cycle when that method calls itself, as two calls
+    of one generic function in its own body are one chain."""
+    if None in first or None in second:
+        return False
+
+    def reaches(start: Optional[str], goal: Optional[str]) -> bool:
+        seen, todo = {start}, [start]
+        while todo:
+            current = todo.pop()
+            if current == goal:
+                return True
+            for caller, called in calls:
+                if caller == current and called not in seen:
+                    seen.add(called)
+                    todo.append(called)
+        return False
+
+    return reaches(first[1], second[0]) and reaches(second[1], first[0])
 
 
 def _is_perk_copy_key(key: object) -> bool:
@@ -131,6 +166,8 @@ class PerkCopies:
         self.judges_growth = judges_growth
         # The call that asks now, as ((span, file), key of the asking copy), or None.
         self.asker: Optional[Tuple[tuple, object]] = None
+        # The method whose body makes the call that asks now, or None.
+        self.caller: Optional[str] = None
         # (template, copy) pairs whose body is not placed and checked yet. The copy is a
         # `PerkImplCopy`: the block of default copies goes with it.
         self.pending: List[Tuple[Any, Any]] = []
@@ -143,7 +180,17 @@ class PerkCopies:
         self._methods: Dict[object, str] = {}
         # The calls that name each copy and that its record does not hold, by key, as
         # (asker, method): the growth rule judges each one when the copy is refused (#1518).
-        self._other_calls: Dict[object, List[Tuple[Tuple[tuple, object], Optional[str]]]] = {}
+        # (asker, method, caller): the growth rule judges each one when the copy is
+        # refused (#1518).
+        self._other_calls: Dict[object, List[Tuple[Tuple[tuple, object], Optional[str],
+                                                   Optional[str]]]] = {}
+        # The method and the calling method of the call that the record of each copy
+        # holds, by key.
+        self._held_calls: Dict[object, Tuple[Optional[str], Optional[str]]] = {}
+        # The calls between the methods of one perk template, by (base, perk), as
+        # (calling method, called method): a call in a copy of the template that names a
+        # copy of the same template.
+        self._method_calls: Dict[Tuple[str, str], Set[Tuple[str, str]]] = {}
         # The template identity, the target and the perk of each copy that the growth rule
         # judged, by key: a later call of a refused copy is judged with them.
         self._judged: Dict[object, Tuple[object, Type, str]] = {}
@@ -203,16 +250,24 @@ class PerkCopies:
         """The call that asks now names the copy of `perk` for `target`."""
         if self.asker is not None:
             from sushi_lang.semantics.generics.extension_targets import perk_copy_key
-            self.record_call(perk_copy_key(target, perk), method, self.asker)
+            self.record_call(perk_copy_key(target, perk), method, self.asker, self.caller)
 
-    def record_call(self, key: object, method: Optional[str], asker: Tuple[tuple, object]
-                    ) -> None:
-        """A call `asker` ((site, key of the asking copy)) of `method` names the copy `key`."""
+    def record_call(self, key: object, method: Optional[str], asker: Tuple[tuple, object],
+                    caller: Optional[str] = None) -> None:
+        """A call `asker` ((site, key of the asking copy)) of `method`, in the body of the
+        method `caller`, names the copy `key`."""
         if not self.judges_growth:
             return
         site, parent = asker
-        if not self.monomorphizer.record_call_site(key, site, parent):
-            self._other_calls.setdefault(key, []).append((asker, method))
+        template = _template_of(key)
+        if (template is not None and template == _template_of(parent)
+                and method is not None and caller is not None):
+            self._method_calls.setdefault(template, set()).add((caller, method))
+        if self.monomorphizer.record_call_site(key, site, parent):
+            if parent is not None and parent != key:
+                self._held_calls.setdefault(key, (method, caller))
+        else:
+            self._other_calls.setdefault(key, []).append((asker, method, caller))
             if self.monomorphizer.was_refused(key):
                 self._judge_other_calls(key)
         if method is not None:
@@ -239,15 +294,21 @@ class PerkCopies:
     def _judge_other_calls(self, key: object) -> None:
         """The growth rule for each call that names the refused copy `key` and that its
         record does not hold, one time each: another growing call is CE0151 at its own
-        site (#1518). A call in the copy that the record holds as the parent is the same
-        link of the chain (`w.deep() + w.deep()`), and one fault, as for a function."""
+        site (#1518). Two calls are one fault, as for a generic function, when they call the
+        same method in the copy that the record holds as the parent (`w.deep() +
+        w.deep()`), or when they are on one cycle of calls between the methods of the
+        template (`a` calls `w.b()` and `b` calls `w.a()`)."""
         judged = self._judged.get(key)
         if judged is None:
             return
         template_id, target, perk = judged
         held = self.monomorphizer.parents.get(key)
-        for asker, method in self._other_calls.pop(key, ()):
-            if asker[1] == held:
+        held_method, held_caller = self._held_calls.get(key, (None, None))
+        calls = self._method_calls.get(_template_of(key) or ("", ""), set())
+        for asker, method, caller in self._other_calls.pop(key, ()):
+            if asker[1] == held and method == held_method:
+                continue
+            if _on_one_cycle(calls, (held_caller, held_method), (caller, method)):
                 continue
             judge_perk_copy(self.monomorphizer, template_id, target, perk,
                             method if method is not None else self._methods.get(key),
@@ -300,11 +361,12 @@ class PerkCopies:
         while _is_perk_copy_key(current) and current not in seen:
             seen.add(current)
             calls = self._other_calls.get(current, [])
-            for position, (asker, method) in enumerate(calls):
+            for position, (asker, method, caller) in enumerate(calls):
                 site, parent = asker
                 if parent is not None and parent not in seen and self._starts(parent):
                     held = monomorphizer.take_call_site(current, site, parent)
-                    calls[position] = (held, method)
+                    calls[position] = (held, *self._held_calls.get(current, (None, None)))
+                    self._held_calls[current] = (method, caller)
                     return True
             current = monomorphizer.parents.get(current)
         return False

@@ -1177,7 +1177,9 @@ the type and the perk and no method: a copy holds every method, so a chain of co
 chain of the whole implementation. The record of a copy holds one call (its site and the copy
 that makes it); the rule keeps each other call that names the copy, and when the copy is
 refused it judges the chain through each such call that is in another copy. A call that grows
-is another fault, with a CE0151 at its own site (#1518). A copy that waits for its place is
+is another fault, with a CE0151 at its own site (#1518). Two calls are one fault, as two
+calls of generic functions are, when they call the same method from the same copy, or when
+the calls between the methods of the template put them on one cycle. A copy that waits for its place is
 judged only when a call starts its chain, or when the fixpoint has nothing more to check; and
 when no call starts the chain of a copy, a copy of that chain takes another call that names it
 and whose chain a call starts. So a chain that main enters through a generic function or

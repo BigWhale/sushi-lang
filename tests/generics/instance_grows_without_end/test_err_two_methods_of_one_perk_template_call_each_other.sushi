@@ -1,0 +1,24 @@
+# Two methods of one perk template call each other on a larger instance of the target: 'a'
+# calls 'w.b()' and 'b' calls 'w.a()'. The two calls are one cycle, so one fault and one
+# CE0151, as for two generic functions that call each other.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_two_methods_of_one_perk_template_call_each_other.sushi:16:16: error [CE0151]"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.b()
+    fn b() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    return 0
