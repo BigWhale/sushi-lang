@@ -320,7 +320,9 @@ fn main() i32:
 - A written method that does not match its contract is [CE4004](../error-catalog.md#ce4004) (the
   type, the receiver mode or the mode of a parameter, #1511). A call of it gives no second
   diagnostic, direct or in the copy of a generic body that calls it through a constraint (before,
-  that copy gave the internal error CE0149). `refuse_mismatched_methods`
+  that copy gave the internal error CE0149). A method whose error channel does not match
+  ([CE0133](../error-catalog.md#ce0133)) is refused at its calls in the same way. CE4014 is not:
+  its calls gave no second diagnostic. `refuse_mismatched_methods`
   (`passes/types/perks.py`) records each such method in the refusal record of the perk
   implementations, for the whole program before the first unit, with the one judgment
   (`_verdict`) that reports CE4004; `declaration_was_refused` reads the record at the call. The

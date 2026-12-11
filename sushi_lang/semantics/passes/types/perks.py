@@ -164,12 +164,17 @@ class _Verdict(Enum):
     SIGNATURE = auto()    # CE4004
 
 
+# The verdicts whose method is refused at its calls: the diagnostic at the implementation
+# is the one diagnostic of the fault (#1511).
+_REFUSED_AT_CALLS = frozenset({_Verdict.CHANNEL, _Verdict.SIGNATURE})
+
+
 def _verdict(impl_method: FuncDef, contract: PerkMethodSignature, perk_def: PerkDef,
              tables: Optional['SymbolTables'], target: Optional[Type]):
     """THE judgment of one implementation method: the verdict, the contract that judged
     it and the contract with the target filled in (None for a static mismatch).
     `validate_perk_implementation` reports it, and `refuse_mismatched_methods` records
-    the CE4004 methods, so the two cannot disagree."""
+    the CE4004 and CE0133 methods, so the two cannot disagree."""
     contract = _contract_of_marker(contract, impl_method, perk_def, tables, target)
     if impl_method.is_static != contract.is_static:
         return _Verdict.STATIC, contract, None
@@ -686,10 +691,10 @@ def check_perk_default_bodies(validator, perk: PerkDef) -> bool:
 
 
 def refuse_mismatched_methods(tables: 'SymbolTables') -> None:
-    """Record each written implementation method that CE4004 refuses, in the refusal
-    record of the perk implementations (`declaration_was_refused` reads it).
+    """Record each written implementation method that CE4004 or CE0133 refuses, in the
+    refusal record of the perk implementations (`declaration_was_refused` reads it).
 
-    The CE4004 at the implementation is the one diagnostic of the fault: a call of the
+    The CE4004 or the CE0133 at the implementation is the one diagnostic of the fault: a call of the
     method, direct or in the copy of a generic body that reached it through a constraint,
     adds nothing. The typecheck pass reports CE4004 per unit, after the bodies of the
     unit, so the record is written for the whole program before the first unit. The
@@ -721,8 +726,9 @@ def refuse_mismatched_methods(tables: 'SymbolTables') -> None:
 
 def _mismatched(block: ExtendWithDef, written: list, perk_def: PerkDef,
                 tables: 'SymbolTables') -> list:
-    """The names of the methods of one written block that CE4004 refuses. None when the
-    block misses a method: CE4005 is then its one diagnostic, and no method is judged."""
+    """The names of the methods of one written block that CE4004 or CE0133 refuses. None
+    when the block misses a method: CE4005 is then its one diagnostic, and no method is
+    judged."""
     from sushi_lang.semantics.passes.collect.perks import missing_methods_of
     if missing_methods_of(perk_def, {method.name for method in written}):
         return []
@@ -730,4 +736,4 @@ def _mismatched(block: ExtendWithDef, written: list, perk_def: PerkDef,
     return [method.name for method in written
             if method.name in contracts
             and _verdict(method, contracts[method.name], perk_def, tables,
-                         block.target_type)[0] is _Verdict.SIGNATURE]
+                         block.target_type)[0] in _REFUSED_AT_CALLS]

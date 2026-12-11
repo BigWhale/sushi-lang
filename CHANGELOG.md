@@ -298,9 +298,11 @@ Each of these compiled before, or gave another diagnostic:
   `nom`, or with `nom` where the contract does not, compiled; it is now CE4004 at the
   implementation, and the help writes the contract with its modes (#1511).
 - A call of a perk method that CE4004 refuses (a type, receiver or parameter-mode mismatch)
-  gave a second diagnostic: CE2006 or CE2427 at a direct call, and the internal error CE0149
-  when a generic body called the method through a constraint. CE4004 is now the one
-  diagnostic; the arguments of the call are still checked (#1511).
+  or that CE0133 refuses (an error channel that the contract does not have, or that the
+  implementation omits) gave a second diagnostic: CE2006, CE2427, CE2008 or CE2035 at a
+  direct call, and the internal error CE0149 when a generic body called the method through a
+  constraint. CE4004 or CE0133 is now the one diagnostic; the arguments of the call are still
+  checked (#1511).
 - A perk implementation on an iterator (`extend@(T) Iterator@(T) with P`,
   `extend Iterator@(i32) with P`) was CE2001 "unknown type 'Iterator'", also with
   `use <collections/iter>`. It is now CE4025 at the target: an iterator is a target of an

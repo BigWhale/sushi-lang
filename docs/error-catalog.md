@@ -727,7 +727,7 @@ A callable has an error channel only when its signature writes '| E' or returns 
 
 **Message:** `method '{name}' declares {found}, but perk '{perk}' requires {expected}`
 
-The '| E' channel is part of a perk method's signature, so a contract that declares one and an implementation that omits it are the same mismatch read from opposite ends, as are two channels over different error types. The primary location is at the implementation, and a note points at the contract method. Write the same channel on the contract method and on the implementation.
+The '| E' channel is part of a perk method's signature, so a contract that declares one and an implementation that omits it are the same mismatch read from opposite ends, as are two channels over different error types. The primary location is at the implementation, and a note points at the contract method. Write the same channel on the contract method and on the implementation. The CE0133 is the one diagnostic of the fault: a call of the refused method adds nothing, direct or in the copy of a generic body that calls it through a constraint. The arguments of such a call are still checked.
 
 ### CE0134 {#ce0134}
 

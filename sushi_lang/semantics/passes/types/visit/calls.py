@@ -338,9 +338,9 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
 
 def _refused_perk_method(validator: TypeValidator, node: e.Call, receiver: Type,
                          name: str) -> bool:
-    """The perk method that the call names was refused at its implementation (CE4004,
-    `refuse_mismatched_methods`), and said so there: the call adds nothing. Each argument
-    is still checked for its own faults, with no position type."""
+    """The perk method that the call names was refused at its implementation (CE4004 or
+    CE0133, `refuse_mismatched_methods`), and said so there: the call adds nothing. Each
+    argument is still checked for its own faults, with no position type."""
     if not declaration_was_refused(validator, receiver, name):
         return False
     for arg in node.args:
