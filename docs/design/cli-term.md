@@ -274,9 +274,10 @@ form (for example the ranges as a `const string`, decoded in the lookup). No com
 goes on the critical path of this module. A lookup for each code point never copies a whole
 array. ASCII (below U+0300 for width, with the Cc rule) takes a fast path with no lookup.
 
-**#1487.** The code generator copies a `const` array at each read in a loop. The table code
-binds each array to a local once per call, as `<crypto/sha2>` does. A fix of #1487 later
-removes the work-around; it does not block this module.
+**#1487.** The code generator copied a `const` array at each read in a loop. Since #1512
+it reads a part of a constant in place, and an open slice of an imported constant
+(`WIDE_LO[0..]`) is a view of the read-only global with no copy. The table code reads the
+constants in place (#1508).
 
 ## 7. The first user: `slib-info`
 
