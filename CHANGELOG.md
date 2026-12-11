@@ -128,8 +128,8 @@ the end of this section.
 - **A type parameter with the name of a namespace alias is the new error CE3026 (#1494).**
   With `use "spots" as T`, a type parameter `T` (`fn f@(T)`, `struct Box@(T)`,
   `enum Opt@(T)`, `extend@(T) Box@(T)`, `extend@(T) Box@(T) with P`, `fn m@(T)` of an
-  extension, a type pack `fn f@(...Ts: Display)`) made `T.` in the body name the type parameter in some positions (`T.x()`,
-  `T.Spot(1)`) and the alias in others (`T.LIMIT`, `let T.Spot s`). The collision is now
+  extension, a type pack `fn f@(...Ts: Display)`) made `T.` in the body name the type
+  parameter in some positions (`T.x()`, `T.Spot(1)`) and the alias in others (`T.LIMIT`, `let T.Spot s`). The collision is now
   refused at the type parameter, with a note at the alias, and the analysis stops after
   the `entrypoint` pass, so the body gives no second diagnostic. An alias of another unit
   is no collision. CE3013 stays for an alias that collides with a declaration of the unit.

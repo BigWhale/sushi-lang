@@ -51,9 +51,7 @@ implementation records its methods, the defaults that it omits included), #1504 
 method with the name of a built-in method gives CE0007), #1505 (CE0000 for a growing instance
 of a generic target: the method copies of a perk template, its default copies included, are
 links of the CE0151 chain) and #1491 (the mute of a refused derived `Ord` names the held type
-that the derived walk names).
-
-These follow-up issues are open: #1498 (the cache key of a perk and the receiver mode), #1499
+that the derived walk names), #1498 (the cache key of a perk and the receiver mode), #1499
 (one static ladder), #1500 (`providing_perk` and the array base key) and #1502 (the superperk
 wording of CE3010 and CE4011).
 
