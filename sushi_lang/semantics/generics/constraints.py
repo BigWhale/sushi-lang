@@ -1,7 +1,7 @@
 """Generic constraint validation for Sushi compiler."""
 
 from contextlib import contextmanager
-from typing import Callable, Iterator, Optional, Sequence, Set, Tuple
+from typing import Callable, Iterator, List, Optional, Sequence, Set, Tuple
 from sushi_lang.semantics.typesys import Type, holds_declared_resource
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ast import BoundedTypeParam
@@ -43,7 +43,7 @@ def target_bounds_hold(bounds: Sequence[BoundedTypeParam], type_args: Sequence[T
 
 
 def _answering(overridden: Callable[[Type], bool],
-               answered: Optional[list]) -> Callable[[Type], bool]:
+               answered: Optional[List[Type]]) -> Callable[[Type], bool]:
     """The override, which also puts each type that it answers into `answered`."""
     if answered is None:
         return overridden
@@ -249,7 +249,7 @@ class ConstraintValidator:
         own implementation answers, and each of them with no `parent` is recorded (#1491).
         A walk that names no such type records every type with a written `perk` and no
         `parent`: each of them is a fault of its own (#1474)."""
-        held: list = []
+        held: List[Type] = []
         self._derived_implements(type_arg, perk, answered=held)
         muted = self._mute_each(held, perk, parent)
         if muted:
@@ -310,7 +310,7 @@ class ConstraintValidator:
 
     def _derived_implements(self, type_arg: Type, constraint_name: str,
                             refused: Optional[list] = None,
-                            answered: Optional[list] = None) -> bool:
+                            answered: Optional[List[Type]] = None) -> bool:
         """Does the compiler derive this contract for the type? Then it satisfies it.
 
         `Hashable` (#696), the three contracts `Eq`, `Ord` and `Display`, and `Clone`,
