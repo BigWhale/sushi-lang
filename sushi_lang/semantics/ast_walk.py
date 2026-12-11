@@ -104,7 +104,10 @@ class TypeSite:
     @property
     def type_param_names(self) -> FrozenSet[str]:
         """The type parameters in scope at this position: those of the declaration (its
-        `@(...)` and its target arguments) and those of the method that holds it."""
+        `@(...)` and its target arguments) and those of the method that holds it. Not those
+        of a sibling method (`methods=False`): today CE4010 refuses a method type parameter
+        in an implementation, so no program shows it, and
+        `tests/unit/test_type_site_scope_is_one_method.py` pins it."""
         return frozenset(param.name for owner in (self.decl, self.at)
                          for param in declared_type_params(owner, methods=False))
 

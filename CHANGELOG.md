@@ -367,7 +367,8 @@ Each of these compiled before, or gave another diagnostic:
   declares a private struct `T` and imports a public generic `Box@(T)` got CE3009 in the
   imported unit: the leak rule read the type parameter `T` as the struct of the program.
   The leak rule (CE3009) now skips each type parameter of the declaration that it checks:
-  a generic struct, enum, function, extension or implementation method.
+  a generic struct, enum, function, extension or implementation method. The same is true
+  in one unit: a private struct `T` beside a public `Box@(T)` no longer gives CE3009.
 
 - **The cache key of a perk holds the receiver mode of each contract method (#1498).** An
   edit of only `peek self`, `poke self` or `nom self` in a contract method did not rebuild

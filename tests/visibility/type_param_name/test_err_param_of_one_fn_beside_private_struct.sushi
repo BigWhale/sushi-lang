@@ -1,0 +1,15 @@
+# The type parameter `T` of one function is not in scope in a sibling function. The
+# public `leak` names the private struct `T` of this unit: that is a true leak (#1510).
+# EXPECT_ERROR_CODES_EXACT: CE3009
+
+struct T:
+    i32 v
+
+public fn ident@(T: Clone)(T x) T:
+    return x.clone()
+
+public fn leak() T:
+    return T(1)
+
+fn main() i32:
+    return 0
