@@ -27,7 +27,8 @@ from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import (
     Parameters, check_arguments, marked_type, record_conventions, reject_misplaced_spread)
 from sushi_lang.semantics.passes.types.calls.builtin_signature import settle_builtin_instance
-from sushi_lang.semantics.passes.types.calls.methods import resolve_extension_method
+from sushi_lang.semantics.passes.types.calls.methods import (
+    ResolvedMethod, resolve_extension_method, resolve_method)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.arrays import index_arguments
 from sushi_lang.semantics.passes.types.iterator_adapters import (
@@ -180,12 +181,15 @@ def next_call(validator: TypeValidator, value: e.ShirExpr, owner: Type,
               site: Span) -> ResolvedCall:
     """The resolved call of the `next()` of `owner` on `value`: the method of a perk
     implementation, else the extension method, with the convention of its `self`. The
-    caller has found a walkable `next()` (`protocol_item_type`)."""
-    perk = validator.perk_impl_table.get_method(owner, "next")
-    method = perk if perk is not None else resolve_extension_method(
-        validator, owner, "next", report=True, static=False, site=site)
+    caller has found a walkable `next()` (`protocol_item_type`). The order of the rungs is
+    the one ladder's (`resolve_method`)."""
+    found = resolve_method(validator, owner, "next", extension_rung=lambda: (
+        resolve_extension_method(validator, owner, "next", report=True, static=False,
+                                 site=site)))
+    perk = isinstance(found, ResolvedMethod)
+    method = found.method if perk else found
     callee = Method(value, validator.method_decl(owner, "next"),
                     receiver_mode(method.self_mode).convention)
-    if perk is not None:
+    if perk:
         return ResolvedCall(callee)
     return user_callee(callee, method, method.method_type_args)

@@ -5,7 +5,7 @@ extension method and of a static are in `visit/calls.py`.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -441,7 +441,8 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
 
 
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
-                   report: bool = True, static: bool = False):
+                   report: bool = True, static: bool = False,
+                   extension_rung: Optional[Callable[[], object]] = None):
     """The whole ladder for a USER-written method: a perk implementation, then extensions.
 
     A perk implementation is the sanctioned override and wins
@@ -449,16 +450,23 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     on this ladder: each family resolves its own before the ladder is reached, and the
     claims of the families are disjoint (`tests/unit/test_method_family_dispatch_is_one.py`).
 
-    Returns a `ResolvedMethod`, None, or RESOLUTION_REPORTED. The `foreach` protocol and
-    the static path read it, and the point of one function is that a third cannot drift.
+    Returns a `ResolvedMethod`, None, or RESOLUTION_REPORTED. The `foreach` protocol, the
+    static call and the helps of CE2008 and CE2102 read it, and the point of one function
+    is that a second order cannot drift (#1499, `tests/unit/test_static_ladder_is_one.py`).
 
     `static` asks for the other callable shape, a call written on the type name: the
     perk rung answers a static perk method (#1475), then the extension statics.
+
+    `extension_rung` is the call-site form of the extension rungs (the report at the site
+    and the copy of a method-generic template). When the perk rung does not answer, the
+    ladder gives its answer as it is. The perk rung always answers a `ResolvedMethod`.
     """
     perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
                                                        static=static)
     if perk_method is not None:
         return ResolvedMethod(method=perk_method)
+    if extension_rung is not None:
+        return extension_rung()
 
     method = resolve_extension_method(validator, receiver_type, method_name,
                                       report=report, static=static)
