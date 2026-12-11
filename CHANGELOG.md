@@ -129,6 +129,11 @@ the end of this section.
   refused at the type parameter, with a note at the alias, and the analysis stops after
   the `entrypoint` pass, so the body gives no second diagnostic. An alias of another unit
   is no collision. CE3013 stays for an alias that collides with a declaration of the unit.
+- **A refused perk implementation mutes the calls of its own instance only (#1492).** A
+  refused implementation for a concrete instance (CE4003, CE4015, CE4017 on
+  `extend Box@(i32) with P`) muted a call of its methods on every instance of `Box`. A call
+  on `Box@(f64)`, which has no implementation, gave no diagnostic. It is now CE2008. A
+  refused template (`extend@(T) Box@(T) with P`) still mutes the calls on every instance.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The

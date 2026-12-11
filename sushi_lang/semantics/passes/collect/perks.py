@@ -765,6 +765,19 @@ def _reject_static_receiver(reporter: Reporter, method) -> None:
               "`static` marker to get an instance method").emit()
 
 
+def refusal_key(impl: ExtendWithDef, type_name: Optional[str]) -> Optional[str]:
+    """The key of the refusal record for a refused implementation (#1492).
+
+    A template (`extend@(T) Box@(T) with P`) is keyed by its base, so that a call on
+    every instance stays silent. A concrete target is keyed by the instance it names,
+    so that a refusal for `Box@(i32)` does not mute a call on `Box@(f64)`.
+    """
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    if isinstance(impl.target_type, GenericTypeRef) and any(impl.target_params):
+        return impl.target_type.base_name
+    return type_name
+
+
 def perk_type_name(ty: Optional[Type]) -> Optional[str]:
     """Extract a string name from a Type for use in perk implementation tables."""
     if ty is None:
@@ -1301,20 +1314,20 @@ class PerkCollector:
         if impl.perk_name != self.CLONE_PERK:
             return False
         from sushi_lang.semantics.generics.type_display import display_type
-        from sushi_lang.semantics.generics.types import GenericTypeRef
         target_type = impl.target_type
         er.emit(self.r, ERR.CE4017, impl.perk_name_span or impl.loc,
                 type=display_type(target_type))
-        type_name = (target_type.base_name if isinstance(target_type, GenericTypeRef)
-                     else perk_type_name(target_type))
+        type_name = refusal_key(impl, perk_type_name(target_type))
         if type_name is not None:
             self._refuse_methods(type_name, impl)
         return True
 
-    def _refuse_methods(self, base_type_name: str, impl: ExtendWithDef) -> None:
-        """Record every method of a refused implementation, so its calls stay silent."""
+    def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
+        """Record every method of a refused implementation, so its calls stay silent.
+
+        `key` is a base name or an instance name (`refusal_key`)."""
         for method in impl.methods or []:
-            self.generic_perk_impls.refuse(base_type_name, method.name)
+            self.generic_perk_impls.refuse(key, method.name)
 
     def _reject_function_target(self, impl: ExtendWithDef,
                                 target_type: Optional[Type]) -> bool:
@@ -1559,10 +1572,7 @@ class PerkCollector:
         if not self.perks.get(perk_name):
             # The one diagnostic of the fault. Its calls stay silent.
             er.emit(self.r, ERR.CE4003, perk_name_span, perk=perk_name)
-            from sushi_lang.semantics.generics.types import GenericTypeRef
-            self._refuse_methods(target_type.base_name
-                                 if isinstance(target_type, GenericTypeRef)
-                                 else type_name, impl)
+            self._refuse_methods(refusal_key(impl, type_name), impl)
             return False
 
         if perk_name == self.DROP_PERK and _is_built_in(target_type):
@@ -1597,10 +1607,7 @@ class PerkCollector:
 
         if self._reject_second_home(impl, type_name):
             # The one diagnostic of the fault: a call of a refused method stays silent.
-            from sushi_lang.semantics.generics.types import GenericTypeRef
-            self._refuse_methods(target_type.base_name
-                                 if isinstance(target_type, GenericTypeRef)
-                                 else type_name, impl)
+            self._refuse_methods(type_name, impl)
             return False
 
         if not self.perk_impls.register(impl, type_name,

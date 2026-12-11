@@ -864,13 +864,17 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
 
     An extension (#808) and a perk implementation (#860, #864) keep one record each,
     by the same key. A refused `T[]` or `Iterator@(T)` template is recorded under its
-    element base key, which every array or iterator receiver can reach (#1442).
+    element base key, which every array or iterator receiver can reach (#1442). A
+    refused concrete perk implementation is recorded under its instance name, so the
+    instance is asked first and the base second (#1492).
     """
     from sushi_lang.semantics.generics.extension_targets import element_base_key
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
     from sushi_lang.semantics.type_predicates import generic_base_of
     if _marker_refused(validator, receiver_type, method_name):
         return True
-    bases = {generic_base_of(receiver_type) or display_type(receiver_type),
+    bases = {perk_type_name(receiver_type),
+             generic_base_of(receiver_type) or display_type(receiver_type),
              element_base_key(receiver_type)} - {None}
     return any(record.was_refused(base, method_name)
                for base in bases

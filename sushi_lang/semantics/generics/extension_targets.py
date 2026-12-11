@@ -127,7 +127,10 @@ class ExtensionTarget:
 
 @dataclass
 class RefusalRecord:
-    """The `(base type name, method name)` pairs whose declaration the collect pass refused.
+    """The `(type key, method name)` pairs whose declaration the collect pass refused.
+
+    The type key is a base name (`Box`, a template) or an instance name (`Box<i32>`, a
+    concrete perk implementation, #1492).
 
     A call of one is not an undefined name: the declaration carries the one diagnostic
     (#808, #860). The extension table and the generic perk-implementation table both

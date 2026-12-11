@@ -1,0 +1,14 @@
+# `Missing` is not a perk: CE4003 at the implementation for `Box@(i32)`. The refusal is
+# for that instance only, so the call of `tag` on `Box@(f64)` is CE2008 (#1492).
+# EXPECT_ERROR_CODES_EXACT: CE4003, CE2008
+struct Box@(T):
+    T v
+
+extend Box@(i32) with Missing:
+    fn tag() i32:
+        return 1
+
+fn main() i32:
+    let Box@(f64) b = Box(1.5)
+    println("{b.tag()}")
+    return 0
