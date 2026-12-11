@@ -503,6 +503,9 @@ class ExtendWithDef(Node):
     perk_namespace: Optional[str] = None
     # What each argument at the top level of the written target declares; see `ExtendDef`.
     target_params: Tuple[Optional[BoundedTypeParam], ...] = ()
+    # True for a block of default copies (`materialize_default_methods`, #1476). A
+    # question cuts it late (#1516), and no dependent reads it as an interface.
+    is_default_block: bool = False
 
 @dataclass(slots=True)
 class ExternalDecl(Node):

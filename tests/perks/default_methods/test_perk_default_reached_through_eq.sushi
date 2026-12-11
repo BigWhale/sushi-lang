@@ -1,0 +1,32 @@
+# `==` goes through `Eq`, and the written `eq` calls a default of another perk. The
+# operator reaches the copy of the default; the default that nothing calls has no copy
+# (#1516).
+# EXPECT_IR_FUNCTION: Point_key
+# EXPECT_IR_NO_FUNCTION: Point_twice
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "true\nfalse\n"
+perk Keyed:
+    fn raw() i32
+    fn key() i32:
+        return self.raw() % 10
+    fn twice() i32:
+        return self.raw() * 2
+
+struct Point:
+    i32 x
+
+extend Point with Keyed:
+    fn raw() i32:
+        return self.x
+
+extend Point with Eq:
+    fn eq(Point other) bool:
+        return self.key() == other.key()
+
+fn main() i32:
+    let Point a = Point(13)
+    let Point b = Point(23)
+    let Point c = Point(4)
+    println(a == b)
+    println(a == c)
+    return 0

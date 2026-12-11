@@ -1142,11 +1142,15 @@ diagnostic to show.
   can answer gives no record, so the unit is never reused: a call that an extension
   template can answer (`resolve_extension_method`, `_queue_extension_instantiation`), and a
   lookup of the perk-implementation table that a perk template can answer (`on_question`).
-  The record also says whether the object calls a UTF-8 scan (`char_scans`, the
+  A lookup of a default method that a held implementation omits goes into the record as
+  (type, method) (`BodyRecord.defaults`): the copy of a default is cut on its question
+  (#1516), and it is not a part of the interface of the unit of the perk, so the key of the
+  unit that asks does not change when the copy is cut. The record also says whether the object calls a UTF-8 scan (`char_scans`, the
   `needs_char_scans` rule over the SLIR of the unit), so a build that reuses the unit still
   links `<collections/strings>` for it.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
-  again for each instance of the record (`_replay`, through `_request_function_instance`).
+  again for each instance of the record (`_replay`, through `_request_function_instance`),
+  and for each default question of the record (`get_method`, which cuts the copy on a miss).
   So the home unit of an instance gets the same copy as in a full build: the body of
   `io/fs` gives `io/contracts` the copy `read_all__File`. A type of the record that is not in
   the tables of the build cancels the reuse, and the body passes run.

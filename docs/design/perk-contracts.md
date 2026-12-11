@@ -364,21 +364,30 @@ It is a template over the implementing type.
   `check_perk_template`; its overlay maps `Self` to the opaque parameter
   (`TemplateValidator.written_type`).
 - **The copies, in the unit of the perk (PC18).** For each implementation that omits a default,
-  the compiler cuts one copy with `Self` replaced by the implementing type. The copy lives in the
+  the compiler cuts one copy with `Self` replaced by the implementing type, when a question
+  first reaches the method (#1516): a method call, a call in a generic body through a
+  constraint, a call in a method that an operator calls, and a call in another default copy. Each
+  of them asks the perk-implementation table for the method by name, and the cut on a miss
+  (`PerkCopies`) cuts the copy. A default that no question reaches has no copy. A question
+  with no method name (a constraint check, `implements_type`) cuts no default copy: the copy
+  of the generic body asks for the method by name when it is checked. The copy lives in the
   unit of the perk, so the names of the body resolve in that unit: its private helpers and its
   `use` aliases. The copy is synthesized, so the visibility check does not refuse a private target
   type of another unit.
 - **One helper cuts them all.** One helper, `materialize_default_methods`, serves four shapes: a
   concrete implementation, a concrete instance of a generic implementation that nothing reached
-  before, a generic-target template (the early cut and the late cut), and an array-target template.
-  Done (#1476, step (b)): `semantics/generics/default_methods.py`. The copies of one
-  implementation are one synthesized `ExtendWithDef` in the unit of the perk, and each copy
+  before, the copy of a generic-target template, and the copy of an array-target template.
+  Done (#1476, step (b)): `semantics/generics/default_methods.py`. Its one caller is
+  `PerkCopies._cut_defaults`, on a miss with the method name (#1516). The copy of one default
+  is one synthesized `ExtendWithDef` (`is_default_block`) in the unit of the perk, and each copy
   carries the identity of its default (`perk_default_template_id`), so a refused default mutes
   its copies. The block goes into the default slot of `PerkImplementationTable`
-  (`register_defaults`); `held` yields it directly after the implementation, so every reader of
-  the table (`get_method`, `providing_perk`, the SLIR call check) sees the copies. A template
-  cut goes through `monomorphize_perk_impl`, the one cut that the early cut and `PerkCopies`
-  share. In a template check, a template answers an omitted default with the contract and the
+  (`register_defaults`); `held` yields the blocks directly after the implementation, so every
+  reader of the table (`get_method`, `providing_perk`, the SLIR call check) sees the copies. A
+  template cut goes through `monomorphize_perk_impl`, the one cut that the early cut and
+  `PerkCopies` share; it cuts no default. The block of a default of a template copy waits with
+  that copy until the growth rule judges it, and a copy that the rule refuses places no block.
+  In a template check, a template answers an omitted default with the contract and the
   opaque instance in the place of `Self`. An implementation that misses a method with no default gets
   no copies: its CE4005 is the one fault.
 - **The static receiver.** `T.x()` in a body names a type, not a value. The monomorphizer
@@ -401,7 +410,11 @@ It is a template over the implementing type.
   (`p.Named` for a perk of another unit), the static marker and the default marker of each perk
   method, and `--lib-info` prints them. A consumer of a source library does not read these
   records: it compiles the source, so it resolves a superperk there. A unit that receives a
-  default copy does not reuse an object. The measurement of #1477 found no loss for
+  default copy does not reuse an object. A default copy is not a part of the interface of the
+  unit of the perk (`_interface_digest`), because a question cuts it late and a dependent calls
+  it by the name that the perk and the target give. So the record of a reused unit holds each
+  question for a default that a held implementation omits (`BodyRecord.defaults`), and the
+  replay asks it again (#1516). The measurement of #1477 found no loss for
   `<io/contracts>`: a program over `File.read_all()` and a program with its own `Reader` reuse
   the same units on `main` and on this branch.
 

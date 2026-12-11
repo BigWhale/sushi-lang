@@ -356,10 +356,11 @@ class PerkImplementationTable:
     # declaring unit, so the answer may be None.
     units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
-    # The default slot (#1476): for each (type, perk), the block of copies of the default
-    # bodies that the implementation omits, and the unit of the perk that holds it.
+    # The default slot (#1476): for each (type, perk), the blocks of copies of the default
+    # bodies that the implementation omits, and the unit of the perk that holds them. A
+    # block holds the copy of one default, cut when a question first reaches it (#1516).
     # `materialize_default_methods` makes each block.
-    defaults: Dict[Tuple[str, str], ExtendWithDef] = field(default_factory=dict)
+    defaults: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
     default_units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
@@ -401,19 +402,30 @@ class PerkImplementationTable:
 
     def register_defaults(self, block: ExtendWithDef, type_name: str,
                           *, unit_name: Optional[str] = None) -> bool:
-        """Put the block of default copies of the implementation of `type_name` in the
-        default slot. False when the slot holds a block already, or when no
-        implementation of the pair is held."""
+        """Add a block of default copies of the implementation of `type_name` to the
+        default slot. False when the slot holds a copy of a method of the block already,
+        or when no implementation of the pair is held."""
         key = (type_name, block.perk_name)
-        if key in self.defaults or key not in self.implementations:
+        if key not in self.implementations or any(
+                self.has_default(type_name, block.perk_name, method.name)
+                for method in block.methods):
             return False
-        self.defaults[key] = block
+        self.defaults.setdefault(key, []).append(block)
         self.default_units[key] = unit_name
         return True
 
-    def has_defaults(self, type_name: str, perk_name: str) -> bool:
-        """Does the default slot hold a block for this pair?"""
-        return (type_name, perk_name) in self.defaults
+    def has_default(self, type_name: str, perk_name: str, method_name: str) -> bool:
+        """Does the default slot of this pair hold the copy of `method_name`?"""
+        return any(method.name == method_name
+                   for block in self.defaults.get((type_name, perk_name), ())
+                   for method in block.methods)
+
+    def omits_default(self, type_name: str, method_name: str) -> bool:
+        """Does a held implementation of `type_name` omit a default of this name, so that
+        a question for it can cut a copy (#1516)?"""
+        return any(sig.name == method_name
+                   for held in self.held(type_name=type_name) if not held.is_default
+                   for sig in self.omitted_defaults(held.impl))
 
     def omitted_defaults(self, impl: ExtendWithDef) -> List[PerkMethodSignature]:
         """The methods of the perk of `impl` that have a default body and that `impl` does
@@ -442,7 +454,8 @@ class PerkImplementationTable:
             self, implementations=dict(self.implementations),
             by_type={name: set(perks) for name, perks in self.by_type.items()},
             by_perk={name: set(types) for name, types in self.by_perk.items()},
-            units=dict(self.units), defaults=dict(self.defaults),
+            units=dict(self.units),
+            defaults={key: list(blocks) for key, blocks in self.defaults.items()},
             default_units=dict(self.default_units), on_perk_miss=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
@@ -524,7 +537,7 @@ class PerkImplementationTable:
 
         With no type, in the order of registration; with a type, in the order of the
         type's perk set, which `get_method` and `providing_perk` take the first of. The
-        block of default copies of an implementation comes directly after it.
+        blocks of default copies of an implementation come directly after it.
         """
         if type_name is None:
             keys = list(self.implementations)
@@ -536,8 +549,7 @@ class PerkImplementationTable:
             impl = self.implementations.get(key)
             if impl is not None:
                 yield HeldImpl(key[0], key[1], impl, self.units.get(key))
-            block = self.defaults.get(key)
-            if block is not None:
+            for block in self.defaults.get(key, ()):
                 yield HeldImpl(key[0], key[1], block, self.default_units.get(key),
                                is_default=True)
 

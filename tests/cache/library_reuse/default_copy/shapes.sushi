@@ -1,0 +1,11 @@
+public perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+public struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"

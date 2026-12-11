@@ -425,16 +425,22 @@ def _interface_digest(unit) -> str:
         hasher.update(f"{sym.symbol_type.value}:{name}".encode())
         hasher.update(_definition_signature(sym.definition).encode())
     if unit.ast is not None:
-        _hash_declaration_shapes(hasher, unit.ast)
+        _hash_declaration_shapes(hasher, unit.ast, interface=True)
     return hasher.hexdigest()
 
 
-def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program) -> None:
+def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program, *,
+                             interface: bool = False) -> None:
     """Hash every declaration SHAPE in an AST.
 
     One writer, two readers: a unit's own fingerprint and the interface digest a
     dependent folds in. The two used to disagree -- a dependent saw a struct's name and
     nothing about its fields -- and that disagreement is #593.
+
+    The `interface` has no block of default copies (#1516): a question cuts it late, in
+    the unit of the perk, and a dependent calls it by the name that the perk and the
+    target give. The record of a reused dependent asks for it again
+    (`BodyRecord.defaults`).
     """
     hasher.update(b"STRUCTS:")
     for struct in sorted(ast.structs, key=lambda s: s.name):
@@ -463,7 +469,8 @@ def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program) -> None:
     # the template, whose source is in the declaring unit's own source hash; the types
     # the body reads are covered by the held-copies rule (`unit_reuse.holds_template_copies`).
     hasher.update(b"PERK_IMPLS:")
-    all_impls = list(ast.perk_impls) + list(ast.generic_perk_impls or ())
+    all_impls = [impl for impl in list(ast.perk_impls) + list(ast.generic_perk_impls or ())
+                 if not (interface and impl.is_default_block)]
     impl_sigs = [s for impl in all_impls for s in _perk_impl_signatures(impl)]
     for sig in sorted(impl_sigs):
         hasher.update(sig.encode())

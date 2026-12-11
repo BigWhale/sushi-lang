@@ -1,0 +1,15 @@
+# The body of a source library unit calls a default of a perk of another unit of the
+# library. The copy of the default is cut on that call (#1516). When the second build
+# reuses the unit, its record asks for the default again, so the other unit gets the copy
+# as in a full build. v2/ holds byte-equal copies of the library sources.
+# BUILD_LIB: shelf.sushi
+# FIXTURE_SUSHI_HOME: home
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "<point>\n"
+# EXPECT_STDOUT_EXACT: "<point>\n"
+# EXPECT_CACHED: lib/shelf/shelf, lib/shelf/shapes, test_lib_reuse_default_copy
+# EXPECT_COMPILER_STDOUT_CONTAINS: "0 stdlib units reused, 1 library units reused, 0 checked again"
+use <lib/shelf>
+
+fn main() i32:
+    println(show(Point(1)))
+    return 0

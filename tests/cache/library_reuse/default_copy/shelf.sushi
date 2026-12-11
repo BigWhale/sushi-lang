@@ -1,0 +1,4 @@
+public use "shapes"
+
+public fn show(Point p) string:
+    return p.describe()

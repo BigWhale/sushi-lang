@@ -1,0 +1,26 @@
+# A static default that a call reaches has a copy. A static default that no call reaches
+# has none (#1516).
+# EXPECT_IR_FUNCTION: Num_one
+# EXPECT_IR_NO_FUNCTION: Num_two
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n"
+perk Make:
+    static fn zero() Self
+    static fn one() Self:
+        return Self.zero().next()
+    static fn two() Self:
+        return Self.zero().next().next()
+    fn next() Self
+
+struct Num:
+    i32 n
+
+extend Num with Make:
+    static fn zero() Num:
+        return Num(0)
+    fn next() Num:
+        return Num(self.n + 1)
+
+fn main() i32:
+    println(Num.one().n)
+    return 0

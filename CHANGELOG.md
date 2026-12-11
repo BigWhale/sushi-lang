@@ -81,7 +81,10 @@ the end of this section.
   in a default body, and `--warn-unused` reads the names that a default body uses. An
   implementation that writes the method overrides the default. An implementation that omits
   the method gets a copy of the default, with `Self` replaced by its type, and the copy
-  runs. This is true for a concrete target, an instance of a generic type, a generic-target
+  runs. The compiler makes the copy only when a call reaches the default: a method call, a
+  call in a generic body through a constraint, a call in a method that an operator calls,
+  or a call in another default. A default that no call reaches has no compiled copy
+  (#1516). This is true for a concrete target, an instance of a generic type, a generic-target
   template (`extend@(T) Box@(T) with P`) and an array-target template
   (`extend@(T) T[] with P`). The copy lives in the unit of the perk, so it calls the private
   functions of that unit also for a private type of another unit. Dispatch is static: a
@@ -227,8 +230,10 @@ the end of this section.
   for static method 'Tag.default'". A generic free function keeps "generic function".
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
-  edit of a default body rebuilds the unit of the perk and each unit that depends on it. The
-  library manifest records the superperks as the library writes them (`"parents"`, with the
+  edit of a default body rebuilds the unit of the perk and each unit that depends on it. A
+  copy of a default is not a part of the interface of the unit of the perk, and the record of
+  a reused stdlib or library unit holds each default that its body calls, so the next build
+  makes the copy again (#1516). The library manifest records the superperks as the library writes them (`"parents"`, with the
   qualifier of a perk of another unit: `p.Named`), the static marker (`"static"`) and the
   default marker (`"default"`) of a method. `--lib-info` prints `perk Loud: Named:`,
   `perk Source: io.Reader:`, `static fn`, `(default)` after a method with a default body, and

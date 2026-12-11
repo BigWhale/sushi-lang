@@ -13,6 +13,10 @@ A cut copy is registered at once, so the lookup that asked answers. Its BODY wai
 `pending` until the analyzer places it in the home unit of its template and checks it,
 after the per-unit loop, so no body is checked twice.
 
+The copy of a default body that an implementation omits is cut here too, on the first
+question for the method (#1516), for a written implementation and for the copy of a
+template alike. A default that no question reaches has no copy.
+
 A copy whose target grows without end (`extend@(T) Wrap@(T) with P` whose method calls a
 method of `Wrap@(Wrap@(T))`) is CE0151 at the call that asked for it (#1505): the growth
 rule of a generic function judges it (`generics/instance_growth.py`). The call is the
@@ -160,11 +164,10 @@ class PerkCopies:
         self.asker: Optional[Tuple[tuple, object]] = None
         # The method whose body makes the call that asks now, or None.
         self.caller: Optional[str] = None
-        # (template, copy) pairs whose body is not placed and checked yet. The copy is a
-        # `PerkImplCopy`: the block of default copies goes with it.
+        # (template, copy) pairs whose body is not placed and checked yet.
         self.pending: List[Tuple[Any, Any]] = []
-        # The blocks of default copies of a WRITTEN implementation, cut on a miss, whose
-        # bodies are not placed and checked yet (#1476).
+        # The blocks of default copies, cut on a miss, whose bodies are not placed and
+        # checked yet (#1476, #1516).
         self.pending_defaults: List[Any] = []
         # The (type, perk) pairs already asked about: a second miss is a real miss.
         self._asked: Set[Tuple[str, str]] = set()
@@ -209,14 +212,13 @@ class PerkCopies:
         type_name = perk_type_name(target)
         if type_name is None:
             return False
-        cut = method is not None and self._cut_written_defaults(target, type_name, method)
+        cut = False
         base, type_args = template_base(target)
-        if base is None:
-            return cut
 
         perk_impls = self.tables.perk_impls
-        for template in answering_templates(perk_impls, self.tables.generic_perk_impls, base,
-                                            perk=perk, method=method):
+        templates = ([] if base is None else answering_templates(
+            perk_impls, self.tables.generic_perk_impls, base, perk=perk, method=method))
+        for template in templates:
             perk_name = template.impl.perk_name
             if (type_name, perk_name) in self._asked:
                 continue
@@ -227,15 +229,15 @@ class PerkCopies:
             self._record_asker(target, perk_name, method)
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
-            if perk_impls.register(copy.impl, type_name, unit_name=template.unit_name):
-                if copy.defaults is not None and not perk_impls.register_defaults(
-                        copy.defaults, type_name,
-                        unit_name=self.tables.perks.units.get(perk_name)):
-                    copy = copy._replace(defaults=None)
+            if perk_impls.register(copy, type_name, unit_name=template.unit_name):
                 # The copy answers the call at once. The growth rule judges it when it is
                 # placed (`take_judged_pending`).
                 self.pending.append((template, copy))
                 cut = True
+        # A default that the implementation omits, the copy of a template just cut
+        # included.
+        if method is not None and self._cut_defaults(target, type_name, method):
+            cut = True
         return cut
 
     def _record_asker(self, target: Type, perk: str, method: Optional[str]) -> None:
@@ -392,7 +394,7 @@ class PerkCopies:
         handed: List[Tuple[Any, Any]] = []
         waiting: List[Tuple[Any, Any]] = []
         for template, copy in self.take_pending():
-            target, perk = copy.impl.target_type, template.impl.perk_name
+            target, perk = copy.target_type, template.impl.perk_name
             if not release and not self._is_reached(perk_copy_key(target, perk)):
                 waiting.append((template, copy))
             elif not self._judge(perk_template_id(template), target, perk):
@@ -405,28 +407,22 @@ class PerkCopies:
         its bound: no body of the chain is placed."""
         from sushi_lang.semantics.generics.extension_targets import perk_template_id
         for template, copy in self.take_pending():
-            self._judge(perk_template_id(template), copy.impl.target_type,
+            self._judge(perk_template_id(template), copy.target_type,
                         template.impl.perk_name, force=True)
 
-    def _cut_written_defaults(self, target: Type, type_name: str, method: str) -> bool:
-        """The default copies of a written implementation of `type_name` whose perk gives
-        `method` as a default that it omits (#1476). The analyzer cuts them for each
-        implementation it holds; an instance that the typecheck pass reaches late (an
-        inferred generic call) is asked here first."""
-        from sushi_lang.semantics.ast_walk import is_written
+    def _cut_defaults(self, target: Type, type_name: str, method: str) -> bool:
+        """The copy of the default `method` for each held implementation of `type_name`
+        that omits it (#1476, #1516): a written implementation, or the copy of a template.
+        A default that no question reaches has no copy."""
         from sushi_lang.semantics.generics.default_methods import materialize_default_methods
 
         perk_impls = self.tables.perk_impls
         cut = False
         for held in list(perk_impls.held(type_name=type_name)):
-            key = (type_name, held.perk_name)
-            if (held.is_default or not is_written(held.impl)
-                    or perk_impls.has_defaults(*key)
-                    or not any(sig.name == method
-                               for sig in perk_impls.omitted_defaults(held.impl))):
+            if held.is_default or perk_impls.has_default(type_name, held.perk_name, method):
                 continue
             block = materialize_default_methods(held.impl, target, self.tables,
-                                                self.substitutor)
+                                                self.substitutor, method)
             if block is not None and perk_impls.register_defaults(
                     block, type_name, unit_name=self.tables.perks.units.get(held.perk_name)):
                 self.pending_defaults.append(block)
@@ -439,6 +435,19 @@ class PerkCopies:
         return pending
 
     def take_pending_defaults(self) -> List[Any]:
-        """Hand over the blocks of default copies cut since the last call."""
-        pending, self.pending_defaults = self.pending_defaults, []
-        return pending
+        """Hand over the blocks of default copies cut since the last call. A block of the
+        copy of a template that waits (`take_judged_pending`) waits with it, and a block of
+        a copy that the growth rule refused is dropped: no body of its chain is placed."""
+        from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+        waiting = {perk_copy_key(copy.target_type, template.impl.perk_name)
+                   for template, copy in self.pending}
+        handed: List[Any] = []
+        kept: List[Any] = []
+        for block in self.pending_defaults:
+            key = perk_copy_key(block.target_type, block.perk_name)
+            if key in waiting:
+                kept.append(block)
+            elif not self.monomorphizer.was_refused(key):
+                handed.append(block)
+        self.pending_defaults = kept
+        return handed
