@@ -91,6 +91,8 @@ class Monomorphizer:
     # record for every writer: a later site of the key is refused silently, and a call
     # site offers the codes to its own unit's reporter again.
     _refused: Dict[object, Counter] = field(default_factory=dict, init=False, repr=False)
+    # The perk copies that a call in a written body names (`record_call_site`).
+    _chain_starts: Set[object] = field(default_factory=set, init=False, repr=False)
 
     _monomorphize_depth: int = field(default=0, init=False, repr=False)
 
@@ -337,10 +339,30 @@ class Monomorphizer:
         if parent is not None and parent != key:
             self.parents.setdefault(key, parent)
 
-    def judged_template(self, key: object) -> object:
-        """The template of the copy `key` that the growth rule judged, or None."""
-        record = self.instance_records.get(key)
-        return None if record is None else record[0]
+    def record_call_site(self, key: object, site: tuple, parent: object) -> None:
+        """A call at `site`, in the body of the copy `parent`, names the copy `key` of a
+        perk template. A call in a written body (no parent) starts the chain of `key`: its
+        site wins, and `key` has no parent. Else the first call gives the site and the
+        parent as one pair. So the chain does not depend on the order of the bodies."""
+        if key in self._chain_starts:
+            return
+        if parent is None:
+            self._chain_starts.add(key)
+            self.sites[key] = site
+            self.parents.pop(key, None)
+        elif key not in self.sites:
+            self.sites[key] = site
+            if parent != key:
+                self.parents[key] = parent
+
+    def chain_start(self, key: object) -> object:
+        """The first copy of the chain of `key`: the copy with no parent."""
+        seen: set = set()
+        current = key
+        while current in self.parents and current not in seen:
+            seen.add(current)
+            current = self.parents[current]
+        return current
 
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
                        kind: str, name: str, instance: str, force: bool = False) -> bool:

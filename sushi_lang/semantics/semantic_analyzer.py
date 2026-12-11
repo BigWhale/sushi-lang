@@ -195,6 +195,9 @@ class SemanticAnalyzer:
         # The implementations on one instantiation that no unit reached at the drop,
         # with their units: a late cut can still intern the instance.
         self._unreached_perk_impls: list[tuple[Unit, ExtendWithDef]] = []
+        # The perk copies cut for each instance before the per-unit loop, for the growth
+        # rule after the loop (`PerkCopies.judge_cut_copies`).
+        self._cut_perk_copies: list[tuple[Any, Any, str]] = []
         self.main_expects_args: bool = False  # Whether main function has string[] args parameter
         # The SHIR of each body that the scope pass checked, per unit, in the compilation
         # order (docs/design/ir.md 6.3). The typecheck pass walks it, and `--dump-shir`
@@ -793,6 +796,7 @@ class SemanticAnalyzer:
         # constraint check of the next stage is the first reader that can miss.
         from sushi_lang.semantics.generics.perk_copies import PerkCopies
         self.perk_copies = PerkCopies(self.tables, monomorphizer)
+        self.perk_copies.cut_copies = self._cut_perk_copies
         self.tables.perk_impls.on_perk_miss = self.perk_copies
         return monomorphizer
 
@@ -1060,6 +1064,8 @@ class SemanticAnalyzer:
         checked = 0
         growing_rounds = 0
         bound = self.MAX_NEW_TYPE_ROUNDS + self._template_count()
+        if self.perk_copies is not None:
+            self.perk_copies.judge_cut_copies()
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
@@ -1198,7 +1204,7 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, copy in self.perk_copies.take_pending():
+        for template, copy in self.perk_copies.take_judged_pending():
             home = self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
                                          compilation_order, monomorphizer, fn_instantiations)
             if home is not None:
@@ -1372,14 +1378,23 @@ class SemanticAnalyzer:
 
         from sushi_lang.semantics.generics.extension_targets import perk_template_id
         from sushi_lang.semantics.generics.perk_copies import judge_perk_copy
-        for (type_name, perk_name), (template, copy) in copies.items():
+        from sushi_lang.semantics.generics.instance_growth import type_arguments_size
+        from sushi_lang.semantics.generics.perk_copies import template_base
+        # A fixed order (the size of the type arguments, then the name): the bodies are
+        # checked in this order, and the growth rule reads the calls that they make.
+        ordered = sorted(copies.items(), key=lambda item: (
+            type_arguments_size(template_base(item[1][1].impl.target_type)[1]), item[0]))
+        for (type_name, perk_name), (template, copy) in ordered:
             if not self.tables.perk_impls.register(copy.impl, type_name,
                                                    unit_name=template.unit_name):
                 continue
             # The growth rule records the copy, so that a chain of copies counts it as
-            # it counts a function copy (CE0151). Its parent comes with its first call.
-            judge_perk_copy(monomorphizer, perk_template_id(template),
-                            copy.impl.target_type, perk_name, None)
+            # it counts a function copy (CE0151). No call has a record yet, so this
+            # cannot refuse; `PerkCopies.judge_cut_copies` judges it after the loop.
+            template_id = perk_template_id(template)
+            judge_perk_copy(monomorphizer, template_id, copy.impl.target_type, perk_name,
+                            None)
+            self._cut_perk_copies.append((template_id, copy.impl.target_type, perk_name))
             self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
                                   compilation_order, monomorphizer, fn_instantiations)
             if copy.defaults is not None and self._register_defaults(copy.defaults, type_name):

@@ -23,7 +23,7 @@ copies goes up to the first call.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Iterator, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from sushi_lang.semantics.typesys import Type
 
@@ -79,8 +79,9 @@ def asked_at(validator: Any, span: Any) -> Iterator[None]:
 
 def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> None:
     """A call at `span` that a perk implementation answers: the copy of that perk for the
-    receiver gets the call as its site and the asking copy as its parent, the first ones
-    only. So the note of CE0151 is at the first call of the chain (#1505)."""
+    receiver gets the call as its site and the asking copy as its parent
+    (`Monomorphizer.record_call_site`). So the note of CE0151 is at the first call of the
+    chain (#1505)."""
     table = validator.perk_impl_table
     hook = _program_hook(table)
     if hook is None or not hook.judges_growth:
@@ -89,15 +90,13 @@ def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> 
     perk = table.providing_perk(receiver, method)
     if perk is None:
         return
-    monomorphizer = hook.monomorphizer
-    key = perk_copy_key(receiver, perk)
-    monomorphizer.record_copy_site(key, (span, validator.reporter.filename),
-                                   validator.body_instance_key)
-    # A copy cut for an instance before its call (`monomorphize_all_perk_impls`) is
-    # judged again now that its chain has a parent.
-    template = monomorphizer.judged_template(key)
-    if template is not None:
-        judge_perk_copy(monomorphizer, template, receiver, perk, method)
+    hook.record_call(perk_copy_key(receiver, perk), method,
+                     ((span, validator.reporter.filename), validator.body_instance_key))
+
+
+def _is_perk_copy_key(key: object) -> bool:
+    """Is `key` the key of a perk copy (`perk_copy_key`)?"""
+    return isinstance(key, tuple) and len(key) == 3 and key[0] == "perk"
 
 
 def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: str,
@@ -138,6 +137,15 @@ class PerkCopies:
         self.pending_defaults: List[Any] = []
         # The (type, perk) pairs already asked about: a second miss is a real miss.
         self._asked: Set[Tuple[str, str]] = set()
+        # The method of the first call of each copy, by key: the text of its CE0151.
+        self._methods: Dict[object, str] = {}
+        # The copies that the analyzer cut for each instance before the per-unit loop, as
+        # (template identity, target, perk). `judge_cut_copies` takes them.
+        self.cut_copies: List[Tuple[object, Type, str]] = []
+        # The cut copies that no call of a chain reached yet, by key. Each is judged one
+        # time, after the per-unit loop, when a call of a chain reaches it.
+        self._unjudged: Dict[object, Tuple[object, Type, str]] = {}
+        self._loop_done = False
 
     def __call__(self, target: Type, *, perk: Optional[str] = None,
                  method: Optional[str] = None) -> bool:
@@ -169,7 +177,7 @@ class PerkCopies:
             if (perk_impls.implements(type_name, perk_name)
                     or not bounds_hold_for(template, type_args, self.tables)):
                 continue
-            refused = self._refuses_growth(template, target, method)
+            self._record_asker(target, perk_name, method)
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
             if perk_impls.register(copy.impl, type_name, unit_name=template.unit_name):
@@ -177,32 +185,88 @@ class PerkCopies:
                         copy.defaults, type_name,
                         unit_name=self.tables.perks.units.get(perk_name)):
                     copy = copy._replace(defaults=None)
-                # A refused copy answers the call, and no body of the chain is placed.
-                if not refused:
-                    self.pending.append((template, copy))
+                # The copy answers the call at once. The growth rule judges it when it is
+                # placed (`take_judged_pending`).
+                self.pending.append((template, copy))
                 cut = True
         return cut
 
-    def _refuses_growth(self, template: Any, target: Type, method: Optional[str], *,
-                        force: bool = False) -> bool:
-        """CE0151 when the copy of `template` for `target` makes its chain grow without
-        end (#1505), or with `force` (the copy fixpoint stopped at its bound)."""
+    def _record_asker(self, target: Type, perk: str, method: Optional[str]) -> None:
+        """The call that asks now names the copy of `perk` for `target`."""
+        if self.asker is not None:
+            from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+            self.record_call(perk_copy_key(target, perk), method, self.asker)
+
+    def record_call(self, key: object, method: Optional[str], asker: Tuple[tuple, object]
+                    ) -> None:
+        """A call `asker` ((site, key of the asking copy)) of `method` names the copy `key`."""
+        if not self.judges_growth:
+            return
+        site, parent = asker
+        self.monomorphizer.record_call_site(key, site, parent)
+        if method is not None:
+            self._methods.setdefault(key, method)
+        if self._loop_done and key in self._unjudged:
+            self._judge_when_reached(key)
+
+    def _judge(self, template_id: object, target: Type, perk: str, *,
+               force: bool = False) -> bool:
+        """CE0151 when the copy of the template `template_id` for `target` makes its chain
+        grow without end (#1505), or with `force` (the copy fixpoint stopped at its
+        bound). True when refused."""
         if not self.judges_growth:
             return False
-        from sushi_lang.semantics.generics.extension_targets import (
-            perk_copy_key, perk_template_id)
-        perk = template.impl.perk_name
-        if self.asker is not None:
-            self.monomorphizer.record_copy_site(perk_copy_key(target, perk), *self.asker)
-        return judge_perk_copy(self.monomorphizer, perk_template_id(template), target,
-                               perk, method, force=force)
+        from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+        method = self._methods.get(perk_copy_key(target, perk))
+        return judge_perk_copy(self.monomorphizer, template_id, target, perk, method,
+                               force=force)
+
+    def judge_cut_copies(self) -> None:
+        """Judge the copies that the analyzer cut for each instance, after the per-unit
+        loop, when every call in a written body has its record.
+
+        A copy is judged when a call of a chain reaches it: now, or later in the copy
+        fixpoint, when the body of a late copy calls it (`record_call`). A copy for an
+        instance that only a type argument names, and that no chain calls, starts no chain
+        of the program and is not judged. The order is fixed (the size of the type
+        arguments, then the name), so the CE0151 does not change from run to run."""
+        from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+        from sushi_lang.semantics.generics.instance_growth import type_arguments_size
+        from sushi_lang.semantics.generics.type_display import display_type
+        cut, self.cut_copies = self.cut_copies, []
+        cut.sort(key=lambda item: (type_arguments_size(template_base(item[1])[1]),
+                                   display_type(item[1]), item[2]))
+        self._unjudged = {perk_copy_key(target, perk): (template_id, target, perk)
+                          for template_id, target, perk in cut}
+        self._loop_done = True
+        for key in list(self._unjudged):
+            self._judge_when_reached(key)
+
+    def _judge_when_reached(self, key: object) -> None:
+        """Judge the cut copy `key` when its chain starts at a call: a call in a written
+        body names its first copy, or its first copy is a function copy (made for a
+        call)."""
+        monomorphizer = self.monomorphizer
+        start = monomorphizer.chain_start(key)
+        if start in monomorphizer.sites or not _is_perk_copy_key(start):
+            template_id, target, perk = self._unjudged.pop(key)
+            self._judge(template_id, target, perk)
+
+    def take_judged_pending(self) -> List[Tuple[Any, Any]]:
+        """Hand over the copies cut since the last call that the growth rule does not
+        refuse. A refused copy answers its call, and no body of its chain is placed."""
+        from sushi_lang.semantics.generics.extension_targets import perk_template_id
+        return [(template, copy) for template, copy in self.take_pending()
+                if not self._judge(perk_template_id(template), copy.impl.target_type,
+                                   template.impl.perk_name)]
 
     def refuse_pending(self) -> None:
         """CE0151 with no count for each copy that waits when the copy fixpoint stops at
         its bound: no body of the chain is placed."""
+        from sushi_lang.semantics.generics.extension_targets import perk_template_id
         for template, copy in self.take_pending():
-            target = copy.impl.target_type
-            self._refuses_growth(template, target, None, force=True)
+            self._judge(perk_template_id(template), copy.impl.target_type,
+                        template.impl.perk_name, force=True)
 
     def _cut_written_defaults(self, target: Type, type_name: str, method: str) -> bool:
         """The default copies of a written implementation of `type_name` whose perk gives
