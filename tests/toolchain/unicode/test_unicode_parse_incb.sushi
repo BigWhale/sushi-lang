@@ -1,0 +1,20 @@
+# For an InCB line the value is the third field. The class of a range is the index of its
+# value: Consonant 1, Extend 2, Linker 3. A line of another property is skipped.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "094D..094D 3\n0915..0939 1\n0958..095F 1\n093C..093C 2\n200D..200D 2\n"
+# EXPECT_NO_LEAKS: true
+use <io/fs>
+use <toolchain/unicode>
+
+fn show(Range r) string:
+    return "{r.lo.to_hex_width(4).upper()}..{r.hi.to_hex_width(4).upper()} {r.class}"
+
+fn main() i32:
+    let string text = read_to_string("data/DerivedCoreProperties.txt").realise("")
+    match parse_property_file(text, from(["None", "Consonant", "Extend", "Linker"])):
+        Result.Ok(ranges) ->
+            foreach(r in ranges.iter()):
+                println(show(r))
+        Result.Err(e) -> println(e.text())
+    return 0

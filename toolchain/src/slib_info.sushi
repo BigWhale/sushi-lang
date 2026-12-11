@@ -9,57 +9,41 @@ are in `docs/design/slib-info.md`.
 
 use <io/fs>
 use <encoding/msgpack>
-use <sys/env>
+use <cli/term>
 use <cli/args>
 use <toolchain/slib>
 
-##: The escape that ends a style. :##
-const string ESC_RESET = "\x1b[0m"
-##: The escape for bold text. :##
-const string ESC_BOLD = "\x1b[1m"
-##: The escape for dim text. :##
-const string ESC_DIM = "\x1b[2m"
-##: The escape for italic text. :##
-const string ESC_ITALIC = "\x1b[3m"
-##: The escape for blue text. :##
-const string ESC_BLUE = "\x1b[34m"
-##: The escape for cyan text. :##
-const string ESC_CYAN = "\x1b[36m"
-
 ##:
-The options of one run: the doc blocks, and the six style strings.
+The options of one run: the doc blocks, the terminal, and the five styles.
 
-Each style is an escape, or `""` in plain mode.
+The terminal decides if a style prints. In plain mode `paint` gives the text as it is.
 :##
 struct Opts:
     ##: True to print the doc blocks. :##
     bool docs
+    ##: The terminal of stdout. :##
+    Term t
     ##: The style for bold text. :##
-    string bold
+    Style bold
     ##: The style for dim text. :##
-    string dim
+    Style dim
     ##: The style for italic text. :##
-    string italic
+    Style italic
     ##: The style for a tag keyword. :##
-    string blue
+    Style blue
     ##: The style for a parameter name and for inline code. :##
-    string cyan
-    ##: The escape that ends a style. It is `""` in plain mode. :##
-    string reset
+    Style cyan
 
 ##:
-Makes the options of a run: the palette, or six empty strings.
+Makes the options of a run: the terminal and the palette.
 
 - Parameter docs: True to print the doc blocks.
-- Parameter colour: True to print in colour.
+- Parameter t: The terminal of stdout.
 - Returns: The options.
 :##
-fn make_opts(bool docs, bool colour) Opts:
-    if (colour):
-        return Opts(docs, ESC_BOLD.clone(), ESC_DIM.clone(),
-                              ESC_ITALIC.clone(), ESC_BLUE.clone(), ESC_CYAN.clone(),
-                              ESC_RESET.clone())
-    return Opts(docs, "", "", "", "", "", "")
+fn make_opts(bool docs, nom Term t) Opts:
+    return Opts(docs, t, Style.new().bold(), Style.new().dim(), Style.new().italic(),
+                Style.new().fg(Colour.Blue), Style.new().fg(Colour.Cyan))
 
 ##:
 Gives the payload of a `Str` value.
@@ -257,7 +241,7 @@ Prints the header of a section, when the section has members.
 fn section(string title, i32 n, Opts o) bool:
     if (n == 0):
         return false
-    println("{o.bold}{title}{o.reset} {o.dim}({n}){o.reset}:")
+    println("{o.t.paint(o.bold, title)} {o.t.paint(o.dim, "({n})")}:")
     return true
 
 ##:
@@ -278,13 +262,13 @@ fn mark_at(string line, i32 i) string:
     return ""
 
 ##:
-Gives the escape for a Markdown mark.
+Gives the style for a Markdown mark.
 
 - Parameter mark: The mark.
 - Parameter o: The options of the run.
-- Returns: The escape.
+- Returns: The style.
 :##
-fn style_of(string mark, Opts o) string:
+fn style_of(string mark, Opts o) Style:
     if (mark == "**"):
         return o.bold.clone()
     if (mark == "`"):
@@ -331,7 +315,7 @@ Changes the Markdown marks of one line of prose into styles.
 - Returns: The line. In plain mode the line does not change.
 :##
 fn render_inline(string line, Opts o) string:
-    if (o.reset == ""):
+    if (not o.t.colour()):
         return line.clone()
     let string[] pieces = from([])
     let i32 n = line.len() as i32
@@ -348,9 +332,7 @@ fn render_inline(string line, Opts o) string:
             Maybe.Some(close) ->
                 let string inner = line[next..close].clone()
                 if (is_span(mark, inner)):
-                    pieces.push(style_of(mark, o))
-                    pieces.push(inner)
-                    pieces.push("{o.reset}")
+                    pieces.push(o.t.paint(style_of(mark, o), inner))
                     next := close + mlen
                 else:
                     pieces.push(mark)
@@ -414,13 +396,13 @@ fn print_doc_record(MsgValue doc, MsgValue owner, string indent, Opts o) bool:
     if (returns != ""):
         if (printed):
             println("")
-        print_lines(indent, returns, "- {o.blue}Returns{o.reset}: ", "- Returns: ".len() as i32, o)
+        print_lines(indent, returns, "- {o.t.paint(o.blue, "Returns")}: ", "- Returns: ".len() as i32, o)
         printed := true
     let string errors = get_str(doc, "errors")
     if (errors != ""):
         if (printed):
             println("")
-        print_lines(indent, errors, "- {o.blue}Errors{o.reset}: ", "- Errors: ".len() as i32, o)
+        print_lines(indent, errors, "- {o.t.paint(o.blue, "Errors")}: ", "- Errors: ".len() as i32, o)
         printed := true
     printed := print_examples_at(doc, indent, printed, o)
     return printed
@@ -470,7 +452,7 @@ fn print_param_tags(MsgValue declared, MsgValue doc, string indent, bool printed
                         println("")
                     # The width is the PLAIN opener's, so it cannot drift from what prints.
                     let string pplain = "- Parameter {pn}: "
-                    let string popener = "- {o.blue}Parameter{o.reset} {o.cyan}{pn}{o.reset}: "
+                    let string popener = "- {o.t.paint(o.blue, "Parameter")} {o.t.paint(o.cyan, pn)}: "
                     print_lines(indent, ptext, popener, pplain.len() as i32, o)
                     p := true
             return p
@@ -529,9 +511,9 @@ fn print_examples(MsgValue examples, string indent, bool printed, Opts o) bool:
                     println("")
                 let string caption = get_str(ex, "caption")
                 if (caption == ""):
-                    println("{indent}- {o.blue}Example{o.reset}:")
+                    println("{indent}- {o.t.paint(o.blue, "Example")}:")
                 else:
-                    print_lines(indent, caption, "- {o.blue}Example{o.reset}: ",
+                    print_lines(indent, caption, "- {o.t.paint(o.blue, "Example")}: ",
                                 "- Example: ".len() as i32, o)
                 print_code(indent, get_str(ex, "code"), o)
                 p := true
@@ -551,7 +533,7 @@ fn print_code(string indent, string code, Opts o) ~:
         if (line == ""):
             println("")
         else:
-            println("{indent}    {o.dim}{line}{o.reset}")
+            println("{indent}    {o.t.paint(o.dim, line)}")
 
 ##:
 Prints the doc record of one manifest record, when it has one.
@@ -660,7 +642,7 @@ Writes the signature of one function record with no `fn`, as an extension prints
 :##
 fn render_callable(MsgValue f, Opts o) string:
     let string bare = get_str(f, "name")
-    let string name = "{o.bold}{bare}{o.reset}"
+    let string name = o.t.paint(o.bold, bare)
     let string generic = render_type_params(f)
     let string params = render_params(f)
     let string ret = to_surface(get_str(f, "return_type"))
@@ -1633,7 +1615,7 @@ fn print_report(MsgValue meta, SlibSizes sizes, Opts o) ~:
     print_declarations_at(meta, o)
     print_dependencies(meta, o)
     let string src = group_thousands(sizes.source)
-    println("Source: {o.dim}{src}{o.reset} bytes")
+    println("Source: {o.t.paint(o.dim, src)} bytes")
 
 ##:
 Gives the words for an I/O error. The Python fallback gives the same words.
@@ -1722,52 +1704,6 @@ fn report(string path, Opts o) i32:
             return 2
 
 ##:
-Tells if an environment variable is set. An empty value is set.
-
-- Parameter name: The name of the variable.
-- Returns: True when the variable is set.
-:##
-fn env_is_set(string name) bool:
-    match getenv(name):
-        Maybe.Some(_) ->
-            return true
-        Maybe.None() ->
-            return false
-
-##:
-Gives the value of an environment variable.
-
-- Parameter name: The name of the variable.
-- Returns: The value, or `""` when the variable is not set.
-:##
-fn env_value(string name) string:
-    match getenv(name):
-        Maybe.Some(nom v) ->
-            return v
-        Maybe.None() ->
-            return ""
-
-##:
-Makes the colour decision, with the five rungs of the colour ladder.
-
-- Parameter choice: The value of `--color`: `always`, `never` or `auto`.
-- Returns: True to print in colour.
-:##
-fn want_colour(string choice) bool:
-    if (choice == "always"):
-        return true
-    if (choice == "never"):
-        return false
-    if (env_is_set("NO_COLOR")):
-        return false
-    if (env_is_set("CLICOLOR_FORCE")):
-        if (env_value("CLICOLOR_FORCE") != "0"):
-            return true
-    if (env_value("TERM") == "dumb"):
-        return false
-    return stdout.is_terminal()
-
-##:
 Reads the command line with `<cli/args>`, then prints the report or the help.
 
 - Parameter args: The command line. The first element is the name of the program.
@@ -1781,7 +1717,7 @@ fn run_tool(peek string[] args) i32:
     if (not path.ends_with(".slib")):
         print_diagnostic("CE3516", "'{path}' is not a library file: the name of a .slib file ends in .slib")
         return 2
-    let Opts o = make_opts(m.flag("docs"), want_colour(colour))
+    let Opts o = make_opts(m.flag("docs"), nom Term.stdout(colour))
     return report(path, o)
 
 fn main(string[] args) i32:

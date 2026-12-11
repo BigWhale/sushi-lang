@@ -1,0 +1,20 @@
+# paint gives the text with no codes when colour is off.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[x]\n[x]\n[x]\n[x]\n[x]\n[x]\n[x]\n[x]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    let Term t = Term.plain()
+    println(show(t.paint(Style.new(), "x")))
+    println(show(t.paint(Style.new().bold(), "x")))
+    println(show(t.paint(Style.new().bold().underline().fg(Colour.Red), "x")))
+    println(show(t.paint(Style.new().fg(Colour.BrightCyan).bg(Colour.Blue), "x")))
+    println(show(t.paint(Style.new().fg(Colour.Index(208)), "x")))
+    println(show(t.paint(Style.new().bg(Colour.Rgb(1, 2, 3)), "x")))
+    println(show(t.paint(Style.new().fg(Colour.Red).fg(Colour.Green), "x")))
+    println(show(t.paint(Style.new().inverse().underline().italic().dim().bold(), "x")))
+    return 0

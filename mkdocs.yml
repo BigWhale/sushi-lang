@@ -139,6 +139,7 @@ nav:
       - Command line:
           - stdlib/cli/index.md
           - Args: stdlib/cli/args.md
+          - Term: stdlib/cli/term.md
       - Cryptography:
           - stdlib/crypto/index.md
           - HMAC: stdlib/crypto/hmac.md

@@ -1,0 +1,1298 @@
+##:
+cli/term -- the terminal: colour, the size of the window, the width of text on the screen
+and its grapheme clusters.
+
+`Term` is one output stream. It decides one time if colour is on (`always`, `never`, or
+`auto`, which reads `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and if the stream is a terminal),
+and it gives the size of the window now (`width`, `height`). `Style` is a set of
+attributes and colours, and `Colour` is one colour; `Term.paint` puts the codes of a style
+around a text when colour is on.
+
+`graphemes` gives the extended grapheme clusters of a text (UAX #29). `width` gives the
+columns that a text takes on a terminal: a CJK character and most emoji take two columns,
+a combining mark and a control character take none. `width_cjk` is the same, but an East
+Asian Ambiguous character takes two columns. `visible_width`, `truncate`, `truncate_with`,
+`pad_right` and `pad_left` skip the escape sequences of a painted text: an escape sequence
+takes no column. The data comes from `<cli/unicode_tables>`, which is generated from the
+Unicode Character Database.
+:##
+
+use <cli/unicode_tables>
+use <collections/iter>
+use <io/files>
+use <sys/env>
+use <sys/platform>
+
+unsafe external "C" as libc because "the size of the terminal window":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+    fn ioctl(i32 fd, u64 req, ...) i32 = "ioctl"
+
+##: The sets of the Unicode table, copied once from the constant arrays. :##
+struct Tables:
+    ##: The first code point of each range of the wide set. :##
+    u32[] wide_lo
+    ##: The last code point of each range of the wide set. :##
+    u32[] wide_hi
+    ##: The first code point of each range of the ambiguous set. :##
+    u32[] ambiguous_lo
+    ##: The last code point of each range of the ambiguous set. :##
+    u32[] ambiguous_hi
+    ##: The first code point of each range of the zero-width set. :##
+    u32[] zero_lo
+    ##: The last code point of each range of the zero-width set. :##
+    u32[] zero_hi
+    ##: The first code point of each range of the `Emoji` set. :##
+    u32[] emoji_lo
+    ##: The last code point of each range of the `Emoji` set. :##
+    u32[] emoji_hi
+    ##: The first code point of each range of the Prepend set. :##
+    u32[] prepend_lo
+    ##: The last code point of each range of the Prepend set. :##
+    u32[] prepend_hi
+    ##: The first code point of each range of the grapheme break classes. :##
+    u32[] gcb_lo
+    ##: The last code point of each range of the grapheme break classes. :##
+    u32[] gcb_hi
+    ##: The grapheme break class of each range. :##
+    u8[] gcb_class
+    ##: The first code point of each range of the `Extended_Pictographic` set. :##
+    u32[] pict_lo
+    ##: The last code point of each range of the `Extended_Pictographic` set. :##
+    u32[] pict_hi
+    ##: The first code point of each range of the Indic conjunct break classes. :##
+    u32[] incb_lo
+    ##: The last code point of each range of the Indic conjunct break classes. :##
+    u32[] incb_hi
+    ##: The Indic conjunct break class of each range. :##
+    u8[] incb_class
+
+##:
+Copies the sets of the Unicode table into dynamic arrays. Each constant array is read one
+time, so a lookup never copies a whole array (#1487).
+
+- Returns: The sets.
+:##
+fn load_tables() Tables:
+    let u32[] wide_lo = from([])
+    wide_lo.extend(WIDE_LO)
+    let u32[] wide_hi = from([])
+    wide_hi.extend(WIDE_HI)
+    let u32[] ambiguous_lo = from([])
+    ambiguous_lo.extend(AMBIGUOUS_LO)
+    let u32[] ambiguous_hi = from([])
+    ambiguous_hi.extend(AMBIGUOUS_HI)
+    let u32[] zero_lo = from([])
+    zero_lo.extend(ZERO_LO)
+    let u32[] zero_hi = from([])
+    zero_hi.extend(ZERO_HI)
+    let u32[] emoji_lo = from([])
+    emoji_lo.extend(EMOJI_LO)
+    let u32[] emoji_hi = from([])
+    emoji_hi.extend(EMOJI_HI)
+    let u32[] prepend_lo = from([])
+    prepend_lo.extend(PREPEND_LO)
+    let u32[] prepend_hi = from([])
+    prepend_hi.extend(PREPEND_HI)
+    let u32[] gcb_lo = from([])
+    gcb_lo.extend(GCB_LO)
+    let u32[] gcb_hi = from([])
+    gcb_hi.extend(GCB_HI)
+    let u8[] gcb_class = from([])
+    gcb_class.extend(GCB_CLASS)
+    let u32[] pict_lo = from([])
+    pict_lo.extend(EXT_PICT_LO)
+    let u32[] pict_hi = from([])
+    pict_hi.extend(EXT_PICT_HI)
+    let u32[] incb_lo = from([])
+    incb_lo.extend(INCB_LO)
+    let u32[] incb_hi = from([])
+    incb_hi.extend(INCB_HI)
+    let u8[] incb_class = from([])
+    incb_class.extend(INCB_CLASS)
+    return Tables(wide_lo, wide_hi, ambiguous_lo, ambiguous_hi, zero_lo, zero_hi,
+        emoji_lo, emoji_hi, prepend_lo, prepend_hi, gcb_lo, gcb_hi, gcb_class,
+        pict_lo, pict_hi, incb_lo, incb_hi, incb_class)
+
+##:
+Gives the sets, or empty sets. An ASCII text needs no lookup, so for an ASCII text the
+constant arrays are not copied.
+
+- Parameter full: True when the text has a code point above U+007F.
+- Returns: The sets, or empty sets when `full` is false.
+:##
+fn tables_if(bool full) Tables:
+    if (full):
+        return load_tables()
+    return Tables(from([]), from([]), from([]), from([]), from([]), from([]), from([]),
+        from([]), from([]), from([]), from([]), from([]), from([]), from([]), from([]),
+        from([]), from([]), from([]))
+
+##:
+Gives the index of the range that holds a code point, with a binary search.
+
+- Parameter lo: The first code point of each range, sorted.
+- Parameter hi: The last code point of each range.
+- Parameter cp: The code point.
+- Returns: The index of the range, or -1 when no range holds `cp`.
+:##
+fn find(u32[] lo, u32[] hi, u32 cp) i64:
+    let i64 a = 0
+    let i64 b = lo.len()
+    while (a < b):
+        let i64 m = (a + b) / 2
+        if (cp < lo[m]):
+            b := m
+        elif (cp > hi[m]):
+            a := m + 1
+        else:
+            return m
+    return -1
+
+##:
+Gives the number of bytes of the UTF-8 sequence that starts with a byte.
+
+- Parameter lead: The first byte of the sequence.
+- Returns: 1, 2, 3 or 4.
+:##
+fn seq_len(u8 lead) i64:
+    if (lead < 0x80):
+        return 1
+    if (lead < 0xE0):
+        return 2
+    if (lead < 0xF0):
+        return 3
+    return 4
+
+##:
+Gives the code point of the UTF-8 sequence at a byte offset.
+
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter i: The offset of the first byte of the sequence.
+- Returns: The code point.
+:##
+fn decode(u8[] b, i64 i) u32:
+    let u32 c = b[i] as u32
+    if (c < 0x80):
+        return c
+    if (c < 0xE0):
+        return ((c & 0x1F) << 6) | ((b[i + 1] as u32) & 0x3F)
+    if (c < 0xF0):
+        return ((c & 0x0F) << 12) | (((b[i + 1] as u32) & 0x3F) << 6) | ((b[i + 2] as u32) & 0x3F)
+    return ((c & 0x07) << 18) | (((b[i + 1] as u32) & 0x3F) << 12) | (((b[i + 2] as u32) & 0x3F) << 6) | ((b[i + 3] as u32) & 0x3F)
+
+##:
+Gives the grapheme break class of a code point. ASCII and the Hangul syllables need no
+lookup.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: The class number (`GCB_OTHER` to `GCB_LVT`).
+:##
+fn gcb_of(Tables t, u32 cp) u8:
+    if (cp < 0x80):
+        if (cp >= 0x20 and cp < 0x7F):
+            return GCB_OTHER
+        if (cp == 0x0D):
+            return GCB_CR
+        if (cp == 0x0A):
+            return GCB_LF
+        return GCB_CONTROL
+    if (cp >= 0xAC00 and cp <= 0xD7A3):
+        if ((cp - 0xAC00) % 28 == 0):
+            return GCB_LV
+        return GCB_LVT
+    let i64 i = find(t.gcb_lo, t.gcb_hi, cp)
+    if (i < 0):
+        return GCB_OTHER
+    return t.gcb_class[i]
+
+##:
+Gives the Indic conjunct break class of a code point.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: The class number (`INCB_NONE` to `INCB_LINKER`).
+:##
+fn incb_of(Tables t, u32 cp) u8:
+    if (cp < 0x80):
+        return INCB_NONE
+    let i64 i = find(t.incb_lo, t.incb_hi, cp)
+    if (i < 0):
+        return INCB_NONE
+    return t.incb_class[i]
+
+##:
+Tells if a code point is `Extended_Pictographic`.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Returns: True when the code point has the property.
+:##
+fn is_pict(Tables t, u32 cp) bool:
+    if (cp < 0x80):
+        return false
+    return find(t.pict_lo, t.pict_hi, cp) >= 0
+
+##:
+Tells if the rules GB3 to GB13 of UAX #29 keep two code points in one cluster.
+
+- Parameter prev: The class of the code point before the position.
+- Parameter cur: The class of the code point after the position.
+- Parameter pict: 2 when the cluster ends with `Extended_Pictographic Extend* ZWJ`.
+- Parameter conj: 2 when the cluster ends with an Indic linker and its extends.
+- Parameter ri: The count of Regional Indicators at the end of the cluster.
+- Parameter cur_pict: True when the code point after the position is `Extended_Pictographic`.
+- Parameter cur_incb: The Indic conjunct break class of the code point after the position.
+- Returns: True when there is no break between the two code points.
+:##
+fn joins(u8 prev, u8 cur, i32 pict, i32 conj, i64 ri, bool cur_pict, u8 cur_incb) bool:
+    if (prev == GCB_CR and cur == GCB_LF):
+        return true
+    if (prev == GCB_CONTROL or prev == GCB_CR or prev == GCB_LF):
+        return false
+    if (cur == GCB_CONTROL or cur == GCB_CR or cur == GCB_LF):
+        return false
+    if (prev == GCB_L and (cur == GCB_L or cur == GCB_V or cur == GCB_LV or cur == GCB_LVT)):
+        return true
+    if ((prev == GCB_LV or prev == GCB_V) and (cur == GCB_V or cur == GCB_T)):
+        return true
+    if ((prev == GCB_LVT or prev == GCB_T) and cur == GCB_T):
+        return true
+    if (cur == GCB_EXTEND or cur == GCB_ZWJ or cur == GCB_SPACINGMARK):
+        return true
+    if (prev == GCB_PREPEND):
+        return true
+    if (conj == 2 and cur_incb == INCB_CONSONANT):
+        return true
+    if (prev == GCB_ZWJ and pict == 2 and cur_pict):
+        return true
+    if (prev == GCB_REGIONAL_INDICATOR and cur == GCB_REGIONAL_INDICATOR):
+        return ri % 2 == 1
+    return false
+
+##:
+Gives the state of rule GB11 after a code point.
+
+- Parameter pict: The state before the code point.
+- Parameter cls: The grapheme break class of the code point.
+- Parameter is_pict: True when the code point is `Extended_Pictographic`.
+- Returns: 1 after `Extended_Pictographic Extend*`, 2 after its `ZWJ`, else 0.
+:##
+fn next_pict(i32 pict, u8 cls, bool is_pict) i32:
+    if (is_pict):
+        return 1
+    if (pict == 1 and cls == GCB_EXTEND):
+        return 1
+    if (pict == 1 and cls == GCB_ZWJ):
+        return 2
+    return 0
+
+##:
+Gives the state of rule GB9c after a code point. In Unicode 18, the rule is
+`InCB=Linker [InCB=Extend InCB=Linker]* x InCB=Consonant`.
+
+- Parameter conj: The state before the code point.
+- Parameter incb: The Indic conjunct break class of the code point.
+- Returns: 2 after a linker and the extends or linkers after it, else 0.
+:##
+fn next_conj(i32 conj, u8 incb) i32:
+    if (incb == INCB_LINKER):
+        return 2
+    if (conj == 2 and incb == INCB_EXTEND):
+        return 2
+    return 0
+
+##:
+Gives the end of the grapheme cluster that starts at a byte offset.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the cluster.
+- Returns: The offset of the byte after the cluster.
+:##
+fn cluster_end(Tables t, u8[] b, i64 start) i64:
+    let i64 n = b.len()
+    if (start >= n):
+        return n
+    let u32 first = decode(b, start)
+    let u8 prev = gcb_of(t, first)
+    let i32 pict = next_pict(0, prev, is_pict(t, first))
+    let i32 conj = next_conj(0, incb_of(t, first))
+    let i64 ri = 0
+    if (prev == GCB_REGIONAL_INDICATOR):
+        ri := 1
+    let i64 at = start + seq_len(b[start])
+    while (at < n):
+        let u32 cp = decode(b, at)
+        let u8 cur = gcb_of(t, cp)
+        let bool cur_pict = is_pict(t, cp)
+        let u8 cur_incb = incb_of(t, cp)
+        if (not joins(prev, cur, pict, conj, ri, cur_pict, cur_incb)):
+            return at
+        pict := next_pict(pict, cur, cur_pict)
+        conj := next_conj(conj, cur_incb)
+        if (cur == GCB_REGIONAL_INDICATOR):
+            ri := ri + 1
+        else:
+            ri := 0
+        prev := cur
+        at := at + seq_len(b[at])
+    return n
+
+##:
+Gives the columns of one code point, by the width rules of a code point alone.
+
+- Parameter t: The sets.
+- Parameter cp: The code point.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: 0, 1 or 2.
+:##
+fn code_point_width(Tables t, u32 cp, bool cjk) i64:
+    if (cp < 0x7F):
+        return 1
+    if (find(t.zero_lo, t.zero_hi, cp) >= 0):
+        return 0
+    if (find(t.wide_lo, t.wide_hi, cp) >= 0):
+        return 2
+    if (cjk and find(t.ambiguous_lo, t.ambiguous_hi, cp) >= 0):
+        return 2
+    return 1
+
+##:
+Gives the columns of the grapheme cluster between two byte offsets.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the cluster.
+- Parameter end: The offset of the byte after the cluster.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: 0, 1 or 2.
+:##
+fn span_width(Tables t, u8[] b, i64 start, i64 end, bool cjk) i64:
+    let u32 first = decode(b, start)
+    let u32 base = first
+    let bool has_base = false
+    let u32 prev = 0
+    let i64 regional = 0
+    let bool emoji_style = false
+    let bool text_style = false
+    let i64 at = start
+    while (at < end):
+        let u32 cp = decode(b, at)
+        if (cp < 0x20 or (cp >= 0x7F and cp <= 0x9F)):
+            return 0
+        if (cp >= 0x1F1E6 and cp <= 0x1F1FF):
+            regional := regional + 1
+        if (cp == 0xFE0F and at > start and find(t.emoji_lo, t.emoji_hi, prev) >= 0):
+            emoji_style := true
+        if (cp == 0xFE0E):
+            text_style := true
+        if (not has_base and (cp < 0x80 or find(t.prepend_lo, t.prepend_hi, cp) < 0)):
+            base := cp
+            has_base := true
+        prev := cp
+        at := at + seq_len(b[at])
+    if (regional >= 2 or emoji_style):
+        return 2
+    if (text_style):
+        return 1
+    return code_point_width(t, base, cjk)
+
+##:
+Gives the columns of an ASCII text: one for each printable character.
+
+- Parameter text: An ASCII text.
+- Returns: The count of the bytes from 0x20 to 0x7E.
+:##
+fn ascii_width(string text) i64:
+    let u8[] b = text.as_bytes()
+    let i64 total = 0
+    foreach(i in 0..b.len()):
+        if (b[i] >= 0x20 and b[i] < 0x7F):
+            total := total + 1
+    return total
+
+##:
+Gives the columns of a grapheme cluster. A text of more clusters gives the sum of the
+columns of its clusters.
+
+- Parameter cluster: The cluster.
+- Parameter cjk: True when an East Asian Ambiguous character takes 2 columns.
+- Returns: The columns.
+:##
+fn cluster_width(string cluster, bool cjk) i64:
+    if (cluster.is_ascii()):
+        return ascii_width(cluster)
+    let Tables t = load_tables()
+    let u8[] b = cluster.as_bytes()
+    let i64 total = 0
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = cluster_end(t, b, at)
+        total := total + span_width(t, b, at, end, cjk)
+        at := end
+    return total
+
+##: The state of the iterator of `graphemes`. :##
+struct Graphemes:
+    ##: The text. :##
+    string text
+    ##: The offset of the first byte of the next cluster. :##
+    i64 at
+    ##: The sets. :##
+    Tables t
+
+##:
+Gives the next grapheme cluster of the text.
+
+- Returns: The cluster, or `None` at the end of the text.
+:##
+extend Graphemes next(poke self) Maybe@(string):
+    let u8[] b = self.text.as_bytes()
+    if (self.at >= b.len()):
+        return Maybe.None
+    let i64 end = cluster_end(self.t, b, self.at)
+    let u8[] out = b.s(self.at, end)
+    self.at := end
+    return Maybe.Some(string.from_bytes(nom out).realise(""))
+
+##:
+Gives the extended grapheme clusters of a text, in order (UAX #29). A cluster is what a
+reader sees as one character: a letter with its accents, an emoji with its modifiers, a
+flag, or `\r\n`.
+
+- Parameter text: The text.
+- Returns: An iterator over the clusters. An empty text gives no cluster.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      foreach(g in graphemes("éx")):
+          println("[{g}]")
+      return 0
+  ```
+  This prints two lines: the letter `e` with its accent, then `x`.
+:##
+public fn graphemes(string text) Iterator@(string):
+    return Iterator.new(nom Graphemes(text.clone(), 0, tables_if(not text.is_ascii())))
+
+##:
+Gives the columns that a text takes on a terminal. It is the sum of the widths of the
+grapheme clusters of the text. A cluster with a control character takes 0 columns, a flag
+takes 2, a cluster with U+FE0F after an `Emoji` code point takes 2 and a cluster with
+U+FE0E takes 1. Any other cluster takes the width of its first code point that is not
+Prepend: 0 for a combining mark, a format character (U+00AD takes 1), U+200B and a Hangul
+Jungseong or Jongseong; 2 for East Asian Wide, Fullwidth and `Emoji_Presentation`; 1 for
+all other code points. An East Asian Ambiguous character takes 1 column.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(width("abc"))
+      return 0
+  ```
+  This prints `3`.
+:##
+public fn width(string text) i64:
+    return cluster_width(text, false)
+
+##:
+Gives the version of Unicode of the table that `<cli/term>` uses.
+
+- Returns: The version, for example `18.0.0`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(unicode_version())
+      return 0
+  ```
+  This prints `18.0.0`.
+:##
+public fn unicode_version() string:
+    return UNICODE_VERSION.clone()
+
+##:
+Gives the columns that a text takes on a terminal with an East Asian font. The rules are
+the rules of `width`, but an East Asian Ambiguous character takes 2 columns.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(width_cjk("¡"))
+      return 0
+  ```
+  This prints `2`.
+:##
+public fn width_cjk(string text) i64:
+    return cluster_width(text, true)
+
+##:
+Gives the end of the escape sequence that starts at a byte offset. A CSI (`ESC [`) ends
+with a byte from 0x40 to 0x7E. An OSC (`ESC ]`) ends with BEL or `ESC \`. Any other form is
+ESC, the bytes from 0x20 to 0x2F, and one character. A sequence with no end runs to the end
+of the text.
+
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the ESC byte.
+- Returns: The offset of the byte after the sequence.
+:##
+fn escape_end(u8[] b, i64 start) i64:
+    let i64 n = b.len()
+    let i64 at = start + 1
+    if (at >= n):
+        return n
+    if (b[at] == 0x5B):
+        at := at + 1
+        while (at < n):
+            if (b[at] >= 0x40 and b[at] <= 0x7E):
+                return at + 1
+            at := at + 1
+        return n
+    if (b[at] == 0x5D):
+        at := at + 1
+        while (at < n):
+            if (b[at] == 0x07):
+                return at + 1
+            if (b[at] == 0x1B and at + 1 < n and b[at + 1] == 0x5C):
+                return at + 2
+            at := at + 1
+        return n
+    while (at < n and b[at] >= 0x20 and b[at] <= 0x2F):
+        at := at + 1
+    if (at >= n):
+        return n
+    return at + seq_len(b[at])
+
+##:
+Gives the end of the piece of a text that starts at a byte offset. A piece is an escape
+sequence when its first byte is ESC, else it is one grapheme cluster.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the piece.
+- Returns: The offset of the byte after the piece.
+:##
+fn piece_end(Tables t, u8[] b, i64 start) i64:
+    if (b[start] == 0x1B):
+        return escape_end(b, start)
+    return cluster_end(t, b, start)
+
+##:
+Gives the columns of a piece of a text. An escape sequence takes 0 columns.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter start: The offset of the first byte of the piece.
+- Parameter end: The offset of the byte after the piece.
+- Returns: The columns.
+:##
+fn piece_width(Tables t, u8[] b, i64 start, i64 end) i64:
+    if (b[start] == 0x1B):
+        return 0
+    return span_width(t, b, start, end, false)
+
+##:
+Gives the columns of a text without its escape sequences.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Returns: The columns.
+:##
+fn visible_columns(Tables t, u8[] b) i64:
+    let i64 total = 0
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = piece_end(t, b, at)
+        total := total + piece_width(t, b, at, end)
+        at := end
+    return total
+
+##:
+Gives the longest start of a text that fits in a number of columns. Every escape sequence
+of the text stays in the result, also an escape sequence after the cut.
+
+- Parameter t: The sets.
+- Parameter b: The bytes of a valid UTF-8 text.
+- Parameter cols: The columns, 0 or more.
+- Parameter tail: The text to put at the cut. It is not used when no cluster is cut.
+- Returns: The start of the text, with `tail` at the cut.
+:##
+fn cut(Tables t, u8[] b, i64 cols, string tail) string:
+    let u8[] out = from([])
+    let i64 used = 0
+    let bool done = false
+    let i64 at = 0
+    while (at < b.len()):
+        let i64 end = piece_end(t, b, at)
+        if (b[at] == 0x1B):
+            out.extend_range(b, at as i32, (end - at) as i32)
+        elif (not done):
+            let i64 w = piece_width(t, b, at, end)
+            if (used + w <= cols):
+                out.extend_range(b, at as i32, (end - at) as i32)
+                used := used + w
+            else:
+                done := true
+                out.extend_str(tail)
+        at := end
+    return string.from_bytes(nom out).realise("")
+
+##:
+Gives a number of columns that is 0 or more.
+
+- Parameter cols: The columns.
+- Returns: `cols`, or 0 when `cols` is less than 0.
+:##
+fn at_least_zero(i64 cols) i64:
+    if (cols < 0):
+        return 0
+    return cols
+
+##:
+Gives the columns that a text takes on a terminal, without its escape sequences. The rules
+are the rules of `width`. An escape sequence takes 0 columns: a CSI (`ESC [` to a byte from
+0x40 to 0x7E), an OSC (`ESC ]` to BEL or `ESC \`), and any other form: ESC, zero or more
+intermediate bytes from 0x20 to 0x2F, and one final character (so `ESC x` and `ESC ( B`). A
+sequence with no end takes 0 columns up to the end of the text.
+
+- Parameter text: The text.
+- Returns: The columns. An empty text gives 0.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(visible_width("\x1b[1mab\x1b[0m"))
+      return 0
+  ```
+  This prints `2`.
+:##
+public fn visible_width(string text) i64:
+    return visible_columns(tables_if(not text.is_ascii()), text.as_bytes())
+
+##:
+Gives the longest start of a text that fits in a number of columns. The text is measured
+with `visible_width`. A cut never splits a grapheme cluster, so when a wide cluster does not
+fit at the edge, the result is one column short. Every escape sequence of the text stays in
+the result, also those after the cut, so a reset at the end of a painted text stays.
+
+- Parameter text: The text.
+- Parameter cols: The columns. A value less than 0 is the same as 0.
+- Returns: The start of the text. A text that fits comes back the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{truncate("a日本", 2)}]")
+      return 0
+  ```
+  This prints `[a]`.
+:##
+public fn truncate(string text, i64 cols) string:
+    return cut(tables_if(not text.is_ascii()), text.as_bytes(), at_least_zero(cols), "")
+
+##:
+Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
+The result, with the tail, fits in the columns. The rules are the rules of `truncate`. The
+tail goes at the cut, before the escape sequences that are kept after the cut: so the tail
+has the style that is open at the cut, and a reset at the end of a painted text still ends
+the result. A text that fits comes back the same, with no tail. When the tail is wider than
+the columns, the result is the start of the tail that fits.
+
+- Parameter text: The text.
+- Parameter cols: The columns. A value less than 0 is the same as 0.
+- Parameter tail: The text to put at the cut, for example `"…"`.
+- Returns: The start of the text and the tail, or the text when it fits.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(truncate_with("abcdef", 4, "…"))
+      return 0
+  ```
+  This prints `abc…`.
+:##
+public fn truncate_with(string text, i64 cols, string tail) string:
+    let i64 limit = at_least_zero(cols)
+    let Tables t = tables_if(not (text.is_ascii() and tail.is_ascii()))
+    let u8[] b = text.as_bytes()
+    if (visible_columns(t, b) <= limit):
+        return text.clone()
+    let u8[] tb = tail.as_bytes()
+    let i64 tail_cols = visible_columns(t, tb)
+    if (tail_cols > limit):
+        return cut(t, tb, limit, "")
+    return cut(t, b, limit - tail_cols, tail)
+
+##:
+Gives a text with spaces after it, up to a number of columns. The text is measured with
+`visible_width`.
+
+- Parameter text: The text.
+- Parameter cols: The columns.
+- Returns: The text and the spaces. A text that is as wide as `cols` or wider comes back
+  the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{pad_right("ab", 4)}]")
+      return 0
+  ```
+  This prints `[ab  ]`.
+:##
+public fn pad_right(string text, i64 cols) string:
+    let i64 used = visible_width(text)
+    if (used >= cols):
+        return text.clone()
+    return "{text}{" ".repeat(cols - used)}"
+
+##:
+Gives a text with spaces before it, up to a number of columns. The text is measured with
+`visible_width`.
+
+- Parameter text: The text.
+- Parameter cols: The columns.
+- Returns: The spaces and the text. A text that is as wide as `cols` or wider comes back
+  the same.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println("[{pad_left("ab", 4)}]")
+      return 0
+  ```
+  This prints `[  ab]`.
+:##
+public fn pad_left(string text, i64 cols) string:
+    let i64 used = visible_width(text)
+    if (used >= cols):
+        return text.clone()
+    return "{" ".repeat(cols - used)}{text}"
+
+##:
+One colour of the terminal: one of the 16 named colours, a colour of the 256-colour
+palette, or a 24-bit colour.
+:##
+public enum Colour:
+    ##: Black, code 30 (fg) or 40 (bg). :##
+    Black
+    ##: Red, code 31 or 41. :##
+    Red
+    ##: Green, code 32 or 42. :##
+    Green
+    ##: Yellow, code 33 or 43. :##
+    Yellow
+    ##: Blue, code 34 or 44. :##
+    Blue
+    ##: Magenta, code 35 or 45. :##
+    Magenta
+    ##: Cyan, code 36 or 46. :##
+    Cyan
+    ##: White, code 37 or 47. :##
+    White
+    ##: Bright black (grey), code 90 or 100. :##
+    BrightBlack
+    ##: Bright red, code 91 or 101. :##
+    BrightRed
+    ##: Bright green, code 92 or 102. :##
+    BrightGreen
+    ##: Bright yellow, code 93 or 103. :##
+    BrightYellow
+    ##: Bright blue, code 94 or 104. :##
+    BrightBlue
+    ##: Bright magenta, code 95 or 105. :##
+    BrightMagenta
+    ##: Bright cyan, code 96 or 106. :##
+    BrightCyan
+    ##: Bright white, code 97 or 107. :##
+    BrightWhite
+    ##: A colour of the 256-colour palette, codes `38;5;n` or `48;5;n`. :##
+    Index(u8)
+    ##: A 24-bit colour: red, green and blue, codes `38;2;r;g;b` or `48;2;r;g;b`. :##
+    Rgb(u8, u8, u8)
+
+##:
+A style of text: the attributes bold, dim, italic, underline and inverse, a foreground
+colour and a background colour. A style does not know about a stream: only `Term.paint`
+decides if its codes go out. The struct is opaque: build it with `Style.new()` and the
+methods.
+:##
+public opaque struct Style:
+    ##: True for bold, code 1. :##
+    bool bold
+    ##: True for dim, code 2. :##
+    bool dim
+    ##: True for italic, code 3. :##
+    bool italic
+    ##: True for underline, code 4. :##
+    bool underline
+    ##: True for inverse, code 7. :##
+    bool inverse
+    ##: The code of the foreground colour, or the empty text when there is none. :##
+    string fg
+    ##: The code of the background colour, or the empty text when there is none. :##
+    string bg
+
+##:
+Gives the slot of a named colour in the 16-colour palette.
+
+- Parameter c: The colour.
+- Returns: 0 to 7 for a colour, 8 to 15 for a bright colour, -1 for `Index` and `Rgb`.
+:##
+fn palette_slot(Colour c) i64:
+    match c:
+        Colour.Black -> return 0
+        Colour.Red -> return 1
+        Colour.Green -> return 2
+        Colour.Yellow -> return 3
+        Colour.Blue -> return 4
+        Colour.Magenta -> return 5
+        Colour.Cyan -> return 6
+        Colour.White -> return 7
+        Colour.BrightBlack -> return 8
+        Colour.BrightRed -> return 9
+        Colour.BrightGreen -> return 10
+        Colour.BrightYellow -> return 11
+        Colour.BrightBlue -> return 12
+        Colour.BrightMagenta -> return 13
+        Colour.BrightCyan -> return 14
+        Colour.BrightWhite -> return 15
+        Colour.Index(_) -> return -1
+        Colour.Rgb(_, _, _) -> return -1
+
+##:
+Gives the SGR parameters of a colour.
+
+- Parameter c: The colour.
+- Parameter base: 30 for the foreground, 40 for the background.
+- Returns: The parameters, for example `31`, `96`, `38;5;208` or `48;2;1;2;3`.
+:##
+fn colour_code(Colour c, i64 base) string:
+    let i64 slot = palette_slot(c)
+    if (slot >= 8):
+        return "{base + 60 + slot - 8}"
+    if (slot >= 0):
+        return "{base + slot}"
+    match c:
+        Colour.Index(n) -> return "{base + 8};5;{n}"
+        Colour.Rgb(r, g, b) -> return "{base + 8};2;{r};{g};{b}"
+        _ -> return ""
+
+##:
+Gives the empty style: no attribute and no colour. `paint` with the empty style gives the
+text with no codes.
+
+- Returns: The empty style.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.forced().paint(Style.new(), "x"))
+      return 0
+  ```
+  This prints `x`.
+:##
+public extend Style static new() Style:
+    return Style(false, false, false, false, false, "", "")
+
+##:
+Sets the foreground colour. A second call replaces the colour of the first.
+
+- Parameter c: The colour.
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().fg(Colour.Red), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[31mx^[[0m`.
+:##
+public extend Style fg(nom self, Colour c) Style:
+    self.fg := colour_code(c, 30)
+    return self
+
+##:
+Sets the background colour. A second call replaces the colour of the first.
+
+- Parameter c: The colour.
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bg(Colour.Index(236)), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[48;5;236mx^[[0m`.
+:##
+public extend Style bg(nom self, Colour c) Style:
+    self.bg := colour_code(c, 40)
+    return self
+
+##:
+Adds the attribute bold (code 1).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bold(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[1mx^[[0m`.
+:##
+public extend Style bold(nom self) Style:
+    self.bold := true
+    return self
+
+##:
+Adds the attribute dim (code 2).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().dim(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[2mx^[[0m`.
+:##
+public extend Style dim(nom self) Style:
+    self.dim := true
+    return self
+
+##:
+Adds the attribute italic (code 3).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().italic(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[3mx^[[0m`.
+:##
+public extend Style italic(nom self) Style:
+    self.italic := true
+    return self
+
+##:
+Adds the attribute underline (code 4).
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().underline(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[4mx^[[0m`.
+:##
+public extend Style underline(nom self) Style:
+    self.underline := true
+    return self
+
+##:
+Adds the attribute inverse (code 7): the foreground and background colours change places.
+
+- Returns: The style, to chain the next call.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().inverse(), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[7mx^[[0m`.
+:##
+public extend Style inverse(nom self) Style:
+    self.inverse := true
+    return self
+
+##:
+Gives the SGR parameters of a style, in this order: bold, dim, italic, underline, inverse,
+the foreground colour, the background colour.
+
+- Parameter s: The style.
+- Returns: The parameters with `;` between them, or the empty text for the empty style.
+:##
+fn sgr_params(Style s) string:
+    let string out = ""
+    out := add_param(out, s.bold, "1")
+    out := add_param(out, s.dim, "2")
+    out := add_param(out, s.italic, "3")
+    out := add_param(out, s.underline, "4")
+    out := add_param(out, s.inverse, "7")
+    out := add_param(out, s.fg.len() > 0, s.fg)
+    return add_param(out, s.bg.len() > 0, s.bg)
+
+##:
+Adds one SGR parameter to a list of parameters.
+
+- Parameter out: The parameters before, with `;` between them.
+- Parameter on: True to add the parameter.
+- Parameter param: The parameter.
+- Returns: The parameters, with `param` at the end when `on` is true.
+:##
+fn add_param(string out, bool on, string param) string:
+    if (not on):
+        return out.clone()
+    if (out.len() == 0):
+        return param.clone()
+    return "{out};{param}"
+
+##:
+One output stream of the terminal: the colour decision, made one time, and the stream for
+the size of the window. The struct is opaque: make it with `Term.stdout`, `Term.stderr`,
+`Term.plain` or `Term.forced`.
+:##
+public opaque struct Term:
+    ##: The descriptor of the stream, or -1 when the term has no stream. :##
+    i32 fd
+    ##: True when colour is on. :##
+    bool on
+
+##:
+Makes the colour decision for a stream. `always` gives colour and `never` gives no colour.
+`auto` reads, in this order, and the first rung that matches decides: `NO_COLOR` is set (to
+any value, the empty value included): no colour; `CLICOLOR_FORCE` is set and is not `0`:
+colour; `TERM` is `dumb`: no colour; the stream is a terminal: colour; else no colour.
+
+- Parameter choice: `always`, `never` or `auto`.
+- Parameter fd: The descriptor of the stream.
+- Returns: True when colour is on.
+:##
+fn decide(string choice, i32 fd) bool:
+    if (choice == "always"):
+        return true
+    if (choice == "never"):
+        return false
+    assert(choice == "auto", "cli/term: the colour choice {choice} is not always, never or auto")
+    if (getenv("NO_COLOR").is_some()):
+        return false
+    if (getenv("CLICOLOR_FORCE").realise("0") != "0"):
+        return true
+    if (getenv("TERM").realise("") == "dumb"):
+        return false
+    return fd_isatty(fd)
+
+##:
+Makes the term of stdout. The colour decision is made one time, now.
+
+- Parameter choice: `always`, `never` or `auto`. With `auto`, the environment and the
+  stream decide: see the module page for the order of the rungs.
+- Returns: The term.
+- Errors: A `choice` that is not one of the three words (the words are lower case) stops the
+  program with RE2026. The message names the value.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stdout("never").colour())
+      return 0
+  ```
+  This prints `false`.
+:##
+public extend Term static stdout(string choice) Term:
+    return Term(1, decide(choice, 1))
+
+##:
+Makes the term of stderr. The colour decision is made one time, now.
+
+- Parameter choice: `always`, `never` or `auto`, as for `Term.stdout`.
+- Returns: The term.
+- Errors: A `choice` that is not one of the three words stops the program with RE2026.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stderr("always").colour())
+      return 0
+  ```
+  This prints `true`.
+:##
+public extend Term static stderr(string choice) Term:
+    return Term(2, decide(choice, 2))
+
+##:
+Makes a term with colour off. It reads no environment, and its size is `None`.
+
+- Returns: The term.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().paint(Style.new().bold(), "x"))
+      return 0
+  ```
+  This prints `x`.
+:##
+public extend Term static plain() Term:
+    return Term(-1, false)
+
+##:
+Makes a term with colour on. It reads no environment, and its size is `None`. Use it to
+make painted text for a file or a test.
+
+- Returns: The term.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.forced().colour())
+      return 0
+  ```
+  This prints `true`.
+:##
+public extend Term static forced() Term:
+    return Term(-1, true)
+
+##:
+Gives the colour decision of the term.
+
+- Returns: True when colour is on.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.stdout("never").colour())
+      return 0
+  ```
+  This prints `false`.
+:##
+public extend Term colour() bool:
+    return self.on
+
+##:
+Reads one `u16` field of the size of the window, with `ioctl(TIOCGWINSZ)`.
+
+- Parameter fd: The descriptor of the stream, or -1.
+- Parameter offset: 0 for the rows, 2 for the columns.
+- Returns: The value, or `None` when the stream is not a terminal, the call fails or the
+  value is 0.
+:##
+fn window_field(i32 fd, i64 offset) Maybe@(i64):
+    if (fd < 0 or not fd_isatty(fd)):
+        return Maybe.None()
+    let ptr ws = libc.malloc(8)
+    let i32 rc = libc.ioctl(fd, TIOCGWINSZ as u64, ws)
+    if (rc != 0):
+        libc.free(ws)
+        return Maybe.None()
+    let i64 value = ws.load_u16(offset) as i64
+    libc.free(ws)
+    if (value == 0):
+        return Maybe.None()
+    return Maybe.Some(value)
+
+##:
+Gives the width of the terminal window now, in columns. The size is read at each call, so
+it is correct also after the user changes the window. `COLUMNS` is not read.
+
+- Returns: The columns, or `None` when the stream is not a terminal, the call fails or the
+  terminal gives 0, and for `Term.plain()` and `Term.forced()`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().width().realise(80))
+      return 0
+  ```
+  This prints `80`.
+:##
+public extend Term width() Maybe@(i64):
+    return window_field(self.fd, 2)
+
+##:
+Gives the height of the terminal window now, in rows. The size is read at each call. `LINES`
+is not read.
+
+- Returns: The rows, or `None` when the stream is not a terminal, the call fails or the
+  terminal gives 0, and for `Term.plain()` and `Term.forced()`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      println(Term.plain().height().realise(24))
+      return 0
+  ```
+  This prints `24`.
+:##
+public extend Term height() Maybe@(i64):
+    return window_field(self.fd, 0)
+
+##:
+Puts the codes of a style around a text when colour is on. The result is `ESC [`, the
+parameters of the style with `;` between them, `m`, the text, then `ESC [ 0 m`. The order of
+the parameters is: bold 1, dim 2, italic 3, underline 4, inverse 7, the foreground colour,
+the background colour. A painted text inside another painted text ends the outer style at
+its reset.
+
+- Parameter s: The style.
+- Parameter text: The text.
+- Returns: The text with the codes. The text with no codes when colour is off or the style
+  is empty.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let string s = Term.forced().paint(Style.new().bold().fg(Colour.Red), "x")
+      println(s.replace("\x1b", "^["))
+      return 0
+  ```
+  This prints `^[[1;31mx^[[0m`.
+:##
+public extend Term paint(Style s, string text) string:
+    if (not self.on):
+        return text.clone()
+    let string params = sgr_params(s)
+    if (params.len() == 0):
+        return text.clone()
+    return "\x1b[{params}m{text}\x1b[0m"

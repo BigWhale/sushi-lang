@@ -94,6 +94,8 @@ class StdlibLinker:
     # inline, so like the generic-provider units it resolves to no .bc.
     _virtual_units = {
         "cli/args",
+        "cli/term",
+        "cli/unicode_tables",
         "collections/hashmap",
         "collections/iter",
         "collections/sort",
@@ -131,6 +133,7 @@ class StdlibLinker:
         "time",
         "time/date",
         "toolchain/slib",
+        "toolchain/unicode",
     }
 
     def _resolve_stdlib_unit(self, unit_path: str) -> list[Path]:

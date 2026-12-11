@@ -1,0 +1,20 @@
+# truncate_with puts a tail at the cut. The result with the tail fits in the columns, and a text that fits has no tail.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[abc…]\n[abc]\n[…]\n[.]\n[é…]\n[^[[1mabc…^[[0m]\n[]\n[ab]\n[a…]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    println(show(truncate_with("abcdef", 4, "…")))
+    println(show(truncate_with("abc", 3, "…")))
+    println(show(truncate_with("日本", 1, "…")))
+    println(show(truncate_with("abcdef", 1, "...")))
+    println(show(truncate_with("ééé", 2, "…")))
+    println(show(truncate_with("\x1b[1mabcdef\x1b[0m", 4, "…")))
+    println(show(truncate_with("abc", -2, "…")))
+    println(show(truncate_with("ab", 2, "…")))
+    println(show(truncate_with("a日本", 3, "…")))
+    return 0

@@ -1,0 +1,20 @@
+# render_table on the extracts gives the text of data/unicode_tables_expected.txt, byte
+# for byte: the class numbers, the doc blocks and every set of the table.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "same: true\n"
+# EXPECT_NO_LEAKS: true
+use <io/fs>
+use <toolchain/unicode>
+
+fn inputs() List@(string):
+    let List@(string) texts = List.new()
+    foreach(i in 0..5):
+        texts.push(read_to_string("data/{TABLE_INPUTS[i]}").realise(""))
+    return texts
+
+fn main() i32:
+    let string table = render_table("17.0.0", inputs()).realise("")
+    let string expected = read_to_string("data/unicode_tables_expected.txt").realise("?")
+    println("same: {table == expected}")
+    return 0

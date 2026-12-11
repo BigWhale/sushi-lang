@@ -1,0 +1,12 @@
+# With auto, NO_COLOR turns colour off, also when CLICOLOR_FORCE is set. The word always beats NO_COLOR.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "false\ntrue\n"
+# EXPECT_NO_LEAKS: true
+# TEST_ENV: NO_COLOR=1
+# TEST_ENV: CLICOLOR_FORCE=1
+use <cli/term>
+
+fn main() i32:
+    println(Term.stdout("auto").colour())
+    println(Term.stdout("always").colour())
+    return 0

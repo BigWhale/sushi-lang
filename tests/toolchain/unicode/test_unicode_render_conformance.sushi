@@ -1,0 +1,18 @@
+# render_conformance writes one check for each case of GraphemeBreakTest.txt, skips the
+# case with a surrogate, and expects "ok" with the count of the checks.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "checks: 5\nexpects ok 5: true\nskipped line: true\nfirst case: true\nflag case: true\n"
+# EXPECT_NO_LEAKS: true
+use <io/fs>
+use <toolchain/unicode>
+
+fn main() i32:
+    let string text = read_to_string("data/auxiliary/GraphemeBreakTest.txt").realise("")
+    let string fixture = render_conformance(text).realise("")
+    println("checks: {fixture.count("check(")  - 1}")
+    println("expects ok 5: {fixture.contains("# EXPECT_STDOUT_EXACT: \"ok 5\\n\"")}")
+    println("skipped line: {fixture.contains("# Skipped: 1 case with a surrogate.")}")
+    println("first case: {fixture.contains("check(10, from([0x0020, 0x0020]), from([1, 1]))")}")
+    println("flag case: {fixture.contains("check(14, from([0x1F1E6, 0x1F1E7, 0x1F1E8]), from([2, 1]))")}")
+    return 0

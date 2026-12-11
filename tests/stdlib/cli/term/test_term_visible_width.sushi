@@ -1,0 +1,19 @@
+# visible_width gives the width of a text without its escape sequences. A sequence with no end takes 0 columns up to the end of the text.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\n2\n2\n2\n2\n2\n0\n3\n0\n4\n3\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn main() i32:
+    println(visible_width("\x1b[1mab\x1b[0m"))
+    println(visible_width("\x1b]8;;http://x\x1b\\ab\x1b]8;;\x07"))
+    println(visible_width("\x1b(Bab"))
+    println(visible_width("ab\x1b"))
+    println(visible_width("ab\x1b["))
+    println(visible_width("ab\x1b]8;;x"))
+    println(visible_width("\x1b[1m"))
+    println(width("\x1b[1m"))
+    println(visible_width(""))
+    println(visible_width("日\x1b[1m本"))
+    println(visible_width("a\x1b[éémbc"))
+    return 0
