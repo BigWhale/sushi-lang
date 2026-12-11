@@ -106,3 +106,7 @@ _add(ErrorMessage("CE4022", Severity.ERROR,
 _add(ErrorMessage("CE4024", Severity.ERROR,
     "'Drop' cannot be a superperk of '{perk}'",
     Category.PERK, "PC17 of `docs/design/perk-contracts.md`. A constraint `T: A` promises each superperk of `A`. With `perk A: Drop`, a generic body could call `drop()` through `T`, and CE4020 forbids a written call of `drop()`: the compiler runs it one time, at the scope exit. A resource type implements `Drop` directly. Remove `Drop` from the superperks."))
+
+_add(ErrorMessage("CE4025", Severity.ERROR,
+    "an iterator is not a target of a perk implementation: '{target}'",
+    Category.PERK, "An iterator (`Iterator@(T)`, `Iterator@(i32)`) is a target of an extension method, but not of a perk implementation (#1515, ruling of 2026-12-11). A perk implementation is filed under a declared type, a primitive, an array or a generic type, and an iterator has none of these homes. To add a method to an iterator, write it as an extension method: `extend@(T) Iterator@(T) show() string:`. The implementation is refused at its target, and this is the one diagnostic: a call of one of its methods adds no second error. Before #1515 the target was CE2001 \"unknown type 'Iterator'\", also with `use <collections/iter>`."))

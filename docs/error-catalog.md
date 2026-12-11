@@ -3265,6 +3265,16 @@ The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an im
 
 A constraint `T: A` promises each superperk of `A`. With `perk A: Drop`, a generic body could call `drop()` through `T`, and [CE4020](#ce4020) forbids a written call of `drop()`: the compiler runs it one time, at the scope exit. A resource type implements `Drop` directly. Remove `Drop` from the superperks. See [Perk contracts](design/perk-contracts.md), PC17.
 
+### CE4025 {#ce4025}
+
+**Error** · perk
+
+**Message:** `an iterator is not a target of a perk implementation: '{target}'`
+
+**Help:** `an extension method gives an iterator a method: '{header} {method}(...)'`
+
+An iterator (`Iterator@(T)`, `Iterator@(i32)`) is a target of an extension method, but not of a perk implementation. To add a method to an iterator, write it as an extension method: `extend@(T) Iterator@(T) show() string:`. The implementation is refused at its target, and this is the one diagnostic: a call of one of its methods adds no second error. See [Iteration](design/iteration.md).
+
 ## CE5xxx: Foreign function interface errors {#ce5xxx}
 
 These errors are about `unsafe external` blocks and the `ptr` type.

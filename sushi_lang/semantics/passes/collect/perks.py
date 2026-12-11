@@ -16,7 +16,8 @@ from sushi_lang.semantics.ast import (
     FuncDef, Program)
 from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
 from sushi_lang.semantics.typesys import (
-    Type, BuiltinType, StructType, EnumType, FunctionType, ReceiverType, ReferenceType)
+    Type, BuiltinType, StructType, EnumType, FunctionType, IteratorType, ReceiverType,
+    ReferenceType)
 from sushi_lang.semantics.generics.extension_targets import RefusalRecord
 
 from .dont_panic import MarkerGate, check_dont_panic
@@ -1031,6 +1032,7 @@ class PerkCollector:
                     continue
                 if (self._reject_type_params_in_impl(impl)
                         or self._reject_function_target(impl, impl.target_type)
+                        or self._reject_iterator_target(impl)
                         or self._reject_clone_impl(impl)):
                     refused.append(impl)
                 elif self._file_perk_impl(impl):
@@ -1414,6 +1416,30 @@ class PerkCollector:
         er.emit(self.r, ERR.CE2110, impl.target_type_span or impl.perk_name_span,
                 kind=kind, target=target)
         self._refuse_methods(target, impl)
+        return True
+
+    def _reject_iterator_target(self, impl: ExtendWithDef) -> bool:
+        """CE4025: an iterator is no target of a perk implementation (#1515).
+
+        An extension method is the way to give an iterator a method, so the help writes
+        one, with the name of the first method of the contract. The caller drops the implementation, and its methods are recorded, so a
+        call of one adds no second diagnostic."""
+        target_type = impl.target_type
+        if not isinstance(target_type, IteratorType):
+            return False
+        from sushi_lang.semantics.generics.type_display import display_type
+        target = display_type(target_type)
+        names = [param.name for param in impl.target_params or () if param is not None]
+        header = f"extend@({', '.join(names)}) {target}" if names else f"extend {target}"
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        contract = perk.methods if perk is not None else []
+        shown = f"'{header} {contract[0].name}(...)'" if contract else f"'{header} ...'"
+        er.emit_with(self.r, ERR.CE4025, impl.target_type_span or impl.perk_name_span,
+                     target=target) \
+            .help(f"an extension method gives an iterator a method: {shown}").emit()
+        key = refusal_key(impl, perk_type_name(target_type))
+        if key is not None:
+            self._refuse_methods(key, impl)
         return True
 
     def _register_generic_template(self, impl: ExtendWithDef,

@@ -157,8 +157,9 @@ def parse_method_target(node: Tree, ast_builder: 'ASTBuilder',
 
     An iterator target keeps its item, with its mode, as in a type position. A bare name
     that `extend@(...)` declares, as the item, is a type parameter, as it is in the
-    element of an array target. A perk implementation reads its target with
-    `parse_extension_target` alone, so an iterator is no target of one.
+    element of an array target. A perk implementation reads its target here too, so
+    that the collect pass knows an iterator target and refuses it with CE4025 (#1515):
+    an iterator is no target of a perk implementation.
     """
     from sushi_lang.semantics.ast_builder.types.iterators import (
         is_iterator_node, parse_iterator_type)

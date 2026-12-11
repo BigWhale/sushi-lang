@@ -263,7 +263,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   extension on a tuple type. The one pattern-matrix checker serves every match: a missing
   pattern is CE2040, an unreachable arm is the ERROR CE2118.
 - **Iteration** ([`iteration.md`](../design/iteration.md)): the `Iterator` NAME needs
-  `use <collections/iter>`; the built-in adapters need no import. `foreach` CONSUMES its
+  `use <collections/iter>`; the built-in adapters need no import. An iterator is a target
+  of an extension method, never of a perk implementation (CE4025, #1515). `foreach` CONSUMES its
   iterable, and the protocol has NO error channel: a fallible iterator puts the failure in
   its item, `Maybe@(Result@(T, E))`, and `foreach(line?? in r.lines())` is the short form.
 - **Slices** ([`slices.md`](../design/slices.md)): `data[a..b]` is a borrowed view with no

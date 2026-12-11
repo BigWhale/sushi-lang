@@ -297,6 +297,11 @@ Each of these compiled before, or gave another diagnostic:
   is. An implementation that writes a parameter without `nom` where the contract writes
   `nom`, or with `nom` where the contract does not, compiled; it is now CE4004 at the
   implementation, and the help writes the contract with its modes (#1511).
+- A perk implementation on an iterator (`extend@(T) Iterator@(T) with P`,
+  `extend Iterator@(i32) with P`) was CE2001 "unknown type 'Iterator'", also with
+  `use <collections/iter>`. It is now CE4025 at the target: an iterator is a target of an
+  extension method, but not of a perk implementation. The help writes the method as an
+  extension method (#1515).
 
 ### Added
 

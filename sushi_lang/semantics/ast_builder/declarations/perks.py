@@ -198,10 +198,10 @@ def parse_handle_extend_stmt_with(t: Tree, ast_builder: 'ASTBuilder') -> ExtendW
 
     attach_docs(suffix.children, methods, ast_builder)
     from sushi_lang.semantics.ast_builder.types.generics import (
-        declared_target_params, parse_extension_target, reject_unused_target_params)
+        declared_target_params, parse_method_target, reject_unused_target_params)
     declared = declared_target_params(first_tree(t.children, "type_params"), ast_builder)
-    target_type, target_params = (parse_extension_target(target_type_node, ast_builder,
-                                                         declared)
+    target_type, target_params = (parse_method_target(target_type_node, ast_builder,
+                                                      declared)
                                   if target_type_node else (None, ()))
     reject_unused_target_params(declared, target_params, target_type_node, ast_builder)
 
