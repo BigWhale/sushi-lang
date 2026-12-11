@@ -306,6 +306,10 @@ Each of these compiled before, or gave another diagnostic:
   reach as name resolution: a chain of `public use` through user, library and stdlib units.
   BREAKING: a program that compiled with no warning can now get CW3002 and exit 1.
 
+- **A read of a part of a constant no longer copies the constant (#1487).** `TABLE[i]` and
+  `ORIGIN.x` copied the whole constant into a local at each read. They now read the
+  constant in place, from one read-only global of the module.
+
 ## [0.18.1] - 2026-12-10
 
 Sushi has types for time and dates. `<time>` has `Duration`, a signed span in `i64`

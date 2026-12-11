@@ -1,0 +1,32 @@
+# A read of a field of a constant struct reads the one read-only copy of the
+# constant in place (#1487). The loop of `total_of` stores no copy of the struct.
+# The twin `total_of_copy` copies the constant on purpose.
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "90 90\n"
+# EXPECT_IR_LACKS: total_of store %Weights
+# EXPECT_IR_HOLDS: total_of_copy store %Weights
+
+struct Weights:
+    u32 a
+    u32 b
+    u32 c
+    u32 d
+
+const Weights W = Weights(5, 10, 15, 20)
+
+fn total_of(i32 n) u32:
+    let u32 total = 0
+    foreach(i in 0..n):
+        total := total + W.b * (((i & 1) + 1) as u32)
+    return total
+
+fn total_of_copy(i32 n) u32:
+    let Weights w = W
+    let u32 total = 0
+    foreach(i in 0..n):
+        total := total + w.b * (((i & 1) + 1) as u32)
+    return total
+
+fn main() i32:
+    println("{total_of(6)} {total_of_copy(6)}")
+    return 0

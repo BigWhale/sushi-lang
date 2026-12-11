@@ -303,7 +303,7 @@ def _reference_owners(low: Lowering, region: Region, roots: tuple[p.Place, ...],
 def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:
     """The place that a reference points into: a local or a `var`, a field or an element of
     one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), or a part of a
-    constant, whose value a hidden local of the block holds (ir.md 8.9). With `new_value`,
+    constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
     any other root goes into a temporary of the statement: the container of a direct walk."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_get_call)
     root = walked.node
@@ -311,8 +311,7 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     if isinstance(root, (e.LocalRef, e.StorageRef)):
         place = agg.place_of(low, root)
     elif isinstance(root, e.ConstRef):
-        place = p.Local(low.temporary(r.Use(p.Const(low.constant(root))), low.type_of(root),
-                                      root.loc, held=True))
+        place = low.constant_place(root, held=True)
     elif new_value and isinstance(root, ShirNode):
         held = cast(e.ShirExpr, root)
         place = p.Local(low.temporary(low.value(held), low.type_of(held), held.loc))

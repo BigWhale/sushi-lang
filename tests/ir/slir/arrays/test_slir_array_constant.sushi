@@ -5,7 +5,8 @@
 #
 # A name of an array constant is a constant `Aggregate` of its `T[N]` type, with one part
 # for each element (ir.md 8.5); a struct constant with an array field holds one in that
-# field. An index of a constant reads the element of a temporary that holds the constant.
+# field. An index of a constant reads the element in place, from the one read-only home
+# of the constant in the module (`static`, #1487); a whole constant is still a `const`.
 
 struct Grid:
     i32[2] cells

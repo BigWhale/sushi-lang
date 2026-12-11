@@ -6,7 +6,8 @@
 # A name of a struct constant is a constant `Aggregate` of its struct type with no variant,
 # with one part for each field in the declaration order; a field that is a struct is made
 # by the same rule (ir.md 8.5). The value is the value row of the name. A field of a
-# constant reads the projection of a temporary that holds the constant (ir.md 8.9).
+# constant reads the projection in place, from the one read-only home of the constant in
+# the module (`static`, #1487).
 
 struct Point:
     i32 x

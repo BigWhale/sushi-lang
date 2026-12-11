@@ -25,7 +25,7 @@ rules 6 and 8).
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterator, NoReturn, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Iterator, NoReturn, Optional, Sequence, get_args
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.method_effects import answers_view
@@ -152,9 +152,13 @@ def _view_in_region(node: st.SlirStatement | tm.SlirTerminator, open_: _Open,
                              f"are closed", _span(node))
 
 
+# Every kind of place, from the one union: a new kind is read here with no edit.
+_PLACE_KINDS = get_args(p.Place)
+
+
 def _read_ids(operand: p.Operand | p.Place) -> tuple[LocalId, ...]:
     place = operand.place if isinstance(operand, (p.Copy, p.Move)) else operand
-    if isinstance(place, (p.Local, p.Global, p.Field, p.Index, p.Downcast, p.Deref)):
+    if isinstance(place, _PLACE_KINDS):
         return p.locals_read(place)
     return ()
 
@@ -317,9 +321,7 @@ def _uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
     elif isinstance(node, tm.Trap):
         parts += list(node.args)
     for part in parts:
-        place = part.place if isinstance(part, (p.Copy, p.Move)) else part
-        if isinstance(place, (p.Local, p.Global, p.Field, p.Index, p.Downcast, p.Deref)):
-            yield from p.locals_read(place)
+        yield from _read_ids(part)
 
 
 def _span(node: st.SlirStatement | tm.SlirTerminator) -> Optional[Span]:

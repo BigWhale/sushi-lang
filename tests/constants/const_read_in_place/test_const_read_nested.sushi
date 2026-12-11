@@ -1,0 +1,34 @@
+# A read through more than one step of a constant: a field of an element of a
+# constant array of structs, and an element of an array field of a constant
+# struct (#1487).
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "12 60\n"
+# EXPECT_IR_LACKS: sum_points store [3 x
+# EXPECT_IR_LACKS: sum_steps store %Steps
+
+struct Point:
+    i32 x
+    i32 y
+
+struct Steps:
+    i32 scale
+    i32[4] arr
+
+const Point[3] POINTS = [Point(1, 2), Point(3, 4), Point(5, 6)]
+const Steps STEPS = Steps(10, [1, 2, 3, 0])
+
+fn sum_points() i32:
+    let i32 total = 0
+    foreach(i in 0..3):
+        total := total + POINTS[i].y
+    return total
+
+fn sum_steps() i32:
+    let i32 total = 0
+    foreach(i in 0..4):
+        total := total + STEPS.arr[i] * STEPS.scale
+    return total
+
+fn main() i32:
+    println("{sum_points()} {sum_steps()}")
+    return 0

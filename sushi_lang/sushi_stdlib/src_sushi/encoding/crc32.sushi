@@ -82,8 +82,7 @@ println(crc32_update(crc, "56789".as_bytes()))
 ```
 :##
 public fn crc32_update(u32 crc, u8[] data) u32:
-    let u32[256] table = CRC32_TABLE
     let u32 state = crc ^ 0xFFFFFFFF
     foreach(i in 0..data.len()):
-        state := table[((state ^ (data[i] as u32)) & 0xff) as i32] ^ (state >> 8)
+        state := CRC32_TABLE[((state ^ (data[i] as u32)) & 0xff) as i32] ^ (state >> 8)
     return state ^ 0xFFFFFFFF

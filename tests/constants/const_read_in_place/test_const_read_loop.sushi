@@ -1,0 +1,27 @@
+# A read of an element of a constant array reads the one read-only copy of the
+# constant in place (#1487). The loop of `sum` stores no copy of the array. The
+# twin `sum_copy` copies the constant on purpose, so its store is in the IR.
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "100 100\n"
+# EXPECT_IR_LACKS: sum store [4 x i32]
+# EXPECT_IR_HOLDS: sum_copy store [4 x i32]
+
+const u32[4] TABLE = [10, 20, 30, 40]
+
+fn sum(u8[] data) u32:
+    let u32 total = 0
+    foreach(i in 0..data.len()):
+        total := total + TABLE[(data[i] & 3) as i32]
+    return total
+
+fn sum_copy(u8[] data) u32:
+    let u32[4] t = TABLE
+    let u32 total = 0
+    foreach(i in 0..data.len()):
+        total := total + t[(data[i] & 3) as i32]
+    return total
+
+fn main() i32:
+    let u8[] data = from([1, 2, 3, 0])
+    println("{sum(data)} {sum_copy(data)}")
+    return 0

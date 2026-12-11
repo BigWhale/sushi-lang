@@ -1,0 +1,17 @@
+# A constant array of another unit is read in a loop in place, in the unit that
+# owns it and in the unit that imports it (#1487).
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "100 100\n"
+# EXPECT_IR_LACKS: own_sum store [4 x i32]
+# EXPECT_IR_LACKS: their_sum store [4 x i32]
+use "helpers/table" as tb
+
+fn their_sum(i32 n) u32:
+    let u32 total = 0
+    foreach(i in 0..n):
+        total := total + tb.TABLE[i & 3]
+    return total
+
+fn main() i32:
+    println("{tb.own_sum(4)} {their_sum(4)}")
+    return 0
