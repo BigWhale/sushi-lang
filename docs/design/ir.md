@@ -3097,8 +3097,11 @@ and `locals_read` gives no local for it.
 The backend makes ONE global of the module for each value of a `Static`: `private`,
 `unnamed_addr` and `constant`, with the initializer of `constant_initializer` (8.5). Its
 name is `.const.` and the first 16 hex digits of the SHA-1 of the initializer text. A name
-from a count, or a table keyed on the value, is wrong: `-0.0` and `0.0` are equal as
-values, but their bytes are not. Two reads of one value in a module find one global. The
+from a count is wrong, and so is a table keyed on the value as Python compares it: `-0.0`
+and `0.0` are equal as values, but their bytes are not. Two reads of one value in a module
+find one global. The backend keeps the global of each value for its module
+(`codegen.statics`), so a second read builds no initializer again. The key is the type and
+the value, with each float as its bit pattern, so `-0.0` and `0.0` have two keys. The
 global is `private`, so no other module sees it, and the name is a digest of the value, so
 the cache key of a unit (the unit source and the interface of its closure) needs no
 change.
@@ -3116,7 +3119,7 @@ temporary of the statement.
 The design had two forms. Form 1 is the one global of each module. Form 2 is one copy of
 the constant in the entry block of the function. Form 2 copies the table once for each
 call, so a small function that a loop calls still copies the table at each call. Form 1
-copies it never.
+copies it never. The code uses form 1 (`static_address`, `backend/slir/values.py`).
 
 ### 8.5 Constants
 
@@ -3758,7 +3761,7 @@ backstop of the checker.
 | `Interp(parts)` | ONE `Builtin(Intrinsic("interp"), types)` call into a fresh owning local, with one `Guaranteed` operand for each part in order (an empty text part gives none). The backend expands it with the string-builder emitters (9.7), so the builder state stays out of SLIR |
 | `Lambda` | one `SlirFunction` cut from the body (9.8), with the symbol of `LiftResults`: its environment is `_1`, with the convention `InGuaranteed`, and its declared parameters come after it. A capture is the place `Field(_1, k)`, where `k` is the slot of the capture. Then ONE `Aggregate(AggClosure(ty))` (8.7) into a fresh owning local: the first part is the constant `FnRef` of the symbol, and one part follows for each capture of `LiftResults`, in slot order, a `Copy` or a `Move` of the captured local by the `Ownership` row of the capture (7.9). A lambda with no capture has the `FnRef` alone. An expression body with a channel returns its value in `Result.Ok`, and a bare `~` body evaluates a value that it does not return (`semantics/slir/lower_closures.py`) |
 | `ArrayInit(runs)` | each value in the written order, as for a `StructInit` (a place that a later call can change goes into a temporary first), then ONE `Aggregate(AggArray)` with its runs (8.7): a run-time count is a part; a range with two constant bounds takes the count and the first value of `plan_range`. The emitter fills the slots: unrolled stores, a constant walk, a run-time walk, one `memset` for a repeated constant byte, and one constant for a `T[N]` of constant parts of at most 64 bytes. A count below zero fills nothing (`semantics/slir/lower_arrays.py`, `backend/types/arrays/runs.py`). Over an owning element, a `Single` value is a `Move` or a constant, and a repeated value is a `Copy`: a place of an owning value stays where it is (a temporary would drop a copy that it does not own), and a new value is a temporary of the statement, which drops it at its end. The emitter writes a copy of the repeated value into each slot over `copy_out` |
-| `Index` read | the index into a local of the statement, `Len` (or the constant `N` of a `T[N]`), the `u32` casts of the index and of the length, `<`, `SwitchInt`, `Trap("RE2020", [index, length])` on the failing edge; then the place `Index`. No check when `unchecked`, nor for a constant index of a `T[N]` that is in range. An owning element in a `let` is a view local (8.2) in a region over the array; in a borrowed position (a `Guaranteed` argument, a part of an interpolation) it is a `Copy` of the place |
+| `Index` read | the index into a local of the statement, `Len` (or the constant `N` of a `T[N]`), the `u32` casts of the index and of the length, `<`, `SwitchInt`, `Trap("RE2020", [index, length])` on the failing edge; then the place `Index`. No check when `unchecked`, nor for a constant index of a `T[N]` that is in range. A base that is a constant with an aggregate value is a `Static` (8.4): the element is a `Copy` of the projection of the `Static`, and nothing is copied. An owning element in a `let` is a view local (8.2) in a region over the array; in a borrowed position (a `Guaranteed` argument, a part of an interpolation) it is a `Copy` of the place |
 | the concat peephole: a rebind `s := s.concat(x)` of a local whose old value the function holds, where the receiver of `concat` is the local itself | `Call(Builtin(string.concat_in_place), [(copy s @inout), (x @guaranteed)])` into a `~` temporary, and NO `Drop` of the old value: the emitter grows the buffer of `s` in place when `s` owns it, and copies it when `s` does not (`string_append`). The argument is evaluated first, and the call reads `s` after it, so an argument that changes `s` is refused ([CE2412](../error-catalog.md#ce2412)), and one that moves it too ([CE2401](../error-catalog.md#ce2401), #1408). The local must hold a value of its own on the straight line: a live local, an `Inout` parameter or a `poke` address local. A local whose state is unknown or moved (a `Guaranteed` parameter before its first rebind) takes the general path (rule 6 of 8.10), and so does a local over which a borrow region is open at the rebind, a rebind whose argument is a view of the local (`s.trim()`, `s.sleft(n)`, `s[0..4]`, `s.split_once(":")??.1`, the answer of a call with a `peek` return over `s`: the view opens a region over the local for the statement), and a field or an element target (`semantics/slir/lower_rebind.py`) |
 | `Index` write (`arr[i] := v`) | the value first (a value that is no constant goes into a temporary), then the index and the same bounds check, then the store into the place `Index`. Over an owning element, rule 6 of 8.10: then `Drop(Index(place, i))` of the old element before the store, which moves the temporary (`part_write`, the drop from `drops.py`) |
 | `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out. An open slice `a[i..]` has the length as its end and one compare, `start <= len`, and its trap is `Trap("RE2028", [start, length, length])` |
@@ -4232,6 +4235,9 @@ CE0158. It checks:
   rule `one drop or move on every path` reports it after each other rule of the dataflow
   (`verify_flow._missing_part`)
 - no `Move` out of a `Global`: a `Global` is never a `Move` operand, also when it owns
+- no change of a constant (`READ_ONLY`, 8.4): no write, no `Move`, no `Drop` and no
+  `DropIfSet`, no `Inout` argument and no `Ref` with `poke` has a place whose root is a
+  `Static` (`verify.py:read_only`)
 - the `ptr` quarantine: no `ptr`, and no type that holds one (`Maybe@(ptr)`), is a
   parameter or the return of a public function that is not an extern. `public_signatures.py` stays
   the language rule (CE5002, CE5008), and the verifier only checks it again
