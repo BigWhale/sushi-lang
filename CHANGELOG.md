@@ -164,6 +164,12 @@ the end of this section.
   growing call of a reported cycle: two chains through one call (`Wrap@(i32).a` and
   `Wrap@(string).a`) give one CE0151. A template that only started a reported chain, and
   grows through a call of its own, keeps a CE0151 of its own.
+- **A growing perk chain names the same copy as a function chain.** The growth rule counts
+  each copy of a perk template, also a copy cut for an instance that the program names.
+  So CE0151 refuses the ninth copy of the chain, as for a generic function: the message
+  names `Wrap@(...)` with nine levels, not about eighteen. In a chain of two templates, or
+  of a template and a generic function, the CE0151 can now name the other template, at its
+  own call.
 - **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
   derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
   `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against

@@ -1,0 +1,24 @@
+# A perk method that calls itself on a larger instance of its target grows without end,
+# as the generic function 'deep@(T)(Wrap@(T) self)' with the same body does. The growth
+# rule refuses the same copy in the two chains: the type argument 'T' is
+# 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32))))))))', so the target of the
+# refused perk copy has nine levels of 'Wrap'.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "the copy 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32))))))))).deep'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_names_the_copy_a_function_chain_names.sushi:19:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_names_the_copy_a_function_chain_names.sushi:23:13"
+perk Deep:
+    fn deep() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(i32) p = Wrap(1)
+    println(p.deep())
+    return 0

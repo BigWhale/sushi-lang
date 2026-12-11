@@ -89,9 +89,30 @@ def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> 
     perk = table.providing_perk(receiver, method)
     if perk is None:
         return
-    hook.monomorphizer.record_copy_site(perk_copy_key(receiver, perk),
-                                        (span, validator.reporter.filename),
-                                        validator.body_instance_key)
+    monomorphizer = hook.monomorphizer
+    key = perk_copy_key(receiver, perk)
+    monomorphizer.record_copy_site(key, (span, validator.reporter.filename),
+                                   validator.body_instance_key)
+    # A copy cut for an instance before its call (`monomorphize_all_perk_impls`) is
+    # judged again now that its chain has a parent.
+    template = monomorphizer.judged_template(key)
+    if template is not None:
+        judge_perk_copy(monomorphizer, template, receiver, perk, method)
+
+
+def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: str,
+                    method: Optional[str], *, force: bool = False) -> bool:
+    """The growth rule (CE0151) for the copy of a perk template for `target`: `template`
+    is its identity (`perk_template_id`), and `method` the method that the call asks for,
+    or None. True when refused."""
+    from sushi_lang.semantics.generics.extension_targets import perk_copy_key
+    from sushi_lang.semantics.generics.type_display import display_type
+    kind, name = (("method", method) if method is not None
+                  else ("implementation of the perk", perk))
+    instance = display_type(target) + (f".{method}" if method is not None else "")
+    return monomorphizer.refuses_growth(perk_copy_key(target, perk), template,
+                                        template_base(target)[1], kind, name, instance,
+                                        force=force)
 
 
 class PerkCopies:
@@ -148,7 +169,7 @@ class PerkCopies:
             if (perk_impls.implements(type_name, perk_name)
                     or not bounds_hold_for(template, type_args, self.tables)):
                 continue
-            refused = self._refuses_growth(template, target, type_args, method)
+            refused = self._refuses_growth(template, target, method)
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
             if perk_impls.register(copy.impl, type_name, unit_name=template.unit_name):
@@ -162,34 +183,26 @@ class PerkCopies:
                 cut = True
         return cut
 
-    def _refuses_growth(self, template: Any, target: Type, type_args: tuple,
-                        method: Optional[str], *,
+    def _refuses_growth(self, template: Any, target: Type, method: Optional[str], *,
                         force: bool = False) -> bool:
         """CE0151 when the copy of `template` for `target` makes its chain grow without
         end (#1505), or with `force` (the copy fixpoint stopped at its bound)."""
         if not self.judges_growth:
             return False
-        monomorphizer = self.monomorphizer
         from sushi_lang.semantics.generics.extension_targets import (
             perk_copy_key, perk_template_id)
-        from sushi_lang.semantics.generics.type_display import display_type
         perk = template.impl.perk_name
-        key = perk_copy_key(target, perk)
         if self.asker is not None:
-            monomorphizer.record_copy_site(key, *self.asker)
-        kind, name = (("method", method) if method is not None
-                      else ("implementation of the perk", perk))
-        instance = display_type(target) + (f".{method}" if method is not None else "")
-        return monomorphizer.refuses_growth(key, perk_template_id(template), type_args,
-                                            kind, name, instance, force=force)
+            self.monomorphizer.record_copy_site(perk_copy_key(target, perk), *self.asker)
+        return judge_perk_copy(self.monomorphizer, perk_template_id(template), target,
+                               perk, method, force=force)
 
     def refuse_pending(self) -> None:
         """CE0151 with no count for each copy that waits when the copy fixpoint stops at
         its bound: no body of the chain is placed."""
         for template, copy in self.take_pending():
             target = copy.impl.target_type
-            self._refuses_growth(template, target, template_base(target)[1], None,
-                                 force=True)
+            self._refuses_growth(template, target, None, force=True)
 
     def _cut_written_defaults(self, target: Type, type_name: str, method: str) -> bool:
         """The default copies of a written implementation of `type_name` whose perk gives

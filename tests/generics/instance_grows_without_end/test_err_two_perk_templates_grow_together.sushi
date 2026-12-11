@@ -2,7 +2,7 @@
 # 'w.b()' and 'b' calls 'w.a()'. This is one chain that grows without end, so it gives
 # one CE0151, with a note at the first call in main.
 # EXPECT_ERROR_CODES_EXACT: CE0151
-# EXPECT_STDERR_CONTAINS: test_err_two_perk_templates_grow_together.sushi:19:16: error [CE0151]
+# EXPECT_STDERR_CONTAINS: test_err_two_perk_templates_grow_together.sushi:24:16: error [CE0151]
 # EXPECT_STDERR_CONTAINS: test_err_two_perk_templates_grow_together.sushi:28:13
 perk A:
     fn a() i32

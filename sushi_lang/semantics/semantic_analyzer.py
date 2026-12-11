@@ -1370,10 +1370,16 @@ class SemanticAnalyzer:
         if not copies:
             return
 
-        for (type_name, _perk_name), (template, copy) in copies.items():
+        from sushi_lang.semantics.generics.extension_targets import perk_template_id
+        from sushi_lang.semantics.generics.perk_copies import judge_perk_copy
+        for (type_name, perk_name), (template, copy) in copies.items():
             if not self.tables.perk_impls.register(copy.impl, type_name,
                                                    unit_name=template.unit_name):
                 continue
+            # The growth rule records the copy, so that a chain of copies counts it as
+            # it counts a function copy (CE0151). Its parent comes with its first call.
+            judge_perk_copy(monomorphizer, perk_template_id(template),
+                            copy.impl.target_type, perk_name, None)
             self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
                                   compilation_order, monomorphizer, fn_instantiations)
             if copy.defaults is not None and self._register_defaults(copy.defaults, type_name):

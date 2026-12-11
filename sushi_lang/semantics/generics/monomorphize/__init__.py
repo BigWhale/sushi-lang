@@ -337,6 +337,11 @@ class Monomorphizer:
         if parent is not None and parent != key:
             self.parents.setdefault(key, parent)
 
+    def judged_template(self, key: object) -> object:
+        """The template of the copy `key` that the growth rule judged, or None."""
+        record = self.instance_records.get(key)
+        return None if record is None else record[0]
+
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
                        kind: str, name: str, instance: str, force: bool = False) -> bool:
         """CE0151 when the copy `key` makes its chain grow without end. True when refused.
