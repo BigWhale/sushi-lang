@@ -151,7 +151,7 @@ def validate_perk_implementation(
         if not _signatures_match(impl_method, required_sig):
             diag = er.emit_with(reporter, er.ERR.CE4004, impl_method.loc,
                                 method=method_name, perk=perk_def.name)
-            if _names_receiver(contract):
+            if _names_receiver(contract) or _modes_differ(impl_method, required_sig):
                 diag.help(f"'{perk_def.name}' requires {_contract_spelling(required_sig)}")
             diag.emit()
             valid = False
@@ -454,6 +454,14 @@ def _same_type(impl_ty, required_ty) -> bool:
     return perk_type_name(impl_ty) == perk_type_name(required_ty)
 
 
+def _modes_differ(impl: FuncDef, required: PerkMethodSignature) -> bool:
+    """Does a parameter of the implementation have a mode that the contract does not
+    give it (#1511)? The help then writes the contract with its modes."""
+    from sushi_lang.semantics.param_modes import declared_modes
+    return (len(impl.params) == len(required.params)
+            and declared_modes(impl.params) != declared_modes(required.params))
+
+
 def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
     """Check if implementation signature matches requirement, `_filled` already."""
     # Check receiver mode (#327). The caller compared the static marker (CE4014); a static
@@ -467,6 +475,9 @@ def _signatures_match(impl: FuncDef, required: PerkMethodSignature) -> bool:
     for impl_param, req_param in zip(impl.params, required.params, strict=False):
         if not _same_type(impl_param.ty, req_param.ty):
             return False
+    # The mode of each parameter is part of the contract (#1511), in both directions.
+    if _modes_differ(impl, required):
+        return False
 
     impl_answer = _answer(impl)
     required_answer = _answer(required)

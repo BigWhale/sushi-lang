@@ -293,6 +293,10 @@ Each of these compiled before, or gave another diagnostic:
   CE4007: the two names are methods of `Reader`, so the extension gives the name a second
   home. Move the method into `extend T with Reader:`, where it overrides the default, or
   rename it (#1477).
+- The mode of each parameter of a perk method is part of the contract, as the receiver mode
+  is. An implementation that writes a parameter without `nom` where the contract writes
+  `nom`, or with `nom` where the contract does not, compiled; it is now CE4004 at the
+  implementation, and the help writes the contract with its modes (#1511).
 
 ### Added
 
