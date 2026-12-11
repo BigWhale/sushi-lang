@@ -129,10 +129,11 @@ the end of this section.
   With `use "spots" as T`, a type parameter `T` (`fn f@(T)`, `struct Box@(T)`,
   `enum Opt@(T)`, `extend@(T) Box@(T)`, `extend@(T) Box@(T) with P`, `fn m@(T)` of an
   extension, a type pack `fn f@(...Ts: Display)`) made `T.` in the body name the type
-  parameter in some positions (`T.x()`, `T.Spot(1)`) and the alias in others (`T.LIMIT`, `let T.Spot s`). The collision is now
-  refused at the type parameter, with a note at the alias, and the analysis stops after
-  the `entrypoint` pass, so the body gives no second diagnostic. An alias of another unit
-  is no collision. CE3013 stays for an alias that collides with a declaration of the unit.
+  parameter in some positions (`T.x()`, `T.Spot(1)`) and the alias in others (`T.LIMIT`,
+  `let T.Spot s`). The collision is now refused at the type parameter, with a note at the
+  alias, and the analysis stops after the `entrypoint` pass, so the body gives no second
+  diagnostic. An alias of another unit is no collision. CE3013 stays for an alias that
+  collides with a declaration of the unit.
 - **A refused perk implementation mutes the calls of its own instance only (#1492).** A
   refused implementation for a concrete instance (CE4003, CE4015, CE4017 on
   `extend Box@(i32) with P`) muted a call of its methods on every instance of `Box`. A call
