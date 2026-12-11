@@ -1,0 +1,17 @@
+# Each element of a constant array of strings is read in place in a loop. A
+# string of a constant owns no heap, so a read frees nothing (#1487).
+# EXPECT_STDOUT_EXACT: "Mostly\nHarmless\n!\nMostly Harmless !\n"
+# EXPECT_NO_LEAKS: true
+
+const string[3] WORDS = ["Mostly", "Harmless", "!"]
+
+fn main() i32:
+    foreach(i in 0..3):
+        println(WORDS[i])
+    let string line = ""
+    foreach(i in 0..3):
+        if (i > 0):
+            line := "{line} "
+        line := "{line}{WORDS[i]}"
+    println(line)
+    return 0

@@ -1,8 +1,9 @@
 """The SLIR places and operands (docs/design/ir.md 8.4).
 
-A place is storage: a local, a unit-level `var`, or a projection of a place. An operand
-reads a place or holds a constant. `Copy` and `Move` are the answer of the `borrow` pass
-(`classify()` runs one time there), and lowering writes that answer into the operand.
+A place is storage: a local, a unit-level `var`, the read-only home of a constant, or a
+projection of a place. An operand reads a place or holds a constant. `Copy` and `Move` are
+the answer of the `borrow` pass (`classify()` runs one time there), and lowering writes that
+answer into the operand.
 """
 from __future__ import annotations
 
@@ -24,6 +25,15 @@ class Global:
     """A unit-level `var`, and its declared type. It is never moved out of
     (docs/design/unit-storage.md)."""
     symbol: str
+    ty: Type
+
+
+@dataclass(frozen=True, slots=True)
+class Static:
+    """The one read-only copy of the aggregate constant `constant` in the module, and its
+    type. A read of a part of a constant reads it in place; nothing writes, moves or drops
+    it (ir.md 8.4)."""
+    constant: Constant
     ty: Type
 
 
@@ -57,7 +67,7 @@ class Deref:
     base: Place
 
 
-Place: TypeAlias = Local | Global | Field | Capture | Index | Downcast | Deref
+Place: TypeAlias = Local | Global | Static | Field | Capture | Index | Downcast | Deref
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,11 +91,12 @@ Operand: TypeAlias = Copy | Move | Const
 
 
 def root_of(place: Place, *, keep_fields: bool = False) -> Place:
-    """The local, the `var` or the capture that holds `place`. A capture is a place of its
-    own: a borrow of one capture is no borrow of another. With `keep_fields`, the field
-    place: the root and its fields, to the first step that is no field (an element, a
-    downcast or a deref reads as any part of its base). A region keeps its owner as a field
-    place (ir.md 8.6), as `borrow` keeps the field path of a change (`reads.field_path`)."""
+    """The local, the `var`, the constant or the capture that holds `place`. A capture is a
+    place of its own: a borrow of one capture is no borrow of another. With `keep_fields`,
+    the field place: the root and its fields, to the first step that is no field (an
+    element, a downcast or a deref reads as any part of its base). A region keeps its owner
+    as a field place (ir.md 8.6), as `borrow` keeps the field path of a change
+    (`reads.field_path`)."""
     kept = place
     while isinstance(place, (Field, Index, Downcast, Deref)) and not isinstance(place, Capture):
         if not isinstance(place, Field):
@@ -98,7 +109,7 @@ def locals_read(place: Place) -> tuple[LocalId, ...]:
     """The locals that a read of `place` reads: its root, and the local of each index."""
     if isinstance(place, Local):
         return (place.id,)
-    if isinstance(place, Global):
+    if isinstance(place, (Global, Static)):
         return ()
     found = locals_read(place.base)
     if isinstance(place, Index) and isinstance(place.index, (Copy, Move)):

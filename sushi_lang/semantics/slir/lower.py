@@ -538,6 +538,17 @@ class Lowering:
                                     detail="a constant value that its type cannot hold")
         return constant
 
+    def constant_place(self, ref: e.ConstRef, *, held: bool = False) -> p.Place:
+        """The place of a constant whose part a statement reads (ir.md 8.9): the one
+        read-only home of an aggregate constant in the module (`Static`), which every read
+        indexes in place. Any other constant goes into a temporary of the statement, or with
+        `held` a hidden owner local of the block."""
+        constant = self.constant(ref)
+        if isinstance(constant, k.Aggregate):
+            return p.Static(constant, self.type_of(ref))
+        return p.Local(self.temporary(r.Use(p.Const(constant)), self.type_of(ref), ref.loc,
+                                      held=held))
+
     def leaf(self, expr: e.Lit | e.LocalRef | e.ConstRef | e.StorageRef) -> Value:
         """A value that its statement stores at once, so a `var` is read where it is."""
         return r.Use(self.operand(expr, in_place=True))

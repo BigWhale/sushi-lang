@@ -210,6 +210,11 @@ TRIPLE = ArrayType(base_type=I32, size=3)
 SHAPES: list[tuple[object, str]] = [
     # places and operands (ir.md 8.4, L8)
     (p.Copy(p.Global("test$counter", BuiltinType.I32)), "copy @test$counter"),
+    (p.Copy(p.Index(p.Static(k.Aggregate(TRIPLE, (k.Int(1, I32), k.Int(2, I32),
+                                                   k.Int(3, I32))), TRIPLE), _copy(4))),
+     "copy ((static [1_i32, 2_i32, 3_i32])[copy _4])"),
+    (p.Copy(p.Static(k.Aggregate(PAIR, (k.Int(1, I32), k.Int(2, I32))), PAIR)),
+     "copy (static Pair(1_i32, 2_i32))"),
     (p.Move(p.Field(_local(3), 1)), "move (_3.1)"),
     (p.Copy(p.Capture(_local(1), 0)), "copy (_1.0)"),
     (p.Copy(p.Index(_local(3), _copy(4))), "copy (_3[copy _4])"),

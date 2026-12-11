@@ -154,7 +154,7 @@ def _view_in_region(node: st.SlirStatement | tm.SlirTerminator, open_: _Open,
 
 def _read_ids(operand: p.Operand | p.Place) -> tuple[LocalId, ...]:
     place = operand.place if isinstance(operand, (p.Copy, p.Move)) else operand
-    if isinstance(place, (p.Local, p.Global, p.Field, p.Index, p.Downcast, p.Deref)):
+    if isinstance(place, (p.Local, p.Global, p.Static, p.Field, p.Index, p.Downcast, p.Deref)):
         return p.locals_read(place)
     return ()
 
@@ -318,7 +318,7 @@ def _uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
         parts += list(node.args)
     for part in parts:
         place = part.place if isinstance(part, (p.Copy, p.Move)) else part
-        if isinstance(place, (p.Local, p.Global, p.Field, p.Index, p.Downcast, p.Deref)):
+        if isinstance(place, (p.Local, p.Global, p.Static, p.Field, p.Index, p.Downcast, p.Deref)):
             yield from p.locals_read(place)
 
 
