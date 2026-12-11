@@ -1,0 +1,27 @@
+# merge sorts the ranges and joins the adjacent and overlapping ranges of one class. Two
+# adjacent ranges of different classes stay apart; two adjacent ranges of one class join.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0010..0040 0\n0050..0050 0\n--\n0060..006F 1\n0070..008F 2\n"
+# EXPECT_NO_LEAKS: true
+use <toolchain/unicode>
+
+fn show(Range r) string:
+    return "{r.lo.to_hex_width(4).upper()}..{r.hi.to_hex_width(4).upper()} {r.class}"
+
+fn main() i32:
+    let List@(Range) one = List.new()
+    one.push(Range(0x50, 0x50, 0))
+    one.push(Range(0x25, 0x40, 0))
+    one.push(Range(0x10, 0x1F, 0))
+    one.push(Range(0x20, 0x2F, 0))
+    one.push(Range(0x30, 0x35, 0))
+    foreach(r in merge(one).iter()):
+        println(show(r))
+    println("--")
+    let List@(Range) two = List.new()
+    two.push(Range(0x70, 0x7F, 2))
+    two.push(Range(0x60, 0x6F, 1))
+    two.push(Range(0x80, 0x8F, 2))
+    foreach(r in merge(two).iter()):
+        println(show(r))
+    return 0

@@ -1,0 +1,29 @@
+# A grapheme break value or an InCB value that is not a known class gives
+# UcdError.UnknownClass with the file, the line number and the value. It is not dropped.
+# LV and LVT are known classes: the table does not list them, but they are not an error.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ok\nauxiliary/GraphemeBreakProperty.txt:3: Bogus_Break: a class value is not known\nDerivedCoreProperties.txt:4: Joiner: a class value is not known\n"
+# EXPECT_NO_LEAKS: true
+use <toolchain/unicode>
+
+fn check(string gbp, string dcp) ~:
+    let List@(string) texts = List.new()
+    texts.push("1100..115F ; W\n00A1 ; A\n")
+    texts.push("0300..036F ; Mn\n")
+    texts.push("231A..231B ; Emoji\n231A..231B ; Emoji_Presentation\n231A..231B ; Extended_Pictographic\n")
+    texts.push(gbp.clone())
+    texts.push(dcp.clone())
+    match render_table("17.0.0", texts):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) ->
+            match e:
+                UcdError.UnknownClass(file, number, value) -> println("{file}:{number}: {value}: {e.text()}")
+                _ -> println("other: {e.text()}")
+
+fn main() i32:
+    let string gbp = "0600..0605 ; Prepend\nAC00 ; LV # x\nAC01..AC1B ; LVT\n"
+    let string dcp = "0041..005A ; Alphabetic\n094D ; InCB; Linker\n"
+    check(gbp, dcp)
+    check("0600..0605 ; Prepend\n\n0041 ; Bogus_Break # x\n", dcp)
+    check(gbp, "0041..005A ; Alphabetic\n094D ; InCB; Linker\n# c\n0915 ; InCB; Joiner\n")
+    return 0

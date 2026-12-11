@@ -1,0 +1,23 @@
+# width gives the columns of a text: the sum of the widths of its grapheme clusters.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n3\n4\n1\n2\n0\n2\n2\n2\n1\n2\n1\n0\n2\n1\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn main() i32:
+    println(width(""))
+    println(width("abc"))
+    println(width("日本"))
+    println(width("e\u0301"))
+    println(width("a\tb"))
+    println(width("\r\n"))
+    println(width("👨‍👩‍👧"))
+    println(width("🇸🇮"))
+    println(width("1\ufe0f\u20e3"))
+    println(width("\u2764\ufe0e"))
+    println(width("\u2764\ufe0f"))
+    println(width("\u00ad"))
+    println(width("\u200b"))
+    println(width("\uac00"))
+    println(width("\u0600a"))
+    return 0

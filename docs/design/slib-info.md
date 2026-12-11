@@ -27,16 +27,13 @@ text, so 256 colours or truecolor give nothing, and they cost a read of `COLORTE
 terminal that shows colour shows these. The Python side has the same escapes in
 `sushi_lang/internals/styling.py`.
 
-## 3. The styles are strings
+## 3. The styles are values
 
-`Opts` holds the six style strings of one run, or six empty strings. Each printer takes
-`Opts` as a borrow. A printer writes a style string, and never makes a decision on colour
+`Opts` holds the `Term` and the five styles of one run. Each printer takes
+`Opts` as a borrow. A printer paints with a style, and never makes a decision on colour
 at the call site. Thus a coloured line and a plain line are written once. This also makes
 the constraint of R43 true by construction: remove the escapes from a coloured report, and
 you get the plain report.
-
-A constant is unit-level storage and is never moved out of ([CE2436](../error-catalog.md#ce2436)). Thus `make_opts`
-clones each escape constant into the struct.
 
 ## 4. The manifest is read in place
 
@@ -188,8 +185,10 @@ come from the table, so they cannot drift from what the parser accepts. A usage 
 to stderr with exit code 2. `--color WHEN` and `--color=WHEN` are both correct. The
 `.slib` suffix check (CE3516) stays in `run_tool`.
 
-`want_colour` is the one colour decision, in the order of R41: `--color`, then `NO_COLOR`,
-then `CLICOLOR_FORCE`, then `TERM=dumb`, then whether stdout is a terminal. These are the
-same five rungs as `should_colour` in `sushi_lang/internals/styling.py`. `NO_COLOR` and
-`CLICOLOR_FORCE` answer to their presence (the rule of no-color.org), so an empty value is
-a value and not an absence. Thus `env_is_set` and `env_value` are two functions.
+The tool uses `<cli/term>` for the colour decision: `Term.stdout(choice)` makes it, in the
+order of R41: `--color`, then `NO_COLOR`, then `CLICOLOR_FORCE`, then `TERM=dumb`, then
+whether stdout is a terminal. These are the same five rungs as `should_colour` in
+`sushi_lang/internals/styling.py`. `NO_COLOR` and `CLICOLOR_FORCE` answer to their presence
+(the rule of no-color.org), so an empty value is a value and not an absence. `Opts` holds the
+`Term` and the `Style` values, and each coloured print uses `Term.paint`. The bytes of the
+report did not change.

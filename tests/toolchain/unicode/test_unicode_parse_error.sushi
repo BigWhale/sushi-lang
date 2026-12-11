@@ -1,0 +1,20 @@
+# A line that is not valid gives UcdError.Syntax with the line number and the line: a bad
+# code point, a range with its ends in the wrong order, and a line with no value field.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1 XYZ ; Mn\n3 0300..zz ; Mn # x\n1 0050..0040 ; Mn\n2 0041\n4 110000 ; Mn\n"
+# EXPECT_NO_LEAKS: true
+use <toolchain/unicode>
+
+fn check(string text) ~:
+    match parse_property_file(text, from(["Mn"])):
+        Result.Ok(ranges) -> println("ok {ranges.len()}")
+        Result.Err(UcdError.Syntax(number, line)) -> println("{number} {line}")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    check("XYZ ; Mn")
+    check("# a comment\n0041 ; Mn\n0300..zz ; Mn # x\n")
+    check("0050..0040 ; Mn")
+    check("\n0041\n")
+    check("0041 ; Mn\n\n0042 ; Lu\n110000 ; Mn\n")
+    return 0

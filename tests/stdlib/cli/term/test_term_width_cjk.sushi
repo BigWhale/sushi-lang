@@ -1,0 +1,10 @@
+# width_cjk gives 2 for an East Asian Ambiguous character, and width gives 1.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1 2\n3 3\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn main() i32:
+    println("{width("\u00a1")} {width_cjk("\u00a1")}")
+    println("{width("abc")} {width_cjk("abc")}")
+    return 0

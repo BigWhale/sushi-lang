@@ -311,7 +311,7 @@ in parentheses, if the form above is kept.
   of `tests/` for the current texts at `20b62ba40` finds nothing; the runner gates compare
   report lines only). The exit codes stay: 0 for a report or the help, 2 for a usage
   error or a read error.
-- The colour decision (`want_colour`) stays in `slib-info` until `<cli/term>` exists.
+- The colour decision (`want_colour`) stays in `slib-info` until `<cli/term>` exists (done: slib-info uses `<cli/term>`).
 
 ## 7. Constraints
 
