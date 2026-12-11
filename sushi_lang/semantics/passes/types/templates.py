@@ -117,7 +117,8 @@ def check_function_template(validator: TypeValidator, func: FuncDef) -> bool:
     """
     record = validator.generic_func_table.lookup(func.name, validator.current_unit_name)
     if (record is None or record.body is not func.body or not _checkable(record)
-            or _names_no_perk(validator, record.type_params)):
+            or _names_no_perk(validator, record.type_params,
+                              TemplateId(record.unit_name, record.name))):
         return False
 
     check = _open(validator)
@@ -303,7 +304,7 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     receiver = receiver_bounds(template, validator.generic_struct_table,
                                validator.generic_enum_table)
     params = (*receiver, *method_params)
-    if _names_no_perk(validator, params):
+    if _names_no_perk(validator, params, template_id):
         return None
     check = _open(validator)
     reject_second_homes(validator.reporter, validator.perk_table, params,
@@ -423,8 +424,13 @@ def _checkable(record: 'GenericFuncDef') -> bool:
     return names == set(record.opaque)
 
 
-def _names_no_perk(validator: TypeValidator, params: Sequence[Any]) -> bool:
+def _names_no_perk(validator: TypeValidator, params: Sequence[Any],
+                   template_id: TemplateId) -> bool:
     """A constraint names no perk: the constraint check refused it, and that is the one
-    fault. The body is not checked against a promise that does not exist."""
-    return any(validator.perk_table.get(name) is None
-               for tp in params for name in (tp.constraints or ()))
+    fault (CE4003). The body is not checked against a promise that does not exist, and
+    the template is refused, so its copies report nothing either."""
+    if not any(validator.perk_table.get(name) is None
+               for tp in params for name in (tp.constraints or ())):
+        return False
+    validator.tables.refused_templates.add(template_id)
+    return True

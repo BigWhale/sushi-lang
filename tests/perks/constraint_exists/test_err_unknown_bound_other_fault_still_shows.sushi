@@ -1,0 +1,11 @@
+# Near miss: `Nmd` names no perk (CE4003), and the copy of `show` reports nothing. The
+# fault in `main` is a fault of its own, so it is still CE2002.
+# EXPECT_ERROR_CODES_EXACT: CE4003, CE2002
+fn show@(T: Nmd)(T x) string:
+    return x.name()
+
+fn main() i32:
+    println(show(1))
+    let i32 y = "s"
+    println("{y}")
+    return 0
