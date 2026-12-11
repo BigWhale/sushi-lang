@@ -72,9 +72,8 @@ def _copy(default: 'FuncDef', target_type: 'Type', perk: str, unit: Optional[str
     from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
     from sushi_lang.semantics.receiver import normalize_method, substitute_receiver
 
-    with cutting(substitutor, filename, target_type), \
-            substitutor.replacing_receiver(target_type):
-        body = substitutor.substitute_body(default.body, {})
+    with cutting(substitutor, filename, target_type):
+        body = substitutor.with_receiver(target_type).substitute_body(default.body, {})
     copy = replace(
         default,
         params=[substituted_param(param, substitute_receiver(param.ty, target_type))
