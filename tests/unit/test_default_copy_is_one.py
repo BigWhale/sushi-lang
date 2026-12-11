@@ -27,22 +27,14 @@ HOME = "semantics/generics/default_methods.py"
 
 #: (module, qualified function) -> why it may call `materialize_default_methods`.
 MAKERS = {
-    ("semantics/generics/extensions.py", "monomorphize_perk_impl"):
-        "the one cut of a template: the early cut and the cut on a miss",
-    ("semantics/semantic_analyzer.py", "SemanticAnalyzer._materialize_written_defaults"):
-        "a written concrete implementation, and one that a late cut reaches",
-    ("semantics/generics/perk_copies.py", "PerkCopies._cut_written_defaults"):
-        "a written implementation on an instance that the typecheck pass reaches late",
+    ("semantics/generics/perk_copies.py", "PerkCopies._cut_defaults"):
+        "the one cut of a default copy: on the first question for the method (#1516)",
 }
 
 #: (module, qualified function) -> why it may call `register_defaults`.
 REGISTRARS = {
-    ("semantics/generics/perk_copies.py", "PerkCopies.__call__"):
-        "the cut on a miss registers the copy and its defaults together",
-    ("semantics/generics/perk_copies.py", "PerkCopies._cut_written_defaults"):
-        "the cut on a miss of the defaults of a written implementation",
-    ("semantics/semantic_analyzer.py", "SemanticAnalyzer._register_defaults"):
-        "the analyzer registers each block that it places",
+    ("semantics/generics/perk_copies.py", "PerkCopies._cut_defaults"):
+        "the cut on a miss registers the copy of the default that it makes",
 }
 
 #: (module, qualified function) -> why it may call `perk_default_template_id`.
