@@ -642,7 +642,8 @@ choose. Thus no position needs a rule of its own. The `namespaces` pass knows th
 of each unit, and it is the one home of the check
 (`reject_type_params_named_as_aliases`, `semantics/passes/namespaces.py`). The analysis
 stops after the `entrypoint` pass when the check refuses a parameter, as it does for
-CE4023, so the body gives no second diagnostic. An alias of another unit is no collision,
+CE4023, so the body gives no second diagnostic. Because CE3026 stops the analysis, the other faults of
+the program show only after the rename. An alias of another unit is no collision,
 also when this unit imports that unit: an alias binds a name only in the unit that wrote
 it. An `unsafe external` namespace is not in the rule. Before the ruling, the program
 compiled: on `main` each position took the alias.

@@ -40,16 +40,18 @@ Out of scope:
 | `Reader` defaults (PC11) | 1 | done (#1477): `read_text` and `read_all` are default methods of `Reader`; the forwarding extensions and the free functions of those names are deleted |
 | Libraries | 3.1 | done (#1477): the manifest records the superperks as written, the static marker and the default marker; `--lib-info` prints them in both halves; the fixtures are `tests/libs/perks/` |
 
-The follow-up issues of this work are open: #1489 (an extension static with the name of a
-built-in static), #1490 (an implementation cannot name its target through an alias), #1491 (the
-mute of a refused derived `Ord`), #1492 (a CE4015 refusal silences CE2008 of another instance),
-#1493 (CE4015 two times for a subperk), #1494 (a type parameter and an alias of one name before
-a dot), #1495 (a false CE4004 for a name declared three times), #1496 (the CE4004 help drops
-`static` and the receiver mode), #1497 (the CE2060 wording for a static), #1498 (the cache key of
-a perk and the receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and the array
-base key), #1501 (a refusal by a template of another perk), #1502 (the superperk wording of
-CE3010 and CE4011), #1504 (a perk method with the name of a built-in method gives CE0007), #1505
-(CE0000 for a growing instance of a generic target).
+These follow-up issues are fixed on the branch: #1489 (an extension static with the name of a
+built-in static), #1490 (an implementation cannot name its target through an alias), #1494 (a
+type parameter and an alias of one name before a dot: now CE3026) and #1504 (a perk method with
+the name of a built-in method gives CE0007).
+
+These follow-up issues are open: #1491 (the mute of a refused derived `Ord`), #1492 (a CE4015
+refusal silences CE2008 of another instance), #1493 (CE4015 two times for a subperk), #1495 (a
+false CE4004 for a name declared three times), #1496 (the CE4004 help drops `static` and the
+receiver mode), #1497 (the CE2060 wording for a static), #1498 (the cache key of a perk and the
+receiver mode), #1499 (one static ladder), #1500 (`providing_perk` and the array base key), #1501
+(a refusal by a template of another perk), #1502 (the superperk wording of CE3010 and CE4011),
+#1505 (CE0000 for a growing instance of a generic target).
 
 ## 1. The rulings
 
