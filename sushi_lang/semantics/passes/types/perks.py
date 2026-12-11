@@ -133,7 +133,7 @@ def validate_perk_implementation(
             continue
 
         contract = _contract_of_marker(required_methods[method_name], impl_method, perk_def,
-                                       tables)
+                                       tables, impl.target_type)
         if impl_method.is_static != contract.is_static:
             _reject_static_mismatch(impl_method, contract, perk_def, reporter, tables)
             valid = False
@@ -158,16 +158,24 @@ def validate_perk_implementation(
 
 
 def _contract_of_marker(contract: PerkMethodSignature, impl: FuncDef, perk_def: PerkDef,
-                        tables: Optional['SymbolTables']) -> PerkMethodSignature:
-    """The contract method that an implementation method is judged against: the kept one,
-    or, when the contract declared the name twice (CE0101) and the kept one has the other
-    static marker, the dropped one with the marker of the implementation. So the second
-    declaration gives no CE4014 beside its CE0101, and the channel and the signature are
-    still checked."""
-    if tables is None or contract.is_static == impl.is_static:
+                        tables: Optional['SymbolTables'],
+                        target: Optional[Type]) -> PerkMethodSignature:
+    """The contract method that an implementation method is judged against.
+
+    When the contract declared the name more than one time (CE0101), each declaration as
+    written is a candidate, the kept one first. The first candidate with the static
+    marker of the implementation and a signature that agrees with it wins (#1495). Then
+    the first candidate with the marker, and last the kept one. So a declaration that
+    CE0101 dropped gives no CE4014 and no CE4004 beside its CE0101, and an
+    implementation that agrees with no declaration is still checked."""
+    if tables is None:
         return contract
     dropped = tables.perks.second_names.get((perk_def.name, contract.name), ())
-    return next((sig for sig in dropped if sig.is_static == impl.is_static), contract)
+    if not dropped:
+        return contract
+    marked = [sig for sig in (contract, *dropped) if sig.is_static == impl.is_static]
+    return next((sig for sig in marked if _signatures_match(impl, _filled(sig, target))),
+                marked[0] if marked else contract)
 
 
 def _reject_static_mismatch(impl: FuncDef, contract: PerkMethodSignature, perk_def: PerkDef,

@@ -139,6 +139,12 @@ the end of this section.
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022
   too. The CE4015 at the perk definition is now the one diagnostic. A clash with a perk of
   another hierarchy is still CE4015 at the implementation.
+- **No false CE4004 for a perk method name that the contract declares more than one time
+  (#1495).** The second and each later declaration of one name is CE0101. An
+  implementation that agreed with one of the dropped declarations was judged against
+  another one and got a CE4004. Each declaration as written is now a candidate, so such an
+  implementation adds nothing. An implementation that agrees with no declaration is still
+  CE4004.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The
