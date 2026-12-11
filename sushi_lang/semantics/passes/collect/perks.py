@@ -1373,8 +1373,7 @@ class PerkCollector:
         self._refuse_by_target(impl)
         return True
 
-    def _refuse_by_target(self, impl: ExtendWithDef, key: Optional[str] = None, *,
-                          names: Optional[Sequence[str]] = None) -> None:
+    def _refuse_by_target(self, impl: ExtendWithDef, key: Optional[str] = None) -> None:
         """Record the methods of a refused implementation under `key`, or under the
         key of its written target (`refusal_key`). A reference target (CE2420) is keyed
         by its referent, the type of the receiver that a call has (`refusal_keys`)."""
@@ -1384,20 +1383,17 @@ class PerkCollector:
                 target = target.referenced_type
             key = refusal_key(impl, perk_type_name(target))
         if key is not None:
-            self._refuse_methods(key, impl, names)
+            self._refuse_methods(key, impl)
 
-    def _refuse_methods(self, key: str, impl: ExtendWithDef,
-                        names: Optional[Sequence[str]] = None) -> None:
-        """Record the methods `names` of an implementation, so their calls stay silent.
-        When None, every method of a refused implementation: the methods it writes, and
-        the defaults of its perk that it omits (#1501).
+    def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
+        """Record every method of a refused implementation, so its calls stay silent:
+        the methods it writes, and the defaults of its perk that it omits (#1501).
 
         `key` is a base name or an instance name (`refusal_key`)."""
-        if names is None:
-            names = ([method.name for method in impl.methods or []]
-                     + [sig.name for sig in self.perk_impls.omitted_defaults(impl)])
-        for name in names:
-            self.generic_perk_impls.refuse(key, name)
+        for method in impl.methods or []:
+            self.generic_perk_impls.refuse(key, method.name)
+        for sig in self.perk_impls.omitted_defaults(impl):
+            self.generic_perk_impls.refuse(key, sig.name)
 
     def _reject_function_target(self, impl: ExtendWithDef,
                                 target_type: Optional[Type]) -> bool:
@@ -1592,15 +1588,11 @@ class PerkCollector:
 
         The methods of a refused implementation are recorded (`_refuse_by_target`, the
         one writer that the pre-filters of `collect_implementations` call too), so a call
-        of one gives no second diagnostic (#1501). A kept implementation that misses a
-        method of its contract records that method only: its CE4005 is the one
-        diagnostic, and a call of the method is the same fault.
+        of one gives no second diagnostic (#1501).
         """
         filed = self._collect_perk_impl(impl)
         if filed.refused:
             self._refuse_by_target(impl, filed.key)
-        else:
-            self._refuse_by_target(impl, names=self.perk_impls.missing_methods(impl))
         return filed.leaves
 
     def _collect_perk_impl(self, impl: ExtendWithDef) -> _Filed:

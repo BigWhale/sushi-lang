@@ -174,7 +174,8 @@ the end of this section.
   implementation that misses a method of its contract is CE4005. A call of that method
   (`p.name()`, or `Point.make()` for a static) also gave CE2008 or CE2102 for the same fault.
   The CE4005 is now the one diagnostic. A call of a method that no contract of the type
-  declares, and a call on a type that does not implement the perk, are still CE2008.
+  declares, a call on a type that does not implement the perk, and a call on an instance
+  that fails the target bound of a template implementation are still CE2008.
 - **A bound that names no perk gives one CE4003.** With no `use <default>`,
   `fn mk@(T: Default)() T` gave CE4003 at the bound and then CE2102 for `T.default()` in the
   copy `mk@(i32)`. A bound such as `T: Nmd` gave CE4003 and then CE2008 for `x.name()`. The

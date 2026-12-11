@@ -874,12 +874,37 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
     refused concrete perk implementation is recorded under its instance name, so the
     instance is asked first and the base second (#1492).
     """
-    if _marker_refused(validator, receiver_type, method_name):
+    if (_marker_refused(validator, receiver_type, method_name)
+            or _contract_missed(validator, receiver_type, method_name)):
         return True
     return any(record.was_refused(key, method_name)
                for key in refusal_keys(receiver_type)
                for record in (validator.generic_extension_table,
                               validator.tables.generic_perk_impls))
+
+
+def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
+    """An implementation that the type has misses `method_name`, which its contract
+    declares: CE4005 at the implementation is the one diagnostic, and the call is the same
+    fault. A template answers only for an instance that meets its target bounds, so a call
+    on an instance that fails a bound keeps its own fault. Read from the tables, so the
+    order of the checks does not matter."""
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    if isinstance(receiver_type, TypeParameter):
+        return False
+    table = validator.perk_impl_table
+    type_name = perk_type_name(receiver_type)
+    impls = [held.impl for held in table.held(type_name=type_name)
+             if not held.is_default] if type_name else []
+    base, args = template_base(receiver_type)
+    if base and args and validator.tables.generic_perk_impls:
+        impls += [template.impl
+                  for template in validator.tables.generic_perk_impls.templates(base)
+                  if len(template.type_params) == len(args)
+                  and target_bounds_hold(template.target_bounds, args,
+                                         validator.tables.holds_bound)]
+    return any(method_name in table.missing_methods(impl) for impl in impls)
 
 
 def refusal_keys(receiver_type) -> set:

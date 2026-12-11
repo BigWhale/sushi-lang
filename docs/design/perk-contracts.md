@@ -314,10 +314,11 @@ fn main() i32:
   copy of the default, monomorphized for its type. A written method overrides the default and must
   match the contract ([CE4004](../error-catalog.md#ce4004),
   [CE0133](../error-catalog.md#ce0133), CE4014).
-- A missing method with no default is [CE4005](../error-catalog.md#ce4005). The collect pass
-  records the missing method in the refusal record of the target (`_refuse_by_target`), so a call
-  of it (`p.name()`, `Point.make()`) gives no second diagnostic. A call of a method that no
-  contract of the type declares is still CE2008.
+- A missing method with no default is [CE4005](../error-catalog.md#ce4005). A call of it
+  (`p.name()`, `Point.make()`) gives no second diagnostic: `declaration_was_refused` asks the
+  tables (`_contract_missed`) whether an implementation that the receiver has misses the method.
+  A template answers only for an instance that meets its target bounds. A call of a method that
+  no contract of the type declares is still CE2008.
 - The compiler checks a default body ONE time, at the perk, with an opaque `Self` that the perk and
   its closure bound. It does this when no type implements the perk too. A fault is reported one
   time, at the perk, and the copies are muted.
