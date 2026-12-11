@@ -1,0 +1,10 @@
+# A type pack with the name of a namespace alias of its unit is the same fault.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+# EXPECT_STDERR_CONTAINS: "type parameter 'Ts' has the name of a namespace alias"
+use "helpers/spots" as Ts
+
+fn show_all@(...Ts: Display)(...Ts xs) i32:
+    return 0
+
+fn main() i32:
+    return show_all(1, 2)

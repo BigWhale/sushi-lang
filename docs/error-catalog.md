@@ -1697,6 +1697,7 @@ A constant is emitted as a read-only global (.rodata), so a write that would rea
 **Help:**
 
 - `a built-in method is always chosen before an extension method, so this one could never be called -- rename it, or provide '{method}()' through a perk implementation ('extend {type} with <Perk>'), which does take precedence`
+- `a built-in method is always chosen before an extension method, so this one could never be called -- rename it`
 - `a built-in static is always chosen first, so this one could never be called -- rename it`
 - `this built-in method is always chosen before a perk method, so this one could never be called -- rename it`
 
@@ -2905,7 +2906,7 @@ The struct is marked `opaque` in its unit, so its fields are sealed: another uni
 
 **Help:** `rename the type parameter or the alias`
 
-A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose (#1494). The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is [CE3013](#ce3013). CE3026 stops the analysis before the generic passes, as [CE4023](#ce4023) does, so the other faults of the program show only after the rename. Rename the type parameter or the alias.
+A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method, or a type pack (`fn f@(...Ts: Display)` beside `use ... as Ts`), has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose (#1494). The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is [CE3013](#ce3013). CE3026 stops the analysis before the generic passes, as [CE4023](#ce4023) does, so the other faults of the program show only after the rename. Rename the type parameter or the alias.
 
 ## CE35xx: Library errors {#ce35xx}
 
