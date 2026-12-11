@@ -60,13 +60,13 @@ def _own_ifs(loop: ast.AST) -> list:
 
 def _loop_names(loop: ast.AST) -> set | None:
     """The names that a `for` loop binds in each round: its item, and each name that its
-    own body assigns. None for a `while` loop, which binds no item."""
+    own body stores, in any form of binding. None for a `while` loop, which binds no
+    item."""
     if isinstance(loop, ast.While):
         return None
-    targets = [loop.target, *(target for each in _own_nodes(loop)
-                              if isinstance(each, ast.Assign) for target in each.targets)]
-    return {each.id for target in targets for each in ast.walk(target)
-            if isinstance(each, ast.Name)}
+    item = {each.id for each in ast.walk(loop.target) if isinstance(each, ast.Name)}
+    return item | {each.id for each in _own_nodes(loop)
+                   if isinstance(each, ast.Name) and isinstance(each.ctx, ast.Store)}
 
 
 def _follows_public_use(node: ast.AST) -> bool:
