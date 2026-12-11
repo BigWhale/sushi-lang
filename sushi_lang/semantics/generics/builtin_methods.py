@@ -43,6 +43,14 @@ def builtin_method_beats_perk(receiver_type: Type | None, method_name: str,
                                         beats_perk=True)
 
 
+def note_default(diagnostic: Any, default: tuple[str, Any, str | None] | None) -> None:
+    """The note of a CE2097 at a default body of a perk that the implementation does not
+    write: `default` is (message, span, filename), or None for a written method."""
+    if default is not None and default[1] is not None:
+        message, span, filename = default
+        diagnostic.note_at(message, span, filename)
+
+
 def reject_builtin_static_shadow(reporter: Any, span: Any, method_name: str, written: str,
                                  owner: str, *, filename: str | None = None,
                                  default: tuple[str, Any, str | None] | None = None) -> None:
@@ -56,9 +64,7 @@ def reject_builtin_static_shadow(reporter: Any, span: Any, method_name: str, wri
     diagnostic = er.emit_with(reporter, er.ERR.CE2097, span, filename=filename,
                               name=method_name, type=written)
     diagnostic.note(f"'{owner}.{method_name}()' is a built-in static")
-    if default is not None and default[1] is not None:
-        message, default_span, default_file = default
-        diagnostic.note_at(message, default_span, default_file)
+    note_default(diagnostic, default)
     diagnostic.help("a built-in static is always chosen first, so this one could never be "
                     "called -- rename it").emit()
 

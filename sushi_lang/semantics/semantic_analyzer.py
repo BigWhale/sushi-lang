@@ -240,9 +240,9 @@ class SemanticAnalyzer:
                           reject an extension over a built-in    _check_extension_shadows_builtin  here
                           or a stdlib method on a built-in
                           type (C2), then a perk method that a   _check_perk_methods_shadow_builtin here
-                          built-in answers first, then warn
-                          where an own
-                          extension hides an imported one (C3)   _warn_hidden_imported_extensions  here
+                          built-in answers first, then warn where
+                          an own extension hides an imported
+                          one (C3)                               _warn_hidden_imported_extensions  here
             effects       destroy-effect summary (AST)           _compute_effects                  passes/effects.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
             lowering      the SHIR body of each declaration      _check_units                      shir/lowering.py
@@ -1652,12 +1652,9 @@ class SemanticAnalyzer:
         for methods in list(self.tables.generic_extensions.by_type.values()):
             for template in list(methods.values()):
                 decl = template.decl
-                if (template.is_static and decl is not None and decl.target_type is not None
-                        and collides_with_builtin_static(decl.target_type, template.name)):
-                    template_id, written, header = copy_identity(template)
-                    collisions.setdefault(_written_declaration(template, template_id), []) \
-                        .append((decl.target_type, template.name, template, written, header,
-                                 None))
+                if template.is_static and decl is not None and decl.target_type is not None:
+                    collide(decl.target_type, template.name, template,
+                            *copy_identity(template))
 
         for template, receiver in method_generic_on_concrete(self.tables.generic_extensions):
             collide(receiver, template.name, template, extension_template_id(template),
@@ -1751,7 +1748,7 @@ class SemanticAnalyzer:
         `static_target` is the target that a static is judged on, when `receiver` is an
         instance of a template or None."""
         from sushi_lang.semantics.generics.builtin_methods import (
-            builtin_method_beats_perk, reject_builtin_static_shadow)
+            builtin_method_beats_perk, note_default, reject_builtin_static_shadow)
         from sushi_lang.semantics.generics.type_display import display_type
         from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
 
@@ -1779,9 +1776,7 @@ class SemanticAnalyzer:
                                       filename=filename, name=name, type=written)
             diagnostic.note(
                 f"'{display_type(receiver)}.{name}()' is defined by the compiler")
-            if default is not None and default[1] is not None:
-                message, default_span, default_file = default
-                diagnostic.note_at(message, default_span, default_file)
+            note_default(diagnostic, default)
             diagnostic.help("this built-in method is always chosen before a perk method, "
                             "so this one could never be called -- rename it").emit()
 
