@@ -13,15 +13,8 @@ All notable changes to Sushi Lang will be documented in this file.
   follow the overflow mode of the build, as `*` does; the other methods never fail.
   `a.clamp(lo, hi)` puts the bounds in order first. `a.swap_bytes()` gives the bytes in the
   reverse order. The methods need no `use`, and a program loads the module only when it
-  calls one of them.
-- **The module `<math/int>`: integer helpers on the eight integer types.** `a.gcd(b)`,
-  `a.lcm(b)` and `a.checked_lcm(b)` give a result in the unsigned twin of the type (`i32`
-  gives `u32`), so the magnitude of the smallest signed value fits. `a.pow(e)` takes a
-  `u32` exponent, with `checked_pow`, `saturating_pow` and `wrapping_pow`. `pow` and `lcm`
-  follow the overflow mode of the build, as `*` does; the other methods never fail.
-  `a.clamp(lo, hi)` puts the bounds in order first. `a.swap_bytes()` gives the bytes in the
-  reverse order. The methods need no `use`, and a program loads the module only when it
-  calls one of them.
+  calls one of them. An extension on an integer type with one of these names is now
+  CE2097, as an extension named `abs` already is.
 - **The module `<cli/term>`.** `Term` is one output stream. `Term.stdout(choice)` and
   `Term.stderr(choice)` decide one time if colour is on. The choice is `always`, `never`
   or `auto`. With `auto`, they read `NO_COLOR`, `CLICOLOR_FORCE`, `TERM` and `isatty`.
