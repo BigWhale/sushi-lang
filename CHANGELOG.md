@@ -292,6 +292,12 @@ Each of these compiled before, or gave another diagnostic:
 
 ### Fixed
 
+- **The cache key of a perk holds the receiver mode of each contract method (#1498).** An
+  edit of only `peek self`, `poke self` or `nom self` in a contract method did not rebuild
+  a unit that uses the perk and implements nothing. The key of a function, of an
+  implementation method, of an extension method and of a contract method now takes the
+  receiver from one function.
+
 - **A HashMap key with no hash is one diagnostic.** The key rule of a `HashMap@(K, V)` is
   judged one time, where the type is written. The copy of a generic function or of a
   generic implementation does not judge it again. Before, `use <default>` beside a

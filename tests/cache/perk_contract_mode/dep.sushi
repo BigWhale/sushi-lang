@@ -1,0 +1,4 @@
+use "contract"
+
+public fn hi@(T: Bump)(poke T x) i32:
+    return x.bump()

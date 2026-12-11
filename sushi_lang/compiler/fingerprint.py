@@ -275,15 +275,20 @@ def _params_signature(params) -> str:
     return ",".join(_param_signature(p) for p in params)
 
 
+def _receiver_signature(decl) -> str:
+    """The receiver of a method as a caller sees it: `static` (no receiver, #1475), the mode
+    (`peek`, `poke`, `nom`) or a bare `self`. The one spelling of every signature below (#1498)."""
+    if getattr(decl, "is_static", False):
+        return "static"
+    return getattr(decl, "self_mode", None) or "self"
+
+
 def _callable_signature(defn) -> str:
-    """A function or a perk-implementation method: what a CALL SITE has to agree with. A
-    static perk method has no receiver (#1475)."""
+    """A function or a perk-implementation method: what a CALL SITE has to agree with."""
     ret = str(defn.ret) if defn.ret else "~"
     err = f"|{defn.err_type}" if getattr(defn, "err_type", None) else ""
-    recv = f"{defn.self_mode} self;" if getattr(defn, "self_mode", None) else ""
-    static = "static " if getattr(defn, "is_static", False) else ""
-    return (f"{static}fn{_type_params_signature(defn)}"
-            f"({recv}{_params_signature(defn.params)})->{ret}{err}")
+    return (f"fn{_type_params_signature(defn)}"
+            f"({_receiver_signature(defn)};{_params_signature(defn.params)})->{ret}{err}")
 
 
 def _struct_signature(struct) -> str:
@@ -305,13 +310,12 @@ def _enum_signature(enum) -> str:
 
 
 def _perk_signature(perk) -> str:
-    """Each contract method as a caller sees it, its static marker included (PC14), and the
+    """Each contract method as a caller sees it, its receiver included (PC14, #1498), and the
     superperks (PC15). A method with a default body is marked, with the digest of the body
     (#1476): an implementor in another unit gets a copy of it, so an edit of the body alone
     rebuilds that implementor."""
     methods = ",".join(
-        f"{'static ' if m.is_static else ''}"
-        f"{m.name}({_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
+        f"{m.name}({_receiver_signature(m)};{_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
         f"{f'=default:{_node_digest(m.body)}' if m.body is not None else ''}"
         for m in perk.methods
@@ -325,10 +329,9 @@ def _extension_signature(ext) -> str:
     """An extension method as a caller sees it: receiver, parameters, return, channel."""
     ret = str(ext.ret) if ext.ret else "~"
     err = f"|{ext.err_type}" if getattr(ext, "err_type", None) else ""
-    recv = "static" if getattr(ext, "is_static", False) else (ext.self_mode or "self")
     return (f"{ext.target_type}{_target_bounds_signature(ext)}::{ext.name}"
             f"{_type_params_signature(ext)}"
-            f"({recv};{_params_signature(ext.params)})->{ret}{err}")
+            f"({_receiver_signature(ext)};{_params_signature(ext.params)})->{ret}{err}")
 
 
 def _perk_impl_signatures(impl) -> list[str]:

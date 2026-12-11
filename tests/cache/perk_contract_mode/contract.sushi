@@ -1,0 +1,2 @@
+public perk Bump:
+    fn bump(peek self) i32
