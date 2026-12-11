@@ -1,0 +1,14 @@
+# Two type parameters each have the name of a namespace alias of the unit: one
+# diagnostic for each parameter, and a note at the `use`.
+# EXPECT_ERROR_CODES_EXACT: CE3026, CE3026
+# EXPECT_STDERR_CONTAINS: "the alias is bound here"
+use "helpers/spots" as T
+use "helpers/spots" as U
+
+fn pair@(T, U)(nom T a, nom U b) (T, U):
+    return (a, b)
+
+fn main() i32:
+    let (i32, bool) p = pair(nom 1, nom true)
+    println("{p.0}")
+    return 0

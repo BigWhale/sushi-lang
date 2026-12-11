@@ -1,0 +1,7 @@
+public struct Spot:
+    i32 x
+
+public const i32 LIMIT = 9
+
+public fn x() i32:
+    return 4

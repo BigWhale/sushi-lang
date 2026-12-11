@@ -121,6 +121,14 @@ the end of this section.
   that was already there. The target is now checked as it is written, as the target of a
   plain extension is, so the program compiles. A target that the alias does not hold
   (`extend sh.Missing with P:`) is still CE2001, with the help of the namespace.
+- **A type parameter with the name of a namespace alias is the new error CE3026 (#1494).**
+  With `use "spots" as T`, a type parameter `T` (`fn f@(T)`, `struct Box@(T)`,
+  `enum Opt@(T)`, `extend@(T) Box@(T)`, `extend@(T) Box@(T) with P`, `fn m@(T)` of an
+  extension) made `T.` in the body name the type parameter in some positions (`T.x()`,
+  `T.Spot(1)`) and the alias in others (`T.LIMIT`, `let T.Spot s`). The collision is now
+  refused at the type parameter, with a note at the alias, and the analysis stops after
+  the `entrypoint` pass, so the body gives no second diagnostic. An alias of another unit
+  is no collision. CE3013 stays for an alias that collides with a declaration of the unit.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The
@@ -160,6 +168,8 @@ Each of these compiled before, or gave another diagnostic:
 - A perk method on an array target or a container target with the name of a built-in method
   (`extend i32[] with Counted: fn len() i32`, `extend@(T) List@(T) with P: fn len() i32`)
   compiled; it is now CE2097 (#1504). On a string target it gave CE0007.
+- A type parameter with the name of a `use ... as` alias of its unit compiled on `main`
+  (each `T.` in the body took the alias); it is now CE3026 at the type parameter (#1494).
 - `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
   they are now the variants of the enum, on a generic enum target too (#1475).
 - A static perk method on a template target (`extend@(T) Opt@(T) with P`,

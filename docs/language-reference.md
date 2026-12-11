@@ -4063,6 +4063,13 @@ that imports the aliasing unit does not see it.
 `unsafe external` namespace, or one of the unit's own declarations -- is [`CE3013`](error-catalog.md#ce3013). Two
 aliases for one import are legal and both work.
 
+**A type parameter may not have the name of an alias.** A type parameter with the name of a
+`use ... as` alias of its unit is [`CE3026`](error-catalog.md#ce3026), at the type
+parameter, with a note at the alias. This is true for a generic function, struct, enum,
+extension and perk implementation, and for a method type parameter. In the body, `T.x()`
+could name the type parameter or the namespace, so the compiler does not choose. An alias
+of another unit is no collision.
+
 **An empty namespace warns.** An import that brings no name a qualified form can reach
 makes its `as` clause useless, and it is [`CW3004`](error-catalog.md#cw3004), a warning:
 

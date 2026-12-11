@@ -420,6 +420,14 @@ class NamespaceTable:
         bound = self._bound.get(alias)
         return None if bound is None else bound.loc
 
+    def alias_at(self, name: str) -> Optional[Span]:
+        """Where the `use ... as` clause that bound `name` stands, or None when no `use`
+        of this unit binds it. An `unsafe external` namespace is no alias."""
+        bound = self._bound.get(name)
+        if bound is None or isinstance(bound.provider, ExternalNamespace):
+            return None
+        return bound.loc
+
     def constant_record(self, written: str, constants: Any) -> Any:
         """What the written name of a constant names in this unit, or None. The one lookup
         of the typecheck pass and the borrow pass.

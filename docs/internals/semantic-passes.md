@@ -18,7 +18,7 @@ each named for the stage it runs.
 | `docs` | check each doc block against its declaration ([CE7001](../error-catalog.md#ce7001)-[CE7008](../error-catalog.md#ce7008), [CW7001](../error-catalog.md#cw7001)), and its completeness under `--warn-missing-docs` ([CW7002](../error-catalog.md#cw7002)-[CW7006](../error-catalog.md#cw7006)) | `semantics/passes/docs.py` |
 | `unused` | under `--warn-unused`: a private declaration nothing in its unit reaches ([CW1004](../error-catalog.md#cw1004)), an import whose unit names nothing it brings ([CW3006](../error-catalog.md#cw3006)) | `semantics/unused.py` |
 | `externs` | extern signatures ([CE5003](../error-catalog.md#ce5003)), [`CW5001`](../error-catalog.md#cw5001), the `ptr` unit gate ([CE5009](../error-catalog.md#ce5009)), the `link` clauses ([CE5017](../error-catalog.md#ce5017)-[CE5019](../error-catalog.md#ce5019)) | `semantics/passes/types/externals.py` |
-| `namespaces` | bind what each unit may write behind a dot, and what its flat scope holds ([CE3013](../error-catalog.md#ce3013), [CE3014](../error-catalog.md#ce3014), [CE3016](../error-catalog.md#ce3016), [CW3004](../error-catalog.md#cw3004), [CW3005](../error-catalog.md#cw3005)) | `semantics/passes/namespaces.py` |
+| `namespaces` | bind what each unit may write behind a dot, and what its flat scope holds ([CE3013](../error-catalog.md#ce3013), [CE3014](../error-catalog.md#ce3014), [CE3016](../error-catalog.md#ce3016), [CE3026](../error-catalog.md#ce3026), [CW3004](../error-catalog.md#cw3004), [CW3005](../error-catalog.md#cw3005)) | `semantics/passes/namespaces.py` |
 | `ffi-clash` | fold each link name written as a string constant ([CE5015](../error-catalog.md#ce5015)), then reject an `unsafe external` that names a symbol this build defines ([CE5013](../error-catalog.md#ce5013)). Its instance half runs directly after `monomorphize` (see below) | `semantics/passes/types/externals.py` |
 | `entrypoint` | main's whole rule: it exists ([CE3007](../error-catalog.md#ce3007)), a library carries none ([CE3501](../error-catalog.md#ce3501)), it returns an integer ([CE0106](../error-catalog.md#ce0106)), and it takes `string[] args` or nothing ([CE0138](../error-catalog.md#ce0138)) | `semantics/semantic_analyzer.py` |
 | `instantiate` | collect every generic instantiation the program asks for | `semantics/generics/instantiate/` |
@@ -516,11 +516,15 @@ generic into the importer's `UnitScope`. A binding a re-export answers carries t
 re-export's own provider, so the back end routes a call through `sh.origin` to the unit
 that declares `origin`.
 
-Five rules:
+Six rules:
 
 - [`CE3014`](../error-catalog.md#ce3014) -- a `use` below a declaration. The span comes from the AST builder.
 - [`CE3013`](../error-catalog.md#ce3013) -- the alias is already bound in this unit: another alias, an FFI namespace,
   or one of its own declarations. `_` is refused too, as the discard name.
+- [`CE3026`](../error-catalog.md#ce3026) -- a type parameter that the unit writes has the name of one of its
+  `use ... as` aliases (`unit-namespaces.md` section 8). The caret is at the type
+  parameter, and a note points at the alias. The analysis stops after the `entrypoint`
+  stage, as for a CE4023, so a `T.` in the body gives no second diagnostic.
 - [`CW3004`](../error-catalog.md#cw3004) -- the `as` reached no name. A warning, because a namespace is empty for
   three reasons and only one is a mistake (`unit-namespaces.md` section 4.4). An aliased
   import still brings the public extensions of its unit on types that the unit does not

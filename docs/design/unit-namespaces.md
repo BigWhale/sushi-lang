@@ -630,6 +630,23 @@ scope, exactly as a local shadows an FFI namespace
 its own declarations. Two aliases for one unit are legal and both work; the same alias
 twice is not.
 
+**A type parameter may not have the name of an alias.** A type parameter with the name of
+a `use ... as` alias of its unit is [`CE3026`](../error-catalog.md#ce3026) (David's ruling
+on #1494, 2026-12-11). The caret is at the type parameter, and a note points at the alias.
+The rule applies to each type parameter that the unit writes: of a generic function, a
+generic struct, a generic enum, a generic extension (`extend@(T)`), a generic perk
+implementation (`extend@(T) Box@(T) with P`) and a method (`fn m@(U)` of an extension). A
+perk takes no type parameter (CE4010). In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and
+`let T.Spot s` could name the type parameter or the namespace, so the compiler does not
+choose. Thus no position needs a rule of its own. The `namespaces` pass knows the aliases
+of each unit, and it is the one home of the check
+(`reject_type_params_named_as_aliases`, `semantics/passes/namespaces.py`). The analysis
+stops after the `entrypoint` pass when the check refuses a parameter, as it does for
+CE4023, so the body gives no second diagnostic. An alias of another unit is no collision,
+also when this unit imports that unit: an alias binds a name only in the unit that wrote
+it. An `unsafe external` namespace is not in the rule. Before the ruling, the program
+compiled: on `main` each position took the alias.
+
 **A unit's own declaration wins over a flat import.** That gives one ladder for an
 unqualified name, and it is short:
 
@@ -1014,6 +1031,7 @@ This document owns these codes:
 |---|---|---|
 | **[CE3012](../error-catalog.md#ce3012)** | an unqualified use | the name is offered by more than one flat import; names every candidate, and says `as` resolves it |
 | **[CE3013](../error-catalog.md#ce3013)** | the `use` statement | the alias is already bound in this unit; the note points at what bound it |
+| **[CE3026](../error-catalog.md#ce3026)** | the type parameter | a type parameter has the name of an alias of its unit (section 8); the note points at the alias |
 | **[CE3014](../error-catalog.md#ce3014)** | the `use` statement | a `use` below a declaration; every import comes first (section 2.1) |
 | CW3003 (retired) | an `extend` of a foreign type, at `--lib` build time ONLY | RETIRED by epic #1251: under R6 of `extension-visibility.md` a library makes no claim on a type for every consumer (section 8) |
 | **[CW3004](../error-catalog.md#cw3004)** | the `use` statement | `as` bound an empty namespace (section 4.4). A warning because a namespace is empty for three reasons and only one is a mistake. The import still brings the R6 extensions of its unit |

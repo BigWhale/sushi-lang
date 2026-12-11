@@ -1,0 +1,21 @@
+# A type parameter of a generic perk implementation has the name of a namespace alias
+# of its unit. The body writes `T.` in the four positions, and none gives a second
+# diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+use "helpers/spots" as T
+
+struct Box@(U):
+    U v
+
+perk Tag:
+    fn tag() i32
+
+extend@(T) Box@(T) with Tag:
+    fn tag() i32:
+        let T.Spot s = T.Spot(1)
+        return T.LIMIT + T.x() + s.x
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.tag()}")
+    return 0

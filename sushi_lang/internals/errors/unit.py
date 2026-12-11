@@ -62,6 +62,10 @@ _add(ErrorMessage("CE3013", Severity.ERROR,
     "'{alias}' is already bound in this unit",
     Category.UNIT, "An alias binds a name in the unit that wrote it, so it collides with anything else that unit binds: another alias, an `unsafe external` namespace, or one of its own declarations. Two aliases for one import are legal and both work; one name holding two namespaces is not, because a qualified name would have two answers. The note points at what bound the name first. `_` is refused for the same reason: the language binds it as the discard name, so it cannot name a namespace. Rename the alias."))
 
+_add(ErrorMessage("CE3026", Severity.ERROR,
+    "type parameter '{name}' has the name of a namespace alias of this unit",
+    Category.UNIT, "A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose (David's ruling on #1494, 2026-12-11). The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is CE3013. Rename the type parameter or the alias."))
+
 _add(ErrorMessage("CE3014", Severity.ERROR,
     "a `use` must come before every declaration",
     Category.UNIT, "Every import stands at the top of the unit, after the unit's own doc block if it has one, and a namespace is bound for the whole unit rather than from its `use` downwards. The two halves answer one question today's grammar leaves open in both directions: a `use` is a toplevel, so it may sit anywhere, and a declaration is already order-independent. Go and Java both make the placement mandatory; Rust leaves it to convention. Sushi follows Go and Java, so a reader sees a unit's dependencies in one block. Move the `use` above the first declaration."))

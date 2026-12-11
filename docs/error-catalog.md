@@ -2897,6 +2897,16 @@ The `opaque` marker seals the fields of a struct: outside the unit that declares
 
 The struct is marked `opaque` in its unit, so its fields are sealed: another unit cannot construct it with its fields (positional or named), and cannot read, write or destructure a field. Only the methods of the struct can touch its fields, and so its methods keep the rule of its value. Use the static and the methods of the struct instead: `StringBuilder.new()`, `push` and `size()`, not `StringBuilder(bytes)` or `sb.bytes`. The derived contracts (`==`, `hash`, `Display`, `clone` and the drop) still work, because the compiler writes them and not the program.
 
+### CE3026 {#ce3026}
+
+**Error** · unit
+
+**Message:** `type parameter '{name}' has the name of a namespace alias of this unit`
+
+**Help:** `rename the type parameter or the alias`
+
+A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose. The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is [CE3013](#ce3013). Rename the type parameter or the alias.
+
 ## CE35xx: Library errors {#ce35xx}
 
 These errors are about libraries and the `.slib` format.

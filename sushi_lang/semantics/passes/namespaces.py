@@ -4,10 +4,10 @@
 `collect` produces and nothing later, and `ffi-clash` is the first step
 that asks whether a name is already taken -- so the pass stands between the two.
 
-It answers five rules per unit: every import comes first (`CE3014`), an alias binds a
-name nothing else in the unit binds (`CE3013`), an `as` that reaches no name says so
-(`CW3004`), a `public use` takes no `as` (`CE3016`), and a `public use` that hands on
-nothing says so (`CW3005`).
+It answers six rules per unit: every import comes first (`CE3014`), an alias binds a
+name nothing else in the unit binds (`CE3013`), a type parameter does not have the name
+of an alias (`CE3026`), an `as` that reaches no name says so (`CW3004`), a `public use`
+takes no `as` (`CE3016`), and a `public use` that hands on nothing says so (`CW3005`).
 
 Every `use` statement is read here, aliased or not, because one statement contributes to
 exactly one half of the same answer: `as` puts what the import brings behind a dot, and
@@ -31,7 +31,7 @@ from typing import (
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.ast import Program, UseStatement
-from sushi_lang.semantics.ast_walk import declarations
+from sushi_lang.semantics.ast_walk import declarations, written_type_params
 from sushi_lang.semantics.namespaces import (
     GENERIC_UNIT_TYPES,
     ExternalNamespace,
@@ -109,6 +109,29 @@ def build_namespaces(reporter: Reporter, unit: Unit, tables: SymbolTables, *,
 
     table.scope = _scope_of(unit, flat, units, aliased)
     return table
+
+
+def reject_type_params_named_as_aliases(reporter: Reporter, unit: Unit,
+                                        table: NamespaceTable) -> int:
+    """CE3026 for each type parameter with the name of a `use ... as` alias of its unit,
+    at the parameter, with a note at the alias. Answers the count.
+
+    David's ruling on #1494 (`docs/design/unit-namespaces.md` section 8): `T.x` in the body
+    could name either, so no position chooses.
+    """
+    program: Program = cast(Program, unit.ast)
+    found = 0
+    for param, decl in written_type_params(program):
+        bound_at = table.alias_at(param.name)
+        if bound_at is None:
+            continue
+        span = param.loc or getattr(decl, "name_span", None) or decl.loc
+        er.emit_with(reporter, er.ERR.CE3026, span, name=param.name) \
+            .note_at("the alias is bound here", bound_at) \
+            .help("rename the type parameter or the alias") \
+            .emit()
+        found += 1
+    return found
 
 
 class MethodInterfaceNamespace(UnitNamespace):

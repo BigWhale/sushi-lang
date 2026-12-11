@@ -229,35 +229,17 @@ def reject_misplaced_receivers(reporter: "Reporter", program: "Program",
     return found
 
 
-def _declared_params(decl) -> list:
-    """The type parameters that one declaration writes: its `@(...)` list, the list of
-    `extend@(...)` (the target arguments), and the list of each method of an
-    implementation."""
-    params = [*(getattr(decl, "type_params", None) or ()),
-              *(param for param in getattr(decl, "target_params", ()) if param is not None)]
-    for method in getattr(decl, "methods", None) or ():
-        params.extend(getattr(method, "type_params", None) or ())
-    return params
-
-
 def _receiver_type_params(program: "Program"):
     """Each written type parameter named `Self`, with its declaration: (param, decl)."""
-    from sushi_lang.semantics.ast_walk import is_written
-
-    # A perk is not walked: it takes no type parameter at all, and CE4010 is that one
-    # fault (`perk P@(Self):`).
-    for decl in (*program.structs, *program.enums, *program.functions,
-                 *program.extensions, *program.generic_extensions, *program.perk_impls,
-                 *program.generic_perk_impls):
-        if not is_written(decl):
-            continue
-        for param in _declared_params(decl):
-            if param.name == RECEIVER_NAME:
-                yield param, decl
+    from sushi_lang.semantics.ast_walk import written_type_params
+    for param, decl in written_type_params(program):
+        if param.name == RECEIVER_NAME:
+            yield param, decl
 
 
 def _declares_receiver(decl) -> bool:
-    return any(param.name == RECEIVER_NAME for param in _declared_params(decl))
+    from sushi_lang.semantics.ast_walk import declared_type_params
+    return any(param.name == RECEIVER_NAME for param in declared_type_params(decl))
 
 
 def reject_receiver_type_params(reporter: "Reporter", program: "Program",

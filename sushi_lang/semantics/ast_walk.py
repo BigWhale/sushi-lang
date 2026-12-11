@@ -36,8 +36,8 @@ from sushi_lang.semantics.ast import (
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
     from sushi_lang.semantics.ast import (
-        ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef, FuncDef, Program,
-        StructDef, StructField)
+        BoundedTypeParam, ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef,
+        FuncDef, Program, StructDef, StructField)
     from sushi_lang.semantics.typesys import Type
 
     # What each walk here holds, one arm per branch that reaches the site. A wider
@@ -229,6 +229,35 @@ class ConstraintSite:
     # A qualified name never enters the flat scope, so a rule that measures the bare
     # name against that scope has to know which shape it is reading.
     namespace: Optional[str] = None
+
+
+def declared_type_params(decl: object) -> List['BoundedTypeParam']:
+    """The type parameters that one declaration writes, each one time: its `@(...)`
+    list, the list of `extend@(...)` (the target arguments), and the list of each method
+    of an implementation."""
+    params: List['BoundedTypeParam'] = [*(getattr(decl, "type_params", None) or ())]
+    params.extend(param for param in getattr(decl, "target_params", ()) or ()
+                  if param is not None)
+    for method in getattr(decl, "methods", None) or ():
+        params.extend(getattr(method, "type_params", None) or ())
+    # `extend@(T) Pair@(T, T)` holds one declared parameter at two arguments.
+    unique = {id(param): param for param in params}
+    return list(unique.values())
+
+
+def written_type_params(program: 'Program') -> Iterator[Tuple['BoundedTypeParam', object]]:
+    """Each type parameter that the source of one unit writes, with its declaration.
+
+    A perk is not walked: it takes no type parameter at all, and CE4010 is that one
+    fault (`perk P@(T):`).
+    """
+    for decl in (*program.structs, *program.enums, *program.functions,
+                 *program.extensions, *program.generic_extensions, *program.perk_impls,
+                 *program.generic_perk_impls):
+        if not is_written(decl):
+            continue
+        for param in declared_type_params(decl):
+            yield param, decl
 
 
 def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:

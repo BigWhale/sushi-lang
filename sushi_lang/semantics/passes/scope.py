@@ -911,8 +911,8 @@ class ScopeAnalyzer:
             elif expr.receiver_type is not None or receiver_name in self._type_params:
                 # A type parameter, or `Self` (#1475). In a copy of a template the field
                 # holds the type; in the template the name is a type parameter of the
-                # body. The type parameter is the nearer binding, so it wins over a
-                # namespace alias of the name too, in the template and in the copy alike.
+                # body. A type parameter with the name of an alias of the unit is CE3026
+                # in the `namespaces` pass, and the analysis stops there.
                 self._resolve(expr.receiver, receiver_name, BareName.TYPE)
             elif self._is_namespace(receiver_name):
                 self._resolve(expr.receiver, receiver_name, BareName.NAMESPACE)

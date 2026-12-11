@@ -162,6 +162,7 @@ class SemanticAnalyzer:
         self.unit_manager = unit_manager
         self._refused_pack_bodies: list[str] = []
         self._refused_receivers = 0
+        self._refused_type_params = 0
         # What the stdlib generators define, read from the manifest their build writes.
         # A NAME list and nothing else: no semantic table holds these symbols, which is
         # why CE5013 could not see them (#472).
@@ -384,8 +385,10 @@ class SemanticAnalyzer:
         # struct, an enum or a method (CE0115) has no copy the monomorphize pass can cut, and each
         # use would only read the fault back, so the analysis stops before the generic
         # passes. A `Self` outside a perk (CE4023) has no type to stand for, so it stops
-        # the analysis for the same reason.
-        if self._refused_pack_bodies or self._refused_receivers:
+        # the analysis for the same reason. So does a type parameter with the name of an
+        # alias (CE3026): each `T.` in its body has two meanings.
+        if (self._refused_pack_bodies or self._refused_receivers
+                or self._refused_type_params):
             return
 
         instantiations = self._collect_instantiations(compilation_order)
@@ -561,13 +564,16 @@ class SemanticAnalyzer:
         """namespaces: what each unit may write behind a dot."""
         # Before `ffi-clash`, which is the first step that asks whether a name is already
         # taken (`unit-namespaces.md` section 3.2).
-        from sushi_lang.semantics.passes.namespaces import build_namespaces
+        from sushi_lang.semantics.passes.namespaces import (
+            build_namespaces, reject_type_params_named_as_aliases)
         for unit in compilation_order:
             if unit.ast is None:
                 continue
             unit_reporter = self._unit_reporter(unit)
-            self.tables.namespaces[unit.name] = build_namespaces(
-                unit_reporter, unit, self.tables, units=all_units)
+            table = build_namespaces(unit_reporter, unit, self.tables, units=all_units)
+            self.tables.namespaces[unit.name] = table
+            self._refused_type_params += reject_type_params_named_as_aliases(
+                unit_reporter, unit, table)
             self._merge_unit(unit_reporter)
 
     def _check_ffi_clash(self, compilation_order: list[Unit]) -> None:

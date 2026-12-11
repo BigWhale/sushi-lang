@@ -1,0 +1,11 @@
+# A type parameter of a generic struct has the name of a namespace alias of its unit.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+use "helpers/spots" as T
+
+struct Box@(T):
+    T v
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.v} {T.LIMIT}")
+    return 0
