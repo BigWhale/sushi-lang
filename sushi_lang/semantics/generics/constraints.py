@@ -250,15 +250,13 @@ class ConstraintValidator:
     def _own_implementation(self, type_arg: Type, constraint_name: str):
         """The written implementation that gives the type the perk: (node, unit, file)."""
         from sushi_lang.semantics.ast_walk import is_written
-        from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
+        from sushi_lang.semantics.generics.perk_copies import template_base
         from sushi_lang.semantics.passes.collect.perks import perk_type_name
-        from sushi_lang.semantics.typesys import DynamicArrayType
         type_name = perk_type_name(type_arg)
         impl = self.perk_impl_table.get(type_name, constraint_name) if type_name else None
         if impl is not None and is_written(impl):
             return impl, self.perk_impl_table.owner(type_name, constraint_name), None
-        base = (ARRAY_BASE_KEY if isinstance(type_arg, DynamicArrayType)
-                else getattr(type_arg, "generic_base", None))
+        base, _args = template_base(type_arg)
         for template in (self.generic_perk_impls.templates(base)
                          if self.generic_perk_impls and base else ()):
             if template.impl.perk_name == constraint_name:

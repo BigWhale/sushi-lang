@@ -591,7 +591,8 @@ class PerkImplementationTable:
         found = next(self.methods_of(type_name, name=method_name, static=static), None)
         if found is not None:
             return found.held.perk_name
-        base = getattr(target_type, "generic_base", None)
+        from sushi_lang.semantics.generics.perk_copies import template_base
+        base, _args = template_base(target_type)
         if self.templates is not None and base is not None:
             for template in self.templates.templates(base):
                 if self.template_gives(template, method_name, static=static):
@@ -627,13 +628,10 @@ class PerkImplementationTable:
         from sushi_lang.semantics.generics.extensions import substitute_header
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.constraints import target_bounds_hold
-        from sushi_lang.semantics.generics.extension_targets import (
-            element_base_key, target_element)
+        from sushi_lang.semantics.generics.perk_copies import template_base
         # An array target (`extend@(T) T[] with P`) is keyed by the element base key, and
         # its one argument is the element (#1475: `Self.x()` in such a body).
-        base = element_base_key(target_type) or getattr(target_type, "generic_base", None)
-        args = ((target_element(target_type),) if element_base_key(target_type) is not None
-                else getattr(target_type, "generic_args", None) or ())
+        base, args = template_base(target_type)
         templates = self.templates
         holds = self.holds_bound
         if (templates is None or holds is None or base is None

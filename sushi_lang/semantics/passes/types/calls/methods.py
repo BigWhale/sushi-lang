@@ -415,16 +415,14 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     that the calling unit reads them.
     """
     from sushi_lang.semantics.generics.extensions import target_copy_args, target_templates_of
-    base = element_base_key(receiver_type)
-    if base is not None:
-        args: tuple = (target_element(receiver_type),)
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    base, args = template_base(receiver_type)
+    if element_base_key(receiver_type) is not None:
         template = _element_template(validator, receiver_type, method_name)
         if (template is not None and not template.method_type_params
                 and len(template.type_params) == len(args)):
             return template, args, template.is_static
     else:
-        base = getattr(receiver_type, "generic_base", None)
-        args = tuple(getattr(receiver_type, "generic_args", None) or ())
         if base is None:
             return None
         candidates = target_templates_of(validator.generic_extension_table, receiver_type,

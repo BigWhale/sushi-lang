@@ -25,14 +25,19 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Any, Iterator, List, Optional, Set, Tuple
 
-from sushi_lang.semantics.typesys import DynamicArrayType, Type
+from sushi_lang.semantics.typesys import Type
 
 
 def template_base(target: Type) -> Tuple[Optional[str], tuple]:
-    """The key of the templates that can cover `target`, and its type arguments."""
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-    if isinstance(target, DynamicArrayType):
-        return ARRAY_BASE_KEY, (target.base_type,)
+    """The key of the perk templates that can cover `target`, and its type arguments: the
+    element base key of a `T[]` (`extend@(T) T[] with P`) with the element, else the
+    generic base of an instance with its arguments. Each reader of the templates of a
+    type asks this one helper (#1500)."""
+    from sushi_lang.semantics.generics.extension_targets import (
+        element_base_key, target_element)
+    element_key = element_base_key(target)
+    if element_key is not None:
+        return element_key, (target_element(target),)
     return (getattr(target, "generic_base", None),
             tuple(getattr(target, "generic_args", None) or ()))
 
