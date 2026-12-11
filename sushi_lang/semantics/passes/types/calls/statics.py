@@ -88,7 +88,8 @@ def _add_late_static_copy(validator: 'TypeValidator', template, target, type_arg
 def emit_no_source(validator: 'TypeValidator', loc: Optional[Span], name: str, reason: str,
                    help_text: str) -> None:
     """CE2060: the static `name` reads no type argument from its source."""
-    er.emit_with(validator.reporter, er.ERR.CE2060, loc, name=name, reason=reason) \
+    er.emit_with(validator.reporter, er.ERR.CE2060, loc, kind="static method", name=name,
+                 reason=reason) \
         .help(help_text).emit()
 
 

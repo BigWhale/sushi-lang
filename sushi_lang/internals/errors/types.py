@@ -249,9 +249,12 @@ _add(ErrorMessage("CE2056", Severity.ERROR,
 
 # Generic function call errors (CE2060-CE2069)
 _add(ErrorMessage("CE2060", Severity.ERROR,
-    "cannot infer type arguments for generic function '{name}': {reason}",
+    "cannot infer type arguments for {kind} '{name}': {reason}",
     Category.TYPE,
-    "Type inference failed for a generic call. A generic FREE function solves its type "
+    "Type inference failed for a generic call. The text names the kind of the callee: "
+    "'generic function' for a generic free function, 'static method' for a static (a "
+    "static perk method, an extension static and a built-in static such as `List.new()`; "
+    "before #1497 each one was a 'generic function'). A generic FREE function solves its type "
     "parameters from its arguments, and a parameter named only in the return has no "
     "source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that "
     "names no type parameter solves nothing, and the argument check types it at that "

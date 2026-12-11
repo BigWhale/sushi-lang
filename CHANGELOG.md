@@ -149,6 +149,10 @@ the end of this section.
   The help dropped the `static` marker and the receiver mode. It now says
   `'A' requires static fn make() Point` and `'A' requires fn join(poke self, Point other)
   Point`, and it writes `nom` before a parameter that the contract takes with `nom`.
+- **CE2060 names a static as a static method (#1497).** The text said "generic function"
+  for every callee. For a static perk method, an extension static and a built-in static
+  (`Tag.default()`, `Tag.fresh()`, `List.new()`) it now says "cannot infer type arguments
+  for static method 'Tag.default'". A generic free function keeps "generic function".
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. The

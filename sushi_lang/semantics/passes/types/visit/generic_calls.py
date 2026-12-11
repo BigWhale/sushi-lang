@@ -91,7 +91,8 @@ def resolve_generic_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRe
             faults = validator.errors_offered() - offered - (_joining_faults(validator) - joins)
             if ((not faults or solved.unreached)
                     and not name_is_contested(validator, "function", template.name)):
-                note_opaque(er.emit_with(validator.reporter, er.ERR.CE2060, ref.loc, name=written,
+                note_opaque(er.emit_with(validator.reporter, er.ERR.CE2060, ref.loc,
+                                         kind="generic function", name=written,
                                          reason=solved.reason), *typed.values()).emit()
             return None
         type_args = solved.type_args
