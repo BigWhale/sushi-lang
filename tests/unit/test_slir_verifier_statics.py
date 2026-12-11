@@ -18,7 +18,7 @@ from sushi_lang.semantics.slir.verify_calls import DeclaredParams
 from sushi_lang.semantics.typesys import ArrayType, BorrowMode, ReferenceType
 
 from tests.unit.test_slir_verifier import (
-    BAD, BLANK, I32, SPAN, _block, _dead, _function, _live, _local, _passes, _refused,
+    BAD, BLANK, I32, _block, _dead, _function, _live, _local, _passes, _refused,
     _ret, _set,
 )
 
