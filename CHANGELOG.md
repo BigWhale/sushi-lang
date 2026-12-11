@@ -167,6 +167,11 @@ the end of this section.
   each type with an explicit `Ord` and no `Eq`, also a type that `S` does not hold. When the
   refusal stops the analysis (`Sorted@(S)`), a CE4022 came for each such type. The refusal is
   now recorded against the held type that the derived walk names, and only that type.
+- **A call of a method that an implementation misses gives no second diagnostic.** An
+  implementation that misses a method of its contract is CE4005. A call of that method
+  (`p.name()`, or `Point.make()` for a static) also gave CE2008 or CE2102 for the same fault.
+  The CE4005 is now the one diagnostic. A call of a method that no contract of the type
+  declares, and a call on a type that does not implement the perk, are still CE2008.
 - **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
   `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022

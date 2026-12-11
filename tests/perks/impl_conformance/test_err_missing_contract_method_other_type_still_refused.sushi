@@ -1,0 +1,22 @@
+# Near miss: `Point` misses `name` (CE4005). `Line` does not implement `Show`, so the call
+# `l.name()` on a `Line` is a fault of its own (CE2008).
+# EXPECT_ERROR_CODES_EXACT: CE4005, CE2008
+# EXPECT_STDERR_CONTAINS: undefined function 'Line.name'
+perk Show:
+    fn show() string
+    fn name() string
+
+struct Point:
+    i32 x
+
+struct Line:
+    i32 n
+
+extend Point with Show:
+    fn show() string:
+        return "p"
+
+fn main() i32:
+    let Line l = Line(1)
+    println(l.name())
+    return 0
