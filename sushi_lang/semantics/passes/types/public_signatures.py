@@ -260,6 +260,5 @@ def check_public_signatures(validator: 'TypeValidator', program: 'Program') -> N
                 validator.reporter, er.ERR.CE3010, constraint.span,
                 kind=_kind_word(constraint),
                 name=_declared_name(constraint),
-                relation=("extends" if constraint.kind == "perk"
-                          else "constrains a type parameter with"),
+                relation=constraint.leak_relation,
                 perk=constraint.perk_name), origin)

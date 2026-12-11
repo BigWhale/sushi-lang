@@ -209,6 +209,17 @@ def declarations(program: 'Program') -> Iterator[Declaration]:
             yield kind, node
 
 
+# The kind of a superperk site (`perk Loud: Named`), beside the kinds of the declarations
+# that constrain a type parameter.
+SUPERPERK_KIND = "perk"
+
+# The words of each rule for a site: (the use-site rule CE4011, the leak rule CE3010).
+_SITE_WORDS = {
+    True: ("name as a superperk", "extends"),
+    False: ("constrain a type parameter with", "constrains a type parameter with"),
+}
+
+
 @dataclass(frozen=True)
 class ConstraintSite:
     """One perk a declaration names in a type-parameter constraint.
@@ -229,6 +240,21 @@ class ConstraintSite:
     # A qualified name never enters the flat scope, so a rule that measures the bare
     # name against that scope has to know which shape it is reading.
     namespace: Optional[str] = None
+
+    @property
+    def is_superperk(self) -> bool:
+        """A superperk site (`perk Loud: Named`), not a constraint of a type parameter."""
+        return self.kind == SUPERPERK_KIND
+
+    @property
+    def use_action(self) -> str:
+        """What the site does with the perk, in the words of CE4011 (#1502)."""
+        return _SITE_WORDS[self.is_superperk][0]
+
+    @property
+    def leak_relation(self) -> str:
+        """How the declaration relates to the perk, in the words of CE3010 (#1502)."""
+        return _SITE_WORDS[self.is_superperk][1]
 
 
 def declared_type_params(decl: object) -> List['BoundedTypeParam']:
@@ -298,7 +324,7 @@ def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:
     # The superperks of a perk (`perk Loud: Named`, PC15) name perks as a constraint does.
     for perk in program.perks:
         for parent in perk.parents:
-            yield ConstraintSite("perk", perk, parent.name,
+            yield ConstraintSite(SUPERPERK_KIND, perk, parent.name,
                                  parent.span or perk.name_span or perk.loc,
                                  parent.namespace)
 
