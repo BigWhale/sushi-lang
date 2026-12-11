@@ -1392,8 +1392,9 @@ class SemanticAnalyzer:
             # it counts a function copy (CE0151). No call has a record yet, so this
             # cannot refuse; `PerkCopies.judge_cut_copies` judges it after the loop.
             template_id = perk_template_id(template)
-            judge_perk_copy(monomorphizer, template_id, copy.impl.target_type, perk_name,
-                            None)
+            if judge_perk_copy(monomorphizer, template_id, copy.impl.target_type, perk_name,
+                               None):
+                continue
             self._cut_perk_copies.append((template_id, copy.impl.target_type, perk_name))
             self._adopt_perk_copy(template.unit_name, template.filename, copy.impl,
                                   compilation_order, monomorphizer, fn_instantiations)

@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from sushi_lang.semantics.ast_walk import ConstraintSite
+from sushi_lang.semantics.ast_walk import SUPERPERK_KIND, ConstraintSite
 
 ROOT = Path(__file__).resolve().parents[2] / "sushi_lang"
 HOME = "semantics/ast_walk.py"
@@ -60,7 +60,7 @@ def test_no_reader_of_the_sites_chooses_the_superperk_words():
 
 
 def test_the_site_holds_the_words_of_each_rule():
-    superperk = ConstraintSite("perk", None, "Named", None)  # type: ignore[arg-type]
+    superperk = ConstraintSite(SUPERPERK_KIND, None, "Named", None)  # type: ignore[arg-type]
     constraint = ConstraintSite("function", None, "Named", None)  # type: ignore[arg-type]
     assert (superperk.use_action, superperk.leak_relation) == (
         "name as a superperk", "extends")

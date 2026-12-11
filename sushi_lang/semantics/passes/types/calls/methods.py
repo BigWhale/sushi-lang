@@ -458,6 +458,7 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     `extension_rung` is the call-site form of the extension rungs (the report at the site
     and the copy of a method-generic template). When the perk rung does not answer, the
     ladder gives its answer as it is. The perk rung always answers a `ResolvedMethod`.
+    `report` is not read when `extension_rung` is given.
     """
     perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
                                                        static=static)

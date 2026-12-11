@@ -167,10 +167,8 @@ def check_extension_template(validator: TypeValidator, ext: ExtendDef) -> bool:
     if any(tp.is_pack for tp in record.method_type_params):
         return False
     template_id = extension_template_id(record)
-    opened = _open_receiver(validator, record, template_id, record.method_type_params)
-    if opened is None:
-        return False
-    check, opaque, receiver_args = opened
+    check, opaque, receiver_args = _open_receiver(
+        validator, record, template_id, record.method_type_params)
     scope = check.scope
     method_args = tuple(opaque[name] for name in record.method_type_param_names)
     # A concrete receiver (`extend i32 pick@(U)`) is the written target itself.
@@ -210,10 +208,7 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     if template is None or validator.perk_table.get(impl.perk_name) is None:
         return False
     template_id = perk_template_id(template)
-    opened = _open_receiver(validator, template, template_id)
-    if opened is None:
-        return False
-    check, opaque, args = opened
+    check, opaque, args = _open_receiver(validator, template, template_id)
     scope = check.scope
     target = receiver_instance(scope, template.base_type_name, args)
     # PC16 on the opaque target: the bounds the target declares are all it has.
@@ -296,8 +291,8 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     """Open the check of an extension or a perk template: (check, opaque, receiver args).
 
     Each receiver parameter gets its receiver bounds (R1) and each method-level one its
-    own constraints, as opaque parameters of ONE owner. None when a bound names no perk:
-    CE4003 is that one fault.
+    own constraints, as opaque parameters of ONE owner. A bound that names no perk is
+    CE4003 (`_refuse_unknown_bound`); the check opens in that case too.
     """
     from sushi_lang.semantics.generics.extension_targets import (
         receiver_bounds, target_bound_forms)
