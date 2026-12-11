@@ -1,9 +1,10 @@
-# One perk template, two chains that grow without end: one from `Wrap@(i32)` and one from
-# `Wrap@(string)`. The two chains share no copy, so each is a fault of its own and gives
-# its own CE0151, each with a note at its own call in main.
-# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
-# EXPECT_STDERR_CONTAINS: test_err_two_chains_of_one_template_two_roots.sushi:22:13
-# EXPECT_STDERR_CONTAINS: test_err_two_chains_of_one_template_two_roots.sushi:22:13
+# One perk template, reached from `Wrap@(i32)` and from `Wrap@(string)`. Each makes a chain
+# that grows without end, but both grow through the one call `w.a()` in the template: one
+# fault, so one CE0151, with a note at the call in main that started the chain that is
+# reported. Which of the two chains is first is not fixed, so the note line is not pinned.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_two_chains_of_one_template_two_roots.sushi:17:16: error [CE0151]
+# EXPECT_STDERR_CONTAINS: = note: this instance is required by the call here
 perk A:
     fn a() i32
 
