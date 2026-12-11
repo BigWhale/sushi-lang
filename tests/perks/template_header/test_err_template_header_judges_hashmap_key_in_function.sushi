@@ -1,0 +1,16 @@
+# The template check of a generic function judges its own written types: the header is not
+# synthesized, so the HashMap key rule applies to a type parameter with no hash. One CE2054
+# at the template, and none for each instance.
+# EXPECT_ERROR_CODES_EXACT: CE2054
+# EXPECT_STDERR_CONTAINS: "test_err_template_header_judges_hashmap_key_in_function.sushi:9:9"
+use <collections/hashmap>
+
+fn size_of@(T)() i64:
+    let HashMap@(T, i32) m = HashMap.new()
+    return m.len()
+
+fn main() i32:
+    let i64 a = size_of@(i32)()
+    let i64 b = size_of@(string)()
+    println("{a} {b}")
+    return 0
