@@ -1,0 +1,16 @@
+# The note of a CE2097 on a written method of a generic-target template names the target
+# as the template writes it ('HashMap@(K, V)'), and not an instance that the program makes.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "note: 'HashMap@(K, V).len()' is defined by the compiler"
+# EXPECT_STDERR_LACKS: "HashMap@(string, i32)"
+perk Sized:
+    fn len() i64
+
+extend@(K, V) HashMap@(K, V) with Sized:
+    fn len() i64:
+        return 7
+
+fn main() i32:
+    let HashMap@(string, i32) m = HashMap.new()
+    println(m.len())
+    return 0
