@@ -113,4 +113,5 @@ def _arm_overlay_copies(program_table, overlay, monomorphizer) -> None:
     if program_table.on_perk_miss is None:
         return
     from sushi_lang.semantics.generics.perk_copies import PerkCopies
-    overlay.perk_impls.on_perk_miss = PerkCopies(overlay, monomorphizer.substitutor)
+    overlay.perk_impls.on_perk_miss = PerkCopies(overlay, monomorphizer.substitutor,
+                                                 judges_growth=False)

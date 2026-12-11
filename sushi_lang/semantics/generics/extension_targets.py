@@ -673,6 +673,13 @@ def perk_template_id(template: Any) -> TemplateId:
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
 
 
+def perk_copy_key(type_name: str, perk: str) -> tuple:
+    """The key of the copy of a perk template for one type: the growth rule reads it
+    (`generics/instance_growth.py`), and the methods of the copy carry it as their
+    `instance_key`, so a copy that their bodies name records it as its parent (#1505)."""
+    return ("perk", type_name, perk)
+
+
 def perk_default_name(perk: str, method: str) -> str:
     """The name of a default body of a perk (#1476): `Perk.method`. The template identity,
     the SHIR body and the library manifest all name a default with it."""

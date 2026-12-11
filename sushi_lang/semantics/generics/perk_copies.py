@@ -12,10 +12,16 @@ agrees with no edit.
 A cut copy is registered at once, so the lookup that asked answers. Its BODY waits on
 `pending` until the analyzer places it in the home unit of its template and checks it,
 after the per-unit loop, so no body is checked twice.
+
+A copy whose target grows without end (`extend@(T) Wrap@(T) with P` whose method calls a
+method of `Wrap@(Wrap@(T))`) is CE0151 at the call that asked for it (#1505): the growth
+rule of a generic function judges it (`generics/instance_growth.py`). The call is the
+`asker` (`asked_at`): its site, and the key of the copy whose body makes the call.
 """
 from __future__ import annotations
 
-from typing import Any, List, Optional, Set, Tuple
+from contextlib import contextmanager
+from typing import Any, Iterator, List, Optional, Set, Tuple
 
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
 
@@ -39,12 +45,35 @@ def answering_templates(perk_impls: Any, templates: Any, base: str, *,
             and (method is None or perk_impls.template_gives(template, method))]
 
 
-class PerkCopies:
-    """The `on_perk_miss` hook: cut the templates that answer one question."""
+@contextmanager
+def asked_at(validator: Any, span: Any) -> Iterator[None]:
+    """A miss of the perk table of `validator` in this block is asked at `span`, in the
+    body that the validator checks: the copy `body_instance_key`, or a written body."""
+    hook = getattr(getattr(validator, "perk_impl_table", None), "on_perk_miss", None)
+    if not isinstance(hook, PerkCopies):
+        yield
+        return
+    saved = hook.asker
+    hook.asker = ((span, validator.reporter.filename), validator.body_instance_key)
+    try:
+        yield
+    finally:
+        hook.asker = saved
 
-    def __init__(self, tables: Any, substitutor: Any) -> None:
+
+class PerkCopies:
+    """The `on_perk_miss` hook: cut the templates that answer one question.
+
+    `judges_growth` is False for the hook of an overlay (`template_scope`): a copy that
+    it cuts is never placed, so it makes no chain.
+    """
+
+    def __init__(self, tables: Any, substitutor: Any, *, judges_growth: bool = True) -> None:
         self.tables = tables
         self.substitutor = substitutor
+        self.judges_growth = judges_growth
+        # The call that asks now, as ((span, file), key of the asking copy), or None.
+        self.asker: Optional[Tuple[tuple, object]] = None
         # (template, copy) pairs whose body is not placed and checked yet. The copy is a
         # `PerkImplCopy`: the block of default copies goes with it.
         self.pending: List[Tuple[Any, Any]] = []
@@ -84,6 +113,7 @@ class PerkCopies:
             if (perk_impls.implements(type_name, perk_name)
                     or not bounds_hold_for(template, type_args, self.tables)):
                 continue
+            refused = self._refuses_growth(template, target, type_args, type_name, method)
             copy = monomorphize_perk_impl(template, target, type_args,
                                           substitutor=self.substitutor)
             if perk_impls.register(copy.impl, type_name, unit_name=template.unit_name):
@@ -91,9 +121,44 @@ class PerkCopies:
                         copy.defaults, type_name,
                         unit_name=self.tables.perks.units.get(perk_name)):
                     copy = copy._replace(defaults=None)
-                self.pending.append((template, copy))
+                # A refused copy answers the call, and no body of the chain is placed.
+                if not refused:
+                    self.pending.append((template, copy))
                 cut = True
         return cut
+
+    def _refuses_growth(self, template: Any, target: Type, type_args: tuple,
+                        type_name: str, method: Optional[str], *,
+                        force: bool = False) -> bool:
+        """CE0151 when the copy of `template` for `target` makes its chain grow without
+        end (#1505), or with `force` (the copy fixpoint stopped at its bound)."""
+        monomorphizer = getattr(self.substitutor, "monomorphizer", None)
+        if not self.judges_growth or monomorphizer is None:
+            return False
+        from sushi_lang.semantics.generics.extension_targets import (
+            perk_copy_key, perk_template_id)
+        from sushi_lang.semantics.generics.type_display import display_type
+        perk = template.impl.perk_name
+        key = perk_copy_key(type_name, perk)
+        if self.asker is not None:
+            site, parent = self.asker
+            monomorphizer.sites.setdefault(key, site)
+            if parent is not None and parent != key:
+                monomorphizer.parents.setdefault(key, parent)
+        kind, name = (("method", method) if method is not None
+                      else ("implementation of the perk", perk))
+        instance = display_type(target) + (f".{method}" if method is not None else "")
+        return monomorphizer.refuses_growth(key, perk_template_id(template), type_args,
+                                            kind, name, instance, force=force)
+
+    def refuse_pending(self) -> None:
+        """CE0151 with no count for each copy that waits when the copy fixpoint stops at
+        its bound: no body of the chain is placed."""
+        from sushi_lang.semantics.passes.collect.perks import perk_type_name
+        for template, copy in self.take_pending():
+            target = copy.impl.target_type
+            self._refuses_growth(template, target, template_base(target)[1],
+                                 perk_type_name(target) or str(target), None, force=True)
 
     def _cut_written_defaults(self, target: Type, type_name: str, method: str) -> bool:
         """The default copies of a written implementation of `type_name` whose perk gives

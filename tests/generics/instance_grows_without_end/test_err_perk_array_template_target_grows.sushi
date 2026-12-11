@@ -1,0 +1,16 @@
+# A method of an array-target perk implementation calls itself on an array of the
+# target. Each copy names a copy for a larger element type, so the chain has no end.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_perk_array_template_target_grows.sushi:11:16: error [CE0151]
+perk Deep:
+    fn deep() i32
+
+extend@(T) T[] with Deep:
+    fn deep() i32:
+        let T[][] w = []
+        return w.deep()
+
+fn main() i32:
+    let i32[] xs = from([1])
+    println(xs.deep())
+    return 0

@@ -1109,7 +1109,8 @@ class SemanticAnalyzer:
 
     def _refuse_pending_copies(self, monomorphizer) -> None:
         """CE0151 at the call of each copy still in the queue when the fixpoint stops: an
-        extension copy, and a late function copy that waits for its place."""
+        extension copy, a late function copy that waits for its place, and a perk copy
+        (#1505)."""
         pending = self.tables.pending_extension_instantiations
         self.tables.pending_extension_instantiations = []
         for request in pending:
@@ -1119,6 +1120,8 @@ class SemanticAnalyzer:
         monomorphizer.late_bodies = []
         for _ast, funcdef in waiting:
             monomorphizer.function_monomorphizer.refuse_at_the_bound(funcdef)
+        if self.perk_copies is not None:
+            self.perk_copies.refuse_pending()
 
     @staticmethod
     def _record_copy_request(monomorphizer, request) -> None:

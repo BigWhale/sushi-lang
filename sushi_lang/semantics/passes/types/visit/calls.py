@@ -62,6 +62,7 @@ from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
+from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.generics.primitives import (
     PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
@@ -152,8 +153,10 @@ if TYPE_CHECKING:
 def check_call(validator: TypeValidator, node: e.Call,
                expected: Optional[Type]) -> Optional[Type]:
     """A call, and CE0164 for a call of a `!` function that is not a statement of its own
-    (docs/design/never-return.md)."""
-    ty = _check_call(validator, node, expected)
+    (docs/design/never-return.md). A perk copy that the call asks for has the call as its
+    site (#1505)."""
+    with asked_at(validator, node.loc):
+        ty = _check_call(validator, node, expected)
     row = validator.body_answers().callee_of(node.shir_id)
     if (row is not None and row.never_returns
             and node.shir_id not in validator.statement_calls):

@@ -1,0 +1,26 @@
+# A method of a generic-target perk implementation calls itself on a larger instance of
+# its target. Each copy names a new copy with a larger target, so the chain has no end.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_perk_impl_target_grows.sushi:21:35: error [CE0151]
+perk Describe:
+    fn label() string
+
+struct Point:
+    i32 x
+
+struct Wrap@(T):
+    T v
+
+extend Point with Describe:
+    fn label() string:
+        return "pt"
+
+extend@(T: Describe + Clone) Wrap@(T) with Describe:
+    fn label() string:
+        let Wrap@(Wrap@(T)) w = Wrap(Wrap(self.v.clone()))
+        return "w{w.v.v.label()}/{w.label()}"
+
+fn main() i32:
+    let Wrap@(Point) w = Wrap(Point(2))
+    println(w.label())
+    return 0

@@ -34,6 +34,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.semantics.ast import Program, FuncDef, ExtendDef
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.type_predicates import BUILTIN_NUMERIC_TYPES
 from sushi_lang.semantics.typesys import Type, BuiltinType
 from sushi_lang.semantics.passes.types.visit.statements import check_block, check_params
@@ -322,7 +323,10 @@ class TypeValidator:
         try:
             check_params(self, body)
             header_failed = self.errors_offered() != offered
-            check_block(self, body.block)
+            # A perk copy that the body asks for has this body as its parent, and a
+            # dot call gives it its own site (#1505).
+            with asked_at(self, getattr(decl, "name_span", None) or decl.loc):
+                check_block(self, body.block)
             walk_failed = self.errors_offered() != offered or self.refused_before
         except AfterAnError:
             return

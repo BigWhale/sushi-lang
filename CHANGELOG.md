@@ -144,6 +144,16 @@ the end of this section.
   that the implementation writes and the defaults of its perk that it omits, by the key of
   #1492. A call of a method that the implementation does not declare is still CE2008, and a
   call of a method that another implementation gives is still checked.
+- **A perk copy whose target grows without end is CE0151 (#1505).** A method of a
+  generic-target or array-target perk implementation that calls a method of a larger
+  instance of its target (`w.label()` with `let Wrap@(Wrap@(T)) w` in
+  `extend@(T) Wrap@(T) with P`) made copies with no end. The compiler stopped with an
+  internal error (CE0000) in the emitter, and an array target (`T[][]` in `extend@(T) T[]
+  with P`) did not stop. It is now CE0151 at the call that asks for the larger copy, with a
+  note at the written type that started the chain, as for a generic function. A default
+  body of the perk (`let Wrap@(Self) w`) and an operator (`==` through `Eq`) are in the rule
+  too; an operator has its site at the method. A method that uses the larger instance and
+  calls no method of it still compiles.
 - **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
   `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022

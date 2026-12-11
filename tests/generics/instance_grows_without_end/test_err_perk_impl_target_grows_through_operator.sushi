@@ -1,0 +1,19 @@
+# The '==' in a method of a generic-target implementation of 'Eq' compares two values of
+# a larger instance of the target. Each copy asks for a copy of 'Eq' for a larger
+# instance, so the chain has no end. The body of the method is the site.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_perk_impl_target_grows_through_operator.sushi:10:8: error [CE0151]
+struct Wrap@(T):
+    T v
+
+extend@(T: Eq + Clone) Wrap@(T) with Eq:
+    fn eq(Wrap@(T) other) bool:
+        let bool same = other.v == self.v
+        let Wrap@(Wrap@(T)) w = Wrap(Wrap(self.v.clone()))
+        return same == (w == w)
+
+fn main() i32:
+    let Wrap@(i32) a = Wrap(1)
+    let Wrap@(i32) b = Wrap(1)
+    println(a == b)
+    return 0
