@@ -1,0 +1,6 @@
+public struct A:
+    fn() -> i32 f
+
+extend A with Ord:
+    fn compare(A other) i32:
+        return 0

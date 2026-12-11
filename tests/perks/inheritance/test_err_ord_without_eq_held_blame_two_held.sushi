@@ -1,0 +1,33 @@
+# Near miss of #1491: `S` holds both `X` and `Y`, and each has an explicit `Ord` and no
+# `Eq`. Both are held, so the refusal of `Sorted@(S)` gives a CE4022 for each.
+# EXPECT_ERROR_CODES_EXACT: CE4022, CE4022
+# EXPECT_STDERR_CONTAINS: 'X' implements 'Ord' and does not satisfy its superperk 'Eq'
+# EXPECT_STDERR_CONTAINS: 'Y' implements 'Ord' and does not satisfy its superperk 'Eq'
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct Y:
+    fn() -> i32 g
+
+extend Y with Ord:
+    fn compare(Y other) i32:
+        return other.g() - self.g()
+
+struct S:
+    X x
+    Y[] ys
+
+struct Sorted@(T: Ord):
+    T v
+
+fn one() i32:
+    return 1
+
+fn main() i32:
+    let Y[] ys = from([Y(one)])
+    let Sorted@(S) s = Sorted(S(X(one), ys))
+    return 0

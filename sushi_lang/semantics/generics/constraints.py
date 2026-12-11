@@ -42,6 +42,21 @@ def target_bounds_hold(bounds: Sequence[BoundedTypeParam], type_args: Sequence[T
                for perk in bound.constraints or ())
 
 
+def _answering(overridden: Callable[[Type], bool],
+               answered: Optional[list]) -> Callable[[Type], bool]:
+    """The override, which also puts each type that it answers into `answered`."""
+    if answered is None:
+        return overridden
+
+    def recorded(ty: Type) -> bool:
+        found = overridden(ty)
+        if found:
+            answered.append(ty)
+        return found
+
+    return recorded
+
+
 class ConstraintValidator:
     """Validates perk constraints on generic types."""
 
@@ -224,22 +239,38 @@ class ConstraintValidator:
                                                         type_arg, parent))
                 muted = True
                 continue
-            if self._mute_held(perk, parent):
+            if self._mute_held(type_arg, perk, parent):
                 muted = True
         return muted
 
-    def _mute_held(self, perk: str, parent: str) -> bool:
+    def _mute_held(self, type_arg: Type, perk: str, parent: str) -> bool:
         """A derived contract lacks `parent` because a held type has a written `perk` and no
-        `parent`. Each type with a written `perk` and no `parent` is recorded: one of them
-        is the held type, and each of them is a fault of its own (#1474). An exact blame
-        would walk the fields again."""
-        from sushi_lang.semantics.passes.collect.perks import MutedRefusal
+        `parent`. The derived walk of `perk` over `type_arg` names each held type that its
+        own implementation answers, and each of them with no `parent` is recorded (#1491).
+        A walk that names no such type records every type with a written `perk` and no
+        `parent`: each of them is a fault of its own (#1474)."""
+        held: list = []
+        self._derived_implements(type_arg, perk, answered=held)
+        muted = self._mute_each(held, perk, parent)
+        if muted:
+            return True
         tables = (self.struct_table, self.enum_table)
+        written = [next((t.by_name[name] for t in tables
+                         if t is not None and name in t.by_name), None)
+                   for name in sorted({h.type_name
+                                       for h in self.perk_impl_table.held(perk=perk)})]
+        return self._mute_each([t for t in written if t is not None], perk, parent)
+
+    def _mute_each(self, types: Sequence[Type], perk: str, parent: str) -> bool:
+        """Record a muted refusal for each type with a written `perk` and no `parent`."""
+        from sushi_lang.semantics.passes.collect.perks import MutedRefusal
         muted = False
-        for type_name in sorted({h.type_name for h in self.perk_impl_table.held(perk=perk)}):
-            held = next((t.by_name[type_name] for t in tables
-                         if t is not None and type_name in t.by_name), None)
-            own = self._own_implementation(held, perk) if held is not None else None
+        seen: Set[str] = set()
+        for held in types:
+            if str(held) in seen:
+                continue
+            seen.add(str(held))
+            own = self._own_implementation(held, perk)
             if own is not None and not self.holds_own(held, parent):
                 impl, unit_name, filename = own
                 self.perk_table.unmet.mute(MutedRefusal(impl, unit_name, filename, held,
@@ -278,7 +309,8 @@ class ConstraintValidator:
         return [type_arg]
 
     def _derived_implements(self, type_arg: Type, constraint_name: str,
-                            refused: Optional[list] = None) -> bool:
+                            refused: Optional[list] = None,
+                            answered: Optional[list] = None) -> bool:
         """Does the compiler derive this contract for the type? Then it satisfies it.
 
         `Hashable` (#696), the three contracts `Eq`, `Ord` and `Display`, and `Clone`,
@@ -288,6 +320,7 @@ class ConstraintValidator:
         struct holding a `HashMap`, a `ptr`, a function value -- does not satisfy the
         constraint, unless an explicit `extend T with Hashable` answered above. A held
         type with such an implementation is the override and answers for itself (#891).
+        `answered`, when given, receives each type that such an override answered.
         """
         resolve = (table_resolver(self.struct_table, self.enum_table)
                    if self.struct_table is not None and self.enum_table is not None
@@ -295,16 +328,17 @@ class ConstraintValidator:
         if constraint_name in CONTRACTS:
             # `Eq`, `Ord` and `Display` read the rule their operators read, so a
             # constraint never admits a type whose body would then refuse `==`.
-            overridden = perk_override_of(constraint_name, self.perk_impl_table,
-                                          self.generic_perk_impls, self.holds_bound)
+            overridden = _answering(perk_override_of(
+                constraint_name, self.perk_impl_table, self.generic_perk_impls,
+                self.holds_bound), answered)
             return operand_contract(type_arg, constraint_name, overridden=overridden,
                                     resolve=resolve, refused=refused)[0]
         if constraint_name == PerkCollector.CLONE_PERK:
             return not self._clone_resources(type_arg)
         if constraint_name != PerkCollector.HASHABLE_PERK:
             return False
-        overridden = hash_override_of(self.perk_impl_table, self.generic_perk_impls,
-                                      self.holds_bound)
+        overridden = _answering(hash_override_of(
+            self.perk_impl_table, self.generic_perk_impls, self.holds_bound), answered)
         can_hash, _reason = hashability_of(type_arg, resolve=resolve, overridden=overridden,
                                            refused=refused)
         return can_hash

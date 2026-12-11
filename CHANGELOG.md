@@ -161,6 +161,12 @@ the end of this section.
   body of the perk (`let Wrap@(Self) w`) and an operator (`==` through `Eq`) are in the rule
   too; an operator has its site at the method. A method that uses the larger instance and
   calls no method of it still compiles.
+- **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
+  derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
+  `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against
+  each type with an explicit `Ord` and no `Eq`, also a type that `S` does not hold. When the
+  refusal stops the analysis (`Sorted@(S)`), a CE4022 came for each such type. The refusal is
+  now recorded against the held type that the derived walk names, and only that type.
 - **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
   `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
   a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022

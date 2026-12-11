@@ -1,0 +1,24 @@
+# Near miss of #1491: `A` has an explicit `Ord` and no `Eq`, but `S` does not hold it.
+# `S` holds a function value, so its derived `Ord` fails on its own: that is CE4006 at
+# the instance, and no CE4022 for `A` stands in for it.
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_LACKS: 'A' implements
+struct A:
+    fn() -> i32 f
+
+extend A with Ord:
+    fn compare(A other) i32:
+        return 0
+
+struct S:
+    fn() -> i32 f
+
+struct Sorted@(T: Ord):
+    T v
+
+fn one() i32:
+    return 1
+
+fn main() i32:
+    let Sorted@(S) s = Sorted(S(one))
+    return 0
