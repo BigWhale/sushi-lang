@@ -182,7 +182,11 @@ the end of this section.
   and a call that grows is a CE0151 at its own site. Two methods that each call themselves
   on the same larger instance (`w.a()` in `a`, `w.b()` in `b`) are two faults. As for a
   generic function, two calls of one method (`w.deep() + w.deep()`) are one fault, and two
-  methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one fault.
+  methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one fault. A default
+  of the perk that grows is a growing call too: its copy is cut only when a call asks for
+  it, so its chain can meet a copy that another chain refused first, with a short count.
+  When the same call named a larger copy of the template from a copy of the template one
+  step before, it grows again, and it is a CE0151 at its own site.
 - **The note of a perk chain that a function or another perk enters is at the call in
   main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
   or calls a method of another perk template that calls it, the CE0151 had no note, or a
@@ -231,15 +235,15 @@ the end of this section.
 - **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
   superperks, the static marker of each method and the digest of each default body, so an
   edit of a default body rebuilds the unit of the perk and each unit that depends on it. A
-  copy of a default is not a part of the interface of the unit of the perk, and the record of
-  a reused stdlib or library unit holds each default that its body calls, so the next build
-  makes the copy again (#1516). The library manifest records the superperks as the library writes them (`"parents"`, with the
-  qualifier of a perk of another unit: `p.Named`), the static marker (`"static"`) and the
-  default marker (`"default"`) of a method. `--lib-info` prints `perk Loud: Named:`,
-  `perk Source: io.Reader:`, `static fn`, `(default)` after a method with a default body, and
-  a bundle and a header-only implementation with no last colon (`perk Key: Hashable + Eq`,
-  `extend Point with Key`), in both halves. The fixtures of a library perk are
-  `tests/libs/perks/`.
+  copy of a default is not a part of the interface of the unit of the perk, and the record
+  of a reused stdlib or library unit holds each default that its body calls, so the next
+  build makes the copy again (#1516). The library manifest records the superperks as the
+  library writes them (`"parents"`, with the qualifier of a perk of another unit:
+  `p.Named`), the static marker (`"static"`) and the default marker (`"default"`) of a
+  method. `--lib-info` prints `perk Loud: Named:`, `perk Source: io.Reader:`, `static fn`,
+  `(default)` after a method with a default body, and a bundle and a header-only
+  implementation with no last colon (`perk Key: Hashable + Eq`, `extend Point with Key`), in
+  both halves. The fixtures of a library perk are `tests/libs/perks/`.
 
 #### BREAKING changes of the perk contracts
 
@@ -312,7 +316,8 @@ Each of these compiled before, or gave another diagnostic:
   `extend Iterator@(i32) with P`) was CE2001 "unknown type 'Iterator'", also with
   `use <collections/iter>`. It is now CE4025 at the target: an iterator is a target of an
   extension method, but not of a perk implementation. The help writes the method as an
-  extension method (#1515).
+  extension method (#1515). A name in the item type that names no type
+  (`Iterator@(Strnig)`) is CE2001 beside the CE4025.
 - A call `i32.default()` with no `use <default>` is CE2102 as before, but the help now names
   the import (add `use <default>`) and not an `extend ... static` declaration. The rule
   applies to each static method of a perk that a source stdlib module declares and the unit

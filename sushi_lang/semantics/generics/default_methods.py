@@ -38,22 +38,19 @@ def materialize_default_methods(impl: 'ExtendWithDef', target_type: 'Type',
     """
     from sushi_lang.semantics.ast import ExtendWithDef
 
-    omitted = [sig for sig in tables.perk_impls.omitted_defaults(impl) if sig.name == method]
-    if not omitted or tables.perk_impls.missing_methods(impl):
+    omitted = next((sig for sig in tables.perk_impls.omitted_defaults(impl)
+                    if sig.name == method), None)
+    if omitted is None or tables.perk_impls.missing_methods(impl):
         return None
     perk = impl.perk_name
-    unit = tables.perks.units.get(perk)
-    filename = tables.perks.files.get(perk)
-    methods = [_copy(sig.default, target_type, perk, unit, filename, substitutor)
-               for sig in omitted]
+    copy = _copy(omitted.default, target_type, perk, tables.perks.units.get(perk),
+                 tables.perks.files.get(perk), substitutor)
     # The key of the copy of the perk for the type: the growth rule reads the chain
     # through it (#1505).
     from sushi_lang.semantics.generics.extension_targets import perk_copy_key
-    key = perk_copy_key(target_type, perk)
-    for copy in methods:
-        copy.instance_key = key
+    copy.instance_key = perk_copy_key(target_type, perk)
     return ExtendWithDef(
-        loc=impl.loc, target_type=target_type, perk_name=perk, methods=methods,
+        loc=impl.loc, target_type=target_type, perk_name=perk, methods=[copy],
         target_type_span=impl.target_type_span, perk_name_span=impl.perk_name_span,
         is_synthesized=True, is_default_block=True)
 

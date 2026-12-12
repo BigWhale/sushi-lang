@@ -303,13 +303,13 @@ class ConstraintValidator:
         if constraint_name == PerkCollector.CLONE_PERK:
             return self._clone_resources(type_arg)
         if constraint_name in CONTRACTS or constraint_name == PerkCollector.HASHABLE_PERK:
-            refused: list = []
+            refused: List[Type] = []
             self._derived_implements(type_arg, constraint_name, refused)
             return refused
         return [type_arg]
 
     def _derived_implements(self, type_arg: Type, constraint_name: str,
-                            refused: Optional[list] = None,
+                            refused: Optional[List[Type]] = None,
                             answered: Optional[List[Type]] = None) -> bool:
         """Does the compiler derive this contract for the type? Then it satisfies it.
 

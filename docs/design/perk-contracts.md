@@ -325,7 +325,8 @@ fn main() i32:
   its calls gave no second diagnostic. `refuse_mismatched_methods`
   (`passes/types/perks.py`) records each such method in the refusal record of the perk
   implementations, for the whole program before the first unit, with the one judgment
-  (`_verdict`) that reports CE4004; `declaration_was_refused` reads the record at the call. The
+  (`_verdict`) that reports CE4004, CE0133 and CE4014; `declaration_was_refused` reads the
+  record at the call. The
   arguments of the call are still checked, and a call of a method that matches keeps its own
   diagnostics.
 - The compiler checks a default body ONE time, at the perk, with an opaque `Self` that the perk and

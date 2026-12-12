@@ -1145,9 +1145,9 @@ diagnostic to show.
   A lookup of a default method that a held implementation omits goes into the record as
   (type, method) (`BodyRecord.defaults`): the copy of a default is cut on its question
   (#1516), and it is not a part of the interface of the unit of the perk, so the key of the
-  unit that asks does not change when the copy is cut. The record also says whether the object calls a UTF-8 scan (`char_scans`, the
-  `needs_char_scans` rule over the SLIR of the unit), so a build that reuses the unit still
-  links `<collections/strings>` for it.
+  unit that asks does not change when the copy is cut. The record also says whether the
+  object calls a UTF-8 scan (`char_scans`, the `needs_char_scans` rule over the SLIR of the
+  unit), so a build that reuses the unit still links `<collections/strings>` for it.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).

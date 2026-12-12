@@ -12,7 +12,7 @@ Any other static on `Iterator` is CE2102 (`reject_iterator_static`).
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Optional, Protocol, Union, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -51,6 +51,7 @@ from sushi_lang.semantics.typesys import IteratorType, Type, UnknownType, deref_
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.generics.builtin_signatures import BuiltinSignature
+    from sushi_lang.semantics.passes.collect.functions import ExtensionMethod
     from sushi_lang.semantics.passes.types import TypeValidator
 
 
@@ -177,6 +178,11 @@ def check_iterator_new(validator: TypeValidator, node: e.Call,
     return answer
 
 
+class _ReceiverMode(Protocol):
+    """The receiver mode of a method of a perk implementation."""
+    self_mode: Optional[str]
+
+
 def next_call(validator: TypeValidator, value: e.ShirExpr, owner: Type,
               site: Span) -> ResolvedCall:
     """The resolved call of the `next()` of `owner` on `value`: the method of a perk
@@ -186,9 +192,12 @@ def next_call(validator: TypeValidator, value: e.ShirExpr, owner: Type,
     found = resolve_method(validator, owner, "next", extension_rung=lambda: (
         resolve_extension_method(validator, owner, "next", report=True, static=False,
                                  site=site)))
-    method: Any = found.perk.method if found.perk is not None else found.extension
+    extension: Optional[ExtensionMethod] = found.extension
+    method: Union[_ReceiverMode, ExtensionMethod, None] = (
+        cast(_ReceiverMode, found.perk.method) if found.perk is not None else extension)
+    assert method is not None
     callee = Method(value, validator.method_decl(owner, "next"),
                     receiver_mode(method.self_mode).convention)
-    if found.perk is not None:
+    if extension is None or found.perk is not None:
         return ResolvedCall(callee)
-    return user_callee(callee, method, method.method_type_args)
+    return user_callee(callee, extension, extension.method_type_args)
