@@ -126,6 +126,17 @@ def _held_types(ty: Type) -> Iterator[Type]:
             yield held
 
 
+def spelled_parts(ty: Type) -> Iterator[Type]:
+    """The types that `ty` holds in its spelling, one level down: the slots of a composite
+    kind, or the type arguments of an instance (`Box@(i32)` spells `i32`). The fields of a
+    declaration are not part of its spelling."""
+    kind = type(ty).__name__
+    if kind in COMPOSITE_KINDS:
+        yield from _held_types(ty)
+    elif kind in DECLARATION_KINDS:
+        yield from getattr(ty, "generic_args", None) or ()
+
+
 def _declared_types(ty: Type) -> Iterator[Type]:
     """What a declaration holds: a struct's field types, or an enum's payload types.
 

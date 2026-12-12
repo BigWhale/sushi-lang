@@ -1196,17 +1196,24 @@ fixpoint, a started method chain is refused at its call, and else the chain of t
 gap stays (a known gap; an issue asks for written methods that are cut one at a time): a call
 that only reaches another method on a larger copy, where no method grows on its own (`w.b()` in
 `a`, and `b` calls nothing), is finite for functions, but a copy holds every method, so each
-copy names a larger copy. When the calls between the methods of the template make no cycle, and
-the chain of the copy holds only copies of the template, the chain of the copy is the last
-guard: it refuses the ninth copy, as for a function, so a type argument that doubles at each
-step stops at once. A copy that waits for its place is judged only when a call starts the chain
-of one of its methods, or when the fixpoint has nothing more to check. So a chain that main
-enters through a generic function or through the template of another perk has its note at the
-call in main. A perk implementation on one instantiation (`extend Box@(string) with Show`)
-whose instance no early pass interned is dropped before the per-unit loop; when a late cut
-interns the instance, the copy fixpoint puts the implementation back into its unit and checks
-it as it checks a perk copy. No path of `typecheck` types an AST expression, and a family row
-of `METHOD_TYPE_REGISTRY` holds its claim, its argument count and its parameter modes.
+copy names a larger copy, and no method chain sees that growth. So the rule has a bound on the
+size of a perk copy: a copy whose type arguments spell more than `MAX_SPELLED_TYPES` (32)
+types, each repeat counted (`spelled_size`, `generics/instance_growth.py`), is refused with no
+count, at the call that names it, through the one growth path. The copies of an instance that
+the analyzer cuts before the per-unit loop obey the same bound: a larger copy waits for a call.
+The bound makes the compile end for each program: the names of a program are finite, so the
+type arguments of at most 32 spelled types are finite, and each copy is cut one time. A type
+argument that doubles at each step stops after a few steps, also when a method beside it
+rotates its type arguments, and each copy and each message stays short. The largest perk copy
+of a valid program in the test corpus spells 9 types. A copy that waits for its place is
+judged only when a call starts the chain of one of its methods, or when the fixpoint has
+nothing more to check. So a chain that main enters through a generic function or through the
+template of another perk has its note at the call in main. A perk implementation on one
+instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
+dropped before the per-unit loop; when a late cut interns the instance, the copy fixpoint puts
+the implementation back into its unit and checks it as it checks a perk copy. No path of
+`typecheck` types an AST expression, and a family row of `METHOD_TYPE_REGISTRY` holds its
+claim, its argument count and its parameter modes.
 
 **A refusal on the late path.** A constraint refusal of a late request goes to the reporter
 of the body that makes the call. A copy of a refused template reports nothing, so a refusal that the template check gives at the same
