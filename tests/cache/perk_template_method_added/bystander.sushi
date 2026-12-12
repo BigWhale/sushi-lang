@@ -1,0 +1,4 @@
+use "wrap"
+
+public fn make() Wrap@(i32):
+    return Wrap(3)

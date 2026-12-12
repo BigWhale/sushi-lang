@@ -1,0 +1,21 @@
+# The program names a deep instance of the target and calls 'val' on it. The method 'deep'
+# of the same template grows, but no call reaches it, so only 'val' is cut (#1524).
+# EXPECT_STDOUT_EXACT: "5\n"
+perk Deep:
+    fn deep() i32
+    fn val() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+    fn val() i32:
+        return self.n
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))) p = Wrap(5)
+    println(p.val())
+    return 0

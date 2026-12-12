@@ -1,0 +1,19 @@
+# A perk template gives 'Wrap@(T)' its own 'hash'. No call names 'hash' on 'Wrap@(i32)':
+# the derived hash of 'Outer', which holds one, calls it. So the copy of 'hash' is cut
+# with the implementation, and the two values of 'Outer' hash the same.
+# EXPECT_STDOUT_EXACT: "true\n"
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Hashable:
+    fn hash() u64:
+        return 42 as u64
+
+struct Outer:
+    Wrap@(i32) w
+
+fn main() i32:
+    let Outer a = Outer(Wrap(1))
+    let Outer b = Outer(Wrap(2))
+    println(a.hash() == b.hash())
+    return 0

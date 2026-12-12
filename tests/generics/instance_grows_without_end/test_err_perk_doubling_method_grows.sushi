@@ -1,0 +1,23 @@
+# The method 'b' of a perk template calls itself on a copy whose type argument doubles
+# ('Two@(Two@(L, R), Two@(L, R))'). The method grows on its own, as its function twin does:
+# one CE0151 at the call 'w.b()' in 'b', with a note at the call in main, and the compiler
+# stops at once.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_doubling_method_grows.sushi:18:16: error [CE0151]: the copies of the method 'b'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_doubling_method_grows.sushi:22:13"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn b() i32
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn b() i32:
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n + 1)
+        return w.b()
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.b())
+    return 0

@@ -1,0 +1,12 @@
+public perk A:
+    fn a() i32
+    fn c() i32
+
+public struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        return self.n + 1
+    fn c() i32:
+        return self.n + 2
