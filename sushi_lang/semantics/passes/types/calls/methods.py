@@ -17,6 +17,7 @@ from sushi_lang.semantics.generics.constraints import target_bounds_hold
 from sushi_lang.semantics.generics.extension_targets import (
     element_base_key, element_template_takes, target_element)
 from sushi_lang.semantics.passes.collect.functions import GenericExtensionMethod
+from sushi_lang.semantics.passes.collect.perks import refusal_keys
 from ..utils import call_constraint_check, intern_signature
 
 if TYPE_CHECKING:
@@ -949,18 +950,6 @@ def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str
                   and target_bounds_hold(template.target_bounds, args,
                                          validator.tables.holds_bound)]
     return any(method_name in table.missing_methods(impl) for impl in impls)
-
-
-def refusal_keys(receiver_type) -> set:
-    """The keys that a refusal of the collect pass for this type can have: the instance
-    name (#1492), the generic base, and the element base key of an array or an
-    iterator (#1442). `declaration_was_refused` and the CE4022 check read them."""
-    from sushi_lang.semantics.generics.extension_targets import element_base_key
-    from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    from sushi_lang.semantics.type_predicates import generic_base_of
-    return {perk_type_name(receiver_type),
-            generic_base_of(receiver_type) or display_type(receiver_type),
-            element_base_key(receiver_type)} - {None}
 
 
 # The validation half of each built-in family, in the table's order. The claim is the

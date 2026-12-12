@@ -203,7 +203,10 @@ class ConstraintValidator:
             return True
 
         if not self.satisfies(type_arg, constraint_name):
-            if self._mute_for_superperk(type_arg, constraint_name):
+            # A written implementation of the perk was refused, and that refusal is the
+            # one diagnostic (#1521).
+            if (self.perk_table.was_refused(type_arg, constraint_name)
+                    or self._mute_for_superperk(type_arg, constraint_name)):
                 return False
             if pack_index is None:
                 # A pack element is named as the source writes it, `...Ts` (#1070, R6).

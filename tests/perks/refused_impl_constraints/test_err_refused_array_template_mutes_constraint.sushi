@@ -1,0 +1,24 @@
+# The array template declares 'T', which names a type, so CE2124 refuses it. A
+# constraint that needs the perk on an array is the same fault: no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE2124
+perk Show:
+    fn show() string
+
+struct T:
+    i32 v
+
+extend i32 with Show:
+    fn show() string:
+        return "i"
+
+extend@(T: Show) T[] with Show:
+    fn show() string:
+        return "arr"
+
+fn want@(U: Show)(U u) string:
+    return u.show()
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    println(want(a))
+    return 0

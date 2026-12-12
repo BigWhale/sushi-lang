@@ -97,11 +97,17 @@ class PerkTable:
     # the subperk and one of a perk in its superperk closure tell the same fault, so they
     # add nothing, at any depth of the chain (#1493, `same_hierarchy_home`).
     hierarchy_homes: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
-    # The implementations that such a fault refused with no diagnostic, as (type key,
-    # perk). CE4022 does not report the perk of one as missing: the user wrote it.
-    hierarchy_refused: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # Each implementation that the collect pass refused, as (`refusal_key`, perk). The
+    # refusal is the one diagnostic: CE4022 and a constraint (CE4006, CE2090) do not
+    # report the perk of one as missing, because the user wrote it (#1493, #1521).
+    refused_impls: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.
     _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
+
+    def was_refused(self, ty: Type, perk_name: str) -> bool:
+        """The collect pass refused a written implementation of `perk_name` that covers
+        `ty`, and its diagnostic is the one of the fault."""
+        return any((key, perk_name) in self.refused_impls for key in refusal_keys(ty))
 
     def register(self, perk: PerkDef) -> bool:
         """Register a perk. Returns False if duplicate."""
@@ -851,6 +857,19 @@ def refusal_key(impl: ExtendWithDef, type_name: Optional[str]) -> Optional[str]:
     return type_name
 
 
+def refusal_keys(receiver_type) -> set:
+    """The keys that a refusal of the collect pass for this type can have: the instance
+    name (#1492), the generic base, and the element base key of an array or an
+    iterator (#1442). `declaration_was_refused`, the CE4022 check and the constraint
+    check read them."""
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
+    from sushi_lang.semantics.generics.type_display import display_type
+    from sushi_lang.semantics.type_predicates import generic_base_of
+    return {perk_type_name(receiver_type),
+            generic_base_of(receiver_type) or display_type(receiver_type),
+            element_base_key(receiver_type)} - {None}
+
+
 def perk_type_name(ty: Optional[Type]) -> Optional[str]:
     """Extract a string name from a Type for use in perk implementation tables."""
     if ty is None:
@@ -1350,27 +1369,24 @@ class PerkCollector:
         call of it naming neither, and both bodies would take one symbol.
         """
         held = sorted(self.perk_impls.held(type_name=type_name), key=lambda h: h.perk_name)
-        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held],
-                                        type_name)
+        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held])
 
     def _reject_second_home_on_base(self, impl: ExtendWithDef, base: str, *,
-                                    template: bool, key: Optional[str] = None) -> bool:
+                                    template: bool) -> bool:
         """CE4015 where a template takes part: the template and every type it covers.
 
         A perk's method names are its contract's, so one implementation of each other
         perk on the base is enough to read. A template meets the templates and the
         concrete implementations of its base; a concrete one meets the templates.
-        `key` is the type key of a concrete implementation (`perk_type_name`).
         """
         others = [_Written(t.impl, t.filename, t.unit_name)
                   for t in self.generic_perk_impls.templates(base)]
         if template:
             others += [w for (b, _perk), w in sorted(self._concretes.items())
                        if b == base]
-        return self._reject_shared_name(impl, others, key or base)
+        return self._reject_shared_name(impl, others)
 
-    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written],
-                            key: str) -> bool:
+    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written]) -> bool:
         """One CE4015 for the first method name another perk's implementation gives.
 
         Each side gives ALL the methods of its perk: the written ones, and the defaults
@@ -1379,8 +1395,8 @@ class PerkCollector:
 
         A clash that the perk definition already reported (a subperk that declares a
         method of its superperk, `hierarchy_homes`) refuses the implementation with no
-        second CE4015 (#1493), and records it in `hierarchy_refused` under `key`. A
-        different clash is still reported.
+        second CE4015 (#1493). A different clash is still reported. The caller records
+        the refusal (`_refuse_by_target`).
         """
         reported_before = False
         given: List[Tuple[str, Optional[Span]]] = [
@@ -1411,8 +1427,6 @@ class PerkCollector:
                                  prev_span, previous[1])
                 diag.emit()
                 return True
-        if reported_before:
-            self.perks.hierarchy_refused.add((key, impl.perk_name))
         return reported_before
 
     def _reject_clone_impl(self, impl: ExtendWithDef) -> bool:
@@ -1443,10 +1457,13 @@ class PerkCollector:
             self._refuse_methods(key, impl)
 
     def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
-        """Record every method of a refused implementation, so its calls stay silent:
-        the methods it writes, and the defaults of its perk that it omits (#1501).
+        """Record a refused implementation, so its calls stay silent: the methods it
+        writes, and the defaults of its perk that it omits (#1501). The pair (key, perk)
+        keeps a constraint and CE4022 silent (#1521).
 
         `key` is a base name or an instance name (`refusal_key`)."""
+        if isinstance(impl.perk_name, str):
+            self.perks.refused_impls.add((key, impl.perk_name))
         for method in impl.methods or []:
             self.generic_perk_impls.refuse(key, method.name)
         for sig in self.perk_impls.omitted_defaults(impl):
@@ -1770,8 +1787,7 @@ class PerkCollector:
         base = covering_base(target_type)
         if base is not None and (
                 self._reject_overlap(impl, target_type, base, template=False)
-                or self._reject_second_home_on_base(impl, base, template=False,
-                                                    key=type_name)):
+                or self._reject_second_home_on_base(impl, base, template=False)):
             return _REFUSED
 
         if self._reject_second_home(impl, type_name):

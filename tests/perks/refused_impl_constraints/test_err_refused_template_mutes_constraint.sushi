@@ -1,0 +1,27 @@
+# The template declares 'T', which names a type, so CE2124 refuses it. A constraint that
+# needs the perk on an instance of the base is the same fault: no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE2124
+perk Show:
+    fn show() string
+
+struct T:
+    i32 v
+
+struct Box@(U):
+    U v
+
+extend i32 with Show:
+    fn show() string:
+        return "i"
+
+extend@(T: Show) Box@(T) with Show:
+    fn show() string:
+        return "box"
+
+fn want@(U: Show)(U u) string:
+    return u.show()
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println(want(b))
+    return 0

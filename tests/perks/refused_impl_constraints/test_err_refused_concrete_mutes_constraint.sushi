@@ -1,0 +1,19 @@
+# CE4010 refuses the implementation of Show on S. A constraint that needs Show on S is
+# the same fault: no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE4010
+perk Show:
+    fn show() string
+
+struct S:
+    i32 v
+
+extend S with Show:
+    fn show@(U)() string:
+        return "s"
+
+fn want@(U: Show)(U u) string:
+    return u.show()
+
+fn main() i32:
+    println(want(S(1)))
+    return 0
