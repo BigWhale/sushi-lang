@@ -3274,7 +3274,7 @@ A constraint `T: A` promises each superperk of `A`. With `perk A: Drop`, a gener
 
 **Help:** `an extension method gives an iterator a method: '{header} {method}(...)'`
 
-An iterator (`Iterator@(T)`, `Iterator@(i32)`) is a target of an extension method, but not of a perk implementation. To add a method to an iterator, write it as an extension method: `extend@(T) Iterator@(T) show() string:`. The implementation is refused at its target, and this is the one diagnostic: a call of one of its methods adds no second error. See [Iteration](design/iteration.md).
+An iterator (`Iterator@(T)`, `Iterator@(i32)`) is a target of an extension method, but not of a perk implementation. To add a method to an iterator, write it as an extension method: `extend@(T) Iterator@(T) show() string:`. The implementation is refused at its target, and this is the one diagnostic for the target: a call of one of its methods adds no second error. A name in the item type that names no type (`Iterator@(Strnig)`) is a different fault, and it is [CE2001](#ce2001) beside this one. An unknown perk (`with Nope`) is not reported here: the fix that the help gives (an extension method) removes the perk name. See [Iteration](design/iteration.md).
 
 ## CE5xxx: Foreign function interface errors {#ce5xxx}
 

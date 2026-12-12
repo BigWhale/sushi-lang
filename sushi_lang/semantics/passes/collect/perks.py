@@ -18,7 +18,7 @@ from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
 from sushi_lang.semantics.stdlib_registry import reject_unknown_perk
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, StructType, EnumType, FunctionType, IteratorType, ReceiverType,
-    ReferenceType)
+    ReferenceType, UnknownType)
 from sushi_lang.semantics.generics.extension_targets import RefusalRecord
 
 from .dont_panic import MarkerGate, check_dont_panic
@@ -1414,8 +1414,9 @@ class PerkCollector:
                                 target_type: Optional[Type]) -> bool:
         """CE2110: a function type or a tuple type is not a perk-implementation target.
 
-        The extension path's rule (#771, #864, and ruling 5 of tuples). The caller drops the implementation from both
-        lists, and its methods are recorded, so the one diagnostic is this.
+        The extension path's rule (#771, #864, and ruling 5 of tuples). The caller drops
+        the implementation from both lists, and its methods are recorded, so the one
+        diagnostic is this.
         """
         from sushi_lang.semantics.generics.tuples import is_tuple_type
         if isinstance(target_type, FunctionType):
@@ -1435,20 +1436,30 @@ class PerkCollector:
         """CE4025: an iterator is no target of a perk implementation (#1515).
 
         An extension method is the way to give an iterator a method, so the help writes
-        one, with the name of the first method of the contract. The caller drops the implementation, and its methods are recorded, so a
-        call of one adds no second diagnostic."""
+        one, with the name of the first method of the contract. The caller drops the
+        implementation, and its methods are recorded, so a call of one adds no second
+        diagnostic. A name in the item type that names no type is a fault of its own, and
+        it is CE2001 as for the target of an extension method."""
         target_type = impl.target_type
         if not isinstance(target_type, IteratorType):
             return False
         from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.type_walk import walk_named_types
+        span = impl.target_type_span or impl.perk_name_span
+        declared = {param.name for param in impl.target_params or () if param is not None}
+        reported: Set[str] = set()
+        for held in walk_named_types(target_type.element_type, through_declarations=False):
+            if (isinstance(held, UnknownType) and held.name not in declared
+                    and held.name not in reported and not self.is_declared_type(held.name)):
+                reported.add(held.name)
+                er.emit(self.r, ERR.CE2001, span, name=held.name)
         target = display_type(target_type)
         names = [param.name for param in impl.target_params or () if param is not None]
         header = f"extend@({', '.join(names)}) {target}" if names else f"extend {target}"
         perk = self.perks.get(impl.perk_name) if self.perks is not None else None
         contract = perk.methods if perk is not None else []
         shown = f"'{header} {contract[0].name}(...)'" if contract else f"'{header} ...'"
-        er.emit_with(self.r, ERR.CE4025, impl.target_type_span or impl.perk_name_span,
-                     target=target) \
+        er.emit_with(self.r, ERR.CE4025, span, target=target) \
             .help(f"an extension method gives an iterator a method: {shown}").emit()
         key = refusal_key(impl, perk_type_name(target_type))
         if key is not None:
