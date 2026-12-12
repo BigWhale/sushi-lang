@@ -2,7 +2,7 @@
 from __future__ import annotations
 from collections import Counter
 from contextlib import contextmanager, nullcontext
-from typing import Dict, Iterator, Mapping, Optional, Tuple, Set, TYPE_CHECKING
+from typing import Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
 from dataclasses import dataclass, field
 
 from sushi_lang.semantics.generics.types import GenericEnumType, GenericStructType
@@ -12,7 +12,7 @@ from sushi_lang.internals.report import Reporter, Span
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.ast import FuncDef
-    from sushi_lang.semantics.generics.instance_growth import GrowthView
+    from sushi_lang.semantics.generics.instance_growth import GrowthView, Lookup
     from sushi_lang.semantics.passes.collect.functions import GenericFuncDef, FunctionTable
     from sushi_lang.semantics.passes.collect.enums import EnumTable
     from sushi_lang.semantics.passes.collect.structs import StructTable
@@ -279,8 +279,8 @@ class Monomorphizer:
                 site=(span, filename), report=report)
 
     def required_by(self, key: object,
-                    parents: Optional[Mapping[object, object]] = None,
-                    sites: Optional[Mapping[object, tuple]] = None) -> Optional[tuple]:
+                    parents: Optional['Lookup'] = None,
+                    sites: Optional['Lookup'] = None) -> Optional[tuple]:
         """The note at the written site that started the chain of `key`, or None.
 
         A nested instantiation was named in the body of a copy, and that copy was named
@@ -411,9 +411,9 @@ class Monomorphizer:
         size = type_arguments_size(type_args)
         self.instance_records[key] = (template, size)
         judged: object = key
-        parents: Mapping[object, object] = self.parents
-        sites: Mapping[object, tuple] = self.sites
-        records: Mapping[object, tuple] = self.instance_records
+        parents: Lookup = self.parents
+        sites: Lookup = self.sites
+        records: Lookup = self.instance_records
         limit = MAX_GROWTH
         if view is not None:
             judged, parents, sites, records = (view.node, view.parent_of, view.site_of,

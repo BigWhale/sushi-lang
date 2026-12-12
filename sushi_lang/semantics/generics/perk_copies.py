@@ -27,7 +27,6 @@ copies goes up to the first call.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from collections.abc import Mapping
 from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from sushi_lang.semantics.generics.instance_growth import MAX_GROWTH, GrowthView
@@ -194,6 +193,8 @@ class PerkCopies:
         self._started: Dict[object, bool] = {}
         # The methods of a refused copy that the rule judged after the refusal.
         self._after_refusal: Set[object] = set()
+        # The templates (their identity) that a CE0151 of a perk copy refused.
+        self._reported: Set[object] = set()
         # Each call between two perk copies, as (called copy, calling copy, calling method,
         # called method), until the two copies have a growth record
         # (`Monomorphizer.instance_records`); then the call goes into the calls between the
@@ -296,9 +297,7 @@ class PerkCopies:
         if link in self._links:
             return self._links[link]
         self._links[link] = None
-        _kind, key, method = link
-        calls = [call for call in self._calls_into.get(key, ())
-                 if call.method == method and (call.parent, call.caller) != (key, method)]
+        calls = self._calls_of(link)
         chosen = next((call for call in calls if call.parent is None), None)
         if chosen is None:
             chosen = next((call for call in calls
@@ -307,6 +306,13 @@ class PerkCopies:
             chosen = calls[0]
         self._links[link] = chosen
         return chosen
+
+    def _calls_of(self, link: tuple) -> List[_Call]:
+        """The calls that name the method of `link` in its copy, in their order, with no
+        call of the method in its own body."""
+        _kind, key, method = link
+        return [call for call in self._calls_into.get(key, ())
+                if call.method == method and (call.parent, call.caller) != (key, method)]
 
     @staticmethod
     def _parent_link(call: _Call) -> object:
@@ -353,12 +359,10 @@ class PerkCopies:
         monomorphizer = self.monomorphizer
 
         def link_of(item: tuple) -> Optional[_Call]:
-            if cycle is not None:
-                _kind, key, method = item
-                for call in self._calls_into.get(key, ()):
-                    if (call.method == method and method is not None
-                            and call.caller is not None and _is_perk_copy_key(call.parent)
-                            and (call.parent, call.caller) != (key, method)
+            method = item[2]
+            if cycle is not None and method is not None:
+                for call in self._calls_of(item):
+                    if (call.caller is not None and _is_perk_copy_key(call.parent)
                             and _reaches(cycle, method, call.caller)
                             and self._is_started(self._parent_link(call))):
                         return call
@@ -413,7 +417,14 @@ class PerkCopies:
         The chain of each method that a call names in the copy is judged on its own
         (#1518), so two growing methods give two CE0151, and a method that only a growing
         method reaches gives none, as for generic functions. A copy that no call names yet,
-        and a forced refusal, judge the chain of the copy (its growth record)."""
+        and a forced refusal, judge the chain of the copy (its growth record).
+
+        When no method chain can grow, the chain of the copy is the last guard
+        (`_needs_the_copy_guard`): a call that only reaches another method on a larger copy
+        names a larger copy in each copy, because a copy holds every method, so the chain
+        of the copies has no end although no method grows on its own (a known gap to the
+        function twin, which compiles). Without the guard the fixpoint runs to its bound,
+        and a type argument that doubles at each step makes that too slow."""
         if not self.judges_growth:
             return False
         from sushi_lang.semantics.generics.extension_targets import perk_copy_key
@@ -432,8 +443,36 @@ class PerkCopies:
                 self._after_refusal.add(link)
                 refused = True
         if refused:
+            self._reported.add(template_id)
             self._judge_after_refusal(key)
+        elif self._needs_the_copy_guard(key, template_id) and judge_perk_copy(
+                self.monomorphizer, template_id, target, perk, self._methods.get(key)):
+            self._reported.add(template_id)
+            refused = True
         return refused
+
+    def _needs_the_copy_guard(self, key: object, template_id: object) -> bool:
+        """Is the chain of the copy the last guard for `key` (`_judge`)? Only when no
+        method of the template can grow on its own: the calls between its methods make no
+        cycle, so no method chain is longer than the count of the methods. And only for a
+        chain of copies of this template alone: a chain through a function copy is judged
+        by the function and the method chains. A template with a CE0151 already needs no
+        guard."""
+        if template_id in self._reported:
+            return False
+        calls = self._calls_between_methods(template_id)
+        if any(_reaches(calls, called, caller) for caller, called in calls):
+            return False
+        monomorphizer = self.monomorphizer
+        seen: Set[object] = set()
+        current: object = key
+        while current is not None and current not in seen:
+            seen.add(current)
+            record = monomorphizer.instance_records.get(current)
+            if not _is_perk_copy_key(current) or record is None or record[0] != template_id:
+                return False
+            current = monomorphizer.parents.get(current)
+        return True
 
     def _refuse_at_the_bound(self, key: object, links: List[tuple]) -> bool:
         """The copy fixpoint stopped at its bound with the copy `key` still waiting: the
@@ -448,11 +487,21 @@ class PerkCopies:
         if started:
             return judge_perk_copy(self.monomorphizer, template_id, target, perk,
                                    started[0][2], force=True, view=self._view(started[0]))
-        if self.monomorphizer.growing_sites:
-            self.monomorphizer.refuse_silently(key)
+        if self._refuses_quietly(key, template_id):
             return True
         return judge_perk_copy(self.monomorphizer, template_id, target, perk,
                                self._methods.get(key), force=True)
+
+    def _refuses_quietly(self, key: object, template_id: object) -> bool:
+        """Refuse the copy `key`, which no call of a started chain reaches, with no
+        diagnostic of its own when its template has a CE0151 already: a copy holds every
+        method, so the chains of the template that the program reported make such copies,
+        and none of them has a function twin. A CE0151 of another template or of a function
+        does not hide it."""
+        if template_id not in self._reported:
+            return False
+        self.monomorphizer.refuse_silently(key)
+        return True
 
     def _judge_after_refusal(self, key: object) -> None:
         """The chain of each other method of the refused copy `key`, one time each.
@@ -575,8 +624,8 @@ class PerkCopies:
                 if not release:
                     waiting.append((template, copy))
                     continue
-                if self.judges_growth and self.monomorphizer.growing_sites:
-                    self.monomorphizer.refuse_silently(key)
+                if self.judges_growth and self._refuses_quietly(
+                        key, perk_template_id(template)):
                     continue
             if not self._judge(perk_template_id(template), target, perk):
                 handed.append((template, copy))
@@ -634,21 +683,20 @@ class PerkCopies:
         return handed
 
 
-class _Answers(Mapping):
-    """A read-only mapping that answers each key with a function (None for no answer):
-    the links of one method chain (`PerkCopies._view`)."""
+class _Answers:
+    """A lookup (`instance_growth.Lookup`) that answers each key with a function (None for
+    no answer): the links of one method chain (`PerkCopies._view`). It has no keys to
+    list, so it is no `Mapping`."""
 
     def __init__(self, answer: Callable[[object], object]) -> None:
         self._answer = answer
+
+    def get(self, item: object, default: Any = None) -> Any:
+        answer = self._answer(item)
+        return default if answer is None else answer
 
     def __getitem__(self, item: object) -> Any:
         answer = self._answer(item)
         if answer is None:
             raise KeyError(item)
         return answer
-
-    def __iter__(self) -> Iterator[object]:
-        return iter(())
-
-    def __len__(self) -> int:
-        return 0

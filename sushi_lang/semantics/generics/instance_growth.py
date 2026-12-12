@@ -17,10 +17,19 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from typing import Iterable, Iterator, Mapping
+from typing import Any, Iterable, Iterator, Protocol
 
 from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import Type
+
+class Lookup(Protocol):
+    """What the rule reads of a parent map, a site map and a record map: `get` and an
+    index. A dict is one; a `GrowthView` gives lookups that answer with a function."""
+
+    def get(self, key: Any, default: Any = None) -> Any: ...
+
+    def __getitem__(self, key: Any) -> Any: ...
+
 
 # How many earlier and smaller copies of one template a chain may hold before it is
 # judged to grow without end.
@@ -40,8 +49,8 @@ def type_arguments_size(type_args: Iterable[Type]) -> int:
     return size
 
 
-def chain_records(key: object, parents: Mapping[object, object],
-                  records: Mapping[object, tuple]) -> Iterator[tuple[object, tuple]]:
+def chain_records(key: object, parents: Lookup,
+                  records: Lookup) -> Iterator[tuple[object, tuple]]:
     """Each copy of the chain that ends at `key` that the rule judged, `key` first, as
     (key, record). A parent with no record (an extension copy of a written type) is
     passed over."""
@@ -55,8 +64,8 @@ def chain_records(key: object, parents: Mapping[object, object],
         current = parents.get(current)
 
 
-def cycle_copies(key: object, parents: Mapping[object, object],
-                 records: Mapping[object, tuple]) -> list:
+def cycle_copies(key: object, parents: Lookup,
+                 records: Lookup) -> list:
     """The copies of one turn of the cycle of the chain that ends at `key`: from `key` up
     to the nearest earlier copy of its template, that copy not included.
 
@@ -80,8 +89,8 @@ def cycle_copies(key: object, parents: Mapping[object, object],
 
 
 def grows_without_end(key: object, template: object, size: int,
-                      parents: Mapping[object, object],
-                      records: Mapping[object, tuple], limit: int = MAX_GROWTH) -> bool:
+                      parents: Lookup,
+                      records: Lookup, limit: int = MAX_GROWTH) -> bool:
     """Does the chain that ends at `key` hold `limit` smaller copies of `template`?
 
     `records` holds the template and the size of each key that was judged.
@@ -105,8 +114,8 @@ class GrowthView:
     whose chain gives the note of CE0151 when the chain of `node` starts at no written
     call."""
     node: object
-    parent_of: Mapping[object, object]
-    site_of: Mapping[object, tuple]
-    record_of: Mapping[object, tuple]
+    parent_of: Lookup
+    site_of: Lookup
+    record_of: Lookup
     limit: int = MAX_GROWTH
     note_key: object = None

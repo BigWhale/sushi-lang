@@ -1172,38 +1172,41 @@ target comes from the miss hook of the perk-implementation table, which also cut
 an array target (`on_perk_miss`, `PerkCopies`, `semantics/generics/perk_copies.py`): a hook of
 a table, and no shape of the IR. The first lookup that misses cuts the copy for that perk or
 that method, and the copy fixpoint places its body in the home unit of its template and
-checks it. A copy holds every method of its template, and the key of a copy holds the type
-and the perk and no method. The growth rule (CE0151) reads the chain of each METHOD of a
-copy, as it reads the chain of a generic function (#1518; ruling of 2026-12-12: a perk chain
-behaves as a function chain). `PerkCopies` keeps every call that names a copy, with the
-method that it calls and the method that makes it. A link of a method chain is (copy,
-method), and its parent is the link of the method that makes the call: a call in a written
-body first, then a call whose chain a call starts, then the first call. A link counts only
-the earlier links of the same template and the same method. So two growing methods give two
-CE0151, two calls of one method (`w.deep() + w.deep()`) and two methods that call each other
-give one, a method that does not grow (it rotates its type arguments) gives none, and a call
-that only reaches a growing method (`w.b()` in `a`) gives no CE0151 of its own. A copy that
-one method chain refuses is not placed, so the chain of another method of the copy stops
-there. Such a method is judged again with a count of two, when a call starts its chain and
-its own call is on a cycle of the calls between the methods of the template: it made the copy
-larger two times before, so it grows at each copy (a default copy is cut after the written
-methods, #1516). A copy that no call names is judged by the chain of the copy. A copy that no
-call of a started chain reaches has no function twin: a copy holds every method, so the chains
-that the program reported make such copies with no end (a method that rotates its type
-arguments beside a growing one). When the program has a CE0151 already, such a copy is refused
-with no diagnostic of its own; at the bound of the fixpoint, a started method chain is refused
-at its call, and else the chain of the copy. One gap stays: a call that only reaches another method on a larger copy, where no
-method grows on its own (`w.b()` in `a`, and `b` calls nothing), is finite for functions, but
-a copy holds every method, so each copy names a larger copy, and the fixpoint refuses the copy
-at its bound. A copy that waits for its place is judged only when a call starts the chain of
-one of its methods, or when the fixpoint has nothing more to check. So a chain that main
-enters through a generic function or through the template of another perk has its note at
-the call in main. A perk implementation
-on one instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
-dropped before the per-unit loop; when a late cut interns the instance, the copy fixpoint puts
-the implementation back into its unit and checks it as it checks a perk copy. No path of
-`typecheck` types an AST expression, and a family row of `METHOD_TYPE_REGISTRY` holds its
-claim, its argument count and its parameter modes.
+checks it. A copy holds every method of its template, and the key of a copy holds the type and
+the perk and no method. The growth rule (CE0151) reads the chain of each METHOD of a copy, as
+it reads the chain of a generic function (#1518; ruling of 2026-12-12: a perk chain behaves as
+a function chain). `PerkCopies` keeps every call that names a copy, with the method that it
+calls and the method that makes it. A link of a method chain is (copy, method), and its parent
+is the link of the method that makes the call: a call in a written body first, then a call
+whose chain a call starts, then the first call. A link counts only the earlier links of the
+same template and the same method. So two growing methods give two CE0151, two calls of one
+method (`w.deep() + w.deep()`) and two methods that call each other give one, a method that
+does not grow (it rotates its type arguments) gives none, and a call that only reaches a
+growing method (`w.b()` in `a`) gives no CE0151 of its own. A copy that one method chain
+refuses is not placed, so the chain of another method of the copy stops there. Such a method is
+judged again with a count of two, when a call starts its chain and its own call is on a cycle
+of the calls between the methods of the template: it made the copy larger two times before, so
+it grows at each copy (a default copy is cut after the written methods, #1516). A copy that no
+call names is judged by the chain of the copy. A copy that no call of a started chain reaches
+has no function twin: a copy holds every method, so the chains that the program reported make
+such copies with no end (a method that rotates its type arguments beside a growing one). When
+the template of such a copy has a CE0151 already, the copy is refused with no diagnostic of its
+own (a CE0151 of another template or of a function does not hide it); at the bound of the
+fixpoint, a started method chain is refused at its call, and else the chain of the copy. One
+gap stays (a known gap; an issue asks for written methods that are cut one at a time): a call
+that only reaches another method on a larger copy, where no method grows on its own (`w.b()` in
+`a`, and `b` calls nothing), is finite for functions, but a copy holds every method, so each
+copy names a larger copy. When the calls between the methods of the template make no cycle, and
+the chain of the copy holds only copies of the template, the chain of the copy is the last
+guard: it refuses the ninth copy, as for a function, so a type argument that doubles at each
+step stops at once. A copy that waits for its place is judged only when a call starts the chain
+of one of its methods, or when the fixpoint has nothing more to check. So a chain that main
+enters through a generic function or through the template of another perk has its note at the
+call in main. A perk implementation on one instantiation (`extend Box@(string) with Show`)
+whose instance no early pass interned is dropped before the per-unit loop; when a late cut
+interns the instance, the copy fixpoint puts the implementation back into its unit and checks
+it as it checks a perk copy. No path of `typecheck` types an AST expression, and a family row
+of `METHOD_TYPE_REGISTRY` holds its claim, its argument count and its parameter modes.
 
 **A refusal on the late path.** A constraint refusal of a late request goes to the reporter
 of the body that makes the call. A copy of a refused template reports nothing, so a refusal that the template check gives at the same

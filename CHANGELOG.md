@@ -175,21 +175,21 @@ the end of this section.
   of a template and a generic function, the CE0151 can now name the other template, at its
   own call.
 - **Each growing call of a perk template gets its own CE0151 (#1518).** Two methods of one
-  generic-target perk implementation that each call themselves on a larger instance gave
-  one CE0151, and the second fault was not shown. The copy of the template is the same for
-  the two methods, so the second chain met a copy that the first chain refused, and the
-  growth rule said nothing. The rule now reads the chain of each method of a perk copy, as
-  it reads the chain of a generic function, and a perk chain gives the CE0151 of its
-  function twin. Two methods that each call themselves on a larger instance are two faults,
-  also when one of them is a default of the perk. Two calls of one method
-  (`w.deep() + w.deep()`) are one fault, and two methods that call each other
-  (`w.b()` in `a`, `w.a()` in `b`) are one fault. A method that does not grow, beside a
-  growing one (a method that rotates its type arguments), gets no CE0151; it got a false
-  one before. A call that only reaches a growing method (`w.b()` in `a`, where `b` grows)
-  gets no CE0151 of its own; it got one before. One difference from a function chain
-  stays: when no method grows on its own and a method only calls another method on a larger
-  instance, each copy (which holds every method) names a larger copy, and the copy fixpoint
-  refuses the chain at its bound with one CE0151 at that call.
+  generic-target perk implementation that each call themselves on a larger instance gave one
+  CE0151, and the second fault was not shown. The copy of the template is the same for the
+  two methods, so the second chain met a copy that the first chain refused, and the growth
+  rule said nothing. The rule now reads the chain of each method of a perk copy, as it reads
+  the chain of a generic function, and a perk chain gives the CE0151 of its function twin.
+  Two methods that each call themselves on a larger instance are two faults, also when one
+  of them is a default of the perk. Two calls of one method (`w.deep() + w.deep()`) are one
+  fault, and two methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one
+  fault. A method that does not grow, beside a growing one (a method that rotates its type
+  arguments), gets no CE0151; it got a false one before. A call that only reaches a growing
+  method (`w.b()` in `a`, where `b` grows) gets no CE0151 of its own; it got one before. One
+  difference from a function chain stays: when no method grows on its own and a method only
+  calls another method on a larger instance, each copy (which holds every method) names a
+  larger copy, and the chain of the copies is refused at its ninth copy with one CE0151 at
+  that call, also when the type argument doubles at each step.
 - **The note of a perk chain that a function or another perk enters is at the call in
   main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
   or calls a method of another perk template that calls it, the CE0151 had no note, or a
