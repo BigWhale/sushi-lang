@@ -1,0 +1,31 @@
+# The methods 'a' and 'b' of a perk template call each other: 'b' calls 'a' on a copy one
+# level larger, and 'a' calls 'b' on the smaller 'Two@(i32, i32)', so the cycle is finite.
+# 'a' also calls 'c' on a copy whose type argument doubles, and 'c' calls nothing. The
+# function twin compiles, so this program compiles too, at once (#1525).
+# EXPECT_STDOUT_EXACT: "10\n"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn a() i32
+    fn b() i32
+    fn c() i32
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(i32, i32) z = Two(self.n + 1)
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n)
+        return z.b() + w.c()
+    fn b() i32:
+        if (self.n > 5):
+            return 0
+        let Two@(Two@(L, R), R) v = Two(self.n + 1)
+        return v.a()
+    fn c() i32:
+        return self.n
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.a())
+    return 0

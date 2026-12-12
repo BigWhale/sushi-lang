@@ -1,0 +1,32 @@
+# The same cycle as in the fixture before, but 'b' is a default method of the perk: it
+# calls 'a' on 'Two@(Self, i32)', one level larger, and 'a' calls 'b' on the smaller
+# 'Two@(i32, i32)'. 'a' also calls 'c' on a doubling copy. The program compiles (#1525).
+# EXPECT_STDOUT_EXACT: "10\n"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn a() i32
+    fn c() i32
+    fn n() i32
+    fn b() i32:
+        if (self.n() > 5):
+            return 0
+        let Two@(Self, i32) v = Two(self.n() + 1)
+        return v.a()
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(i32, i32) z = Two(self.n + 1)
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n)
+        return z.b() + w.c()
+    fn c() i32:
+        return self.n
+    fn n() i32:
+        return self.n
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.a())
+    return 0
