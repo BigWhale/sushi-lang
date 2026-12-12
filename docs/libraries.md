@@ -404,7 +404,7 @@ Example output, with `--docs`:
 ```
 Library: mylib
 Version: 1.0.0
-Compiler: 0.19.0
+Compiler: 0.19.1
 Requires compiler: ~0.14
 Protocol: 3.0
 
