@@ -53,7 +53,7 @@ reference type, and the position that holds it decides whether it takes one.
 from __future__ import annotations
 
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import raise_internal_error
@@ -149,6 +149,7 @@ from sushi_lang.semantics.written_types import written_name
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.collect.functions import ExtensionMethod, FuncSig, Param
     from sushi_lang.semantics.passes.types import TypeValidator
+    from sushi_lang.semantics.passes.types.visit.method_templates import UserMethod
 
 
 def check_call(validator: TypeValidator, node: e.Call,
@@ -381,8 +382,8 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
         if _refused_perk_method(validator, node, owner, name):
             return None
         return check_perk_static_call(validator, node, owner, name, typed)
-    user = found.extension
-    if user is None or user.method is RESOLUTION_REPORTED:
+    user = cast('UserMethod', found.extension)
+    if user.method is RESOLUTION_REPORTED:
         return None
     if user.method is None:
         if declaration_was_refused(validator, owner, name):

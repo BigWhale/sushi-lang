@@ -1,8 +1,8 @@
 # One perk template, reached from `Wrap@(i32)` and from `Wrap@(string)`. Each makes a chain
 # that grows without end, but both grow through the one call `w.a()` in the template: one
-# fault, so one CE0151, with a note at the call in main that started the chain that is
-# reported. The note is at the first call in main, for each hash seed.
+# fault, so one CE0151, with a note at the first call in main, for each hash seed.
 # EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: note: this instance is required by the call here
 # EXPECT_STDERR_CONTAINS: test_err_two_chains_of_one_template_two_roots.sushi:17:16: error [CE0151]
 # EXPECT_STDERR_CONTAINS: test_err_two_chains_of_one_template_two_roots.sushi:22:13
 perk A:

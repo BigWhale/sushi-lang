@@ -54,7 +54,7 @@ def _validator(written: str, *, lost: Optional[str] = None,
         in_synthesized_body=False, errors_offered=lambda: 0, reporter=None,
         extension_table=SimpleNamespace(by_type=by_type),
         generic_extension_table=SimpleNamespace(by_type={}),
-        perk_impl_table=SimpleNamespace(units={}, implementations={}))
+        perk_impl_table=SimpleNamespace())
 
 
 def _init(variant: str) -> e.EnumInit:

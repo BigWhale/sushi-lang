@@ -42,7 +42,7 @@ class _NoMethods:
 
 
 def _validator(answers: TypeckResults) -> SimpleNamespace:
-    empty = SimpleNamespace(by_type={}, implementations={}, units={})
+    empty = SimpleNamespace(by_type={})
     return SimpleNamespace(perk_impl_table=_NoMethods(), derived_methods=_NoMethods(),
                            extension_table=empty, generic_extension_table=empty,
                            refused_locals=frozenset(), reporter=None,

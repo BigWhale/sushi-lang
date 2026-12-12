@@ -265,11 +265,11 @@ class ConstraintValidator:
         """Record a muted refusal for each type with a written `perk` and no `parent`."""
         from sushi_lang.semantics.passes.collect.perks import MutedRefusal
         muted = False
-        seen: Set[str] = set()
+        seen: Set[Type] = set()
         for held in types:
-            if str(held) in seen:
+            if held in seen:
                 continue
-            seen.add(str(held))
+            seen.add(held)
             own = self._own_implementation(held, perk)
             if own is not None and not self.holds_own(held, parent):
                 impl, unit_name, filename = own

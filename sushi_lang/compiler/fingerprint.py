@@ -317,7 +317,8 @@ def _perk_signature(perk) -> str:
     (#1476): an implementor in another unit gets a copy of it, so an edit of the body alone
     rebuilds that implementor."""
     methods = ",".join(
-        f"{m.name}({_receiver_signature(m)};{_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
+        f"{m.name}({_receiver_signature(m)};{_params_signature(m.params)})"
+        f"->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
         f"{f'=default:{_node_digest(m.body)}' if m.body is not None else ''}"
         for m in perk.methods
