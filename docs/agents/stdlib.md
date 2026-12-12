@@ -144,7 +144,8 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   (`""`), `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` (empty). The generic
   implementations have no bound. The module imports `<collections/hashmap>`. There is no
   derive, and `Default` is not a predefined perk. Without `use <default>`, `i32.default()`
-  is CE2102.
+  is CE2102, or CE3022 when another unit of the build imports `<default>`: a perk method
+  on a concrete type needs the implementing unit in reach (R8, #1522).
 - **`<time>` is Sushi source**: `src_sushi/time.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `_virtual_units` row) calls `nanosleep()` and `clock_gettime()` of the C library through an
   `unsafe external` block, and reads the clock ids, `TIMESPEC_SIZE` and `EINTR` from

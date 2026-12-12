@@ -1,0 +1,13 @@
+# A call through a bound does not read the reach (#1522). The generic unit imports only
+# the perks, this unit does not import the implementation on `i32`, and the default body
+# of `Sized` calls `size` on `i32` in the unit of the perk. A bound is satisfied in the
+# whole build.
+# EXPECT_STDOUT_EXACT: "15\n1\n"
+# EXPECT_NO_LEAKS: true
+use "helpers/pmr_shape_generic"
+use "helpers/pmr_shape_loader"
+
+fn main() i32:
+    println(measure(5))
+    println(unit_of@(i32)())
+    return loaded()

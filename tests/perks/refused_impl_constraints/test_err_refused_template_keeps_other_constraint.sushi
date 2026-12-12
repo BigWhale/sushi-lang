@@ -1,0 +1,32 @@
+# The refusal of the template of Box mutes only the constraint on a Box. P has no
+# implementation of Show, which is a different fault: CE4006 names P.
+# EXPECT_ERROR_CODES_EXACT: CE2124, CE4006
+# EXPECT_STDERR_CONTAINS: "type P does not implement perk Show"
+perk Show:
+    fn show() string
+
+struct T:
+    i32 v
+
+struct P:
+    i32 v
+
+struct Box@(U):
+    U v
+
+extend i32 with Show:
+    fn show() string:
+        return "i"
+
+extend@(T: Show) Box@(T) with Show:
+    fn show() string:
+        return "box"
+
+fn want@(U: Show)(U u) string:
+    return u.show()
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println(want(b))
+    println(want(P(1)))
+    return 0

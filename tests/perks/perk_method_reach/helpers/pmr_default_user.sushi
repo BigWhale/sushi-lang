@@ -1,0 +1,4 @@
+use <default>
+
+public fn zero() i32:
+    return i32.default()

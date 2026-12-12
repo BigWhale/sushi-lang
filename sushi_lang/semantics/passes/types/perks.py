@@ -11,7 +11,6 @@ from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.passes.collect.perks import PerkTable
     from sushi_lang.semantics.tables import SymbolTables
 
 
@@ -273,16 +272,8 @@ def reject_unmet_superperks(tables: 'SymbolTables', impl: ExtendWithDef,
     validator = tables.bound_validator()
     for edge in perks.direct_superperks(impl.perk_name):
         if (not validator.holds_own(target, edge.name)
-                and not _refused_for_a_hierarchy(perks, target, edge.name)):
+                and not perks.was_refused(target, edge.name)):
             _emit_unmet(perks, impl, target, edge, reporter, filename)
-
-
-def _refused_for_a_hierarchy(perks: 'PerkTable', target: Type, perk_name: str) -> bool:
-    """The written implementation of `perk_name` on the target was refused with no
-    diagnostic, for a hierarchy fault that the perk definition reported (#1493)."""
-    from sushi_lang.semantics.passes.types.calls.methods import refusal_keys
-    return any((key, perk_name) in perks.hierarchy_refused
-               for key in refusal_keys(target))
 
 
 def _emit_unmet(perks, impl: ExtendWithDef, target: Type, edge, reporter: Reporter,

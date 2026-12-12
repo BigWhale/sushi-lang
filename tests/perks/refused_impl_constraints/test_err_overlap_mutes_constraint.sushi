@@ -1,0 +1,25 @@
+# CE4002 refuses the template of Show on Box: the implementation on Box@(i32) came
+# first. A constraint that needs Show on Box@(f64), which the template covers, is the
+# same fault: no CE4006.
+# EXPECT_ERROR_CODES_EXACT: CE4002
+perk Show:
+    fn show() string
+
+struct Box@(U):
+    U v
+
+extend Box@(i32) with Show:
+    fn show() string:
+        return "c"
+
+extend@(T) Box@(T) with Show:
+    fn show() string:
+        return "box"
+
+fn want@(U: Show)(U u) string:
+    return u.show()
+
+fn main() i32:
+    let Box@(f64) b = Box(1.0)
+    println(want(b))
+    return 0

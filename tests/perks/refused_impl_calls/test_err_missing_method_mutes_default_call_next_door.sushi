@@ -1,0 +1,10 @@
+# The implementation of Tagged in the helper unit misses the required method 'tag'
+# (CE4005). The calls of the default 'loud' in this unit give no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+use "helpers/tagged_point" as t
+
+fn main() i32:
+    let t.Point p = t.Point(1)
+    println(p.loud())
+    println(p.loud())
+    return 0

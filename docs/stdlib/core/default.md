@@ -12,7 +12,10 @@ use <default>
 ```
 
 The import brings the name `Default`. A program that does not import the module gets
-`CE2102` for `i32.default()`: `i32` has no static method `default`.
+`CE2102` for `i32.default()`: `i32` has no static method `default`. Each unit that calls
+`default()` on a concrete type needs the import, also when another unit of the program
+imports the module: else the call is `CE3022`. A call through a type parameter
+(`T.default()`) needs no import of its own.
 
 ## The perk
 

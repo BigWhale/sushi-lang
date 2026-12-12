@@ -1,0 +1,7 @@
+use "helpers/pmr_loud"
+
+public fn make_horn() Horn:
+    return Horn(3)
+
+public fn level() i32:
+    return 7

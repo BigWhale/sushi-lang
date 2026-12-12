@@ -1,10 +1,11 @@
 # Extension visibility
 
-**Status: RULED 2026-10-10, BUILT.** Epic #1251. This document is normative. It
-replaces three earlier rules:
+**Status: RULED 2026-10-10, BUILT.** Epic #1251. R8 amended 2026-12-12 (#1522). This
+document is normative. It replaces three earlier rules:
 
 - `visibility.md` Ruling 2, for extension methods and static methods ("a method is as
-  visible as its type"). A perk implementation keeps Ruling 2.
+  visible as its type"). A perk implementation keeps Ruling 2 for its home unit and for
+  a bound; a call of its method in another place follows R8.
 - `ufcs-combinators.md`, the section "Program-wide extension visibility (the stated
   asymmetry)".
 - The per-unit import of a stdlib method (#942), for METHODS. A free function, a type, a
@@ -57,7 +58,8 @@ The stdlib is the home of these types. Every stdlib method on a built-in type is
 in every unit with no import. This includes the methods that the backend emits, the
 generator methods, and the `public` extensions that a Sushi-source stdlib module declares
 on a built-in type (`<collections/strings>`, `<collections/iter>`, `<text/ascii>`,
-`<collections/sort>`).
+`<collections/sort>`). It does not include a method of a perk implementation (R8):
+`i32.default()` needs `use <default>`.
 
 ### R2. A stdlib import makes names visible, and never methods
 
@@ -130,12 +132,35 @@ so that each unit writes one `use` line.
 A static method (`extend Vec static at(i32 x, i32 y) Vec`) is an extension with no receiver.
 It takes `public` in the same position, and R4, R5 and R6 apply to it.
 
-### R8. A perk implementation and a conversion do not change
+### R8. A perk implementation: global for a bound, R5 and R6 for a call
 
-`extend T with P` is global and unique for each pair of type and perk, as a Rust `impl` is.
-It takes no marker, and `public` on one of its methods is still [CE6103](../error-catalog.md#ce6103). A
-conversion `extend A as B:` can be declared only in the home unit of its target `B`, so it
-travels with `B` (`error-conversion.md` section 3).
+`extend T with P` is unique for each pair of type and perk in the program, as a Rust
+`impl` is, and it satisfies a bound (`@(T: P)`) in every unit. It takes no marker, and
+`public` on one of its methods is still [CE6103](../error-catalog.md#ce6103).
+
+A call of one of its methods on a concrete type, an instance method (`x.shout()`) or a
+static method (`i32.default()`), follows R5 and R6 by the unit that declares the
+implementation (#1522):
+
+- An implementation in the home unit of its target travels with the type (R5).
+  `f.read_all()` on a `File` needs no import, because `<io/fs>` declares `File` and
+  `extend File with Reader`.
+- An implementation in another unit is visible in that unit and in each unit that imports
+  it, also through a `public use` chain (R6). R1 does not apply to it: `i32.default()`
+  needs `use <default>`, because `<default>` declares `extend i32 with Default` and is not
+  the home of `i32`.
+
+A call that the unit cannot reach is [CE3022](../error-catalog.md#ce3022), with a note at
+the implementation, and its help names the import.
+
+A call through a type parameter or `Self` (`T.default()`, or `x.shout()` where `x` is a
+`T`) does not read the reach: the bound gives the method, as in Rust. The copy of a
+template, the copy of a default body of a perk (it is in the unit of the perk, PC18) and a
+library body do not read it either. An operator and a protocol (`==`, a `foreach` over a
+`next()`) use the implementation in every unit.
+
+A conversion `extend A as B:` can be declared only in the home unit of its target `B`, so
+it travels with `B` (`error-conversion.md` section 3).
 
 ### R9. The syntax
 
@@ -166,10 +191,10 @@ accept it on `extend T with P:` or on `extend A as B:`.
 built-in type, a user extension of that name becomes an error. Additions of this kind are
 rare, and the release notes announce them early.
 
-**C2 and a perk implementation.** A perk implementation is global (R8), so its methods
-are in the same tier as the stdlib methods. This keeps the rule that a method name on one
-type has exactly one home: a perk method and an extension method of one name on one type
-are never both visible.
+**C2 and a perk implementation.** A perk implementation is unique in the program (R8), so
+its methods are in the same tier as the stdlib methods for this rule, also in a unit that
+cannot call them. This keeps the rule that a method name on one type has exactly one home:
+a perk method and an extension method of one name on one type never both exist.
 
 **C4 has no escape in the call.** Sushi has no qualified method call, so a call cannot name
 the unit that it means. The user moves the code that needs each extension into a unit of its
@@ -181,6 +206,7 @@ own. This case is rare, and the rule stays until a real program needs more.
 |---|---|
 | A call of another unit's private extension | the private-name error, [CE3005](../error-catalog.md#ce3005), with the kind word for an extension method and a note at the declaration |
 | A call of a public R6 extension whose unit is in the program but not imported by this unit | an error whose help names the import: ``add `use "bytes"` `` |
+| A call of a method of a perk implementation on a concrete type, in a unit that does not reach the implementation (R8) | [CE3022](../error-catalog.md#ce3022), with a note at the implementation and a help that names the import |
 | A call of a method that no unit of the program declares | [CE2008](../error-catalog.md#ce2008), as before |
 | A unit's own extension that hides an imported public one (C3) | a warning at the own declaration, with a note at the imported one |
 | Two imported public extensions of one name, called in one unit (C4) | an error at the call, with a note at each declaration |

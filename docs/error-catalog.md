@@ -2875,6 +2875,8 @@ A per-platform standard-library module is one bundled source file per platform a
 
 A public extension on a type that its unit does not declare (a built-in type, an array type, the type of another unit) is visible in its own unit and in each unit that imports that unit: with `use "u"`, with `use "u" as x`, or through a `public use` chain. It is not visible in another unit, even when a third unit of the program imports it. A public extension in the unit that declares its target type travels with the type and needs no import. Add the import that the help names.
 
+A method of a perk implementation follows the same rule when it is called on a concrete type: `i32.default()` needs `use <default>` in the unit of the call, because `<default>` implements `Default` on `i32` and is not the home of `i32`. The note points at the implementation. A call through a type parameter (`T.default()`) needs no import.
+
 ### CE3023 {#ce3023}
 
 **Error** · unit
@@ -3781,7 +3783,7 @@ Source file should end with a newline character.
 
 **Message:** `'{flag}' has no effect {reason}`
 
-The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--write-ll` is not written by the incremental build either; `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. The build goes on without the flag.
+The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. The build goes on without the flag.
 
 ### CW0004 {#cw0004}
 

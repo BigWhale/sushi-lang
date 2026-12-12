@@ -757,10 +757,12 @@ def needs_import(table: Optional[VisibilityTable], method: Any, target: Any) -> 
 
 def is_stdlib_builtin_method(method: Any, target: Any) -> bool:
     """R1: is `method` a public extension that a Sushi-source stdlib module declares on a
-    built-in type? Such a method is visible in every unit, with no import."""
+    built-in type? Such a method is visible in every unit, with no import. A method of a
+    perk implementation is not one: `i32.default()` needs `use <default>` (R8, #1522)."""
     from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
     declared_in = getattr(method, "unit_name", None)
     return (getattr(method, "is_public", False) and declared_in is not None
+            and not getattr(method, "is_perk_implementation", False)
             and is_source_stdlib_module(declared_in) and is_builtin_type(target))
 
 
@@ -773,6 +775,21 @@ class ExtensionClaim:
 
     unit_name: Optional[str]
     is_public: bool
+
+
+@dataclass(frozen=True)
+class PerkImplementationClaim:
+    """The unit of a perk implementation, as `extension_reach` reads it (R8, #1522).
+
+    A perk implementation takes no marker, so it is public. R1 does not cover it. The
+    declaration, when it has a file, is where the note of a refused call points.
+    """
+
+    unit_name: Optional[str]
+    filename: Optional[str] = None
+    name_span: Any = None
+    is_public: bool = True
+    is_perk_implementation: bool = True
 
 
 def extensions_collide(table: Optional[VisibilityTable], target: Any,

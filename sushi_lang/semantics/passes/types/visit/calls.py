@@ -298,6 +298,8 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     if called is not None:
         return check_field_call(validator, node, target, receiver, called)
     answer = resolve_dotted(validator, receiver, target.name, node.loc)
+    if answer.rung is MethodRung.REPORTED:
+        return None
     if answer.lent is not None:
         validator.body_answers().record_list_lend(target.recv.shir_id)
         receiver = answer.lent
@@ -374,8 +376,10 @@ def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: 
     extension statics, in the order of the one ladder (`resolve_method`, #1499). A type
     whose dot holds no such static is CE2102, an enum CE2045."""
     found = resolve_method(
-        validator, owner, name, static=True,
+        validator, owner, name, static=True, site=node.loc,
         extension_rung=lambda: resolve_user_method(validator, node, owner, name, static=True))
+    if found.refused:
+        return None
     if found.perk is not None:
         if _refused_perk_method(validator, node, owner, name):
             return None

@@ -1,0 +1,11 @@
+# `i32.default()` needs `use <default>` in the unit of the call, also when another unit
+# of the build imports `<default>` (#1522).
+# EXPECT_ERROR_CODES_EXACT: CE3022
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_CONTAINS: "test_err_perk_reach_default_needs_use.sushi:9:"
+use "helpers/pmr_default_user"
+
+fn main() i32:
+    let i32 x = i32.default()
+    println(x)
+    return zero()

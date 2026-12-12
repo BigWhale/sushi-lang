@@ -1,0 +1,27 @@
+# A target bound `T: A` on a generic-target implementation holds for an instance four
+# levels deep: the check goes down each level to `extend i32 with A` (#1523).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\n"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend i32 with A:
+    fn a() i32:
+        return 0
+    fn b() i32:
+        return 0
+
+extend@(T: A) Wrap@(T) with A:
+    fn a() i32:
+        return 1
+    fn b() i32:
+        return 2
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(i32)))) big = Wrap(1)
+    println(big.b())
+    return 0

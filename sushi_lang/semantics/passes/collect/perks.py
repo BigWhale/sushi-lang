@@ -97,11 +97,17 @@ class PerkTable:
     # the subperk and one of a perk in its superperk closure tell the same fault, so they
     # add nothing, at any depth of the chain (#1493, `same_hierarchy_home`).
     hierarchy_homes: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
-    # The implementations that such a fault refused with no diagnostic, as (type key,
-    # perk). CE4022 does not report the perk of one as missing: the user wrote it.
-    hierarchy_refused: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # Each implementation that the collect pass refused, as (`refusal_key`, perk). The
+    # refusal is the one diagnostic: CE4022 and a constraint (CE4006, CE2090) do not
+    # report the perk of one as missing, because the user wrote it (#1493, #1521).
+    refused_impls: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     # The answer of `superperks_of` for each perk, cleared when a perk is registered.
     _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
+
+    def was_refused(self, ty: Type, perk_name: str) -> bool:
+        """The collect pass refused a written implementation of `perk_name` that covers
+        `ty`, and its diagnostic is the one of the fault."""
+        return any((key, perk_name) in self.refused_impls for key in refusal_keys(ty))
 
     def register(self, perk: PerkDef) -> bool:
         """Register a perk. Returns False if duplicate."""
@@ -358,6 +364,8 @@ class PerkImplementationTable:
     # (decision 11 of `docs/design/visibility.md`). A library manifest record has no
     # declaring unit, so the answer may be None.
     units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
+    # The file of each implementation, for the note of a call that cannot reach it (#1522).
+    files: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
     # The default slot (#1476): for each (type, perk), the blocks of copies of the default
     # bodies that the implementation omits, and the unit of the perk that holds them. A
@@ -373,7 +381,8 @@ class PerkImplementationTable:
     cuts: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
-                 *, unit_name: Optional[str] = None) -> bool:
+                 *, unit_name: Optional[str] = None,
+                 filename: Optional[str] = None) -> bool:
         """Register an implementation. Returns False if duplicate."""
         key = (type_name, impl.perk_name)
         if key in self.implementations:
@@ -381,6 +390,7 @@ class PerkImplementationTable:
 
         self.implementations[key] = impl
         self.units[key] = unit_name
+        self.files[key] = filename
 
         if type_name not in self.by_type:
             self.by_type[type_name] = set()
@@ -393,7 +403,8 @@ class PerkImplementationTable:
         return True
 
     def replace(self, impl: ExtendWithDef, type_name: str,
-                *, unit_name: Optional[str] = None) -> Optional[ExtendWithDef]:
+                *, unit_name: Optional[str] = None,
+                filename: Optional[str] = None) -> Optional[ExtendWithDef]:
         """Take a pair over, and hand back the implementation it displaced.
 
         The sanctioned override: a consumer's `extend X with P` wins over a library's
@@ -404,6 +415,7 @@ class PerkImplementationTable:
         previous = self.implementations.get(key)
         self.implementations[key] = impl
         self.units[key] = unit_name
+        self.files[key] = filename
         # The default copies and the method copies of the displaced implementation go
         # with it.
         self.defaults.pop(key, None)
@@ -484,7 +496,7 @@ class PerkImplementationTable:
             self, implementations=dict(self.implementations),
             by_type={name: set(perks) for name, perks in self.by_type.items()},
             by_perk={name: set(types) for name, types in self.by_perk.items()},
-            units=dict(self.units),
+            units=dict(self.units), files=dict(self.files),
             defaults={key: list(blocks) for key, blocks in self.defaults.items()},
             default_units=dict(self.default_units),
             cuts={key: list(blocks) for key, blocks in self.cuts.items()},
@@ -493,6 +505,28 @@ class PerkImplementationTable:
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
         return self.units.get((type_name, perk_name))
+
+    def answering_impl(self, target_type: 'Type', method_name: str, *,
+                       static: bool = False) -> Optional[HeldImpl]:
+        """The implementation whose method `get_method` answers on a concrete type, with
+        the unit that wrote it. A default copy answers with its implementation, not with
+        the unit of the perk: the implementation gives the type the method (#1522). None
+        when no held implementation of the type gives it."""
+        type_name = perk_type_name(target_type)
+        if type_name is None:
+            return None
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
+        if found is None:
+            return None
+        key = (found.held.type_name, found.held.perk_name)
+        impl = self.implementations.get(key)
+        if impl is None:
+            return None
+        return HeldImpl(key[0], key[1], impl, self.units.get(key))
+
+    def file_of(self, type_name: str, perk_name: str) -> Optional[str]:
+        """The file of this implementation, if the table knows it."""
+        return self.files.get((type_name, perk_name))
 
     # Cuts the copy of a template (`extend T[] with P`, `extend Box@(T) with P`) for one
     # type, on a miss (#699): an array has no instantiation set to cut it from ahead of
@@ -849,6 +883,19 @@ def refusal_key(impl: ExtendWithDef, type_name: Optional[str]) -> Optional[str]:
             return impl.target_type.base_name
         return element_base_key(impl.target_type) or type_name
     return type_name
+
+
+def refusal_keys(receiver_type) -> set:
+    """The keys that a refusal of the collect pass for this type can have: the instance
+    name (#1492), the generic base, and the element base key of an array or an
+    iterator (#1442). `declaration_was_refused`, the CE4022 check and the constraint
+    check read them."""
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
+    from sushi_lang.semantics.generics.type_display import display_type
+    from sushi_lang.semantics.type_predicates import generic_base_of
+    return {perk_type_name(receiver_type),
+            generic_base_of(receiver_type) or display_type(receiver_type),
+            element_base_key(receiver_type)} - {None}
 
 
 def perk_type_name(ty: Optional[Type]) -> Optional[str]:
@@ -1350,27 +1397,24 @@ class PerkCollector:
         call of it naming neither, and both bodies would take one symbol.
         """
         held = sorted(self.perk_impls.held(type_name=type_name), key=lambda h: h.perk_name)
-        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held],
-                                        type_name)
+        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held])
 
     def _reject_second_home_on_base(self, impl: ExtendWithDef, base: str, *,
-                                    template: bool, key: Optional[str] = None) -> bool:
+                                    template: bool) -> bool:
         """CE4015 where a template takes part: the template and every type it covers.
 
         A perk's method names are its contract's, so one implementation of each other
         perk on the base is enough to read. A template meets the templates and the
         concrete implementations of its base; a concrete one meets the templates.
-        `key` is the type key of a concrete implementation (`perk_type_name`).
         """
         others = [_Written(t.impl, t.filename, t.unit_name)
                   for t in self.generic_perk_impls.templates(base)]
         if template:
             others += [w for (b, _perk), w in sorted(self._concretes.items())
                        if b == base]
-        return self._reject_shared_name(impl, others, key or base)
+        return self._reject_shared_name(impl, others)
 
-    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written],
-                            key: str) -> bool:
+    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written]) -> bool:
         """One CE4015 for the first method name another perk's implementation gives.
 
         Each side gives ALL the methods of its perk: the written ones, and the defaults
@@ -1379,8 +1423,8 @@ class PerkCollector:
 
         A clash that the perk definition already reported (a subperk that declares a
         method of its superperk, `hierarchy_homes`) refuses the implementation with no
-        second CE4015 (#1493), and records it in `hierarchy_refused` under `key`. A
-        different clash is still reported.
+        second CE4015 (#1493). A different clash is still reported. The caller records
+        the refusal (`_refuse_by_target`).
         """
         reported_before = False
         given: List[Tuple[str, Optional[Span]]] = [
@@ -1411,8 +1455,6 @@ class PerkCollector:
                                  prev_span, previous[1])
                 diag.emit()
                 return True
-        if reported_before:
-            self.perks.hierarchy_refused.add((key, impl.perk_name))
         return reported_before
 
     def _reject_clone_impl(self, impl: ExtendWithDef) -> bool:
@@ -1443,10 +1485,13 @@ class PerkCollector:
             self._refuse_methods(key, impl)
 
     def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
-        """Record every method of a refused implementation, so its calls stay silent:
-        the methods it writes, and the defaults of its perk that it omits (#1501).
+        """Record a refused implementation, so its calls stay silent: the methods it
+        writes, and the defaults of its perk that it omits (#1501). The pair (key, perk)
+        keeps a constraint and CE4022 silent (#1521).
 
         `key` is a base name or an instance name (`refusal_key`)."""
+        if isinstance(impl.perk_name, str):
+            self.perks.refused_impls.add((key, impl.perk_name))
         for method in impl.methods or []:
             self.generic_perk_impls.refuse(key, method.name)
         for sig in self.perk_impls.omitted_defaults(impl):
@@ -1491,10 +1536,10 @@ class PerkCollector:
         declared = {param.name for param in impl.target_params or () if param is not None}
         reported: Set[str] = set()
         for held in walk_named_types(target_type.element_type, through_declarations=False):
-            if (isinstance(held, UnknownType) and held.name not in declared
-                    and held.name not in reported and not self.is_declared_type(held.name)):
-                reported.add(held.name)
-                er.emit(self.r, ERR.CE2001, span, name=held.name)
+            name = self._unknown_item_name(held, declared)
+            if name is not None and name not in reported:
+                reported.add(name)
+                er.emit(self.r, ERR.CE2001, span, name=name)
         target = display_type(target_type)
         names = [param.name for param in impl.target_params or () if param is not None]
         header = f"extend@({', '.join(names)}) {target}" if names else f"extend {target}"
@@ -1507,6 +1552,19 @@ class PerkCollector:
         if key is not None:
             self._refuse_methods(key, impl)
         return True
+
+    def _unknown_item_name(self, held: Type, declared: Set[str]) -> Optional[str]:
+        """The name in `held` that names no type: a bare name that is no type and no
+        declared parameter, or the base of `Strnig@(i32)` that names no generic type."""
+        from sushi_lang.semantics.generics.tuples import TUPLE_BASE
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        if isinstance(held, UnknownType):
+            known = held.name in declared or self.is_declared_type(held.name)
+            return None if known else held.name
+        if (isinstance(held, GenericTypeRef) and held.base_name != TUPLE_BASE
+                and not self.is_declared_type.names_a_generic(held.base_name)):
+            return held.base_name
+        return None
 
     def _register_generic_template(self, impl: ExtendWithDef,
                                    target_type: Optional[Type]) -> Optional[_Filed]:
@@ -1770,15 +1828,15 @@ class PerkCollector:
         base = covering_base(target_type)
         if base is not None and (
                 self._reject_overlap(impl, target_type, base, template=False)
-                or self._reject_second_home_on_base(impl, base, template=False,
-                                                    key=type_name)):
+                or self._reject_second_home_on_base(impl, base, template=False)):
             return _REFUSED
 
         if self._reject_second_home(impl, type_name):
             return _REFUSED
 
         if not self.perk_impls.register(impl, type_name,
-                                        unit_name=self.current_unit_name):
+                                        unit_name=self.current_unit_name,
+                                        filename=self.current_unit_file):
             owner = self.perk_impls.owner(type_name, perk_name)
             if not taken_by_a_library(owner, current_unit=self.current_unit_name,
                                       library_units=self.library_units):
@@ -1789,7 +1847,8 @@ class PerkCollector:
                     if first is not None and owner == self.current_unit_name else None)
                 return _REFUSED
             previous = self.perk_impls.replace(impl, type_name,
-                                               unit_name=self.current_unit_name)
+                                               unit_name=self.current_unit_name,
+                                               filename=self.current_unit_file)
             if previous is not None:
                 self.shadowed_impls.append(previous)
         return _KEPT

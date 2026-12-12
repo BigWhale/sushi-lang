@@ -1,0 +1,11 @@
+# A unit that calls `i32.default()` with no `use <default>` is refused, also when a sibling
+# unit that it does not import brings `<default>` into the build (#1522).
+# EXPECT_ERROR_CODES_EXACT: CE3022
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_CONTAINS: "pmr_sibling_call.sushi:2:"
+use "helpers/pmr_sibling_call"
+use "helpers/pmr_default_user"
+
+fn main() i32:
+    println(from_sibling())
+    return zero()

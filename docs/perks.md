@@ -988,9 +988,13 @@ What a private perk hides is the CONTRACT:
   ([CE3010](error-catalog.md#ce3010)), because the caller would have to name a perk that it cannot see.
   For the same reason, a public perk cannot extend a private perk.
 
-An implementation (`extend T with P`) carries no `public` marker. It is global: one for each
-pair of type and perk, and its methods are callable wherever there is a value of the type
-(R8 of [Extension visibility](design/extension-visibility.md)).
+An implementation (`extend T with P`) carries no `public` marker. It is unique in the
+program, one for each pair of type and perk, and it satisfies a bound in every unit. A call
+of its method on a concrete type follows R8 of
+[Extension visibility](design/extension-visibility.md): an implementation in the unit that
+declares the type travels with the type, and an implementation in another unit needs an
+import of that unit (`i32.default()` needs `use <default>`), else the call is
+[CE3022](error-catalog.md#ce3022). A call through a type parameter needs no import.
 
 ## Error Codes
 

@@ -1,0 +1,7 @@
+public perk Sized:
+    fn size() i32
+    fn double_size() i32:
+        return self.size() * 2
+
+public perk Unit:
+    static fn unit() Self

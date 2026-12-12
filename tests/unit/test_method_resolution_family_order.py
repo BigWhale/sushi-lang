@@ -75,7 +75,8 @@ def test_validation_resolves_families_in_the_canonical_order():
 # extension rung.
 RUNG_MARKERS = {
     "FAMILIES": r"METHOD_TYPE_REGISTRY\.claim\(",
-    "PERK": r"perk_impl_table\.get_method\(",
+    # `perk_rung` asks the table and reads the reach of the written call (#1522).
+    "PERK": r"perk_rung\(",
     "EXTENSION": r"declaring_units\(",
 }
 

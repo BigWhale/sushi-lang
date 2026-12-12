@@ -171,6 +171,7 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     """
     from sushi_lang.semantics.generics.types import TypeParameter
     from sushi_lang.semantics.passes.types.calls.methods import resolve_method
+    from sushi_lang.semantics.passes.types.visibility import perk_is_nameable
     from sushi_lang.semantics.stdlib_registry import stdlib_perk_import_help
 
     diag = er.emit_with(validator.reporter, er.ERR.CE2102, loc,
@@ -194,7 +195,8 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
                   "function")
     elif (import_line := stdlib_perk_import_help(
             static=method, imported=validator.scope.brings_methods_of,
-            perks=validator.perk_table)) is not None:
+            perks=validator.perk_table,
+            nameable=lambda perk: perk_is_nameable(validator, perk))) is not None:
         diag.help(import_line)
     else:
         diag.help(f"declare it as 'extend {display_type(target)} static "

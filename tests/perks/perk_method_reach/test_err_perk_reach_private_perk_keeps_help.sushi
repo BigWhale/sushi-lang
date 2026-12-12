@@ -1,0 +1,11 @@
+# A private perk of another unit that declares `static fn default` does not remove the
+# help to import `<default>`: this unit cannot name that perk (#1522).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_LACKS: extend i32 static
+use "helpers/pmr_private_zero"
+
+fn main() i32:
+    let i32 x = i32.default()
+    println(x)
+    return one()

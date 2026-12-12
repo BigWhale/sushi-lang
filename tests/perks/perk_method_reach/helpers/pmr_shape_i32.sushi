@@ -1,0 +1,9 @@
+use "helpers/pmr_shape"
+
+extend i32 with Sized:
+    fn size() i32:
+        return self
+
+extend i32 with Unit:
+    static fn unit() i32:
+        return 1

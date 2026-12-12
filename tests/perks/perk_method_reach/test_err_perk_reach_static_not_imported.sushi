@@ -1,0 +1,11 @@
+# A static perk method on a type that the unit of the implementation does not declare
+# follows R6 too (#1522): `i32.zero()` needs an import of `pmr_loud`.
+# EXPECT_ERROR_CODES_EXACT: CE3022
+# EXPECT_STDERR_CONTAINS: add `use "helpers/pmr_loud"`
+# EXPECT_STDERR_CONTAINS: "test_err_perk_reach_static_not_imported.sushi:9:"
+use "helpers/pmr_user"
+
+fn main() i32:
+    let i32 z = i32.zero()
+    println(z + level())
+    return 0

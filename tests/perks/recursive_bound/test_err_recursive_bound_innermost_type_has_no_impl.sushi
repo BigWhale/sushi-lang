@@ -1,0 +1,24 @@
+# The innermost type `Plain` does not implement `A`, so the recursive bound `T: A` is
+# refused one time, with CE4006 (#1523).
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: "type Wrap@(Wrap@(Plain)) does not implement perk A"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+struct Plain:
+    i32 n
+
+extend@(T: A) Wrap@(T) with A:
+    fn a() i32:
+        return 1
+    fn b() i32:
+        return 2
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Plain))) big = Wrap(1)
+    println(big.b())
+    return 0

@@ -17,6 +17,7 @@ from sushi_lang.semantics.generics.constraints import target_bounds_hold
 from sushi_lang.semantics.generics.extension_targets import (
     element_base_key, element_template_takes, target_element)
 from sushi_lang.semantics.passes.collect.functions import GenericExtensionMethod
+from sushi_lang.semantics.passes.collect.perks import refusal_keys
 from ..utils import call_constraint_check, intern_signature
 
 if TYPE_CHECKING:
@@ -250,9 +251,11 @@ RungResult = TypeVar("RungResult")
 @dataclass(frozen=True)
 class RungAnswer(Generic[RungResult]):
     """The answer of the ladder with the extension rung of a call site: the method of the
-    perk rung, else the answer of that extension rung. One of the two is None."""
+    perk rung, else the answer of that extension rung. One of the two is None. `refused`:
+    the perk rung refused the call and reported it, and both are None."""
     perk: Optional[ResolvedMethod]
     extension: Optional[RungResult]
+    refused: bool = False
 
 
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
@@ -460,21 +463,67 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     return None
 
 
+def perk_rung(validator: 'TypeValidator', receiver_type, method_name: str, *,
+              static: bool = False, site: Optional[Span] = None):
+    """The method of a perk implementation that a written call at `site` may call.
+
+    Returns the method, None, or RESOLUTION_REPORTED. With no `site`, the table answers
+    for the whole build: a bound, the `foreach` protocol and a help read it so. A written
+    call on a concrete type follows R5 and R6 by the unit that wrote the implementation
+    (`docs/design/extension-visibility.md` R8, #1522), through the one predicate
+    `extension_reach`. A refusal is CE3022 at `site`, and its help names the import.
+    """
+    method = validator.perk_impl_table.get_method(receiver_type, method_name, static=static)
+    if method is None or site is None or not _reads_perk_reach(validator, receiver_type):
+        return method
+    from sushi_lang.semantics.passes.types.visibility import (
+        extension_reaches, reject_unreachable_extension)
+    from sushi_lang.semantics.visibility import MethodReach, PerkImplementationClaim
+    table = validator.perk_impl_table
+    held = table.answering_impl(receiver_type, method_name, static=static)
+    if held is None:
+        return method
+    claim = PerkImplementationClaim(
+        held.unit_name, table.file_of(held.type_name, held.perk_name),
+        held.impl.perk_name_span or held.impl.loc)
+    reaches = extension_reaches(validator, [claim], receiver_type)
+    if reaches[0][1] is MethodReach.VISIBLE:
+        return method
+    reject_unreachable_extension(validator, receiver_type, method_name, reaches, site)
+    return RESOLUTION_REPORTED
+
+
+def _reads_perk_reach(validator: 'TypeValidator', receiver_type) -> bool:
+    """Does a call in the body being checked read the reach of a perk implementation?
+
+    A receiver over a type parameter calls through its bound. A template copy and a
+    synthesized body (a default copy lives in the unit of the perk, PC18) were written
+    for another type, and a library body was checked when the library was built.
+    """
+    from sushi_lang.semantics.generics.opaque import holds_opaque
+    return not (isinstance(receiver_type, TypeParameter) or holds_opaque(receiver_type)
+                or validator.in_template_copy
+                or getattr(validator, "in_synthesized_body", False)
+                or validator.in_library_unit)
+
+
 @overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False,
-                   extension_rung: None = None) -> Any: ...
+                   extension_rung: None = None, site: Optional[Span] = None) -> Any: ...
 
 
 @overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False, *,
-                   extension_rung: Callable[[], RungResult]) -> RungAnswer[RungResult]: ...
+                   extension_rung: Callable[[], RungResult],
+                   site: Optional[Span] = None) -> RungAnswer[RungResult]: ...
 
 
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False,
-                   extension_rung: Optional[Callable[[], Any]] = None) -> Any:
+                   extension_rung: Optional[Callable[[], Any]] = None,
+                   site: Optional[Span] = None) -> Any:
     """The whole ladder for a USER-written method: a perk implementation, then extensions.
 
     A perk implementation is the sanctioned override and wins
@@ -493,13 +542,19 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     and the copy of a method-generic template). With it, the ladder answers a
     `RungAnswer`: the perk rung's `ResolvedMethod`, else the answer of `extension_rung`.
     `report` is not read when `extension_rung` is given.
+
+    `site` is the written call: the perk rung reads the reach of the implementation
+    there (`perk_rung`). A refusal answers `RungAnswer.refused`, or RESOLUTION_REPORTED.
     """
-    perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
-                                                       static=static)
+    perk_method = perk_rung(validator, receiver_type, method_name, static=static, site=site)
     if extension_rung is not None:
+        if perk_method is RESOLUTION_REPORTED:
+            return RungAnswer(perk=None, extension=None, refused=True)
         if perk_method is not None:
             return RungAnswer(perk=ResolvedMethod(method=perk_method), extension=None)
         return RungAnswer(perk=None, extension=extension_rung())
+    if perk_method is RESOLUTION_REPORTED:
+        return RESOLUTION_REPORTED
     if perk_method is not None:
         return ResolvedMethod(method=perk_method)
 
@@ -929,8 +984,8 @@ def _bound_names_no_perk(receiver_type) -> bool:
 
 def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
     """An implementation that the type has misses `method_name`, which its contract
-    declares: CE4005 at the implementation is the one diagnostic, and the call is the same
-    fault. A template answers only for an instance that meets its target bounds, so a call
+    declares, or misses a method and omits the default `method_name`: CE4005 at the
+    implementation is the one diagnostic, and the call is the same fault. A template answers only for an instance that meets its target bounds, so a call
     on an instance that fails a bound keeps its own fault. Read from the tables, so the
     order of the checks does not matter."""
     from sushi_lang.semantics.generics.perk_copies import template_base
@@ -948,19 +1003,17 @@ def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str
                   if len(template.type_params) == len(args)
                   and target_bounds_hold(template.target_bounds, args,
                                          validator.tables.holds_bound)]
-    return any(method_name in table.missing_methods(impl) for impl in impls)
+    return any(_misses(table, impl, method_name) for impl in impls)
 
 
-def refusal_keys(receiver_type) -> set:
-    """The keys that a refusal of the collect pass for this type can have: the instance
-    name (#1492), the generic base, and the element base key of an array or an
-    iterator (#1442). `declaration_was_refused` and the CE4022 check read them."""
-    from sushi_lang.semantics.generics.extension_targets import element_base_key
-    from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    from sushi_lang.semantics.type_predicates import generic_base_of
-    return {perk_type_name(receiver_type),
-            generic_base_of(receiver_type) or display_type(receiver_type),
-            element_base_key(receiver_type)} - {None}
+def _misses(table, impl, method_name: str) -> bool:
+    """`impl` misses `method_name`, or misses another method and so gets no copy of the
+    default `method_name` (`materialize_default_methods`)."""
+    missing = table.missing_methods(impl)
+    if method_name in missing:
+        return True
+    return bool(missing) and any(sig.name == method_name
+                                 for sig in table.omitted_defaults(impl))
 
 
 # The validation half of each built-in family, in the table's order. The claim is the

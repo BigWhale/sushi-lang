@@ -282,7 +282,8 @@ def stdlib_perk_index() -> tuple[tuple[str, str, frozenset], ...]:
 
 
 def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str] = None,
-                            imported: Any = None, perks: Any = None) -> Optional[str]:
+                            imported: Any = None, perks: Any = None,
+                            nameable: Any = None) -> Optional[str]:
     """The help that names the stdlib import for an unknown perk or a missing static.
 
     `perk` asks which module declares a perk of that name; `static` asks which module
@@ -290,20 +291,24 @@ def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str]
     already imports the module: then the import is not the fix, and the answer is None.
     None also when no source stdlib module declares it (#1517).
 
-    `perks` is the perk table of the build. A perk that the build declares answers before
-    the stdlib: a stdlib row with the name of a declared perk is skipped (the import would
-    be a duplicate perk), and a declared perk with the static gives no import help.
+    `perks` is the perk table of the build. A perk that another unit of the build
+    declares answers before the stdlib: a stdlib row with its name is skipped (perk names
+    are global, so the import would be a duplicate perk). A declared perk with the static
+    gives no import help when the unit of the call can name it (`nameable(perk)`; with no
+    `nameable`, every perk): a private perk of another unit does not (#1522).
     """
     from sushi_lang.semantics.namespaces import import_help, import_target
 
     if static is not None and perks is not None:
         from sushi_lang.semantics.generics.opaque import providing_perks
-        if providing_perks(perks, static, static=True):
+        if any(nameable is None or nameable(name)
+               for name in providing_perks(perks, static, static=True)):
             return None
     for module, name, statics in stdlib_perk_index():
         if imported is not None and imported(module):
             continue
-        if perks is not None and perks.get(name) is not None:
+        if (perks is not None and perks.get(name) is not None
+                and perks.units.get(name) != module):
             continue
         if perk is not None and name == perk:
             return import_help(module, stdlib=True)

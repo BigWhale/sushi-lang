@@ -1,0 +1,9 @@
+# A perk implementation in the home unit of its target travels with the type (R5): this
+# unit receives a `Horn` and calls its perk method with no import of `pmr_loud`.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_NO_LEAKS: true
+use "helpers/pmr_user"
+
+fn main() i32:
+    println(make_horn().shout())
+    return 0
