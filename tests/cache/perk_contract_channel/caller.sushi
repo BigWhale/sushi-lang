@@ -1,5 +1,6 @@
 use "contract"
 use "boxes"
+use "pinging"
 
 public fn call_it() ~:
     Box(7).ping()
