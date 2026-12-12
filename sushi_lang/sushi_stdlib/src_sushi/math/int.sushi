@@ -1,0 +1,1773 @@
+##:
+math/int -- integer helpers on the eight integer types.
+
+The methods of this module are methods of the built-in integer types, so they need no
+`use`. A program loads the module only when it calls one of them.
+
+- `a.gcd(b)`, `a.lcm(b)`, `a.checked_lcm(b)`: the greatest common divisor and the least
+  common multiple of the magnitudes. The result is the unsigned twin of the type (`i32`
+  gives `u32`). `gcd` never fails; `lcm` follows the overflow mode of the build, as `*`
+  does; `checked_lcm` gives `Maybe.None()` when the result does not fit.
+- `a.pow(e)`, `a.checked_pow(e)`, `a.saturating_pow(e)`, `a.wrapping_pow(e)`: the value to
+  the power `e`, a `u32`. `pow` follows the overflow mode of the build, as `*` does; the
+  twins never fail.
+- `a.clamp(lo, hi)`: the value, kept between the two bounds. It never fails.
+- `a.swap_bytes()`: the bytes in the reverse order. It never fails.
+:##
+
+unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
+    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
+    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
+    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
+
+##:
+Gives the greatest common divisor of two values, with the algorithm of Euclid.
+
+- Parameter a: One value.
+- Parameter b: The other value.
+- Returns: The greatest common divisor, or 0 when both values are 0.
+:##
+fn gcd_u64(u64 a, u64 b) u64:
+    let u64 x = a
+    let u64 y = b
+    while (y != 0):
+        let u64 r = x % y
+        x := y
+        y := r
+    return x
+
+##:
+Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest
+i8 fits.
+
+- Parameter x: The value.
+- Returns: The magnitude.
+:##
+fn magnitude_i8(i8 x) u8:
+    if (x < 0):
+        return (x as u8).wrapping_neg()
+    return x as u8
+
+##:
+Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest
+i16 fits.
+
+- Parameter x: The value.
+- Returns: The magnitude.
+:##
+fn magnitude_i16(i16 x) u16:
+    if (x < 0):
+        return (x as u16).wrapping_neg()
+    return x as u16
+
+##:
+Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest
+i32 fits.
+
+- Parameter x: The value.
+- Returns: The magnitude.
+:##
+fn magnitude_i32(i32 x) u32:
+    if (x < 0):
+        return (x as u32).wrapping_neg()
+    return x as u32
+
+##:
+Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest
+i64 fits.
+
+- Parameter x: The value.
+- Returns: The magnitude.
+:##
+fn magnitude_i64(i64 x) u64:
+    if (x < 0):
+        return (x as u64).wrapping_neg()
+    return x as u64
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u8, the unsigned twin of i8, so that the magnitude of the smallest i8 fits. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let i8 n = -12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend i8 gcd(i8 b) u8:
+    return gcd_u64(magnitude_i8(self) as u64, magnitude_i8(b) as u64) as u8
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u8. When the result does not fit u8, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let i8 n = -3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend i8 lcm(i8 b) u8:
+    let u8 x = magnitude_i8(self)
+    let u8 y = magnitude_i8(b)
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u8. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend i8 checked_lcm(i8 b) Maybe@(u8):
+    let u8 x = magnitude_i8(self)
+    let u8 y = magnitude_i8(b)
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u16, the unsigned twin of i16, so that the magnitude of the smallest i16 fits. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let i16 n = -12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend i16 gcd(i16 b) u16:
+    return gcd_u64(magnitude_i16(self) as u64, magnitude_i16(b) as u64) as u16
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u16. When the result does not fit u16, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let i16 n = -3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend i16 lcm(i16 b) u16:
+    let u16 x = magnitude_i16(self)
+    let u16 y = magnitude_i16(b)
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u16. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend i16 checked_lcm(i16 b) Maybe@(u16):
+    let u16 x = magnitude_i16(self)
+    let u16 y = magnitude_i16(b)
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u32, the unsigned twin of i32, so that the magnitude of the smallest i32 fits. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let i32 n = -12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend i32 gcd(i32 b) u32:
+    return gcd_u64(magnitude_i32(self) as u64, magnitude_i32(b) as u64) as u32
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u32. When the result does not fit u32, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let i32 n = -3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend i32 lcm(i32 b) u32:
+    let u32 x = magnitude_i32(self)
+    let u32 y = magnitude_i32(b)
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u32. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend i32 checked_lcm(i32 b) Maybe@(u32):
+    let u32 x = magnitude_i32(self)
+    let u32 y = magnitude_i32(b)
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u64, the unsigned twin of i64, so that the magnitude of the smallest i64 fits. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let i64 n = -12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend i64 gcd(i64 b) u64:
+    return gcd_u64(magnitude_i64(self), magnitude_i64(b))
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u64. When the result does not fit u64, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let i64 n = -3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend i64 lcm(i64 b) u64:
+    let u64 x = magnitude_i64(self)
+    let u64 y = magnitude_i64(b)
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u64. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend i64 checked_lcm(i64 b) Maybe@(u64):
+    let u64 x = magnitude_i64(self)
+    let u64 y = magnitude_i64(b)
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u8. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let u8 n = 12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend u8 gcd(u8 b) u8:
+    return gcd_u64(self as u64, b as u64) as u8
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u8. When the result does not fit u8, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let u8 n = 3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend u8 lcm(u8 b) u8:
+    let u8 x = self
+    let u8 y = b
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u8. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend u8 checked_lcm(u8 b) Maybe@(u8):
+    let u8 x = self
+    let u8 y = b
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u16. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let u16 n = 12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend u16 gcd(u16 b) u16:
+    return gcd_u64(self as u64, b as u64) as u16
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u16. When the result does not fit u16, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let u16 n = 3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend u16 lcm(u16 b) u16:
+    let u16 x = self
+    let u16 y = b
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u16. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend u16 checked_lcm(u16 b) Maybe@(u16):
+    let u16 x = self
+    let u16 y = b
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u32. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let u32 n = 12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend u32 gcd(u32 b) u32:
+    return gcd_u64(self as u64, b as u64) as u32
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u32. When the result does not fit u32, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let u32 n = 3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend u32 lcm(u32 b) u32:
+    let u32 x = self
+    let u32 y = b
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u32. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend u32 checked_lcm(u32 b) Maybe@(u32):
+    let u32 x = self
+    let u32 y = b
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
+the magnitude of `x`, and `0.gcd(0)` is 0.
+
+The result is u64. It never fails.
+
+- Parameter b: The other value.
+- Returns: The greatest common divisor.
+- Example:
+  ```sushi
+  let u64 n = 12
+  println("{n.gcd(18)}")
+  ```
+  This prints `6`.
+:##
+public extend u64 gcd(u64 b) u64:
+    return gcd_u64(self, b)
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
+of the two is 0.
+
+The result is u64. When the result does not fit u64, the multiply follows the overflow mode
+of the build, as `*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. `checked_lcm` never fails.
+
+- Parameter b: The other value.
+- Returns: The least common multiple.
+- Example:
+  ```sushi
+  let u64 n = 3
+  println("{n.lcm(4)}")
+  ```
+  This prints `12`.
+:##
+public extend u64 lcm(u64 b) u64:
+    let u64 x = self
+    let u64 y = b
+    if (x == 0 or y == 0):
+        return 0
+    return x / self.gcd(b) * y
+
+##:
+Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
+when it does not fit u64. It is `Maybe.Some(0)` when one of the two is 0.
+
+It never fails, in each overflow mode.
+
+- Parameter b: The other value.
+- Returns: `Maybe.Some` with the least common multiple, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 10
+  println("{n.checked_lcm(4).realise(0)}")
+  ```
+  This prints `20`.
+:##
+public extend u64 checked_lcm(u64 b) Maybe@(u64):
+    let u64 x = self
+    let u64 y = b
+    if (x == 0 or y == 0):
+        return Maybe.Some(0)
+    return (x / self.gcd(b)).checked_mul(y)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit i8, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let i8 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i8 pow(u32 e) i8:
+    if (e == 0):
+        return 1
+    let i8 base = self
+    let i8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit i8.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend i8 checked_pow(u32 e) Maybe@(i8):
+    if (e == 0):
+        return Maybe.Some(1)
+    let i8 base = self
+    let i8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(i8) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(i8) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit i8, it gives the smallest i8 for a negative value and an odd `e`, else the largest i8.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of i8 that is nearer to it.
+- Example:
+  ```sushi
+  let i8 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i8 saturating_pow(u32 e) i8:
+    let Maybe@(i8) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    if (self < 0 and (e & 1) == 1):
+        return -128
+    return 127
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of i8. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let i8 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i8 wrapping_pow(u32 e) i8:
+    if (e == 0):
+        return 1
+    let i8 base = self
+    let i8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit i16, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let i16 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i16 pow(u32 e) i16:
+    if (e == 0):
+        return 1
+    let i16 base = self
+    let i16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit i16.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend i16 checked_pow(u32 e) Maybe@(i16):
+    if (e == 0):
+        return Maybe.Some(1)
+    let i16 base = self
+    let i16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(i16) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(i16) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit i16, it gives the smallest i16 for a negative value and an odd `e`, else the largest i16.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of i16 that is nearer to it.
+- Example:
+  ```sushi
+  let i16 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i16 saturating_pow(u32 e) i16:
+    let Maybe@(i16) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    if (self < 0 and (e & 1) == 1):
+        return -32768
+    return 32767
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of i16. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let i16 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i16 wrapping_pow(u32 e) i16:
+    if (e == 0):
+        return 1
+    let i16 base = self
+    let i16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit i32, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let i32 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i32 pow(u32 e) i32:
+    if (e == 0):
+        return 1
+    let i32 base = self
+    let i32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit i32.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend i32 checked_pow(u32 e) Maybe@(i32):
+    if (e == 0):
+        return Maybe.Some(1)
+    let i32 base = self
+    let i32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(i32) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(i32) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit i32, it gives the smallest i32 for a negative value and an odd `e`, else the largest i32.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of i32 that is nearer to it.
+- Example:
+  ```sushi
+  let i32 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i32 saturating_pow(u32 e) i32:
+    let Maybe@(i32) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    if (self < 0 and (e & 1) == 1):
+        return -2147483648
+    return 2147483647
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of i32. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let i32 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i32 wrapping_pow(u32 e) i32:
+    if (e == 0):
+        return 1
+    let i32 base = self
+    let i32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit i64, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let i64 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i64 pow(u32 e) i64:
+    if (e == 0):
+        return 1
+    let i64 base = self
+    let i64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit i64.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend i64 checked_pow(u32 e) Maybe@(i64):
+    if (e == 0):
+        return Maybe.Some(1)
+    let i64 base = self
+    let i64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(i64) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(i64) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit i64, it gives the smallest i64 for a negative value and an odd `e`, else the largest i64.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of i64 that is nearer to it.
+- Example:
+  ```sushi
+  let i64 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i64 saturating_pow(u32 e) i64:
+    let Maybe@(i64) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    if (self < 0 and (e & 1) == 1):
+        return -9223372036854775808
+    return 9223372036854775807
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of i64. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let i64 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend i64 wrapping_pow(u32 e) i64:
+    if (e == 0):
+        return 1
+    let i64 base = self
+    let i64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit u8, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let u8 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u8 pow(u32 e) u8:
+    if (e == 0):
+        return 1
+    let u8 base = self
+    let u8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit u8.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend u8 checked_pow(u32 e) Maybe@(u8):
+    if (e == 0):
+        return Maybe.Some(1)
+    let u8 base = self
+    let u8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(u8) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(u8) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit u8, it gives the largest u8.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of u8 that is nearer to it.
+- Example:
+  ```sushi
+  let u8 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u8 saturating_pow(u32 e) u8:
+    let Maybe@(u8) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    return 255
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of u8. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let u8 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u8 wrapping_pow(u32 e) u8:
+    if (e == 0):
+        return 1
+    let u8 base = self
+    let u8 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit u16, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let u16 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u16 pow(u32 e) u16:
+    if (e == 0):
+        return 1
+    let u16 base = self
+    let u16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit u16.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend u16 checked_pow(u32 e) Maybe@(u16):
+    if (e == 0):
+        return Maybe.Some(1)
+    let u16 base = self
+    let u16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(u16) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(u16) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit u16, it gives the largest u16.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of u16 that is nearer to it.
+- Example:
+  ```sushi
+  let u16 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u16 saturating_pow(u32 e) u16:
+    let Maybe@(u16) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    return 65535
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of u16. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let u16 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u16 wrapping_pow(u32 e) u16:
+    if (e == 0):
+        return 1
+    let u16 base = self
+    let u16 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit u32, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let u32 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u32 pow(u32 e) u32:
+    if (e == 0):
+        return 1
+    let u32 base = self
+    let u32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit u32.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend u32 checked_pow(u32 e) Maybe@(u32):
+    if (e == 0):
+        return Maybe.Some(1)
+    let u32 base = self
+    let u32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(u32) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(u32) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit u32, it gives the largest u32.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of u32 that is nearer to it.
+- Example:
+  ```sushi
+  let u32 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u32 saturating_pow(u32 e) u32:
+    let Maybe@(u32) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    return 4294967295
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of u32. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let u32 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u32 wrapping_pow(u32 e) u32:
+    if (e == 0):
+        return 1
+    let u32 base = self
+    let u32 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
+
+When the result does not fit u64, the multiply follows the overflow mode of the build, as
+`*` does: it wraps by default, and it stops the program with RE2032 under
+`--overflow=trap`. A multiply that the result does not need is not made, so a result that
+fits never stops the program.
+
+- Parameter e: The exponent.
+- Returns: The power.
+- Example:
+  ```sushi
+  let u64 n = 3
+  println("{n.pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u64 pow(u32 e) u64:
+    if (e == 0):
+        return 1
+    let u64 base = self
+    let u64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result * base
+        n := n / 2
+        base := base * base
+    return result * base
+
+##:
+Gives the value to the power `e`, or `Maybe.None()` when the result does not fit u64.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: `Maybe.Some` with the power, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 3
+  println("{n.checked_pow(4).realise(0)}")
+  ```
+  This prints `81`.
+:##
+public extend u64 checked_pow(u32 e) Maybe@(u64):
+    if (e == 0):
+        return Maybe.Some(1)
+    let u64 base = self
+    let u64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            let Maybe@(u64) product = result.checked_mul(base)
+            if (product.is_none()):
+                return Maybe.None()
+            result := product.realise(0)
+        n := n / 2
+        let Maybe@(u64) square = base.checked_mul(base)
+        if (square.is_none()):
+            return Maybe.None()
+        base := square.realise(0)
+    return result.checked_mul(base)
+
+##:
+Gives the value to the power `e`. When the result does not fit u64, it gives the largest u64.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, or the limit of u64 that is nearer to it.
+- Example:
+  ```sushi
+  let u64 n = 3
+  println("{n.saturating_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u64 saturating_pow(u32 e) u64:
+    let Maybe@(u64) power = self.checked_pow(e)
+    if (not power.is_none()):
+        return power.realise(0)
+    return 18446744073709551615
+
+##:
+Gives the value to the power `e`, modulo 2 to the power of the width of u64. It is the
+result of `pow` in the wrap mode.
+
+It never fails, in each overflow mode.
+
+- Parameter e: The exponent.
+- Returns: The power, with the bits that do not fit removed.
+- Example:
+  ```sushi
+  let u64 n = 3
+  println("{n.wrapping_pow(4)}")
+  ```
+  This prints `81`.
+:##
+public extend u64 wrapping_pow(u32 e) u64:
+    if (e == 0):
+        return 1
+    let u64 base = self
+    let u64 result = 1
+    let u32 n = e
+    while (n > 1):
+        if ((n & 1) == 1):
+            result := result.wrapping_mul(base)
+        n := n / 2
+        base := base.wrapping_mul(base)
+    return result.wrapping_mul(base)
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i8 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i8 clamp(i8 lo, i8 hi) i8:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i16 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i16 clamp(i16 lo, i16 hi) i16:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i32 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i32 clamp(i32 lo, i32 hi) i32:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let i64 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend i64 clamp(i64 lo, i64 hi) i64:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u8 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u8 clamp(u8 lo, u8 hi) u8:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u16 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u16 clamp(u16 lo, u16 hi) u16:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u32 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u32 clamp(u32 lo, u32 hi) u32:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Keeps the value between `lo` and `hi`. The bounds are put in order first, so
+`x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
+
+It never fails.
+
+- Parameter lo: One bound.
+- Parameter hi: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+- Example:
+  ```sushi
+  let u64 n = 42
+  println("{n.clamp(0, 10)}")
+  ```
+  This prints `10`.
+:##
+public extend u64 clamp(u64 lo, u64 hi) u64:
+    return self.max(lo.min(hi)).min(lo.max(hi))
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i8 n = -5
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-5`.
+:##
+public extend i8 swap_bytes() i8:
+    return self
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i16 n = 255
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-256`.
+:##
+public extend i16 swap_bytes() i16:
+    return llvm.bswap_u16(self as u16) as i16
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i32 n = 1
+  println("{n.swap_bytes()}")
+  ```
+  This prints `16777216`.
+:##
+public extend i32 swap_bytes() i32:
+    return llvm.bswap_u32(self as u32) as i32
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let i64 n = -1
+  println("{n.swap_bytes()}")
+  ```
+  This prints `-1`.
+:##
+public extend i64 swap_bytes() i64:
+    return llvm.bswap_u64(self as u64) as i64
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u8 n = 0xAB
+  println("{n.swap_bytes()}")
+  ```
+  This prints `171`.
+:##
+public extend u8 swap_bytes() u8:
+    return self
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u16 n = 0x1234
+  println("{n.swap_bytes()}")
+  ```
+  This prints `13330`.
+:##
+public extend u16 swap_bytes() u16:
+    return llvm.bswap_u16(self)
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u32 n = 0x12345678
+  println("{n.swap_bytes()}")
+  ```
+  This prints `2018915346`.
+:##
+public extend u32 swap_bytes() u32:
+    return llvm.bswap_u32(self)
+
+##:
+Gives the value with its bytes in the reverse order. A one-byte value does not change.
+
+It never fails.
+
+- Returns: The value with the bytes in the reverse order.
+- Example:
+  ```sushi
+  let u64 n = 0x0102030405060708
+  println("{n.swap_bytes()}")
+  ```
+  This prints `578437695752307201`.
+:##
+public extend u64 swap_bytes() u64:
+    return llvm.bswap_u64(self)

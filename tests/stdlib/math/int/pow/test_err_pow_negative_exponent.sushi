@@ -1,0 +1,7 @@
+# The exponent of pow is a u32, so a negative exponent is a compile error.
+# EXPECT_ERROR_CODE: CE2073
+
+fn main() i32:
+    let i32 two = 2
+    println("{two.pow(-1)}")
+    return 0

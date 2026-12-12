@@ -1,0 +1,28 @@
+# lcm and checked_lcm on the integer types. The result is the unsigned twin, and an lcm
+# with a 0 operand is 0. checked_lcm gives None when the lcm does not fit.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "12\n12\n0\n0\n48\n2147483648\nNone\nNone\n48\n"
+
+fn show@(T: Display)(Maybe@(T) m) string:
+    match m:
+        Maybe.Some(v) -> return "{v}"
+        Maybe.None() -> return "None"
+
+fn main() i32:
+    let i32 four = 4
+    println("{four.lcm(6)}")
+    let i32 minus_three = -3
+    println("{minus_three.lcm(4)}")
+    let i32 zero = 0
+    println("{zero.lcm(5)}")
+    println("{zero.lcm(0)}")
+    let u8 sixteen = 16
+    println("{sixteen.lcm(24)}")
+    let i32 lowest = -2147483648
+    println("{lowest.lcm(1)}")
+    let u8 seventeen = 17
+    println(show(seventeen.checked_lcm(19)))
+    let i8 small = -128
+    println(show(small.checked_lcm(3)))
+    println(show(sixteen.checked_lcm(24)))
+    return 0

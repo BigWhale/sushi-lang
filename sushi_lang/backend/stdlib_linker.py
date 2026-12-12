@@ -116,6 +116,7 @@ class StdlibLinker:
         "io/glob",
         "io/path",
         "math",
+        "math/int",
         "net/dns",
         "net/error",
         "net/handle",

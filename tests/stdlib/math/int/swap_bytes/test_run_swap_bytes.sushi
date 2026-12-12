@@ -1,0 +1,23 @@
+# swap_bytes on each integer type: the bytes in the reverse order. A one-byte value does
+# not change.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "171\n-5\n13330\n-256\n2018915346\n16777216\n578437695752307201\n-1\n"
+
+fn main() i32:
+    let u8 a = 0xAB
+    println("{a.swap_bytes()}")
+    let i8 b = -5
+    println("{b.swap_bytes()}")
+    let u16 c = 0x1234
+    println("{c.swap_bytes()}")
+    let i16 d = 255
+    println("{d.swap_bytes()}")
+    let u32 e = 0x12345678
+    println("{e.swap_bytes()}")
+    let i32 f = 1
+    println("{f.swap_bytes()}")
+    let u64 g = 0x0102030405060708
+    println("{g.swap_bytes()}")
+    let i64 h = -1
+    println("{h.swap_bytes()}")
+    return 0

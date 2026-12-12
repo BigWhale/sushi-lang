@@ -1,0 +1,26 @@
+# gcd on the integer types: the greatest common divisor of the magnitudes. The smallest
+# signed value has a magnitude that its own type cannot hold, so the result is the
+# unsigned twin.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "6\n6\n0\n7\n2147483648\n2147483648\n128\n9223372036854775808\n3\n85\n"
+
+fn main() i32:
+    let i32 a = 12
+    println("{a.gcd(18)}")
+    let i32 b = -12
+    println("{b.gcd(18)}")
+    let i32 zero = 0
+    println("{zero.gcd(0)}")
+    println("{zero.gcd(-7)}")
+    let i32 lowest = -2147483648
+    println("{lowest.gcd(0)}")
+    println("{lowest.gcd(-2147483648)}")
+    let i8 small = -128
+    println("{small.gcd(0)}")
+    let i64 lowest64 = -9223372036854775808
+    println("{lowest64.gcd(0)}")
+    let u64 highest = 18446744073709551615
+    println("{highest.gcd(3)}")
+    let u8 byte = 255
+    println("{byte.gcd(85)}")
+    return 0
