@@ -27,8 +27,10 @@ copies goes up to the first call.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
+from collections.abc import Mapping
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
+from sushi_lang.semantics.generics.instance_growth import MAX_GROWTH, GrowthView
 from sushi_lang.semantics.typesys import Type
 
 
@@ -100,29 +102,40 @@ def record_perk_call(validator: Any, receiver: Type, method: str, span: Any) -> 
                      validator.body_method_name)
 
 
-def _on_one_cycle(calls: Set[Tuple[str, str]], first: Tuple[Optional[str], Optional[str]],
-                  second: Tuple[Optional[str], Optional[str]]) -> bool:
-    """Are the calls `first` and `second`, each (calling method, called method), on one
-    cycle of the `calls` between the methods of one template: the method that `first`
-    calls reaches the method that makes `second`, and the other way? Two calls from one
-    method to the same method are on one cycle when that method calls itself, as two calls
-    of one generic function in its own body are one chain."""
-    if None in first or None in second:
-        return False
+def _reaches(calls: Set[Tuple[str, str]], start: str, goal: str) -> bool:
+    """Does the method `start` reach the method `goal` through `calls` (each one
+    (calling method, called method)), or is it `goal`?"""
+    seen, todo = {start}, [start]
+    while todo:
+        current = todo.pop()
+        if current == goal:
+            return True
+        for caller, called in calls:
+            if caller == current and called not in seen:
+                seen.add(called)
+                todo.append(called)
+    return False
 
-    def reaches(start: Optional[str], goal: Optional[str]) -> bool:
-        seen, todo = {start}, [start]
-        while todo:
-            current = todo.pop()
-            if current == goal:
-                return True
-            for caller, called in calls:
-                if caller == current and called not in seen:
-                    seen.add(called)
-                    todo.append(called)
-        return False
 
-    return reaches(first[1], second[0]) and reaches(second[1], first[0])
+# A link of the chain of one method of a perk copy: (_METHOD_LINK, copy key, method).
+_METHOD_LINK = "perk method"
+
+
+def _method_link(key: object, method: Optional[str]) -> tuple:
+    return (_METHOD_LINK, key, method)
+
+
+def _is_method_link(link: object) -> bool:
+    return isinstance(link, tuple) and len(link) == 3 and link[0] == _METHOD_LINK
+
+
+class _Call(NamedTuple):
+    """A call that names a perk copy: its site, the key of the copy whose body makes it
+    (None in a written body), the method that it calls and the method that makes it."""
+    site: tuple
+    parent: object
+    method: Optional[str]
+    caller: Optional[str]
 
 
 def _is_perk_copy_key(key: object) -> bool:
@@ -132,11 +145,11 @@ def _is_perk_copy_key(key: object) -> bool:
 
 def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: str,
                     method: Optional[str], *, force: bool = False,
-                    call: Optional[Tuple[tuple, object]] = None) -> bool:
+                    view: Optional[GrowthView] = None) -> bool:
     """The growth rule (CE0151) for the copy of a perk template for `target`: `template`
     is its identity (`perk_template_id`), and `method` the method that the call asks for,
-    or None. `call` is another call that names the refused copy
-    (`Monomorphizer.refuses_growth`). True when refused."""
+    or None. `view` is the chain of one method of the copy (`PerkCopies`). True when
+    refused."""
     from sushi_lang.semantics.generics.extension_targets import perk_copy_key
     from sushi_lang.semantics.generics.type_display import display_type
     kind, name = (("method", method) if method is not None
@@ -144,7 +157,7 @@ def judge_perk_copy(monomorphizer: Any, template: object, target: Type, perk: st
     instance = display_type(target) + (f".{method}" if method is not None else "")
     return monomorphizer.refuses_growth(perk_copy_key(target, perk), template,
                                         template_base(target)[1], kind, name, instance,
-                                        force=force, call=call)
+                                        force=force, view=view)
 
 
 class PerkCopies:
@@ -173,18 +186,20 @@ class PerkCopies:
         self._asked: Set[Tuple[str, str]] = set()
         # The method of the first call of each copy, by key: the text of its CE0151.
         self._methods: Dict[object, str] = {}
-        # The calls that name each copy and that its record does not hold, by key, as
-        # (asker, method, caller): the growth rule judges each one when the copy is
-        # refused (#1518).
-        self._other_calls: Dict[object, List[Tuple[Tuple[tuple, object], Optional[str],
-                                                   Optional[str]]]] = {}
-        # The method and the calling method of the call that the record of each copy
-        # holds, by key.
-        self._held_calls: Dict[object, Tuple[Optional[str], Optional[str]]] = {}
+        # Every call that names each copy, by key, in the order of the calls (#1518).
+        self._calls_into: Dict[object, List[_Call]] = {}
+        # The call that links each method of a copy into its chain, and whether a call
+        # in a written body starts that chain; both are read again after a new call.
+        self._links: Dict[object, Optional[_Call]] = {}
+        self._started: Dict[object, bool] = {}
+        # The methods of a refused copy that the rule judged after the refusal.
+        self._after_refusal: Set[object] = set()
         # Each call between two perk copies, as (called copy, calling copy, calling method,
-        # called method). The template of each copy is the one in its growth record
-        # (`Monomorphizer.instance_records`), read when the calls are judged.
-        self._method_calls: Set[Tuple[object, object, str, str]] = set()
+        # called method), until the two copies have a growth record
+        # (`Monomorphizer.instance_records`); then the call goes into the calls between the
+        # methods of its template (`_calls_between_methods`).
+        self._method_calls: List[Tuple[object, object, str, str]] = []
+        self._template_calls: Dict[object, Set[Tuple[str, str]]] = {}
         # The template identity, the target and the perk of each copy that the growth rule
         # judged, by key: a later call of a refused copy is judged with them.
         self._judged: Dict[object, Tuple[object, Type, str]] = {}
@@ -251,96 +266,242 @@ class PerkCopies:
         method `caller`, names the copy `key`."""
         if not self.judges_growth:
             return
+        from sushi_lang.semantics.generics.monomorphize import site_id
         site, parent = asker
-        if (_is_perk_copy_key(parent) and parent != key
-                and method is not None and caller is not None):
-            self._method_calls.add((key, parent, caller, method))
-        if self.monomorphizer.record_call_site(key, site, parent):
-            if parent is not None and parent != key:
-                self._held_calls.setdefault(key, (method, caller))
-        else:
-            self._other_calls.setdefault(key, []).append((asker, method, caller))
-            if self.monomorphizer.was_refused(key):
-                self._judge_other_calls(key)
+        if (_is_perk_copy_key(parent) and method is not None and caller is not None
+                and (parent, caller) != (key, method)):
+            self._method_calls.append((key, parent, caller, method))
+        self.monomorphizer.record_call_site(key, site, parent)
+        calls = self._calls_into.setdefault(key, [])
+        if not any(site_id(other.site) == site_id(site) and other.parent == parent
+                   and other.method == method for other in calls):
+            calls.append(_Call(site, parent, method, caller))
+            self._links.clear()
+            self._started.clear()
         if method is not None:
             self._methods.setdefault(key, method)
+        if self.monomorphizer.was_refused(key) and key in self._judged:
+            self._judge_after_refusal(key)
         if self._loop_done and key in self._unjudged:
             self._judge_when_reached(key)
+
+    # The chain of each method of a copy (#1518). A copy holds every method, and the
+    # chain of the copy mixes the calls of all its methods; the growth rule reads the
+    # chain of one method, link by link, as it reads the chain of a generic function.
+
+    def _link(self, link: tuple) -> Optional[_Call]:
+        """The call that names the method of `link` in its copy: a call in a written body
+        first, then the first call whose chain a call starts, then the first call. A call
+        of the method in its own body names no link."""
+        if link in self._links:
+            return self._links[link]
+        self._links[link] = None
+        _kind, key, method = link
+        calls = [call for call in self._calls_into.get(key, ())
+                 if call.method == method and (call.parent, call.caller) != (key, method)]
+        chosen = next((call for call in calls if call.parent is None), None)
+        if chosen is None:
+            chosen = next((call for call in calls
+                           if self._is_started(self._parent_link(call))), None)
+        if chosen is None and calls:
+            chosen = calls[0]
+        self._links[link] = chosen
+        return chosen
+
+    @staticmethod
+    def _parent_link(call: _Call) -> object:
+        """The link that makes `call`: a method of a perk copy, or another key."""
+        if _is_perk_copy_key(call.parent) and call.caller is not None:
+            return _method_link(call.parent, call.caller)
+        return call.parent
+
+    def _is_started(self, link: object) -> bool:
+        """Does a call in a written body start the chain of `link`, or does it go up to a
+        function copy (made for a call)?"""
+        if link is None:
+            return False
+        if link in self._started:
+            return self._started[link]
+        self._started[link] = False
+        if _is_method_link(link):
+            assert isinstance(link, tuple)
+            call = self._link(link)
+            started = call is not None and (call.parent is None
+                                            or self._is_started(self._parent_link(call)))
+        elif _is_perk_copy_key(link):
+            started = self._starts(link)
+        else:
+            started = True
+        self._started[link] = started
+        return started
+
+    def _method_links(self, key: object) -> List[tuple]:
+        """The link of each method that a call names in the copy `key`, in the order of
+        the calls."""
+        methods: List[Optional[str]] = []
+        for call in self._calls_into.get(key, ()):
+            if call.method not in methods:
+                methods.append(call.method)
+        return [_method_link(key, method) for method in methods]
+
+    def _view(self, link: tuple, limit: Optional[int] = None,
+              cycle: Optional[Set[Tuple[str, str]]] = None) -> GrowthView:
+        """The chain of `link` for the growth rule (`GrowthView`). With `cycle` (the calls
+        between the methods of the template), a link takes a call of its method that is on
+        a cycle of those calls, if a call starts its chain: the chain of a method that
+        grows on its own, as `_judge_after_refusal` reads it."""
+        monomorphizer = self.monomorphizer
+
+        def link_of(item: tuple) -> Optional[_Call]:
+            if cycle is not None:
+                _kind, key, method = item
+                for call in self._calls_into.get(key, ()):
+                    if (call.method == method and method is not None
+                            and call.caller is not None and _is_perk_copy_key(call.parent)
+                            and (call.parent, call.caller) != (key, method)
+                            and _reaches(cycle, method, call.caller)
+                            and self._is_started(self._parent_link(call))):
+                        return call
+            return self._link(item)
+
+        def parent(item: object) -> object:
+            if not _is_method_link(item):
+                above = monomorphizer.parents.get(item)
+                links = self._method_links(above) if _is_perk_copy_key(above) else []
+                if not links:
+                    return above
+                # A call in the body of a perk copy names a function copy; the chain goes
+                # on at a method of that copy, the first one that a call starts.
+                return next((link for link in links if self._is_started(link)), links[0])
+            assert isinstance(item, tuple)
+            call = link_of(item)
+            return None if call is None else self._parent_link(call)
+
+        def site(item: object) -> object:
+            if not _is_method_link(item):
+                return monomorphizer.sites.get(item)
+            assert isinstance(item, tuple)
+            call = link_of(item)
+            return None if call is None else call.site
+
+        def record(item: object) -> object:
+            if not _is_method_link(item):
+                return monomorphizer.instance_records.get(item)
+            assert isinstance(item, tuple)
+            held = monomorphizer.instance_records.get(item[1])
+            return None if held is None else ((held[0], item[2]), held[1])
+
+        # The first link of the chain. When no call names its method, the copy of the link
+        # is cut for an instance that a type argument or another method names, and the
+        # note of CE0151 comes from the chain of that copy.
+        top: object = link
+        seen = {top}
+        above = parent(top)
+        while above is not None and above not in seen:
+            seen.add(above)
+            top, above = above, parent(above)
+        note_key = top[1] if isinstance(top, tuple) and _is_method_link(top) else None
+        return GrowthView(link, _Answers(parent), _Answers(site), _Answers(record),
+                          limit if limit is not None else MAX_GROWTH, note_key)
 
     def _judge(self, template_id: object, target: Type, perk: str, *,
                force: bool = False) -> bool:
         """CE0151 when the copy of the template `template_id` for `target` makes its chain
         grow without end (#1505), or with `force` (the copy fixpoint stopped at its
-        bound). True when refused."""
+        bound). True when refused.
+
+        The chain of each method that a call names in the copy is judged on its own
+        (#1518), so two growing methods give two CE0151, and a method that only a growing
+        method reaches gives none, as for generic functions. A copy that no call names yet,
+        and a forced refusal, judge the chain of the copy (its growth record)."""
         if not self.judges_growth:
             return False
         from sushi_lang.semantics.generics.extension_targets import perk_copy_key
         key = perk_copy_key(target, perk)
         self._judged[key] = (template_id, target, perk)
-        refused = judge_perk_copy(self.monomorphizer, template_id, target, perk,
-                                  self._methods.get(key), force=force)
+        links = self._method_links(key)
+        if force:
+            return self._refuse_at_the_bound(key, links)
+        if not links:
+            return judge_perk_copy(self.monomorphizer, template_id, target, perk,
+                                   self._methods.get(key))
+        refused = False
+        for link in links:
+            if judge_perk_copy(self.monomorphizer, template_id, target, perk, link[2],
+                               view=self._view(link)):
+                self._after_refusal.add(link)
+                refused = True
         if refused:
-            self._judge_other_calls(key)
+            self._judge_after_refusal(key)
         return refused
 
-    def _judge_other_calls(self, key: object) -> None:
-        """The growth rule for each call that names the refused copy `key` and that its
-        record does not hold, one time each: another growing call is CE0151 at its own
-        site (#1518). Two calls are one fault, as for a generic function, when they call the
-        same method in the copy that the record holds as the parent (`w.deep() +
-        w.deep()`), or when they are on one cycle of calls between the methods of the
-        template (`a` calls `w.b()` and `b` calls `w.a()`)."""
+    def _refuse_at_the_bound(self, key: object, links: List[tuple]) -> bool:
+        """The copy fixpoint stopped at its bound with the copy `key` still waiting: the
+        chain has no end. A method chain that a call starts is refused at its call, as a
+        function chain is. When no call starts a chain of the copy, it waits only because
+        a copy holds every method: the copy of an instance that a type argument or another
+        method names. If the program has a CE0151 already, those copies grow from its
+        chains, and the refusal adds no diagnostic; else the chain of the copy is refused
+        at its first call (a call that only reaches another method on a larger copy)."""
+        template_id, target, perk = self._judged[key]
+        started = [link for link in links if self._is_started(link)]
+        if started:
+            return judge_perk_copy(self.monomorphizer, template_id, target, perk,
+                                   started[0][2], force=True, view=self._view(started[0]))
+        if self.monomorphizer.growing_sites:
+            self.monomorphizer.refuse_silently(key)
+            return True
+        return judge_perk_copy(self.monomorphizer, template_id, target, perk,
+                               self._methods.get(key), force=True)
+
+    def _judge_after_refusal(self, key: object) -> None:
+        """The chain of each other method of the refused copy `key`, one time each.
+
+        The copy is not placed, so the chain of a method that grows on its own stops here,
+        maybe before it has `MAX_GROWTH` smaller copies: a default copy is cut later than
+        a written method, so the written method can refuse the copy first (#1518). Such a
+        method is judged with a count of two: its own calls made the copy larger two times
+        before, so the type argument holds the type parameter, and it grows at each copy.
+        Only a call between two methods of one cycle of the template is judged: a call
+        that only reaches a growing method (`w.b()` in `a`, when `b` grows and does not
+        call `a`) grows with that method, and gets no CE0151 of its own. And only a chain
+        that a call starts is judged here: the chain of a method in a copy that only a type
+        argument or another method names has no function twin."""
         judged = self._judged.get(key)
         if judged is None:
             return
         template_id, target, perk = judged
-        held = self.monomorphizer.parents.get(key)
-        held_method, held_caller = self._held_calls.get(key, (None, None))
         calls = self._calls_between_methods(template_id)
-        for asker, method, caller in self._other_calls.pop(key, ()):
-            if asker[1] == held and method == held_method:
+        for link in self._method_links(key):
+            if link in self._after_refusal:
                 continue
-            if _on_one_cycle(calls, (held_caller, held_method), (caller, method)):
+            view = self._view(link, limit=2, cycle=calls)
+            call = view.parent_of.get(link)
+            if (not isinstance(call, tuple) or not _is_method_link(call) or link[2] is None
+                    or not _reaches(calls, link[2], call[2])
+                    or not self._is_started(link)):
+                # A later call of the method into the copy can still be on a cycle.
                 continue
-            name = method if method is not None else self._methods.get(key)
-            if not judge_perk_copy(self.monomorphizer, template_id, target, perk, name,
-                                   call=asker) and self._grows_again(asker):
-                judge_perk_copy(self.monomorphizer, template_id, target, perk, name,
-                                call=asker, force=True)
-
-    def _grows_again(self, asker: Tuple[tuple, object]) -> bool:
-        """Did the call at the site of `asker` also name the copy that makes it, from a
-        copy of the same template?
-
-        Then one call of the template names a larger copy two times in a row: its type
-        argument holds the type parameter, so it grows at each copy and the chain has no
-        end. The count of the chain can be short when the copy that the call names was
-        refused for another chain first (a default copy that is cut later, #1518): the
-        chain of the call stops there, and without this answer its fault is lost."""
-        from sushi_lang.semantics.generics.monomorphize import site_id
-        site, parent = asker
-        monomorphizer = self.monomorphizer
-        if not _is_perk_copy_key(parent):
-            return False
-        here = site_id(site)
-        template = monomorphizer.instance_records.get(parent, (None,))[0]
-        callers = [(monomorphizer.sites.get(parent), monomorphizer.parents.get(parent))]
-        callers += [other for other, _method, _caller in self._other_calls.get(parent, ())]
-        return any(caller is not None and site_id(caller) == here
-                   and grandparent is not None
-                   and monomorphizer.instance_records.get(grandparent, (None,))[0] == template
-                   for caller, grandparent in callers)
+            self._after_refusal.add(link)
+            judge_perk_copy(self.monomorphizer, template_id, target, perk, link[2],
+                            view=view)
 
     def _calls_between_methods(self, template: object) -> Set[Tuple[str, str]]:
         """The calls between the methods of the perk template `template` (its identity), as
         (calling method, called method): each call in a copy of the template that names a
         copy of the same template. The template of a copy is the one of its growth record,
         so an array template and a generic-struct template of one perk each have their own
-        calls."""
+        calls. A call whose copies have no record yet waits for the next question."""
         records = self.monomorphizer.instance_records
-        return {(caller, method) for called, calling, caller, method in self._method_calls
-                if records.get(called, (None,))[0] == template
-                and records.get(calling, (None,))[0] == template}
+        waiting = []
+        for called, calling, caller, method in self._method_calls:
+            called_record, calling_record = records.get(called), records.get(calling)
+            if called_record is None or calling_record is None:
+                waiting.append((called, calling, caller, method))
+            elif called_record[0] == calling_record[0]:
+                self._template_calls.setdefault(called_record[0], set()).add((caller, method))
+        self._method_calls = waiting
+        return self._template_calls.get(template, set())
 
     def judge_cut_copies(self) -> None:
         """Judge the copies that the analyzer cut for each instance, after the per-unit
@@ -372,32 +533,16 @@ class PerkCopies:
         return monomorphizer.starts_a_chain(start) or not _is_perk_copy_key(start)
 
     def _is_reached(self, key: object) -> bool:
-        """Does a call start the chain of the copy `key` (`_starts`)?
-
-        A copy for an instance that only a type argument names is cut all the same, and
-        the first call that names a copy can be in such a copy. So when no call starts the
-        chain of `key`, each copy of the chain takes the first other call that names it
-        and whose chain a call starts, if there is one: the chain and the note of CE0151
-        then go to that call, as for a function chain (#1518). Each call of the per-unit
-        loop is recorded before a copy is judged, so the order of the bodies in the loop
-        does not change the answer."""
-        if self._starts(key):
-            return True
-        monomorphizer = self.monomorphizer
-        seen: Set[object] = set()
-        current: object = key
-        while _is_perk_copy_key(current) and current not in seen:
-            seen.add(current)
-            calls = self._other_calls.get(current, [])
-            for position, (asker, method, caller) in enumerate(calls):
-                site, parent = asker
-                if parent is not None and parent not in seen and self._starts(parent):
-                    held = monomorphizer.take_call_site(current, site, parent)
-                    calls[position] = (held, *self._held_calls.get(current, (None, None)))
-                    self._held_calls[current] = (method, caller)
-                    return True
-            current = monomorphizer.parents.get(current)
-        return False
+        """Does a call start the chain of a method of the copy `key`, or the chain of the
+        copy when no call names a method of it (`_starts`)? A copy for an instance that
+        only a type argument names is cut all the same, and the calls of its bodies start
+        no chain; the chain of each method takes the call whose chain a call starts
+        (`_link`). Each call of the per-unit loop is recorded before a copy is judged, so
+        the order of the bodies in the loop does not change the answer."""
+        links = self._method_links(key)
+        if not links:
+            return self._starts(key)
+        return any(self._is_started(link) for link in links)
 
     def _judge_when_reached(self, key: object) -> None:
         """Judge the cut copy `key` when its chain starts at a call (`_is_reached`)."""
@@ -412,16 +557,28 @@ class PerkCopies:
         A copy whose chain no call starts yet waits, unless `release`: a copy that the
         same round checks (a late function copy) can start it, and the note of CE0151 is
         then at the call that starts it. The analyzer releases the copies that wait when
-        the fixpoint has nothing more to check."""
+        the fixpoint has nothing more to check.
+
+        A released copy that no call reaches, in a program with a CE0151 already, is
+        refused with no diagnostic of its own (`refuse_silently`): a copy holds every
+        method, so the chains that the program reported make such copies with no end (a
+        method that rotates its type arguments beside a growing one), and none of them has
+        a function twin."""
         from sushi_lang.semantics.generics.extension_targets import (
             perk_copy_key, perk_template_id)
         handed: List[Tuple[Any, Any]] = []
         waiting: List[Tuple[Any, Any]] = []
         for template, copy in self.take_pending():
             target, perk = copy.target_type, template.impl.perk_name
-            if not release and not self._is_reached(perk_copy_key(target, perk)):
-                waiting.append((template, copy))
-            elif not self._judge(perk_template_id(template), target, perk):
+            key = perk_copy_key(target, perk)
+            if not self._is_reached(key):
+                if not release:
+                    waiting.append((template, copy))
+                    continue
+                if self.judges_growth and self.monomorphizer.growing_sites:
+                    self.monomorphizer.refuse_silently(key)
+                    continue
+            if not self._judge(perk_template_id(template), target, perk):
                 handed.append((template, copy))
         self.pending = waiting + self.pending
         return handed
@@ -475,3 +632,23 @@ class PerkCopies:
                 handed.append(block)
         self.pending_defaults = kept
         return handed
+
+
+class _Answers(Mapping):
+    """A read-only mapping that answers each key with a function (None for no answer):
+    the links of one method chain (`PerkCopies._view`)."""
+
+    def __init__(self, answer: Callable[[object], object]) -> None:
+        self._answer = answer
+
+    def __getitem__(self, item: object) -> Any:
+        answer = self._answer(item)
+        if answer is None:
+            raise KeyError(item)
+        return answer
+
+    def __iter__(self) -> Iterator[object]:
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0

@@ -1,0 +1,26 @@
+# A written method 'a' calls itself and the default 'b' on a larger instance, and the
+# default 'b' calls itself on a larger instance. Two growing methods, so two CE0151, at
+# 'w.a()' and in the default. The call 'w.b()' in 'a' only reaches the growing default,
+# and gets no CE0151 of its own, as for generic functions.
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_written_call_reaches_a_growing_default.sushi:21:16: error [CE0151]: the copies of the method 'a'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_written_call_reaches_a_growing_default.sushi:13:16: error [CE0151]: the copies of the method 'b'"
+# EXPECT_STDERR_LACKS: "test_err_perk_written_call_reaches_a_growing_default.sushi:21:24"
+perk A:
+    fn a() i32
+    fn b() i32:
+        let Wrap@(Wrap@(Self)) w = Wrap(1)
+        return w.b()
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a() + w.b()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    return 0

@@ -1172,18 +1172,33 @@ target comes from the miss hook of the perk-implementation table, which also cut
 an array target (`on_perk_miss`, `PerkCopies`, `semantics/generics/perk_copies.py`): a hook of
 a table, and no shape of the IR. The first lookup that misses cuts the copy for that perk or
 that method, and the copy fixpoint places its body in the home unit of its template and
-checks it. The growth rule (CE0151) judges a perk copy by the key of the copy, which holds
-the type and the perk and no method: a copy holds every method, so a chain of copies is a
-chain of the whole implementation. The record of a copy holds one call (its site and the copy
-that makes it); the rule keeps each other call that names the copy, and when the copy is
-refused it judges the chain through each such call that is in another copy. A call that grows
-is another fault, with a CE0151 at its own site (#1518). Two calls are one fault, as two
-calls of generic functions are, when they call the same method from the same copy, or when
-the calls between the methods of the template put them on one cycle. A copy that waits for its place is
-judged only when a call starts its chain, or when the fixpoint has nothing more to check; and
-when no call starts the chain of a copy, a copy of that chain takes another call that names it
-and whose chain a call starts. So a chain that main enters through a generic function or
-through the template of another perk has its note at the call in main. A perk implementation
+checks it. A copy holds every method of its template, and the key of a copy holds the type
+and the perk and no method. The growth rule (CE0151) reads the chain of each METHOD of a
+copy, as it reads the chain of a generic function (#1518; ruling of 2026-12-12: a perk chain
+behaves as a function chain). `PerkCopies` keeps every call that names a copy, with the
+method that it calls and the method that makes it. A link of a method chain is (copy,
+method), and its parent is the link of the method that makes the call: a call in a written
+body first, then a call whose chain a call starts, then the first call. A link counts only
+the earlier links of the same template and the same method. So two growing methods give two
+CE0151, two calls of one method (`w.deep() + w.deep()`) and two methods that call each other
+give one, a method that does not grow (it rotates its type arguments) gives none, and a call
+that only reaches a growing method (`w.b()` in `a`) gives no CE0151 of its own. A copy that
+one method chain refuses is not placed, so the chain of another method of the copy stops
+there. Such a method is judged again with a count of two, when a call starts its chain and
+its own call is on a cycle of the calls between the methods of the template: it made the copy
+larger two times before, so it grows at each copy (a default copy is cut after the written
+methods, #1516). A copy that no call names is judged by the chain of the copy. A copy that no
+call of a started chain reaches has no function twin: a copy holds every method, so the chains
+that the program reported make such copies with no end (a method that rotates its type
+arguments beside a growing one). When the program has a CE0151 already, such a copy is refused
+with no diagnostic of its own; at the bound of the fixpoint, a started method chain is refused
+at its call, and else the chain of the copy. One gap stays: a call that only reaches another method on a larger copy, where no
+method grows on its own (`w.b()` in `a`, and `b` calls nothing), is finite for functions, but
+a copy holds every method, so each copy names a larger copy, and the fixpoint refuses the copy
+at its bound. A copy that waits for its place is judged only when a call starts the chain of
+one of its methods, or when the fixpoint has nothing more to check. So a chain that main
+enters through a generic function or through the template of another perk has its note at
+the call in main. A perk implementation
 on one instantiation (`extend Box@(string) with Show`) whose instance no early pass interned is
 dropped before the per-unit loop; when a late cut interns the instance, the copy fixpoint puts
 the implementation back into its unit and checks it as it checks a perk copy. No path of

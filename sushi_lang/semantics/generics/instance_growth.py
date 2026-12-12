@@ -16,6 +16,7 @@ written type argument (`wrap(nom Box(5))`) grows one time and stops.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import Iterable, Iterator, Mapping
 
 from sushi_lang.semantics.type_walk import walk_named_types
@@ -80,8 +81,8 @@ def cycle_copies(key: object, parents: Mapping[object, object],
 
 def grows_without_end(key: object, template: object, size: int,
                       parents: Mapping[object, object],
-                      records: Mapping[object, tuple]) -> bool:
-    """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?
+                      records: Mapping[object, tuple], limit: int = MAX_GROWTH) -> bool:
+    """Does the chain that ends at `key` hold `limit` smaller copies of `template`?
 
     `records` holds the template and the size of each key that was judged.
     """
@@ -89,6 +90,23 @@ def grows_without_end(key: object, template: object, size: int,
     for copy, record in chain_records(key, parents, records):
         if copy != key and record[0] == template and record[1] < size:
             smaller += 1
-            if smaller >= MAX_GROWTH:
+            if smaller >= limit:
                 return True
     return False
+
+
+@dataclass(frozen=True)
+class GrowthView:
+    """The chain that the rule judges in place of the chain of a copy key: `node` is the
+    link that ends it, and `parent_of`, `site_of` and `record_of` answer for each link as
+    `Monomorphizer.parents`, `sites` and `instance_records` answer for a key. A perk copy
+    holds every method, so its chain is read for each method (`PerkCopies`). `limit` is
+    the count of smaller links that makes the chain grow without end. `note_key` is a key
+    whose chain gives the note of CE0151 when the chain of `node` starts at no written
+    call."""
+    node: object
+    parent_of: Mapping[object, object]
+    site_of: Mapping[object, tuple]
+    record_of: Mapping[object, tuple]
+    limit: int = MAX_GROWTH
+    note_key: object = None

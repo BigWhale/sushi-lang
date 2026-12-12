@@ -178,15 +178,18 @@ the end of this section.
   generic-target perk implementation that each call themselves on a larger instance gave
   one CE0151, and the second fault was not shown. The copy of the template is the same for
   the two methods, so the second chain met a copy that the first chain refused, and the
-  growth rule said nothing. The rule now judges each other call that names a refused copy,
-  and a call that grows is a CE0151 at its own site. Two methods that each call themselves
-  on the same larger instance (`w.a()` in `a`, `w.b()` in `b`) are two faults. As for a
-  generic function, two calls of one method (`w.deep() + w.deep()`) are one fault, and two
-  methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one fault. A default
-  of the perk that grows is a growing call too: its copy is cut only when a call asks for
-  it, so its chain can meet a copy that another chain refused first, with a short count.
-  When the same call named a larger copy of the template from a copy of the template one
-  step before, it grows again, and it is a CE0151 at its own site.
+  growth rule said nothing. The rule now reads the chain of each method of a perk copy, as
+  it reads the chain of a generic function, and a perk chain gives the CE0151 of its
+  function twin. Two methods that each call themselves on a larger instance are two faults,
+  also when one of them is a default of the perk. Two calls of one method
+  (`w.deep() + w.deep()`) are one fault, and two methods that call each other
+  (`w.b()` in `a`, `w.a()` in `b`) are one fault. A method that does not grow, beside a
+  growing one (a method that rotates its type arguments), gets no CE0151; it got a false
+  one before. A call that only reaches a growing method (`w.b()` in `a`, where `b` grows)
+  gets no CE0151 of its own; it got one before. One difference from a function chain
+  stays: when no method grows on its own and a method only calls another method on a larger
+  instance, each copy (which holds every method) names a larger copy, and the copy fixpoint
+  refuses the chain at its bound with one CE0151 at that call.
 - **The note of a perk chain that a function or another perk enters is at the call in
   main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
   or calls a method of another perk template that calls it, the CE0151 had no note, or a

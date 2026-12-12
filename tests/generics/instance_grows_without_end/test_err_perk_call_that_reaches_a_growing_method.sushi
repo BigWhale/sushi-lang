@@ -1,0 +1,27 @@
+# The method 'a' calls itself and 'b' on a larger instance, and 'b' calls itself on a larger
+# instance. Two growing methods, so two CE0151, at 'w.a()' and in 'b'. The call 'w.b()' in
+# 'a' only reaches the growing method 'b', and gets no CE0151 of its own, as for generic
+# functions.
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_call_that_reaches_a_growing_method.sushi:19:16: error [CE0151]: the copies of the method 'a'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_call_that_reaches_a_growing_method.sushi:22:16: error [CE0151]: the copies of the method 'b'"
+# EXPECT_STDERR_LACKS: "test_err_perk_call_that_reaches_a_growing_method.sushi:19:24"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a() + w.b()
+    fn b() i32:
+        let Wrap@(Wrap@(Wrap@(T))) w = Wrap(1)
+        return w.b()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    return 0
