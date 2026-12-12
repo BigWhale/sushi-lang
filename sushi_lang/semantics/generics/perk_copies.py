@@ -174,7 +174,6 @@ class PerkCopies:
         # The method of the first call of each copy, by key: the text of its CE0151.
         self._methods: Dict[object, str] = {}
         # The calls that name each copy and that its record does not hold, by key, as
-        # (asker, method): the growth rule judges each one when the copy is refused (#1518).
         # (asker, method, caller): the growth rule judges each one when the copy is
         # refused (#1518).
         self._other_calls: Dict[object, List[Tuple[Tuple[tuple, object], Optional[str],
@@ -303,9 +302,34 @@ class PerkCopies:
                 continue
             if _on_one_cycle(calls, (held_caller, held_method), (caller, method)):
                 continue
-            judge_perk_copy(self.monomorphizer, template_id, target, perk,
-                            method if method is not None else self._methods.get(key),
-                            call=asker)
+            name = method if method is not None else self._methods.get(key)
+            if not judge_perk_copy(self.monomorphizer, template_id, target, perk, name,
+                                   call=asker) and self._grows_again(asker):
+                judge_perk_copy(self.monomorphizer, template_id, target, perk, name,
+                                call=asker, force=True)
+
+    def _grows_again(self, asker: Tuple[tuple, object]) -> bool:
+        """Did the call at the site of `asker` also name the copy that makes it, from a
+        copy of the same template?
+
+        Then one call of the template names a larger copy two times in a row: its type
+        argument holds the type parameter, so it grows at each copy and the chain has no
+        end. The count of the chain can be short when the copy that the call names was
+        refused for another chain first (a default copy that is cut later, #1518): the
+        chain of the call stops there, and without this answer its fault is lost."""
+        from sushi_lang.semantics.generics.monomorphize import site_id
+        site, parent = asker
+        monomorphizer = self.monomorphizer
+        if not _is_perk_copy_key(parent):
+            return False
+        here = site_id(site)
+        template = monomorphizer.instance_records.get(parent, (None,))[0]
+        callers = [(monomorphizer.sites.get(parent), monomorphizer.parents.get(parent))]
+        callers += [other for other, _method, _caller in self._other_calls.get(parent, ())]
+        return any(caller is not None and site_id(caller) == here
+                   and grandparent is not None
+                   and monomorphizer.instance_records.get(grandparent, (None,))[0] == template
+                   for caller, grandparent in callers)
 
     def _calls_between_methods(self, template: object) -> Set[Tuple[str, str]]:
         """The calls between the methods of the perk template `template` (its identity), as

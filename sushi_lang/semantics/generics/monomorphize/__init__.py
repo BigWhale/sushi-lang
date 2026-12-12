@@ -22,7 +22,7 @@ from .transformer import TypeSubstitutor
 from .types import TypeMonomorphizer, MonomorphizationDepthExceeded
 from .functions import FunctionMonomorphizer
 
-__all__ = ["Monomorphizer", "MonomorphizationDepthExceeded"]
+__all__ = ["Monomorphizer", "MonomorphizationDepthExceeded", "site_id"]
 
 
 def _muted_reporter() -> Reporter:
@@ -184,6 +184,7 @@ class Monomorphizer:
             if not (isinstance(param, BoundedTypeParam) and param.constraints):
                 continue
             note = (getattr(param, "loc", None), template_file)
+            bound: list[tuple[Optional[int], Type]]
             if param.is_pack:
                 bound = list(enumerate(type_args[position:]))
             else:
@@ -422,10 +423,10 @@ class Monomorphizer:
         if not force and not grows_without_end(key, template, size, parents,
                                                self.instance_records):
             return False
-        site = _site_id(sites.get(key))
+        site = site_id(sites.get(key))
         if site is None or site not in self.growing_sites:
             self.growing_sites.update(
-                _site_id(sites.get(copy))
+                site_id(sites.get(copy))
                 for copy in cycle_copies(key, parents, self.instance_records))
             self.growing_sites.discard(None)
             span, filename = sites.get(key, (None, None))
@@ -603,7 +604,7 @@ class Monomorphizer:
             target_type, method, filename)
 
 
-def _site_id(site: Optional[tuple]) -> Optional[tuple]:
+def site_id(site: Optional[tuple]) -> Optional[tuple]:
     """A site, (span, file), as a value a set can hold: the span is not hashable."""
     if site is None or site[0] is None:
         return None
