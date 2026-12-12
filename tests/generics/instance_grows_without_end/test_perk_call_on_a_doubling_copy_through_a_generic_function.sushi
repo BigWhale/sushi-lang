@@ -1,0 +1,26 @@
+# A generic function calls the method 'a' through its bound, and 'a' calls 'b' on a copy
+# whose type argument doubles; 'b' calls nothing. There is no method cycle. The function
+# twin compiles, so this program compiles too, at once (#1525).
+# EXPECT_STDOUT_EXACT: "7\n"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Two@(L, R):
+    i32 n
+
+fn go@(X: A)(X x) i32:
+    return x.a()
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n + 2)
+        return w.b()
+    fn b() i32:
+        return self.n + 1
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(go(w))
+    return 0
