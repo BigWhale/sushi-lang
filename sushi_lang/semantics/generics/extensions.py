@@ -281,42 +281,60 @@ def judge_error_arguments(generic_extensions, instances, substitutor: "TypeSubst
                               instance.name, substitutor)
 
 
+def perk_copy_header(template, concrete_target_type: StructType | EnumType | Type
+                     ) -> "ExtendWithDef":
+    """The header of the copy of a generic-target perk implementation for one type: the
+    implementation with no method (#1524). It tells the table that the type implements
+    the perk. Each method is cut on its own, when a question first reaches it
+    (`monomorphize_perk_impl` with a method, from `PerkCopies`), so a method that no call
+    reaches has no copy, as a generic function that no call reaches has none.
+    """
+    return replace(template.impl, target_type=concrete_target_type, methods=[],
+                   is_synthesized=True, target_params=(), copy_of=template.impl)
+
+
 def monomorphize_perk_impl(
     template,
     concrete_target_type: StructType | EnumType | Type,
     type_args: Tuple[Type, ...],
     substitutor: "TypeSubstitutor",
-) -> "ExtendWithDef":
-    """One instantiation's copy of a generic-target perk implementation.
+    *,
+    method: Optional[str] = None,
+) -> Optional["ExtendWithDef"]:
+    """The copy of the written `method` of a generic-target perk implementation for one
+    type, as a block with that one method. With no `method`, the block holds every
+    written method: the template check reads all of them in its overlay. None when the
+    template does not write `method`.
 
-    `substitute_signature` applied to every method of the implementation, and the
-    target it names. The copy is an ordinary `ExtendWithDef` over a concrete type -- the
-    typecheck pass, the backend and the perk-impl table read it as one -- and it carries
-    `is_synthesized`, so a walk over a unit's DECLARATIONS can tell it from the one a
-    person wrote (#657).
+    `substitute_signature` applied to each method, and the target it names. The block is
+    an ordinary `ExtendWithDef` over a concrete type -- the typecheck pass, the backend
+    and the perk-impl table read it as one -- and it carries `is_synthesized`, so a walk
+    over a unit's DECLARATIONS can tell it from the one a person wrote (#657).
 
-    The early cut per instantiation and the cut on a miss (`PerkCopies`) both take this
-    one cut. The copy of a default that the template omits is cut on the first question
-    for it (`PerkCopies`, #1516), as for a written implementation.
+    The copy of a default that the template omits is cut on the first question for it
+    (`PerkCopies`, #1516), as for a written implementation.
     """
+    written = [m for m in template.impl.methods if method is None or m.name == method]
+    if method is not None and not written:
+        return None
     substitution = _type_substitution(template.type_params, type_args)
     with cutting(substitutor, template.filename, concrete_target_type):
-        methods = [substitute_signature(method, substitution, substitutor)
-                   for method in template.impl.methods]
+        methods = [substitute_signature(m, substitution, substitutor) for m in written]
     # Each copy carries the template's spans, so a diagnostic in its body is told once
     # for all the instances, the rule of a generic function's instance (#648, #800).
     template_id = perk_template_id(template)
-    key = perk_copy_key(concrete_target_type, template.impl.perk_name)
-    for method in methods:
-        method.instance_of = method.name
-        method.template_id = template_id
-        method.instance_key = key
+    for copied in methods:
+        copied.instance_of = copied.name
+        copied.template_id = template_id
+        copied.instance_key = perk_copy_key(concrete_target_type, template.impl.perk_name,
+                                            copied.name)
     return replace(
         template.impl,
         target_type=concrete_target_type,
         methods=methods,
         is_synthesized=True,
         target_params=(),
+        copy_of=template.impl,
     )
 
 
@@ -328,7 +346,9 @@ def monomorphize_all_perk_impls(
     monomorphized_enums: Dict[str, EnumType],
     substitutor: "TypeSubstitutor",
 ) -> Dict[Tuple[str, str], object]:
-    """Every generic-target perk implementation, once per instantiation that exists.
+    """Each generic-target perk implementation that an instantiation gets, by (type name,
+    perk), as (template, target, type arguments). No method is cut here (#1524): the
+    caller registers the header (`perk_copy_header`).
 
     A base name with no instantiation in the program produces nothing, which is what
     makes an unused `BufReader@(R)` cost nothing.
@@ -346,10 +366,6 @@ def monomorphize_all_perk_impls(
             if key in result or not bounds_hold_for(template, type_args,
                                                     substitutor.monomorphizer.tables):
                 continue
-            result[key] = (
-                template,
-                monomorphize_perk_impl(template, concrete_target, type_args,
-                                       substitutor=substitutor),
-            )
+            result[key] = (template, concrete_target, type_args)
 
     return result

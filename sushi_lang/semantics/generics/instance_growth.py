@@ -1,7 +1,8 @@
 """A chain of copies whose type arguments grow without end (CE0151).
 
-ONE rule for a generic function copy and for a call-site extension copy (an `extend T[]`
-method, a method with a method-level type parameter, a late static). Each copy has a key,
+ONE rule for a generic function copy, a call-site extension copy (an `extend T[]`
+method, a method with a method-level type parameter, a late static) and the copy of one
+method of a perk template (#1524). Each copy has a key,
 and the key of the copy whose body named it is its parent (`Monomorphizer.parents`). A
 chain that has no end makes a new copy at each step. The templates are finite, so one
 template comes back in the chain again and again, and its type arguments get larger
@@ -16,7 +17,6 @@ written type argument (`wrap(nom Box(5))`) grows one time and stops.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Protocol
 
 from sushi_lang.semantics.type_walk import walk_named_types
@@ -24,7 +24,7 @@ from sushi_lang.semantics.typesys import Type
 
 class Lookup(Protocol):
     """What the rule reads of a parent map, a site map and a record map: `get` and an
-    index. A dict is one; a `GrowthView` gives lookups that answer with a function."""
+    index. A dict is one."""
 
     def get(self, key: Any, default: Any = None) -> Any: ...
 
@@ -89,9 +89,8 @@ def cycle_copies(key: object, parents: Lookup,
 
 
 def grows_without_end(key: object, template: object, size: int,
-                      parents: Lookup,
-                      records: Lookup, limit: int = MAX_GROWTH) -> bool:
-    """Does the chain that ends at `key` hold `limit` smaller copies of `template`?
+                      parents: Lookup, records: Lookup) -> bool:
+    """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?
 
     `records` holds the template and the size of each key that was judged.
     """
@@ -99,23 +98,6 @@ def grows_without_end(key: object, template: object, size: int,
     for copy, record in chain_records(key, parents, records):
         if copy != key and record[0] == template and record[1] < size:
             smaller += 1
-            if smaller >= limit:
+            if smaller >= MAX_GROWTH:
                 return True
     return False
-
-
-@dataclass(frozen=True)
-class GrowthView:
-    """The chain that the rule judges in place of the chain of a copy key: `node` is the
-    link that ends it, and `parent_of`, `site_of` and `record_of` answer for each link as
-    `Monomorphizer.parents`, `sites` and `instance_records` answer for a key. A perk copy
-    holds every method, so its chain is read for each method (`PerkCopies`). `limit` is
-    the count of smaller links that makes the chain grow without end. `note_key` is a key
-    whose chain gives the note of CE0151 when the chain of `node` starts at no written
-    call."""
-    node: object
-    parent_of: Lookup
-    site_of: Lookup
-    record_of: Lookup
-    limit: int = MAX_GROWTH
-    note_key: object = None

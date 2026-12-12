@@ -1,8 +1,8 @@
 # One perk has a template on an array target and a template on 'Wrap@(T)'. The methods of
 # the array template call each other; the methods of the 'Wrap@(T)' template each call
 # themselves on a larger instance. The calls between the methods of each template are its
-# own, so the array template makes no cycle of the 'Wrap@(T)' template: two growing calls,
-# two CE0151.
+# own, so the array template makes no cycle of the 'Wrap@(T)' template. Main calls both
+# methods of the array, so both growing calls are reached: two CE0151.
 # EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
 # EXPECT_STDERR_CONTAINS: "test_err_perk_array_and_struct_templates_keep_their_own_calls.sushi:27:16: error [CE0151]: the copies of the method 'a'"
 # EXPECT_STDERR_CONTAINS: "test_err_perk_array_and_struct_templates_keep_their_own_calls.sushi:30:16: error [CE0151]: the copies of the method 'b'"
@@ -32,4 +32,5 @@ extend@(T) Wrap@(T) with A:
 fn main() i32:
     let Wrap@(i32)[] arr = from([Wrap(1)])
     println(arr.a())
+    println(arr.b())
     return 0

@@ -1,7 +1,7 @@
 # The program names a deep instance of the target, 'Wrap@(...)' with ten levels, and calls
 # no perk method. The method 'deep' grows, but no call reaches it, so no copy of it is cut,
 # and the program compiles, as an unused generic function does (#1524).
-# EXPECT_STDOUT_EXACT: "1"
+# EXPECT_STDOUT_EXACT: "1\n"
 perk Deep:
     fn deep() i32
 

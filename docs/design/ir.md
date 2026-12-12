@@ -1170,41 +1170,24 @@ identity of a late copy keys on its unit, its name and its type arguments, as th
 each instance does (8.2). A late copy of a perk implementation for a generic struct or enum
 target comes from the miss hook of the perk-implementation table, which also cuts the copy of
 an array target (`on_perk_miss`, `PerkCopies`, `semantics/generics/perk_copies.py`): a hook of
-a table, and no shape of the IR. The first lookup that misses cuts the copy for that perk or
-that method, and the copy fixpoint places its body in the home unit of its template and
-checks it. A copy holds every method of its template, and the key of a copy holds the type and
-the perk and no method. The growth rule (CE0151) reads the chain of each METHOD of a copy, as
-it reads the chain of a generic function (#1518; ruling of 2026-12-12: a perk chain behaves as
-a function chain). `PerkCopies` keeps every call that names a copy, with the method that it
-calls and the method that makes it. A link of a method chain is (copy, method), and its parent
-is the link of the method that makes the call: a call in a written body first, then a call
-whose chain a call starts, then the first call. A link counts only the earlier links of the
-same template and the same method. So two growing methods give two CE0151, two calls of one
-method (`w.deep() + w.deep()`) and two methods that call each other give one, a method that
-does not grow (it rotates its type arguments) gives none, and a call that only reaches a
-growing method (`w.b()` in `a`) gives no CE0151 of its own. A copy that one method chain
-refuses is not placed, so the chain of another method of the copy stops there. Such a method is
-judged again with a count of two, when a call starts its chain and its own call is on a cycle
-of the calls between the methods of the template: it made the copy larger two times before, so
-it grows at each copy (a default copy is cut after the written methods, #1516). A copy that no
-call names is judged by the chain of the copy. A copy that no call of a started chain reaches
-has no function twin: a copy holds every method, so the chains that the program reported make
-such copies with no end (a method that rotates its type arguments beside a growing one). When
-the template of such a copy has a CE0151 already, the copy is refused with no diagnostic of its
-own (a CE0151 of another template or of a function does not hide it); at the bound of the
-fixpoint, a started method chain is refused at its call, and else the chain of the copy. One
-gap stays (a known gap; an issue asks for written methods that are cut one at a time): a call
-that only reaches another method on a larger copy, where no method grows on its own (`w.b()` in
-`a`, and `b` calls nothing), is finite for functions, but a copy holds every method, so each
-copy names a larger copy. When no cycle of the calls between the methods of the template holds
-a call that names a larger copy, and the chain of the copy holds only copies of the template,
-the chain of the copy is the last guard (a cycle of calls that keep the size, such as a method
-that rotates its type arguments, makes finitely many copies and does not switch it off): it
-refuses the ninth copy, as for a function, so a type argument that doubles at each step stops
-at once. A copy that waits for its place is judged only when a call starts the chain
-of one of its methods, or when the fixpoint has nothing more to check. So a chain that main
-enters through a generic function or through the template of another perk has its note at the
-call in main. A perk implementation on one instantiation (`extend Box@(string) with Show`)
+a table, and no shape of the IR. A question about the perk registers the header of the copy:
+the implementation with no method, so the type implements the perk. A question about a method
+cuts the copy of that ONE method (#1524), as a call cuts the copy of a generic function: a
+method that no question reaches has no copy. The backend calls one method of a predefined perk
+with no call in a body (`drop`, `eq`, `compare`, `to_str`, `hash`), so the header cuts that
+method at once; such a method that grows on its own is CE0151 also when the program never uses
+it, where its function twin compiles (a known difference). The copy fixpoint places the body of each copy in the home unit of its
+template and checks it. The key of a copy holds the type, the perk and the method, and its
+chain is the chain of a function (ruling of 2026-12-12: a perk chain behaves as a function
+chain): the call that cut the copy gives its site, and the copy whose body makes that call is
+its parent. The growth rule (CE0151) judges each copy when it is cut, and counts the earlier
+copies of the same method of the same template. So two growing methods give two CE0151, two
+calls of one method (`w.deep() + w.deep()`) and two methods that call each other give one, a
+method that does not grow (it rotates its type arguments) gives none, a call that only reaches
+another method on a larger copy (`w.b()` in `a`, and `b` calls nothing) gives none, and a
+method that no call reaches gives none, also when the program names a deep instance. A refused
+copy answers its call, and its body is not placed. At the bound of the fixpoint, each copy that
+waits is refused at its call. A perk implementation on one instantiation (`extend Box@(string) with Show`)
 whose instance no early pass interned is dropped before the per-unit loop; when a late cut
 interns the instance, the copy fixpoint puts the implementation back into its unit and checks
 it as it checks a perk copy. No path of `typecheck` types an AST expression, and a family row

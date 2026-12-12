@@ -62,7 +62,7 @@ from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
-from sushi_lang.semantics.generics.perk_copies import asked_at, record_perk_call
+from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.generics.primitives import (
     PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
@@ -298,8 +298,6 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     if called is not None:
         return check_field_call(validator, node, target, receiver, called)
     answer = resolve_dotted(validator, receiver, target.name, node.loc)
-    if answer.rung is MethodRung.PERK:
-        record_perk_call(validator, receiver, target.name, node.loc)
     if answer.lent is not None:
         validator.body_answers().record_list_lend(target.recv.shir_id)
         receiver = answer.lent

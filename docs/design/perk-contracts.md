@@ -380,7 +380,7 @@ It is a template over the implementing type.
   before, the copy of a generic-target template, and the copy of an array-target template.
   Done (#1476, step (b)): `semantics/generics/default_methods.py`. Its one caller is
   `PerkCopies._cut_defaults`, on a miss with the method name (#1516). The copy of one default
-  is one synthesized `ExtendWithDef` (`is_default_block`) in the unit of the perk, and each copy
+  is one synthesized `ExtendWithDef` in the unit of the perk, and each copy
   carries the identity of its default (`perk_default_template_id`), so a refused default mutes
   its copies. The block goes into the default slot of `PerkImplementationTable`
   (`register_defaults`); `held` yields the blocks directly after the implementation, so every

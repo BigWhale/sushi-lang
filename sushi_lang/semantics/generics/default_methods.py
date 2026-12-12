@@ -48,11 +48,11 @@ def materialize_default_methods(impl: 'ExtendWithDef', target_type: 'Type',
     # The key of the copy of the perk for the type: the growth rule reads the chain
     # through it (#1505).
     from sushi_lang.semantics.generics.extension_targets import perk_copy_key
-    copy.instance_key = perk_copy_key(target_type, perk)
+    copy.instance_key = perk_copy_key(target_type, perk, method)
     return ExtendWithDef(
         loc=impl.loc, target_type=target_type, perk_name=perk, methods=[copy],
         target_type_span=impl.target_type_span, perk_name_span=impl.perk_name_span,
-        is_synthesized=True, is_default_block=True)
+        is_synthesized=True)
 
 
 def _copy(default: 'FuncDef', target_type: 'Type', perk: str, unit: Optional[str],

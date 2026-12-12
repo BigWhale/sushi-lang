@@ -1,10 +1,12 @@
 """The key of the copy of a perk template for one type has one derivation.
 
 `perk_copy_key` (`semantics/generics/extension_targets.py`) is the key that the growth rule
-reads (CE0151) and that the methods of a copy carry as their `instance_key`. Four sites
+reads (CE0151) and that the copy of a method carries as its `instance_key`. Four sites
 derived the type part of the key themselves (`perk_type_name(t) or str(t)`, or a name that
 the caller had derived), so a fifth site could derive it in another way and the chain of a
-copy would break. The key now takes the type, and the helper derives the name.
+copy would break. The key now takes the type, and the helper derives the name. Two sites
+make a key: the copy of a written method and the copy of a default (#1524); every other
+reader reads the `instance_key` of the copy.
 
 The scan parses each module under `sushi_lang/` and finds each function that calls
 `perk_copy_key`. No such function derives the name of the type itself.
@@ -40,7 +42,7 @@ def _functions() -> dict[tuple[str, str], ast.AST]:
 
 def test_the_scan_sees_the_sites():
     callers = [key for key, node in _functions().items() if _calls(node, "perk_copy_key")]
-    assert len(callers) >= 4, callers
+    assert len(callers) >= 2, callers
 
 
 def test_no_site_derives_the_name_of_the_type():

@@ -19,4 +19,10 @@ def declaring_units(validator: TypeValidator, name: str) -> frozenset[Optional[s
         units.update(unit for (method, _key, unit) in table if method == name)
     units.update(entry.held.unit_name
                  for entry in validator.perk_impl_table.methods_of(name=name))
+    # A method of a generic-target template has a copy only when a question reached it
+    # (#1524): the template declares it.
+    templates = validator.tables.generic_perk_impls
+    if templates:
+        units.update(template.unit_name for template in templates.held()
+                     if next(templates.template_methods(template, name=name), None) is not None)
     return frozenset(units)

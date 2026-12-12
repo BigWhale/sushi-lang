@@ -1,7 +1,7 @@
 # The method 'a' of a perk template calls 'b' on two different larger copies
 # ('Two@(Wrap@(L), R)' and 'Two@(Box@(L), R)'), and 'b' calls nothing. No method grows on
 # its own, so the program compiles, as its function twin does (#1524).
-# EXPECT_STDOUT_EXACT: "4"
+# EXPECT_STDOUT_EXACT: "4\n"
 # COMPILE_TIMEOUT_SECONDS: 20
 perk A:
     fn a() i32
