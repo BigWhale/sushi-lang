@@ -2841,7 +2841,7 @@ The compiler could not read a source file: the main source or a unit it imports.
 
 **Message:** `no source file to compile`
 
-`sushic` needs a `.sushi` file to compile, unless the run only rebuilds the standard library (`--build-stdlib`) or only removes the cache (`--clean-cache`). Name the source file: `sushic app.sushi`.
+`sushic` needs a `.sushi` file to compile, unless the run only rebuilds the standard library (`--build-stdlib`) or only removes a cache (`--clean-cache`, `--purge-old-cache`). Name the source file: `sushic app.sushi`.
 
 ### CE3019 {#ce3019}
 

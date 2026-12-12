@@ -69,7 +69,7 @@ when you add or change a flag, change the driver, compare IR, or build a library
 ## Other flags
 
 `--opt {none,mem2reg,O1,O2,O3}`, `--no-verify`, `--keep-object`, `--no-incremental`,
-`--clean-cache`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
+`--clean-cache`, `--purge-old-cache`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
 unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
 
 ## The per-user cache root
@@ -89,3 +89,10 @@ unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
   before it reuses a warm child (`tests/fork_server.py:IMPORT_TIME_ENV`).
 - `--clean-cache` removes the project cache only. To clear the per-user cache, delete
   `~/.sushi/cache/compiler/`.
+- `--purge-old-cache` (`compiler/cache.py:purge_old_user_cache`) deletes each
+  `stdlib/<key>/` directory whose key is not `CacheManager.global_key` for one `--opt` x
+  `--overflow` value, and each `grammar/*.lark` file that is not
+  `internals/parser.py:grammar_cache_file_name()`. It reads `compiler_cache_root()` only
+  (never `SUSHI_GRAMMAR_CACHE_DIR`), and it skips a directory or an entry that is not the
+  user's alone (`owned_by_me`). Alone, it is an action and exits; with a source, the build
+  follows. Fixture: `tests/cache/purge_old_cache/`.

@@ -4,15 +4,16 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import stat
 import threading
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from sushi_lang.backend.platform_detect import default_triple
 
 from sushi_lang import __version__ as compiler_version
-from sushi_lang.internals.user_cache import compiler_cache_dir
+from sushi_lang.internals.user_cache import compiler_cache_dir, compiler_cache_root, owned_by_me
 from sushi_lang.semantics.overflow_mode import OverflowMode
 
 if TYPE_CHECKING:
@@ -145,3 +146,54 @@ class CacheManager:
 
     def _store(self, obj_path: Path, obj_bytes: bytes) -> Path:
         return publish_atomically(obj_path, obj_bytes)
+
+
+def purge_old_user_cache() -> list[Path]:
+    """`--purge-old-cache`: delete the entries of the per-user compiler cache that this
+    compiler cannot make, and give their paths.
+
+    A `stdlib/<key>/` directory stays when its key is the key of this compiler for one
+    `--opt` value and one `--overflow` value. A concurrent build writes only into such a
+    directory. A grammar file stays when it is the file of the current grammar. Nothing
+    outside `~/.sushi/cache/compiler/` is deleted, and an entry that is not the user's
+    alone stays.
+    """
+    from sushi_lang.compiler.options import OPT_LEVELS
+    from sushi_lang.internals.parser import GRAMMAR_DIR, grammar_cache_file_name
+
+    root = compiler_cache_root()
+    if root is None or not hasattr(os, "geteuid"):
+        return []
+    keys = {CacheManager(root, opt_level=opt, overflow=mode).global_key
+            for opt in OPT_LEVELS for mode in OverflowMode}
+    grammar_file = grammar_cache_file_name()
+    removed = _purge(root / STDLIB_DIR, stat.S_ISDIR, lambda entry: entry.name not in keys)
+    removed += _purge(root / GRAMMAR_DIR, stat.S_ISREG,
+                      lambda entry: entry.suffix == ".lark" and entry.name != grammar_file)
+    return removed
+
+
+def _purge(directory: Path, kind: Callable[[int], bool],
+           old: Callable[[Path], bool]) -> list[Path]:
+    """Delete each entry of `directory` of the `kind` that `old` selects. A directory
+    that is missing or that is not the user's alone is not read."""
+    try:
+        st = os.lstat(directory)
+    except OSError:
+        return []
+    if not stat.S_ISDIR(st.st_mode) or not owned_by_me(st):
+        return []
+    removed = []
+    for entry in sorted(directory.iterdir()):
+        try:
+            st = os.lstat(entry)
+            if not kind(st.st_mode) or not owned_by_me(st) or not old(entry):
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        except OSError:
+            continue
+        removed.append(entry)
+    return removed
