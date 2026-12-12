@@ -1,0 +1,19 @@
+# The implementation of Tagged misses the required method 'tag' (CE4005), so it gets no
+# copy of the default 'loud'. CE4005 is the one diagnostic: each call of 'loud' gives no
+# second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+perk Tagged:
+    fn tag() string
+    fn loud() string:
+        return "{self.tag()}!"
+
+struct Point:
+    i32 x
+
+extend Point with Tagged
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.loud())
+    println(p.loud())
+    return 0

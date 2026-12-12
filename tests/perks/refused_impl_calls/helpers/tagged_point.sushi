@@ -1,0 +1,9 @@
+public perk Tagged:
+    fn tag() string
+    fn loud() string:
+        return "{self.tag()}!"
+
+public struct Point:
+    i32 x
+
+extend Point with Tagged

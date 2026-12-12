@@ -984,8 +984,8 @@ def _bound_names_no_perk(receiver_type) -> bool:
 
 def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
     """An implementation that the type has misses `method_name`, which its contract
-    declares: CE4005 at the implementation is the one diagnostic, and the call is the same
-    fault. A template answers only for an instance that meets its target bounds, so a call
+    declares, or misses a method and omits the default `method_name`: CE4005 at the
+    implementation is the one diagnostic, and the call is the same fault. A template answers only for an instance that meets its target bounds, so a call
     on an instance that fails a bound keeps its own fault. Read from the tables, so the
     order of the checks does not matter."""
     from sushi_lang.semantics.generics.perk_copies import template_base
@@ -1003,7 +1003,17 @@ def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str
                   if len(template.type_params) == len(args)
                   and target_bounds_hold(template.target_bounds, args,
                                          validator.tables.holds_bound)]
-    return any(method_name in table.missing_methods(impl) for impl in impls)
+    return any(_misses(table, impl, method_name) for impl in impls)
+
+
+def _misses(table, impl, method_name: str) -> bool:
+    """`impl` misses `method_name`, or misses another method and so gets no copy of the
+    default `method_name` (`materialize_default_methods`)."""
+    missing = table.missing_methods(impl)
+    if method_name in missing:
+        return True
+    return bool(missing) and any(sig.name == method_name
+                                 for sig in table.omitted_defaults(impl))
 
 
 # The validation half of each built-in family, in the table's order. The claim is the

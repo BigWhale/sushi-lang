@@ -1536,10 +1536,10 @@ class PerkCollector:
         declared = {param.name for param in impl.target_params or () if param is not None}
         reported: Set[str] = set()
         for held in walk_named_types(target_type.element_type, through_declarations=False):
-            if (isinstance(held, UnknownType) and held.name not in declared
-                    and held.name not in reported and not self.is_declared_type(held.name)):
-                reported.add(held.name)
-                er.emit(self.r, ERR.CE2001, span, name=held.name)
+            name = self._unknown_item_name(held, declared)
+            if name is not None and name not in reported:
+                reported.add(name)
+                er.emit(self.r, ERR.CE2001, span, name=name)
         target = display_type(target_type)
         names = [param.name for param in impl.target_params or () if param is not None]
         header = f"extend@({', '.join(names)}) {target}" if names else f"extend {target}"
@@ -1552,6 +1552,19 @@ class PerkCollector:
         if key is not None:
             self._refuse_methods(key, impl)
         return True
+
+    def _unknown_item_name(self, held: Type, declared: Set[str]) -> Optional[str]:
+        """The name in `held` that names no type: a bare name that is no type and no
+        declared parameter, or the base of `Strnig@(i32)` that names no generic type."""
+        from sushi_lang.semantics.generics.tuples import TUPLE_BASE
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        if isinstance(held, UnknownType):
+            known = held.name in declared or self.is_declared_type(held.name)
+            return None if known else held.name
+        if (isinstance(held, GenericTypeRef) and held.base_name != TUPLE_BASE
+                and not self.is_declared_type.names_a_generic(held.base_name)):
+            return held.base_name
+        return None
 
     def _register_generic_template(self, impl: ExtendWithDef,
                                    target_type: Optional[Type]) -> Optional[_Filed]:
