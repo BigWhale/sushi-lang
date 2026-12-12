@@ -4,6 +4,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+Perks are contracts. A perk can name the implementing type with `Self`, extend other perks,
+hold a static method and hold a default body. The module `<default>` gives `Default`, and
+`read_all()` and `read_text(max)` are default methods of `Reader`. Some programs that
+compiled before need a change; the list is "BREAKING changes of the perk contracts" below.
+The release also adds `<math/int>`, `<cli/term>`, `<cli/args>`, `Rng`, `<random/secure>`,
+`<crypto/hmac>`, `<crypto/sha2>` and `<encoding/crc32>`.
+
 ### Perk contracts (#1473-#1477)
 
 The rules are `docs/design/perk-contracts.md` (rulings PC1-PC23). A perk can now name the
