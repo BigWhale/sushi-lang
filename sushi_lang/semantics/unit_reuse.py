@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 3
+RECORD_FORMAT = 4
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -144,7 +144,7 @@ class BodyRecord:
     """
     instances: list = field(default_factory=list)
     # The questions for a default method that a held implementation omits, as (type,
-    # method): the replay asks them again, so that the copies are cut (#1516).
+    # method, static): the replay asks them again, so that the copies are cut (#1516).
     defaults: list = field(default_factory=list)
     refusal: Optional[str] = None
 
@@ -164,7 +164,7 @@ class BodyRecord:
             self.refusal = why
 
     def perk_question(self, table: Any, ty: Any, perk: Optional[str],
-                      method: Optional[str]) -> None:
+                      method: Optional[str], static: bool = False) -> None:
         """A lookup of the perk-implementation table: a template that can answer it makes
         the object depend on a copy. A question for a default that a held implementation
         omits is recorded: a default copy is cut on its question (#1516)."""
@@ -186,7 +186,7 @@ class BodyRecord:
         if encoded is None:
             self.refuse(f"the default {method} has a type that no record holds")
             return
-        entry = [encoded, method]
+        entry = [encoded, method, static]
         if entry not in self.defaults:
             self.defaults.append(entry)
 
@@ -286,18 +286,19 @@ class UnitReuse:
         return keys
 
     def replay_defaults(self, unit: "Unit", tables: "SymbolTables") -> Optional[list]:
-        """The default questions of the record of a reused unit, as (type, method) in the
-        types of this build, or None when a type of the record is not in the tables."""
+        """The default questions of the record of a reused unit, as (type, method, static)
+        in the types of this build, or None when a type of the record is not in the
+        tables."""
         questions = []
         for entry in self._decisions[unit.name].defaults:
             try:
-                encoded, method = entry
+                encoded, method, static = entry
                 ty = decode_type(encoded, tables)
             except (TypeError, ValueError):
                 return None
-            if ty is None or not isinstance(method, str):
+            if ty is None or not isinstance(method, str) or not isinstance(static, bool):
                 return None
-            questions.append((ty, method))
+            questions.append((ty, method, static))
         return questions
 
     def fall_back(self, unit: "Unit") -> None:

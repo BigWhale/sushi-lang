@@ -930,8 +930,8 @@ class SemanticAnalyzer:
                                                 (None, None), None, reporter)
         # The question cuts the copy of the default on a miss (#1516); the answer is not
         # read.
-        for ty, method in defaults:
-            self.tables.perk_impls.get_method(ty, method)
+        for ty, method, static in defaults:
+            self.tables.perk_impls.get_method(ty, method, static=static)
         self._merge_unit(reporter)
         return True
 

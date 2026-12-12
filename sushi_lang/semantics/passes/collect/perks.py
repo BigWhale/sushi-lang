@@ -581,9 +581,9 @@ class PerkImplementationTable:
                 and self.implements(type_name, perk_name))
 
     def _asked(self, ty: 'Type', *, perk: Optional[str] = None,
-               method: Optional[str] = None) -> None:
+               method: Optional[str] = None, static: bool = False) -> None:
         if self.on_question is not None:
-            self.on_question(self, ty, perk, method)
+            self.on_question(self, ty, perk, method, static)
 
     def _cut_on_miss(self, ty: 'Type', *, perk: Optional[str] = None,
                      method: Optional[str] = None) -> bool:
@@ -646,7 +646,7 @@ class PerkImplementationTable:
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
-        self._asked(target_type, method=method_name)
+        self._asked(target_type, method=method_name, static=static)
         found = self._method(type_name, method_name, static)
         if found is None and self._cut_on_miss(target_type, method=method_name):
             found = self._method(type_name, method_name, static)
@@ -669,7 +669,7 @@ class PerkImplementationTable:
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
-        self._asked(target_type, method=method_name)
+        self._asked(target_type, method=method_name, static=static)
         found = next(self.methods_of(type_name, name=method_name, static=static), None)
         if found is not None:
             return found.held.perk_name
