@@ -16,8 +16,8 @@ length and a slice of an array or a string go through the index family
 an rvalue and as a constant, goes through one check against the semantic types of its
 parts (`checked_variant`, `checked_struct`). The rvalue calls it and then the enum or the
 struct emitter; the constant goes through the one converter of an aggregate constant
-(`constant_initializer`), which runs the check itself and which the global of a `const`
-reads too.
+(`constant_initializer`), which runs the check itself and which the declaration round of a
+`const` calls too.
 """
 from __future__ import annotations
 

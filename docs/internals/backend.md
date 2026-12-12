@@ -211,7 +211,8 @@ one width.
 **Constants.** A scalar is `scalar_initializer` (`backend/constants/enum_initializers.py`):
 an integer at the width of its type. A struct, a tuple and an enum variant go through the
 one converter of an aggregate constant (`constant_initializer`, same module), which the
-SLIR emitter and the global of a `const` both call. A string is a private constant global
+SLIR emitter and the check of a `const` both call. A `const` has no global of its own
+(`docs/design/ir.md` 8.2). A string is a private constant global
 (`StringConstantManager`, `backend/string_constants.py`, one global for each distinct text)
 and a fat pointer with owned = 0.
 

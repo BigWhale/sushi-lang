@@ -1,0 +1,1 @@
+public const u32[4] TABLE = [10, 20, 30, 40]

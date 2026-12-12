@@ -1,0 +1,12 @@
+# A `const` gets no global of its own: a body reads a part of it from the global of its
+# value (`.const.<digest>`) and a whole value as an LLVM constant, so nothing reads a
+# global `helpers$TABLE` (#1513).
+# COMPILER_FLAGS: --opt none
+# EXPECT_STDOUT_EXACT: "20\n"
+# EXPECT_IR_NO_GLOBAL: helpers$TABLE
+# EXPECT_IR_GLOBAL: .const.*
+use "helpers"
+
+fn main() i32:
+    println("{TABLE[1]}")
+    return 0

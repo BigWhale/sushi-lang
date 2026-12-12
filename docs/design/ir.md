@@ -2783,21 +2783,33 @@ lowering finished.
 a `var` (6.3). The body gives `typecheck` and `borrow` a SHIR node to check, and nothing
 more. The value of the constant is the value of the constant evaluator (9.5). The builder of
 the declaration table folds it, and the `GlobalDecl` of the constant holds it (6.3). The
-backend makes the global of each constant and each `var` from that value, in its declaration
-round (`codegen_llvm.py`, `_emit_global_constant`), and names it with the symbol of the
-record (`global_symbol`, `unit_symbols.py`). This is the one path of a global: no SLIR function
-makes the value of a global, and the dump shows no function for an initializer. A constant
-is an `internal` `.rodata` global in each module. A `var` is defined in the module of its
-unit, and declared in each other module, so a body of any module reads and writes it by
-address: the emitter finds the global of a `Global` place by its symbol
-(`values.global_address`), and a symbol that the module does not hold is an internal error.
-A body reads a constant as a `Const` operand (8.5), and
-never reads its global. The round makes a global for each constant and each `var`, or it
-raises an internal error; it never drops one. A struct value and an enum value go through the
-converter of 8.5, and so does an array value, also in a payload or a field. Every fault of the round
-is an internal error: a constant that the evaluator
-gives no value, a constant with no type, a scalar of
-a type that has no LLVM constant, and a value that the converter of 8.5 cannot write.
+backend makes the global of each `var` from that value, in its declaration round
+(`codegen_llvm.py`, `_emit_global_constant`), and names it with the symbol of the record
+(`global_symbol`, `unit_symbols.py`). This is the one path of a global: no SLIR function
+makes the value of a global, and the dump shows no function for an initializer. A `var` is
+defined in the module of its unit, and declared in each other module, so a body of any
+module reads and writes it by address: the emitter finds the global of a `Global` place by
+its symbol (`values.global_address`), and a symbol that the module does not hold is an
+internal error.
+
+A `const` has NO global of its own (#1513). A body reads a whole constant as a `Const`
+operand (8.5), and a part of it (`TABLE[i]`, a field) through the place `Static`, from the
+private global of its VALUE (`.const.<digest>`, `values.static_address`), which a module
+makes only when a body reads it. No instruction addressed a global of the `const`, so the
+round does not make one. The round still CHECKS each `const`, in every module: a constant that the
+evaluator gives no value and a constant with no type are internal errors. The module of the
+unit of the constant also CONVERTS the value through the converter of 8.5 and keeps no
+result. That conversion is not only a check. A function value in a constant takes the
+address of the thunk of its function (`closure_constant`), and the function can be private
+to its unit: the module of that unit makes the thunk and exports it, and a module that reads
+the constant declares it. With no conversion in that module, a program that reads a
+constant of a private function in another unit does not link. The string data of the
+conversion goes in no global (`_unstored_string`). So the round makes a global for each
+`var`, checks each `const`, or raises an internal error; it never drops a check. A struct
+value and an enum value go through the converter of 8.5, and so does an array value, also
+in a payload or a field. Every fault of the round is an internal error: a constant that the
+evaluator gives no value, a constant with no type, a scalar of a type that has no LLVM
+constant, and a value that the converter of 8.5 cannot write.
 
 **The emitter.** The package is `backend/slir/`, and it follows the backend rule: free
 functions, and one state object for each function (`FunctionState`: the codegen, the
@@ -2861,7 +2873,8 @@ the referenced type, because the part is a place (8.9). A part that does not agr
 internal error. The check is one function for each kind (`checked_variant`,
 `checked_struct`, `backend/constants/enum_initializers.py`): the rvalue calls it, and the
 converter of 8.5 calls it for each variant and each struct of a constant, at every depth,
-so a constant in a body and the global of a `const` go through the same check. A `Builtin`
+so a constant in a body and the check of a `const` in its declaration round go through the
+same check. A `Builtin`
 call of an intrinsic goes through one row of `INTRINSICS` (`intrinsics.py`), which evaluates
 every operand before the family emits: `interp` appends each part to one string
 builder (a string part as its bytes, any other part as its string form, `emit_value_fmt`)
@@ -3153,7 +3166,7 @@ Produced by the constant evaluator on the AST (9.5) and carried through unchange
 Only the backend turns one into an LLVM value. A scalar becomes an `ir.Constant`
 (`scalar_initializer`), and a `Str` comes from the string constant seam. An `Aggregate`
 becomes an `ir.Constant` through one converter (`constant_initializer`): the declaration
-round of the global of a `const` calls it too, with the `Constant` of the evaluator value
+round of a `const` calls it too (8.2), with the `Constant` of the evaluator value
 (`of_value`). The converter first runs the one check of a variant and of a struct (8.2)
 over the value, at every depth. A struct or a tuple is one constant for each field, in the
 declaration order; a string field is a constant string of the module. A variant writes each

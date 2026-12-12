@@ -26,6 +26,7 @@ from sushi_lang.backend.functions import LLVMFunctionManager
 from sushi_lang.semantics.unit_symbols import UnitKeyedSymbols
 from sushi_lang.backend.llvm_optimization import LLVMOptimizer
 from sushi_lang.backend.string_constants import StringConstantManager, text_global
+from sushi_lang.backend.string_layout import string_constant
 from sushi_lang.backend.stdlib_linker import StdlibLinker
 from sushi_lang.backend.slir import emit as slir_emit
 from sushi_lang.backend.slir.closures import declare_lifted
@@ -85,8 +86,6 @@ class LLVMCodegen:
 
         # Two views: the unit that declared a name, and the flat one.
         self.funcs: UnitKeyedSymbols[ir.Function] = UnitKeyedSymbols()
-
-        self.constants: UnitKeyedSymbols[ir.GlobalVariable] = UnitKeyedSymbols()
 
         self._malloc_func: Optional[ir.Function] = None
         self._free_func: Optional[ir.Function] = None
@@ -164,7 +163,6 @@ class LLVMCodegen:
         """Generate LLVM IR for a single compilation unit."""
         saved_module = self.module
         saved_funcs = self.funcs.copy()
-        saved_constants = self.constants.copy()
         # The lifecycle caches hold ir.Function handles, which belong to ONE module. A
         # cached handle carried into the next unit's module emits a call with no
         # declaration there ('use of undefined value @__sushi_dtor_...'). First hit by
@@ -180,7 +178,6 @@ class LLVMCodegen:
         # the cache already handed out (#257).
         self.module = ir.Module(name=f"unit_{target_unit.name}", context=self.llvm_context)
         self.funcs = UnitKeyedSymbols()
-        self.constants = UnitKeyedSymbols()
         self._malloc_func = None
         self._free_func = None
         self._realloc_func = None
@@ -228,7 +225,6 @@ class LLVMCodegen:
 
         self.module = saved_module
         self.funcs = saved_funcs
-        self.constants = saved_constants
         self._malloc_func = None
         self._free_func = None
         self._realloc_func = None
@@ -334,43 +330,31 @@ class LLVMCodegen:
         """
         return literal_fat_pointer(text_global(self.module, data_name, text, nul=False))
 
-    def _register_global_constant(self, name: str, llvm_type: ir.Type,
-                                  value: Optional[ir.Constant],
-                                  unit_name: str | None, *, symbol: str,
-                                  storage: bool = False) -> None:
-        """Publish an evaluated constant as a read-only global, or a `var` as storage.
+    def _register_unit_variable(self, llvm_type: ir.Type, value: Optional[ir.Constant], *,
+                                symbol: str) -> None:
+        """Publish the storage of a `var`.
 
         The global's NAME (`symbol`, from `global_symbol`) carries the declaring unit,
         exactly as a function symbol does: two units may each declare a private `SCRATCH`,
         and the monolithic path puts both into one module
         (`docs/design/unit-namespaces.md` section 9).
 
-        A constant is `internal` and `.rodata`: every module that reads it gets its own
-        copy, which is harmless for a value. A unit variable (`storage`) is ONE storage
-        per program (docs/design/unit-storage.md), so it is writable and externally
-        linked: the declaring unit's module defines it, and every other module declares it
-        with no initializer.
+        A unit variable is ONE storage per program (docs/design/unit-storage.md), so it is
+        writable and externally linked: the declaring unit's module defines it, and every
+        other module declares it with no initializer (`value` is None).
         """
         global_var = ir.GlobalVariable(self.module, llvm_type, name=symbol)
-        if storage:
-            if value is None:
-                global_var.linkage = 'external'
-            else:
-                global_var.initializer = value
+        if value is None:
+            global_var.linkage = 'external'
         else:
-            global_var.linkage = 'internal'
-            global_var.global_constant = True
             global_var.initializer = value
-            global_var.unnamed_addr = True  # Allow merging identical constants
-        self.constants.declare(name, global_var, unit=unit_name)
 
     def _emit_unit_variable(self, var: 'GlobalDecl', ty: Type, defining: bool,
                             filename: Optional[str]) -> None:
         """Define a `var`'s storage in its own unit's module; declare it everywhere else."""
         ll_type = self.types.ll_type(ty)
         if not defining:
-            self._register_global_constant(var.name, ll_type, None, var.unit,
-                                           symbol=var.symbol, storage=True)
+            self._register_unit_variable(ll_type, None, symbol=var.symbol)
             return
         if var.empty:
             # The empty descriptor `{0, 0, null}` is the zero value of its type.
@@ -378,19 +362,20 @@ class LLVMCodegen:
         else:
             value = self._value_of_global(var, filename)
             initializer = self._materialize_constant(value, var.data_name, var.loc, filename)
-        self._register_global_constant(var.name, ll_type, initializer, var.unit,
-                                       symbol=var.symbol, storage=True)
+        self._register_unit_variable(ll_type, initializer, symbol=var.symbol)
 
     def _emit_global_constant(self, const: 'GlobalDecl', *, defining: bool = True,
                               filename: Optional[str] = None) -> None:
-        """Emit a global constant definition, or a unit variable's storage.
+        """Check a `const`, or emit the storage of a `var`.
 
-        The route is the VALUE the evaluator produced, never the shape of the
-        expression that produced it. Matching a string constant syntactically meant
-        `const string ALIAS = GREETING` registered no global at all and every use said
-        CE0055, an internal error, on a valid program (#441; #260 was the same hazard
-        for a literal array). The round makes a global or raises an internal error; it never
-        drops one (docs/design/ir.md 8.2). The record holds the folded value (ir.md 6.3).
+        A `const` gets no global: a body reads it as a `Const` operand, and a part of it
+        from the private global of its value (`static_address`). The round still checks
+        each `const`: a record with no type or no value is an internal error. The module of
+        its own unit also converts the value, so a value that the converter cannot write is
+        an internal error, and the thunk of a function value is made there and exported to
+        the modules that read the constant (`closure_constant`). The string data of that
+        conversion makes no global. The record holds the folded value (docs/design/ir.md
+        6.3, 8.2).
         """
         ty = self._declared_type(const, filename)
 
@@ -399,10 +384,9 @@ class LLVMCodegen:
             return
 
         value = self._value_of_global(const, filename)
-        initializer = self._materialize_constant(value, const.data_name, const.loc, filename)
-
-        self._register_global_constant(
-            const.name, self.types.ll_type(ty), initializer, const.unit, symbol=const.symbol)
+        if defining:
+            self._materialize_constant(value, const.data_name, const.loc, filename,
+                                       finish_string=_unstored_string)
 
     @staticmethod
     def _declared_type(const: 'GlobalDecl', filename: Optional[str]) -> Type:
@@ -423,14 +407,17 @@ class LLVMCodegen:
         return const.value
 
     def _materialize_constant(self, value, data_name: str, span: Optional[Span],
-                              filename: Optional[str]) -> ir.Constant:
+                              filename: Optional[str], *,
+                              finish_string: Optional[Callable[[str, str], ir.Constant]] = None
+                              ) -> ir.Constant:
         """An evaluated constant as an LLVM initializer. A struct, a tuple, an array and an
         enum value go through the one converter of an aggregate constant.
 
         A string is finished here rather than in the evaluator: its bytes need a module
-        to live in, and the evaluator has none. Any other scalar goes through the one
-        converter of a scalar constant (`scalar_initializer`), which writes an integer at the
-        width of its type.
+        to live in, and the evaluator has none. `finish_string` makes the constant of a
+        string; the default puts its bytes in a global named from `data_name`. Any other
+        scalar goes through the one converter of a scalar constant (`scalar_initializer`),
+        which writes an integer at the width of its type.
         """
         from sushi_lang.backend.runtime.closures import closure_constant
         from sushi_lang.semantics.typesys import BuiltinType, FunctionType
@@ -441,7 +428,8 @@ class LLVMCodegen:
             from sushi_lang.backend.constants.enum_initializers import (
                 constant_initializer, constant_of)
             return constant_initializer(constant_of(value, span, filename), self.types,
-                                        self._constant_string_value, data_name,
+                                        finish_string or self._constant_string_value,
+                                        data_name,
                                         span=span, filename=filename,
                                         finish_function=lambda symbol: closure_constant(self, symbol))
 
@@ -449,7 +437,7 @@ class LLVMCodegen:
             return closure_constant(self, str(value.value))
 
         if value.semantic_type == BuiltinType.STRING:
-            return self._constant_string_value(value.value, data_name)
+            return (finish_string or self._constant_string_value)(value.value, data_name)
 
         from sushi_lang.backend.constants.enum_initializers import scalar_initializer
         from sushi_lang.semantics.slir.constants import of_scalar
@@ -464,6 +452,13 @@ class LLVMCodegen:
         return scalar_initializer(of_scalar(value), self.types, fault)
 
 
+
+
+def _unstored_string(text: str, _name: str) -> ir.Constant:
+    """The constant of a string whose bytes go in no global: a null data pointer with the
+    size of the text. The check of a `const` converts its value and keeps nothing."""
+    return string_constant(ir.Constant(ir.IntType(8).as_pointer(), None),
+                           len(text.encode("utf-8")))
 
 
 def _set_weak_odr_on_inline_runtime(module: ir.Module) -> None:

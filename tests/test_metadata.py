@@ -133,6 +133,8 @@ class TestMetadata:
     # defined), in written order. A pattern with no `$` reads the stem, the symbol after
     # its unit.
     ir_function_expectations: Optional[List[Tuple[str, bool]]] = None
+    # Which globals the emitted IR must define or must not define, as for the functions.
+    ir_global_expectations: Optional[List[Tuple[str, bool]]] = None
     # The golden file of each dump the fixture compares: kind ("shir", "slir") -> the
     # name of a file beside the fixture. The runner asks the compiler for each dump.
     golden_dumps: Optional[Dict[str, str]] = None
@@ -183,6 +185,8 @@ class TestMetadata:
             self.ir_expectations = []
         if self.ir_function_expectations is None:
             self.ir_function_expectations = []
+        if self.ir_global_expectations is None:
+            self.ir_global_expectations = []
         if self.golden_dumps is None:
             self.golden_dumps = {}
         if self.directive_errors is None:
@@ -216,7 +220,8 @@ class TestMetadata:
     @property
     def reads_the_ir(self) -> bool:
         """A directive that reads the emitted IR, so the compilation must write it."""
-        return bool(self.ir_expectations or self.ir_function_expectations)
+        return bool(self.ir_expectations or self.ir_function_expectations
+                    or self.ir_global_expectations)
 
     @property
     def level_bound(self) -> bool:
@@ -226,7 +231,8 @@ class TestMetadata:
         if self.no_opt_flag or spells(self.compiler_flags, OPT_FLAG):
             return False
         return bool(self.ir_expectations
-                    or any(defined for _, defined in self.ir_function_expectations))
+                    or any(defined for _, defined in self.ir_function_expectations)
+                    or any(defined for _, defined in self.ir_global_expectations))
 
     @property
     def declares_a_rebuild(self) -> bool:
@@ -692,8 +698,9 @@ def _ir_expectation(directive: str, holds: bool):
 _SYMBOL_PATTERN = re.compile(r"[A-Za-z0-9_.$*?]+")
 
 
-def _ir_function(directive: str, defined: bool):
-    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`."""
+def _ir_symbol(directive: str, field_name: str, defined: bool):
+    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`, and
+    `EXPECT_IR_GLOBAL: <pattern>` / `EXPECT_IR_NO_GLOBAL: <pattern>`."""
     def handle(metadata: TestMetadata, value: str, test_file: Path) -> None:
         pattern = _unquote(value).strip()
         if not _SYMBOL_PATTERN.fullmatch(pattern):
@@ -701,7 +708,7 @@ def _ir_function(directive: str, defined: bool):
                 f"{directive} takes one symbol pattern (`*` and `?` allowed), "
                 f"not {value!r}")
             return
-        metadata.ir_function_expectations.append((pattern, defined))
+        getattr(metadata, field_name).append((pattern, defined))
     return handle
 
 
@@ -780,8 +787,11 @@ VALUED_DIRECTIVES = {
     'OUTPUT_PATH': _output_path,
     'EXPECT_IR_HOLDS': _ir_expectation('EXPECT_IR_HOLDS', True),
     'EXPECT_IR_LACKS': _ir_expectation('EXPECT_IR_LACKS', False),
-    'EXPECT_IR_FUNCTION': _ir_function('EXPECT_IR_FUNCTION', True),
-    'EXPECT_IR_NO_FUNCTION': _ir_function('EXPECT_IR_NO_FUNCTION', False),
+    'EXPECT_IR_FUNCTION': _ir_symbol('EXPECT_IR_FUNCTION', 'ir_function_expectations', True),
+    'EXPECT_IR_NO_FUNCTION': _ir_symbol('EXPECT_IR_NO_FUNCTION', 'ir_function_expectations',
+                                        False),
+    'EXPECT_IR_GLOBAL': _ir_symbol('EXPECT_IR_GLOBAL', 'ir_global_expectations', True),
+    'EXPECT_IR_NO_GLOBAL': _ir_symbol('EXPECT_IR_NO_GLOBAL', 'ir_global_expectations', False),
     **{dump.directive: _golden_dump(dump) for dump in GOLDEN_DUMPS},
 }
 
