@@ -1,7 +1,7 @@
 """The order in which the monomorphize step takes its instantiations (#899)."""
 from __future__ import annotations
 
-from typing import Callable, Iterable, List, Tuple, TypeVar
+from typing import Callable, Iterable, List, Optional, Tuple, TypeVar
 
 from sushi_lang.internals.report import Diagnostic
 from sushi_lang.semantics.generics.extension_targets import (
@@ -10,11 +10,23 @@ from sushi_lang.semantics.generics.extension_targets import (
 Item = TypeVar("Item")
 
 
-def _file_ranks(sites: dict) -> dict:
-    """Each file of `sites`, ranked by the first site that names it."""
+def _file_ranks(sites: dict, needed: Optional[set] = None) -> dict:
+    """Each file of `sites`, ranked by the first site that names it.
+
+    With `needed`, the walk stops when it has ranked each file of `needed`. A rank comes
+    from the sites before the first site of its file, so it is the same. The function
+    queue asks for the order of one copy at each call of the typecheck pass, and the
+    full walk made that cost grow as the square of the count of copies (#1527).
+    """
     files: dict = {}
+    missing = None if needed is None else set(needed)
     for _span, filename in sites.values():
-        files.setdefault(filename, len(files))
+        if missing is not None and not missing:
+            break
+        if filename not in files:
+            files[filename] = len(files)
+            if missing is not None:
+                missing.discard(filename)
     return files
 
 
@@ -28,7 +40,9 @@ def in_site_order(items: Iterable[Item], sites: dict,
     each item a text key, so two items at one site, or two items with no site, still
     have one order.
     """
-    files = _file_ranks(sites)
+    items = list(items)
+    found = (sites.get(site_key(item), (None, None)) for item in items)
+    files = _file_ranks(sites, {filename for span, filename in found if span is not None})
 
     def key(item: Item) -> tuple:
         span, filename = sites.get(site_key(item), (None, None))

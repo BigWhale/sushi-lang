@@ -1,0 +1,22 @@
+# A generic function with three calls of itself, each on a larger instance: three faults, so
+# three CE0151, one at each call, each with a note at the call in main. The compiler makes many
+# copies before it refuses the chains. The order of these copies must not read each earlier
+# site again for each new copy (#1527).
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE0151, CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_function.sushi:17:12: error [CE0151]: the copies of the function 'fa'"
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_function.sushi:17:20: error [CE0151]: the copies of the function 'fa'"
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_function.sushi:17:28: error [CE0151]: the copies of the function 'fa'"
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_function.sushi:21:13"
+struct Two@(L, R):
+    i32 n
+
+fn fa@(L, R)(Two@(L, R) s) i32:
+    let Two@(Two@(L, R), R) x = Two(1)
+    let Two@(L, Two@(L, R)) y = Two(1)
+    let Two@(Two@(R, L), L) z = Two(1)
+    return fa(x) + fa(y) + fa(z)
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(fa(w))
+    return 0
