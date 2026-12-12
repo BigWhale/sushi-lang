@@ -61,6 +61,8 @@ class TestMetadata:
     cmd_args: Optional[List[str]] = None  # Command-line arguments for runtime test
     stdin_input: Optional[str] = None  # Standard input to provide to the test
     test_env: Optional[Dict[str, str]] = None  # Env vars to set for the runtime binary
+    # `TEST_ENV_UNSET`: the variables to remove from the environment of the runtime binary.
+    test_env_unset: Optional[List[str]] = None
     test_cwd: Optional[str] = None  # Working directory to run the runtime binary in
     # `ONLY_ON`: the one platform the fixture runs on (a value of PLATFORMS), or None.
     only_on: Optional[str] = None
@@ -151,6 +153,8 @@ class TestMetadata:
             self.expect_error_code = []
         if self.test_env is None:
             self.test_env = {}
+        if self.test_env_unset is None:
+            self.test_env_unset = []
         if self.compiler_flags is None:
             self.compiler_flags = []
         if self.lib_flags is None:
@@ -523,6 +527,26 @@ def _test_env(metadata: TestMetadata, value: str, test_file: Path) -> None:
         _warn(f"Invalid TEST_ENV value in {test_file}: {value}")
 
 
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _test_env_unset(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    name = value.strip()
+    if _ENV_NAME.fullmatch(name):
+        metadata.test_env_unset.append(name)
+    else:
+        metadata.directive_errors.append(
+            f"TEST_ENV_UNSET takes the name of one variable, not {value!r}")
+
+
+def _check_env_unset(metadata: TestMetadata) -> None:
+    """A variable that `TEST_ENV` sets and `TEST_ENV_UNSET` removes is a contradiction."""
+    for name in metadata.test_env_unset:
+        if name in metadata.test_env:
+            metadata.directive_errors.append(
+                f"TEST_ENV sets {name} and TEST_ENV_UNSET removes it; keep one of the two")
+
+
 # The platforms `ONLY_ON` can name, by `sys.platform`.
 PLATFORMS = {'linux': 'linux', 'darwin': 'macos'}
 
@@ -729,6 +753,7 @@ VALUED_DIRECTIVES = {
     'CMD_ARGS': _cmd_args,
     'STDIN_INPUT': _set('stdin_input', _text),
     'TEST_ENV': _test_env,
+    'TEST_ENV_UNSET': _test_env_unset,
     # Working directory to run the binary in, so getcwd()-style output is
     # host-independent (e.g. TEST_CWD: / yields a deterministic "/").
     'TEST_CWD': _set('test_cwd', str),
@@ -819,6 +844,7 @@ def parse_test_metadata(test_file: Path) -> TestMetadata:
         metadata.directive_errors.append(f"the directives cannot be read: {e}")
 
     _release_lib_flag(metadata, test_file)
+    _check_env_unset(metadata)
     _check_opt_out(metadata, 'NO_OVERFLOW_FLAG', metadata.no_overflow_flag, OVERFLOW_FLAG)
     _check_opt_out(metadata, 'NO_OPT_FLAG', metadata.no_opt_flag, OPT_FLAG)
 

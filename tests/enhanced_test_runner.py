@@ -446,6 +446,15 @@ def result_failed(result: TestResult) -> bool:
     return not result.total_success and not result.not_applicable
 
 
+def fixture_env(metadata: TestMetadata) -> Dict[str, str]:
+    """The environment of a fixture binary: the environment of the runner without each
+    `TEST_ENV_UNSET` variable, then each `TEST_ENV` variable. So output that depends on
+    the host (getenv, getcwd with TEST_CWD) is the same on each machine."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in metadata.test_env_unset}
+    return {**env, **metadata.test_env}
+
+
 def binary_command(binary_path: Path, metadata: TestMetadata) -> List[str]:
     """The argv of a fixture binary: the path, then each `CMD_ARGS` argument."""
     return [str(binary_path), *(metadata.cmd_args or [])]
@@ -1394,9 +1403,7 @@ class TestRunner:
             # Prepare stdin input if specified
             stdin_input = metadata.stdin_input if metadata.stdin_input else None
 
-            # A test may pin its environment (TEST_ENV) and working directory (TEST_CWD)
-            # so host-dependent output (getenv/getcwd) is deterministic across machines.
-            run_env = {**os.environ, **(metadata.test_env or {})}
+            run_env = fixture_env(metadata)
 
             # Execute the binary
             result = subprocess.run(
@@ -1457,7 +1464,7 @@ class TestRunner:
             preload = {"LD_PRELOAD": str(shim)}
 
         cmd = binary_command(binary_path, metadata)
-        run_env = {**os.environ, **(metadata.test_env or {}), **preload}
+        run_env = {**fixture_env(metadata), **preload}
         if metadata.expect_no_overread:
             run_env[GUARD_ENV] = "1"
         guarded = run_env.get(GUARD_ENV) == "1"

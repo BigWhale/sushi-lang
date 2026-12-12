@@ -465,6 +465,26 @@ Set environment variables for the compiled binary.
 - Use it instead of baking the developer's host environment into an expected-stdout
   snapshot: a test that prints `getenv("HOME")` is otherwise unreproducible
 
+#### TEST_ENV_UNSET
+
+Remove a variable from the environment of the compiled binary.
+
+```sushi
+# TEST_ENV: CLICOLOR_FORCE=1
+# TEST_ENV_UNSET: NO_COLOR
+# TEST_ENV_UNSET: TERM
+```
+
+- One variable name per directive; repeat the directive to remove several variables. A
+  value that is not one name (`A B`, `A=1`) fails the fixture
+- The binary gets the environment of the shell that starts the runner. `TEST_ENV` can
+  only add or change a variable, so a variable that the developer exports (for example
+  `NO_COLOR`) can change the result of a fixture. Remove each variable that the program
+  reads and that the fixture does not set
+- The runner removes the variables, then applies `TEST_ENV`. A name in both directives
+  fails the fixture
+- Also applied to the `EXPECT_NO_LEAKS` re-run
+
 #### TEST_CWD
 
 Run the compiled binary in a specific working directory.

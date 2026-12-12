@@ -152,6 +152,11 @@ Each step has a runner test under `tests/unit/runner/`.
   `tests/test_metadata.py` (#604). A file name must still be UNIQUE across `tests/`,
   because the runners report and quarantine by name (gate:
   `tests/unit/runner/test_fixture_identity_is_its_path.py`).
+- The binary gets the environment of the runner, then each `TEST_ENV` variable.
+  `TEST_ENV_UNSET: <NAME>` (one name for each line) removes a variable first, so a
+  variable that the developer exports cannot change the result (#1507). Both runs, the
+  run of the binary and the leak re-run, get the environment from one helper,
+  `fixture_env` (`tests/enhanced_test_runner.py`).
 - The runner reads a fixture as BYTES. A directive block it cannot decode FAILS the
   fixture. To give the binary a byte that is not UTF-8, write `\xNN` in a `CMD_ARGS`
   argument or a `TEST_ENV` value (`\\` is one backslash); the directive block stays
