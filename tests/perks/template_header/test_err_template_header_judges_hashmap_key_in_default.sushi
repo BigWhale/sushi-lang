@@ -1,0 +1,27 @@
+# The template check of a perk default body judges its own written types, so the HashMap
+# key rule applies to `Self`. One CE2054 at the perk, and none for each implementation.
+# EXPECT_ERROR_CODES_EXACT: CE2054
+# EXPECT_STDERR_CONTAINS: "test_err_template_header_judges_hashmap_key_in_default.sushi:9:13"
+use <collections/hashmap>
+
+perk Counted:
+    fn count() i64:
+        let HashMap@(Self, i32) m = HashMap.new()
+        return m.len()
+
+struct One:
+    i32 x
+
+struct Two:
+    i32 y
+
+extend One with Counted:
+    fn tag() i32:
+        return 1
+
+extend Two with Counted:
+    fn tag() i32:
+        return 2
+
+fn main() i32:
+    return 0

@@ -33,7 +33,7 @@ fn run() ~ | IoError:
         Result.Err(IoError.InvalidUtf8(at)) -> println("line {at}")
         Result.Err(_) -> println("line other")
     let File g = open("bad.txt", FileMode.Read())??
-    show("all", read_all(poke g))
+    show("all", g.read_all())
     let File h = open("bad.txt", FileMode.Read())??
     let u8[] raw = h.read_bytes(10)??
     println("bytes {raw.len()}")

@@ -1,0 +1,26 @@
+# A static perk method takes a `nom` argument and returns an owning `Self`: the caller
+# owns the value, and nothing leaks.
+# EXPECT_STDOUT_EXACT: "3 mostly harmless\n"
+# EXPECT_NO_LEAKS: true
+perk Build:
+    static fn build(nom string tail) Self
+
+struct Log:
+    List@(string) lines
+
+extend Log with Build:
+    static fn build(nom string tail) Log:
+        let List@(string) out = List.new()
+        out.push("mostly")
+        out.push("harmless")
+        out.push(tail)
+        return Log(out)
+
+fn main() i32:
+    let string base = "!"
+    let string bang = "{base}!"
+    let Log l = Log.build(nom bang)
+    let string first = l.lines.get(0).realise("?")
+    let string second = l.lines.get(1).realise("?")
+    println("{l.lines.len()} {first} {second}")
+    return 0

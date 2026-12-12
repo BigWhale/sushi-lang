@@ -1,0 +1,14 @@
+# `Self.nope()` in an implementation on a fixed-size array where no perk declares
+# `static fn nope`: CE2102, and the help names the perk on the concrete spelling.
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: "'extend i32[3] with P' with 'static fn nope'"
+perk Default:
+    static fn default() Self
+
+extend i32[3] with Default:
+    static fn default() i32[3]:
+        return Self.nope()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

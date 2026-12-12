@@ -1,0 +1,16 @@
+# The contract declares an instance method and the implementation writes `static`: the
+# markers do not agree (CE4014).
+# EXPECT_ERROR_CODES_EXACT: CE4014
+perk Default:
+    fn default() i32
+
+struct Crate:
+    i32 n
+
+extend Crate with Default:
+    static fn default() i32:
+        return 0
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

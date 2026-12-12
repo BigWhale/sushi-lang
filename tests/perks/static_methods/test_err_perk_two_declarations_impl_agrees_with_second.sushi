@@ -1,0 +1,17 @@
+# Perk A declares `make` two times, both instance methods: CE0101 at the second. The
+# implementation agrees with the second, dropped declaration, so it adds nothing (#1495).
+# EXPECT_ERROR_CODES_EXACT: CE0101
+perk A:
+    fn make() i32
+    fn make() bool
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() bool:
+        return true
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

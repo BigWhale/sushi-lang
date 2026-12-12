@@ -127,7 +127,10 @@ class ExtensionTarget:
 
 @dataclass
 class RefusalRecord:
-    """The `(base type name, method name)` pairs whose declaration the collect pass refused.
+    """The `(type key, method name)` pairs whose declaration the collect pass refused.
+
+    The type key is a base name (`Box`, a template) or an instance name (`Box<i32>`, a
+    concrete perk implementation, #1492).
 
     A call of one is not an undefined name: the declaration carries the one diagnostic
     (#808, #860). The extension table and the generic perk-implementation table both
@@ -668,3 +671,25 @@ def perk_template_id(template: Any) -> TemplateId:
     """
     return TemplateId(template.unit_name,
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
+
+
+def perk_copy_key(target: Type, perk: str) -> tuple:
+    """The key of the copy of a perk template for one type: the growth rule reads it
+    (`generics/instance_growth.py`), and the methods of the copy carry it as their
+    `instance_key`, so a copy that their bodies name records it as its parent (#1505).
+    The key derives the name of the type here, so that each site gets the same key."""
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    return ("perk", perk_type_name(target), perk)
+
+
+def perk_default_name(perk: str, method: str) -> str:
+    """The name of a default body of a perk (#1476): `Perk.method`. The template identity,
+    the SHIR body and the library manifest all name a default with it."""
+    return f"{perk}.{method}"
+
+
+def perk_default_template_id(unit: Optional[str], perk: str, method: str) -> TemplateId:
+    """The identity of a default body of a perk (#1476): one per (perk, method) in a
+    program, `Perk.method` in the unit of the perk. A perk is no type, so no extension
+    identity equals it."""
+    return TemplateId(unit, perk_default_name(perk, method))

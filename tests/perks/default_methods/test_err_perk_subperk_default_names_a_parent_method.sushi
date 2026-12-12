@@ -1,0 +1,13 @@
+# Only the perk that declares a method gives its default (Q13). A subperk that writes
+# the name of a method of its superperk is CE4015, also with a body.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn name() string:
+        return "LOUD"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

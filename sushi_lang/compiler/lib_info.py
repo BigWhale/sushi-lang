@@ -406,15 +406,23 @@ def _variant_line(variant: dict, p: Palette) -> str:
 
 
 def _perk_line(perk: dict, p: Palette) -> str:
-    return f"  perk {perk['name']}:"
+    """`perk Loud: Named:`; a bundle has no body, so its line has no last colon."""
+    parents = " + ".join(perk.get('parents') or ())
+    head = f"  perk {perk['name']}{f': {parents}' if parents else ''}"
+    return f"{head}:" if perk.get('methods') or not parents else head
 
 
 def _impl_line(impl: dict, p: Palette) -> str:
-    return f"  {_render_impl_target(impl)} with {impl['perk']}:"
+    """`extend Towel with Named:`; a header-only implementation has no last colon."""
+    head = f"  {_render_impl_target(impl)} with {impl['perk']}"
+    return f"{head}:" if impl.get('methods') else head
 
 
 def _method_line(method: dict, p: Palette) -> str:
-    return f"    fn {_render_signature(method, p)}"
+    """A perk method; a contract method with a default body ends in `(default)`."""
+    static = "static " if method.get('static') else ""
+    default = " (default)" if method.get('default') else ""
+    return f"    {static}fn {_render_signature(method, p)}{default}"
 
 
 def _extension_line(ext: dict, p: Palette) -> str:

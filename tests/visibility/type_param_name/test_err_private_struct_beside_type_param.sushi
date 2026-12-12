@@ -1,0 +1,8 @@
+# The near miss of #1510: the private struct `T` of the helper unit is in a public
+# field of a generic struct whose type parameter is `U`. That is a true leak.
+# EXPECT_ERROR_CODES_EXACT: CE3009
+
+use "helpers/param_leaks"
+
+fn main() i32:
+    return 0

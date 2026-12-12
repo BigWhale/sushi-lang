@@ -1,0 +1,5 @@
+public perk Named:
+    fn name() string
+
+public perk Loud: Named:
+    fn volume() i32

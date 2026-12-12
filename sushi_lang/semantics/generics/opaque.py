@@ -46,7 +46,10 @@ def note_opaque(builder: 'DiagnosticBuilder',
     for param in params:
         if param.span is not None and param.span not in declared:
             declared.append(param.span)
-            if param.constraints:
+            if is_perk_receiver(param) and param.owner is not None:
+                text = (f"'Self' is the type that implements the perk "
+                        f"'{param.owner.name}', declared here")
+            elif param.constraints:
                 text = (f"'{param.written()}' is declared here with the constraints "
                         f"{' + '.join(param.constraints)}")
             else:
@@ -59,22 +62,49 @@ def note_opaque(builder: 'DiagnosticBuilder',
     return builder
 
 
+def is_perk_receiver(param: TypeParameter) -> bool:
+    """Is `param` the opaque `Self` of a default body of a perk (#1476)? Its one
+    constraint is the perk that owns it, and a bound on it is a superperk of that perk."""
+    from sushi_lang.semantics.receiver import RECEIVER_NAME
+    return (param.name == RECEIVER_NAME and param.owner is not None
+            and tuple(param.constraints) == (param.owner.name,))
+
+
+def bound_word(param: TypeParameter) -> str:
+    """What a help calls a bound on `param`: a constraint, or a superperk of the perk of a
+    default body (`Self` has no type-parameter list, #1476)."""
+    return "superperk" if is_perk_receiver(param) else "constraint"
+
+
+def bound_place(param: TypeParameter) -> str:
+    """Where a help adds a bound on `param`: `the constraints of 'T'`, or `the superperks
+    of 'P'` for the `Self` of a default body of the perk `P` (#1476)."""
+    if is_perk_receiver(param) and param.owner is not None:
+        return f"the superperks of '{param.owner.name}'"
+    return f"the constraints of '{param.written()}'"
+
+
 def bound_hint(param: TypeParameter, perk: str) -> str:
     """The bound a help asks for, quoted, in the form the declaration writes it (#1070).
 
     `'@(T: Clone)'` in a declaration's type-parameter list, and
     `'extend@(T: Clone) Box@(T)'` or `'extend@(T: Clone) T[]'` for an extension or a perk
-    template (#1442).
+    template (#1442). For the `Self` of a default body, the superperk list of the perk:
+    `'perk Twin: Clone:'` (#1476); its form holds the superperks that the perk writes.
     """
     form = param.bound_form or f"@({param.written()}: {{perk}})"
+    if is_perk_receiver(param):
+        return f"'{form.replace('{perk}', perk)}'"
     bounds = " + ".join((*param.constraints, perk))
     return f"'{form.replace('{perk}', bounds)}'"
 
 
-def providing_perks(perks: 'PerkTable', method: str) -> List[str]:
-    """The perks that declare a method of this name, in declaration order."""
+def providing_perks(perks: 'PerkTable', method: str, *, static: bool = False) -> List[str]:
+    """The perks that declare a method of this name, an instance method or with `static`
+    a static method, in declaration order."""
     return [name for name in perks.order
-            if any(m.name == method for m in perks.by_name[name].methods)]
+            if any(m.name == method and m.is_static == static
+                   for m in perks.by_name[name].methods)]
 
 
 def explain_unpromised(builder: 'DiagnosticBuilder', perk: str,
@@ -90,9 +120,8 @@ def explain_unpromised(builder: 'DiagnosticBuilder', perk: str,
     lacking = [p for p in held if not p.promises(perk)]
     if not lacking:
         return builder
-    name = lacking[0].written()
     return note_opaque(builder, lacking[0]).help(
-        f"add '{perk}' to the constraints of '{name}': {bound_hint(lacking[0], perk)}")
+        f"add '{perk}' to {bound_place(lacking[0])}: {bound_hint(lacking[0], perk)}")
 
 
 def explain_no_arithmetic(builder: 'DiagnosticBuilder',

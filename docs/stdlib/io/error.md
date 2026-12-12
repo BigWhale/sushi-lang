@@ -52,7 +52,7 @@ UTF-8, also when the input ends inside a character. `read_bytes()` gives the exa
 
 `IoError` is the ONE channel every io contract method answers -- a read, a write, a
 seek, `open()` and `close()`, on a `File`, a `TcpStream` or a buffered handle alike. A
-contract carries one signature and has no `Self`, so a method cannot answer `FileError`
+contract carries one signature, and its channel cannot name the implementing type, so a method cannot answer `FileError`
 on a `File` and `NetError` on a `TcpStream`; the domain enums stay on construction,
 addressing and options.
 

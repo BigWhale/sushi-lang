@@ -1,0 +1,4 @@
+use "helpers/spots" as T
+
+public fn reach() i32:
+    return T.LIMIT

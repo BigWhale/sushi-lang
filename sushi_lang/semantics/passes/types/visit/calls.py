@@ -62,6 +62,7 @@ from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
+from sushi_lang.semantics.generics.perk_copies import asked_at, record_perk_call
 from sushi_lang.semantics.generics.primitives import (
     PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
@@ -85,8 +86,9 @@ from sushi_lang.semantics.passes.types.calls.dotcall import (
     PRIMITIVE_STATICS, MethodRung, PrimitiveStatic, reject_unknown_method, resolve_dotted)
 from sushi_lang.semantics.passes.types.calls.enums import reject_missing_variant
 from sushi_lang.semantics.passes.types.calls.methods import (
-    RESOLUTION_REPORTED, extension_answering, extension_call_result_type, reject_uncloneable,
-    reject_unhandled_channel_chain)
+    RESOLUTION_REPORTED, declaration_was_refused, extension_answering,
+    extension_call_result_type, reject_uncloneable, reject_unhandled_channel_chain,
+    resolve_method)
 from sushi_lang.semantics.passes.types.calls.statics import reject_missing_static
 from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
@@ -124,7 +126,8 @@ from sushi_lang.semantics.passes.types.visit.list_methods import check_list_meth
 from sushi_lang.semantics.passes.types.visit.method_templates import (
     UserMethod, resolve_user_method)
 from sushi_lang.semantics.passes.types.visit.own_methods import check_own_method
-from sushi_lang.semantics.passes.types.visit.perk_calls import check_perk_call
+from sushi_lang.semantics.passes.types.visit.perk_calls import (
+    check_perk_call, check_perk_static_call)
 from sushi_lang.semantics.passes.types.visit.results import reject_unknown_variant
 from sushi_lang.semantics.passes.types.visit.signature_methods import check_signature_method
 from sushi_lang.semantics.passes.types.visit.user_callees import user_callee
@@ -140,7 +143,7 @@ from sushi_lang.semantics.type_predicates import (
 from sushi_lang.semantics.typesys import (
     IteratorType,
     ArrayType, BuiltinType, DynamicArrayType, EnumType, ForeignPtrType, FunctionType,
-    ReferenceType, StructType, Type, deref_type)
+    ReferenceType, StructType, Type, UnknownType, deref_type)
 from sushi_lang.semantics.written_types import written_name
 
 if TYPE_CHECKING:
@@ -151,8 +154,10 @@ if TYPE_CHECKING:
 def check_call(validator: TypeValidator, node: e.Call,
                expected: Optional[Type]) -> Optional[Type]:
     """A call, and CE0164 for a call of a `!` function that is not a statement of its own
-    (docs/design/never-return.md)."""
-    ty = _check_call(validator, node, expected)
+    (docs/design/never-return.md). A perk copy that the call asks for has the call as its
+    site (#1505)."""
+    with asked_at(validator, node.loc):
+        ty = _check_call(validator, node, expected)
     row = validator.body_answers().callee_of(node.shir_id)
     if (row is not None and row.never_returns
             and node.shir_id not in validator.statement_calls):
@@ -180,6 +185,9 @@ def _check_call(validator: TypeValidator, node: e.Call,
     if isinstance(target, e.Named) and isinstance(target.ref, e.GlobalRef):
         return _check_free_call(validator, node, target.ref)
     if isinstance(target, e.Static):
+        held = _held_receiver(validator, target)
+        if held is not None:
+            return _check_held_static_call(validator, node, target, held)
         if reject_unknown_variant(validator, node, target, expected):
             return None
         if names_iterator_new(validator, target):
@@ -289,6 +297,8 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     if called is not None:
         return check_field_call(validator, node, target, receiver, called)
     answer = resolve_dotted(validator, receiver, target.name, node.loc)
+    if answer.rung is MethodRung.PERK:
+        record_perk_call(validator, receiver, target.name, node.loc)
     if answer.lent is not None:
         validator.body_answers().record_list_lend(target.recv.shir_id)
         receiver = answer.lent
@@ -305,6 +315,8 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
                                                                receiver):
         return None
     if answer.rung is MethodRung.PERK:
+        if _refused_perk_method(validator, node, receiver, target.name):
+            return None
         return check_perk_call(validator, node, target, receiver)
     if not _takes_user_methods(validator, receiver):
         visit.unhandled(validator, node)
@@ -324,12 +336,26 @@ def _check_method_call(validator: TypeValidator, node: e.Call,
     return _check_user_method(validator, node, receiver, target.name, found, callee)
 
 
+def _refused_perk_method(validator: TypeValidator, node: e.Call, receiver: Type,
+                         name: str) -> bool:
+    """The perk method that the call names was refused at its implementation (CE4004 or
+    CE0133, `refuse_mismatched_methods`), and said so there: the call adds nothing. Each
+    argument is still checked for its own faults, with no position type."""
+    if not declaration_was_refused(validator, receiver, name):
+        return False
+    for arg in node.args:
+        visit.check_expr(validator, arg.value)
+    validator.refused_before = True
+    return True
+
+
 def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
                        expected: Optional[Type]) -> Optional[Type]:
     """`T.m(args)`: the static method `m` of the type `T` (#542).
 
     A type whose dot holds no static `m` is CE2102, and an enum CE2045. A static of a
-    primitive type name (`f64.from_bits`) is a `BuiltinStatic`. A static of a generic type
+    primitive type name (`f64.from_bits`) is a `BuiltinStatic`. A static perk method is
+    asked before the extension statics (#1475). A static of a generic type
     has the instance that its arguments and its position solve (`generic_static_owner`).
     A static of a type whose name the unit lost is an internal error.
     """
@@ -338,22 +364,64 @@ def _check_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
     if primitive is not None:
         return _check_primitive_static(validator, node, target, primitive)
     built = _static_owner(validator, node, target, expected)
-    owner = built.instance
+    if built.instance is None:
+        return None
+    return _check_static_of(validator, node, built.instance, target.name, built.typed)
+
+
+def _check_static_of(validator: TypeValidator, node: e.Call, owner: Type, name: str,
+                     typed: Mapping[int, Optional[Type]] = NOTHING_TYPED) -> Optional[Type]:
+    """The static `name` of the type `owner`: the perk rung first (#1475), then the
+    extension statics, in the order of the one ladder (`resolve_method`, #1499). A type
+    whose dot holds no such static is CE2102, an enum CE2045."""
+    found = resolve_method(
+        validator, owner, name, static=True,
+        extension_rung=lambda: resolve_user_method(validator, node, owner, name, static=True))
+    if found.perk is not None:
+        if _refused_perk_method(validator, node, owner, name):
+            return None
+        return check_perk_static_call(validator, node, owner, name, typed)
+    user = found.extension
+    if user is None or user.method is RESOLUTION_REPORTED:
+        return None
+    if user.method is None:
+        if declaration_was_refused(validator, owner, name):
+            # The collect pass refused the declaration of this static (CE4015) and said
+            # so there: the call adds nothing.
+            validator.refused_before = True
+            return None
+        if isinstance(owner, EnumType):
+            reject_missing_variant(validator, node.loc, name, display_type(owner))
+        else:
+            reject_missing_static(validator, owner, name, node.loc)
+        return None
+    callee = Static(owner, validator.method_decl(owner, name))
+    typed = {**typed, **user.typed}
+    return _check_user_method(validator, node, owner, name, user._replace(typed=typed),
+                              callee)
+
+
+def _held_receiver(validator: TypeValidator, target: e.Static) -> Optional[Type]:
+    """The type that a type parameter or `Self` before the dot stands for (#1475), or None
+    for a type NAME, which the ladder of `_check_static_call` reads. In a template check a
+    type parameter is its opaque form; in a copy it is the type argument."""
+    if isinstance(target.ty, BuiltinType):
+        return None
+    written = validator.written_type(target.ty)
+    if isinstance(target.ty, UnknownType) and written is target.ty:
+        return None
+    return written
+
+
+def _check_held_static_call(validator: TypeValidator, node: e.Call, target: e.Static,
+                            held: Type) -> Optional[Type]:
+    """`T.m(args)` and `Self.m(args)` (#1475): the static `m` of the type that the receiver
+    stands for. An opaque type parameter has the statics that its constraints promise,
+    the superperks included; any other is CE2102 with the note of the parameter."""
+    owner = resolve_variable_type(validator, held, node.loc)
     if owner is None:
         return None
-    found = resolve_user_method(validator, node, owner, target.name, static=True)
-    if found.method is RESOLUTION_REPORTED:
-        return None
-    if found.method is None:
-        if isinstance(owner, EnumType):
-            reject_missing_variant(validator, node.loc, target.name, display_type(owner))
-        else:
-            reject_missing_static(validator, owner, target.name, node.loc)
-        return None
-    callee = Static(owner, validator.method_decl(owner, target.name))
-    typed = {**built.typed, **found.typed}
-    return _check_user_method(validator, node, owner, target.name, found._replace(typed=typed),
-                              callee)
+    return _check_static_of(validator, node, owner, target.name)
 
 
 def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.Static,

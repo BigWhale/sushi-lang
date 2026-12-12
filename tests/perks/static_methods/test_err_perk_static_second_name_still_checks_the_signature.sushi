@@ -1,0 +1,18 @@
+# A contract that declares one name twice (a static, then an instance method) is CE0101.
+# A static implementation is judged against the static declaration: a wrong return is
+# CE4004.
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE4004
+perk A:
+    static fn make() Self
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    static fn make() string:
+        return "a"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

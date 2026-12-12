@@ -1,0 +1,16 @@
+# A perk implementation on an iterator whose item type names no type. Two faults: the
+# unknown type 'Strnig' (CE2001) and the iterator target (CE4025). The refusal of the target
+# does not hide the misspelled item type.
+# EXPECT_ERROR_CODES_EXACT: CE2001, CE4025
+# EXPECT_STDERR_CONTAINS: "test_err_perk_impl_iterator_target_unknown_item.sushi:11:8: error [CE2001]: unknown type 'Strnig'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_impl_iterator_target_unknown_item.sushi:11:8: error [CE4025]"
+use <collections/iter>
+perk Show:
+    fn show() string
+
+extend Iterator@(Strnig) with Show:
+    fn show() string:
+        return "i"
+
+fn main() i32:
+    return 0

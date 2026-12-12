@@ -4,31 +4,34 @@
 `collect` produces and nothing later, and `ffi-clash` is the first step
 that asks whether a name is already taken -- so the pass stands between the two.
 
-It answers five rules per unit: every import comes first (`CE3014`), an alias binds a
-name nothing else in the unit binds (`CE3013`), an `as` that reaches no name says so
-(`CW3004`), a `public use` takes no `as` (`CE3016`), and a `public use` that hands on
-nothing says so (`CW3005`).
+It answers six rules per unit: every import comes first (`CE3014`), an alias binds a
+name nothing else in the unit binds (`CE3013`), a type parameter does not have the name
+of an alias (`CE3026`), an `as` that reaches no name says so (`CW3004`), a `public use`
+takes no `as` (`CE3016`), and a `public use` that hands on nothing says so (`CW3005`).
 
 Every `use` statement is read here, aliased or not, because one statement contributes to
 exactly one half of the same answer: `as` puts what the import brings behind a dot, and
 its absence puts it into the unit's flat scope (section 6). One walk, one provider per
 statement, and the two halves cannot disagree about what an import brought.
 
-A provider carries what its unit RE-EXPORTS (section 8.1, Ruling 7): `_unit_provider`
-reads the unit's own `public use` statements and builds a provider for each, recursively
-and with a visited set, so a chain composes and a cycle terminates. The flat scope reads
-the same chain through `Provider.reaches`, so the dot and the bare name agree.
+A provider carries what its unit RE-EXPORTS (section 8.1, Ruling 7). `_reach` is the ONE
+walk of the `public use` chain: breadth first, each place once, so a chain composes and a
+cycle terminates. `_provider_for` builds the providers from its answer, and the flat
+scope and the CW3002 reach of the collect pass read its units (`units_reached`), so the
+dot, the bare name and the warning agree.
 """
 from __future__ import annotations
 
+from collections import deque
+from dataclasses import dataclass
 from typing import (
-    TYPE_CHECKING, AbstractSet, Callable, Dict, Iterable, Optional, Tuple, cast,
+    TYPE_CHECKING, Callable, Dict, Iterable, Optional, Tuple, cast,
 )
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.ast import Program, UseStatement
-from sushi_lang.semantics.ast_walk import declarations
+from sushi_lang.semantics.ast_walk import declarations, written_type_params
 from sushi_lang.semantics.namespaces import (
     GENERIC_UNIT_TYPES,
     ExternalNamespace,
@@ -39,6 +42,7 @@ from sushi_lang.semantics.namespaces import (
     UnitScope,
     homed_enums,
 )
+from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
 
 if TYPE_CHECKING:
     # Type information only. Neither reaches this pass again, so no cycle is being
@@ -103,8 +107,31 @@ def build_namespaces(reporter: Reporter, unit: Unit, tables: SymbolTables, *,
             er.emit(reporter, er.ERR.CW3004,
                     use_stmt.alias_span or use_stmt.loc, alias=alias)
 
-    table.scope = _scope_of(unit.name, flat, units, aliased)
+    table.scope = _scope_of(unit, flat, units, aliased)
     return table
+
+
+def reject_type_params_named_as_aliases(reporter: Reporter, unit: Unit,
+                                        table: NamespaceTable) -> int:
+    """CE3026 for each type parameter with the name of a `use ... as` alias of its unit,
+    at the parameter, with a note at the alias. Answers the count.
+
+    David's ruling on #1494 (`docs/design/unit-namespaces.md` section 8): `T.x` in the body
+    could name either, so no position chooses.
+    """
+    program: Program = cast(Program, unit.ast)
+    found = 0
+    for param, decl in written_type_params(program):
+        bound_at = table.alias_at(param.name)
+        if bound_at is None:
+            continue
+        span = param.loc or getattr(decl, "name_span", None) or decl.loc
+        er.emit_with(reporter, er.ERR.CE3026, span, name=param.name) \
+            .note_at("the alias is bound here", bound_at) \
+            .help("rename the type parameter or the alias") \
+            .emit()
+        found += 1
+    return found
 
 
 class MethodInterfaceNamespace(UnitNamespace):
@@ -119,14 +146,15 @@ class MethodInterfaceNamespace(UnitNamespace):
         super().__init__(module_path, functions={}, constants={}, others=homed)
 
 
-def _scope_of(unit_name: str, flat: Iterable[Tuple[UseStatement, Provider]],
+def _scope_of(unit: Unit, flat: Iterable[Tuple[UseStatement, Provider]],
               units: Dict[str, Unit],
               aliased: Iterable[Tuple[UseStatement, Provider]] = ()) -> UnitScope:
     """What this unit may write with no qualifier, from its FLAT imports alone.
 
-    An import brings what it names AND what that re-exports (section 8.1): the walk is
-    `Provider.reaches`, the same one the dot reads, so `use "shapes"` puts `geometry`'s
-    unit into this scope when `shapes` says `public use "geometry"`.
+    An import brings what it names AND what that re-exports (section 8.1): the units come
+    from `units_reached`, the walk that CW3002 reads too, and the generics from
+    `Provider.reaches`, so `use "shapes"` puts `geometry`'s unit into this scope when
+    `shapes` says `public use "geometry"`.
 
     A LIBRARY import names the whole artifact: a `.slib` has no syntax for naming one
     of its units, so scoping the import to the matched unit would leave a multi-unit
@@ -143,28 +171,98 @@ def _scope_of(unit_name: str, flat: Iterable[Tuple[UseStatement, Provider]],
         for reached in provider.reaches():
             if reached.namespace_kind == "generic":
                 generics.extend(reached.members())
-        scoped_units.extend(_units_reached(use_stmt, provider, units))
+        scoped_units.extend(units_reached(use_stmt, unit, units))
     aliased_units: list[str] = []
-    for use_stmt, provider in aliased:
-        aliased_units.extend(_units_reached(use_stmt, provider, units))
-    return UnitScope(unit=unit_name, units=tuple(dict.fromkeys(scoped_units)),
+    for use_stmt, _ in aliased:
+        aliased_units.extend(units_reached(use_stmt, unit, units))
+    return UnitScope(unit=unit.name, units=tuple(dict.fromkeys(scoped_units)),
                      generics=tuple(dict.fromkeys(generics)), everything=False,
                      aliased_units=tuple(dict.fromkeys(aliased_units)))
 
 
-def _units_reached(use_stmt: UseStatement, provider: Provider,
-                   units: Dict[str, Unit]) -> list[str]:
-    """Every compilation unit one import reaches: the unit, and its `public use` chain.
+@dataclass(frozen=True)
+class _Reached:
+    """One place that an import reaches: a unit, or the built-in generic of a stdlib import.
+
+    `shape` says how the place was found, and so which provider holds its names:
+    "unit" (a unit of the program, or a source library unit), "missing library" (a
+    library `use` that names no one unit), "stdlib" (a source stdlib module),
+    "interface" (a stdlib import that brings methods and no name) and "generic".
+    """
+
+    kind: str
+    origin: str
+    shape: str
+
+
+def _reach(use_stmt: UseStatement, host: Optional[Unit],
+           units: Dict[str, Unit]) -> list[_Reached]:
+    """Every place one import of `host` reaches, in order: the ONE walk of `public use`.
+
+    The import names a place; a unit then hands on what its own `public use` statements
+    name (section 8.1, Ruling 7), and a source stdlib module hands on its built-in generic
+    after them. The walk is breadth first and takes each place once, so a cycle of
+    `public use` stops. It reads the `use` statements of the units alone, and no table.
+
+    Three readers take this answer and no other walk: `units_reached` (the units of the
+    flat scope, and the stdlib reach of CW3002 in the collect pass), and `_provider_for`
+    (the providers that a dot and a bare name look a name up in).
+    """
+    found: list[_Reached] = []
+    seen: set[Tuple[str, str]] = set()
+    queue: deque = deque([(use_stmt, host)])
+    while queue:
+        item, writer = queue.popleft()
+        place = item if isinstance(item, _Reached) else _place_named(item, writer, units)
+        if (place.kind, place.origin) in seen:
+            continue
+        seen.add((place.kind, place.origin))
+        found.append(place)
+        if place.shape not in ("unit", "stdlib"):
+            continue
+        reached = units.get(place.origin)
+        program = getattr(reached, "ast", None)
+        if program is not None:
+            queue.extend((use, reached) for use in program.uses or ()
+                         if use.is_public and use.alias is None)
+        generic = GENERIC_UNIT_TYPES.get(place.origin)
+        if place.shape == "stdlib" and generic is not None:
+            queue.append((_Reached("generic", place.origin, "generic"), None))
+    return found
+
+
+def _place_named(use_stmt: UseStatement, host: Optional[Unit],
+                 units: Dict[str, Unit]) -> _Reached:
+    """The place one `use` names (section 3.1)."""
+    path = use_stmt.path
+    if use_stmt.is_library:
+        matched = _library_unit(path, units, use_stmt.library_name)
+        if matched is None:
+            return _Reached("unit", path, "missing library")
+        return _Reached("unit", matched, "unit")
+    if use_stmt.is_stdlib:
+        if is_source_stdlib_module(path):
+            return _Reached("unit", path, "stdlib")
+        if path in GENERIC_UNIT_TYPES:
+            return _Reached("generic", path, "generic")
+        return _Reached("unit", path, "interface")
+    return _Reached("unit", _imported_unit(path, host, units), "unit")
+
+
+def units_reached(use_stmt: UseStatement, host: Optional[Unit],
+                  units: Dict[str, Unit]) -> list[str]:
+    """Every compilation unit one import of `host` reaches: the unit, and its `public use` chain.
+
+    The units of `_reach`, in its order. The flat scope reads this, and so does the
+    collect pass, through `flat_stdlib_reach`, to decide whether an own declaration
+    shadows a stdlib export (CW3002). A `public use` of a user unit, of a library unit and
+    of a stdlib module all count. A built-in generic is no unit and is not in the answer.
 
     A LIBRARY import names the whole artifact, so it reaches every unit of the library.
     """
-    found: list[str] = []
-    for reached in provider.reaches():
-        if reached.namespace_kind != "unit":
-            continue
-        found.append(reached.origin)
-    if use_stmt.is_library and provider.namespace_kind == "unit":
-        found.extend(_library_units(provider.origin, units))
+    found = [place.origin for place in _reach(use_stmt, host, units) if place.kind == "unit"]
+    if use_stmt.is_library and found:
+        found.extend(_library_units(found[0], units))
     return found
 
 
@@ -259,20 +357,36 @@ def _reject_alias_collision(reporter: Reporter, table: NamespaceTable,
 
 
 def _provider_for(use_stmt: UseStatement, tables: SymbolTables, units: Dict[str, Unit],
-                  host: Optional[Unit] = None,
-                  visited: AbstractSet[str] = frozenset()) -> Provider:
+                  host: Optional[Unit] = None) -> Provider:
     """What one `use` brings. A provider, never a written path (section 3.1).
 
-    `visited` is the chain of units whose `public use` statements led here, so a cycle
-    of re-exports builds a finite provider (Ruling 7, rule 2).
+    The provider of the place that the import names, with the providers of every other
+    place that `_reach` finds as its re-exports, in the order of the walk. Each of those
+    holds its own names only, so `Provider.reaches` reads the walk and walks nothing.
     """
-    if use_stmt.is_library:
-        return _library_provider(use_stmt.path, tables, units, visited,
-                                 library_name=use_stmt.library_name)
-    if use_stmt.is_stdlib:
-        return _stdlib_provider(use_stmt.path, tables, units, visited)
-    return _unit_provider(_imported_unit(use_stmt.path, host, units), tables,
-                          units=units, visited=visited)
+    places = _reach(use_stmt, host, units)
+    provider = _provider_of(places[0], tables)
+    if len(places) > 1:
+        provider.reexports = tuple(_provider_of(place, tables) for place in places[1:])
+    return provider
+
+
+def _provider_of(place: _Reached, tables: SymbolTables) -> Provider:
+    """The provider that holds the OWN names of one place, with no re-export."""
+    if place.shape == "generic":
+        return GenericNamespace(place.origin, {GENERIC_UNIT_TYPES[place.origin]})
+    if place.shape == "missing library":
+        return UnitNamespace(place.origin, functions={}, constants={})
+    if place.shape == "unit":
+        return _unit_provider(place.origin, tables)
+    # The predefined enums a stdlib module is the HOME of ride along with every shape
+    # (#574): `<io/fs>` brings `FileMode`, `<io/error>` brings `IoError`.
+    homed = homed_enums(place.origin, getattr(tables, "enums", None))
+    if place.shape == "stdlib":
+        return _unit_provider(place.origin, tables, homed)
+    # A method interface: the import enables methods on a type and brings no name.
+    # CW3004 is what says so, at the `use` rather than at every call after it.
+    return MethodInterfaceNamespace(place.origin, homed)
 
 
 def _imported_unit(path: str, host: Optional[Unit], units: Dict[str, Unit]) -> str:
@@ -293,16 +407,12 @@ def _imported_unit(path: str, host: Optional[Unit], units: Dict[str, Unit]) -> s
 
 
 def _unit_provider(unit_name: str, tables: SymbolTables,
-                   homed: Optional[Dict[str, str]] = None, *,
-                   units: Optional[Dict[str, Unit]] = None,
-                   visited: AbstractSet[str] = frozenset(),
-                   generics: Tuple[Provider, ...] = ()) -> UnitNamespace:
+                   homed: Optional[Dict[str, str]] = None) -> UnitNamespace:
     """A compilation unit's own declarations, from the collect pass's tables.
 
     `homed` is the predefined enums a STDLIB unit is the home of (#574): no unit
-    declares `FileMode`, so the visibility table has no record to read it from. The
-    unit's `public use` statements become its re-exports (section 8.1), and so does the
-    built-in generic a stdlib unit activates (`generics`, `<collections/iter>`).
+    declares `FileMode`, so the visibility table has no record to read it from. What the
+    unit re-exports is not here: `_provider_for` adds it, from the one walk.
     """
     declared = [
         (kind, name, origin.is_public)
@@ -317,70 +427,13 @@ def _unit_provider(unit_name: str, tables: SymbolTables,
         constants=dict(tables.constants.by_unit.get(unit_name, {})),
         generics=dict(tables.generic_funcs.by_unit.get(unit_name, {})),
         others=others,
-        reexports=(*_reexports_of(unit_name, tables, units, visited),
-                   *generics),
         hidden={name for _, name, is_public in declared if not is_public},
     )
 
 
-def _reexports_of(unit_name: str, tables: SymbolTables,
-                  units: Optional[Dict[str, Unit]],
-                  visited: AbstractSet[str]) -> Tuple[Provider, ...]:
-    """The providers a unit's `public use` statements name, in written order.
-
-    Read off the unit's own AST, so a source library's unit and a bundled stdlib module
-    re-export exactly as a user unit does. A unit already on the chain contributes
-    nothing a second time, which is what makes a cycle terminate; a unit with no AST has
-    no statement to read.
-    """
-    if units is None or unit_name in visited:
-        return ()
-    unit = units.get(unit_name)
-    program = getattr(unit, "ast", None)
-    if program is None:
-        return ()
-    chain = frozenset(visited) | {unit_name}
-    return tuple(
-        _provider_for(use_stmt, tables, units, unit, chain)
-        for use_stmt in program.uses or ()
-        if use_stmt.is_public and use_stmt.alias is None
-    )
-
-
-def _stdlib_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
-                     visited: AbstractSet[str] = frozenset()) -> Provider:
-    """One of the standard library's three shapes (section 4.3)."""
-    from sushi_lang.semantics.stdlib_registry import is_source_stdlib_module
-
-    # The predefined enums this module is the HOME of ride along with every shape
-    # (#574): `<io/fs>` brings `FileMode`, `<io/error>` brings `IoError`.
-    homed = homed_enums(path, getattr(tables, "enums", None))
-    generic = GENERIC_UNIT_TYPES.get(path)
-    gated = () if generic is None else (GenericNamespace(path, {generic}),)
-    if is_source_stdlib_module(path):
-        # A source module that also activates a built-in generic hands the name on as
-        # a re-export of its unit: one provider, both roles.
-        return _unit_provider(path, tables, homed, units=units, visited=visited,
-                              generics=gated)
-
-    if gated:
-        return gated[0]
-
-    # A method interface: the import enables methods on a type and brings no name.
-    # CW3004 is what says so, at the `use` rather than at every call after it.
-    return MethodInterfaceNamespace(path, homed)
-
-
-def _library_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
-                      visited: AbstractSet[str] = frozenset(),
-                      library_name: Optional[str] = None) -> Provider:
-    """One unit of a library. The namespace is the unit, never the library (section 8).
-
-    `library_name` is the name stamped into the `.slib` the path found (#1120). It
-    picks the library, and the library's unit is the one the path's last segment
-    names, or its only unit: a `.slib` built under another name than its unit's is the
-    same library. Without the stamp, the unit is matched on the last segment alone.
-    """
+def _library_unit(path: str, units: Dict[str, Unit],
+                  library_name: Optional[str]) -> Optional[str]:
+    """The source-library unit a library `use` names, or None when it names no one unit."""
     wanted = path.rsplit("/", 1)[-1]
 
     source_units = [name for name, unit in units.items()
@@ -391,12 +444,8 @@ def _library_provider(path: str, tables: SymbolTables, units: Dict[str, Unit],
         matched = _one_of(own, lambda name: name.rsplit("/", 1)[-1] == wanted)
         if matched is None and len(own) == 1:
             matched = own[0]
-    else:
-        matched = _one_of(source_units, lambda name: name.rsplit("/", 1)[-1] == wanted)
-    if matched is not None:
-        return _unit_provider(matched, tables, units=units, visited=visited)
-
-    return UnitNamespace(path, functions={}, constants={})
+        return matched
+    return _one_of(source_units, lambda name: name.rsplit("/", 1)[-1] == wanted)
 
 
 def _one_of(items: Iterable[str], predicate: Callable[[str], bool]) -> Optional[str]:

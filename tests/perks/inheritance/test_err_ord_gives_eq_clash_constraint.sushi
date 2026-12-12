@@ -1,0 +1,19 @@
+# CE4015: `Ord` has the superperk `Eq`, and `Eq` declares `eq`. `Same` declares `eq` too,
+# so `a.eq(b)` on `T: Ord + Same` has two homes.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Same:
+    fn eq(Self other) bool
+
+struct P:
+    i32 a
+
+extend P with Same:
+    fn eq(P other) bool:
+        return self.a == other.a
+
+fn f@(T: Ord + Same)(T a, T b) bool:
+    return a.eq(b)
+
+fn main() i32:
+    println("{f(P(1), P(1))}")
+    return 0

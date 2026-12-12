@@ -1,0 +1,56 @@
+# read_text() is a default method of Reader. The bound counts bytes, and the euro sign is
+# three bytes, so a bound of two lands inside it: read_text(2) reads the missing byte too
+# and answers the whole character. The same on a File, a BufReader@(File) and a user type.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "file: [€] [!] []\nbuffered: [€] [!] []\nsource: [€] [!] []\n"
+use <io/fs>
+use <io/buf>
+
+const string PATH = "/tmp/sushi_read_text_default_never_cuts.txt"
+
+struct Bytes:
+    u8[] data
+    i64 pos
+
+extend Bytes with Reader:
+    fn read(poke self, i64 max) string | IoError:
+        return Result.Ok(self.read_text(max)??)
+
+    fn read_bytes(poke self, i64 max) u8[] | IoError:
+        let u8[] out = self.data.ss(self.pos, max)
+        self.pos := self.pos + out.len()
+        return Result.Ok(out)
+
+fn run() ~ | IoError:
+    let File out = open(PATH, FileMode.Write())??
+    out.write("€!")??
+    out.close()??
+
+    let File f = open(PATH, FileMode.Read())??
+    let string f1 = f.read_text(2)??
+    let string f2 = f.read_text(2)??
+    let string f3 = f.read_text(2)??
+    println("file: [{f1}] [{f2}] [{f3}]")
+
+    let BufReader@(File) r = BufReader.new(nom open(PATH, FileMode.Read())??, 2)
+    let string r1 = r.read_text(2)??
+    let string r2 = r.read_text(2)??
+    let string r3 = r.read_text(2)??
+    println("buffered: [{r1}] [{r2}] [{r3}]")
+
+    let Bytes b = Bytes("€!".to_bytes(), 0)
+    let string b1 = b.read_text(2)??
+    let string b2 = b.read(2)??
+    let string b3 = b.read_text(2)??
+    println("source: [{b1}] [{b2}] [{b3}]")
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    return code

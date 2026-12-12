@@ -1,0 +1,12 @@
+# `T.default()` with a type argument behind an alias (`make@(sh.Point)()`): the copy
+# calls the static of the type that the alias names.
+# EXPECT_STDOUT_EXACT: "1 2\n"
+use "helpers/shapes" as sh
+
+fn make@(T: sh.Default)() T:
+    return T.default()
+
+fn main() i32:
+    let sh.Point p = make@(sh.Point)()
+    println("{p.x} {p.y}")
+    return 0

@@ -6,9 +6,14 @@ from sushi_lang.semantics.ast import (
     Expr, Name, BlankLit, MemberAccess, DotCall, TryExpr, Call, TupleLiteral, RangeExpr)
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import read_method_name, unhandled
 from sushi_lang.internals.report import span_of
+from sushi_lang.semantics.statics import BUILTIN_TYPE_NAMES
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.ast_builder.builder import ASTBuilder
+
+#: The atom of each primitive type name that can stand before a dot (`i32_name` -> `i32`).
+_PRIMITIVE_ATOMS: dict[str, str] = {
+    f"{name}_name": name for name in BUILTIN_TYPE_NAMES if name != "!"}
 
 
 def expr_atom(atom: Tree | Token, ast_builder: 'ASTBuilder') -> Expr:
@@ -35,23 +40,11 @@ def expr_atom(atom: Tree | Token, ast_builder: 'ASTBuilder') -> Expr:
     if isinstance(atom, Tree) and atom.data == "blank_literal":
         return BlankLit(loc=span_of(atom))
 
-    # Primitive float type names usable as a static-method namespace, e.g.
-    # f64.from_bits(bits) / f32.from_bits(bits). They lower to a Name receiver so the
-    # call chain builds a DotCall, exactly like List.new(). A bare `f64`/`f32` in value
-    # position is meaningless and is rejected downstream by the from_bits handler.
-    if isinstance(atom, Tree) and atom.data == "f64_name":
-        return Name(id="f64", loc=span_of(atom))
-
-    if isinstance(atom, Tree) and atom.data == "f32_name":
-        return Name(id="f32", loc=span_of(atom))
-
-    # `string.from_bytes(nom b)` (#1091): the same device for the string type name.
-    if isinstance(atom, Tree) and atom.data == "string_name":
-        return Name(id="string", loc=span_of(atom))
-
-    # `char.from_u32(v)`: the same device for the char type name.
-    if isinstance(atom, Tree) and atom.data == "char_name":
-        return Name(id="char", loc=span_of(atom))
+    # A primitive type name before a dot names the type (Q15): `f64.from_bits(bits)`,
+    # `i32.zero()`. It lowers to a Name receiver, so the call chain builds a DotCall, as
+    # for `List.new()`. A bare type name in a value position is refused downstream.
+    if isinstance(atom, Tree) and atom.data in _PRIMITIVE_ATOMS:
+        return Name(id=_PRIMITIVE_ATOMS[atom.data], loc=span_of(atom))
 
     # Expression-body lambda literal (closure). Block-body lambdas are not atoms;
     # they are built from the `let` statement (see statements/variables.py).
@@ -95,7 +88,8 @@ def expr_call_chain(t: Tree, ast_builder: 'ASTBuilder') -> Expr:
                         field_names=field_names,
                         type_args=type_args,
                         type_args_loc=type_args_loc,
-                        loc=_span_through(t, call_node)
+                        loc=_span_through(t, call_node),
+                        receiver_type=_receiver_type(result_expr.receiver),
                     )
                 else:
                     # Call-through an arbitrary expression that evaluates to a
@@ -128,7 +122,8 @@ def expr_call_chain(t: Tree, ast_builder: 'ASTBuilder') -> Expr:
                     method=method,
                     args=args,
                     field_names=field_names,
-                    loc=_span_through(t, call_node)
+                    loc=_span_through(t, call_node),
+                    receiver_type=_receiver_type(result_expr),
                 )
 
             elif call_node.data == "member_access":
@@ -175,3 +170,9 @@ def _span_through(chain: Tree, step: Tree):
     if whole is None or last is None:
         return whole
     return type(whole)(whole.line, whole.col, last.end_line, last.end_col)
+
+
+def _receiver_type(receiver):
+    """`Self` before a dot names the implementing type (#1475); see `receiver_before_dot`."""
+    from sushi_lang.semantics.receiver import receiver_before_dot
+    return receiver_before_dot(receiver)

@@ -1,0 +1,41 @@
+# A default of a subperk calls a method of its superperk and the operators of the
+# closure: `==` of Eq, `"{self}"` of Display and `.clone()` of Clone.
+# EXPECT_STDOUT_EXACT: "p! a point\ntrue\nfalse\n7\n"
+perk Named: Eq + Display + Clone:
+    fn name() string
+
+perk Loud: Named:
+    fn shout() string:
+        return "{self.name()}! {self}"
+    fn same(peek Self other) bool:
+        return self == other
+    fn twin() Self:
+        return self.clone()
+
+struct Point:
+    i32 x
+
+extend Point with Eq:
+    fn eq(Point other) bool:
+        return self.x == other.x
+
+extend Point with Display:
+    fn to_str() string:
+        return "a point"
+
+extend Point with Named:
+    fn name() string:
+        return "p"
+
+extend Point with Loud
+
+fn main() i32:
+    let Point p = Point(7)
+    let Point q = Point(7)
+    let Point r = Point(8)
+    println(p.shout())
+    println(p.same(peek q))
+    println(p.same(peek r))
+    let Point t = p.twin()
+    println(t.x)
+    return 0

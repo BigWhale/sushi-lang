@@ -1,0 +1,33 @@
+# A SOURCE library exports a perk that names `Self`. The consumer implements it on its
+# own type, once with the target type and once with `Self`, and calls it through the
+# generic function of the library.
+# BUILD_LIB: self_perk_lib.sushi
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4 6\n7\n42\n"
+use <lib/self_perk_lib>
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Merge:
+    fn merge(Point other) Point:
+        return Point(self.x + other.x, self.y + other.y)
+    fn best(Self[] options) Maybe@(Self):
+        return options.get(0)
+
+extend i32 with Merge:
+    fn merge(Self other) Self:
+        return self + other
+    fn best(i32[] options) Maybe@(i32):
+        return options.get(0)
+
+fn main() i32:
+    let Point p = combine(Point(1, 2), Point(3, 4))
+    println("{p.x} {p.y}")
+    let Point[] options = from([Point(7, 0)])
+    match p.best(options):
+        Maybe.Some(q) -> println("{q.x}")
+        Maybe.None() -> println("none")
+    println("{combine(40, 2)}")
+    return 0

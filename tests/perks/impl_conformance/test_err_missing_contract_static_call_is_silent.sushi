@@ -1,0 +1,18 @@
+# The implementation misses the static `make`, which the contract of `Make` promises
+# (CE4005). The call `Point.make()` is the same fault, so it gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+perk Make:
+    static fn make() Self
+    fn tag() i32
+
+struct Point:
+    i32 x
+
+extend Point with Make:
+    fn tag() i32:
+        return self.x
+
+fn main() i32:
+    let Point p = Point.make()
+    println("{p.tag()}")
+    return 0

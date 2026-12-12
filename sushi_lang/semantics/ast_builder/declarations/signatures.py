@@ -36,8 +36,9 @@ class SignatureTypes:
     err: Optional[Type] = None
     err_span: Optional[Span] = None
     # Whether a return type was WRITTEN, which a parsed type cannot answer: the type
-    # parser gives None for a malformed one too. Only `function_def` may omit the
-    # return type; the two positions that make it mandatory refuse a missing one.
+    # parser gives None for a malformed one too. Only `function_def` and `impl_method`
+    # may omit the return type; the two positions that make it mandatory refuse a
+    # missing one.
     declares_return: bool = False
     # A `peek T` return (#1229): the mode is read off, and `ret` is the answer with no
     # `peek`. Each declaration decides whether its position takes one.
@@ -143,9 +144,10 @@ _REFUSED_POSITIONS: Dict[RefusedPosition, Tuple[str, str, str]] = {
     "lambda": ("a lambda",
                "a lambda can outlive its function, so its indexes keep their check",
                "write the marker on a named function that holds the loop"),
-    "perk_method": ("a perk contract method",
-                    "a contract method has no body",
-                    "write the marker on the implementation method"),
+    "perk_method": ("a perk method with no body",
+                    "the method has no index to uncheck",
+                    "write the marker on the implementation method, or give the perk "
+                    "method a default body"),
     "extern": ("an extern",
                "an extern has no body",
                "remove the marker; a C function has no index for Sushi to uncheck"),

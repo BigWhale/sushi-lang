@@ -1,9 +1,9 @@
 # A generic function and a perk implementation on a generic target call each other, and
-# each step makes a larger type argument. The copy of a perk implementation is no link
-# that the growth rule reads, so the copy fixpoint stops at its bound. The late copy of
-# the function that waits at the bound is CE0151, at the call that names it.
+# each step makes a larger type argument. A perk copy is a link of the growth rule (#1505).
+# One CE0151 names the copy of the method 'deeper', at the call in 'go' that names it,
+# and its note is at the first call in main.
 # EXPECT_ERROR_CODES_EXACT: CE0151
-# EXPECT_STDERR_CONTAINS: test_err_perk_copy_chain_stops_at_the_bound.sushi:21:16: error [CE0151]
+# EXPECT_STDERR_CONTAINS: test_err_perk_copy_chain_stops_at_the_bound.sushi:14:12: error [CE0151]
 perk Deepen:
     fn deeper(i32 n) i32
 

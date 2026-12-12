@@ -1049,7 +1049,13 @@ fn print_method_list(MsgValue methods, bool pending, Opts o) bool:
             foreach(m in items.iter()):
                 p := open_record(p)
                 let string sig = render_signature(m, o)
-                println("    {sig}")
+                let string marker = ""
+                if (get_bool(m, "static")):
+                    marker := "static "
+                let string suffix = ""
+                if (get_bool(m, "default")):
+                    suffix := " (default)"
+                println("    {marker}{sig}{suffix}")
                 p := print_doc(m, "      ", o)
             return p
         _ ->
@@ -1084,13 +1090,29 @@ fn print_perk_list(MsgValue perks, Opts o) ~:
             let bool pending = false
             foreach(r in items.iter()):
                 pending := open_record(pending)
-                let string name = get_str(r, "name")
-                println("  perk {name}:")
+                println(perk_header(r))
                 pending := print_doc(r, "    ", o)
                 pending := print_methods(r, pending, o)
         _ ->
             return ~
     println("")
+
+##:
+Writes the header of a perk record: `perk Loud: Named:`. A bundle has superperks and no
+methods, so its header has no last colon.
+
+- Parameter r: The perk record.
+- Returns: The header.
+:##
+fn perk_header(MsgValue r) string:
+    let string name = get_str(r, "name")
+    if (len_at(r, "parents") == 0):
+        return "  perk {name}:"
+    let string parents = join_at(r, "parents", " + ")
+    let string head = "  perk {name}: {parents}"
+    if (len_at(r, "methods") == 0):
+        return head
+    return "{head}:"
 
 ##: The base name a manifest gives an array template (`extend@(T) T[] with P`). :##
 const string ARRAY_BASE_KEY = "$array"
@@ -1191,7 +1213,8 @@ fn print_impls_at(MsgValue templates, string key, bool pending, Opts o) bool:
             return pending
 
 ##:
-Prints each implementation record, with its doc record and its methods.
+Prints each implementation record, with its doc record and its methods. A header-only
+implementation has no methods, so its header has no last colon.
 
 - Parameter impls: The array of implementation records.
 - Parameter pending: True when the record before this one printed a block.
@@ -1206,7 +1229,10 @@ fn print_impl_records(MsgValue impls, bool pending, Opts o) bool:
                 p := open_record(p)
                 let string target = render_impl_target(r)
                 let string contract = get_str(r, "perk")
-                println("  {target} with {contract}:")
+                if (len_at(r, "methods") == 0):
+                    println("  {target} with {contract}")
+                else:
+                    println("  {target} with {contract}:")
                 p := print_doc(r, "    ", o)
                 p := print_methods(r, p, o)
             return p

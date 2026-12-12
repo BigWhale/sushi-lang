@@ -1,0 +1,17 @@
+# An iterator is not a target of a perk implementation (#1515). The diagnostic names the
+# rule at the target, not an unknown type, and its help names an extension method.
+# EXPECT_ERROR_CODES_EXACT: CE4025
+# EXPECT_STDERR_LACKS: "unknown type 'Iterator'"
+# EXPECT_STDERR_CONTAINS: "extension method"
+use <collections/iter>
+
+perk Show:
+    fn show() string
+
+extend@(T) Iterator@(T) with Show:
+    fn show() string:
+        return "iter"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,0 +1,14 @@
+# A perk method of a generic-target template cannot have the name of a built-in method
+# of its target (CE2097): 'List@(i32).len()' is the built-in.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+perk Counted:
+    fn len() i32
+
+extend@(T) List@(T) with Counted:
+    fn len() i32:
+        return 3
+
+fn main() i32:
+    let List@(i32) l = List.new()
+    println(l.len())
+    return 0

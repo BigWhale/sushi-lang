@@ -27,17 +27,17 @@ hold a node (#688).
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
-from typing import (TYPE_CHECKING, Callable, Iterable, Iterator, List, Optional,
+from typing import (TYPE_CHECKING, Callable, FrozenSet, Iterable, Iterator, List, Optional,
                     Tuple, Union, cast)
 
 from sushi_lang.semantics.ast import (
-    Block, Break, Continue, If, Match, Node, Return, VarDef)
+    Block, Break, Continue, If, Match, Node, PerkDef, PerkMethodSignature, Return, VarDef)
 
 if TYPE_CHECKING:
     from sushi_lang.internals.report import Span
     from sushi_lang.semantics.ast import (
-        ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef, FuncDef, PerkDef,
-        PerkMethodSignature, Program, StructDef, StructField)
+        BoundedTypeParam, ConstDef, EnumDef, EnumVariant, ExtendDef, ExtendWithDef,
+        FuncDef, Program, StructDef, StructField)
     from sushi_lang.semantics.typesys import Type
 
     # What each walk here holds, one arm per branch that reaches the site. A wider
@@ -62,12 +62,17 @@ if TYPE_CHECKING:
     # What `signature_constraints()` reads. These kinds declare the type parameters a
     # constraint rides on; no other declaration has one to read. A perk implementation
     # has one in its target alone (`extend Box@(T: Eq) with Show`, #1070).
-    ConstraintDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef", "ExtendWithDef"]
+    ConstraintDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef", "ExtendWithDef",
+                           "PerkDef"]
     TypeParamDecl = Union["FuncDef", "StructDef", "EnumDef", "ExtendDef"]
     TargetDecl = Union["ExtendDef", "ExtendWithDef"]
 
-    # A declaration with a body, which is what `bodied()` answers with.
-    BodiedDecl = Union["FuncDef", "ExtendDef"]
+    # A declaration with a body, which is what `bodied()` answers with. A perk method
+    # is one when it carries a default body (#1476).
+    BodiedDecl = Union["FuncDef", "ExtendDef", "PerkMethodSignature"]
+    # The declaration that owns a method with a body: its perk implementation, or the
+    # perk of a default body.
+    BodyOwner = Union["ExtendWithDef", "PerkDef"]
 
     # One type a body names, and where to point at it. A blank slot yields
     # `(None, span)`; the caller filters.
@@ -95,6 +100,16 @@ class TypeSite:
     # The inner node, when the position belongs to one: the method, the field, the
     # variant. A diagnostic names THIS, while visibility comes from `decl`.
     at: Optional[InnerDecl] = None
+
+    @property
+    def type_param_names(self) -> FrozenSet[str]:
+        """The type parameters in scope at this position: those of the declaration (its
+        `@(...)` and its target arguments) and those of the method that holds it. Not those
+        of a sibling method (`methods=False`): today CE4010 refuses a method type parameter
+        in an implementation, so no program shows it, and
+        `tests/unit/test_type_site_scope_is_one_method.py` pins it."""
+        return frozenset(param.name for owner in (self.decl, self.at)
+                         for param in declared_type_params(owner, methods=False))
 
 
 def is_written(decl: object) -> bool:
@@ -128,9 +143,10 @@ def is_template_copy(body: object) -> bool:
 
 
 def bodied_with_owner(program: 'Program') -> Iterator[Tuple[str, BodiedDecl,
-                                                            Optional['ExtendWithDef']]]:
+                                                            Optional[BodyOwner]]]:
     """Every declaration with a body, with the word a diagnostic calls it by, and the
     perk implementation that owns it (None for a declaration that no implementation owns).
+    A perk method with a default body (#1476) is one too, and its owner is its perk.
 
     A body is what lets a declaration hold two blocks, one above it and one first
     inside it, and it is why these come last in both walks. The owner is for a reader
@@ -146,6 +162,10 @@ def bodied_with_owner(program: 'Program') -> Iterator[Tuple[str, BodiedDecl,
             continue
         for method in impl.methods:
             yield "perk method", method, impl
+    for perk in program.perks:
+        for default in perk.methods:
+            if default.body is not None:
+                yield "perk method", default, perk
 
 
 def extension_kind(extension: 'ExtendDef') -> str:
@@ -193,8 +213,21 @@ def declarations(program: 'Program') -> Iterator[Declaration]:
             yield "external declaration", decl
         for var in block.variables:
             yield "external variable", var
-    for kind, node, _owner in bodied_with_owner(program):
-        yield kind, node
+    # A perk method with a default body was yielded with its perk, above.
+    for kind, node, owner in bodied_with_owner(program):
+        if not isinstance(owner, PerkDef):
+            yield kind, node
+
+
+# The kind of a superperk site (`perk Loud: Named`), beside the kinds of the declarations
+# that constrain a type parameter.
+SUPERPERK_KIND = "perk"
+
+# The words of each rule for a site: (the use-site rule CE4011, the leak rule CE3010).
+_SITE_WORDS = {
+    True: ("name as a superperk", "extends"),
+    False: ("constrain a type parameter with", "constrains a type parameter with"),
+}
 
 
 @dataclass(frozen=True)
@@ -218,9 +251,55 @@ class ConstraintSite:
     # name against that scope has to know which shape it is reading.
     namespace: Optional[str] = None
 
+    @property
+    def is_superperk(self) -> bool:
+        """A superperk site (`perk Loud: Named`), not a constraint of a type parameter."""
+        return self.kind == SUPERPERK_KIND
+
+    @property
+    def use_action(self) -> str:
+        """What the site does with the perk, in the words of CE4011 (#1502)."""
+        return _SITE_WORDS[self.is_superperk][0]
+
+    @property
+    def leak_relation(self) -> str:
+        """How the declaration relates to the perk, in the words of CE3010 (#1502)."""
+        return _SITE_WORDS[self.is_superperk][1]
+
+
+def declared_type_params(decl: object, *,
+                         methods: bool = True) -> List['BoundedTypeParam']:
+    """The type parameters that one declaration writes, each one time: its `@(...)`
+    list, the list of `extend@(...)` (the target arguments), and the list of each method
+    of an implementation. With `methods=False`, the lists of the methods stay out: a
+    parameter of one method is not in scope in a different method."""
+    params: List['BoundedTypeParam'] = [*(getattr(decl, "type_params", None) or ())]
+    params.extend(param for param in getattr(decl, "target_params", ()) or ()
+                  if param is not None)
+    for method in (getattr(decl, "methods", None) or ()) if methods else ():
+        params.extend(getattr(method, "type_params", None) or ())
+    # `extend@(T) Pair@(T, T)` holds one declared parameter at two arguments.
+    unique = {id(param): param for param in params}
+    return list(unique.values())
+
+
+def written_type_params(program: 'Program') -> Iterator[Tuple['BoundedTypeParam', object]]:
+    """Each type parameter that the source of one unit writes, with its declaration.
+
+    A perk is not walked: it takes no type parameter at all, and CE4010 is that one
+    fault (`perk P@(T):`).
+    """
+    for decl in (*program.structs, *program.enums, *program.functions,
+                 *program.extensions, *program.generic_extensions, *program.perk_impls,
+                 *program.generic_perk_impls):
+        if not is_written(decl):
+            continue
+        for param in declared_type_params(decl):
+            yield param, decl
+
 
 def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:
-    """Every perk one unit's declarations name in a `@(T: P)` constraint.
+    """Every perk one unit's declarations name in a `@(T: P)` constraint or as a superperk.
 
     A separate walk from `signature_types` for one reason: a constraint carries a name and
     not a type, so a rule over it reads a different field. Both walks cover the same
@@ -254,6 +333,12 @@ def signature_constraints(program: 'Program') -> Iterator[ConstraintSite]:
         params = [param for param in target.target_params or () if param is not None]
         yield from _constraint_sites(target_kind, target, params,
                                      target.target_type_span or target.loc)
+    # The superperks of a perk (`perk Loud: Named`, PC15) name perks as a constraint does.
+    for perk in program.perks:
+        for parent in perk.parents:
+            yield ConstraintSite(SUPERPERK_KIND, perk, parent.name,
+                                 parent.span or perk.name_span or perk.loc,
+                                 parent.namespace)
 
 
 def _constraint_sites(kind: str, decl: ConstraintDecl, params,
@@ -409,6 +494,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
                 yield from _expr_types(arg)
         case a.DotCall():
             yield from _call_type_args(expr)
+            if expr.receiver_type is not None:
+                yield expr.receiver_type, expr.receiver.loc or expr.loc
             yield from _expr_types(expr.receiver)
             for arg in expr.args:
                 yield from _expr_types(arg)
@@ -417,6 +504,8 @@ def _expr_types(expr) -> Iterator[TypeMention]:
             for arg in expr.args:
                 yield from _expr_types(arg)
         case a.MemberAccess():
+            if expr.receiver_type is not None:
+                yield expr.receiver_type, expr.receiver.loc or expr.loc
             yield from _expr_types(expr.receiver)
         case a.EnumConstructor():
             for arg in expr.args:
@@ -527,7 +616,9 @@ def body_types(program: 'Program') -> Iterator[TypeMention]:
 # can hold a node and is not descended here is a node every reader silently misses, so
 # `tests/unit/test_node_walk_is_total.py` measures the claim instead of trusting it: it
 # proves that no leaf value anywhere in a parsed corpus holds a node.
-DESCENDED_FIELD_KINDS = frozenset({"node", "list", "tuple"})
+# A perk method is a plain record, but a default body (#1476) holds a block: the walk
+# descends that block, and no other field of the method.
+DESCENDED_FIELD_KINDS = frozenset({"node", "list", "tuple", "perk method"})
 FIELD_KINDS = DESCENDED_FIELD_KINDS | {"leaf"}
 
 
@@ -537,10 +628,13 @@ def field_kind(value: object) -> str:
     A `leaf` is a span, a typesys `Type`, a plain `ast` record (`Param`, `StructField`,
     `DocBlock`) or a scalar. None of those declares an `Expr`, a `Stmt` or a `Block`, so
     the node graph and the type graph stay separate walks -- `type_walk.py` owns the
-    other one.
+    other one. A `perk method` is a record that can hold a default body (#1476): the walk
+    descends the body alone.
     """
     if isinstance(value, Node):
         return "node"
+    if isinstance(value, PerkMethodSignature):
+        return "perk method"
     if isinstance(value, list):
         return "list"
     if isinstance(value, tuple):
@@ -567,6 +661,8 @@ def nodes_in(value: object) -> Iterator[Node]:
     kind = field_kind(value)
     if kind == "node":
         yield cast(Node, value)
+    elif kind == "perk method":
+        yield from nodes_in(cast("PerkMethodSignature", value).body)
     elif kind in DESCENDED_FIELD_KINDS:
         for item in cast(Iterable[object], value):
             yield from nodes_in(item)

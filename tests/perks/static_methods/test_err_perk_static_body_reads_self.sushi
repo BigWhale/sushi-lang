@@ -1,0 +1,16 @@
+# A static perk method has no receiver: `self` in its body is CE0134.
+# EXPECT_ERROR_CODES_EXACT: CE0134
+perk Default:
+    static fn default() Self
+
+struct Crate:
+    i32 n
+
+extend Crate with Default:
+    static fn default() Crate:
+        return Crate(self.n)
+
+fn main() i32:
+    let Crate c = Crate.default()
+    println("{c.n}")
+    return 0

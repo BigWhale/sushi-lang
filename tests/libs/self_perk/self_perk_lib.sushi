@@ -1,0 +1,8 @@
+# A library that exports a perk with `Self`, and a generic function over it.
+
+public perk Merge:
+    fn merge(Self other) Self
+    fn best(Self[] options) Maybe@(Self)
+
+public fn combine@(T: Merge)(T a, T b) T:
+    return a.merge(b)

@@ -4,6 +4,341 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+Perks are contracts. A perk can name the implementing type with `Self`, extend other perks,
+hold a static method and hold a default body. The module `<default>` gives `Default`, and
+`read_all()` and `read_text(max)` are default methods of `Reader`. Some programs that
+compiled before need a change; the list is "BREAKING changes of the perk contracts" below.
+The release also adds `<math/int>`, `<cli/term>`, `<cli/args>`, `Rng`, `<random/secure>`,
+`<crypto/hmac>`, `<crypto/sha2>` and `<encoding/crc32>`.
+
+### Perk contracts (#1473-#1477)
+
+The rules are `docs/design/perk-contracts.md` (rulings PC1-PC23). A perk can now name the
+implementing type, extend other perks, hold a static method and hold a method body. The
+stdlib uses the rules in `<default>` and in `Reader`. Each BREAKING change is in the list at
+the end of this section.
+
+- **`Self` in a perk and in a perk implementation (#1473).** In a perk definition, `Self` is
+  the type that implements the perk: `fn merge(Self other) Self`. It can be a part of a type
+  too: `Maybe@(Self)`, `Self[]`, `List@(Self)`, `(Self, Self)`, a function type, `peek Self`
+  and `poke Self`. In `extend T with P:`, `Self` is `T`, in the signatures and in the
+  bodies, and the written `T` stays valid. With `extend@(T) Box@(T) with P`, `Self` is
+  `Box@(T)`. Through a constraint `@(T: P)`, `Self` is `T`, so `a.merge(b)` answers `T`.
+  The help of CE4004 prints the contract with the target in the place of `Self`. `Self` in
+  any other place (a function, a plain extension, a struct field, the target of an
+  implementation), `| Self` in the channel of a perk method and a declaration named `Self`
+  are the new error CE4023. A `Self(...)` constructor call is not in the language.
+  `substitute_receiver` and `contains_receiver` (`semantics/receiver.py`) are the one
+  substitution and the one predicate.
+- **Superperks and bundles (#1474).** A perk can name superperks after a colon:
+  `perk Loud: Named:` (the second colon opens the body), and `perk A: B + p.C` with a
+  qualified name. The relation is transitive. A constraint `T: Loud` promises the methods,
+  the operators, the `Display` hole, `Clone` and `Hashable` of each superperk, and a call to
+  a generic function that asks for a superperk. `extend X with Loud` requires that `X`
+  satisfies each direct superperk, through a written implementation or a derived contract;
+  the new error CE4022 reports a missing one, with a note at the superperk. CE4022 is the
+  one diagnostic of that fault: a call or a type that passes such a type to `@(T: Loud)` is
+  refused with no CE4006. An instance that no unit reaches is judged as if it were used. A
+  bundle has superperks and no body (`perk Key: Hashable + Eq`); it is nominal, so a type
+  writes the new header-only implementation `extend Point with Key`. A header-only
+  implementation of a perk with a required method is CE4005. A cycle of superperks is the
+  new error CE4021, and `Drop` as a superperk is the new error CE4024. CE4015 also reports a
+  subperk that declares a method of a superperk, and two perks of one closure that declare
+  one method name; a diamond is valid. A superperk follows the rules of a constraint
+  (CE4003, CE4011, and CE3010, whose message says "extends" for a superperk). The predefined
+  `Ord` has the superperk `Eq`: `@(T: Ord)` gives `==` and `!=`. `PerkTable.superperks_of`
+  and `PerkTable.closure` are the one walk of the superperks.
+- **A static method in a perk (#1475).** `static fn` in a perk declares a method with no
+  receiver: `static fn default() Self`. The implementation writes `static fn` too, and a
+  call names the type: `Point.default()`, `geo.Point.default()` through an alias, an enum,
+  and a primitive. A static perk method is asked before the extension statics. CE4014 has a
+  new meaning: the static marker of the contract and of the implementation do not agree, in
+  either direction, with a note at the contract. A receiver mode or `self` in a static perk
+  method is CE0134; a static perk method with the name of a variant is CE2103, and with the
+  name of a built-in static of its type (`f64.from_bits`) CE2097. A static called on a value
+  is CE2008 with the help `call it as 'T.name(...)'`. Each primitive type name can now stand
+  before a dot (the ten number types, `bool`, `char`, `string`), so an extension static on
+  any primitive can be called: `extend i32 static zero() i32` gives `i32.zero()`.
+  `static fn new() Self` is writable in a perk and in an implementation.
+- **A static perk method through a type parameter, `Self` and a generic base (#1475).** A
+  generic body calls `T.default()` when a constraint of `T`, or a superperk of one, declares
+  the static. Each copy calls the static of its type argument: a primitive, a struct, an
+  enum, a type behind an alias, an instance of a generic type (`Box@(i32)`) and an array
+  (`i32[]`, which has no spelling before a dot; an array target can implement a perk that
+  has a static). `Self.make()` in a perk implementation is a static call on the implementing
+  type (`Box@(T)` on a generic target); `Self.x()` in any other body is CE4023.
+  `Box.default()` on a perk template takes its type arguments from the arguments, then from
+  the declared type (CE2060 when neither gives one), and the bound of the implementation is
+  checked (CE4006). `T.x()` that no constraint promises is CE2102, with a note at `T` and a
+  help that names the perks that declare `static fn x` (before, CE1001 at `T`). A local
+  named `T` hides the type parameter. A static method of a perk called on a value of a type
+  parameter (CE2008) has the help `call it as 'T.default(...)'`. An instance method of an
+  array perk template (`extend@(T: Eq) T[] with Sz`) is now found on an opaque `U[]` in a
+  generic body (`a.sz()` with `U: Eq`); before, it was a false CE2008 "undefined function
+  'U[].sz'".
+- **A default body in a perk (#1476).** A perk method, instance or static, can end in `:`
+  and a body. The compiler checks the body one time, at the perk, also when no type
+  implements the perk. In the body `Self` is one opaque type that the perk and its
+  superperks bound: the body calls `self.x()`, `Self.x()`, the methods and the operators of
+  the superperks, and the private functions of the unit of the perk. A field of `self` is
+  CE2106, `self.clone()` with no `Clone` in the closure CE4018, `return self` as an owning
+  `Self` CE2411, `??` in a default with no channel CE0131, and `self` in a static default
+  CE0134. Each fault is reported one time, at the perk; the copies give no second
+  diagnostic. `dont_panic` stands on a perk method with a body. A doc block can stand first
+  in a default body, and `--warn-unused` reads the names that a default body uses. An
+  implementation that writes the method overrides the default. An implementation that omits
+  the method gets a copy of the default, with `Self` replaced by its type, and the copy
+  runs. The compiler makes the copy only when a call reaches the default: a method call, a
+  call in a generic body through a constraint, a call in a method that an operator calls,
+  or a call in another default. A default that no call reaches has no compiled copy
+  (#1516). This is true for a concrete target, an instance of a generic type, a generic-target
+  template (`extend@(T) Box@(T) with P`) and an array-target template
+  (`extend@(T) T[] with P`). The copy lives in the unit of the perk, so it calls the private
+  functions of that unit also for a private type of another unit. Dispatch is static: a
+  default that calls another method of the perk calls the override of the implementation. A
+  header-only implementation `extend Point with Tagged` is valid when each method of the perk
+  has a default.
+- **The module `<default>` (#1477).** `public perk Default: static fn default() Self`. The
+  ten number types give zero, `bool` gives `false`, `char` gives `'\0'`, `string` gives
+  `""`, and `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` give an empty
+  value. Call it as `i32.default()`, `List.default()` or `T.default()` under the bound
+  `T: Default`. There is no derive: a user type writes `extend Point with Default`.
+- **`read_all()` and `read_text(max)` are default methods of `Reader` (#1477).** Each
+  `Reader` gets `r.read_all()` and `r.read_text(max)`: `File`, `BufReader@(R)`, `TcpStream`
+  and a user type that writes only `read` and `read_bytes`. A generic with the bound
+  `R: Reader` calls them too. An implementation that writes its own `read_all` or
+  `read_text` overrides the default. The extensions `File.read_all` and
+  `BufReader.read_all` are gone; the default method takes their place.
+- **The caret of CE4007 is at the program's declaration (#1477).** When the perk
+  implementation is in a bundled stdlib module and the extension method is in the program
+  (`extend File read_all`), the caret is at the extension method and a note is at the stdlib
+  implementation.
+- **CE2097 for a perk method and an extension static (#1489, #1504).** A perk method with
+  the name of a built-in method that is chosen before a perk method (a method of a string, of
+  an array or of a built-in container: `extend string with Sized: fn len() i64`) gave CE0007,
+  an internal error at the stdlib link, or compiled and was never called. It is now CE2097 at
+  the method name, for a concrete target, an array-target template and a generic-target
+  template. A template is judged on its target over its type parameters (`List@(T)`,
+  `T[]`), so it is refused with no instance of the target, and with an instance that a
+  generic body makes late. A perk method that CE2097 refuses stops the analysis after the
+  `shadowing` pass, so a generic function that calls it through a constraint gives no
+  CE0149. A default body that the implementation does not write follows the same rule: the
+  caret is at the perk of the implementation and a note is at the default. An extension
+  static with the name of a built-in static of its type (`extend f64 static from_bits`)
+  compiled and was never called; it is now CE2097, with the text of a static perk method.
+  The collision of a static perk method with a built-in static moved from the `typecheck`
+  pass to the `shadowing` pass. A perk method still replaces a built-in that yields to a
+  perk (the derived `hash()` and `clone()`, `eq`, `compare`, `to_str`, the methods of a
+  number).
+- **A perk implementation names its target through a namespace alias (#1490).**
+  `extend sh.Opt with P:` gave CE2001 "unknown type 'Opt'", with a help to add the import
+  that was already there. The target is now checked as it is written, as the target of a
+  plain extension is, so the program compiles. A target that the alias does not hold
+  (`extend sh.Missing with P:`) is still CE2001, with the help of the namespace.
+- **A type parameter with the name of a namespace alias is the new error CE3026 (#1494).**
+  With `use "spots" as T`, a type parameter `T` (`fn f@(T)`, `struct Box@(T)`,
+  `enum Opt@(T)`, `extend@(T) Box@(T)`, `extend@(T) Box@(T) with P`, `fn m@(T)` of an
+  extension, a type pack `fn f@(...Ts: Display)`) made `T.` in the body name the type
+  parameter in some positions (`T.x()`, `T.Spot(1)`) and the alias in others (`T.LIMIT`,
+  `let T.Spot s`). The collision is now refused at the type parameter, with a note at the
+  alias, and the analysis stops after the `entrypoint` pass, so the body gives no second
+  diagnostic. An alias of another unit is no collision. CE3013 stays for an alias that
+  collides with a declaration of the unit.
+- **A refused perk implementation mutes the calls of its own instance only (#1492).** A
+  refused implementation for a concrete instance (CE4003, CE4015, CE4017 on
+  `extend Box@(i32) with P`) muted a call of its methods on every instance of `Box`. A call
+  on `Box@(f64)`, which has no implementation, gave no diagnostic. It is now CE2008. A
+  refused template (`extend@(T) Box@(T) with P`) still mutes the calls on every instance.
+- **Each refused perk implementation mutes the calls of its methods (#1501).** Some refusal
+  paths did not record the methods of the refused implementation, so a call of one gave a
+  second diagnostic (CE2008) for the same fault. The paths were a concrete implementation
+  that a template of another perk refuses with CE4015 or CE4002, a template that a concrete
+  implementation of another perk refuses with CE4015, CE4016 for `Drop` on `T[]`
+  (`extend@(T) T[] with Drop`, then `xs.drop()`), CE4012, the refusal of a private perk of
+  another unit, a duplicate implementation (CE4002), a reference target (CE2420,
+  `extend peek Point with P`, keyed by `Point`) and a method with type parameters of its own
+  (CE4010). Each refusal now records the methods
+  that the implementation writes and the defaults of its perk that it omits, by the key of
+  #1492. A call of a method that the implementation does not declare is still CE2008, and a
+  call of a method that another implementation gives is still checked.
+- **A perk copy whose target grows without end is CE0151 (#1505).** A method of a
+  generic-target or array-target perk implementation that calls a method of a larger
+  instance of its target (`w.label()` with `let Wrap@(Wrap@(T)) w` in
+  `extend@(T) Wrap@(T) with P`) made copies with no end. The compiler stopped with an
+  internal error (CE0000) in the emitter, and an array target (`T[][]` in `extend@(T) T[]
+  with P`) did not stop. It is now CE0151 at the call that asks for the larger copy, with a
+  note at the first call of the chain, as for a generic function. Two perk templates that
+  call each other on a larger instance are one chain and give one CE0151. A default
+  body of the perk (`let Wrap@(Self) w`) and an operator (`==` through `Eq`) are in the rule
+  too; an operator has its site at the method. A method that uses the larger instance and
+  calls no method of it still compiles. A later refusal is silent only when it is at a
+  growing call of a reported cycle: two chains through one call (`Wrap@(i32).a` and
+  `Wrap@(string).a`) give one CE0151. A template that only started a reported chain, and
+  grows through a call of its own, keeps a CE0151 of its own.
+- **A growing perk chain names the same copy as a function chain.** The growth rule counts
+  each copy of a perk template, also a copy cut for an instance that the program names.
+  So CE0151 refuses the ninth copy of the chain, as for a generic function: the message
+  names `Wrap@(...)` with nine levels, not about eighteen. In a chain of two templates, or
+  of a template and a generic function, the CE0151 can now name the other template, at its
+  own call.
+- **Each growing call of a perk template gets its own CE0151 (#1518).** Two methods of one
+  generic-target perk implementation that each call themselves on a larger instance gave one
+  CE0151, and the second fault was not shown. The copy of the template is the same for the
+  two methods, so the second chain met a copy that the first chain refused, and the growth
+  rule said nothing. The rule now reads the chain of each method of a perk copy, as it reads
+  the chain of a generic function, and a perk chain gives the CE0151 of its function twin.
+  Two methods that each call themselves on a larger instance are two faults, also when one
+  of them is a default of the perk. Two calls of one method (`w.deep() + w.deep()`) are one
+  fault, and two methods that call each other (`w.b()` in `a`, `w.a()` in `b`) are one
+  fault. A method that does not grow, beside a growing one (a method that rotates its type
+  arguments), gets no CE0151; it got a false one before. A call that only reaches a growing
+  method (`w.b()` in `a`, where `b` grows) gets no CE0151 of its own; it got one before. One
+  difference from a function chain stays: when no method grows on its own and a method only
+  calls another method on a larger instance, each copy (which holds every method) names a
+  larger copy, and the chain of the copies is refused at its ninth copy with one CE0151 at
+  that call, also when the type argument doubles at each step, when the method names two
+  different larger copies, and when another method of the template calls itself on a
+  rotated instance (`Two@(R, L)`).
+- **The note of a perk chain that a function or another perk enters is at the call in
+  main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
+  or calls a method of another perk template that calls it, the CE0151 had no note, or a
+  note at the call in the template. The copy that no call reaches now waits until the
+  copies of the same round are checked, and a copy that only a type argument names gives
+  its place in the chain to a call that main starts. The note is now at the call in main,
+  as for a chain of generic functions.
+- **The CE4022 of a refused derived `Ord` names the held type (#1491).** A struct `S` with a
+  derived `Ord` that holds a type `X` with an explicit `Ord` and no `Eq` is refused at
+  `@(T: Ord)`, and the CE4022 of `X` is the one diagnostic. The refusal was recorded against
+  each type with an explicit `Ord` and no `Eq`, also a type that `S` does not hold. When the
+  refusal stops the analysis (`Sorted@(S)`), a CE4022 came for each such type. The refusal is
+  now recorded against the held type that the derived walk names, and only that type.
+- **A call of a method that an implementation misses gives no second diagnostic.** An
+  implementation that misses a method of its contract is CE4005. A call of that method
+  (`p.name()`, or `Point.make()` for a static) also gave CE2008 or CE2102 for the same fault.
+  The CE4005 is now the one diagnostic. A call of a method that no contract of the type
+  declares, a call on a type that does not implement the perk, and a call on an instance
+  that fails the target bound of a template implementation are still CE2008.
+- **A bound that names no perk gives one CE4003.** With no `use <default>`,
+  `fn mk@(T: Default)() T` gave CE4003 at the bound and then CE2102 for `T.default()` in the
+  copy `mk@(i32)`. A bound such as `T: Nmd` gave CE4003 and then CE2008 for `x.name()`. A
+  parameter with such a bound now promises every perk in the check of the template, so a
+  call, a hole, `clone()` or an operator on it adds nothing, and the copies report nothing.
+  The template is now checked, so a fault of its body that does not involve the bound
+  (`let i32 y = "s"`) still shows.
+- **A subperk that declares a method of its superperk gives one CE4015 (#1493).** With
+  `perk Sub: Base` where both perks declare `name`, a type that implements both perks gave
+  a second CE4015 at an implementation, and in one order of the `extend` blocks a CE4022
+  too. The CE4015 at the perk definition is now the one diagnostic. A clash with a perk of
+  another hierarchy is still CE4015 at the implementation.
+- **No false CE4004 for a perk method name that the contract declares more than one time
+  (#1495).** The second and each later declaration of one name is CE0101. An
+  implementation that agreed with one of the dropped declarations was judged against
+  another one and got a CE4004. Each declaration as written is now a candidate, so such an
+  implementation adds nothing. An implementation that agrees with no declaration is still
+  CE4004.
+- **The help of CE4004 writes the contract method as the source must write it (#1496).**
+  The help dropped the `static` marker and the receiver mode. It now says
+  `'A' requires static fn make() Point` and `'A' requires fn join(poke self, Point other)
+  Point`, and it writes `nom` before a parameter that the contract takes with `nom`.
+- **CE2060 names a static as a static method (#1497).** The text said "generic function"
+  for every callee. For a static perk method, an extension static and a built-in static
+  (`Tag.default()`, `Tag.fresh()`, `List.new()`) it now says "cannot infer type arguments
+  for static method 'Tag.default'". A generic free function keeps "generic function".
+- **Libraries and the cache (#1474-#1477).** The interface digest of a perk holds its
+  superperks, the static marker of each method and the digest of each default body, so an
+  edit of a default body rebuilds the unit of the perk and each unit that depends on it. A
+  copy of a default is not a part of the interface of the unit of the perk, and the record
+  of a reused stdlib or library unit holds each default that its body calls, so the next
+  build makes the copy again (#1516). The library manifest records the superperks as the
+  library writes them (`"parents"`, with the qualifier of a perk of another unit:
+  `p.Named`), the static marker (`"static"`) and the default marker (`"default"`) of a
+  method. `--lib-info` prints `perk Loud: Named:`, `perk Source: io.Reader:`, `static fn`,
+  `(default)` after a method with a default body, and a bundle and a header-only
+  implementation with no last colon (`perk Key: Hashable + Eq`, `extend Point with Key`), in
+  both halves. The fixtures of a library perk are `tests/libs/perks/`.
+
+#### BREAKING changes of the perk contracts
+
+Each of these compiled before, or gave another diagnostic:
+
+- `Self` in a user perk was CE2001, and a declaration named `Self` was legal; both are now
+  CE4023 (#1473).
+- A type parameter named `Self` (`fn f@(Self)()`, `struct Box@(Self)`,
+  `extend@(Self) Box@(Self)`) compiled; it is now CE4023 at the type parameter, with a help
+  to rename it (#1475).
+- A type with an explicit `Ord` and no `Eq`, written or derived, is now CE4022 (#1474).
+- A constraint or a subperk that adds a perk with a method `eq` beside `Ord` is now CE4015,
+  because `Eq` is in the closure of `Ord` and declares `eq` (#1474).
+- A `static` in a perk implementation was always CE4014; CE4014 now means a disagreement of
+  the static markers (#1475).
+- A perk contract or a perk implementation with two methods of one name compiled; it is now
+  CE0101 at the second one (#1475).
+- A type parameter in a value position (`let i32 y = T`) was CE1001; it is now CE2105
+  ("'T' is a type, not a value"). `Self.x` on a target that is no enum (a struct, an array, a
+  primitive) is CE2105 too (#1475).
+- The message of CE2097 is neutral for every collision with a built-in, an extension method
+  included: "method 'hash()' collides with the built-in 'i32.hash()'" (before: "extension
+  method 'hash()' conflicts with ...") (#1475).
+- An extension static with the name of a built-in static of its type
+  (`extend f64 static from_bits(u64 bits) f64`, also `f32.from_bits`, `char.from_u32`,
+  `string.from_bytes`) compiled; it is now CE2097 (#1489).
+- A perk method on an array target or a container target with the name of a built-in method
+  (`extend i32[] with Counted: fn len() i32`, `extend@(T) List@(T) with P: fn len() i32`)
+  compiled; it is now CE2097 (#1504). On a string target it gave CE0007.
+- A type parameter with the name of a `use ... as` alias of its unit compiled on `main`
+  (each `T.` in the body took the alias); it is now CE3026 at the type parameter (#1494).
+- `Self.Some(1)` and `Self.Nothing` in an implementation on an enum were CE1001 at `Self`;
+  they are now the variants of the enum, on a generic enum target too (#1475).
+- A static perk method on a template target (`extend@(T) Opt@(T) with P`,
+  `extend@(T) List@(T) with P`) with the name of a variant or of a built-in static
+  (`List.new`) compiled; it is now CE2103 or CE2097 (#1475).
+- A perk method with a body was CE6001 ("unexpected token ':'"); it is now a default body
+  (#1476).
+- The message of CE6111 for a perk method names "a perk method with no body" (before: "a
+  perk contract method"), and the help also says to give the method a default body (#1476).
+- An implementation that omits a method with a default body was CE4005; it now gets a copy
+  of the default. A header-only implementation of a perk whose methods all have a default
+  was CE4005 too; it is now valid (#1476).
+- An extension method with the name of an omitted default on the same type was CE4005; it
+  is now CE4007, with the caret at the perk name of the implementation (#1476).
+- Two perks that each give a type one name through an omitted default were CE4005; it is
+  now CE4015 at the perk name of the second implementation (#1476).
+- The manifest METHOD record has a new optional key, `"default"` (#1476). The `"parents"`
+  of a perk record holds the written spelling, so a superperk of another unit keeps its
+  qualifier (#1477).
+- The free functions `read_all@(R: Reader)(poke R r)` and
+  `read_text@(R: Reader)(poke R r, i64 max)` of `<io/contracts>` are gone. Write
+  `r.read_all()` and `r.read_text(max)`, the default methods of `Reader`. A free call is now
+  CE2008 (#1477).
+- An extension method `read_all` or `read_text` on a type that implements `Reader` is now
+  CE4007: the two names are methods of `Reader`, so the extension gives the name a second
+  home. Move the method into `extend T with Reader:`, where it overrides the default, or
+  rename it (#1477).
+- The mode of each parameter of a perk method is part of the contract, as the receiver mode
+  is. An implementation that writes a parameter without `nom` where the contract writes
+  `nom`, or with `nom` where the contract does not, compiled; it is now CE4004 at the
+  implementation, and the help writes the contract with its modes (#1511).
+- A call of a perk method that CE4004 refuses (a type, receiver or parameter-mode mismatch)
+  or that CE0133 refuses (an error channel that the contract does not have, or that the
+  implementation omits) gave a second diagnostic: CE2006, CE2427, CE2008 or CE2035 at a
+  direct call, and the internal error CE0149 when a generic body called the method through a
+  constraint. CE4004 or CE0133 is now the one diagnostic; the arguments of the call are still
+  checked (#1511).
+- A perk implementation on an iterator (`extend@(T) Iterator@(T) with P`,
+  `extend Iterator@(i32) with P`) was CE2001 "unknown type 'Iterator'", also with
+  `use <collections/iter>`. It is now CE4025 at the target: an iterator is a target of an
+  extension method, but not of a perk implementation. The help writes the method as an
+  extension method (#1515). A name in the item type that names no type
+  (`Iterator@(Strnig)`) is CE2001 beside the CE4025.
+- A call `i32.default()` with no `use <default>` is CE2102 as before, but the help now names
+  the import (add `use <default>`) and not an `extend ... static` declaration. The rule
+  applies to each static method of a perk that a source stdlib module declares and the unit
+  does not import. CE4003 for a perk that no unit declares (`@(T: Default)`,
+  `extend Point with Default`, `@(W: Writer)`) gets the same help when a source stdlib
+  module declares the perk. The codes and the positions do not change (#1517).
+
 ### Added
 
 - **The module `<math/int>`: integer helpers on the eight integer types.** `a.gcd(b)`,
@@ -55,6 +390,33 @@ All notable changes to Sushi Lang will be documented in this file.
   the meaning of `crc32` in zlib: `crc32(d)` is `crc32_update(0, d)`.
 
 ### Fixed
+
+- **A type parameter is not a private type of the program (#1510).** A program that
+  declares a private struct `T` and imports a public generic `Box@(T)` got CE3009 in the
+  imported unit: the leak rule read the type parameter `T` as the struct of the program.
+  The leak rule (CE3009) now skips each type parameter of the declaration that it checks:
+  a generic struct, enum, function, extension or implementation method. The same is true
+  in one unit: a private struct `T` beside a public `Box@(T)` no longer gives CE3009.
+
+- **The cache key of a perk holds the receiver mode of each contract method (#1498).** An
+  edit of only `peek self`, `poke self` or `nom self` in a contract method did not rebuild
+  a unit that uses the perk and implements nothing. The key of a function, of an
+  implementation method, of an extension method and of a contract method now takes the
+  receiver from one function.
+
+- **A HashMap key with no hash is one diagnostic.** The key rule of a `HashMap@(K, V)` is
+  judged one time, where the type is written. The copy of a generic function or of a
+  generic implementation does not judge it again. Before, `use <default>` beside a
+  `HashMap@(Bad, i32)` gave CE2054 and CE0149 in `<default>` before the CE2054 of the
+  program, and `fn mk@(T)() List@(T)` called with such a type gave CE0149. A type argument
+  written in a call (`mk@(HashMap@(Bad, i32))()`) is a written type, so its key rule is now
+  judged at the call: one CE2054 there. BREAKING: such a call gave only CE0149 before.
+
+- **CW3002 sees a stdlib export that a user unit re-exports.** A unit that imports a user
+  unit or a library unit with `public use <collections/iter>`, and declares its own `filter`,
+  now gets CW3002, as with a direct `use <collections/iter>`. The warning reads the same
+  reach as name resolution: a chain of `public use` through user, library and stdlib units.
+  BREAKING: a program that compiled with no warning can now get CW3002 and exit 1.
 
 - **A read of a part of a constant no longer copies the constant (#1487).** `TABLE[i]` and
   `ORIGIN.x` copied the whole constant into a local at each read. They now read the

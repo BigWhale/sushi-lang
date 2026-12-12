@@ -1,0 +1,15 @@
+# A HashMap key with no hash is one fault, at the type that the program writes. With
+# `use <default>`, the copy of `extend@(K, V) HashMap@(K, V) with Default` for that
+# instance does not judge the key rule again: no diagnostic in `<default>`, no CE0149.
+# EXPECT_ERROR_CODES_EXACT: CE2054
+# EXPECT_STDERR_CONTAINS: "test_err_default_bad_hashmap_key.sushi:13:9"
+use <default>
+use <collections/hashmap>
+
+struct Bad:
+    HashMap@(i32, i32) inner
+
+fn main() i32:
+    let HashMap@(Bad, i32) m = HashMap.new()
+    println("{m.len()}")
+    return 0

@@ -1,0 +1,15 @@
+# `Self.nope()` in an array-target implementation where no perk declares `static fn
+# nope`: CE2102, and the help names the perk route, not an extension static on `T[]`
+# (CE2104).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: "an array type takes a static only from a perk"
+perk Default:
+    static fn default() Self
+
+extend@(T) T[] with Default:
+    static fn default() T[]:
+        return Self.nope()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

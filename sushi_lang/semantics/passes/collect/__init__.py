@@ -36,6 +36,8 @@ from .externals import ExternalCollector, ExternalTable, ExternalSig
 from .dont_panic import MarkerGate
 from .utils import extract_type_param_names
 from .unit_names import claim_unit_names
+from sushi_lang.semantics.receiver import (
+    reject_misplaced_receivers, reject_receiver_names, reject_receiver_type_params)
 from sushi_lang.semantics.conversions import ConversionTable
 from sushi_lang.semantics.generics.extension_targets import DeclaredTypeNamer
 from sushi_lang.semantics.visibility import (
@@ -98,6 +100,9 @@ class CollectorPass:
         self.externals = ExternalTable()
         self.conversions = ConversionTable()
         self.visibility = VisibilityTable()
+        # Each `Self` the unit writes outside a perk, and each declaration named `Self`
+        # (CE4023). The analysis stops after this pass when there is one.
+        self.refused_receivers = 0
 
         # Which bare names are declared, for reading a target's arguments (#653). One
         # predicate for every collector that classifies a target.
@@ -153,6 +158,7 @@ class CollectorPass:
             generic_enums=self.generic_enums,
             is_declared_type=self.is_declared_type,
             conversions=self.conversions,
+            perks=self.perks,
         )
         # Which units came from a library, and who declared what, for all six: each
         # collector files the declarations it meets, and the ones that refuse a library
@@ -248,6 +254,8 @@ class CollectorPass:
                  marker_gate: Optional[MarkerGate]) -> 'SymbolTables':
         # One way in for all six: the fields, not a parameter on one collector's method.
         refused = claim_unit_names(self.r, root, unit_file)
+        named_receivers = reject_receiver_names(self.r, root, unit_file)
+        refused.refuse(named_receivers)
         self.visibility.refused.update((unit_name, name) for name in refused.names)
         for collector in self._collectors:
             collector.current_unit_file = unit_file
@@ -265,6 +273,11 @@ class CollectorPass:
         self.enum_collector.collect(root)
         self.perk_collector.collect_definitions(root)
         self.perk_collector.collect_implementations(root)
+        # Each perk implementation has the target type in the place of `Self` now, so a
+        # `Self` that is left outside a perk is CE4023, before a table holds it.
+        self.refused_receivers += (len(named_receivers)
+                                   + reject_receiver_type_params(self.r, root, unit_file)
+                                   + reject_misplaced_receivers(self.r, root, unit_file))
         self.function_collector.collect_functions(root)
         self.function_collector.collect_extensions(root)
         self.external_collector.collect(root)

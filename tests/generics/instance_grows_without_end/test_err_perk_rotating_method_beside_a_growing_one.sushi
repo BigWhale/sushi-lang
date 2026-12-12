@@ -1,0 +1,27 @@
+# A perk template has a growing method 'a' and a method 'r' that rotates the type
+# arguments ('Tri@(B, C, A)'), which is finite. Only 'a' grows: one CE0151, at its call. The
+# copies of 'r' on the chain of 'a' are no smaller copies of 'r', as for generic functions.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_rotating_method_beside_a_growing_one.sushi:19:16: error [CE0151]: the copies of the method 'a'"
+perk P:
+    fn a() i32
+    fn r() i32
+
+struct Wrap@(T):
+    i32 n
+
+struct Tri@(A, B, C):
+    i32 n
+
+extend@(A, B, C) Tri@(A, B, C) with P:
+    fn a() i32:
+        let Tri@(Wrap@(A), B, C) t = Tri(1)
+        return t.a()
+    fn r() i32:
+        let Tri@(B, C, A) t = Tri(1)
+        return t.r()
+
+fn main() i32:
+    let Tri@(i32, i32, i32) x = Tri(1)
+    println(x.a())
+    return 0

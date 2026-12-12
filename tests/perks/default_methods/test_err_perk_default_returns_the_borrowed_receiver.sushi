@@ -1,0 +1,9 @@
+# The receiver of a default is borrowed: `return self` as an owning `Self` is CE2411.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+perk Keep:
+    fn keep() Self:
+        return self
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -13,7 +13,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.statics import (static_template)
-from sushi_lang.semantics.typesys import IteratorType, Type
+from sushi_lang.semantics.typesys import ArrayType, DynamicArrayType, IteratorType, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.types import TypeValidator
@@ -88,7 +88,8 @@ def _add_late_static_copy(validator: 'TypeValidator', template, target, type_arg
 def emit_no_source(validator: 'TypeValidator', loc: Optional[Span], name: str, reason: str,
                    help_text: str) -> None:
     """CE2060: the static `name` reads no type argument from its source."""
-    er.emit_with(validator.reporter, er.ERR.CE2060, loc, name=name, reason=reason) \
+    er.emit_with(validator.reporter, er.ERR.CE2060, loc, kind="static method", name=name,
+                 reason=reason) \
         .help(help_text).emit()
 
 
@@ -117,6 +118,28 @@ def reject_unreached_type_params(validator: 'TypeValidator', loc: Optional[Span]
                    help_text)
 
 
+def _explain_unpromised_static(validator: 'TypeValidator', diag, param, method: str) -> None:
+    """The note and the help of CE2102 on an opaque type parameter (#1475): the parameter
+    has the statics that its constraints promise and nothing more, so the fix is a
+    constraint, and the help names the perks that declare `static fn method`."""
+    from sushi_lang.semantics.generics.opaque import (
+        bound_hint, bound_word, note_opaque, providing_perks)
+    note_opaque(diag, param)
+    statics = providing_perks(validator.perk_table, method, static=True)
+    if statics:
+        owners = " and ".join(f"'{perk}'" for perk in statics)
+        choices = " or ".join(bound_hint(param, perk) for perk in statics)
+        verb = "declare" if len(statics) > 1 else "declares"
+        diag.help(f"{owners} {verb} 'static fn {method}': add a {bound_word(param)}, "
+                  f"{choices}")
+    elif providing_perks(validator.perk_table, method):
+        diag.help(f"'{method}' is an instance method: call it on a value of "
+                  f"'{display_type(param)}', not on the type parameter")
+    else:
+        diag.help(f"no perk declares 'static fn {method}'; a type parameter has the "
+                  f"statics of its constraints and nothing more")
+
+
 def spell_names(names) -> str:
     """`'T'`, `'A' and 'B'`, `'A', 'B' and 'C'` -- for the diagnostic's text."""
     quoted = [f"'{n}'" for n in names]
@@ -128,7 +151,7 @@ def spell_names(names) -> str:
 def _returns_the_target(declarations, base: str) -> bool:
     """Whether any declaration of this static returns the type it is declared on."""
     for declaration in declarations:
-        ret = getattr(declaration, "ret_type", None)
+        ret = getattr(declaration, "ret_type", None) or getattr(declaration, "ret", None)
         if ret is None:
             continue
         if getattr(ret, "base_name", None) == base or getattr(ret, "name", None) == base:
@@ -146,16 +169,33 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     help says when `method` is an instance method of the type, else how to declare the
     static.
     """
+    from sushi_lang.semantics.generics.types import TypeParameter
     from sushi_lang.semantics.passes.types.calls.methods import resolve_method
+    from sushi_lang.semantics.stdlib_registry import stdlib_perk_import_help
 
     diag = er.emit_with(validator.reporter, er.ERR.CE2102, loc,
                         type=display_type(target), method=method)
-    if resolve_method(validator, target, method) is not None:
+    if isinstance(target, TypeParameter) and target.is_opaque:
+        _explain_unpromised_static(validator, diag, target, method)
+    elif resolve_method(validator, target, method) is not None:
         diag.help(f"'{method}' is an instance method here: call it on a value "
                   f"of '{display_type(target)}', not on the type name")
+    elif isinstance(target, DynamicArrayType):
+        diag.help(f"an array type takes a static only from a perk "
+                  f"('extend@(T) T[] with P' with 'static fn {method}'), and a type "
+                  f"parameter or 'Self' calls it ('T.{method}()')")
+    elif isinstance(target, ArrayType):
+        diag.help(f"a fixed-size array type takes a static only from a perk on the same "
+                  f"array type ('extend {display_type(target)} with P' with 'static fn "
+                  f"{method}'), and a type parameter or 'Self' calls it ('T.{method}()' or "
+                  f"'Self.{method}()')")
     elif isinstance(target, IteratorType):
         diag.help("an iterator has no static method but 'Iterator.new': write a free "
                   "function")
+    elif (import_line := stdlib_perk_import_help(
+            static=method, imported=validator.scope.brings_methods_of,
+            perks=validator.perk_table)) is not None:
+        diag.help(import_line)
     else:
         diag.help(f"declare it as 'extend {display_type(target)} static "
                   f"{method}(...)'")

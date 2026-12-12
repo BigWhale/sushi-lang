@@ -1,0 +1,10 @@
+# A perk contract method changes its receiver mode, and no implementation changes with it.
+# `dep` uses the perk and implements nothing, so only the key of the contract can tell
+# `dep` that the contract changed: that key must carry the receiver mode.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_REBUILT: contract, dep, test_cache_perk_contract_mode
+use "dep"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,0 +1,15 @@
+# An extension static cannot have the name of a built-in static of its type (CE2097):
+# the built-in 'string.from_bytes()' is always chosen first, so this one could never be
+# called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+use <collections/strings>
+
+extend string static from_bytes(nom u8[] b) string:
+    return "{b.len()}"
+
+fn main() i32:
+    let u8[] bytes = from([77, 111])
+    let string s = string.from_bytes(nom bytes).realise("")
+    println(s)
+    return 0

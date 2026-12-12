@@ -10,11 +10,12 @@ from sushi_lang.semantics.generics.types import TemplateId, substitute_type_para
 from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
 from sushi_lang.semantics.generics.extension_targets import (
     CONCRETE_EXTENSION_TARGETS, extend_header, extension_template_id, instantiation_key,
-    perk_template_id, written_target)
+    perk_copy_key, perk_template_id, written_target)
 from sushi_lang.semantics.passes.collect import GenericExtensionMethod
 from sushi_lang.internals.errors import raise_internal_error
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.ast import ExtendWithDef
     from sushi_lang.semantics.generics.monomorphize.transformer import TypeSubstitutor
 
 
@@ -58,7 +59,7 @@ def substitute_header(decl, substitution: Dict[str, Type], body):
     )
 
 
-def _cutting(substitutor: "TypeSubstitutor", filename: Optional[str], target):
+def cutting(substitutor: "TypeSubstitutor", filename: Optional[str], target):
     """The copy of a method template in `filename` for the instance `target` is cut.
 
     The key of the copy is the interned name of its target type, the key a nested call
@@ -116,7 +117,7 @@ def monomorphize_extension_method(
     substitution = _type_substitution(generic_method.type_params, type_args)
     substitution.update(_type_substitution(generic_method.method_type_param_names,
                                            method_type_args))
-    with _cutting(substitutor, generic_method.filename, concrete_target_type):
+    with cutting(substitutor, generic_method.filename, concrete_target_type):
         concrete = substitute_signature(generic_method.decl, substitution, substitutor)
     concrete.target_type = concrete_target_type
     concrete.method_type_args = tuple(method_type_args)
@@ -285,7 +286,7 @@ def monomorphize_perk_impl(
     concrete_target_type: StructType | EnumType | Type,
     type_args: Tuple[Type, ...],
     substitutor: "TypeSubstitutor",
-):
+) -> "ExtendWithDef":
     """One instantiation's copy of a generic-target perk implementation.
 
     `substitute_signature` applied to every method of the implementation, and the
@@ -293,17 +294,23 @@ def monomorphize_perk_impl(
     typecheck pass, the backend and the perk-impl table read it as one -- and it carries
     `is_synthesized`, so a walk over a unit's DECLARATIONS can tell it from the one a
     person wrote (#657).
+
+    The early cut per instantiation and the cut on a miss (`PerkCopies`) both take this
+    one cut. The copy of a default that the template omits is cut on the first question
+    for it (`PerkCopies`, #1516), as for a written implementation.
     """
     substitution = _type_substitution(template.type_params, type_args)
-    with _cutting(substitutor, template.filename, concrete_target_type):
+    with cutting(substitutor, template.filename, concrete_target_type):
         methods = [substitute_signature(method, substitution, substitutor)
                    for method in template.impl.methods]
     # Each copy carries the template's spans, so a diagnostic in its body is told once
     # for all the instances, the rule of a generic function's instance (#648, #800).
     template_id = perk_template_id(template)
+    key = perk_copy_key(concrete_target_type, template.impl.perk_name)
     for method in methods:
         method.instance_of = method.name
         method.template_id = template_id
+        method.instance_key = key
     return replace(
         template.impl,
         target_type=concrete_target_type,

@@ -1,0 +1,33 @@
+# The relation is transitive: `C: B` and `B: A` give a body `@(T: C)` the methods of
+# all three perks.
+# EXPECT_STDOUT_EXACT: "1 2 3\n"
+perk A:
+    fn one() i32
+
+perk B: A:
+    fn two() i32
+
+perk C: B:
+    fn three() i32
+
+struct Pt:
+    i32 n
+
+extend Pt with A:
+    fn one() i32:
+        return self.n
+
+extend Pt with B:
+    fn two() i32:
+        return self.n + 1
+
+extend Pt with C:
+    fn three() i32:
+        return self.n + 2
+
+fn all@(T: C)(T x) string:
+    return "{x.one()} {x.two()} {x.three()}"
+
+fn main() i32:
+    println(all(Pt(1)))
+    return 0

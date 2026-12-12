@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 2
+RECORD_FORMAT = 3
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -143,6 +143,9 @@ class BodyRecord:
     reused: a copy of that kind has no replay.
     """
     instances: list = field(default_factory=list)
+    # The questions for a default method that a held implementation omits, as (type,
+    # method): the replay asks them again, so that the copies are cut (#1516).
+    defaults: list = field(default_factory=list)
     refusal: Optional[str] = None
 
     def instance(self, key: tuple) -> None:
@@ -163,15 +166,29 @@ class BodyRecord:
     def perk_question(self, table: Any, ty: Any, perk: Optional[str],
                       method: Optional[str]) -> None:
         """A lookup of the perk-implementation table: a template that can answer it makes
-        the object depend on a copy."""
+        the object depend on a copy. A question for a default that a held implementation
+        omits is recorded: a default copy is cut on its question (#1516)."""
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.perk_copies import answering_templates, template_base
-        if table.templates is None or holds_opaque(ty):
+        from sushi_lang.semantics.passes.collect.perks import perk_type_name
+        if holds_opaque(ty):
             return
         base, _args = template_base(ty)
-        if base is not None and answering_templates(table.templates, base, perk=perk,
-                                                    method=method):
+        if (table.templates is not None and base is not None
+                and answering_templates(table, table.templates, base, perk=perk,
+                                        method=method)):
             self.refuse(f"a perk template can answer a question about {ty}")
+            return
+        type_name = perk_type_name(ty)
+        if method is None or type_name is None or not table.omits_default(type_name, method):
+            return
+        encoded = encode_type(ty)
+        if encoded is None:
+            self.refuse(f"the default {method} has a type that no record holds")
+            return
+        entry = [encoded, method]
+        if entry not in self.defaults:
+            self.defaults.append(entry)
 
 
 @dataclass
@@ -181,6 +198,7 @@ class _Decision:
     reused: bool
     library: bool
     replay: list = field(default_factory=list)
+    defaults: list = field(default_factory=list)
     record: Optional[BodyRecord] = None
     char_scans: bool = False
 
@@ -218,15 +236,16 @@ class UnitReuse:
             key = self.key_of(unit, copies, drops)
             replay = self._read_record(unit, key)
             if replay is not None and self.object_path(unit, key).is_file():
-                instances, char_scans = replay
+                instances, defaults, char_scans = replay
                 self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
-                                                       char_scans=char_scans)
+                                                       defaults, char_scans=char_scans)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
                                                        record=BodyRecord())
 
-    def _read_record(self, unit: "Unit", key: str) -> Optional[tuple[list, bool]]:
-        """The instances of the record and whether the object calls a UTF-8 scan."""
+    def _read_record(self, unit: "Unit", key: str) -> Optional[tuple[list, list, bool]]:
+        """The instances and the default questions of the record, and whether the object
+        calls a UTF-8 scan."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -234,9 +253,11 @@ class UnitReuse:
         if not isinstance(data, dict) or data.get("format") != RECORD_FORMAT:
             return None
         instances, char_scans = data.get("instances"), data.get("char_scans")
-        if not isinstance(instances, list) or not isinstance(char_scans, bool):
+        defaults = data.get("defaults")
+        if (not isinstance(instances, list) or not isinstance(defaults, list)
+                or not isinstance(char_scans, bool)):
             return None
-        return instances, char_scans
+        return instances, defaults, char_scans
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -263,6 +284,21 @@ class UnitReuse:
                 return None
             keys.append((template_unit, name, type_args))
         return keys
+
+    def replay_defaults(self, unit: "Unit", tables: "SymbolTables") -> Optional[list]:
+        """The default questions of the record of a reused unit, as (type, method) in the
+        types of this build, or None when a type of the record is not in the tables."""
+        questions = []
+        for entry in self._decisions[unit.name].defaults:
+            try:
+                encoded, method = entry
+                ty = decode_type(encoded, tables)
+            except (TypeError, ValueError):
+                return None
+            if ty is None or not isinstance(method, str):
+                return None
+            questions.append((ty, method))
+        return questions
 
     def fall_back(self, unit: "Unit") -> None:
         """The unit runs its body passes after all, and its object is built."""
@@ -292,7 +328,8 @@ class UnitReuse:
         if record is None or record.refusal is not None:
             return None
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
-                           "instances": record.instances, "char_scans": char_scans},
+                           "instances": record.instances, "defaults": record.defaults,
+                           "char_scans": char_scans},
                           indent=1) + "\n"
 
     def char_scan_units(self) -> frozenset[str]:

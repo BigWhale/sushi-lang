@@ -1,0 +1,40 @@
+# A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure. The method
+# of `A` has one home, so there is no CE4015, and `T: D` calls it.
+# EXPECT_STDOUT_EXACT: "a b c d\n"
+perk A:
+    fn a() string
+
+perk B: A:
+    fn b() string
+
+perk C: A:
+    fn c() string
+
+perk D: B + C:
+    fn d() string
+
+struct S:
+    i32 n
+
+extend S with A:
+    fn a() string:
+        return "a"
+
+extend S with B:
+    fn b() string:
+        return "b"
+
+extend S with C:
+    fn c() string:
+        return "c"
+
+extend S with D:
+    fn d() string:
+        return "d"
+
+fn all@(T: D)(T x) string:
+    return "{x.a()} {x.b()} {x.c()} {x.d()}"
+
+fn main() i32:
+    println(all(S(0)))
+    return 0

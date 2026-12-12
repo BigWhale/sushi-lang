@@ -1,0 +1,22 @@
+# A generic function calls another one with its own type parameter: `outer@(T)` calls
+# `inner@(T)`, and the copy of `inner` calls the static of the type argument of `outer`.
+# EXPECT_STDOUT_EXACT: "6 6\n"
+perk Default:
+    static fn default() Self
+
+extend i32 with Default:
+    static fn default() i32:
+        return 6
+
+fn inner@(U: Default)() U:
+    return U.default()
+
+fn outer@(T: Default)() T:
+    let T first = inner@(T)()
+    return first
+
+fn main() i32:
+    let i32 a = outer@(i32)()
+    let i32 b = inner@(i32)()
+    println("{a} {b}")
+    return 0

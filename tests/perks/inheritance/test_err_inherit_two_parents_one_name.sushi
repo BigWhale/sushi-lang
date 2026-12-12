@@ -1,0 +1,14 @@
+# CE4015: two perks of one closure declare one method name, so the name has two
+# homes.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Named:
+    fn name() string
+
+perk Titled:
+    fn name() string
+
+perk Both: Named + Titled:
+    fn both() i32
+
+fn main() i32:
+    return 0

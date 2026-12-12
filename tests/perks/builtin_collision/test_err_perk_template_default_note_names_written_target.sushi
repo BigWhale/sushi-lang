@@ -1,0 +1,16 @@
+# The note of a CE2097 on a generic-target template names the target as the template
+# writes it ('List@(T)'), as the header does, and not an instance that the program makes.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "collides with the built-in 'List@(T).len()'"
+# EXPECT_STDERR_CONTAINS: "note: 'List@(T).len()' is defined by the compiler"
+# EXPECT_STDERR_LACKS: "List@(i32)"
+perk Sized:
+    fn len() i64:
+        return 7
+
+extend@(T) List@(T) with Sized
+
+fn main() i32:
+    let List@(i32) l = List.new()
+    println(l.len())
+    return 0

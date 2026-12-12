@@ -1,0 +1,13 @@
+# The free function read_text() of <io/contracts> is gone; the default method of
+# Reader took its place. A free call is an undefined function, one diagnostic and
+# no internal error. The method form is r.read_text(max).
+# EXPECT_ERROR_CODES_EXACT: CE2008
+use <io/fs>
+
+fn first(string path) string | IoError:
+    let File f = open(path, FileMode.Read())??
+    return Result.Ok(read_text(poke f, 16)??)
+
+fn main() i32:
+    println(first("/no/such/file").realise(""))
+    return 0

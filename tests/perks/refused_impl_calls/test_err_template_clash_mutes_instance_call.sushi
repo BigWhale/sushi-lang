@@ -1,0 +1,29 @@
+# A template of perk A and a concrete implementation of perk B give 'tag' on one
+# instance. CE4015 refuses the implementation of B. Its other method 'extra' is still
+# declared for the name lookup, so its call gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+# EXPECT_STDERR_CONTAINS: test_err_template_clash_mutes_instance_call.sushi:21:8: error [CE4015]
+struct Box@(T):
+    T v
+
+perk A:
+    fn tag() i32
+
+perk B:
+    fn tag() i32
+    fn extra() i32
+
+extend@(T) Box@(T) with A:
+    fn tag() i32:
+        return 1
+
+extend Box@(i32) with B:
+    fn tag() i32:
+        return 2
+    fn extra() i32:
+        return 3
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.extra()}")
+    return 0

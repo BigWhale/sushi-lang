@@ -1,0 +1,26 @@
+# An enum implements a perk that names `Self`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "high\nlow\n"
+
+enum Level:
+    Low()
+    High()
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Level with Merge:
+    fn merge(Self other) Level:
+        match self:
+            Level.High() -> return Level.High()
+            Level.Low() -> return other
+
+fn show(Level level) string:
+    match level:
+        Level.High() -> return "high"
+        Level.Low() -> return "low"
+
+fn main() i32:
+    println(show(Level.Low().merge(Level.High())))
+    println(show(Level.Low().merge(Level.Low())))
+    return 0

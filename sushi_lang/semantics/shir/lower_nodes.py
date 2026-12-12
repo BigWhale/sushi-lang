@@ -71,6 +71,7 @@ from sushi_lang.semantics.shir.lower_binders import (
     lower_tuple_rebind,
 )
 from sushi_lang.semantics.shir.lower_patterns import lower_match
+from sushi_lang.semantics.receiver import RECEIVER_NAME, written_name_of
 from sushi_lang.semantics.shir.nodes import Hole, ShirBlock, TypeRef, UnknownMember
 from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType, UnknownType
 
@@ -208,6 +209,10 @@ class BodyLowerer:
     def arguments(self, args: list[Any]) -> list[e.Arg]:
         """Each argument in the written order, which is the order of evaluation."""
         return _arguments(self, args)
+
+    def held_before_dot(self, node: Any) -> Optional['HeldType']:
+        """The type that a receiver name stands for, and whether its dot holds variants."""
+        return held_before_dot(self, node)
 
     def type_before_dot(self, receiver: Any) -> Optional[BuiltinType | UnknownType]:
         """The type that `receiver` writes before a dot, or None when it is no type.
@@ -366,7 +371,7 @@ def _names_no_receiver(lw: BodyLowerer, node: a.Name, local: LocalId) -> bool:
     """Is `node` the `self` of a static method? A static has no receiver, and the collect
     pass refuses each mention of `self` in its body (CE0134)."""
     decl = lw.bindings.body
-    return (isinstance(decl, a.ExtendDef) and decl.is_static and node.id == "self"
+    return (isinstance(decl, (a.ExtendDef, a.FuncDef)) and decl.is_static and node.id == "self"
             and local == lw.binder(decl, "self"))
 
 
@@ -479,13 +484,57 @@ def _dotted(lw: BodyLowerer, node: a.DotCall | a.MethodCall) -> e.ShirExpr:
         return _qualified_call(lw, node, found.name)
     if node.field_names is not None:
         return lw.error_hole(node, "CE6104", named=node.field_names[0])
-    ty = lw.type_before_dot(node.receiver)
+    held = lw.held_before_dot(node)
+    variant = None if held is None else held.variant_of(lw, node.method)
+    if held is not None and variant is None:
+        call: e.ShirExpr = e.Call(lw.ident(), lw.span(node), e.Static(held.ty, node.method),
+                                  _arguments(lw, node.args))
+        return call if not _type_args(node) else lw.error_hole(node, "CE6102", call=call)
+    ty = variant if variant is not None else lw.type_before_dot(node.receiver)
     call = _static_call(lw, node, ty) if ty is not None else e.Call(
         lw.ident(), lw.span(node), e.Dotted(lw.expr(node.receiver), node.method),
         _arguments(lw, node.args))
     if not _type_args(node):
         return call
     return lw.error_hole(node, "CE6102", call=call)
+
+
+@dataclass(frozen=True, slots=True)
+class HeldType:
+    """The type that a receiver name stands for (#1475). `name` is the written type name
+    that `Self` spells (the target, or the base of a generic target), whose variants its
+    dot holds; None for a type parameter, whose dot holds no variant."""
+    ty: TypeRef
+    name: Optional[BuiltinType | UnknownType]
+
+    def variant_of(self, lw: BodyLowerer, member: str) -> Optional[BuiltinType | UnknownType]:
+        """The one decision of a variant behind a held receiver: the written type name
+        when `member` is a variant of it, else None (the call is a static of `ty`)."""
+        if self.name is None or lw.lookup is None:
+            return None
+        return self.name if lw.lookup.is_variant(str(self.name), member) else None
+
+
+def held_before_dot(lw: BodyLowerer, node: a.DotCall | a.MethodCall | a.MemberAccess
+                    ) -> Optional[HeldType]:
+    """The type that the receiver name of `node` stands for (#1475): a type parameter in a
+    copy of a template, or `Self` of an implementation. None when the field is empty or a
+    local holds the name.
+
+    `Self` is the target (PC1), so `Self.Some(1)` and `Self.Nothing` are what `Opt.Some(1)`
+    and `Opt.Nothing` give: on `extend Opt with P` and on `extend@(T) Opt@(T) with P` alike
+    (the written base name, whose instance the position gives). A type parameter
+    (`T.Fast()`) holds no variant: a template check cannot read a variant of an opaque
+    `T`, so its call is always a static."""
+    held = getattr(node, "receiver_type", None)
+    if held is None or not isinstance(lw.bindings.resolution_of(node.receiver), bd.TypeName):
+        return None
+    if getattr(node.receiver, "id", None) != RECEIVER_NAME:
+        return HeldType(held, None)
+    if isinstance(held, (UnknownType, BuiltinType)):
+        return HeldType(held, held)
+    base = written_name_of(held)
+    return HeldType(held, None if base is None else UnknownType(base))
 
 
 def _qualified_call(lw: BodyLowerer, node: a.DotCall | a.MethodCall, alias: str) -> e.ShirExpr:

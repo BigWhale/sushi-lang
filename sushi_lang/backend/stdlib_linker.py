@@ -102,6 +102,7 @@ class StdlibLinker:
         "compression/zlib",
         "crypto/hmac",
         "crypto/sha2",
+        "default",
         "encoding/base64",
         "encoding/binary",
         "encoding/crc32",

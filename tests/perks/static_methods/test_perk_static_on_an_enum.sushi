@@ -1,0 +1,18 @@
+# A static perk method on an enum: the dot of the enum holds the variants and the static.
+# EXPECT_STDOUT_EXACT: "slow\n"
+perk Default:
+    static fn default() Self
+
+enum Mode:
+    Fast
+    Slow
+
+extend Mode with Default:
+    static fn default() Mode:
+        return Mode.Slow
+
+fn main() i32:
+    match Mode.default():
+        Mode.Fast -> println("fast")
+        Mode.Slow -> println("slow")
+    return 0

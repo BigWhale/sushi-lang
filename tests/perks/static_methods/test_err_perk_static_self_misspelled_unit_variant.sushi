@@ -1,0 +1,18 @@
+# `Self.Nothin` in an implementation on an enum with no variant `Nothin`: the CE2045 of
+# `Opt.Nothin`.
+# EXPECT_ERROR_CODES_EXACT: CE2045
+# EXPECT_STDERR_CONTAINS: "enum variant 'Nothin' not found in enum 'Opt'"
+perk Default:
+    static fn default() Self
+
+enum Opt:
+    Some(i32)
+    Nothing
+
+extend Opt with Default:
+    static fn default() Opt:
+        return Self.Nothin
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

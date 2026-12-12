@@ -6,7 +6,7 @@ from sushi_lang.semantics.ast import FuncDef, Param
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
 from sushi_lang.semantics.ast_builder.utils.tree_navigation import (
     expect, find_tree_recursive, first_name, first_token, first_tree, ice,
-    is_type_node, read_public)
+    is_type_node, read_method_name, read_public)
 from sushi_lang.semantics.ast_builder.declarations.docs import lift_body_doc
 from sushi_lang.semantics.ast_builder.declarations.signatures import (
     mark_body, read_signature_types)
@@ -39,11 +39,14 @@ if TYPE_CHECKING:
 
 
 def parse_funcdef(t: Tree, ast_builder: 'ASTBuilder', takes_never: bool = True) -> FuncDef:
-    """Parse function_def: [PUBLIC] FN NAME [type_params] "(" [parameters] ")" type [dont_panic] ":" block
+    """Parse function_def: [PUBLIC] FN NAME [type_params] "(" [parameters] ")" type [dont_panic] ":" block,
+    and `impl_method`, whose name is a `method_name`.
 
     `takes_never` is false for a method of a perk implementation, whose return refuses
     `!` (CE0161)."""
-    name_tok = first_name(t.children)
+    # A perk-implementation method (`impl_method`) holds its name in a `method_name`.
+    name_tok = (read_method_name(t) if t.data == "impl_method"
+                else first_name(t.children))
 
     if name_tok is None:
         ice(t, "missing NAME")

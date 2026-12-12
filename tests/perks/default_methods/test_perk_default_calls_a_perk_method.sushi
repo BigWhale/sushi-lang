@@ -1,0 +1,14 @@
+# A default body calls the other methods of its perk through `self`, a required method
+# and another default. The body is checked one time, at the perk.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+    fn shout() string:
+        let string text = self.describe()
+        return "{text}!"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

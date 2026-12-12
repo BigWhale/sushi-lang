@@ -1,0 +1,14 @@
+# `Tag.fresh()` is an extension static; nothing gives `T`: CE2060. The text calls it a
+# static method, not a generic function (#1497).
+# EXPECT_ERROR_CODES_EXACT: CE2060
+# EXPECT_STDERR_CONTAINS: "for static method 'Tag."
+struct Tag@(T):
+    i32 n
+
+extend@(T) Tag@(T) static fresh() Tag@(T):
+    return Tag(0)
+
+fn main() i32:
+    let i32 n = Tag.fresh().n
+    println("{n}")
+    return 0

@@ -37,6 +37,7 @@ from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.receiver import reject_receiver_in_tables
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.semantics.generics.monomorphize.order import diagnostics_in_site_order
 
@@ -160,6 +161,8 @@ class SemanticAnalyzer:
         self.filename = filename
         self.unit_manager = unit_manager
         self._refused_pack_bodies: list[str] = []
+        self._refused_receivers = 0
+        self._refused_type_params = 0
         # What the stdlib generators define, read from the manifest their build writes.
         # A NAME list and nothing else: no semantic table holds these symbols, which is
         # why CE5013 could not see them (#472).
@@ -192,6 +195,9 @@ class SemanticAnalyzer:
         # The implementations on one instantiation that no unit reached at the drop,
         # with their units: a late cut can still intern the instance.
         self._unreached_perk_impls: list[tuple[Unit, ExtendWithDef]] = []
+        # The perk copies cut for each instance before the per-unit loop, for the growth
+        # rule after the loop (`PerkCopies.judge_cut_copies`).
+        self._cut_perk_copies: list[tuple[Any, Any, str]] = []
         self.main_expects_args: bool = False  # Whether main function has string[] args parameter
         # The SHIR of each body that the scope pass checked, per unit, in the compilation
         # order (docs/design/ir.md 6.3). The typecheck pass walks it, and `--dump-shir`
@@ -237,8 +243,10 @@ class SemanticAnalyzer:
                           under its settled key, then
                           reject an extension over a built-in    _check_extension_shadows_builtin  here
                           or a stdlib method on a built-in
-                          type (C2), then warn where an own
-                          extension hides an imported one (C3)   _warn_hidden_imported_extensions  here
+                          type (C2), then a perk method that a   _check_perk_methods_shadow_builtin here
+                          built-in answers first, then warn where
+                          an own extension hides an imported
+                          one (C3)                               _warn_hidden_imported_extensions  here
             effects       destroy-effect summary (AST)           _compute_effects                  passes/effects.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
             lowering      the SHIR body of each declaration      _check_units                      shir/lowering.py
@@ -258,7 +266,10 @@ class SemanticAnalyzer:
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
         stage, which lowers nothing while the program has an error (docs/design/ir.md 7.9).
-        `effects` runs on the AST before the loop, because `borrow` reads its summary. A
+        `effects` runs on the AST before the loop, because `borrow` reads its summary.
+        `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
+        perk method that CE4004 or CE0133 refuses, so that no call of it in any unit adds a
+        diagnostic (#1511). A
         bundled stdlib unit or a source library unit that `unit_reuse.py` reuses skips the loop: it replays its
         record, and it runs its body passes after all when the copy fixpoint gives it a
         copy or changes its key (docs/internals/semantic-passes.md). The
@@ -288,9 +299,40 @@ class SemanticAnalyzer:
         """
         try:
             self._check_multi_file()
+            self._report_muted_superperks()
         finally:
             # A miss in the backend is a miss: every copy it needs was cut here.
             self.tables.perk_impls.on_perk_miss = None
+
+    def _report_muted_superperks(self) -> None:
+        """CE4022 for each constraint refusal muted for a missing superperk (#1474).
+
+        The analysis can stop before the typecheck pass judges the implementation, so the
+        refusal reports the one diagnostic of the fault here, when no pass did. The
+        backstop: a muted refusal in a build with no error is an internal error.
+        """
+        if self.unit_manager is None:
+            return
+        from sushi_lang.semantics.passes.types.perks import report_muted_superperks
+        units = {unit.name: unit for unit in self.unit_manager.units.values()}
+        reporters: dict = {}
+
+        def reporter_of(unit_name):
+            unit = units.get(unit_name)
+            if unit is None or unit.ast is None:
+                return self.reporter
+            if unit.name not in reporters:
+                reporters[unit.name] = self._unit_reporter(unit)
+            return reporters[unit.name]
+
+        report_muted_superperks(self.tables, reporter_of)
+        for unit_reporter in reporters.values():
+            self._merge_unit(unit_reporter)
+        if self.tables.perks.unmet.muted_count and not self.reporter.has_errors:
+            from sushi_lang.internals.errors import raise_internal_error
+            raise_internal_error("CE0015", message=(
+                "a constraint refusal was muted for a missing superperk, and no error "
+                "was reported"))
 
     def _unit_reporter(self, unit, gate_env: Optional[str] = None) -> Reporter:
         """A Reporter that knows one unit's file and source, for a per-unit pass.
@@ -348,8 +390,11 @@ class SemanticAnalyzer:
         # A type pack named as one type (CE0147), a misplaced `expand` or a type pack on a
         # struct, an enum or a method (CE0115) has no copy the monomorphize pass can cut, and each
         # use would only read the fault back, so the analysis stops before the generic
-        # passes.
-        if self._refused_pack_bodies:
+        # passes. A `Self` outside a perk (CE4023) has no type to stand for, so it stops
+        # the analysis for the same reason. So does a type parameter with the name of an
+        # alias (CE3026): each `T.` in its body has two meanings.
+        if (self._refused_pack_bodies or self._refused_receivers
+                or self._refused_type_params):
             return
 
         instantiations = self._collect_instantiations(compilation_order)
@@ -373,16 +418,28 @@ class SemanticAnalyzer:
         self._derive()
         self._file_iterator_extensions(monomorphizer)
         self._check_extension_shadows_builtin(monomorphizer.sites)
+        perk_shadows = self._check_perk_methods_shadow_builtin(compilation_order)
         self._warn_hidden_imported_extensions()
+        # A perk method that CE2097 refuses STOPS the analysis here, as CE2095 does above:
+        # a generic body that calls it through a constraint reads the contract, and its
+        # copy reads the built-in, so the per-unit passes would only read the same fault
+        # back as an internal error (CE0149).
+        if perk_shadows:
+            return
 
         self._start_late_requests(monomorphizer, compilation_order)
         self.destroy_effects = self._compute_effects(compilation_order)
         if self.reuse is not None:
             self.reuse.decide(compilation_order, self.tables, self.monomorphized_extensions,
                               drop_type_names(self.tables.perk_impls))
+        # A method that CE4004 or CE0133 refuses is recorded for the whole program before
+        # the first unit, so no call of it adds a diagnostic (#1511).
+        from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
+        refuse_mismatched_methods(self.tables)
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
+        reject_receiver_in_tables(self.tables)
 
     def char_scan_units(self) -> frozenset[str]:
         """The units whose object calls a UTF-8 scan outside a string method: from the SLIR
@@ -431,7 +488,7 @@ class SemanticAnalyzer:
         collector = CollectorPass(
             self.reporter,
             library_units={u.name for u in compilation_order if u.provenance is not None},
-            stdlib_reach=flat_stdlib_reach(compilation_order),
+            stdlib_reach=flat_stdlib_reach(compilation_order, self.unit_manager.units),
         )
         # The collect pass fills ONE set of tables, in place, once per unit -- so what
         # it holds IS the whole program's answer and nothing copies it into a second
@@ -458,6 +515,7 @@ class SemanticAnalyzer:
                                            if id(i) not in dropped]
 
         self._refused_pack_bodies = collector.refused_pack_bodies
+        self._refused_receivers = collector.refused_receivers
         self.marked.extend(collector.marked)
         self.tables = global_tables
         self._function_collector = collector.function_collector
@@ -522,13 +580,16 @@ class SemanticAnalyzer:
         """namespaces: what each unit may write behind a dot."""
         # Before `ffi-clash`, which is the first step that asks whether a name is already
         # taken (`unit-namespaces.md` section 3.2).
-        from sushi_lang.semantics.passes.namespaces import build_namespaces
+        from sushi_lang.semantics.passes.namespaces import (
+            build_namespaces, reject_type_params_named_as_aliases)
         for unit in compilation_order:
             if unit.ast is None:
                 continue
             unit_reporter = self._unit_reporter(unit)
-            self.tables.namespaces[unit.name] = build_namespaces(
-                unit_reporter, unit, self.tables, units=all_units)
+            table = build_namespaces(unit_reporter, unit, self.tables, units=all_units)
+            self.tables.namespaces[unit.name] = table
+            self._refused_type_params += reject_type_params_named_as_aliases(
+                unit_reporter, unit, table)
             self._merge_unit(unit_reporter)
 
     def _check_ffi_clash(self, compilation_order: list[Unit]) -> None:
@@ -735,7 +796,8 @@ class SemanticAnalyzer:
         # The perk copies are cut on demand from here on (#699): the
         # constraint check of the next stage is the first reader that can miss.
         from sushi_lang.semantics.generics.perk_copies import PerkCopies
-        self.perk_copies = PerkCopies(self.tables, monomorphizer.substitutor)
+        self.perk_copies = PerkCopies(self.tables, monomorphizer)
+        self.perk_copies.cut_copies = self._cut_perk_copies
         self.tables.perk_impls.on_perk_miss = self.perk_copies
         return monomorphizer
 
@@ -866,13 +928,18 @@ class SemanticAnalyzer:
         its body passes. False when a type of the record is not in this build: the unit
         then runs its body passes."""
         keys = self.reuse.replay(unit, self.tables)
-        if keys is None:
+        defaults = self.reuse.replay_defaults(unit, self.tables)
+        if keys is None or defaults is None:
             return False
         reporter = self._unit_reporter(unit)
         for key in keys:
             if key not in monomorphizer.func_cache:
                 self._request_function_instance(monomorphizer, compilation_order, key,
                                                 (None, None), None, reporter)
+        # The question cuts the copy of the default on a miss (#1516); the answer is not
+        # read.
+        for ty, method in defaults:
+            self.tables.perk_impls.get_method(ty, method)
         self._merge_unit(reporter)
         return True
 
@@ -900,8 +967,11 @@ class SemanticAnalyzer:
         if self.perk_copies is not None:
             homes += [self._home_unit(template.unit_name, compilation_order)
                       for template, _copy in self.perk_copies.pending]
-        homes += [unit for unit, impl in self._unreached_perk_impls
-                  if not self._names_no_instance(impl)]
+            homes += [self._defaults_home(block.perk_name, compilation_order)
+                      for block in self.perk_copies.pending_defaults]
+        reached = [(unit, impl) for unit, impl in self._unreached_perk_impls
+                   if not self._names_no_instance(impl)]
+        homes += [unit for unit, _impl in reached]
         homes += [unit for ast, _fn in (monomorphizer.late_bodies or ())
                   for unit in compilation_order if unit.ast is ast]
         return homes
@@ -994,6 +1064,8 @@ class SemanticAnalyzer:
         checked = 0
         growing_rounds = 0
         bound = self.MAX_NEW_TYPE_ROUNDS + self._template_count()
+        if self.perk_copies is not None:
+            self.perk_copies.judge_cut_copies()
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
@@ -1012,7 +1084,10 @@ class SemanticAnalyzer:
                                            drop_type_names(self.tables.perk_impls)),
                         monomorphizer):
                     continue
-                break
+                perk_copies = self._place_perk_copies(monomorphizer, compilation_order,
+                                                      release=True)
+                if not perk_copies:
+                    break
             checked = len(self.monomorphized_extensions)
             units = {u.name: u for u in compilation_order if u.ast is not None}
             copies: list[tuple[Unit, Any]] = [
@@ -1041,7 +1116,7 @@ class SemanticAnalyzer:
         function_ids = {id(f) for f in funcs.by_name.values()}
         function_ids |= {id(f) for unit in funcs.by_unit.values() for f in unit.values()}
         methods = sum(len(m) for m in self.tables.generic_extensions.by_type.values())
-        impls = sum(len(i) for i in self.tables.generic_perk_impls.by_base.values())
+        impls = sum(1 for _template in self.tables.generic_perk_impls.held())
         return len(function_ids) + methods + impls
 
     # Rounds `_cut_templates_for_late_instantiations` takes before it stops.
@@ -1049,7 +1124,8 @@ class SemanticAnalyzer:
 
     def _refuse_pending_copies(self, monomorphizer) -> None:
         """CE0151 at the call of each copy still in the queue when the fixpoint stops: an
-        extension copy, and a late function copy that waits for its place."""
+        extension copy, a late function copy that waits for its place, and a perk copy
+        (#1505)."""
         pending = self.tables.pending_extension_instantiations
         self.tables.pending_extension_instantiations = []
         for request in pending:
@@ -1059,13 +1135,13 @@ class SemanticAnalyzer:
         monomorphizer.late_bodies = []
         for _ast, funcdef in waiting:
             monomorphizer.function_monomorphizer.refuse_at_the_bound(funcdef)
+        if self.perk_copies is not None:
+            self.perk_copies.refuse_pending()
 
     @staticmethod
     def _record_copy_request(monomorphizer, request) -> None:
         """Give the key of a queued copy its site and its parent, the first ones only."""
-        monomorphizer.sites.setdefault(request.key, request.site)
-        if request.parent is not None:
-            monomorphizer.parents.setdefault(request.key, request.parent)
+        monomorphizer.record_copy_site(request.key, request.site, request.parent)
 
     @staticmethod
     def _refuses_copy(monomorphizer, request, force: bool = False) -> bool:
@@ -1119,9 +1195,10 @@ class SemanticAnalyzer:
         if fn_instantiations:
             monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
 
-    def _place_perk_copies(self, monomorphizer, compilation_order: list[Unit]
-                                 ) -> list[tuple[Unit, ExtendWithDef]]:
-        """Put each perk copy cut since the last round in its home unit.
+    def _place_perk_copies(self, monomorphizer, compilation_order: list[Unit], *,
+                           release: bool = False) -> list[tuple[Unit, ExtendWithDef]]:
+        """Put each perk copy cut since the last round in its home unit. With `release`,
+        also each copy whose chain no call starts yet (`PerkCopies.take_judged_pending`).
 
         A copy is cut on demand (`generics/perk_copies.py`), at any point from the
         `monomorphize` stage on, and its body waits until here: placed during the
@@ -1131,11 +1208,14 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, impl in self.perk_copies.take_pending():
-            home = self._adopt_perk_copy(template, impl, compilation_order,
-                                         monomorphizer, fn_instantiations)
+        for template, copy in self.perk_copies.take_judged_pending(release=release):
+            home = self._adopt_perk_copy(template.unit_name, template.filename, copy,
+                                         compilation_order, monomorphizer, fn_instantiations)
             if home is not None:
-                placed.append((home, impl))
+                placed.append((home, copy))
+        for block in self.perk_copies.take_pending_defaults():
+            placed += self._adopt_defaults(block, compilation_order, monomorphizer,
+                                           fn_instantiations)
         if fn_instantiations:
             monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
         return placed
@@ -1292,27 +1372,77 @@ class SemanticAnalyzer:
         if not copies:
             return
 
-        for (type_name, _perk_name), (template, impl) in copies.items():
-            if not self.tables.perk_impls.register(impl, type_name,
-                                            unit_name=template.unit_name):
+        from sushi_lang.semantics.generics.extension_targets import perk_template_id
+        from sushi_lang.semantics.generics.perk_copies import judge_perk_copy
+        from sushi_lang.semantics.generics.instance_growth import type_arguments_size
+        from sushi_lang.semantics.generics.perk_copies import template_base
+        # A fixed order (the size of the type arguments, then the name): the bodies are
+        # checked in this order, and the growth rule reads the calls that they make.
+        ordered = sorted(copies.items(), key=lambda item: (
+            type_arguments_size(template_base(item[1][1].target_type)[1]), item[0]))
+        for (type_name, perk_name), (template, copy) in ordered:
+            if not self.tables.perk_impls.register(copy, type_name,
+                                                   unit_name=template.unit_name):
                 continue
-            self._adopt_perk_copy(template, impl, compilation_order, monomorphizer,
-                                  fn_instantiations)
+            # The growth rule records the copy, so that a chain of copies counts it as
+            # it counts a function copy (CE0151). No call has a record yet, so this
+            # cannot refuse; `PerkCopies.judge_cut_copies` judges it after the loop.
+            template_id = perk_template_id(template)
+            if judge_perk_copy(monomorphizer, template_id, copy.target_type, perk_name,
+                               None):
+                continue
+            self._cut_perk_copies.append((template_id, copy.target_type, perk_name))
+            self._adopt_perk_copy(template.unit_name, template.filename, copy,
+                                  compilation_order, monomorphizer, fn_instantiations)
 
-    def _adopt_perk_copy(self, template, impl, compilation_order: list[Unit],
-                         monomorphizer, fn_instantiations: set) -> Optional[Unit]:
-        """Put a perk-implementation copy in the home unit of its template.
+    def _defaults_home(self, perk_name: str, compilation_order: list[Unit]) -> Optional[Unit]:
+        """The home of the default copies of a perk: the unit of the perk (PC18)."""
+        return self._home_unit(self.tables.perks.units.get(perk_name), compilation_order)
+
+    def _adopt_defaults(self, block: ExtendWithDef, compilation_order: list[Unit],
+                        monomorphizer, fn_instantiations: set
+                        ) -> list[tuple[Unit, ExtendWithDef]]:
+        """Put a block of default copies in the unit of its perk (PC18)."""
+        perk = block.perk_name
+        home = self._adopt_perk_copy(self.tables.perks.units.get(perk),
+                                     self.tables.perks.files.get(perk), block,
+                                     compilation_order, monomorphizer, fn_instantiations)
+        return [] if home is None else [(home, block)]
+
+    def _adopt_perk_copy(self, unit_name: Optional[str], filename: Optional[str], impl,
+                         compilation_order: list[Unit], monomorphizer,
+                         fn_instantiations: set) -> Optional[Unit]:
+        """Put a perk-implementation copy in its home unit: the unit of its template, or
+        for a block of default copies the unit of the perk. `filename` is the file of
+        that unit.
 
         The function instances its bodies name are added to `fn_instantiations`.
         Answers the home unit.
         """
-        home = self._home_unit(template.unit_name, compilation_order)
+        home = self._home_unit(unit_name, compilation_order)
         if home is not None:
             home.ast.perk_impls.append(impl)
+        self._intern_perk_copy_signatures(monomorphizer, impl.methods)
         for method in impl.methods:
             fn_instantiations |= monomorphizer.collect_from_perk_method_body(
-                impl.target_type, method, template.filename)
+                impl.target_type, method, filename)
         return home
+
+    def _intern_perk_copy_signatures(self, monomorphizer, methods) -> None:
+        """The generic instances that `methods`, of one perk copy, name, as an extension
+        copy has them: `Maybe@(Box@(i32))` in the copy for `Box@(i32)` of a method that
+        returns `Maybe@(Self)`, or `Tag@(i32)` of a parameter `Tag@(T)`. Nothing else
+        may name them.
+
+        In the `monomorphize` stage, `resolve` and `derive` settle what this interns, and
+        the late-instantiation loop cuts the perk copies of the new instances. From the
+        per-unit loop on, the one late interner settles them.
+        """
+        if monomorphizer.late_bodies is None:
+            from sushi_lang.semantics.generics.late_interning import intern_copy_signatures
+            intern_copy_signatures(self.tables, monomorphizer, methods)
+        else:
+            self._intern_late_type_instantiations(monomorphizer, methods)
 
     def _cut_templates_for_late_instantiations(self, monomorphizer, compilation_order,
                                                struct_instantiations,
@@ -1476,6 +1606,7 @@ class SemanticAnalyzer:
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.type_display import display_type
         from sushi_lang.semantics.generics.types import TypeParameter
+        from sushi_lang.semantics.statics import collides_with_builtin_static
         from sushi_lang.semantics.typesys import Type
 
         collisions: dict = {}
@@ -1484,7 +1615,9 @@ class SemanticAnalyzer:
                     header) -> None:
             stdlib = self._stdlib_method_beside(target_type, method_name, method)
             if stdlib is not None or builtin_method_exists(
-                    target_type, method_name, self.tables.derived_methods):
+                    target_type, method_name, self.tables.derived_methods) or (
+                    method.is_static
+                    and collides_with_builtin_static(target_type, method_name)):
                 key = _written_declaration(method, template_id)
                 collisions.setdefault(key, []).append(
                     (target_type, method_name, method, written, header, stdlib))
@@ -1501,6 +1634,14 @@ class SemanticAnalyzer:
         for instance, template in list(templates_by_instance(
                 self.tables.generic_extensions, instances, self.tables)):
             collide(instance, template.name, template, *copy_identity(template))
+
+        # A static is judged on the base name of its target, with no instance (#1489).
+        for methods in list(self.tables.generic_extensions.by_type.values()):
+            for template in list(methods.values()):
+                decl = template.decl
+                if template.is_static and decl is not None and decl.target_type is not None:
+                    collide(decl.target_type, template.name, template,
+                            *copy_identity(template))
 
         for template, receiver in method_generic_on_concrete(self.tables.generic_extensions):
             collide(receiver, template.name, template, extension_template_id(template),
@@ -1525,6 +1666,107 @@ class SemanticAnalyzer:
                 found, sites, lambda item: getattr(item[0], "name", None),
                 lambda item: (display_type(item[0]),))[0]
             self._reject_builtin_shadow(*first)
+
+    def _check_perk_methods_shadow_builtin(self, compilation_order: list[Unit]) -> bool:
+        """Reject a method of a perk implementation that a built-in answers first (CE2097).
+
+        A perk implementation overrides a built-in that yields to a perk (a derived
+        `hash()`, a primitive `to_str()`). A built-in family that answers BEFORE a perk
+        (`string.len()`, an array `len()`, `List@(T).len()`) or a built-in static
+        (`f64.from_bits()`) leaves the perk method with no call, and its symbol can meet
+        the symbol of the stdlib at the link (#1504). Each WRITTEN implementation is
+        judged once: a concrete target on its type, and a template on its target over
+        opaque parameters (`T[]`, `List@(T)`), so no instance of the target is needed: an
+        instance can be made late, in a generic body. A default body that the
+        implementation does not write is judged too, with the caret at the perk of the
+        implementation and a note at the default. Answers whether it reported.
+        """
+        from sushi_lang.semantics.ast_walk import is_written
+        from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        from sushi_lang.semantics.passes.types.templates import opaque_perk_receiver
+        from sushi_lang.semantics.template_scope import template_scope
+        from sushi_lang.semantics.type_resolution import resolve_unknown_type
+
+        tables = self.tables
+        files = {unit.name: str(unit.file_path) for unit in compilation_order
+                 if getattr(unit, "file_path", None) is not None}
+        written: dict[int, list[FuncDef]] = {}
+        for found in list(tables.perk_impls.methods_of()):
+            if not found.held.is_default and is_written(found.held.impl):
+                written.setdefault(id(found.held.impl), []).append(found.method)
+        reported = False
+        for held in list(tables.perk_impls.held()):
+            if held.is_default or not is_written(held.impl):
+                continue
+            target = resolve_unknown_type(held.impl.target_type, tables.structs.by_name,
+                                          tables.enums.by_name)
+            if target is None or isinstance(target, GenericTypeRef):
+                continue
+            reported |= self._reject_perk_shadows(
+                held.impl, written.get(id(held.impl), []), target, display_type(target),
+                files.get(held.unit_name))
+
+        templates = tables.perk_impls.templates
+        if templates is None:
+            return reported
+        # The receiver over opaque parameters is interned in an overlay, so the program
+        # tables keep no instance over a type parameter (CE0148).
+        scope = template_scope(tables)
+        for template in list(templates.held()):
+            if not template.type_params:
+                continue
+            receiver = opaque_perk_receiver(scope, template)
+            reported |= self._reject_perk_shadows(
+                template.impl, list(templates.template_methods(template)), receiver,
+                display_type(template.impl.target_type), template.filename,
+                static_target=template.impl.target_type)
+        return reported
+
+    def _reject_perk_shadows(self, impl: ExtendWithDef, methods: list, receiver,
+                             written: str, filename: Optional[str],
+                             static_target=None) -> bool:
+        """CE2097 for each method of one written perk implementation that a built-in of
+        `receiver` answers first: the `methods` it writes, then the defaults it omits.
+        Answers whether it reported.
+        `static_target` is the target that a static is judged on, when `receiver` is an
+        instance of a template or None."""
+        from sushi_lang.semantics.generics.builtin_methods import (
+            builtin_method_beats_perk, note_default, reject_builtin_static_shadow)
+        from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
+
+        static_target = static_target if static_target is not None else receiver
+        perk = impl.perk_name
+        perk_file = self.tables.perks.files.get(perk)
+        judged = [(method.name, method.is_static, method.name_span or method.loc, None)
+                  for method in methods]
+        for sig in self.tables.perk_impls.omitted_defaults(impl):
+            default = sig.default
+            judged.append((sig.name, sig.is_static, impl.perk_name_span or impl.loc,
+                           (f"perk '{perk}' gives '{sig.name}()' this default body",
+                            getattr(default, "name_span", None) or sig.name_span,
+                            perk_file)))
+        reported = False
+        for name, is_static, span, default in judged:
+            if is_static:
+                if collides_with_builtin_static(static_target, name):
+                    reject_builtin_static_shadow(self.reporter, span, name, written,
+                                                 static_owner(static_target),
+                                                 filename=filename, default=default)
+                    reported = True
+                continue
+            if not builtin_method_beats_perk(receiver, name, self.tables.derived_methods):
+                continue
+            reported = True
+            diagnostic = er.emit_with(self.reporter, er.ERR.CE2097, span,
+                                      filename=filename, name=name, type=written)
+            diagnostic.note(
+                f"'{display_type(receiver)}.{name}()' is defined by the compiler")
+            note_default(diagnostic, default)
+            diagnostic.help("this built-in method is always chosen before a perk method, "
+                            "so this one could never be called -- rename it").emit()
+        return reported
 
     def _warn_hidden_imported_extensions(self) -> None:
         """CW3007: a unit's own extension hides an imported public one (C3).
@@ -1596,9 +1838,17 @@ class SemanticAnalyzer:
         the stdlib method it collides with, when a Sushi-source module declares it; the
         note then points at that declaration.
         """
+        from sushi_lang.semantics.generics.builtin_methods import (
+            builtin_method_beats_perk, reject_builtin_static_shadow)
         from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.statics import collides_with_builtin_static, static_owner
         from sushi_lang.semantics.typesys import IteratorType
 
+        if method.is_static and collides_with_builtin_static(target_type, method_name):
+            reject_builtin_static_shadow(
+                self.reporter, method.name_span or method.loc, method_name, written,
+                static_owner(target_type), filename=getattr(method, "filename", None))
+            return
         diagnostic = er.emit_with(
             self.reporter, er.ERR.CE2097,
             method.name_span or method.loc,
@@ -1613,8 +1863,10 @@ class SemanticAnalyzer:
         else:
             diagnostic.note(
                 f"'{display_type(target_type)}.{method_name}()' is defined by the compiler")
-        if isinstance(target_type, IteratorType):
-            # An iterator is no target of a perk implementation.
+        # An iterator is no target of a perk implementation, and a built-in that answers
+        # before a perk refuses a perk method of its name too (#1504).
+        if isinstance(target_type, IteratorType) or builtin_method_beats_perk(
+                target_type, method_name, self.tables.derived_methods):
             diagnostic.help(
                 "a built-in method is always chosen before an extension method, so "
                 "this one could never be called -- rename it").emit()

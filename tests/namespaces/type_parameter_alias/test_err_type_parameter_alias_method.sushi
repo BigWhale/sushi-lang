@@ -1,0 +1,11 @@
+# A method type parameter of an extension has the name of a namespace alias of its unit.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+use "helpers/spots" as T
+
+extend i32 pick@(T)(nom T other) T:
+    println("{self + T.x()}")
+    return other
+
+fn main() i32:
+    println("{7.pick(nom true)}")
+    return 0

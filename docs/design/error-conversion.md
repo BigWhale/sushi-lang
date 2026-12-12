@@ -614,7 +614,7 @@ follows every rule of section 3.
 
 | Form | Prior art | Why not |
 |---|---|---|
-| A predefined perk `From@(E)` | Rust `From`, applied by `?` | It needs a perk with a type parameter ([CE4010](../error-catalog.md#ce4010)), a static in a perk ([CE4014](../error-catalog.md#ce4014)), and more than one implementation of one perk on one type: three language changes |
+| A predefined perk `From@(E)` | Rust `From`, applied by `?` | It needed three language changes: a perk with a type parameter ([CE4010](../error-catalog.md#ce4010)), more than one implementation of one perk on one type, and a static call on a type parameter. The third exists since #1475 (`T.from(e)` works for a perk `From` with no type parameter); the first two do not |
 | Structural error unions | Zig error sets, Roc tag unions, OCaml polymorphic variants | Type identity is nominal (`type-identity.md`), and Zig errors carry no payload |
 | One dynamic error type | Rust `anyhow`, Go `error`, Swift `any Error`, exceptions | Sushi has no dynamic perk object, and a top type loses the exhaustive `match` |
 | Explicit mapping only | Go, Gleam, Swift typed throws, C++ `std::expected` | It is the cost of 1.2. `map_err` (section 5) keeps it for a single site |

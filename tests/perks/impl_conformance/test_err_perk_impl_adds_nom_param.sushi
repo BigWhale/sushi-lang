@@ -1,0 +1,18 @@
+# The contract borrows `s`, and the implementation takes it with `nom`: CE4004 (#1511). The
+# mismatch is refused in both directions. The program has no call, so the one diagnostic
+# is at the implementation.
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: "'Keeper' requires fn keep(peek self, string s) i32"
+perk Keeper:
+    fn keep(peek self, string s) i32
+
+struct Shelf:
+    i32 n
+
+extend Shelf with Keeper:
+    fn keep(peek self, nom string s) i32:
+        return self.n + (s.len() as i32)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

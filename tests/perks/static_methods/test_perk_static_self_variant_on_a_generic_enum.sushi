@@ -1,0 +1,20 @@
+# In an implementation on a generic enum target, `Self.Nothing` is the variant of the
+# enum, as `Opt.Nothing` is: the position gives the instance.
+# EXPECT_STDOUT_EXACT: "none\n"
+perk Default:
+    static fn default() Self
+
+enum Opt@(T):
+    Some(T)
+    Nothing
+
+extend@(T) Opt@(T) with Default:
+    static fn default() Opt@(T):
+        return Self.Nothing
+
+fn main() i32:
+    let Opt@(i32) o = Opt.default()
+    match o:
+        Opt.Some(v) -> println("{v}")
+        Opt.Nothing -> println("none")
+    return 0

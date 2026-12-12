@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 def member_access_from_parts(receiver: Expr, member_access_node: Tree,
                              loc: Span | None) -> MemberAccess:
     """Parse member_access: \".\" method_name. `loc` spans the chain through the member."""
+    from sushi_lang.semantics.receiver import receiver_before_dot
     member_access_node = expect(member_access_node, "member_access")
 
     return MemberAccess(
@@ -21,6 +22,7 @@ def member_access_from_parts(receiver: Expr, member_access_node: Tree,
         member=str(read_method_name(member_access_node)),
         loc=loc,
         member_span=span_of(member_access_node),
+        receiver_type=receiver_before_dot(receiver),
     )
 
 

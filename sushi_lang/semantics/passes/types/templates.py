@@ -31,6 +31,7 @@ from . import TypeValidator
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
     from sushi_lang.semantics.template_scope import TemplateScope
+    from sushi_lang.semantics.passes.collect.perks import PerkTable
 
 
 _Decl = TypeVar("_Decl")
@@ -44,7 +45,9 @@ class PackElements:
     every instance that names an element type are discarded after it.
     """
 
-    def __init__(self, record: 'GenericFuncDef', unit: Optional[str]) -> None:
+    def __init__(self, record: 'GenericFuncDef', unit: Optional[str],
+                 perks: 'PerkTable') -> None:
+        self._perks = perks
         packs = [tp for tp in record.type_params
                  if isinstance(tp, BoundedTypeParam) and tp.is_pack]
         self._pack = packs[-1] if packs else None
@@ -61,7 +64,8 @@ class PackElements:
                 "CE0015", message=f"an `expand` in '{self._template}', which has no pack")
         from sushi_lang.semantics.passes.collect.functions import opaque_pack_element
         element = opaque_pack_element(cast(BoundedTypeParam, self._pack), self._unit,
-                                      self._template, len(self._memo), binder, binder_span)
+                                      self._template, len(self._memo), binder, binder_span,
+                                      perks=self._perks)
         self._memo[node] = element
         return element
 
@@ -79,7 +83,8 @@ class TemplateValidator(TypeValidator):
     in_template_check = True
 
     def __init__(self, *args: Any, scope: 'TemplateScope', opaque: Mapping[str, Any],
-                 pack_elements: Optional[PackElements] = None, **kwargs: Any) -> None:
+                 pack_elements: Optional[PackElements] = None,
+                 receiver: Optional[TypeParameter] = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.pack_elements = pack_elements
         # The header of the check -> the template as written, whose SHIR body is the body
@@ -88,12 +93,18 @@ class TemplateValidator(TypeValidator):
         # The overlay of the check, and the opaque form of each type parameter by name.
         self._scope = scope
         self._opaque = dict(opaque)
+        # The opaque `Self` of the check of a default body of a perk (#1476), or None.
+        self._receiver = receiver
 
     def written_of(self, decl: Any) -> Any:
         return self.written.get(id(decl), decl)
 
     def written_type(self, ty: Any) -> Any:
-        """A type of the template as written, at the opaque type parameters (ir.md 4.3)."""
+        """A type of the template as written, at the opaque type parameters (ir.md 4.3).
+        In a default body of a perk, `Self` is the opaque `Self` of the perk."""
+        if self._receiver is not None:
+            from sushi_lang.semantics.receiver import substitute_receiver
+            ty = substitute_receiver(ty, self._receiver)
         return self._scope.monomorphizer.substitutor.substitute_type(ty, self._opaque)
 
 
@@ -105,8 +116,11 @@ def check_function_template(validator: TypeValidator, func: FuncDef) -> bool:
     (`PackElements`), and a use of the pack name elsewhere is CE0144.
     """
     record = validator.generic_func_table.lookup(func.name, validator.current_unit_name)
-    if (record is None or record.body is not func.body or not _checkable(record)
-            or _names_no_perk(validator, record.type_params)):
+    if record is None or record.body is not func.body:
+        return False
+    _refuse_unknown_bound(validator, record.type_params,
+                          TemplateId(record.unit_name, record.name))
+    if not _checkable(record):
         return False
 
     check = _open(validator)
@@ -125,7 +139,7 @@ def check_function_template(validator: TypeValidator, func: FuncDef) -> bool:
     header.params = [p for p in header.params if not p.is_pack]
     header.is_synthesized = False
     _settle(scope, marks, ())
-    elements = PackElements(record, validator.current_unit_name)
+    elements = PackElements(record, validator.current_unit_name, validator.perk_table)
     checker = _checker(check, record.opaque, elements)
     checker.written[id(header)] = func
     checker._validate_function(header)
@@ -153,14 +167,12 @@ def check_extension_template(validator: TypeValidator, ext: ExtendDef) -> bool:
     if any(tp.is_pack for tp in record.method_type_params):
         return False
     template_id = extension_template_id(record)
-    opened = _open_receiver(validator, record, template_id, record.method_type_params)
-    if opened is None:
-        return False
-    check, opaque, receiver_args = opened
+    check, opaque, receiver_args = _open_receiver(
+        validator, record, template_id, record.method_type_params)
     scope = check.scope
     method_args = tuple(opaque[name] for name in record.method_type_param_names)
     # A concrete receiver (`extend i32 pick@(U)`) is the written target itself.
-    target: Any = (_receiver_instance(scope, record.base_type_name, receiver_args,
+    target: Any = (receiver_instance(scope, record.base_type_name, receiver_args,
                                       ext.target_type)
                    if record.type_params else ext.target_type)
 
@@ -196,12 +208,12 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     if template is None or validator.perk_table.get(impl.perk_name) is None:
         return False
     template_id = perk_template_id(template)
-    opened = _open_receiver(validator, template, template_id)
-    if opened is None:
-        return False
-    check, opaque, args = opened
+    check, opaque, args = _open_receiver(validator, template, template_id)
     scope = check.scope
-    target = _receiver_instance(scope, template.base_type_name, args)
+    target = receiver_instance(scope, template.base_type_name, args)
+    # PC16 on the opaque target: the bounds the target declares are all it has.
+    from .perks import reject_unmet_superperks
+    reject_unmet_superperks(scope.tables, impl, target, validator.reporter)
 
     marks = _table_marks(scope)
     header = monomorphize_perk_impl(
@@ -223,13 +235,64 @@ def check_perk_template(validator: TypeValidator, impl: ExtendWithDef) -> bool:
     return True
 
 
+def check_default_bodies(validator: TypeValidator, perk: str, perk_span: Optional[Span],
+                         defaults: Sequence[FuncDef]) -> None:
+    """Check the default bodies of the perk `perk`, each one time, at the perk (#1476).
+
+    `defaults` are the default bodies as declarations (`PerkMethodSignature.default`);
+    `passes/types/perks.py` reads them off the perk declaration. `Self` is ONE opaque type
+    parameter of the perk, bounded by the perk and its superperk closure, so a body knows of
+    `Self` what the perk promises and nothing more. A help that asks for a bound on it
+    names a superperk of the perk (`perk P: Clone:`). Each default is a template of its own
+    (`Perk.method`): a fault refuses that default alone, and its copies report nothing.
+    """
+    from sushi_lang.semantics.generics.extension_targets import perk_default_template_id
+    from sushi_lang.semantics.passes.collect.functions import opaque_type_params
+    from sushi_lang.semantics.receiver import RECEIVER_NAME
+
+    unit = validator.current_unit_name
+    bound = BoundedTypeParam(RECEIVER_NAME, [perk], loc=perk_span)
+    parents = [edge.written for edge in validator.perk_table.direct_superperks(perk)]
+    form = f"perk {perk}: {' + '.join([*parents, '{perk}'])}:"
+    receiver = opaque_type_params([bound], unit, perk, {RECEIVER_NAME: form},
+                                  perks=validator.perk_table)[RECEIVER_NAME]
+    for written in defaults:
+        check = _open(validator)
+        marks = _table_marks(check.scope)
+        header = _default_header(check.scope, written, receiver)
+        _settle(check.scope, marks, [header])
+        checker = _checker(check, {}, receiver=receiver)
+        checker.written[id(header)] = written
+        from .signatures import validate_perk_default_body
+        validate_perk_default_body(checker, receiver, header)
+        _close(check, perk_default_template_id(unit, perk, written.name))
+
+
+def _default_header(scope: 'TemplateScope', written: FuncDef,
+                    receiver: TypeParameter) -> FuncDef:
+    """The header of the check of one default body: its signature with the opaque `Self`
+    in the place of `Self`, interned in the overlay, and no body."""
+    from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
+    from sushi_lang.semantics.receiver import substitute_receiver
+
+    def opaque(ty: Any) -> Any:
+        if ty is None:
+            return None
+        return scope.monomorphizer.substitutor.substitute_type(
+            substitute_receiver(ty, receiver), {})
+
+    return dataclasses.replace(
+        written, params=[substituted_param(param, opaque(param.ty)) for param in written.params],
+        ret=opaque(written.ret), err_type=opaque(written.err_type), body=Block(None, []))
+
+
 def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
                    method_params: Sequence[BoundedTypeParam] = ()):
     """Open the check of an extension or a perk template: (check, opaque, receiver args).
 
     Each receiver parameter gets its receiver bounds (R1) and each method-level one its
-    own constraints, as opaque parameters of ONE owner. None when a bound names no perk:
-    CE4003 is that one fault.
+    own constraints, as opaque parameters of ONE owner. A bound that names no perk is
+    CE4003 (`_refuse_unknown_bound`); the check opens in that case too.
     """
     from sushi_lang.semantics.generics.extension_targets import (
         receiver_bounds, target_bound_forms)
@@ -238,17 +301,17 @@ def _open_receiver(validator: TypeValidator, template, template_id: TemplateId,
     receiver = receiver_bounds(template, validator.generic_struct_table,
                                validator.generic_enum_table)
     params = (*receiver, *method_params)
-    if _names_no_perk(validator, params):
-        return None
+    _refuse_unknown_bound(validator, params, template_id)
     check = _open(validator)
     reject_second_homes(validator.reporter, validator.perk_table, params,
                         template.base_type_name)
     opaque = opaque_type_params(params, template.unit_name, template_id.name,
-                                target_bound_forms(template.base_type_name, receiver))
+                                target_bound_forms(template.base_type_name, receiver),
+                                perks=validator.perk_table)
     return check, opaque, tuple(opaque[bound.name] for bound in receiver)
 
 
-def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
+def receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
                        written: Any = None):
     """The receiver over opaque parameters: `T[]`, `Iterator@(T)`, or `base@(args)`
     interned in the overlay. An iterator keeps the WRITTEN target's spelling and item
@@ -265,6 +328,23 @@ def _receiver_instance(scope: 'TemplateScope', base: str, args: tuple,
     scope.intern(ref)
     return resolve_type_recursively(ref, scope.tables.structs.by_name,
                                     scope.tables.enums.by_name)
+
+
+def opaque_perk_receiver(scope: 'TemplateScope', template: Any) -> Any:
+    """The target of a perk template over its opaque receiver parameters (`List@(T)`,
+    `T[]`), interned in the overlay of `scope`: the receiver that the template check
+    reads, with no method parameter and no check open (#1504)."""
+    from sushi_lang.semantics.generics.extension_targets import (
+        perk_template_id, receiver_bounds, target_bound_forms)
+    from sushi_lang.semantics.passes.collect.functions import opaque_type_params
+    tables = scope.tables
+    receiver = receiver_bounds(template, tables.generic_structs, tables.generic_enums)
+    opaque = opaque_type_params(receiver, template.unit_name,
+                                perk_template_id(template).name,
+                                target_bound_forms(template.base_type_name, receiver),
+                                perks=tables.perks)
+    return receiver_instance(scope, template.base_type_name,
+                             tuple(opaque[bound.name] for bound in receiver))
 
 
 def _with_no_body(decl: _Decl) -> _Decl:
@@ -306,10 +386,11 @@ def _open(validator: TypeValidator) -> _Check:
 
 
 def _checker(check: _Check, opaque: Mapping[str, Any],
-             pack_elements: Optional[PackElements] = None) -> 'TemplateValidator':
+             pack_elements: Optional[PackElements] = None,
+             receiver: Optional[TypeParameter] = None) -> 'TemplateValidator':
     """The typecheck pass over a template check: the one construction of it. `opaque` is the
     opaque form of each type parameter. A pack template gives the element type of each
-    `expand`."""
+    `expand`, and a default body of a perk its opaque `Self`."""
     validator = check.validator
     return TemplateValidator(
         validator.reporter, check.scope.tables, current_unit_name=validator.current_unit_name,
@@ -317,7 +398,7 @@ def _checker(check: _Check, opaque: Mapping[str, Any],
         in_library_unit=validator.in_library_unit, namespaces=validator.namespaces,
         shir=validator.shir, next_stage=validator.next_stage,
         program_failed=validator.program_failed, marker_gate=validator.marker_gate,
-        scope=check.scope, opaque=opaque, pack_elements=pack_elements)
+        scope=check.scope, opaque=opaque, pack_elements=pack_elements, receiver=receiver)
 
 
 def _close(check: _Check, template_id: TemplateId) -> None:
@@ -339,8 +420,12 @@ def _checkable(record: 'GenericFuncDef') -> bool:
     return names == set(record.opaque)
 
 
-def _names_no_perk(validator: TypeValidator, params: Sequence[Any]) -> bool:
-    """A constraint names no perk: the constraint check refused it, and that is the one
-    fault. The body is not checked against a promise that does not exist."""
-    return any(validator.perk_table.get(name) is None
-               for tp in params for name in (tp.constraints or ()))
+def _refuse_unknown_bound(validator: TypeValidator, params: Sequence[Any],
+                         template_id: TemplateId) -> None:
+    """A constraint names no perk: CE4003 at the bound is the one fault of a call on the
+    parameter. The check of the template mutes such a call (`declaration_was_refused`) and
+    reports every other fault of the body. The template is refused, so a copy, where the
+    parameter is a concrete type, does not report the call again."""
+    if any(validator.perk_table.get(name) is None
+           for tp in params for name in (tp.constraints or ())):
+        validator.tables.refused_templates.add(template_id)

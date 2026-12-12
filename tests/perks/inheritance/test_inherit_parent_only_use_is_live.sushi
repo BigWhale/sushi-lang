@@ -1,0 +1,21 @@
+# `--warn-unused`: an import that only a superperk list uses is not CW3006. The
+# perk `Based` of `helpers/base` is named in this unit only as the superperk of
+# `Loud`.
+# COMPILER_FLAGS: --warn-unused
+# EXPECT_STDOUT_EXACT: "4 5\n"
+use "helpers/base"
+use "helpers/dog"
+
+perk Loud: Based:
+    fn volume() i32
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v + 1
+
+fn show@(T: Loud)(T x) string:
+    return "{x.base()} {x.volume()}"
+
+fn main() i32:
+    println(show(Dog(4)))
+    return 0

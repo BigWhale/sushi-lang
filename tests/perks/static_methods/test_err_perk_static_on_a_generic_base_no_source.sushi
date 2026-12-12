@@ -1,0 +1,20 @@
+# A static perk method on a generic base whose type argument no source gives: no argument
+# names it, and the position declares no type (CE2060).
+# EXPECT_ERROR_CODES_EXACT: CE2060
+perk Default:
+    static fn default() Self
+
+struct Tag@(T):
+    T value
+
+extend i32 with Default:
+    static fn default() i32:
+        return 0
+
+extend@(T: Default) Tag@(T) with Default:
+    static fn default() Tag@(T):
+        return Tag(T.default())
+
+fn main() i32:
+    println("{Tag.default().value}")
+    return 0

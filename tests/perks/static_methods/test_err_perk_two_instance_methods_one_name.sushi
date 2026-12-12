@@ -1,0 +1,21 @@
+# A perk with two instance methods of one name: CE0101 in the contract and in the
+# implementation, with a note at the first one.
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE0101
+perk Make:
+    fn make() i32
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with Make:
+    fn make() i32:
+        return 1
+
+    fn make() i32:
+        return 2
+
+fn main() i32:
+    let Point p = Point(0)
+    println("{p.make()}")
+    return 0

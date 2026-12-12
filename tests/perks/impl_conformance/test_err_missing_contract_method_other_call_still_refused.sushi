@@ -1,0 +1,19 @@
+# Near miss: the implementation misses `name` (CE4005), and `p.size()` is in no contract.
+# The call of `size` is a fault of its own (CE2008).
+# EXPECT_ERROR_CODES_EXACT: CE4005, CE2008
+# EXPECT_STDERR_CONTAINS: undefined function 'Point.size'
+perk Show:
+    fn show() string
+    fn name() string
+
+struct Point:
+    i32 x
+
+extend Point with Show:
+    fn show() string:
+        return "p"
+
+fn main() i32:
+    let Point p = Point(1)
+    println("{p.size()}")
+    return 0

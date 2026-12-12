@@ -1,0 +1,23 @@
+# Near miss: a template with a target bound misses `name` (CE4005). The instance
+# `Box@(fn() -> i32)` fails the bound `T: Eq`, so the template does not cover it, and the
+# call `b.name()` keeps a fault of its own (CE2008).
+# EXPECT_ERROR_CODES_EXACT: CE4005, CE2008
+# EXPECT_STDERR_CONTAINS: undefined function 'Box@(fn() -> i32).name'
+perk Show:
+    fn show() string
+    fn name() string
+
+struct Box@(T):
+    T v
+
+extend@(T: Eq) Box@(T) with Show:
+    fn show() string:
+        return "b"
+
+fn one() i32:
+    return 1
+
+fn main() i32:
+    let Box@(fn() -> i32) b = Box(one)
+    println(b.name())
+    return 0

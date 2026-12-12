@@ -1,0 +1,14 @@
+# A type parameter of a generic enum has the name of a namespace alias of its unit.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+use "helpers/spots" as T
+
+enum Opt@(T):
+    Has(T)
+    Nothing
+
+fn main() i32:
+    let Opt@(i32) o = Opt.Has(1)
+    match o:
+        Opt.Has(n) -> println("{n} {T.LIMIT}")
+        Opt.Nothing -> println("none")
+    return 0

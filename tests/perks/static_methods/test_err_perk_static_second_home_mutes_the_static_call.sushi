@@ -1,0 +1,23 @@
+# A static that a refused second home gives (CE4015): its call on the type adds nothing.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk A:
+    fn make() i32
+
+perk B:
+    static fn make() Self
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() i32:
+        return 1
+
+extend Point with B:
+    static fn make() Point:
+        return Point(2)
+
+fn main() i32:
+    let Point p = Point.make()
+    println(p.x)
+    return 0

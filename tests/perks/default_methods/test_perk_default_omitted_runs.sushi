@@ -1,0 +1,30 @@
+# An implementation that omits a method with a default gets a copy of the default, and
+# the copy runs. An implementation that writes the method overrides the default.
+# EXPECT_STDOUT_EXACT: "<point>\n[line]\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+struct Line:
+    i32 n
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+extend Line with Describe:
+    fn label() string:
+        return "line"
+    fn describe() string:
+        return "[{self.label()}]"
+
+fn main() i32:
+    let Point p = Point(1)
+    let Line l = Line(2)
+    println(p.describe())
+    println(l.describe())
+    return 0

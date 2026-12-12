@@ -303,7 +303,10 @@ def _validate_block_signatures(reporter: Reporter, block: 'ExternalBlock') -> No
 
 def _reject_non_abi_type(reporter: Reporter, ty, span) -> None:
     """CE5003 for a type that does not cross the C boundary. A `char` gets the way across:
-    its code point."""
+    its code point. A `Self` is CE4023 of the collect pass, the one fault."""
+    from sushi_lang.semantics.receiver import contains_receiver
+    if contains_receiver(ty):
+        return
     report = er.emit_with(reporter, er.ERR.CE5003, span, type=display_type(ty))
     if ty == BuiltinType.CHAR:
         report = report.help("give C the code point: write `c as u32` for a `u32` "

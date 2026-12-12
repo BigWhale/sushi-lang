@@ -1,0 +1,15 @@
+# A perk implementation names its target through a namespace alias and its perk bare.
+# EXPECT_STDOUT_EXACT: "6\n"
+use "helpers/shapes" as sh
+
+perk Local:
+    fn tag() i32
+
+extend sh.Opt with Local:
+    fn tag() i32:
+        return self.v + 4
+
+fn main() i32:
+    let sh.Opt o = sh.Opt(2)
+    println("{o.tag()}")
+    return 0

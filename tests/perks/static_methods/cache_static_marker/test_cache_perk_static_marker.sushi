@@ -1,0 +1,14 @@
+# The static marker of a perk method changes in another unit. The cache key of a unit
+# that names the perk carries the marker, so `caller` is rebuilt; `other` names nothing
+# of `contract` and stays cached.
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "7 8\n"
+# EXPECT_STDOUT_EXACT: "7 8\n"
+# EXPECT_REBUILT: contract, caller, test_cache_perk_static_marker
+# EXPECT_CACHED: other
+use "contract"
+use "caller"
+use "other"
+
+fn main() i32:
+    println("{tagged@(Dog)()} {twice(4)}")
+    return 0

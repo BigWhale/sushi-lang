@@ -1,0 +1,24 @@
+# `start` calls `grow` first, and `grow` grows without end (one CE0151). `start` also
+# calls itself on a larger type argument: a second chain that grows without end. `start`
+# is only an ancestor of the chain of `grow`, so its own chain is a fault of its own (a
+# second CE0151).
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: the copies of the function 'grow' grow without end
+# EXPECT_STDERR_CONTAINS: the copies of the function 'start' grow without end
+struct Box@(T):
+    T v
+
+fn grow@(U)(i32 n) i32:
+    if (n == 0):
+        return 0
+    return grow@(Box@(U))(n - 1) + 1
+
+fn start@(U)(i32 n) i32:
+    let i32 g = grow@(U)(3)
+    if (n == 0):
+        return g
+    return start@(Box@(U))(n - 1)
+
+fn main() i32:
+    println(start@(i32)(3))
+    return 0

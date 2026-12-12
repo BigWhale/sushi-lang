@@ -1,0 +1,14 @@
+# A type that does not implement `Default` is not a type argument of `T: Default`.
+# EXPECT_ERROR_CODES_EXACT: CE4006
+use <default>
+
+struct Socket:
+    i32 fd
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Socket s = make@(Socket)()
+    println("{s.fd}")
+    return 0

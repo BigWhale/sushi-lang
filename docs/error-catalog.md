@@ -516,8 +516,12 @@ A method of Result@(T, E) or Maybe@(T) has no row of its family: the typecheck p
 - `a method is found on the receiver's type, so no import can choose between the two; rename one of them`
 - `a method is found on the receiver's type, so no alias can choose between the two; rename one of them, or put the method behind a perk`
 - `Sushi has no specialization: make both targets fully concrete, or implement a perk on the concrete target -- a perk implementation outranks an extension method by design.`
+- `a method name has one home in a perk, static or instance: rename one of the two`
 
-Two functions share the same name in a compilation unit.
+Two functions share the same name in a compilation unit. A perk contract and a perk
+implementation follow the same rule: two methods of one name in one perk, or in one
+implementation, are this error, whether each is static or an instance method. The name is
+`<perk>.<method>`, and a note points at the first one.
 
 ### CE0102 {#ce0102}
 
@@ -715,7 +719,7 @@ The AST grew a statement or expression node the scope checker does not dispatch 
 - `handle the value in the body (match, .realise(default)), or write '| E' in the signature`
 - `a conversion is bare, so handle the Result in the body (match, .realise(default))`
 
-A callable has an error channel only when its signature writes '| E' or returns an explicit Result@(T, E). See [the error-channel design](design/error-channel.md). A BARE function, method or lambda returns the value itself ([CE2091](#ce2091)), so a '??' has no Result return to propagate into. Handle the Result in the body with match or .realise(default), or write '| E' in the signature. For a written function or method body the collect pass emits it, so it fires once per declaration and covers templates nobody instantiates. A lambda takes its channel from its type, so the typecheck pass emits it there; a ?? inside a lambda whose type writes '| E' is legal in any body. 'main' is bare, so a ?? in main is this error too.
+A callable has an error channel only when its signature writes '| E' or returns an explicit Result@(T, E). See [the error-channel design](design/error-channel.md). A BARE function, method or lambda returns the value itself ([CE2091](#ce2091)), so a '??' has no Result return to propagate into. Handle the Result in the body with match or .realise(default), or write '| E' in the signature. For a written function or method body the collect pass emits it, so it fires once per declaration and covers templates nobody instantiates. A lambda takes its channel from its type, so the typecheck pass emits it there; a ?? inside a lambda whose type writes '| E' is legal in any body. 'main' is bare, so a ?? in main is this error too. A default body of a perk method follows the rule of a method: a ?? in a default whose signature has no channel is this error, at the perk.
 
 ### CE0133 {#ce0133}
 
@@ -723,7 +727,7 @@ A callable has an error channel only when its signature writes '| E' or returns 
 
 **Message:** `method '{name}' declares {found}, but perk '{perk}' requires {expected}`
 
-The '| E' channel is part of a perk method's signature, so a contract that declares one and an implementation that omits it are the same mismatch read from opposite ends, as are two channels over different error types. The primary location is at the implementation, and a note points at the contract method. Write the same channel on the contract method and on the implementation.
+The '| E' channel is part of a perk method's signature, so a contract that declares one and an implementation that omits it are the same mismatch read from opposite ends, as are two channels over different error types. The primary location is at the implementation, and a note points at the contract method. Write the same channel on the contract method and on the implementation. The CE0133 is the one diagnostic of the fault: a call of the refused method adds nothing, direct or in the copy of a generic body that calls it through a constraint. The arguments of such a call are still checked.
 
 ### CE0134 {#ce0134}
 
@@ -736,7 +740,7 @@ The '| E' channel is part of a perk method's signature, so a contract that decla
 - `` a static is called on the type name; drop the receiver, or drop the `static` marker to get an instance method ``
 - `` a static has no receiver: take what it needs as a parameter, or drop the `static` marker ``
 
-A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter.
+A `static` extension method is called on the TYPE name (`Vec.at(3, 4)`), so nothing was called ON: there is no receiver to declare a mode for and none to read in the body. ONE code for TWO positions, because it is one fault -- a receiver mode in the signature (`extend Vec static at(poke self)`) and a mention of `self` in the body -- and the caret sits on whichever one was written. Drop the `static` marker to get an instance method, whose `self` is implicit, or take the value as an ordinary parameter. The rule is the same for a static perk method: a receiver mode in the contract (`static fn default(peek self) Self`) or in the implementation, and `self` in the body of the implementation or of a static default in the perk.
 
 ### CE0135 {#ce0135}
 
@@ -862,7 +866,7 @@ A use-after-move error ([CE2405](#ce2405), [CE2435](#ce2435)) is relational: it 
 
 **Message:** `the copies of the {kind} '{name}' grow without end: this call names the copy '{instance}', which has a larger type argument`
 
-A generic function, or an extension method that the compiler copies at the call site (an `extend@(T) T[]` method, or a method with a method-level type parameter), gets one copy for each list of type arguments. When the body of a copy calls the same template, directly or through other templates, with a type argument that holds the earlier one (`grow(nom Box(x), n)` in `grow@(U)`), each copy names a new and larger copy, and the chain has no end. The value of a run-time argument has no effect, because the copies are made at compile time. The diagnostic is at the call in the template body that names the larger copy, and a note shows the first call that started the chain. A chain of different templates, and a template that calls itself with the same type argument, make no new copy and are not refused. [CE0122](#ce0122) is the same fault for a generic type. Call the template with a type argument that does not grow.
+A generic function, or an extension method that the compiler copies at the call site (an `extend@(T) T[]` method, or a method with a method-level type parameter), gets one copy for each list of type arguments. When the body of a copy calls the same template, directly or through other templates, with a type argument that holds the earlier one (`grow(nom Box(x), n)` in `grow@(U)`), each copy names a new and larger copy, and the chain has no end. The method copies of a generic-target perk implementation (`extend@(T) Wrap@(T) with P`, a default body of `P` included) are in the chain too: a method that calls a method of `Wrap@(Wrap@(T))` makes a copy for a larger target. The value of a run-time argument has no effect, because the copies are made at compile time. The diagnostic is at the call in the template body that names the larger copy (for a perk copy that no call asks for, such as through `==`, at the method), and a note shows the first call that started the chain. One chain gives one diagnostic, also when it goes through two templates. The rule reads the chain of each method of a perk template as the chain of a generic function: two methods that each call themselves on a larger instance get one diagnostic each, two calls of one method and two methods that call each other get one, and a call that only reaches a growing method gets none of its own. A chain of different templates, and a template that calls itself with the same type argument, make no new copy and are not refused. [CE0122](#ce0122) is the same fault for a generic type. Call the template with a type argument that does not grow.
 
 ### CE0152 {#ce0152}
 
@@ -1125,8 +1129,10 @@ Variable declaration with 'let' requires an explicit type annotation.
 - `no perk declares '{method}'; a type parameter has the methods of its constraints and nothing more`
 - `` a `List@(T)` is lent as a `T[]` only at a plain or `peek` parameter or receiver, because the callee must not grow or free it ``
 - `did you mean '{namespace}.{closest}'?`
+- `'{method}' is a static method: call it as '{type}.{method}(...)'`
+- `'{method}' is a static method of {perks}: call it as '{param}.{method}(...)'`
 
-Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+Function call references a function that was not declared. This is for a name that no unit and no linked library declares: a name a library declares and keeps is [CE3005](#ce3005). It is also the answer for a method call that the receiver type does not have, for every receiver kind. An `Iterator@(T)` has the method `.clone()`, which copies its cursor, the method `.next()`, which reads one item, the adapters `map`, `filter`, `enumerate`, `zip`, `clone_each`, `take`, `skip`, `step_by`, `chain`, `take_while`, `flat_map`, `fold`, `partition` and `collect`, and each extension method of an `extend Iterator@(...)` target; every other method on an iterator is this error. A range has one method, `.rev()`; any other method on a range is [CE2122](#ce2122). `0..n.rev()` is the range `0..(n.rev())`, so its method is on the i32 `n`, and that is this error. In a generic body, a method on a type parameter is one that a constraint of the parameter promises, and nothing more. The help names the perks that declare the method; add one of them to the constraints of the parameter: `@(T: Hashable)`. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more. A static method of a perk called on a value of a type parameter is this error too, and the help says to call it on the type parameter: `T.default()`.
 
 ### CE2009 {#ce2009}
 
@@ -1441,14 +1447,14 @@ Dynamic arrays are not allowed as HashMap keys due to memory management constrai
 
 **Error** · type
 
-**Message:** `cannot infer type arguments for generic function '{name}': {reason}`
+**Message:** `cannot infer type arguments for {kind} '{name}': {reason}`
 
 **Help:**
 
 - `bind the result to a declared type ('let {base}@(...) x = {base}.{method}(...)'), or name {params} in a parameter so the argument solves it`
 - `a static whose return does not name '{base}' has no declared type to read from -- name {params} in a parameter, or make it a generic free function ('fn {method}@(T)(...)'), which takes explicit type arguments`
 
-Type inference failed for a generic call. A generic FREE function solves its type parameters from its arguments, and a parameter named only in the return has no source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that names no type parameter solves nothing, and the argument check types it at that parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64`. A literal at a type parameter takes no type from its sibling: `same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in two steps, as one resolution: from the arguments, for every target type parameter a parameter names, then from the declared type at the binding site for the rest. A parameter neither step reaches is this error, and the text names both sources and the parameter. When the unifier knows why an argument does not fit, the reason names it: a fixed-size parameter takes an array of that size alone, so `T[3]` against an `i32[4]` says 'the parameter is 'T\[3\]', the argument is 'i32\[4\]''.
+Type inference failed for a generic call. The text names the kind of the callee: 'generic function' for a generic free function, 'static method' for a static (a static perk method, an extension static and a built-in static such as `List.new()`). A generic FREE function solves its type parameters from its arguments, and a parameter named only in the return has no source -- spell the type arguments (`f@(i32)()`). An argument at a parameter that names no type parameter solves nothing, and the argument check types it at that parameter: `twice(true, 3)` over `(T x, i64 n)` gives the literal the type `i64`. A literal at a type parameter takes no type from its sibling: `same(big, 1)` over `(T a, T b)` is this error. A generic STATIC solves them in two steps, as one resolution: from the arguments, for every target type parameter a parameter names, then from the declared type at the binding site for the rest. A parameter neither step reaches is this error, and the text names both sources and the parameter. A static method of a perk template on a generic base (`extend@(T) Box@(T) with Default`, then `Box.default()`) follows the same two steps. When the unifier knows why an argument does not fit, the reason names it: a fixed-size parameter takes an array of that size alone, so `T[3]` against an `i32[4]` says 'the parameter is 'T\[3\]', the argument is 'i32\[4\]''.
 
 ### CE2061 {#ce2061}
 
@@ -1686,11 +1692,16 @@ A constant is emitted as a read-only global (.rodata), so a write that would rea
 
 **Error** · type
 
-**Message:** `extension method '{name}()' conflicts with the built-in '{type}.{name}()'`
+**Message:** `method '{name}()' collides with the built-in '{type}.{name}()'`
 
-**Help:** `a built-in method is always chosen before an extension method, so this one could never be called -- rename it, or provide '{method}()' through a perk implementation ('extend {type} with <Perk>'), which does take precedence`
+**Help:**
 
-Method resolution always considers built-in methods before extension methods -- during type validation, during type inference, and again during code generation -- so an extension method whose name collides with one is compiled and then never called. The built-in families are: the hash() and clone() the compiler derives for every struct and enum; the primitive and string methods (to\_str, hash, to\_bits, len, trim, ...); the array methods; and the methods of the built-in containers Result, Maybe, Own, List and HashMap. A perk implementation is the supported way to replace a built-in: it takes precedence at every layer, by design.
+- `a built-in method is always chosen before an extension method, so this one could never be called -- rename it, or provide '{method}()' through a perk implementation ('extend {type} with <Perk>'), which does take precedence`
+- `a built-in method is always chosen before an extension method, so this one could never be called -- rename it`
+- `a built-in static is always chosen first, so this one could never be called -- rename it`
+- `this built-in method is always chosen before a perk method, so this one could never be called -- rename it`
+
+Method resolution always considers built-in methods before extension methods -- during type validation, during type inference, and again during code generation -- so an extension method whose name collides with one is compiled and then never called. The built-in families are: the hash() and clone() the compiler derives for every struct and enum; the primitive and string methods (to\_str, hash, to\_bits, len, trim, ...); the array methods; and the methods of the built-in containers Result, Maybe, Own, List and HashMap. A perk implementation is the supported way to replace a built-in that yields to a perk (the derived hash() and clone(), the contract methods eq, compare and to\_str, and the primitive methods): it takes precedence at every layer, by design. A built-in of the string, array and container families answers before a perk, so a perk method of its name is this error too: `extend string with Sized: fn len() i64` is refused at the method name. A default body of the perk that the implementation does not write is a method of the target too: the caret is at the perk of the implementation, and a note is at the default. A built-in STATIC is always chosen first: a static perk method or an extension static that has the name of a built-in static of its type (`f64.from_bits`, `f32.from_bits`, `string.from_bytes`, `char.from_u32`, `List.new`) is this error. A generic-target template (`extend@(T) T[]`, `extend@(T) List@(T) with P`) is judged where it is written, on its target over its type parameters, so no instance or call is needed. A CE2097 on a perk method stops the analysis after the `shadowing` pass, as CE2095 does: the other faults of the program show after the rename. Rename the method.
 
 ### CE2098 {#ce2098}
 
@@ -1723,7 +1734,7 @@ A fixed array's size is a count of elements, so it must be a positive integer th
 
 **Help:** `put the row in a struct ('struct Row: {type} cells'), which takes a derived 'Eq', and search a 'Row[]'`
 
-contains() and index\_of() compare the needle against each element with '==', and starts\_with() and eq\_range() compare two arrays element by element with '=='. The element type must be one that '==' accepts ([CE2514](#ce2514) is the operator half of the same rule): a numeric type, bool, string, or a struct or an enum with a derived or implemented `Eq`. A closure element, or a struct that holds one, has no '==', so a search over it has no meaning the compiler could supply. Implement `Eq` for the element (`extend T with Eq: fn eq(T other) bool`), or search an array of the identifying part instead. An array element (fixed or dynamic, at any depth) is refused too, because an array has no '==' at the top level ([CE2514](#ce2514)). An array cannot implement `Eq`, so the escape is a struct that holds the row (`struct Row: i32[2] cells`): the struct takes a derived `Eq` that compares the row element by element, and a `Row[]` can be searched. In a generic body, a search in an array or a List of a type parameter needs the constraint `Eq` on that parameter.
+contains() and index\_of() compare the needle against each element with '==', and starts\_with() and eq\_range() compare two arrays element by element with '=='. The element type must be one that '==' accepts ([CE2514](#ce2514) is the operator half of the same rule): a numeric type, bool, string, or a struct or an enum with a derived or implemented `Eq`. A closure element, or a struct that holds one, has no '==', so a search over it has no meaning the compiler could supply. Implement `Eq` for the element (`extend T with Eq: fn eq(T other) bool`), or search an array of the identifying part instead. An array element (fixed or dynamic, at any depth) is refused too, because an array has no '==' at the top level ([CE2514](#ce2514)). An array has no derived `Eq`. A struct that holds the row (`struct Row: i32[2] cells`) takes a derived `Eq` that compares the row element by element, and a `Row[]` can be searched. In a generic body, a search in an array or a List of a type parameter needs the constraint `Eq` on that parameter.
 
 ### CE2101 {#ce2101}
 
@@ -1745,8 +1756,12 @@ An array extension target's element position takes exactly two spellings: a bare
 
 - `'{method}' is an instance method here: call it on a value of '{type}', not on the type name`
 - `declare it as 'extend {type} static {method}(...)'`
+- ``the perk '{perk}' of `<{module}>` declares 'static fn {method}'; add `use <{module}>` above to name it here``
+- `{perks} declares 'static fn {method}': add a constraint, {bound}`
+- `'{method}' is an instance method: call it on a value of '{param}', not on the type parameter`
+- `no perk declares 'static fn {method}'; a type parameter has the statics of its constraints and nothing more`
 
-A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type.
+A name behind a type's dot is a MEMBER of that type: a variant, or a static method. This type declares neither of that name. The fault is the POSITION and not the name. Declare the method as `extend {type} static {method}(...)`, or call an instance method on a value of the type. When a perk of a source stdlib module that the unit does not import declares the static (`i32.default()` with no `use <default>`), the help names the import. On a type parameter (`T.make()`), the type has the statics that its constraints promise, the superperks included, and nothing more: a note points at the declaration of the parameter, and the help names the perks that declare `static fn make`. Add one of them to the constraints.
 
 ### CE2103 {#ce2103}
 
@@ -1756,7 +1771,7 @@ A name behind a type's dot is a MEMBER of that type: a variant, or a static meth
 
 **Help:** `a name behind a type's dot is a variant or a static, never both -- rename the static`
 
-One namespace sits behind a type's dot: a name there is a variant or a static method, never both. A variant always wins at the call site, so a static of that name is compiled and then never called -- the hazard [CE2097](#ce2097) refuses for a built-in. Relational: the primary sits at the static declaration and a note at the variant. Rename the static.
+One namespace sits behind a type's dot: a name there is a variant or a static method, never both. A variant always wins at the call site, so a static of that name is compiled and then never called -- the hazard [CE2097](#ce2097) refuses for a built-in. Relational: the primary sits at the static declaration and a note at the variant. Rename the static. A static perk method on an enum follows the same rule.
 
 ### CE2104 {#ce2104}
 
@@ -1780,7 +1795,7 @@ A static is called on the TYPE name, and an array type has no spelling in an exp
 - `a value of an enum is one of its variants`
 - `` a value of a struct is a construction or a static: `{name}(...)` ``
 
-A type name is written in a TYPE position -- a declaration, an annotation, a constraint -- and behind its own dot, where it names a member. It is not a value, so a value position cannot hold it. The fault is the POSITION and not the name. Write a value of the type: a variant for an enum, a construction or a static for a struct.
+A type name is written in a TYPE position -- a declaration, an annotation, a constraint -- and behind its own dot, where it names a member. It is not a value, so a value position cannot hold it. The fault is the POSITION and not the name. Write a value of the type: a variant for an enum, a construction or a static for a struct. A type parameter of the body is a type name too: `T` in a value position is this error, and `T.default()` is a static call. `Self` before a dot in a perk implementation is the target: a member read (`Self.x`) on a target that is no enum is this error, as `Point.x` is.
 
 ### CE2106 {#ce2106}
 
@@ -2590,7 +2605,7 @@ A comparison asks one question of two values, so both operands must be of one ty
 - `compare the elements, or the lengths`
 - `compare the fields one at a time`
 
-Equality (== !=) reads the predefined perk `Eq`, and an order (&lt; > &lt;= >=) reads `Ord`. A primitive keeps a closed set: equality for the numeric types, bool and string, an order for the numeric types and string, where it reads the bytes. A struct or an enum, `Maybe` and `Result` included, has the equality and the order the compiler DERIVES from what it holds -- every field, or the variant and then its payload -- unless an `extend T with Eq` (or `Ord`) implementation overrides it. A type that holds something with no such contract -- a function value, a `ptr`, a `HashMap` -- has none, and a note names the field that stops it. An array, a `List` and an `Own` compare only where they are held inside a type. A bool is deliberately excluded from the order at the top level: false &lt; true is almost always a typo for != or a missing 'and'. Inside a derived order a bool field orders false before true. A generic body is checked where it is written: `==` and `!=` on a type parameter need the constraint `Eq`, and `<`, `<=`, `>` and `>=` need `Ord`. Add the constraint to the type parameter. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+Equality (== !=) reads the predefined perk `Eq`, and an order (&lt; > &lt;= >=) reads `Ord`. A primitive keeps a closed set: equality for the numeric types, bool and string, an order for the numeric types and string, where it reads the bytes. A struct or an enum, `Maybe` and `Result` included, has the equality and the order the compiler DERIVES from what it holds -- every field, or the variant and then its payload -- unless an `extend T with Eq` (or `Ord`) implementation overrides it. A type that holds something with no such contract -- a function value, a `ptr`, a `HashMap` -- has none, and a note names the field that stops it. An array, a `List` and an `Own` compare only where they are held inside a type. A bool is deliberately excluded from the order at the top level: false &lt; true is almost always a typo for != or a missing 'and'. Inside a derived order a bool field orders false before true. A generic body is checked where it is written: `==` and `!=` on a type parameter need the constraint `Eq` (or `Ord`, which has the superperk `Eq`), and `<`, `<=`, `>` and `>=` need `Ord`. Add the constraint to the type parameter. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 ### CE2515 {#ce2515}
 
@@ -2758,9 +2773,11 @@ Privacy on a type is worth nothing if a public signature hands the type out anyw
 
 **Error** · unit
 
-**Message:** `public {kind} '{name}' constrains a type parameter with private perk '{perk}'`
+**Message:** `public {kind} '{name}' {relation} private perk '{perk}'`
 
 A constraint is part of a signature: a consumer that calls a generic has to satisfy the constraint, which means naming the perk. Rust answers this with E0445. It is not [CE4011](#ce4011), and the difference is the direction: [CE4011](#ce4011) is a USE-site rule -- the perk is not nameable in that unit at all -- while this is a LEAK rule, where the perk is nameable right there in its own unit and the signature would hand it to a unit where it is not. Mark the perk `public`, or make the generic private.
+
+A superperk is part of the contract of a perk in the same way (`public perk Loud: Named`). A type that implements `Loud` in another unit must implement `Named` too, so a public perk cannot extend a private perk. Then `{relation}` is `extends`; for a constraint it is `constrains a type parameter with`. See [Perk contracts](design/perk-contracts.md), PC15.
 
 ### CE3011 {#ce3011}
 
@@ -2881,6 +2898,16 @@ The `opaque` marker seals the fields of a struct: outside the unit that declares
 **Message:** `cannot {verb} the opaque struct '{name}' outside its unit '{owner}'`
 
 The struct is marked `opaque` in its unit, so its fields are sealed: another unit cannot construct it with its fields (positional or named), and cannot read, write or destructure a field. Only the methods of the struct can touch its fields, and so its methods keep the rule of its value. Use the static and the methods of the struct instead: `StringBuilder.new()`, `push` and `size()`, not `StringBuilder(bytes)` or `sb.bytes`. The derived contracts (`==`, `hash`, `Display`, `clone` and the drop) still work, because the compiler writes them and not the program.
+
+### CE3026 {#ce3026}
+
+**Error** · unit
+
+**Message:** `type parameter '{name}' has the name of a namespace alias of this unit`
+
+**Help:** `rename the type parameter or the alias`
+
+A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method, or a type pack (`fn f@(...Ts: Display)` beside `use ... as Ts`), has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose (#1494). The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is [CE3013](#ce3013). CE3026 stops the analysis before the generic passes, as [CE4023](#ce4023) does, so the other faults of the program show only after the rename. Rename the type parameter or the alias.
 
 ## CE35xx: Library errors {#ce35xx}
 
@@ -3056,7 +3083,7 @@ A perk can only be implemented once for each type. Remove the duplicate implemen
 - `` '{module}' declares it; add `use <{module}>` above to name it here ``
 - `` library '{library}' declares it; add `use <lib/{library}>` above to name it here ``
 
-The perk is not in the scope of this unit, in an implementation, a constraint or a pack constraint. When no unit declares the perk, define it with 'perk \{perk\}:'. When another unit or a library declares it, the help names the import that brings it: scope is per unit and not transitive, so a plain `use` in another unit does not bring it here. The predefined perks are in every scope.
+The perk is not in the scope of this unit, in an implementation, a constraint or a pack constraint. When no unit declares the perk, define it with 'perk \{perk\}:'. When another unit or a library declares it, the help names the import that brings it: scope is per unit and not transitive, so a plain `use` in another unit does not bring it here. When no unit declares it and a source stdlib module declares it (`Default` of `<default>`, `Writer` of `<io/contracts>`), the help names that import. The predefined perks are in every scope.
 
 ### CE4004 {#ce4004}
 
@@ -3066,7 +3093,7 @@ The perk is not in the scope of this unit, in an implementation, a constraint or
 
 **Help:** `'{perk}' requires {contract}`
 
-The implementation method signature must exactly match the signature declared in the perk definition.
+The implementation method signature must exactly match the signature declared in the perk definition. The modes are part of the signature: the receiver mode and the mode of each parameter. A parameter that the contract takes with `nom` must have `nom` in the implementation, and a parameter that the contract borrows must not have it. The help prints the contract with the target type in the place of `Self`, and with the mode of each parameter. The CE4004 is the one diagnostic of the fault: a call of the refused method adds nothing, direct or in the copy of a generic body that calls it through a constraint. The arguments of such a call are still checked.
 
 ### CE4005 {#ce4005}
 
@@ -3074,7 +3101,7 @@ The implementation method signature must exactly match the signature declared in
 
 **Message:** `missing required method {method} for perk {perk}`
 
-The perk implementation is missing a required method. All methods declared in the perk must be implemented.
+The perk implementation is missing a required method. Each method that the perk declares with no default body must be implemented. A method with a default body is not required: an implementation that omits it gets a copy of the default. So a header-only implementation `extend T with P` (no colon, no methods) is valid only when each method of `P` has a default. Write the missing method, or give it a default body in the perk.
 
 ### CE4006 {#ce4006}
 
@@ -3090,7 +3117,7 @@ A type constraint requires the type to implement a specific perk. Add an impleme
 
 **Message:** `method {method} conflicts with perk method from {perk}`
 
-A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity.
+A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method. For an omitted default, the caret is at the perk name of the implementation. When the implementation is in a bundled stdlib module and the extension method is not (an `extend File read_all` of a program), the caret is at the extension method, the declaration that the program wrote, and a note is at the implementation.
 
 ### CE4010 {#ce4010}
 
@@ -3122,11 +3149,21 @@ This is the orphan rule, narrowed to one perk: only the unit that declares a typ
 
 **Error** · perk
 
-**Message:** `perk '{perk}' cannot hold the static method '{method}'`
+**Message:** `the static marker of the contract and of the implementation of '{perk}.{method}' do not agree`
 
-**Help:** `declare it as a plain extension method on the type ('extend T static name(...)'); a perk contracts instance methods only`
+**Help:**
 
-A perk has no `Self`, so a contract cannot say 'returns one of me' and a constructor has no signature to declare there. The compiler refuses a `static` in a perk implementation and points at the marker. Declare the static as a plain extension method on the type (`extend Vec static at(...)`) -- it is as visible as the type either way -- and leave the perk to the instance methods it can contract.
+- `write 'static fn {method}(...)', as the contract does`
+- `remove the 'static' marker: the contract declares an instance method`
+
+`static fn` in a perk declares a method with no receiver, and the implementation writes
+`static fn` too ([Perk contracts](design/perk-contracts.md), PC14). The marker is required in
+both places: a perk method with no parameters is an instance method (`fn to_str() string`), so
+the compiler cannot infer that a method is static. A static implementation of an instance
+contract method is this error, and an instance implementation of a static contract method is
+this error too. The caret is at the implementation, and a note is at the contract method.
+
+Write the marker of the contract: add `static` to the implementation, or remove it.
 
 ### CE4015 {#ce4015}
 
@@ -3135,6 +3172,10 @@ A perk has no `Self`, so a contract cannot say 'returns one of me' and a constru
 **Message:** `perk '{perk}' gives '{method}' a second home: perk '{other}' already provides it`
 
 A name has exactly one home on a type (see [the method-resolution design](design/method-resolution.md)). Two perks that each provide a method of one name on one type leave a call of that name naming neither implementation, and the two bodies would take one symbol. The note points at the first one. Rename the method of one perk, or implement only one of them. A derived method is not a home: a type that derives `compare` from `Ord` may still implement a user perk that provides `compare`, and an explicit call then reads the implementation. The rule holds for a type parameter too: two constraints of one parameter that both declare a method of one name give it two homes, and the body cannot call the method. Remove one constraint, or rename the method of one perk. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+
+A method also has one home in a hierarchy of perks ([Perk contracts](design/perk-contracts.md), PC13). A subperk cannot declare a method of one of its superperks again (`perk Loud: Named:` with a second `fn name()`), with a default body or without one. Two perks of one closure cannot declare one name (`perk Both: Named + Titled`, where both perks declare `name`). The compiler reports each case at the perk definition. A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one time in the closure, so the methods of `A` have one home and there is no error. A constraint `T: Loud + Named` reaches `Named` two times, directly and through `Loud`, and that is not an error.
+
+Every method of a perk counts on a type, also a method with a default body that the implementation omits: two perks that each give a type one name are this error when the type writes neither method. For an omitted default, the caret is at the perk name of the implementation, and the note is at the default in the perk.
 
 ### CE4016 {#ce4016}
 
@@ -3158,7 +3199,7 @@ The orphan rule of [CE4012](#ce4012), at a type no unit declares: a primitive, a
 
 **Message:** `cannot clone '{type}': the type parameter '{param}' has no constraint 'Clone'`
 
-A generic body is checked one time, where it is written. A type parameter is opaque there: the body knows only what its constraints promise. `.clone()` makes a deep copy, and a deep copy of a value that holds a resource is a second handle. So a body can clone a value of a type parameter, or of a type that holds one (a `List@(T)`, a `Box@(T)`), only when the parameter declares the constraint `Clone`. Every type that holds no resource satisfies `Clone`. A handle does not; `.share()` is the way to get a second owner of a handle. Add `Clone` to the constraints: `@(T: Clone)`. The note points at the type parameter. [CE2431](#ce2431) is the refusal of a concrete type that holds a resource. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
+A generic body is checked one time, where it is written. A type parameter is opaque there: the body knows only what its constraints promise. `.clone()` makes a deep copy, and a deep copy of a value that holds a resource is a second handle. So a body can clone a value of a type parameter, or of a type that holds one (a `List@(T)`, a `Box@(T)`), only when the parameter declares the constraint `Clone`. A default body of a perk method is checked the same way, with `Self` as its one opaque type parameter: it clones `Self` only when `Clone` is in the closure of the perk, and the help asks for a superperk (`perk Twin: Clone:`), because `Self` has no type-parameter list. Every type that holds no resource satisfies `Clone`. A handle does not; `.share()` is the way to get a second owner of a handle. Add `Clone` to the constraints: `@(T: Clone)`. The note points at the type parameter. [CE2431](#ce2431) is the refusal of a concrete type that holds a resource. An element of a pack, which an `expand` binds, is a type parameter for this rule: it has what the constraints of the pack promise, and nothing more.
 
 ### CE4019 {#ce4019}
 
@@ -3179,6 +3220,61 @@ A `Drop` implementation says how each value of a type releases what it holds. A 
 **Help:** `to end the value early, let it leave its scope, give it to a function with 'nom', or declare a 'nom self' method on the type (as 'close()' on a stdlib handle)`
 
 The compiler runs the `drop()` method of the predefined `Drop` perk at the scope exit of each value, one time. The contract takes `poke self`, so a written call does not end the life of its receiver: the value stays live, and the scope exit runs `drop()` again. Thus a written call of the `drop` method of `Drop` is an error in every position: on a value, through a `Drop` constraint, and on a field inside a destructor (the compiler destroys the owning fields after `drop()`). The rule reads the perk, not the name: a method `drop` of a user perk is an ordinary method. To end a value early, let it leave its scope, give it to a function with `nom`, or declare a `nom self` method on the type (the `close()` pattern of the stdlib handles). Rust refuses the same call (E0040, explicit use of a destructor method).
+
+### CE4021 {#ce4021}
+
+**Error** · perk
+
+**Message:** `a cycle of superperks: {cycle}`
+
+**Help:** `remove one superperk of the cycle`
+
+`perk A: B` makes `B` a superperk of `A`, and the relation is transitive. A perk cannot be its own superperk, directly (`perk A: A`) or through other perks (`perk A: B`, `perk B: A`). The closure of such a perk has no end. The caret is at the edge that closes the cycle, and there is a note at each edge. Remove one superperk of the cycle. The compiler cuts the closing edge, so the later passes read the other perks as written. See [Perk contracts](design/perk-contracts.md), PC15.
+
+### CE4022 {#ce4022}
+
+**Error** · perk
+
+**Message:** `'{type}' implements '{perk}' and does not satisfy its superperk '{parent}'`
+
+**Help:** `implement it: 'extend {type} with {parent}'`
+
+`perk A: B` promises that each type with `A` also has `B`. Thus `extend X with A` requires that `X` has each direct superperk of `A`: a written implementation of it, a template that covers `X`, or a derived contract: a struct or an enum derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its fields. There is no implied implementation: `extend X with A` does not implement `B`. The order of the `extend` blocks does not matter. The check asks whether `X` has `B` itself: a superperk that `B` needs and `X` does not have is the fault of `extend X with B`, and it is reported there, one time. The note points at the superperk in `perk A: B`. The predefined `Ord` has no such note, because it has no source. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` gets no CE4006: the CE4022 at the written implementation is the one diagnostic. The predefined `Ord` has the superperk `Eq` (PC5): `extend X with Ord` needs an `Eq` for `X`, written or derived, and a struct or an enum derives one. On a generic or an array target (`extend@(T) Box@(T) with A`), the target must have `B` with the bounds that it declares; a template of `B` with a bound that the target of `A` does not declare does not count. An instance of a generic type that no unit reaches (`extend Box@(string) with Key`) is judged as if it were used. One fault gives one diagnostic: a call or a type that passes `X` to a constraint `T: A` is refused with no [CE4006](#ce4006), because this error at the implementation is the cause. Rust has the same rule: `trait A: B` requires `impl B for X` beside `impl A for X`. See [Perk contracts](design/perk-contracts.md), PC16.
+
+### CE4023 {#ce4023}
+
+**Error** · perk
+
+**Message:** `'Self' cannot stand in {place}`
+
+**Help:**
+
+- `'Self' names the implementing type in a perk definition and in a perk implementation ('extend T with P:'); write the type name here`
+- `'Self' is a reserved type name; rename the type parameter ('@(T)')`
+
+`Self` names the type that implements a perk. It is valid in two places: in a perk definition, where it is the type that will implement the perk, and in a perk implementation `extend T with P:`, where it is `T`, in the signatures and in the bodies. The written `T` stays valid beside it. With a generic target `extend@(T) Box@(T) with P`, `Self` is `Box@(T)`. In every other place there is no implementing type for `Self` to name: a function, a plain extension (`extend Point twin() Self`), a struct field, the target of an implementation. Write the type name there.
+
+The error channel of a perk method cannot be `Self` (`fn f() i32 | Self`): an implementing type is not always an error type. `Self` is a reserved type name, so a struct, an enum, an error type or a perk cannot have it as its name, and a type parameter cannot either (`struct Box@(Self)`, `fn f@(Self)()`, `extend@(Self) Box@(Self)`): the error is at the type parameter, and a use of `Self` in that declaration is not reported again. `Self.make()` is a static call on the implementing type in a perk implementation, and this error in every other body. A constructor call `Self(...)` is not in the language; a body writes the type name to construct a value. See [Perk contracts](design/perk-contracts.md), PC1, PC2 and PC23.
+
+### CE4024 {#ce4024}
+
+**Error** · perk
+
+**Message:** `'Drop' cannot be a superperk of '{perk}'`
+
+**Help:** `implement 'Drop' on the resource type itself`
+
+A constraint `T: A` promises each superperk of `A`. With `perk A: Drop`, a generic body could call `drop()` through `T`, and [CE4020](#ce4020) forbids a written call of `drop()`: the compiler runs it one time, at the scope exit. A resource type implements `Drop` directly. Remove `Drop` from the superperks. See [Perk contracts](design/perk-contracts.md), PC17.
+
+### CE4025 {#ce4025}
+
+**Error** · perk
+
+**Message:** `an iterator is not a target of a perk implementation: '{target}'`
+
+**Help:** `an extension method gives an iterator a method: '{header} {method}(...)'`
+
+An iterator (`Iterator@(T)`, `Iterator@(i32)`) is a target of an extension method, but not of a perk implementation. To add a method to an iterator, write it as an extension method: `extend@(T) Iterator@(T) show() string:`. The implementation is refused at its target, and this is the one diagnostic for the target: a call of one of its methods adds no second error. A name in the item type that names no type (`Iterator@(Strnig)`) is a different fault, and it is [CE2001](#ce2001) beside this one. An unknown perk (`with Nope`) is not reported here: the fix that the help gives (an extension method) removes the perk name. See [Iteration](design/iteration.md).
 
 ## CE5xxx: Foreign function interface errors {#ce5xxx}
 
@@ -3578,10 +3674,10 @@ A bound stands in the type-parameter list of a declaration: `fn f@(T: Clone)`, `
 **Help:**
 
 - `write the marker on a named function that holds the loop`
-- `write the marker on the implementation method`
+- `write the marker on the implementation method, or give the perk method a default body`
 - `remove the marker; a C function has no index for Sushi to uncheck`
 
-The `dont_panic because "<reason>"` marker removes the bounds check of each `[]` in the body of the declaration that carries it. So it stands only on a named declaration with a body: a free function, a static, an extension method, a perk implementation method and a conversion. A perk contract method and an extern have no body, and the marker on one would remove nothing. A lambda is refused because the lift pass makes it a function of its own, which can run after the marked function returned, outside the guards that the `because` text states. The marker also does not reach a lambda in a marked body: the indexes there keep their check. See [the dont_panic design](design/dont-panic.md).
+The `dont_panic because "<reason>"` marker removes the bounds check of each `[]` in the body of the declaration that carries it. So it stands only on a named declaration with a body: a free function, a static, an extension method, a perk implementation method, a perk method with a default body and a conversion. A perk method with no body and an extern have no body, and the marker on one would remove nothing. A lambda is refused because the lift pass makes it a function of its own, which can run after the marked function returned, outside the guards that the `because` text states. The marker also does not reach a lambda in a marked body: the indexes there keep their check. See [the dont_panic design](design/dont-panic.md).
 
 ## CE7xxx: Documentation block errors {#ce7xxx}
 

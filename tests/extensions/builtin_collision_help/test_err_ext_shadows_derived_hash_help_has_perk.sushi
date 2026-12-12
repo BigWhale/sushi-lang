@@ -1,0 +1,14 @@
+# The help of CE2097 suggests a perk implementation when the built-in yields to a perk:
+# the derived 'hash()' of a struct.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "through a perk implementation ('extend Point with <Perk>')"
+struct Point:
+    i32 x
+
+extend Point hash() u64:
+    return 7 as u64
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.hash())
+    return 0

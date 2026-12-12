@@ -1,0 +1,27 @@
+##: A perk with a default body, documented from inside the body. :##
+# A doc block first in a default body of a perk documents the method (#1476), and
+# `--warn-missing-docs` reads it there. Its `- Parameter` tag names a parameter of the
+# method.
+# COMPILER_FLAGS: --warn-missing-docs
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+
+##: Things with a label. :##
+perk Describe:
+    ##:
+    The label of the value.
+
+    - Returns: The label.
+    :##
+    fn label() string
+    fn padded(i32 width) string:
+        ##:
+        The label, with a width.
+
+        - Parameter width: The width to keep.
+        - Returns: The label and the width.
+        :##
+        return "{self.label()} {width}"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

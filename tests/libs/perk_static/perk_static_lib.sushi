@@ -1,0 +1,8 @@
+# A library that exports a perk with a static method, and a generic function that calls
+# it through a type parameter.
+
+public perk Default:
+    static fn default() Self
+
+public fn make@(T: Default)() T:
+    return T.default()

@@ -45,16 +45,10 @@ def template_covers(generic_perk_impls: Any, ty: Type, perk_name: str,
     only the instances that satisfy it (#1070): the predicate the cutters read.
     """
     from sushi_lang.semantics.generics.constraints import target_bounds_hold
-    from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
-    from sushi_lang.semantics.typesys import DynamicArrayType
+    from sushi_lang.semantics.generics.perk_copies import template_base
     if not generic_perk_impls:
         return False
-    if isinstance(ty, DynamicArrayType):
-        return any(template.impl.perk_name == perk_name
-                   and target_bounds_hold(template.target_bounds, (ty.base_type,), holds)
-                   for template in generic_perk_impls.templates(ARRAY_BASE_KEY))
-    base = getattr(ty, "generic_base", None)
-    args = getattr(ty, "generic_args", None)
+    base, args = template_base(ty)
     if not base or not args:
         return False
     return any(template.impl.perk_name == perk_name

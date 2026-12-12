@@ -1,0 +1,22 @@
+# Two perks give one static name to one type: CE4015.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+perk Default:
+    static fn make() Self
+
+perk Fresh:
+    static fn make() Self
+
+struct Point:
+    i32 x
+
+extend Point with Default:
+    static fn make() Point:
+        return Point(0)
+
+extend Point with Fresh:
+    static fn make() Point:
+        return Point(1)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

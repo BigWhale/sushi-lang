@@ -1,0 +1,32 @@
+# One fault, one diagnostic, with an indirect superperk: `Dog` has `B` and `C` and not
+# `A`. The struct instance `Kennel@(Dog)` is refused with no CE4006, and the one CE4022
+# is at `extend Dog with B`, the implementation that names `A` as a direct superperk.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+# EXPECT_STDERR_CONTAINS: 'Dog' implements 'B' and does not satisfy its superperk 'A'
+perk A:
+    fn a() i32
+
+perk B: A:
+    fn b() i32
+
+perk C: B:
+    fn c() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with B:
+    fn b() i32:
+        return 2
+
+extend Dog with C:
+    fn c() i32:
+        return 3
+
+struct Kennel@(T: C):
+    T d
+
+fn main() i32:
+    let Kennel@(Dog) k = Kennel(Dog(3))
+    println("{k.d.c()}")
+    return 0

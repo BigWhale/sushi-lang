@@ -1,0 +1,26 @@
+# A constraint that names a subperk and its superperk (`T: Loud + Named`) reaches one
+# home for each method: no CE4015, and the body calls a method of each perk.
+# EXPECT_STDOUT_EXACT: "dog 3\n"
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with Named:
+    fn name() string:
+        return "dog"
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+fn shout@(T: Loud + Named)(T x) string:
+    return "{x.name()} {x.volume()}"
+
+fn main() i32:
+    println(shout(Dog(3)))
+    return 0

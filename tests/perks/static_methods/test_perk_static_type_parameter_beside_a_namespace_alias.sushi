@@ -1,0 +1,21 @@
+# A type parameter `T` and a namespace alias `sp` of other names stand in one unit: in
+# `T.default()` the name is the type parameter, in the template check and in each copy
+# alike, and `sp.Spot` reads the alias. A type parameter with the name of an alias is
+# CE3026, which `tests/namespaces/type_parameter_alias/` pins.
+# EXPECT_STDOUT_EXACT: "7 1\n"
+use "helpers/spots" as sp
+
+perk Default:
+    static fn default() Self
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let sp.Spot s = sp.Spot(1)
+    println("{make@(i32)()} {s.x}")
+    return 0

@@ -7,7 +7,7 @@ from typing import Callable, Optional, Sequence, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.iterators import CONTAINER_ITERATORS
-from sushi_lang.semantics.generics.opaque import bound_hint, note_opaque
+from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
 from sushi_lang.semantics.ownership import TypeClass
@@ -102,7 +102,7 @@ def emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[
     if param is not None:
         note_opaque(diag, param).help(
             f"a value of the type parameter '{param.written()}' moves, because a type "
-            f"argument can own; add 'Clone' to the constraints of '{param.written()}' "
+            f"argument can own; add 'Clone' to {bound_place(param)} "
             f"({bound_hint(param, 'Clone')}) and hand over `{name}.clone()` before "
             f"the move")
     diag.emit()
@@ -309,7 +309,8 @@ def no_clone_reason(checker: 'BorrowChecker', text: str, ty) -> str:
     param = opaque_without_clone(checker, ty)
     if param is not None:
         return (f"'{text}' holds the type parameter '{param.written()}', which has a "
-                f"clone only with 'Clone' in its constraints ({bound_hint(param, 'Clone')})")
+                f"clone only with 'Clone' in its {bound_word(param)}s "
+                f"({bound_hint(param, 'Clone')})")
     return f"'{text}' owns a resource and cannot be cloned"
 
 
@@ -332,7 +333,7 @@ def escape_help(checker: 'BorrowChecker', text: str, ty, value_type=None, *,
     param = opaque_without_clone(checker, ty if value_type is None else value_type)
     if param is not None:
         name = param.written()
-        clone = f"add 'Clone' to the constraints of '{name}' ({bound_hint(param, 'Clone')})"
+        clone = f"add 'Clone' to {bound_place(param)} ({bound_hint(param, 'Clone')})"
         tail = use_of_copy.tail if use_of_copy is not None else ""
         if not handover:
             return f"{clone}, and take an independent value with `{text}.clone()`"

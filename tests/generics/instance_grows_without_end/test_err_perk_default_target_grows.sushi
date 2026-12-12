@@ -1,0 +1,28 @@
+# A default body of a perk calls itself on 'Wrap@(Self)'. The copy of the default for
+# each instance of 'Wrap' names a copy for a larger instance, so the chain has no end.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: test_err_perk_default_target_grows.sushi:9:16: error [CE0151]
+perk Describe:
+    fn label() string
+    fn deep() string:
+        let Wrap@(Self) w = Wrap(1)
+        return w.deep()
+
+struct Point:
+    i32 x
+
+struct Wrap@(T):
+    i32 n
+
+extend Point with Describe:
+    fn label() string:
+        return "pt"
+
+extend@(T) Wrap@(T) with Describe:
+    fn label() string:
+        return "w"
+
+fn main() i32:
+    let Point p = Point(2)
+    println(p.deep())
+    return 0

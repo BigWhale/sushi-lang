@@ -474,15 +474,18 @@ constraints promise, and nothing more. The predefined perks give these operation
 | Constraint | What the body may do with a `T` |
 |---|---|
 | `Eq` | `a == b`, `a != b`, `a.eq(b)`, and `contains` / `index_of` on a container of `T` |
-| `Ord` | `a < b`, `a <= b`, `a > b`, `a >= b`, `a.compare(b)` |
+| `Ord` | `a < b`, `a <= b`, `a > b`, `a >= b`, `a.compare(b)`, and all that `Eq` gives |
 | `Display` | a hole `"{x}"`, `print(x)`, `println(x)`, `x.to_str()` |
 | `Hashable` | `x.hash()` |
 | `Clone` | `x.clone()`, and `.clone()` of a `List@(T)`, a `Box@(T)` or a `Maybe@(T)` |
 | `Hashable + Eq` | a `HashMap@(T, V)` key |
 
-A user perk gives its own methods. There are no bundles: `T: Ord` does not give `==`, so
-write `@(T: Eq + Ord)`. Arithmetic on a `T` has no constraint, and it is refused
-([`CE2518`](error-catalog.md#ce2518)). So are a field of `T` ([`CE2106`](error-catalog.md#ce2106)) and a cast of `T` ([`CE2014`](error-catalog.md#ce2014)).
+A user perk gives its own methods. A bundle (`perk Key: Hashable + Eq`) names a set of
+perks. `T: Ord` gives `==` and `!=` too, because `Ord` has the superperk `Eq`. Arithmetic
+on a `T` has no constraint, and it is refused ([`CE2518`](error-catalog.md#ce2518)). So are
+a field of `T`
+([`CE2106`](error-catalog.md#ce2106)) and a cast of `T`
+([`CE2014`](error-catalog.md#ce2014)).
 
 `Clone` is satisfied by every type that holds no resource. A handle (`File`, `TcpStream`)
 does not satisfy it, because a deep copy of a handle would close one descriptor two times.
@@ -1131,7 +1134,7 @@ let Box@(bool) b3 = Box(value: true)
 |---|---|
 | A perk cannot have type parameters (`perk Conv@(T):`) | [`CE4010`](error-catalog.md#ce4010) |
 | A perk method cannot declare its own type parameters: in the perk declaration the parser refuses `fn make@(U)`, and in an implementation the compiler refuses `fn show@(U)` | [`CE6001`](error-catalog.md#ce6001) (perk), [`CE4010`](error-catalog.md#ce4010) (implementation) |
-| A perk has no inheritance, no default implementation, no `Self` and no static method | [`CE4014`](error-catalog.md#ce4014) for a static |
+| `Self` is valid only in a perk and in a perk implementation, and a type parameter cannot be named `Self` (a perk method can have a default body: see [Perks](perks.md#default-method-bodies)) | [`CE4023`](error-catalog.md#ce4023) for a misplaced `Self` |
 | A bare-parameter lambda to a generic cannot be inferred; declare its parameter types (`\|i32 x\| ...`) | [`CE2060`](error-catalog.md#ce2060) (function), [`CE2063`](error-catalog.md#ce2063) (method-level parameter) |
 | A method call has no explicit `@(...)` slot | [`CE6102`](error-catalog.md#ce6102) |
 | Explicit type arguments are all or nothing | [`CE2062`](error-catalog.md#ce2062) |
@@ -1146,7 +1149,6 @@ let Box@(bool) b3 = Box(value: true)
 | A function type or a tuple type as an extension or perk-implementation target | [`CE2110`](error-catalog.md#ce2110) |
 | A nested array as an array extension target (`extend T[][]`, `extend i32[3][]`); `extend@(T) T[]` covers the nested receiver | [`CE2101`](error-catalog.md#ce2101) |
 | No arithmetic on a type parameter, and no generic numbers (no constraint gives `+` or a numeric literal of type `T`) | [`CE2518`](error-catalog.md#ce2518) |
-| No perk bundles: `T: Ord` does not give `==`; write `@(T: Eq + Ord)` | [`CE2514`](error-catalog.md#ce2514) |
 | `Clone` is decided by the compiler; `extend X with Clone` is refused | [`CE4017`](error-catalog.md#ce4017) |
 | A bound outside the top level of an `extend` target | [`CE6110`](error-catalog.md#ce6110) |
 | A bound in the target of a `Drop` implementation | [`CE4019`](error-catalog.md#ce4019) |

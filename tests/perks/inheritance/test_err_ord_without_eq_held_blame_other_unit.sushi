@@ -1,0 +1,29 @@
+# `A` is in another unit, with an explicit `Ord` and no `Eq`; `S` and `X` are here, and
+# `S` holds `X`. Each implementation is a fault of its own (CE4022). CW1001 is the
+# unused `other` of `A`.
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE4022, CE4022
+# EXPECT_STDERR_CONTAINS: 'A' implements 'Ord' and does not satisfy its superperk 'Eq'
+# EXPECT_STDERR_CONTAINS: 'X' implements 'Ord' and does not satisfy its superperk 'Eq'
+use "helpers/ord_no_eq_unrelated"
+
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct S:
+    X x
+
+fn one() i32:
+    return 1
+
+fn m@(T: Ord)(T a, T b) bool:
+    return a < b
+
+fn main() i32:
+    let S a = S(X(one))
+    let S b = S(X(one))
+    println("{m(a, b)}")
+    return 0

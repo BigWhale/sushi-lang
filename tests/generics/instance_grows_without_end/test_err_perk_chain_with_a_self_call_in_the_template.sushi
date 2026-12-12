@@ -1,0 +1,29 @@
+# The template calls a method of the same perk on self ('self.base()') before it calls the
+# method on a larger instance. A call of a copy in its own body is no link of a chain, so
+# the copies for the smaller instances, which only the type arguments name, start no chain.
+# The chain starts at the call in main, and the growth rule refuses the ninth copy, as for
+# the generic function with the same body ('deep@(T)' refuses its copy for
+# 'T = Wrap@(...)' with seventeen levels). The answer is the same in each run.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_with_a_self_call_in_the_template.sushi:24:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "the copy 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))))))))))).deep'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_with_a_self_call_in_the_template.sushi:28:13"
+perk Deep:
+    fn deep() i32
+    fn base() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn base() i32:
+        return self.n
+
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.base() + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.deep())
+    return 0

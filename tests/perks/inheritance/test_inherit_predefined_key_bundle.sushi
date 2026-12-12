@@ -1,0 +1,28 @@
+# A bundle of predefined perks: `perk MyKey: Hashable + Eq` has no method of its own.
+# A type parameter `K: MyKey` is a HashMap key, and `==` holds on it. The derived
+# `Hashable` and `Eq` of `Point` satisfy the superperks.
+# EXPECT_STDOUT_EXACT: "2 true\n"
+use <collections/hashmap>
+
+perk MyKey: Hashable + Eq
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with MyKey
+
+fn count@(K: MyKey)(nom K a, nom K b) i32:
+    let HashMap@(K, i32) m = HashMap.new()
+    m.insert(a, 1)
+    m.insert(b, 2)
+    let i32 n = m.len() as i32
+    m.free()
+    return n
+
+fn same@(K: MyKey)(K a, K b) bool:
+    return a == b
+
+fn main() i32:
+    println("{count(nom Point(1, 2), nom Point(3, 4))} {same(Point(1, 2), Point(1, 2))}")
+    return 0

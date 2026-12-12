@@ -1,0 +1,24 @@
+# One method of a perk template with two calls that each grow without end: two faults, so two
+# CE0151, one at each growing call.
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: test_err_perk_method_two_growing_calls.sushi:19:16: error [CE0151]
+# EXPECT_STDERR_CONTAINS: test_err_perk_method_two_growing_calls.sushi:19:24: error [CE0151]
+perk A:
+    fn a() i32
+
+struct Wrap@(T):
+    i32 n
+
+struct Two@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        let Wrap@(Two@(T)) v = Wrap(1)
+        return w.a() + v.a()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    return 0

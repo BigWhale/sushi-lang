@@ -1,0 +1,29 @@
+# The concrete implementation of B comes first, so CE4015 refuses the template of A.
+# The template is refused for every instance of 'Box', so a call of its method 'more'
+# gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+# EXPECT_STDERR_CONTAINS: test_err_refused_template_mutes_call.sushi:21:8: error [CE4015]
+struct Box@(T):
+    T v
+
+perk A:
+    fn tag() i32
+    fn more() i32
+
+perk B:
+    fn tag() i32
+
+extend Box@(i32) with B:
+    fn tag() i32:
+        return 2
+
+extend@(T) Box@(T) with A:
+    fn tag() i32:
+        return 1
+    fn more() i32:
+        return 3
+
+fn main() i32:
+    let Box@(f64) b = Box(1.0)
+    println("{b.more()}")
+    return 0

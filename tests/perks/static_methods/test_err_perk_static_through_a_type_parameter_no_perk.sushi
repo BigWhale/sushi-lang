@@ -1,0 +1,10 @@
+# `T.empty()` where no perk declares a static `empty`: CE2102, with a note that `T` is
+# opaque. Before #1475 this was CE1001 at `T`.
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: "no perk declares 'static fn empty'"
+fn make@(T)() T:
+    return T.empty()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

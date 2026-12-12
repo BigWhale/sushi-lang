@@ -21,7 +21,8 @@ from sushi_lang.semantics.typesys import Type, UnknownType
 
 # A kind with nothing inside it. Named rather than implied, so the gate can tell a
 # deliberate leaf from a forgotten arm.
-TERMINAL_KINDS = frozenset({"BuiltinType", "ForeignPtrType", "TypeParameter"})
+TERMINAL_KINDS = frozenset({
+    "BuiltinType", "ForeignPtrType", "TypeParameter", "ReceiverType"})
 
 
 # The ARM TABLE: each composite kind, and the attributes that carry the types it holds.

@@ -1,0 +1,18 @@
+# A template implementation misses `name`, which the contract of `Show` promises
+# (CE4005). The call `b.name()` on an instance is the same fault: no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+perk Show:
+    fn show() string
+    fn name() string
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Show:
+    fn show() string:
+        return "b"
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println(b.name())
+    return 0

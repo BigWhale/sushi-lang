@@ -1,4 +1,4 @@
-# The marker on a perk contract method is refused: a contract has no body.
+# The marker on a perk method with no body is refused: only a method with a body (a default) can carry it.
 # EXPECT_ERROR_CODES_EXACT: CE6111
 
 perk Indexed:

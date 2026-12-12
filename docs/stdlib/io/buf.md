@@ -14,7 +14,7 @@ use <io/buf>
 
 The module is bundled Sushi source, merged as a compilation unit when imported. It
 re-exports [`<io/contracts>`](contracts.md), so `IoError`, `SeekFrom`, the three perks and
-the generic function `read_all` come with it; a program that buffers a `File` imports `<io/fs>` too, for the `File` name.
+the default methods of `Reader` come with it; a program that buffers a `File` imports `<io/fs>` too, for the `File` name.
 
 ## Overview
 
@@ -26,7 +26,7 @@ buffered handle and the plain one alike.
 
 | type | constructor | reads / writes | ends with |
 |---|---|---|---|
-| `BufReader@(R)` | `BufReader.new(nom src, i64 cap)` | `read_line`, `read`, `read_bytes`, `read_all`, `fill` | `lines`, `into_inner` |
+| `BufReader@(R)` | `BufReader.new(nom src, i64 cap)` | `read_line`, `read`, `read_bytes`, `read_text`, `read_all`, `fill` | `lines`, `into_inner` |
 | `BufWriter@(W)` | `BufWriter.new(nom dst, i64 cap)` | `write`, `write_bytes`, `write_line`, `flush`, `drain_if_full` | `finish`, `into_inner` |
 | `Lines@(R)` | `r.lines()` | `next` | -- |
 
@@ -81,9 +81,9 @@ to 3 bytes longer than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8
 
 ### `read_all() string | IoError`
 
-Everything left, held in memory at once. A large input wants `read_line()` in a loop. The
-method forwards to the generic [`read_all`](contracts.md#read_all) of `<io/contracts>`, so
-`r.read_all()` and `read_all(poke r)` give the same answer.
+Everything left, held in memory at one time. A large input wants `read_line()` in a loop.
+A `BufReader` gets this method from the [default methods](contracts.md#the-default-methods-of-reader)
+of `Reader`; `read_text(max)` comes the same way, and `read()` calls it.
 
 ### `fill() bool | IoError`
 
@@ -289,7 +289,7 @@ fn main() i32:
         Result.Err(_) -> return 1
 ```
 
-The extra verbs only a buffer can offer -- `read_line`, `read_all`, `lines`, `fill`,
+The extra verbs only a buffer can offer -- `read_line`, `lines`, `fill`,
 `write_line` -- stay concrete methods of the buffered type. A contract for that direction
 (Rust's `BufRead`) does not exist.
 

@@ -1,0 +1,11 @@
+# A type parameter has the name of a namespace alias of ANOTHER unit. That is no
+# collision: an alias binds a name in the unit that wrote it.
+# EXPECT_STDOUT_EXACT: "9 3\n"
+use "helpers/aliased"
+
+fn same@(T)(nom T v) T:
+    return v
+
+fn main() i32:
+    println("{reach()} {same(nom 3)}")
+    return 0

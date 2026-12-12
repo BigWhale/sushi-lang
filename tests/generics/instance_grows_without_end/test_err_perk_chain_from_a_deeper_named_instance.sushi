@@ -1,0 +1,25 @@
+# The program names a deep instance of the target, 'Wrap@(...)' with ten levels, and calls
+# the perk method on it. The chain starts at that call, as the chain of the generic function
+# 'deep@(T)(Wrap@(T) self)' with the same body does. The copies for the smaller instances,
+# which only the type arguments name, are no link of the chain. So the growth rule refuses
+# the ninth copy of the chain, with eighteen levels, at the call in the template, and the
+# note is at the call in main. The answer is the same in each run.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_from_a_deeper_named_instance.sushi:20:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "the copy 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))))))))))).deep'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_from_a_deeper_named_instance.sushi:24:13"
+perk Deep:
+    fn deep() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.deep())
+    return 0

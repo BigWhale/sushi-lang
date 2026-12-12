@@ -1,0 +1,16 @@
+# A perk method that CE2097 refuses, called through a constraint of a generic function:
+# the CE2097 at the declaration is the one diagnostic, with no internal error (CE0149).
+# EXPECT_ERROR_CODES_EXACT: CE2097
+perk Counted:
+    fn len() i32
+
+extend string with Counted:
+    fn len() i32:
+        return 5
+
+fn count@(T: Counted)(T x) i32:
+    return x.len()
+
+fn main() i32:
+    println(count("abc"))
+    return 0

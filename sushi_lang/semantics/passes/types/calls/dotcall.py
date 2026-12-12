@@ -19,13 +19,14 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.opaque import holds_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.list_lend import LEND_HELP, lent_array
 from sushi_lang.semantics.method_effects import receiver_convention
 from sushi_lang.semantics.param_modes import Convention, receiver_mode
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type
 from .methods import (AMBIGUOUS, RESOLUTION_REPORTED, declaration_was_refused,
-                      explain_unpromised_method, extension_answering)
+                      explain_unpromised_method, extension_answering, resolve_method)
 from ..call_facts import declaring_units
 from ..method_registry import METHOD_TYPE_REGISTRY, MethodFamily
 
@@ -126,7 +127,8 @@ def reject_unknown_method(validator: 'TypeValidator', receiver_type: Type, name:
     """CE2008 for a method that no rung answers. When the collect pass refused an extension
     or a perk implementation of this name on this type, it reported that fault: the call
     reports nothing, and the body holds that error (`refused_before`). A `T[]` method that
-    a `List@(T)` is not lent to is CE2134, with the help of the lend."""
+    a `List@(T)` is not lent to is CE2134, with the help of the lend. A static of the name
+    on a concrete type gets the help that names the call on the type."""
     if declaration_was_refused(validator, receiver_type, name):
         validator.refused_before = True
         return
@@ -139,6 +141,11 @@ def reject_unknown_method(validator: 'TypeValidator', receiver_type: Type, name:
     diag = er.emit_with(validator.reporter, er.ERR.CE2008, loc,
                         name=f"{display_type(receiver_type)}.{name}")
     explain_unpromised_method(validator, diag, receiver_type, name)
+    if not holds_opaque(receiver_type) and resolve_method(
+            validator, receiver_type, name, report=False,
+            static=True) not in (None, RESOLUTION_REPORTED):
+        diag.help(f"'{name}' is a static method: call it as "
+                  f"'{display_type(receiver_type)}.{name}(...)'")
     diag.emit()
 
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Optional, Set, Tuple, TYPE_CHECKING
 
 from sushi_lang.semantics.generics.types import GenericTypeRef
+from sushi_lang.semantics.receiver import contains_receiver
 from sushi_lang.semantics.type_walk import walk_named_types
 
 if TYPE_CHECKING:
@@ -48,7 +49,9 @@ def collect_type_instantiations(
         visited = set()
 
     for inner in walk_named_types(ty, structs, enums):
-        if not isinstance(inner, GenericTypeRef):
+        # `Maybe@(Self)` in a perk contract names no instantiation: `Self` is filled in
+        # for each implementation, and that implementation names its own (PC1).
+        if not isinstance(inner, GenericTypeRef) or contains_receiver(inner):
             continue
 
         resolved_type_args = resolver.resolve_type_args(inner.type_args)

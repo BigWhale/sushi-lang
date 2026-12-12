@@ -1,0 +1,15 @@
+# A type parameter of a generic extension target has the name of a namespace alias of
+# its unit.
+# EXPECT_ERROR_CODES_EXACT: CE3026
+use "helpers/spots" as T
+
+struct Box@(U):
+    U v
+
+extend@(T) Box@(T) tag() i32:
+    return T.LIMIT
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.tag()}")
+    return 0

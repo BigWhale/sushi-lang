@@ -1,0 +1,10 @@
+# A generic-target extension static is judged on the base name of its target, with no
+# instance of the target: 'List.new()' is a built-in static (CE2097).
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+extend@(T) List@(T) static new() List@(T):
+    return List.with_capacity(2)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

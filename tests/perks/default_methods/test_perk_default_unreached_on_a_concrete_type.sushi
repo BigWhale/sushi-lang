@@ -1,0 +1,22 @@
+# A concrete implementation omits a default, and no call reaches the default. The program
+# has no copy of it (#1516).
+# EXPECT_IR_FUNCTION: Point_label
+# EXPECT_IR_NO_FUNCTION: Point_describe
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "point\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.label())
+    return 0

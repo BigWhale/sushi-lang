@@ -1,0 +1,19 @@
+# The contract takes `s` with `nom`, and the implementation borrows it: CE4004 (#1511). The
+# mode of a parameter is part of the contract, as the receiver mode is.
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: "'Keeper' requires fn keep(peek self, nom string s) i32"
+perk Keeper:
+    fn keep(peek self, nom string s) i32
+
+struct Shelf:
+    i32 n
+
+extend Shelf with Keeper:
+    fn keep(peek self, string s) i32:
+        return self.n + (s.len() as i32)
+
+fn main() i32:
+    let Shelf sh = Shelf(1)
+    let string s = "Mostly Harmless"
+    println("{sh.keep(s)} {s}")
+    return 0

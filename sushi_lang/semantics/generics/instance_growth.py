@@ -15,10 +15,21 @@ written type argument (`wrap(nom Box(5))`) grows one time and stops.
 """
 from __future__ import annotations
 
-from typing import Iterable, Mapping
+from collections import Counter
+from dataclasses import dataclass
+from typing import Any, Iterable, Iterator, Protocol
 
 from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import Type
+
+class Lookup(Protocol):
+    """What the rule reads of a parent map, a site map and a record map: `get` and an
+    index. A dict is one; a `GrowthView` gives lookups that answer with a function."""
+
+    def get(self, key: Any, default: Any = None) -> Any: ...
+
+    def __getitem__(self, key: Any) -> Any: ...
+
 
 # How many earlier and smaller copies of one template a chain may hold before it is
 # judged to grow without end.
@@ -38,23 +49,73 @@ def type_arguments_size(type_args: Iterable[Type]) -> int:
     return size
 
 
-def grows_without_end(key: object, template: object, size: int,
-                      parents: Mapping[object, object],
-                      records: Mapping[object, tuple[object, int]]) -> bool:
-    """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?
-
-    `records` holds the template and the size of each key that was judged. A parent
-    with no record (an extension copy of a written type) counts for nothing.
-    """
-    smaller = 0
-    seen = {key}
-    current = parents.get(key)
+def chain_records(key: object, parents: Lookup,
+                  records: Lookup) -> Iterator[tuple[object, tuple]]:
+    """Each copy of the chain that ends at `key` that the rule judged, `key` first, as
+    (key, record). A parent with no record (an extension copy of a written type) is
+    passed over."""
+    seen: set = set()
+    current: object = key
     while current is not None and current not in seen:
         seen.add(current)
         record = records.get(current)
-        if record is not None and record[0] == template and record[1] < size:
-            smaller += 1
-            if smaller >= MAX_GROWTH:
-                return True
+        if record is not None:
+            yield current, record
         current = parents.get(current)
+
+
+def cycle_copies(key: object, parents: Lookup,
+                 records: Lookup) -> list:
+    """The copies of one turn of the cycle of the chain that ends at `key`: from `key` up
+    to the nearest earlier copy of its template, that copy not included.
+
+    Each copy of the turn has the site of one growing call of the cycle. A turn of one copy
+    is a template that calls itself: a second call of that template that grows is another
+    fault, also when a chain mixes the two calls (#1518). When no earlier copy of the
+    template of `key` is in the chain (a forced refusal counts none), the cycle is each copy
+    whose template comes back in the chain, and `key`. A template that the chain names one
+    time only (the generic function that started the chain, say) is not in the cycle: a
+    later chain that grows through it is another fault.
+    """
+    chain = list(chain_records(key, parents, records))
+    if not chain:
+        return []
+    first = chain[0][1][0]
+    for position, (_copy, record) in enumerate(chain[1:], start=1):
+        if record[0] == first:
+            return [copy for copy, _record in chain[:position]]
+    counts = Counter(record[0] for _copy, record in chain)
+    return [copy for copy, record in chain if counts[record[0]] > 1 or record[0] == first]
+
+
+def grows_without_end(key: object, template: object, size: int,
+                      parents: Lookup,
+                      records: Lookup, limit: int = MAX_GROWTH) -> bool:
+    """Does the chain that ends at `key` hold `limit` smaller copies of `template`?
+
+    `records` holds the template and the size of each key that was judged.
+    """
+    smaller = 0
+    for copy, record in chain_records(key, parents, records):
+        if copy != key and record[0] == template and record[1] < size:
+            smaller += 1
+            if smaller >= limit:
+                return True
     return False
+
+
+@dataclass(frozen=True)
+class GrowthView:
+    """The chain that the rule judges in place of the chain of a copy key: `node` is the
+    link that ends it, and `parent_of`, `site_of` and `record_of` answer for each link as
+    `Monomorphizer.parents`, `sites` and `instance_records` answer for a key. A perk copy
+    holds every method, so its chain is read for each method (`PerkCopies`). `limit` is
+    the count of smaller links that makes the chain grow without end. `note_key` is a key
+    whose chain gives the note of CE0151 when the chain of `node` starts at no written
+    call."""
+    node: object
+    parent_of: Lookup
+    site_of: Lookup
+    record_of: Lookup
+    limit: int = MAX_GROWTH
+    note_key: object = None

@@ -1,0 +1,13 @@
+# A default documented from above and from the first line of its body has two blocks
+# (CE7006).
+# EXPECT_ERROR_CODES_EXACT: CE7006
+perk Describe:
+    fn label() string
+    ##: The label in angle brackets. :##
+    fn describe() string:
+        ##: The label, again. :##
+        return "<{self.label()}>"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

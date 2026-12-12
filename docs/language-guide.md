@@ -1712,7 +1712,7 @@ To give one instantiation its own behaviour where a template already covers it, 
 **You cannot override a built-in method**: a method the compiler defines is always chosen before an extension method of the same name, so an extension that collides with one would be compiled and then never called. Sushi rejects it outright rather than letting it sit there looking like it works:
 
 ```sushi
-extend i32 hash() u64:      # error [CE2097]: extension method 'hash()' conflicts
+extend i32 hash() u64:      # error [CE2097]: method 'hash()' collides
     return 1 as u64         #                 with the built-in 'i32.hash()'
 ```
 

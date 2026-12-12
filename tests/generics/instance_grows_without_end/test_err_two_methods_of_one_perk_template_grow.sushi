@@ -1,0 +1,30 @@
+# Two methods of one perk template, and each one calls itself on a larger instance of the
+# target. These are two growing calls, so two faults and two CE0151, one at each call, each
+# with a note. The copy for the first instance is required by the first call in main, so the
+# two notes are at that call (#1518).
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_two_methods_of_one_perk_template_grow.sushi:21:16: error [CE0151]: the copies of the method 'a'"
+# EXPECT_STDERR_CONTAINS: "test_err_two_methods_of_one_perk_template_grow.sushi:24:16: error [CE0151]: the copies of the method 'b'"
+# EXPECT_STDERR_CONTAINS: "return w.a()\n  `                --+--\n  = note: this instance is required by the call here"
+# EXPECT_STDERR_CONTAINS: "return w.b()\n  `                --+--\n  = note: this instance is required by the call here"
+# EXPECT_STDERR_CONTAINS: "test_err_two_methods_of_one_perk_template_grow.sushi:28:13"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a()
+    fn b() i32:
+        let Wrap@(Wrap@(Wrap@(T))) w = Wrap(1)
+        return w.b()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    println(w.b())
+    return 0

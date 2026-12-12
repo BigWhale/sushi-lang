@@ -1,0 +1,19 @@
+public perk Describe:
+    fn label() string
+    fn describe() string:
+        return "[{self.label()}]"
+    static fn make() Self:
+        return Self.fresh()
+    static fn fresh() Self
+
+public struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "pt"
+    static fn fresh() Point:
+        return Point(7)
+
+public fn show@(T: Describe)(peek T t) string:
+    return t.describe()

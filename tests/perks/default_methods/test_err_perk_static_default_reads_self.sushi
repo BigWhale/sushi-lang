@@ -1,0 +1,11 @@
+# A static default has no receiver: `self` in its body is CE0134.
+# EXPECT_ERROR_CODES_EXACT: CE0134
+perk Make:
+    static fn make() Self
+    fn label() string
+    static fn named() string:
+        return self.label()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

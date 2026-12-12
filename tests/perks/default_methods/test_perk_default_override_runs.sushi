@@ -1,0 +1,25 @@
+# An implementation that writes a method with a default overrides the default: the
+# written method runs.
+# EXPECT_STDOUT_EXACT: "point\n[point]\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+    fn describe() string:
+        return "[{self.label()}]"
+
+fn show@(T: Describe)(peek T value) string:
+    return value.describe()
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.label())
+    println(show(peek p))
+    return 0

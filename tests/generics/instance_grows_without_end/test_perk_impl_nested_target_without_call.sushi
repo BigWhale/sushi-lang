@@ -1,0 +1,25 @@
+# A method of a generic-target perk implementation uses a larger instance of its target,
+# and calls no method of it. No copy names a larger copy, so the program compiles.
+# EXPECT_STDOUT_EXACT: "wpt\n"
+perk Describe:
+    fn label() string
+
+struct Point:
+    i32 x
+
+struct Wrap@(T):
+    T v
+
+extend Point with Describe:
+    fn label() string:
+        return "pt"
+
+extend@(T: Describe + Clone) Wrap@(T) with Describe:
+    fn label() string:
+        let Wrap@(Wrap@(T)) w = Wrap(Wrap(self.v.clone()))
+        return "w{w.v.v.label()}"
+
+fn main() i32:
+    let Wrap@(Point) w = Wrap(Point(2))
+    println(w.label())
+    return 0

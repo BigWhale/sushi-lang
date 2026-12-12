@@ -1,0 +1,16 @@
+# The twin of 'test_err_perk_chain_names_the_copy_a_function_chain_names': a generic
+# function with the body of the perk method grows without end, and the growth rule
+# refuses the copy whose type argument has eight levels of 'Wrap'.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "the copy 'deep@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))'"
+struct Wrap@(T):
+    i32 n
+
+fn deep@(T)(Wrap@(T) self) i32:
+    let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+    return deep(w)
+
+fn main() i32:
+    let Wrap@(i32) p = Wrap(1)
+    println(deep(p))
+    return 0

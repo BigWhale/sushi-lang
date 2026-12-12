@@ -112,6 +112,7 @@ def _enter_body(self, node, name: str, kind: str, ret, err_type, err_span) -> No
                            if has_channel(node) else None)
     self.body_conversion = getattr(node, "declared_conversion", None)
     self.body_instance_key = getattr(node, "instance_key", None)
+    self.body_method_name = getattr(node, "name", None)
     self.variable_types = {}
 
 
@@ -122,6 +123,7 @@ def _leave_body(self) -> None:
     self.channel_result = None
     self.body_conversion = None
     self.body_instance_key = None
+    self.body_method_name = None
     self.in_synthesized_body = False
 
 
@@ -235,7 +237,8 @@ def _validate_method_body(self, target_type, method, synthesized: bool) -> None:
     _enter_body(self, method, name, kind, method.ret, method.err_type,
                 method.err_span or method.name_span)
 
-    _register_self(self, target_type, getattr(method, "self_mode", None))
+    if not method.is_static:
+        _register_self(self, target_type, getattr(method, "self_mode", None))
 
     validate_and_register_parameters(self, method.params)
 
@@ -258,6 +261,12 @@ def validate_perk_template_bodies(self, target_type, impl: ExtendWithDef) -> Non
         _validate_method_body(self, target_type, method, False)
 
 
+def validate_perk_default_body(self, receiver, header: FuncDef) -> None:
+    """The body of the check of one default body of a perk (#1476). `receiver` is the
+    opaque `Self`: no written type names it, so it takes no type check of its own."""
+    _validate_method_body(self, receiver, header, False)
+
+
 def validate_extension_method(self, ext: ExtendDef) -> None:
     """Validate types within an extension method. The declaration IS the method."""
     synthesized = ext.home_unit is not None
@@ -276,7 +285,7 @@ def validate_perk_implementation_method(self, impl: ExtendWithDef) -> None:
     if is_written(impl) and reject_unnamable_implemented_perk(self, impl):
         return
 
-    validate_perk_implementation(impl, perk_def, self.reporter)
+    validate_perk_implementation(impl, perk_def, self.reporter, self.tables)
 
     # A GENERIC target resolves like a plain name, and it must: `self` needs the
     # instantiation's own StructType to read a field through, and the interned name is
@@ -296,7 +305,7 @@ def validate_perk_implementation_method(self, impl: ExtendWithDef) -> None:
             resolved_type, impl, self.tables, self.reporter)
 
     synthesized = not is_written(impl)
-    _validate_target_type(self, resolved_type, impl.target_type_span, synthesized)
+    _validate_target_type(self, impl.target_type, impl.target_type_span, synthesized)
 
     for method in impl.methods:
         _validate_method_body(self, resolved_type, method, synthesized)

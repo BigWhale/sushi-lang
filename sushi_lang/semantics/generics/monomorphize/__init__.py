@@ -12,6 +12,7 @@ from sushi_lang.internals.report import Reporter, Span
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.ast import FuncDef
+    from sushi_lang.semantics.generics.instance_growth import GrowthView, Lookup
     from sushi_lang.semantics.passes.collect.functions import GenericFuncDef, FunctionTable
     from sushi_lang.semantics.passes.collect.enums import EnumTable
     from sushi_lang.semantics.passes.collect.structs import StructTable
@@ -22,7 +23,7 @@ from .transformer import TypeSubstitutor
 from .types import TypeMonomorphizer, MonomorphizationDepthExceeded
 from .functions import FunctionMonomorphizer
 
-__all__ = ["Monomorphizer", "MonomorphizationDepthExceeded"]
+__all__ = ["Monomorphizer", "MonomorphizationDepthExceeded", "site_id"]
 
 
 def _muted_reporter() -> Reporter:
@@ -77,6 +78,11 @@ class Monomorphizer:
     # The template and the size of the type arguments of each copy that the growth rule
     # judged, by key (`generics/instance_growth.py`).
     instance_records: dict = field(default_factory=dict)
+    # The sites of the copies of each cycle that CE0151 reported
+    # (`instance_growth.cycle_copies`). A later refusal at one of those sites is the same
+    # growing call reached through another chain, and is silent (#1505). A refusal at
+    # another site is a fault of its own.
+    growing_sites: Set[object] = field(default_factory=set)
     # How many instantiations a constraint refused. The analyzer STOPS the whole-program
     # analysis after the monomorphize step when this is non-zero (Ruling 4, #579): no copy
     # was cut for a refused instantiation, and the per-unit passes would only read the
@@ -86,6 +92,8 @@ class Monomorphizer:
     # record for every writer: a later site of the key is refused silently, and a call
     # site offers the codes to its own unit's reporter again.
     _refused: Dict[object, Counter] = field(default_factory=dict, init=False, repr=False)
+    # The perk copies that a call in a written body names (`record_call_site`).
+    _chain_starts: Set[object] = field(default_factory=set, init=False, repr=False)
 
     _monomorphize_depth: int = field(default=0, init=False, repr=False)
 
@@ -177,6 +185,7 @@ class Monomorphizer:
             if not (isinstance(param, BoundedTypeParam) and param.constraints):
                 continue
             note = (getattr(param, "loc", None), template_file)
+            bound: list[tuple[Optional[int], Type]]
             if param.is_pack:
                 bound = list(enumerate(type_args[position:]))
             else:
@@ -227,8 +236,15 @@ class Monomorphizer:
         """Record a refused key with the error codes its refusal offered."""
         self._refused[key] = offered
 
+    def refuse_silently(self, key: object) -> None:
+        """Refuse the copy `key` of a chain with no end with no diagnostic of its own: a
+        CE0151 of the program reported the growing call that made it (`PerkCopies`)."""
+        if key not in self._refused:
+            self.constraint_violations += 1
+            self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
+
     def check_call_constraints(self, params, args, key, span, filename, template_file,
-                               report: bool, *, reporter) -> bool:
+                               report: bool, *, reporter, over=None) -> bool:
         """The constraints of the type arguments of one site, from the typecheck pass.
 
         Four sites: a method-level type argument (#1191), and in a template check a
@@ -245,18 +261,26 @@ class Monomorphizer:
         is not muted. A later site, in any unit, offers the same errors to its own
         reporter again and records nothing, so it knows the call is refused and says
         nothing twice.
+
+        `over` is the tables of an overlay (a template check, #1474): the validator then
+        reads its perk implementations and its types, so a copy that a question cuts
+        stays in the overlay. The refusal record stays this one.
         """
         if report and key is not None and self.was_refused(key):
             reporter.offer_again(self._refused[key])
             return False
         validator = self.constraint_validator
         with (validator.reporting_to(reporter) if validator is not None
-              else nullcontext()):
+              else nullcontext()), \
+                (validator.reading(over) if validator is not None and over is not None
+                 else nullcontext()):
             return self._validate_type_constraints(
                 params, args, key=key, template_file=template_file,
                 site=(span, filename), report=report)
 
-    def required_by(self, key: object) -> Optional[tuple]:
+    def required_by(self, key: object,
+                    parents: Optional['Lookup'] = None,
+                    sites: Optional['Lookup'] = None) -> Optional[tuple]:
         """The note at the written site that started the chain of `key`, or None.
 
         A nested instantiation was named in the body of a copy, and that copy was named
@@ -264,19 +288,22 @@ class Monomorphizer:
         site. When that key is not `key`, its site is the code that the user wrote, and
         the note stands there. A function key names a call. A type key names a written
         type, because the copy of an extension or a perk method is cut for each instance
-        of its target type.
+        of its target type. `parents` and `sites` are the chain to read, `self.parents` and
+        `self.sites` by default.
         """
+        parents = self.parents if parents is None else parents
+        sites = self.sites if sites is None else sites
         root = None
         seen = {key}
-        current = self.parents.get(key)
+        current = parents.get(key)
         while current is not None and current not in seen:
             seen.add(current)
-            if self.sites.get(current, (None, None))[0] is not None:
+            if sites.get(current, (None, None))[0] is not None:
                 root = current
-            current = self.parents.get(current)
+            current = parents.get(current)
         if root is None:
             return None
-        span, filename = self.sites[root]
+        span, filename = sites[root]
         # A copy of a function or a call-site method copy is named by a call. A copy for
         # each instance of a target type is named by the written type, keyed by its name.
         site = "call" if isinstance(root, tuple) else "type written"
@@ -317,8 +344,50 @@ class Monomorphizer:
         self.constraint_violations += 1
         return False
 
+    def record_copy_site(self, key: object, site: Optional[tuple],
+                         parent: object) -> None:
+        """Give the copy `key` its site, (span, file), and the copy whose body named it,
+        the first ones only. The growth rule reads both (CE0151)."""
+        if site is not None:
+            self.sites.setdefault(key, site)
+        if parent is not None and parent != key:
+            self.parents.setdefault(key, parent)
+
+    def record_call_site(self, key: object, site: tuple, parent: object) -> None:
+        """A call at `site`, in the body of the copy `parent`, names the copy `key` of a
+        perk template. A call in a written body (no parent) starts the chain of `key`: its
+        site wins, and `key` has no parent. Else the first call gives the site and the
+        parent as one pair. A call of the copy in its own body (`self.base()`, a default
+        that calls `self.deep()`) is no link of a chain and records nothing. So the chain
+        does not depend on the order of the bodies. The growth rule reads the chain of a
+        perk copy for each method (`PerkCopies`); this record gives the copy its site for
+        the other readers of `sites`."""
+        if key in self._chain_starts or parent == key:
+            return
+        if parent is None:
+            self._chain_starts.add(key)
+            self.sites[key] = site
+            self.parents.pop(key, None)
+        elif key not in self.sites:
+            self.sites[key] = site
+            self.parents[key] = parent
+
+    def starts_a_chain(self, key: object) -> bool:
+        """Does a call in a written body name the perk copy `key` (`record_call_site`)?"""
+        return key in self._chain_starts
+
+    def chain_start(self, key: object) -> object:
+        """The first copy of the chain of `key`: the copy with no parent."""
+        seen: set = set()
+        current = key
+        while current in self.parents and current not in seen:
+            seen.add(current)
+            current = self.parents[current]
+        return current
+
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
-                       kind: str, name: str, instance: str, force: bool = False) -> bool:
+                       kind: str, name: str, instance: str, force: bool = False,
+                       view: Optional['GrowthView'] = None) -> bool:
         """CE0151 when the copy `key` makes its chain grow without end. True when refused.
 
         The one emitter of the rule in `generics/instance_growth.py`, for a function copy
@@ -328,26 +397,52 @@ class Monomorphizer:
         later reach of the key is refused in silence, and the analysis stops. `instance`
         is the copy as the user spells it. `force` refuses the copy with no count: the
         call-site fixpoint stopped at its bound.
+
+        `view` is the chain to judge in place of the chain of `key` (`GrowthView`): a perk
+        copy holds every method, so `PerkCopies` judges the chain of each method of the
+        copy, and a refusal through it refuses the copy `key` (#1518). A view of a copy that
+        is refused already reports its own growing call, and records nothing more.
         """
         from sushi_lang.semantics.generics.instance_growth import (
-            grows_without_end, type_arguments_size)
+            MAX_GROWTH, cycle_copies, grows_without_end, type_arguments_size)
 
-        if key in self._refused:
+        if view is None and key in self._refused:
             return True
         size = type_arguments_size(type_args)
         self.instance_records[key] = (template, size)
-        if not force and not grows_without_end(key, template, size, self.parents,
-                                               self.instance_records):
+        judged: object = key
+        parents: Lookup = self.parents
+        sites: Lookup = self.sites
+        records: Lookup = self.instance_records
+        limit = MAX_GROWTH
+        if view is not None:
+            judged, parents, sites, records = (view.node, view.parent_of, view.site_of,
+                                               view.record_of)
+            limit = view.limit
+        judged_template = records.get(judged, (template,))[0]
+        if not force and not grows_without_end(judged, judged_template, size, parents,
+                                               records, limit):
             return False
-        span, filename = self.sites.get(key, (None, None))
-        builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
-                               kind=kind, name=name, instance=instance)
-        note = self.required_by(key)
-        if note is not None:
-            builder.note_at(note[0], note[1], note[2])
-        builder.emit()
-        self.constraint_violations += 1
-        self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
+        site = site_id(sites.get(judged))
+        if site is None or site not in self.growing_sites:
+            self.growing_sites.update(
+                site_id(sites.get(copy))
+                for copy in cycle_copies(judged, parents, records))
+            self.growing_sites.discard(None)
+            span, filename = sites.get(judged, (None, None))
+            builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
+                                   kind=kind, name=name, instance=instance)
+            note = self.required_by(judged, parents, sites)
+            if (view is not None and view.note_key is not None
+                    and (note is None or (note[1], note[2]) == (span, filename))):
+                note = self.required_by(view.note_key)
+            # A chain that no earlier call started has no note at its own site again.
+            if note is not None and (note[1], note[2]) != (span, filename):
+                builder.note_at(note[0], note[1], note[2])
+            builder.emit()
+        if key not in self._refused:
+            self.constraint_violations += 1
+            self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
         return True
 
     @contextmanager
@@ -510,3 +605,11 @@ class Monomorphizer:
         """
         return self.function_monomorphizer.collect_from_perk_method_body(
             target_type, method, filename)
+
+
+def site_id(site: Optional[tuple]) -> Optional[tuple]:
+    """A site, (span, file), as a value a set can hold: the span is not hashable."""
+    if site is None or site[0] is None:
+        return None
+    span = site[0]
+    return (span.line, span.col, span.end_line, span.end_col, site[1])

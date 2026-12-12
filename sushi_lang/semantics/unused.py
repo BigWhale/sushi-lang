@@ -147,7 +147,7 @@ def _reader(names: Set[str], plain: Set[str], called: Set[str]) -> Callable[[Nod
 
 def _read_value(value: object, names: Set[str]) -> None:
     kind = field_kind(value)
-    if kind == "node":
+    if kind in ("node", "perk method"):
         return
     if kind in DESCENDED_FIELD_KINDS:
         for item in cast(Iterable[object], value):

@@ -73,9 +73,8 @@ def _perk_template_method(validator: 'TypeValidator', method: Any) -> Optional[A
     template_id = getattr(method, "template_id", None)
     if template_id is None:
         return None
-    for templates in validator.tables.generic_perk_impls.by_base.values():
-        for template in templates:
-            if perk_template_id(template) == template_id:
-                return next((each for each in template.impl.methods
-                             if each.name == method.name), None)
+    templates = validator.tables.generic_perk_impls
+    for template in templates.held():
+        if perk_template_id(template) == template_id:
+            return next(templates.template_methods(template, name=method.name), None)
     return None

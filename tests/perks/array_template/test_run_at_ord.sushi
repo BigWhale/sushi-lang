@@ -7,6 +7,10 @@ extend@(T) T[] with Ord:
     fn compare(T[] other) i32:
         return (self.len() as i32) - (other.len() as i32)
 
+extend@(T) T[] with Eq:
+    fn eq(T[] other) bool:
+        return self.len() == other.len()
+
 struct Wrap:
     i32[] xs
 

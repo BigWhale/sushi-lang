@@ -1,0 +1,13 @@
+# A bundle on an instance that no unit reaches: `Box@(string)` is not interned, so its
+# derived `Hashable` and `Eq` cannot be read. The superperk check does not refuse it.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Key: Hashable + Eq
+
+struct Box@(T):
+    T v
+
+extend Box@(string) with Key
+
+fn main() i32:
+    println("ok")
+    return 0

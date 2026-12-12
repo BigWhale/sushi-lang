@@ -1,0 +1,12 @@
+# A type parameter cannot be named `Self` (CE4023 at the parameter). An extension.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+# EXPECT_STDERR_CONTAINS: "rename the type parameter"
+struct Box@(T):
+    T item
+
+extend@(Self) Box@(Self) first() Self:
+    return self.item
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

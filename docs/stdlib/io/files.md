@@ -161,7 +161,8 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `write_bytes` | `(poke self, u8[] data) ~ \| IoError` | `Writer` |
 | `flush` | `(poke self) ~ \| IoError` -- a successful no-op on a descriptor | `Writer` |
 | `seek` | `(poke self, i64 offset, SeekFrom origin) i64 \| IoError` -- answers the NEW position | `Seek` |
-| `read_all` | `(poke self) string \| IoError` -- the whole file, from the current position | `File` |
+| `read_text` | `(poke self, i64 max) string \| IoError` -- one read, as text; never cuts a character | `Reader` (default) |
+| `read_all` | `(poke self) string \| IoError` -- the whole file, from the current position | `Reader` (default) |
 | `readln` | `() Maybe@(string) \| IoError` -- one line, newline stripped; `None` at the end | `File` |
 | `readch` | `(poke self) string \| IoError` -- one character, as text | `File` |
 | `writeln` | `(poke self, string data) ~ \| IoError` | `File` |
@@ -199,9 +200,9 @@ start a character, it reads the missing bytes too, so the text can be up to 3 by
 than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8` with the offset of the first
 bad byte; `read_bytes()` gives the exact bytes. An EMPTY answer is the end of input -- a SHORT answer is not, because a
 pipe hands over whatever has arrived so far. `read_all()` holds the whole answer in memory
-at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). The method
-forwards to the generic [`read_all`](contracts.md#read_all) of `<io/contracts>`, which takes
-any `Reader`.
+at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). `read_all()` and
+`read_text(max)` are [default methods](contracts.md#the-default-methods-of-reader) of
+`Reader`, so each `Reader` has them; `File.read()` calls `self.read_text(max)`.
 
 **Example:** the whole file, in a helper that carries the channel.
 

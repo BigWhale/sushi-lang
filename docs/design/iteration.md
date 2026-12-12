@@ -876,7 +876,17 @@ an extension named `next`, `clone` or an adapter name is
 [CE2097](../error-catalog.md#ce2097). A template is judged where it is written, with no call,
 and so is a method-generic extension on a concrete target (`extend Iterator@(i64) next@(U)`).
 An iterator is no target of a perk implementation, so the help of that CE2097 does not name
-one: `extend Iterator@(i64) with P` is still CE2001.
+one.
+
+**No perk implementation.** An iterator is a target of an extension method, but not of a
+perk implementation (#1515, ruling of 2026-12-11). `extend@(T) Iterator@(T) with P` and
+`extend Iterator@(i64) with P` are **[CE4025](../error-catalog.md#ce4025)** at the target,
+with a help that writes the method as an extension method. The implementation is refused
+whole, so a call of one of its methods on that iterator adds no second error. Before #1515
+the target was CE2001 "unknown type 'Iterator'", also with `use <collections/iter>`: the
+reader of a perk-implementation target did not know `Iterator@(...)`. The reader is now
+`parse_method_target`, as for an extension method, and the collect pass refuses the
+iterator target (`_reject_iterator_target`, `passes/collect/perks.py`).
 
 ## A `File` has no line loop
 

@@ -61,6 +61,10 @@ class RefusedDeclarations:
         self._ids = {id(decl.node) for decl in nodes or ()}
         self.names = frozenset(decl.name for decl in nodes or ())
 
+    def refuse(self, nodes) -> None:
+        """Refuse these declarations too: a rule other than the holder of a name did."""
+        self._ids.update(id(node) for node in nodes)
+
     def admits(self, node: object) -> bool:
         return id(node) not in self._ids
 

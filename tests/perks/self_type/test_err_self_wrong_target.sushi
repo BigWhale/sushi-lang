@@ -1,0 +1,20 @@
+# The contract says `Self`, and the implementation on `Point` takes a `Line`. The help
+# spells the contract with `Point` in the place of `Self`.
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: fn merge(Point other) Point
+
+struct Point:
+    i32 x
+
+struct Line:
+    i32 len
+
+perk Merge:
+    fn merge(Self other) Self
+
+extend Point with Merge:
+    fn merge(Line other) Point:
+        return Point(self.x + other.len)
+
+fn main() i32:
+    return 0

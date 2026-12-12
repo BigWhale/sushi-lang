@@ -1,0 +1,14 @@
+# The marker on a perk method with no body is refused (CE6111): it has no index to
+# uncheck. A method with a body takes it (test_perk_default_dont_panic).
+# EXPECT_ERROR_CODES_EXACT: CE6111
+# EXPECT_STDERR_CONTAINS: "a perk method with no body"
+# COMPILER_FLAGS: --dont-panic
+perk Indexed:
+    fn at(i32 i) i32 dont_panic because "no body"
+    fn first() i32 dont_panic because "the default reads index 0 of three":
+        let i32[] xs = from([1, 2, 3])
+        return xs[0]
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,0 +1,17 @@
+# An instance contract method is not a member of the type (CE2102); the help says that
+# it is an instance method.
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: "'name' is an instance method"
+perk Named:
+    fn name() string
+
+struct Point:
+    i32 x
+
+extend Point with Named:
+    fn name() string:
+        return "point"
+
+fn main() i32:
+    println(Point.name())
+    return 0

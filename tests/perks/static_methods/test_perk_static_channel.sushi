@@ -1,0 +1,30 @@
+# A static perk method with a channel: the call takes `??`.
+# EXPECT_STDOUT_EXACT: "mostly\nok\nempty\n"
+error ParseError:
+    Empty
+
+perk Parse:
+    static fn parse(string s) Self | ParseError
+
+struct Word:
+    string text
+
+extend Word with Parse:
+    static fn parse(string s) Word | ParseError:
+        if (s.len() == 0):
+            return Result.Err(ParseError.Empty)
+        return Result.Ok(Word(s.clone()))
+
+fn first(string s) i32 | ParseError:
+    let Word w = Word.parse(s)??
+    println(w.text)
+    return Result.Ok(0)
+
+fn main() i32:
+    match first("mostly"):
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("empty")
+    match first(""):
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("empty")
+    return 0

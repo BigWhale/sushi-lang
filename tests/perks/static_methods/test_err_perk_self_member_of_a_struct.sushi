@@ -1,0 +1,17 @@
+# `Self.x` in an implementation on a struct: `Self` is a type, and a type's dot holds no
+# field (CE2105), as `Point.x` is.
+# EXPECT_ERROR_CODES_EXACT: CE2105
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+
+extend Point with Default:
+    static fn default() Point:
+        let i32 n = Self.x
+        return Point(n)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

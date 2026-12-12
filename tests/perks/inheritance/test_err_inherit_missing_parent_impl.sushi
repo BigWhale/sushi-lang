@@ -1,0 +1,19 @@
+# CE4022 (PC16): `Dog` implements `Loud` and not its superperk `Named`. There is no
+# implied implementation. The note points at `Named` in `perk Loud: Named`.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+# EXPECT_STDERR_CONTAINS: 'Loud' names the superperk 'Named' here
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+fn main() i32:
+    return 0

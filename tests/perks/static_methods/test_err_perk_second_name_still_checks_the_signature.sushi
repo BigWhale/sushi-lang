@@ -1,0 +1,17 @@
+# A contract that declares one instance name twice is CE0101. The implementation is still
+# judged against the kept declaration: a wrong return is CE4004.
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE4004
+perk A:
+    fn make() i32
+    fn make() i32
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() string:
+        return "a"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

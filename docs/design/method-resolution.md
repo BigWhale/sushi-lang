@@ -108,7 +108,10 @@ family that yields to one. So the seam and the pass read one list:
   It covers every struct and enum, and `eq` and `compare` cover every primitive
 
 A perk implementation changes the claim and not the answer: it is the sanctioned override,
-so an extension of a built-in name is still [CE2097](../error-catalog.md#ce2097). `tests/unit/test_builtin_method_seam.py`
+so an extension of a built-in name is still [CE2097](../error-catalog.md#ce2097). It overrides
+only a family that yields to a perk (`beats_perk` is false). A perk method with the name of a
+built-in of a family that beats a perk could never be called, so it is CE2097 too
+(`builtin_method_beats_perk`, #1504). `tests/unit/test_builtin_method_seam.py`
 holds the seam and the table equal over a matrix of receivers and names, with the names
 read from each family's own table. Two places answering one question drift (*if the same
 question is asked in six places, the fix is a seam, not a fallback*).
@@ -181,6 +184,17 @@ extend Point with Hashable:
         return 999999 as u64
 ```
 
+A method with a default body in a perk is a method of each implementation of the perk, also
+when the implementation does not write it (#1476). The implementation that omits it gets a copy
+of the default, and the copy is in the default slot of `PerkImplementationTable`. So the perk
+rung answers a call of the method as it answers a written method, and the name has its one
+home there: an extension method of the same name on the type is [`CE4007`](../error-catalog.md#ce4007).
+
+A superperk adds no rung (#1474). On a type parameter `T: Loud`, with `perk Loud: Named:`, the
+perk rung reads the whole closure of the constraints (`PerkTable.closure`), so `x.name()` finds
+the method of `Named`. On a concrete type, the rung finds that method in the implementation of
+`Named` itself, which `extend X with Loud` requires (PC16, [`CE4022`](../error-catalog.md#ce4022)).
+
 Perk implementations are collected into `PerkImplementationTable` and never enter
 `ExtensionTable`, so [`CE2097`](../error-catalog.md#ce2097) cannot see them. That is a structural property, not a special
 case in the check -- and it is pinned by a test so a future refactor merging the two tables
@@ -189,7 +203,7 @@ trips over it.
 ## [CE2097](../error-catalog.md#ce2097)
 
 ```
-error [CE2097]: extension method 'hash()' conflicts with the built-in 'P.hash()'.
+error [CE2097]: method 'hash()' collides with the built-in 'P.hash()'.
   | extend P hash() u64:
   `          --+--
   = note: 'P.hash()' is defined by the compiler
@@ -390,7 +404,7 @@ a method named `static` are not writable.
 | parameters | ordinary, and the modes are the ordinary four | the same, plus the receiver's |
 | return | ordinary; `\| E` opts into the channel exactly as elsewhere | the same |
 | visibility | its own `public` marker, private by default; a public one travels with a type that its unit declares, and comes with an import of its unit otherwise (`extension-visibility.md`) | the same |
-| in a perk | **never** -- a perk has no `Self` ([CE4014](../error-catalog.md#ce4014)) | that is what a perk contracts |
+| in a perk | `static fn` in the contract and in the implementation (`perk-contracts.md` 2.3, PC14); a disagreement is [CE4014](../error-catalog.md#ce4014) | that is what a perk contracts |
 
 Everything in the right column that is not about the receiver is the same for a static. A static's
 parameters BORROW unless marked `nom`; its owning return is the caller's; its `| E`
@@ -469,6 +483,7 @@ A name has exactly one home, so both are refused where they are written:
 |---|---|
 | a static and an instance method of one name on one type | **[CE0101](../error-catalog.md#ce0101)**, the duplicate-extension rule |
 | a static and a VARIANT of one name on one enum | **[CE2103](../error-catalog.md#ce2103)**, relational -- the variant would always win, which is [CE2097](../error-catalog.md#ce2097)'s hazard |
+| a static perk method and a built-in static of one name on one type | **[CE2097](../error-catalog.md#ce2097)** -- the built-in static would always win |
 
 [CE2045](../error-catalog.md#ce2045)'s help names both escapes for the same reason: a name behind an enum's dot could be
 either member.
@@ -500,9 +515,39 @@ general path covers them.
 | does this name denote a TYPE, of any kind | `semantics/statics.py:names_a_type` -- the scope pass and the typecheck pass both ask it |
 | does this bare name in a TARGET's argument position name a declared thing (a type, or a perk) | `semantics/generics/extension_targets.py:DeclaredTypeNamer` -- the type half is `names_a_type`, the perk half is the classifier's own rule; the extension path, the perk-implementation path and the array path all hand it to the classifier. Gate: `tests/unit/test_declared_type_predicate_is_one.py` |
 | which type does this receiver name, and does it declare that static | `passes/types/calls/statics.py` -- the validation half and the inference half both read it |
-| instance or static (they share one table) | ONE filter at the end of `resolve_extension_method`; `resolve_method(..., static=True)` skips the perk rung outright |
+| instance or static (they share one table) | ONE filter at the end of `resolve_extension_method`; the perk table filters on the marker in its one lookup (`get_method(..., static=)`), and `resolve_method(..., static=True)` asks the perk rung first, then the extension statics |
 | what modes do the arguments cross in | `CalleeKind.STATIC_METHOD` -- a kind of its own, not a widened `METHOD`, because a receiver-less callee asks a different question. Gate: `tests/unit/test_callee_mode_matrix.py` |
 | the alias fold | `fold_namespaced_static`: it asks whether the namespace holds a type, so `geo.Vec.origin()` folds like `hm.HashMap.new()` |
+
+### The static rung order
+
+A call on a type name (`Point.default()`) asks, in this order: a built-in static
+(`BUILTIN_STATICS`, `PRIMITIVE_STATICS`), then a static perk method, then an extension static.
+It is the order of an instance call: built-in, perk, extension. A name has one home on a type, so
+a static perk method beside an extension static of one name is
+[CE4007](../error-catalog.md#ce4007), and the order cannot decide between the two. It decides
+only which table answers first.
+
+### A type parameter and `Self` before the dot (#1475)
+
+A type parameter of the body (`T.default()`) and `Self` in a perk implementation
+(`Self.make()`) stand before a dot as a type. The scope pass reads the type parameters of the
+body in progress (`ScopeAnalyzer.is_type`); `names_a_type` stays a question about the tables.
+A local of the name wins. A name rewrite cannot carry the type of a copy, because
+`Box@(i32)`, `i32[]` and a type behind an alias have no bare-name spelling. So the call holds
+the type in `DotCall.receiver_type`: the AST builder writes `Self` there, the collect pass puts
+the target type in the place of `Self` (`normalize_method`), and the monomorphizer writes the
+type argument of a copy. SHIR lowering gives `Static(type, name)`. One decision there
+(`HeldType.variant_of`, `shir/lower_nodes.py`) reads `Self` as the written name of its target
+(the base name of a generic target), so on an enum `Self.Some(1)` and `Self.Nothing` are the
+variants that the name gives; a type parameter names no variant, and its call is a static.
+In a template check, the opaque `T` has the statics that its constraints promise
+(`get_method(..., static=True)` on a `TypeParameter`); in a copy, the type argument is the
+owner, and the static rung order above applies to it.
+
+A static of a perk template on a generic base (`Box.default()`) follows #573: the arguments
+first, then the declared type of the position, else CE2060. The call judges the bound of the
+template (CE4006), and `PerkCopies` cuts the copy.
 
 The refusal for a type whose dot holds no such member is **[CE2102](../error-catalog.md#ce2102)**. The fault is the
 POSITION, not the name: the scope pass lets a type name through in a receiver position and
@@ -527,7 +572,8 @@ storage, so that "static" means only a function called on a type name.
 Sushi has no static STORAGE.
 
 Java's statics *hide* rather than override, a long-standing confusion. It cannot occur
-here: Sushi has no inheritance.
+here: Sushi has no type inheritance (a perk can name superperks, and a superperk has no
+static to hide).
 
 The Rust route -- no marker, distinguish by an explicit `self` in the parameter list --
 was priced at ~416 declarations in the corpus and rejected. The Go route -- no functions
@@ -539,8 +585,10 @@ outnumbers a static call 22 to 1 (10,469 to 479).
 
 - **No `::`.** A second path operator to disambiguate what a dot already means is a
   bigger change than the feature, and on a struct the dot is not ambiguous at all.
-- **No static in a perk.** A perk has no `Self`, so a contract cannot hold a
-  constructor. [CE4014](../error-catalog.md#ce4014).
+- **No static call on a type parameter that no constraint promises.** A perk can hold a
+  static method (#1475). A call on a type parameter (`T.default()`) reaches it when a
+  constraint of `T` (or a superperk of one) declares it; else the call is
+  [CE2102](../error-catalog.md#ce2102) ([Perk contracts](perk-contracts.md), section 2.3).
 - **No overloading.** A name has one home; both collisions above are refusals.
 
 A static exports through a library, as an instance method does: a `.slib` ships the
@@ -575,9 +623,9 @@ implementation that invents one the contract has not got, and two channels over
 different error types are all the same mismatch. **[CE0133](../error-catalog.md#ce0133)** is the relational
 diagnostic -- the primary at the implementation, a note at the contract method.
 
-A perk method has no `Self` type, so a contract cannot say "returns another one of me".
-That is the one thing a perk cannot express, and it is why `.share()` is written
-on each handle rather than on a contract.
+A perk method can say "returns another one of me" with `Self` (#1473; see
+[Perk contracts](perk-contracts.md), PC1). `.share()` is still written on each handle, and
+not on a contract.
 
 **Where the rule lives.** The classification is decided ONCE, in the collect pass
 (`semantics/generics/extension_targets.py:classify_extension_target`), because that is the

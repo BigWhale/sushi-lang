@@ -1,0 +1,24 @@
+# The program enters the chain of a perk template through a generic function: main calls
+# 'go(p)', and the copy of 'go' calls 'x.deep()'. The note of CE0151 is at the call in main,
+# as for the chain of the generic function 'deep@(T)(Wrap@(T) self)' with the same body.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_entered_through_a_generic_function.sushi:19:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_entered_through_a_generic_function.sushi:23:13"
+perk Deep:
+    fn deep() i32
+
+struct Wrap@(T):
+    i32 n
+
+fn go@(U: Deep)(U x) i32:
+    return x.deep()
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(i32) p = Wrap(1)
+    println(go(p))
+    return 0

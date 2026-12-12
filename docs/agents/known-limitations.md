@@ -31,8 +31,18 @@ and the reason is not clear. A limitation that is fixed leaves this list; the hi
    one: a function call, a method call and an enum variant construction read their
    arguments by position, and a name written there is an error. A struct construction
    cannot mix positional and named arguments (the grammar refuses it).
-4. Perks cannot have type parameters (an error on the perk or an implementation method; a type
-   parameter on a method in the perk DECLARATION is a parse error), inheritance, default implementations (defaults: parked in `TODO.md` P2-4), a `Self` type, or a STATIC method (no `Self`, so a contract cannot hold a constructor). Only a PREDEFINED contract (`Eq`, `Ord`) names its receiver, through the compiler's `ReceiverType`.
+4. Perks (the rules are `docs/design/perk-contracts.md`; `Self`, superperks and bundles, statics
+   and default bodies are in the language): a perk has no type parameters (an error on the perk
+   or an implementation method; a type parameter on a method in the perk DECLARATION is a parse
+   error) and no associated type. A body cannot construct with `Self(...)`: it writes the type
+   name (PC20). An override cannot call the default that it replaces (PC9); shared logic goes
+   in a function. The predefined perks have no default bodies (PC10). An array type has no
+   spelling before a dot (`i32[].default()`, PC6): a static of an array target is reached
+   through `T.default()`, or `Self.default()` in its implementation. `| Self` in the channel of
+   a perk method is CE4023 (PC2). An implementation cannot name its target through a namespace
+   alias (`extend geo.Point with P`, CE2001, #1490). A perk method with the name of a built-in
+   method of its target is CE0007 at the stdlib link, not CE2097 (#1504). A generic-target
+   implementation whose method uses a growing instance of its target is CE0000 (#1505).
 5. Libraries: a `.slib` holds source text, so it is portable as text, but not in behaviour: there is no conditional compilation, so an FFI-heavy library is still platform-specific.
 6. Generic inference gaps: a bare-param lambda argument to a generic cannot be inferred (annotate: `|i32 x| ...`) — the same rule for a method-level type parameter on an extension (`map@(U)`); a method call has no explicit `@(...)` slot at all (inference-only); a type parameter that only the return type names needs explicit type arguments.
 7. Closures: `peek`/`poke` borrow capture, bound-method values, and C callbacks are still missing (Tier 2); a lambda parameter cannot have an owning type (`T[]`, `List@(T)`, `Own@(T)`, a struct that owns, a `Drop` handle, a function type), while a `string` parameter is legal; a NAMED function with an owning parameter is a legal function value. A GENERIC function is a function value wherever a position states the function type (`let fn(i32) -> i32 g = ident`); the error is only for a position that solves nothing (`map(xs, identity)`).

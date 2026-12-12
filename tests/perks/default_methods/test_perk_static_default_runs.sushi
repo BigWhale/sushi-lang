@@ -1,0 +1,37 @@
+# A static default calls a static of its perk (`Self.parse`), and an instance default
+# calls a static (`Self.default()`). Each copy runs with the type of its implementation.
+# EXPECT_STDOUT_EXACT: "7\n3\n0\n"
+error ParseError:
+    Empty
+
+perk FromStr:
+    static fn parse(string s) Self | ParseError
+    static fn parse_or(string s, nom Self fallback) Self:
+        return Self.parse(s).realise(fallback)
+
+perk Reset:
+    static fn default() Self
+    fn reset() Self:
+        return Self.default()
+
+struct Num:
+    i32 n
+
+extend Num with FromStr:
+    static fn parse(string s) Num | ParseError:
+        if (s == ""):
+            return Result.Err(ParseError.Empty)
+        return Result.Ok(Num(7))
+
+extend Num with Reset:
+    static fn default() Num:
+        return Num(0)
+
+fn main() i32:
+    let Num a = Num.parse_or("x", nom Num(3))
+    let Num b = Num.parse_or("", nom Num(3))
+    let Num c = a.reset()
+    println(a.n)
+    println(b.n)
+    println(c.n)
+    return 0

@@ -1,0 +1,23 @@
+# An array-target implementation omits a default. The copy for `i32[]` has no copy of the
+# default that no call reaches, and the copy for `string[]`, whose call reaches it, has
+# it (#1516).
+# EXPECT_IR_FUNCTION: arr__i32_label
+# EXPECT_IR_FUNCTION: arr__string_describe
+# EXPECT_IR_NO_FUNCTION: arr__i32_describe
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "list\n<list>\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+extend@(T) T[] with Describe:
+    fn label() string:
+        return "list"
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    let string[] b = from(["x"])
+    println(a.label())
+    println(b.describe())
+    return 0

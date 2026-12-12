@@ -10,6 +10,7 @@ check, so every instance and every stamp it made is discarded with it.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections import ChainMap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
@@ -69,10 +70,12 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
 
     Every table that a check copy writes is a scratch one: the struct and enum tables
     (instances and their derived methods), the late interner, and the extension queues.
-    A late function request is not made at all. The perk-implementation table is a copy
-    that shares the program's implementations and keeps the methods it answers for an
-    opaque type in a table of its own. Every other table is the program's, and the check
-    copy only reads it.
+    A late function request is not made at all. The perk-implementation table has the
+    program's implementations in dicts of its own, a promise table of its own and a
+    cut-on-miss hook of its own: a body under check can name a concrete instance, and the
+    template copy that the question cuts stays in the overlay, so the program never adopts
+    or checks it (#1474). Every other table is the program's, and the check copy only
+    reads it.
     """
     from sushi_lang.semantics.generics.monomorphize import Monomorphizer
 
@@ -80,8 +83,7 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
     funcs = FunctionTable()
     overlay = dataclasses.replace(
         tables, structs=overlay_structs(tables.structs), enums=overlay_enums(tables.enums),
-        # The same implementations, with a promise table of the check's own.
-        perk_impls=dataclasses.replace(tables.perk_impls, promised={}),
+        perk_impls=tables.perk_impls.detached(promised={}),
         request_function_instance=None, pending_extension_instantiations=[],
         queued_extension_keys=set(), refused_extension_keys=set())
     monomorphizer = Monomorphizer(
@@ -93,4 +95,23 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
         tables=overlay, sites={})
     scope = TemplateScope(overlay, monomorphizer, funcs, reporter)
     overlay.intern_generic_ref = scope.intern
+    _arm_overlay_copies(tables.perk_impls, overlay, monomorphizer)
+    if tables.check_call_constraints is not None:
+        # The program's check, with its one refusal record, over the overlay's tables.
+        overlay.check_call_constraints = functools.partial(
+            tables.check_call_constraints, over=overlay)
     return scope
+
+
+def _arm_overlay_copies(program_table, overlay, monomorphizer) -> None:
+    """The overlay cuts on a miss when the program does, into the overlay alone.
+
+    The analyzer installs the program's hook (`PerkCopies`); an overlay of the
+    program tables gets a `PerkCopies` over the overlay, so a copy it cuts is never adopted or
+    checked. With no program hook, a miss stays a miss here too.
+    """
+    if program_table.on_perk_miss is None:
+        return
+    from sushi_lang.semantics.generics.perk_copies import PerkCopies
+    overlay.perk_impls.on_perk_miss = PerkCopies(overlay, monomorphizer,
+                                                 judges_growth=False)

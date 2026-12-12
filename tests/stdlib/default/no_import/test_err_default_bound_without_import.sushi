@@ -1,0 +1,10 @@
+# With no `use <default>`, `Default` names no perk: CE4003 at the bound is the one
+# diagnostic. The copy `mk@(i32)` adds no CE2102 for `T.default()`.
+# EXPECT_ERROR_CODES_EXACT: CE4003
+fn mk@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i32 x = mk@(i32)()
+    println("{x}")
+    return 0

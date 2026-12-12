@@ -1,0 +1,30 @@
+# `Maybe@(i32)` gives `None`, and an array, a `List@(string)` and a
+# `HashMap@(string, i32)` are empty. Each container can grow after its default.
+# EXPECT_STDOUT_EXACT: "none\n0 1\n0 1\n0 1\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <collections/hashmap>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Maybe@(i32) m = make@(Maybe@(i32))()
+    match m:
+        Maybe.Some(v) ->
+            println("some {v}")
+        Maybe.None ->
+            println("none")
+    let i32[] xs = make@(i32[])()
+    let i64 xs_before = xs.len()
+    xs.push(4)
+    println("{xs_before} {xs.len()}")
+    let List@(string) names = make@(List@(string))()
+    let i64 names_before = names.len()
+    names.push("Mostly Harmless")
+    println("{names_before} {names.len()}")
+    let HashMap@(string, i32) counts = make@(HashMap@(string, i32))()
+    let i64 counts_before = counts.len()
+    counts.insert("towel", 42)
+    println("{counts_before} {counts.len()}")
+    return 0

@@ -1,0 +1,22 @@
+# A generic function with `T: P` calls a method with a default on `T`. The instance for
+# a type that omits the method reaches the copy of the default.
+# EXPECT_STDOUT_EXACT: "<point>\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+fn show@(T: Describe)(peek T value) string:
+    return value.describe()
+
+fn main() i32:
+    let Point p = Point(1)
+    println(show(peek p))
+    return 0

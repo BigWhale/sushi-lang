@@ -8,7 +8,7 @@ from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.error_reporter import PassErrorReporter
 from sushi_lang.semantics.ast import (
-    Program, FuncDef, ConstDef, ExtendDef, ExtendWithDef, Block, Stmt, Let, ExprStmt, Return, Print, PrintLn, Assert, While, Foreach, Expand, Match, MatchArm, Break,
+    Program, BoundedTypeParam, FuncDef, ConstDef, ExtendDef, ExtendWithDef, Block, Stmt, Let, ExprStmt, Return, Print, PrintLn, Assert, While, Foreach, Expand, Match, MatchArm, Break,
     If, Expr, Name, IntLit, FloatLit, BoolLit, CharLit, BlankLit, StringLit, InterpolatedString, ArrayLiteral, IndexAccess, UnaryOp, BinaryOp, Call, MethodCall, DotCall,
     DynamicArrayNew, DynamicArrayFrom, Rebind, Continue, CastExpr, MemberAccess, EnumConstructor, TryExpr, Borrow, RangeExpr, Spread, Lambda, TupleLiteral, destructure_binders, pattern_bindings,
 )
@@ -21,6 +21,7 @@ from sushi_lang.semantics.generics.monomorphize.unroll import (
 from sushi_lang.semantics.name_ladder import BareName, classify
 from sushi_lang.semantics.param_modes import ParamMode, receiver_mode
 from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.receiver import RECEIVER_NAME
 from sushi_lang.semantics.passes.scope_bindings import DECLARED_ANSWERS, BindingsWriter
 from sushi_lang.semantics.shir.bindings import (
     Bindings, Capture, Const, Local, Resolution, Storage,
@@ -101,6 +102,10 @@ class ScopeAnalyzer:
         # The written type-pack names of the instance being checked; the typecheck pass
         # says CE0144 at a use of one (#1109).
         self._pack_names: Tuple[str, ...] = ()
+        # The type parameters that the body in progress may write before a dot
+        # (`T.default()`, #1475): those of a generic function, of a generic extension and
+        # of a generic perk implementation, as written. A local of the name wins.
+        self._type_params: frozenset[str] = frozenset()
         # The collected function tables, concrete and generic. The function rung reads
         # them through this unit's scope, as the typecheck pass does (#1013).
         self.function_tables = function_tables
@@ -140,6 +145,16 @@ class ScopeAnalyzer:
 
         for perk_impl in [*program.perk_impls, *program.generic_perk_impls]:
             self._check_perk_implementation(perk_impl)
+
+        # A default body of a perk is walked as written, as a template is (#1476).
+        for perk in program.perks:
+            for method in perk.methods:
+                default = method.default
+                if default is None:
+                    continue
+                with (self._reports_of(default),
+                      self._bindings_of(default, receiver=True)):
+                    self._check_perk_method(default, type_names=frozenset({RECEIVER_NAME}))
         self.reporter.leave_body()
 
     @contextmanager
@@ -330,13 +345,16 @@ class ScopeAnalyzer:
         return self.namespaces.is_namespace(name)
 
     def is_type(self, name: str) -> bool:
-        """A type name, of every kind `statics.names_a_type` knows.
+        """A type name, of every kind `statics.names_a_type` knows, and a type parameter
+        of the body in progress (#1475).
 
         A compiler type that a built-in static is called on (`Iterator.new`) is a type
         name too, though no table declares it (#1259).
         """
         from sushi_lang.semantics import statics
-        return name in statics.BUILTIN_STATICS or statics.names_a_type(
+        if name in self._type_params or name in statics.BUILTIN_STATICS:
+            return True
+        return statics.names_a_type(
             name,
             structs=self.structs.by_name.keys(),
             enums=self.enums.by_name.keys(),
@@ -517,6 +535,7 @@ class ScopeAnalyzer:
         self.reporter.enter_body(func)
         self._push_scope()
         self._pack_names = func.pack_names
+        self._type_params = _written_type_params(func.type_params)
 
         # A plain function has no receiver; a stale flag from a previously checked
         # `poke self` method must not make `self := v` legal here (#327).
@@ -541,6 +560,7 @@ class ScopeAnalyzer:
     def _check_extension_body(self, ext: ExtendDef) -> None:
         self._push_scope()
         self._pack_names = ()
+        self._type_params = _written_type_params(ext.type_params, ext.target_params)
 
         # Add implicit 'self' parameter first - this is the receiver of the method
         # It should not be declared explicitly by the user. A `poke self` receiver
@@ -559,15 +579,24 @@ class ScopeAnalyzer:
         """Check all methods in a perk implementation."""
         for method in perk_impl.methods:
             with self._reports_of(method), self._bindings_of(method, receiver=True):
-                self._check_perk_method(method)
+                self._check_perk_method(method, perk_impl.target_params)
 
-    def _check_perk_method(self, method: FuncDef) -> None:
+    def _check_perk_method(self, method: FuncDef,
+                           target_params: Tuple[Optional[BoundedTypeParam], ...] = (),
+                           type_names: frozenset[str] = frozenset()) -> None:
+        """One method body of a perk implementation, or one default body of a perk.
+        `type_names` holds `Self` for a default body: there it is a type parameter."""
         # Whether this body is one of many copies of one source (#800).
         self.reporter.enter_body(method)
         self._push_scope()
+        self._pack_names = ()
+        self._type_params = (_written_type_params(method.type_params, target_params)
+                             | type_names)
 
-        # Add implicit 'self' parameter - represents the target type instance.
-        # `poke self` (#327) makes it rebindable, as in extension methods.
+        # The implicit 'self' parameter: the target type instance. `poke self` (#327)
+        # makes it rebindable, as in extension methods. A static method has no receiver;
+        # `self` is declared for it only so that a `self` in its body is the one error
+        # CE0134 of the collect pass, and not CE1001 too (as for an extension static).
         self._self_is_poke = receiver_mode(method.self_mode) is ParamMode.POKE
         self._declare_variable(method, "self", None)
 
@@ -879,6 +908,12 @@ class ScopeAnalyzer:
             # name, so the receiver is a variable use.
             if self._is_bound_local(receiver_name):
                 self._check_expression(expr.receiver)
+            elif expr.receiver_type is not None or receiver_name in self._type_params:
+                # A type parameter, or `Self` (#1475). In a copy of a template the field
+                # holds the type; in the template the name is a type parameter of the
+                # body. A type parameter with the name of an alias of the unit is CE3026
+                # in the `namespaces` pass, and the analysis stops there.
+                self._resolve(expr.receiver, receiver_name, BareName.TYPE)
             elif self._is_namespace(receiver_name):
                 self._resolve(expr.receiver, receiver_name, BareName.NAMESPACE)
             elif self._names_a_type(receiver_name):
@@ -915,7 +950,17 @@ class ScopeAnalyzer:
         emitter as CE0056.
         """
         receiver = expr.receiver
-        if isinstance(receiver, Name) and self._is_namespace(receiver.id):
+        if (isinstance(receiver, Name) and expr.receiver_type is not None
+                and not self._is_bound_local(receiver.id)):
+            # `Self.Nothing` in a perk implementation (#1475): `Self` is the target, so
+            # the member is a variant when the target is an enum, as `Opt.Nothing` is.
+            # Any other target is a type where a value belongs, as `Point.x` is.
+            from sushi_lang.semantics.receiver import written_name_of
+            name = written_name_of(expr.receiver_type)
+            if name is None or not self._names_an_enum(name):
+                self._reject_type_as_value(receiver.id, receiver.loc)
+            self._resolve(receiver, receiver.id, BareName.TYPE)
+        elif isinstance(receiver, Name) and self._is_namespace(receiver.id):
             self._resolve(receiver, receiver.id, BareName.NAMESPACE)
         elif isinstance(receiver, Name) and self._names_an_enum(receiver.id):
             self._resolve(receiver, receiver.id, BareName.TYPE)
@@ -1020,3 +1065,10 @@ _EXPRESSION_HANDLERS: Dict[type, Callable[[ScopeAnalyzer, Any], None]] = {
     TupleLiteral: ScopeAnalyzer._check_tuple_literal,
     **{kind: ScopeAnalyzer._check_leaf_expression for kind in _LEAF_EXPRS},
 }
+
+
+def _written_type_params(*lists) -> frozenset[str]:
+    """The names of the type parameters that a body may write before a dot: each list of
+    `BoundedTypeParam` (or None entries), with no pack."""
+    return frozenset(param.name for written in lists for param in written or ()
+                     if param is not None and not param.is_pack)

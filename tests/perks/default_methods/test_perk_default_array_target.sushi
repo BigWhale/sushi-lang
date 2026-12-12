@@ -1,0 +1,18 @@
+# An array-target implementation (`extend@(T) T[] with P`) omits a default: each array
+# type that calls it gets a copy.
+# EXPECT_STDOUT_EXACT: "size 3\nsize 2\n"
+perk Sized:
+    fn size() i32
+    fn describe() string:
+        return "size {self.size()}"
+
+extend@(T) T[] with Sized:
+    fn size() i32:
+        return self.len() as i32
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    let string[] ys = from(["a", "b"])
+    println(xs.describe())
+    println(ys.describe())
+    return 0

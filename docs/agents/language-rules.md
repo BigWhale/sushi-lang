@@ -122,9 +122,26 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 
 ## Method resolution ([`docs/design/method-resolution.md`](../design/method-resolution.md))
 - A name behind a TYPE's dot is a variant or a STATIC method, never both (#542). A static has
-  no receiver: a receiver mode or a `self` in it is one error, and a `static` in a perk
-  implementation is refused. `static` is a reserved word; `new` is a legal static name and
-  not a legal free-function name.
+  no receiver: a receiver mode or a `self` in it is one error (CE0134). `static` is a reserved
+  word; `new` is a legal static name and not a legal free-function name. Every primitive type
+  name can stand before a dot (`i32.zero()`); an array type cannot.
+- A perk can hold a static (#1475): `static fn` in the contract AND in the implementation; a
+  disagreement of the markers is CE4014. The call is on a concrete type (`Point.default()`); the
+  perk rung is asked before the extension statics. A static perk method cannot have the name of
+  a variant (CE2103) or of a built-in static of its type (CE2097); an extension static too
+  (#1489). A perk method (written, or a default that the implementation omits) cannot have the
+  name of a built-in that is chosen before a perk (`string.len`, an array `len`,
+  `List@(T).len`): CE2097 (#1504). A built-in that yields to a perk (derived `hash`/`clone`,
+  `eq`/`compare`/`to_str`, the primitive methods) is the sanctioned override. A static called on a value is
+  CE2008, an instance method called on a type CE2102. A generic body calls `T.default()` when a
+  constraint of `T` (or a superperk of one) declares the static, else CE2102 with a help that
+  names the perks; a local named `T` wins. `Self.make()` in a perk implementation is a static
+  of the implementing type (CE4023 elsewhere); on an enum target `Self.Some(1)` and
+  `Self.Nothing` are its variants (the written-name path), a type parameter names none. A
+  copy holds the type in `DotCall.receiver_type` (no bare-name spelling for `Box@(i32)` or
+  `i32[]`). A perk static on a generic base
+  (`Box.default()`) follows #573: arguments, then the declared type, else CE2060; a failed
+  bound of the implementation is CE4006.
 - A static beside an instance method of one name on one type is the duplicate-function
   error; a static that spells a VARIANT is refused; a type whose dot holds no such member has
   its own error (the fault is the position, not the name).
@@ -142,9 +159,45 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   are PREDEFINED and importless, and a user declaration of any is refused. `Hashable` is
   satisfied by every type that `hashability_of` accepts; `extend T with Hashable` is the
   override (#696).
+- `Self` names the implementing type in a perk definition and in `extend T with P:` (signatures
+  and bodies; the written `T` stays valid; with `extend@(T) Box@(T) with P` it is `Box@(T)`).
+  Through `@(T: P)` it is `T`. Anywhere else, `| Self` in a perk channel, a declaration
+  named `Self` and a type parameter named `Self` (at the parameter) are CE4023. No
+  `Self(...)` constructor: write the type name.
 - No specialization: a template and a concrete target of one perk on one base are CE4002,
   in either order. A name has exactly ONE home: a perk method beside an extension method of
   the same name on one type is an error.
+- Superperks (`perk Loud: Named:`, #1474): the colon list after the perk name, as a
+  constraint writes it; a bundle (`perk Key: Hashable + Eq`) has no body and is NOMINAL, so
+  a type writes the header-only `extend Point with Key`. `extend X with A` needs each direct
+  superperk satisfied, written or derived (CE4022); there is no implied implementation.
+  `T: A` promises the whole closure. A method has one home in a hierarchy (CE4015); a
+  diamond is valid. A cycle is CE4021, `Drop` as a superperk is CE4024. A superperk is a
+  constraint site: CE4003, CE4011, CE3010 ("extends"). The predefined `Ord` has the
+  superperk `Eq`: `@(T: Ord)` gives `==` and `!=`, and an explicit `Ord` with no `Eq` is CE4022.
+- A perk method (instance or static) can have a default body (#1476): `fn x() T:` and
+  a block. It is checked ONE time at the perk, also with no implementor, with `Self` as one
+  opaque type parameter bounded by the perk and its closure (`Perk.method` is its template
+  id; a fault refuses it). In it: `self.x()`, `Self.x()`, the superperk methods and operators,
+  the private helpers of the perk's unit. Not: a field of `self` (CE2106), `self.clone()`
+  with no `Clone` in the closure (CE4018), `return self` as an owning `Self` (CE2411), `??`
+  in a bare default (CE0131), `self` in a static default (CE0134). `dont_panic` only with a
+  body (CE6111 without one). A subperk that writes a superperk method name is CE4015, with or
+  without a body. An implementation that omits a defaulted method gets a COPY of the default
+  (`Self` -> its type), cut by ONE helper (`materialize_default_methods`) and placed in the
+  PERK's unit (PC18: the private helpers of that unit resolve, also for a private type of
+  another unit). A written method overrides; an override cannot call the default; no
+  `override` marker. Static dispatch: a default reaches the override of another method.
+  CE4005 counts only the methods with no default, so a header-only `extend X with P` is
+  valid when every method has a default. CE4007 and CE4015 read ALL the methods of the perk
+  (an omitted default has its caret at the perk name of the implementation). A refused
+  default mutes its copies (one diagnostic, at the perk). No defaults on predefined perks.
+- The stdlib uses these rules (#1477). `<default>` holds `public perk Default:` with
+  `static fn default() Self` and its implementations for the standard types; there is no
+  derive, so a user type writes `extend Point with Default:`. `Reader` of `<io/contracts>`
+  has the defaults `read_text(max)` and `read_all()`, and there is no free function of those
+  names. A program that writes `extend File read_all` gets CE4007 with the caret at its own
+  extension and a note at the stdlib implementation.
 
 ## Visibility ([`docs/design/visibility.md`](../design/visibility.md))
 - A perk implementation and a conversion carry NO marker (`public` before either is CE6001,
@@ -210,7 +263,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   extension on a tuple type. The one pattern-matrix checker serves every match: a missing
   pattern is CE2040, an unreachable arm is the ERROR CE2118.
 - **Iteration** ([`iteration.md`](../design/iteration.md)): the `Iterator` NAME needs
-  `use <collections/iter>`; the built-in adapters need no import. `foreach` CONSUMES its
+  `use <collections/iter>`; the built-in adapters need no import. An iterator is a target
+  of an extension method, never of a perk implementation (CE4025, #1515). `foreach` CONSUMES its
   iterable, and the protocol has NO error channel: a fallible iterator puts the failure in
   its item, `Maybe@(Result@(T, E))`, and `foreach(line?? in r.lines())` is the short form.
 - **Slices** ([`slices.md`](../design/slices.md)): `data[a..b]` is a borrowed view with no

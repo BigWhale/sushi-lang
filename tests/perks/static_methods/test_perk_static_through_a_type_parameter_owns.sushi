@@ -1,0 +1,27 @@
+# `T.default()` returns an owning value: the copy of the generic function moves it to
+# the caller, which owns it, and nothing leaks.
+# EXPECT_STDOUT_EXACT: "2 mostly harmless\n"
+# EXPECT_NO_LEAKS: true
+perk Default:
+    static fn default() Self
+
+struct Log:
+    List@(string) lines
+
+extend Log with Default:
+    static fn default() Log:
+        let List@(string) out = List.new()
+        out.push("mostly")
+        out.push("harmless")
+        return Log(out)
+
+fn make@(T: Default)() T:
+    let T made = T.default()
+    return made
+
+fn main() i32:
+    let Log l = make@(Log)()
+    let string first = l.lines.get(0).realise("?")
+    let string second = l.lines.get(1).realise("?")
+    println("{l.lines.len()} {first} {second}")
+    return 0

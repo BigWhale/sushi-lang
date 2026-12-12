@@ -1,0 +1,15 @@
+# A struct with an explicit `Ord` and a derived `Eq`: no CE4022.
+# EXPECT_STDOUT_EXACT: "true false\n"
+struct Score:
+    i32 v
+
+extend Score with Ord:
+    fn compare(Score other) i32:
+        return self.v - other.v
+
+fn same@(T: Ord)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    println("{same(Score(1), Score(1))} {same(Score(1), Score(2))}")
+    return 0

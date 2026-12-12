@@ -217,12 +217,18 @@ def method_record(method) -> dict:
     `FuncDef` alike, so `--lib-info` prints a contract method exactly as it prints the
     implementation of it (#537). `self_mode` is present only when the method declares
     `peek self` / `poke self`: a type string cannot spell the receiver's mode, and a
-    record that spelled the default would claim the author wrote it.
+    record that spelled the default would claim the author wrote it. `static` is present
+    only on a static method (#1475), and `default` only on a contract method with a
+    default body (#1476).
     """
     record = {"name": method.name, **signature_record(method)}
     self_mode = getattr(method, "self_mode", None)
     if self_mode is not None:
         record["self_mode"] = self_mode
+    if method.is_static:
+        record["static"] = True
+    if getattr(method, "default", None) is not None:
+        record["default"] = True
     return with_doc(record, method)
 
 
@@ -305,9 +311,15 @@ def serialize_perk(perk: "PerkDef") -> dict:
     """Produce the manifest record for a single perk DEFINITION (the contract).
 
     The methods travel as records (#537): a contract is what a consumer can be asked to
-    satisfy, and `--lib-info` prints each method's signature and block from here.
+    satisfy, and `--lib-info` prints each method's signature and block from here. The
+    superperks travel as the library writes them (PC15), with the qualifier of a perk of
+    another unit (`p.Named`), and only when the perk has one. No consumer reads them: a
+    consumer of a source library resolves the superperk in the source.
     """
-    return with_doc({
+    record = {
         "name": perk.name,
         "methods": [method_record(m) for m in perk.methods],
-    }, perk)
+    }
+    if perk.parents:
+        record["parents"] = [parent.written for parent in perk.parents]
+    return with_doc(record, perk)

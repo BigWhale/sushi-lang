@@ -1,0 +1,22 @@
+# A local named `T` hides the type parameter `T` in `T.twice()`: the local wins (#296),
+# so the call is a method call on the local value.
+# EXPECT_STDOUT_EXACT: "8\n7\n"
+perk Default:
+    static fn default() Self
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+extend i32 twice() i32:
+    return self * 2
+
+fn show@(T: Default)() T:
+    let T made = T.default()
+    let i32 T = 4
+    println("{T.twice()}")
+    return made
+
+fn main() i32:
+    println("{show@(i32)()}")
+    return 0

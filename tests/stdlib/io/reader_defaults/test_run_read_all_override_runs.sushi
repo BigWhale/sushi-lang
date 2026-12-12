@@ -1,0 +1,32 @@
+# A user Reader that writes its own read_all() overrides the default: the written method
+# runs, on a direct call and through a generic over Reader.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "direct: override\ngeneric: override\n"
+use <io/contracts>
+
+struct Fixed:
+    u8[] data
+    i64 pos
+
+extend Fixed with Reader:
+    fn read(poke self, i64 max) string | IoError:
+        let u8[] got = self.read_bytes(max)??
+        return Result.Ok(string.from_bytes(nom got).realise(""))
+
+    fn read_bytes(poke self, i64 max) u8[] | IoError:
+        let u8[] out = self.data.ss(self.pos, max)
+        self.pos := self.pos + out.len()
+        return Result.Ok(out)
+
+    fn read_all(poke self) string | IoError:
+        return Result.Ok("override")
+
+fn take@(R: Reader)(poke R r) string | IoError:
+    return Result.Ok(r.read_all()??)
+
+fn main() i32:
+    let Fixed f = Fixed("text".to_bytes(), 0)
+    println("direct: {f.read_all().realise("")}")
+    println("generic: {take(poke f).realise("")}")
+    return 0

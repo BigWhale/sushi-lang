@@ -1,0 +1,10 @@
+# A default body calls a private helper of the unit of its perk.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+use "helpers/describe" as d
+
+fn label_of@(T: d.Describe)(peek T value) string:
+    return value.label()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

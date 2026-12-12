@@ -1,0 +1,19 @@
+# A template implementation borrows `s` where the contract takes it with `nom`: CE4004 one
+# time, where the template is written, also with two instances (#1511).
+# EXPECT_ERROR_CODES_EXACT: CE4004
+# EXPECT_STDERR_CONTAINS: "'Keeper' requires fn keep(peek self, nom string s) i32"
+perk Keeper:
+    fn keep(peek self, nom string s) i32
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Keeper:
+    fn keep(peek self, string s) i32:
+        return s.len() as i32
+
+fn main() i32:
+    let Box@(i32) a = Box(1)
+    let Box@(f64) b = Box(2.0)
+    println("{a.v} {b.v}")
+    return 0

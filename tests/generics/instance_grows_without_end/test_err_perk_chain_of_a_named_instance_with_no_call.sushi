@@ -1,0 +1,24 @@
+# The program names a deep instance of the target, 'Wrap@(...)' with ten levels, and calls
+# no perk method. The copy of the template for each instance is cut all the same, and its
+# body calls the method on a larger instance, so the copies grow without end. One CE0151 at
+# the call in the template, with no note: no call in a written body starts the chain. The
+# answer is the same in each run.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_chain_of_a_named_instance_with_no_call.sushi:19:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "the copy 'Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32))))))))))))))))))).deep'"
+# EXPECT_STDERR_LACKS: "note:"
+perk Deep:
+    fn deep() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.n)
+    return 0

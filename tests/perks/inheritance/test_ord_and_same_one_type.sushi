@@ -1,0 +1,19 @@
+# One type can implement `Same` (a method `eq`) and `Ord`: a direct call reads `Same`.
+# EXPECT_STDOUT_EXACT: "true true\n"
+perk Same:
+    fn eq(Self other) bool
+
+struct P:
+    i32 a
+
+extend P with Same:
+    fn eq(P other) bool:
+        return self.a == other.a
+
+extend P with Ord:
+    fn compare(P other) i32:
+        return self.a - other.a
+
+fn main() i32:
+    println("{P(1).eq(P(1))} {P(1) < P(2)}")
+    return 0

@@ -1,0 +1,13 @@
+# `Self` is valid only in a perk and in a perk implementation. A function cannot
+# write it, in its signature or in its body.
+# EXPECT_ERROR_CODES_EXACT: CE4023, CE4023
+
+struct Point:
+    i32 x
+
+fn make(Self p) i32:
+    return 0
+
+fn main() i32:
+    let Self[] points = from([Point(1)])
+    return 0

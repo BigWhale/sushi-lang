@@ -1,0 +1,15 @@
+# A type parameter of an imported generic enum names the parameter. The private
+# struct `T` of this unit has the same name, and it does not leak (#1510).
+# EXPECT_STDOUT_EXACT: "5\n"
+
+use "helpers/param_slots"
+
+struct T:
+    i32 v
+
+fn main() i32:
+    let Slot@(i32) s = Slot.Full(5)
+    match s:
+        Slot.Full(n) -> println("{n}")
+        Slot.Empty -> println("empty")
+    return 0

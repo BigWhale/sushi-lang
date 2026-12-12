@@ -17,7 +17,6 @@ def declaring_units(validator: TypeValidator, name: str) -> frozenset[Optional[s
         units.update(record.unit_name for record in methods.get(name, ()))
     for table in validator.generic_extension_table.by_type.values():
         units.update(unit for (method, _key, unit) in table if method == name)
-    perks = validator.perk_impl_table
-    units.update(perks.units.get(key) for key, impl in perks.implementations.items()
-                 if any(m.name == name for m in impl.methods))
+    units.update(entry.held.unit_name
+                 for entry in validator.perk_impl_table.methods_of(name=name))
     return frozenset(units)

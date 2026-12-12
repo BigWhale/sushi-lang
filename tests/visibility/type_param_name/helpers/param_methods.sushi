@@ -1,0 +1,12 @@
+public perk Twin:
+    fn twin() Self
+
+public struct Cell@(T):
+    T v
+
+public extend@(T: Clone) Cell@(T) peek_it() T:
+    return self.v.clone()
+
+extend@(T: Clone) Cell@(T) with Twin:
+    fn twin() Cell@(T):
+        return Cell(self.v.clone())

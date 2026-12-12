@@ -1,4 +1,4 @@
-# The free function read_all() takes anything that satisfies Reader: a File, a
+# The method read_all() takes anything that satisfies Reader: a File, a
 # BufReader@(File) and a user type alike. The methods File.read_all() and
 # BufReader.read_all() give the same answer.
 # EXPECT_RUNTIME_EXIT: 0
@@ -34,15 +34,15 @@ fn run() ~ | IoError:
     out.close()??
 
     let File plain = open(PATH, FileMode.Read())??
-    let string a = read_all(poke plain)??
+    let string a = plain.read_all()??
     println("file: {a}")
 
     let BufReader@(File) r = BufReader.new(nom open(PATH, FileMode.Read())??, 4)
-    let string b = read_all(poke r)??
+    let string b = r.read_all()??
     println("buffered: {b}")
 
     let Chunks src = Chunks("Mostly Harmless".to_bytes(), 0)
-    let string c = read_all(poke src)??
+    let string c = src.read_all()??
     println("source: {c}")
 
     let File again = open(PATH, FileMode.Read())??
@@ -56,7 +56,7 @@ fn run() ~ | IoError:
 
 fn missing() string | IoError:
     let File f = open("/tmp/sushi_read_all_over_reader_absent.txt", FileMode.Read())??
-    return Result.Ok(read_all(poke f)??)
+    return Result.Ok(f.read_all()??)
 
 fn main() i32:
     let i32 code = 0

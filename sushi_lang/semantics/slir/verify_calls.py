@@ -61,15 +61,15 @@ DeclaredLookup: TypeAlias = Callable[[st.Direct], Optional[DeclaredParams]]
 
 def _perk_params(perk_impls: Optional[PerkImplementationTable], symbol: str,
                  name: str) -> Optional[DeclaredParams]:
-    """The method `name` of the perk implementation whose perk symbol is `symbol`: its
-    receiver first."""
-    for impl in () if perk_impls is None else perk_impls.implementations.values():
-        if method_symbol(impl.target_type, name, None) != symbol:
+    """The method `name` of the perk implementation whose perk symbol is `symbol`: the
+    receiver of an instance method first. A static has no receiver (#1475)."""
+    for entry in () if perk_impls is None else perk_impls.methods_of(name=name):
+        if method_symbol(entry.held.impl.target_type, name, None) != symbol:
             continue
-        for method in impl.methods:
-            if method.name == name:
-                return DeclaredParams((receiver_mode(method.self_mode).convention,) + tuple(
-                    mode.convention for mode in declared_modes(method.params)))
+        method = entry.method
+        receiver = () if method.is_static else (receiver_mode(method.self_mode).convention,)
+        return DeclaredParams(receiver + tuple(
+            mode.convention for mode in declared_modes(method.params)))
     return None
 
 

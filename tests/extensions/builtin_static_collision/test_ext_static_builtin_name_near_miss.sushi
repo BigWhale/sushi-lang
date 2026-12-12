@@ -1,0 +1,14 @@
+# A near miss of CE2097 for a static: a name that is not a built-in static of the type,
+# and a built-in static name on a type that has no such built-in static.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2.5\n7\n"
+extend f64 static from_parts(i32 whole) f64:
+    return (whole as f64) + 0.5
+
+extend i32 static from_bits(u64 bits) i32:
+    return bits as i32
+
+fn main() i32:
+    println("{f64.from_parts(2)}")
+    println("{i32.from_bits(7 as u64)}")
+    return 0

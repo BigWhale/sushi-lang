@@ -1,0 +1,17 @@
+# One fault, one diagnostic: `X` is in another unit (explicit `Ord`, no `Eq`), and a
+# struct that holds it is the type argument of a constrained generic type.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+use "helpers/ord_no_eq"
+
+struct S:
+    X x
+
+struct Sorted@(T: Ord):
+    T v
+
+fn one() i32:
+    return 1
+
+fn main() i32:
+    let Sorted@(S) s = Sorted(S(X(one)))
+    return 0

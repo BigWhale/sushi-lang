@@ -157,8 +157,9 @@ def parse_method_target(node: Tree, ast_builder: 'ASTBuilder',
 
     An iterator target keeps its item, with its mode, as in a type position. A bare name
     that `extend@(...)` declares, as the item, is a type parameter, as it is in the
-    element of an array target. A perk implementation reads its target with
-    `parse_extension_target` alone, so an iterator is no target of one.
+    element of an array target. A perk implementation reads its target here too, so
+    that the collect pass knows an iterator target and refuses it with CE4025 (#1515):
+    an iterator is no target of a perk implementation.
     """
     from sushi_lang.semantics.ast_builder.types.iterators import (
         is_iterator_node, parse_iterator_type)
@@ -217,7 +218,7 @@ def _target_param(node: Tree) -> BoundedTypeParam:
     name = first_name(node.children)
     if name is None:
         ice(node, "a target argument without a name")
-    constraints, namespaces, spans = _parse_perk_constraints(
+    constraints, namespaces, spans = parse_perk_constraints(
         first_tree(node.children, "perk_constraints"))
     return BoundedTypeParam(name=str(name), constraints=constraints, loc=span_of(node),
                             constraint_namespaces=namespaces, constraint_spans=spans)
@@ -278,7 +279,7 @@ def parse_bounded_type_params(type_params_node: Optional[Tree]) -> Optional[List
                 continue
 
             perk_constraints_node = first_tree(child.children, "perk_constraints")
-            constraints, namespaces, spans = _parse_perk_constraints(
+            constraints, namespaces, spans = parse_perk_constraints(
                 perk_constraints_node)
 
             bounded_params.append(BoundedTypeParam(
@@ -293,7 +294,7 @@ def parse_bounded_type_params(type_params_node: Optional[Tree]) -> Optional[List
     return bounded_params if bounded_params else None
 
 
-def _parse_perk_constraints(
+def parse_perk_constraints(
     perk_constraints_node: Optional[Tree],
 ) -> tuple[List[str], List[Optional[str]], List[Optional[Span]]]:
     """The perk names one type parameter is constrained by, their qualifiers and spans.

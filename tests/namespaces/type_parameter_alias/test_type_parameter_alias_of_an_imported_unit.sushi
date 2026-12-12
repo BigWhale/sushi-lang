@@ -1,0 +1,18 @@
+# This unit imports a unit that binds the alias `T`, and has no alias `T` itself. A type
+# parameter `T` here is no collision, and `T.` in its body is the type parameter.
+# EXPECT_STDOUT_EXACT: "9 7\n"
+use "helpers/aliased"
+
+perk Make:
+    static fn make() Self
+
+extend i32 with Make:
+    static fn make() i32:
+        return 7
+
+fn build@(T: Make)() T:
+    return T.make()
+
+fn main() i32:
+    println("{reach()} {build@(i32)()}")
+    return 0

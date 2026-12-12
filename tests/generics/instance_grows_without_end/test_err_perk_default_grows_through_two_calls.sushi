@@ -1,0 +1,26 @@
+# A written method grows, and a default of the perk calls itself two times on the same
+# larger instance ('w.b() + w.b()'). Two growing methods, so two CE0151: one at 'w.a()'
+# and one at the first call 'w.b()'. The second call of 'b' is the same fault, as two
+# calls of one generic function are.
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_default_grows_through_two_calls.sushi:20:16: error [CE0151]: the copies of the method 'a'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_default_grows_through_two_calls.sushi:12:16: error [CE0151]: the copies of the method 'b'"
+perk A:
+    fn a() i32
+    fn b() i32:
+        let Wrap@(Wrap@(Self)) w = Wrap(1)
+        return w.b() + w.b()
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    println(w.b())
+    return 0

@@ -275,13 +275,22 @@ def _params_signature(params) -> str:
     return ",".join(_param_signature(p) for p in params)
 
 
-def _callable_signature(defn) -> str:
-    """A function or a perk-implementation method: what a CALL SITE has to agree with."""
+def _receiver_signature(decl) -> str:
+    """The receiver of a method as a caller sees it: `static` (no receiver, #1475), the mode
+    (`peek`, `poke`, `nom`) or a bare `self`. The one spelling of every signature below (#1498)."""
+    if getattr(decl, "is_static", False):
+        return "static"
+    return getattr(decl, "self_mode", None) or "self"
+
+
+def _callable_signature(defn, *, method: bool = True) -> str:
+    """A function or a perk-implementation method: what a CALL SITE has to agree with.
+    A free function (`method=False`) has no receiver text."""
+    receiver = f"{_receiver_signature(defn)};" if method else ""
     ret = str(defn.ret) if defn.ret else "~"
     err = f"|{defn.err_type}" if getattr(defn, "err_type", None) else ""
-    recv = f"{defn.self_mode} self;" if getattr(defn, "self_mode", None) else ""
     return (f"fn{_type_params_signature(defn)}"
-            f"({recv}{_params_signature(defn.params)})->{ret}{err}")
+            f"({receiver}{_params_signature(defn.params)})->{ret}{err}")
 
 
 def _struct_signature(struct) -> str:
@@ -303,23 +312,28 @@ def _enum_signature(enum) -> str:
 
 
 def _perk_signature(perk) -> str:
-    """Each contract method as a caller sees it: parameters, return, channel."""
+    """Each contract method as a caller sees it, its receiver included (PC14, #1498), and the
+    superperks (PC15). A method with a default body is marked, with the digest of the body
+    (#1476): an implementor in another unit gets a copy of it, so an edit of the body alone
+    rebuilds that implementor."""
     methods = ",".join(
-        f"{m.name}({_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
+        f"{m.name}({_receiver_signature(m)};{_params_signature(m.params)})->{str(m.ret) if m.ret else '~'}"
         f"{f'|{m.err_type}' if m.err_type else ''}"
+        f"{f'=default:{_node_digest(m.body)}' if m.body is not None else ''}"
         for m in perk.methods
     )
-    return f"{perk.name}{_type_params_signature(perk)}{{{methods}}}"
+    parents = "+".join(parent.name for parent in perk.parents)
+    return (f"{perk.name}{_type_params_signature(perk)}"
+            f"{f':{parents}' if parents else ''}{{{methods}}}")
 
 
 def _extension_signature(ext) -> str:
     """An extension method as a caller sees it: receiver, parameters, return, channel."""
     ret = str(ext.ret) if ext.ret else "~"
     err = f"|{ext.err_type}" if getattr(ext, "err_type", None) else ""
-    recv = "static" if getattr(ext, "is_static", False) else (ext.self_mode or "self")
     return (f"{ext.target_type}{_target_bounds_signature(ext)}::{ext.name}"
             f"{_type_params_signature(ext)}"
-            f"({recv};{_params_signature(ext.params)})->{ret}{err}")
+            f"({_receiver_signature(ext)};{_params_signature(ext.params)})->{ret}{err}")
 
 
 def _perk_impl_signatures(impl) -> list[str]:
@@ -346,7 +360,7 @@ def _definition_signature(defn) -> str:
     )
 
     if isinstance(defn, FuncDef):
-        return _callable_signature(defn)
+        return _callable_signature(defn, method=False)
 
     if isinstance(defn, VarDef):
         # Unit-level STORAGE, not a folded value: the address is the interface.
@@ -411,16 +425,22 @@ def _interface_digest(unit) -> str:
         hasher.update(f"{sym.symbol_type.value}:{name}".encode())
         hasher.update(_definition_signature(sym.definition).encode())
     if unit.ast is not None:
-        _hash_declaration_shapes(hasher, unit.ast)
+        _hash_declaration_shapes(hasher, unit.ast, interface=True)
     return hasher.hexdigest()
 
 
-def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program) -> None:
+def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program, *,
+                             interface: bool = False) -> None:
     """Hash every declaration SHAPE in an AST.
 
     One writer, two readers: a unit's own fingerprint and the interface digest a
     dependent folds in. The two used to disagree -- a dependent saw a struct's name and
     nothing about its fields -- and that disagreement is #593.
+
+    The `interface` has no block of default copies (#1516): a question cuts it late, in
+    the unit of the perk, and a dependent calls it by the name that the perk and the
+    target give. The record of a reused dependent asks for it again
+    (`BodyRecord.defaults`).
     """
     hasher.update(b"STRUCTS:")
     for struct in sorted(ast.structs, key=lambda s: s.name):
@@ -449,7 +469,8 @@ def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program) -> None:
     # the template, whose source is in the declaring unit's own source hash; the types
     # the body reads are covered by the held-copies rule (`unit_reuse.holds_template_copies`).
     hasher.update(b"PERK_IMPLS:")
-    all_impls = list(ast.perk_impls) + list(ast.generic_perk_impls or ())
+    all_impls = [impl for impl in list(ast.perk_impls) + list(ast.generic_perk_impls or ())
+                 if not (interface and impl.is_default_block)]
     impl_sigs = [s for impl in all_impls for s in _perk_impl_signatures(impl)]
     for sig in sorted(impl_sigs):
         hasher.update(sig.encode())

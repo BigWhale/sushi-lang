@@ -1,0 +1,17 @@
+# A header-only implementation of a perk with a method that has no default: the method
+# is missing (CE4005). The method with a default is not missing.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+# EXPECT_STDERR_CONTAINS: "missing required method tag for perk Tagged"
+perk Tagged:
+    fn tag() string
+    fn loud() string:
+        return "{self.tag()}!"
+
+struct Point:
+    i32 x
+
+extend Point with Tagged
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

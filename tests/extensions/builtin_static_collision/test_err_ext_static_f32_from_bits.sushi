@@ -1,0 +1,11 @@
+# An extension static cannot have the name of a built-in static of its type (CE2097):
+# the built-in 'f32.from_bits()' is always chosen first, so this one could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+extend f32 static from_bits(u32 bits) f32:
+    return bits as f32
+
+fn main() i32:
+    let f32 x = f32.from_bits(0 as u32)
+    println("{x}")
+    return 0

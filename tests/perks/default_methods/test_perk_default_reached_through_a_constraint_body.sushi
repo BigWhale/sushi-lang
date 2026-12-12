@@ -1,0 +1,28 @@
+# A generic body calls a default through `T: P`. The copy of the generic function for
+# `Point` reaches the copy of the default; the default that no body calls has no copy
+# (#1516).
+# EXPECT_IR_FUNCTION: Point_describe
+# EXPECT_IR_NO_FUNCTION: Point_quiet
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "<point>\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+    fn quiet() string:
+        return "({self.label()})"
+
+struct Point:
+    i32 x
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+fn show@(T: Describe)(peek T value) string:
+    return value.describe()
+
+fn main() i32:
+    let Point p = Point(1)
+    println(show(peek p))
+    return 0

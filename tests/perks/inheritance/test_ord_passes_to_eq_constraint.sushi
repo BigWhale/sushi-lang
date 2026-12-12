@@ -1,0 +1,11 @@
+# `@(T: Ord)` passes `T` to `g@(U: Eq)`: the closure satisfies the call.
+# EXPECT_STDOUT_EXACT: "true\n"
+fn g@(U: Eq)(U a, U b) bool:
+    return a == b
+
+fn f@(T: Ord)(T a, T b) bool:
+    return g(a, b)
+
+fn main() i32:
+    println("{f(2, 2)}")
+    return 0

@@ -51,6 +51,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors.registry import REGISTRY, Category
 from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.receiver import contains_receiver
 from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.chars import is_char_cast
@@ -208,6 +209,10 @@ class Check:
             if isinstance(local.ty, UnknownType):
                 self.fail(TYPED_LOCALS, f"_{index} has the unresolved type "
                                         f"{display_type(local.ty)}", local.loc)
+            if contains_receiver(local.ty):
+                self.fail(TYPED_LOCALS, f"_{index} has the type {display_type(local.ty)}, "
+                                        f"which names the 'Self' of a perk contract",
+                          local.loc)
             if owns_resource(local.ty, self.drops) and not local.view:
                 self.owning.add(local.id)
         for param, convention in function.params:

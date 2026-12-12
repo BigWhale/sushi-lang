@@ -49,10 +49,12 @@ from typing import TYPE_CHECKING, Any, Optional, Sequence, cast
 
 from sushi_lang.semantics import ast as a
 from sushi_lang.semantics.array_runs import is_range_element
+from sushi_lang.semantics.receiver import RECEIVER_NAME
 from sushi_lang.semantics.shir import bindings as bd
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.lookup import GLOBAL_KINDS, VARIABLE_KIND, DeclLookup
 from sushi_lang.semantics.shir.nodes import UnknownMember
+from sushi_lang.semantics.typesys import UnknownType
 from sushi_lang.semantics.written_types import WrittenType, written_name
 
 if TYPE_CHECKING:
@@ -193,7 +195,13 @@ def lower_member(lw: BodyLowerer, node: a.MemberAccess) -> e.ShirExpr:
     found = lw.bindings.resolution_of(node.receiver)
     if isinstance(found, bd.Namespace):
         return _namespace_member(lw, node, found.name)
-    ty = lw.type_before_dot(node.receiver)
+    held = lw.held_before_dot(node)
+    # A held receiver with no written type name holds no variant: `Self` of a `T[]`
+    # target (the scope pass said CE2105). A type parameter is held on a `DotCall` only,
+    # never on a member read, so it never reaches here. The member is read on the written
+    # name `Self`, which names no enum.
+    ty = (lw.type_before_dot(node.receiver) if held is None
+          else held.name or UnknownType(RECEIVER_NAME))
     if ty is not None:
         return _unit_variant(lw, node, ty)
     ident = lw.ident()

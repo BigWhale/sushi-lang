@@ -603,7 +603,7 @@ These limits are true today. Each one has a diagnostic.
 |---|---|---|
 | A perk with type parameters, `perk Conv@(T):` | [CE4010](../error-catalog.md#ce4010) | Constrain the function: `@(T: Conv)` |
 | A method-level type parameter in a perk method, `fn make@(U)(...)` | [CE6001](../error-catalog.md#ce6001) (parse error) | Use a generic free function |
-| A static method in a perk | [CE4014](../error-catalog.md#ce4014) | Put the static on the type with `extend` |
+| A static called on a type parameter that no constraint promises, `T.default()` with `@(T)` | [CE2102](../error-catalog.md#ce2102) | Add the perk that declares `static fn default` to the constraints: `@(T: Default)` |
 | A lambda with a bare parameter as a generic argument, `apply(\|x\| x + 1, 3)` | [CE2060](../error-catalog.md#ce2060) (function), [CE2063](../error-catalog.md#ce2063) (method) | Write the parameter type: `\|i32 x\|` |
 | `@(...)` on a method call, `b.get@(i32)()` | [CE6102](../error-catalog.md#ce6102) | Let inference find the type |
 | A `T` that only the return type contains, with no type arguments | [CE2060](../error-catalog.md#ce2060) | Write them: `empty_list@(i32)()` |
@@ -616,10 +616,10 @@ These limits are true today. Each one has a diagnostic.
 | Pack forwarding `inner(xs...)`, pack indexing, tuples | [CE2060](../error-catalog.md#ce2060) and others | Use `expand` in the function that holds the pack |
 | A nested array as an array target, `extend T[][]` | [CE2101](../error-catalog.md#ce2101) | Write `extend@(T) T[]`: `T` is then the inner array type |
 | Arithmetic on a type parameter, `a + b` with `a` of type `T` | [CE2518](../error-catalog.md#ce2518) | Write the function for a numeric type |
-| `==` with only `T: Ord` (a perk does not include another) | [CE2514](../error-catalog.md#ce2514) | Write both: `@(T: Eq + Ord)` |
+| `==` on a `T` with no `Eq` and no `Ord` constraint | [CE2514](../error-catalog.md#ce2514) | Add `Eq` or `Ord` to the constraints |
 | A bound outside an `extend` target, `fn f(Box@(T: Clone) b)` | [CE6110](../error-catalog.md#ce6110) | Put the bound in `@(...)` of the declaration |
 
-A perk also has no inheritance, no default method bodies and no `Self` type
+A perk can give a default method body, a static method and superperks
 ([Chapter 11](11-perks-and-extensions.md)).
 
 ## What you learned

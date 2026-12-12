@@ -1,0 +1,20 @@
+# The check of an extension template names a concrete instance (`Box@(u8)` in the body
+# of `Holder.probe`). The perk copy it cuts stays in the overlay of the check.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn maybe() Maybe@(Self)
+struct Box@(T):
+    T item
+struct Holder@(T):
+    T v
+extend@(T: Clone) Box@(T) with Base:
+    fn maybe() Maybe@(Self):
+        return Maybe.Some(Box(self.item.clone()))
+extend@(T) Holder@(T) probe() i32:
+    let Box@(u8) b = Box(1 as u8)
+    match b.maybe():
+        Maybe.Some(_) -> return 1
+        Maybe.None() -> return 0
+fn main() i32:
+    println("ok")
+    return 0

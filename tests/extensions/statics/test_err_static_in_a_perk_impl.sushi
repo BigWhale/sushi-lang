@@ -1,5 +1,5 @@
-# A perk has no `Self` (HANDLES.md R7), so a contract cannot hold a constructor and an
-# implementation may not declare one (CE4014).
+# `Named.name` is an instance method; an implementation that declares it `static` is
+# CE4014.
 # EXPECT_ERROR_CODE: CE4014
 perk Named:
     fn name() string

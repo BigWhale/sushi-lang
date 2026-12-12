@@ -1,0 +1,24 @@
+# Perks A and B both give `Box@(i32)` the method `tag`: CE4015 at B. The refusal is for
+# the instance `Box@(i32)` only. `Box@(f64)` has no `tag`, so its call is CE2008 (#1492).
+# EXPECT_ERROR_CODES_EXACT: CE4015, CE2008
+struct Box@(T):
+    T v
+
+perk A:
+    fn tag() i32
+
+perk B:
+    fn tag() i32
+
+extend Box@(i32) with A:
+    fn tag() i32:
+        return 1
+
+extend Box@(i32) with B:
+    fn tag() i32:
+        return 2
+
+fn main() i32:
+    let Box@(f64) b = Box(1.5)
+    println("{b.tag()}")
+    return 0

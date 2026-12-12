@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE4003
 
 extend@(T: Nope) List@(T) f() i32:
-    return self.len()
+    return 0
 
 fn main() i32:
     return 0

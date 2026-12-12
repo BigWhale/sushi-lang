@@ -1,0 +1,13 @@
+# A type parameter of an imported generic function names the parameter. The private
+# struct `T` of this unit has the same name, and it does not leak (#1510).
+# EXPECT_STDOUT_EXACT: "5\n"
+
+use "helpers/param_picks"
+
+struct T:
+    i32 v
+
+fn main() i32:
+    let i32 n = copied(5)
+    println("{n}")
+    return 0

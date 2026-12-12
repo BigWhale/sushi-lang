@@ -5,7 +5,7 @@ extension method and of a static are in `visit/calls.py`.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar, overload
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -244,6 +244,17 @@ class ResolvedMethod:
     method: object
 
 
+RungResult = TypeVar("RungResult")
+
+
+@dataclass(frozen=True)
+class RungAnswer(Generic[RungResult]):
+    """The answer of the ladder with the extension rung of a call site: the method of the
+    perk rung, else the answer of that extension rung. One of the two is None."""
+    perk: Optional[ResolvedMethod]
+    extension: Optional[RungResult]
+
+
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
                              method_name: str, report: bool = True,
                              static: bool = False, site: Optional[Span] = None,
@@ -406,41 +417,64 @@ def _answer_from_template(validator: 'TypeValidator', receiver_type, method_name
                                            dict(zip(names, args, strict=True)))
 
 
-def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
-    """The template that gives this receiver the method: (template, its arguments, static).
-
-    An extension template first, then a perk template of the same base. A
-    method-generic template is not one: its call solves the method arguments first. A
-    generic-target template is the one lookup's (`target_templates_of`), in the order
-    that the calling unit reads them.
-    """
+def _extension_template(validator: 'TypeValidator', receiver_type, method_name: str,
+                        args: tuple):
+    """The extension template that gives this receiver the method: (template, its
+    arguments, static), or None. A `T[]` or an `Iterator@(T)` reads the templates of its
+    element; any other type reads the generic-target templates (`target_templates_of`),
+    in the order that the calling unit reads them."""
     from sushi_lang.semantics.generics.extensions import target_copy_args, target_templates_of
-    base = element_base_key(receiver_type)
-    if base is not None:
-        args: tuple = (target_element(receiver_type),)
+    if element_base_key(receiver_type) is not None:
         template = _element_template(validator, receiver_type, method_name)
         if (template is not None and not template.method_type_params
                 and len(template.type_params) == len(args)):
             return template, args, template.is_static
-    else:
-        base = getattr(receiver_type, "generic_base", None)
-        args = tuple(getattr(receiver_type, "generic_args", None) or ())
-        if base is None:
-            return None
-        candidates = target_templates_of(validator.generic_extension_table, receiver_type,
-                                         method_name)
-        template = next(iter(in_reach_order(validator, candidates, receiver_type)), None)
-        if template is not None:
-            return template, target_copy_args(template, receiver_type), template.is_static
-    for perk_template in validator.tables.generic_perk_impls.templates(base):
-        if (len(perk_template.type_params) == len(args)
-                and any(m.name == method_name for m in perk_template.impl.methods)):
-            return perk_template, args, False
+        return None
+    candidates = target_templates_of(validator.generic_extension_table, receiver_type,
+                                     method_name)
+    template = next(iter(in_reach_order(validator, candidates, receiver_type)), None)
+    if template is not None:
+        return template, target_copy_args(template, receiver_type), template.is_static
     return None
 
 
+def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
+    """The template that gives this receiver the method: (template, its arguments, static).
+
+    An extension template first (`_extension_template`), then a perk template of the base
+    that `template_base` gives (#1500). A method-generic template is not one: its call
+    solves the method arguments first.
+    """
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    base, args = template_base(receiver_type)
+    if base is None:
+        return None
+    found = _extension_template(validator, receiver_type, method_name, args)
+    if found is not None:
+        return found
+    perk_templates = validator.tables.generic_perk_impls
+    for perk_template in perk_templates.templates(base):
+        method = next(perk_templates.template_methods(perk_template, name=method_name), None)
+        if len(perk_template.type_params) == len(args) and method is not None:
+            return perk_template, args, method.is_static
+    return None
+
+
+@overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
-                   report: bool = True, static: bool = False):
+                   report: bool = True, static: bool = False,
+                   extension_rung: None = None) -> Any: ...
+
+
+@overload
+def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
+                   report: bool = True, static: bool = False, *,
+                   extension_rung: Callable[[], RungResult]) -> RungAnswer[RungResult]: ...
+
+
+def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
+                   report: bool = True, static: bool = False,
+                   extension_rung: Optional[Callable[[], Any]] = None) -> Any:
     """The whole ladder for a USER-written method: a perk implementation, then extensions.
 
     A perk implementation is the sanctioned override and wins
@@ -448,16 +482,26 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     on this ladder: each family resolves its own before the ladder is reached, and the
     claims of the families are disjoint (`tests/unit/test_method_family_dispatch_is_one.py`).
 
-    Returns a `ResolvedMethod`, None, or RESOLUTION_REPORTED. The `foreach` protocol and
-    the static path read it, and the point of one function is that a third cannot drift.
+    Returns a `ResolvedMethod`, None, or RESOLUTION_REPORTED. The `foreach` protocol, the
+    static call and the helps of CE2008 and CE2102 read it, and the point of one function
+    is that a second order cannot drift (#1499, `tests/unit/test_static_ladder_is_one.py`).
 
-    `static` skips the perk rung outright: a perk holds no static (CE4014), so a
-    contract can never answer a call written on the type name.
+    `static` asks for the other callable shape, a call written on the type name: the
+    perk rung answers a static perk method (#1475), then the extension statics.
+
+    `extension_rung` is the call-site form of the extension rungs (the report at the site
+    and the copy of a method-generic template). With it, the ladder answers a
+    `RungAnswer`: the perk rung's `ResolvedMethod`, else the answer of `extension_rung`.
+    `report` is not read when `extension_rung` is given.
     """
-    if not static:
-        perk_method = validator.perk_impl_table.get_method(receiver_type, method_name)
+    perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
+                                                       static=static)
+    if extension_rung is not None:
         if perk_method is not None:
-            return ResolvedMethod(method=perk_method)
+            return RungAnswer(perk=ResolvedMethod(method=perk_method), extension=None)
+        return RungAnswer(perk=None, extension=extension_rung())
+    if perk_method is not None:
+        return ResolvedMethod(method=perk_method)
 
     method = resolve_extension_method(validator, receiver_type, method_name,
                                       report=report, static=static)
@@ -815,17 +859,46 @@ def explain_unpromised_method(validator: 'TypeValidator', diag, receiver_type,
     constraint: the help names the perks that declare a method of this name.
     """
     from sushi_lang.semantics.generics.opaque import (
-        bound_hint, note_opaque, providing_perks)
+        bound_hint, bound_word, note_opaque, providing_perks)
     if not (isinstance(receiver_type, TypeParameter) and receiver_type.is_opaque):
         return
     note_opaque(diag, receiver_type)
     perks = providing_perks(validator.perk_table, method_name)
+    statics = providing_perks(validator.perk_table, method_name, static=True)
     if perks:
         choices = " or ".join(bound_hint(receiver_type, perk) for perk in perks)
-        diag.help(f"add a constraint that provides '{method_name}': {choices}")
+        diag.help(f"add a {bound_word(receiver_type)} that provides '{method_name}': "
+                  f"{choices}")
+    elif statics:
+        owners = " and ".join(f"'{perk}'" for perk in statics)
+        diag.help(f"'{method_name}' is a static method of {owners}: call it as "
+                  f"'{display_type(receiver_type)}.{method_name}(...)'")
     else:
         diag.help(f"no perk declares '{method_name}'; a type parameter has the methods "
                   f"of its constraints and nothing more")
+
+
+def _marker_refused(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
+    """An implementation gives the type `method_name` with the other static marker than
+    the contract of its perk: the contract check refused it (CE4014) and said so there.
+    The same is true after CE0101, which drops a second contract method of one name: the
+    kept method can have the other marker.
+    A call that asks for the contract's marker (in a copy of a template whose constraint
+    promised it) adds nothing (#1475). Read from the tables, so the order of the checks
+    does not matter."""
+    from sushi_lang.semantics.generics.types import TypeParameter
+    if isinstance(receiver_type, TypeParameter):
+        return False
+    table = validator.perk_impl_table
+    for static in (True, False):
+        if table.get_method(receiver_type, method_name, static=static) is None:
+            continue
+        perk = validator.perk_table.get(
+            table.providing_perk(receiver_type, method_name, static=static) or "")
+        if perk is not None and any(m.name == method_name and m.is_static != static
+                                    for m in perk.methods):
+            return True
+    return False
 
 
 def declaration_was_refused(validator: 'TypeValidator', receiver_type,
@@ -834,16 +907,60 @@ def declaration_was_refused(validator: 'TypeValidator', receiver_type,
 
     An extension (#808) and a perk implementation (#860, #864) keep one record each,
     by the same key. A refused `T[]` or `Iterator@(T)` template is recorded under its
-    element base key, which every array or iterator receiver can reach (#1442).
+    element base key, which every array or iterator receiver can reach (#1442). A
+    refused concrete perk implementation is recorded under its instance name, so the
+    instance is asked first and the base second (#1492).
     """
-    from sushi_lang.semantics.generics.extension_targets import element_base_key
-    from sushi_lang.semantics.type_predicates import generic_base_of
-    bases = {generic_base_of(receiver_type) or display_type(receiver_type),
-             element_base_key(receiver_type)} - {None}
-    return any(record.was_refused(base, method_name)
-               for base in bases
+    if (_marker_refused(validator, receiver_type, method_name)
+            or _bound_names_no_perk(receiver_type)
+            or _contract_missed(validator, receiver_type, method_name)):
+        return True
+    return any(record.was_refused(key, method_name)
+               for key in refusal_keys(receiver_type)
                for record in (validator.generic_extension_table,
                               validator.tables.generic_perk_impls))
+
+
+def _bound_names_no_perk(receiver_type) -> bool:
+    """A constraint of the opaque parameter names no perk: CE4003 at the bound is the one
+    fault, and a call on the parameter reads a promise that does not exist."""
+    return isinstance(receiver_type, TypeParameter) and receiver_type.bound_names_no_perk
+
+
+def _contract_missed(validator: 'TypeValidator', receiver_type, method_name: str) -> bool:
+    """An implementation that the type has misses `method_name`, which its contract
+    declares: CE4005 at the implementation is the one diagnostic, and the call is the same
+    fault. A template answers only for an instance that meets its target bounds, so a call
+    on an instance that fails a bound keeps its own fault. Read from the tables, so the
+    order of the checks does not matter."""
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    if isinstance(receiver_type, TypeParameter):
+        return False
+    table = validator.perk_impl_table
+    type_name = perk_type_name(receiver_type)
+    impls = [held.impl for held in table.held(type_name=type_name)
+             if not held.is_default] if type_name else []
+    base, args = template_base(receiver_type)
+    if base and args and validator.tables.generic_perk_impls:
+        impls += [template.impl
+                  for template in validator.tables.generic_perk_impls.templates(base)
+                  if len(template.type_params) == len(args)
+                  and target_bounds_hold(template.target_bounds, args,
+                                         validator.tables.holds_bound)]
+    return any(method_name in table.missing_methods(impl) for impl in impls)
+
+
+def refusal_keys(receiver_type) -> set:
+    """The keys that a refusal of the collect pass for this type can have: the instance
+    name (#1492), the generic base, and the element base key of an array or an
+    iterator (#1442). `declaration_was_refused` and the CE4022 check read them."""
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
+    from sushi_lang.semantics.passes.collect.perks import perk_type_name
+    from sushi_lang.semantics.type_predicates import generic_base_of
+    return {perk_type_name(receiver_type),
+            generic_base_of(receiver_type) or display_type(receiver_type),
+            element_base_key(receiver_type)} - {None}
 
 
 # The validation half of each built-in family, in the table's order. The claim is the

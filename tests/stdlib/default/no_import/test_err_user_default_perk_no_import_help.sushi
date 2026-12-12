@@ -1,0 +1,14 @@
+# The unit declares its own perk `Default` with `static fn default`. A call `Point.default()`
+# on a type that does not implement it is CE2102 with the help to declare the static, and
+# no help to import `<default>`: that import would be a second perk `Default` (#1517).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_LACKS: use <default>
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+
+fn main() i32:
+    let Point p = Point.default()
+    return p.x

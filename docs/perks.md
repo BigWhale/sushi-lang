@@ -13,6 +13,7 @@ programming with zero runtime overhead.
 - [Generic Functions with Perks](#generic-functions-with-perks)
 - [The Predefined Perks](#the-predefined-perks)
 - [Multiple Constraints](#multiple-constraints)
+- [Superperks and Bundles](#superperks-and-bundles)
 - [Common Patterns](#common-patterns)
 - [Perk Visibility](#perk-visibility)
 - [Error Codes](#error-codes)
@@ -65,8 +66,8 @@ Five perks ship with the compiler and cannot be declared: `Hashable` (`fn hash()
 (`fn compare(Self other) i32`) and `Display` (`fn to_str() string`). A unit that declares
 any of them is **[CE4001](error-catalog.md#ce4001)**. See [The Predefined Perks](#the-predefined-perks).
 
-There is no `Self` type in a perk you write, so a perk method that takes a value of the
-implementing type names that type explicitly (`fn compare(Point other) i32`). A parameter is a borrow by
+A perk method that takes or gives a value of the implementing type writes `Self` (see
+[`Self`: the implementing type](#self-the-implementing-type)). A parameter is a borrow by
 default, as in every function. The parameter modes `nom`, `peek` and `poke` are part of the
 signature, so the implementation must write the same modes as the contract.
 
@@ -79,7 +80,8 @@ The receiver `self` is a borrow by default too. A method that changes its receiv
 - Methods can access `self` implicitly
 - Methods can take parameters in any of the four parameter modes
 - Multiple methods can be defined in a single perk
-- A perk cannot hold a static method ([CE4014](error-catalog.md#ce4014)), because it has no `Self` to construct
+- A perk method can be static (`static fn`): it has no receiver, and the call names the type. See
+  [Static perk methods](#static-perk-methods)
 
 ## Implementing Perks
 
@@ -109,7 +111,9 @@ A `{` in a string literal opens an interpolation hole. For a literal brace, writ
 `\{` (and `\}` for the closing brace).
 
 **Implementation Rules:**
-- All methods defined in the perk must be implemented ([CE4005](error-catalog.md#ce4005))
+- Each method of the perk with no default body must be implemented
+  ([CE4005](error-catalog.md#ce4005)). A method with a default body can be omitted: see
+  [Default method bodies](#default-method-bodies)
 - Method signatures must match exactly: parameters, modes, return type ([CE4004](error-catalog.md#ce4004)) and error
   channel ([CE0133](error-catalog.md#ce0133))
 - Can implement multiple perks for the same type
@@ -117,6 +121,259 @@ A `{` in a string literal opens an interpolation hole. For a literal brace, writ
 - A name has one home: a perk method and an ordinary extension method of the same name on
   one type is [CE4007](error-catalog.md#ce4007). A name is a contract method or a convenience method, never both
 - A function type cannot be the target ([CE2110](error-catalog.md#ce2110))
+
+### `Self`: the implementing type
+
+In a perk definition, `Self` is the type that implements the perk. It can be a parameter
+type and the return type, and it can be a part of a type: `Maybe@(Self)`, `Self[]`,
+`List@(Self)`, `(Self, Self)`, a function type, `peek Self` and `poke Self`.
+
+In `extend T with P:`, `Self` is `T`, in the signatures and in the bodies. The written `T`
+stays valid beside it, so an implementation can write either one. With a generic target
+`extend@(T) Box@(T) with P`, `Self` is `Box@(T)`; with an array target `extend@(T) T[] with
+P`, `Self` is `T[]`.
+
+```sushi
+struct Point:
+    i32 x
+    i32 y
+
+perk Merge:
+    fn merge(Self other) Self
+    fn split() (Self, Self)
+    fn pick(Self[] options) Maybe@(Self)
+
+extend Point with Merge:
+    fn merge(Self other) Self:            # Self is Point
+        let Self sum = Point(self.x + other.x, self.y + other.y)
+        return sum
+    fn split() (Point, Point):            # the target type is also valid
+        return (Point(self.x, 0), Point(0, self.y))
+    fn pick(Point[] options) Maybe@(Point):
+        return options.get(0)
+
+fn combine@(T: Merge)(T a, T b) T:
+    return a.merge(b)                     # the answer is T
+
+fn main() i32:
+    let Point p = combine(Point(1, 2), Point(3, 4))
+    println("{p.x} {p.y}")
+    return 0
+```
+
+In a generic function, a constraint gives the methods of the perk with `Self` read as the
+type parameter: `a.merge(b)` above answers `T`.
+
+`Self` is valid in these two places only. In every other place it is
+**[CE4023](error-catalog.md#ce4023)**: a function, a plain extension (`extend Point twin()
+Self`), a struct field and the target of an implementation. The error channel of a perk
+method cannot be `Self` (`fn f() i32 | Self`), and a struct, an enum, an error type or a
+perk cannot have the name `Self`. A body cannot construct a value with `Self(...)`; it
+writes the type name (`Point(...)`).
+
+### Static perk methods
+
+`static fn` in a perk declares a method with no receiver. The implementation writes `static fn`
+too. A call writes the type name before the dot: a struct, an enum, a type behind an alias
+(`geo.Point.default()`), or a primitive (`i32.default()`).
+
+```sushi
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(0, 0)
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+fn main() i32:
+    let Point p = Point.default()
+    println("{p.x} {p.y} {i32.default()}")
+    return 0
+```
+
+**Rules:**
+- The marker is required in the perk and in the implementation. A perk method with no
+  parameters is an instance method. A disagreement of the two markers is
+  [CE4014](error-catalog.md#ce4014), with a note at the contract.
+- A static perk method has no `self`: `peek self`, `poke self` or `nom self` in its signature, and
+  `self` in its body, are [CE0134](error-catalog.md#ce0134).
+- A static perk method on an enum cannot have the name of a variant
+  ([CE2103](error-catalog.md#ce2103)). It cannot have the name of a built-in static of its type
+  (`f64.from_bits`, `string.from_bytes`, `char.from_u32`, `List.new`;
+  [CE2097](error-catalog.md#ce2097)).
+- A perk method cannot have the name of a built-in method that is chosen before a perk method:
+  a method of a string, of an array or of a built-in container (`string.len`, `i32[].len`,
+  `List@(T).len`; [CE2097](error-catalog.md#ce2097)). A default body that the implementation
+  does not write follows the same rule. A perk method can replace a built-in that yields to a
+  perk: the derived `hash()` and `clone()`, `eq`, `compare`, `to_str`, and the methods of a
+  number.
+- A name has one home on a type: a static perk method beside an extension static of one name is
+  [CE4007](error-catalog.md#ce4007), and two perks that give one static name to one type are
+  [CE4015](error-catalog.md#ce4015).
+- A static method called on a value is [CE2008](error-catalog.md#ce2008); the help names the
+  call on the type. An instance method called on the type is [CE2102](error-catalog.md#ce2102).
+- An array target can implement a perk that has a static (`extend@(T) T[] with Default`).
+  `i32[].default()` has no spelling.
+- The perk rung is asked before the extension statics
+  ([Method resolution](design/method-resolution.md)).
+
+#### A static through a type parameter, `Self`, and a generic base
+
+A generic body calls a static on its type parameter: `T.default()`. The constraints of `T`
+must promise the static (a superperk of a constraint counts). Each copy of the body calls the
+implementation of its type argument: a primitive, a struct, an enum, an instance of a generic
+type (`Box@(i32)`) or an array (`i32[]`). An array type has no spelling before a dot, so
+`T.default()`, and `Self.default()` in the implementation, are the calls of a static on an
+array target.
+
+In a perk implementation, `Self.make()` is a static call on the implementing type. On a
+generic target (`extend@(T) Box@(T) with P`) `Self` is `Box@(T)`. On an enum target, `Self`
+before a dot also names the variants, as the enum name does: in `extend Opt with P`,
+`Self.Some(1)` is `Opt.Some(1)` and `Self.Nothing` is `Opt.Nothing`. On a generic enum target
+the position gives the instance, as for `Opt.Nothing`. A type parameter (`T.Fast()`) names no
+variant: its call is always a static.
+
+A static on a generic base (`Box.default()`) follows the rule of an extension static: first
+the arguments, then the declared type of the position. The bound of the implementation must
+hold for the type arguments.
+
+```sushi
+perk Default:
+    static fn default() Self
+
+struct Box@(T):
+    T item
+
+extend i32 with Default:
+    static fn default() i32:
+        return 7
+
+extend@(T: Default) Box@(T) with Default:
+    static fn default() Box@(T):
+        return Box(T.default())
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let i32 n = make@(i32)()
+    let Box@(i32) b = Box.default()
+    let Box@(i32) c = make@(Box@(i32))()
+    println("{n} {b.item} {c.item}")
+    return 0
+```
+
+**Rules:**
+- `T.x()` where no constraint of `T` gives a static `x` is [CE2102](error-catalog.md#ce2102),
+  with a note at `T` and a help that names the perks that declare `static fn x`.
+- A local variable named `T` hides the type parameter: `T.x()` is then a method call on the
+  local.
+- On a generic base, a type argument that neither an argument nor the position gives is
+  [CE2060](error-catalog.md#ce2060). A type argument that does not satisfy the bound of the
+  implementation is [CE4006](error-catalog.md#ce4006).
+- A static contract method called on a value of `T` is [CE2008](error-catalog.md#ce2008); the
+  help says to call it as `T.name(...)`.
+- `Self` before a dot outside a perk implementation is [CE4023](error-catalog.md#ce4023), and
+  so is a type parameter named `Self`.
+
+### Default method bodies
+
+A perk method, instance or static, can have a body: a default. An implementation that omits
+the method gets a copy of the default, with `Self` replaced by its type. An implementation that
+writes the method overrides the default. The compiler checks each default one time, at the
+perk, also when no type implements the perk. In the body, `Self` is one opaque type: the body
+knows of it what the perk and its superperks promise, and nothing more. A fault in a default is
+reported one time, at the perk; the copies give no second diagnostic.
+
+```sushi
+error ParseError:
+    Empty
+
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+perk FromStr:
+    static fn parse(string s) Self | ParseError
+    static fn parse_or(string s, nom Self fallback) Self:
+        return Self.parse(s).realise(fallback)
+
+perk Tagged:
+    fn tag() string:
+        return "tagged"
+
+struct Point:
+    i32 x
+
+struct Line:
+    i32 n
+
+extend Point with Describe:
+    fn label() string:
+        return "point"
+
+extend Line with Describe:
+    fn label() string:
+        return "line"
+    fn describe() string:
+        return "[{self.label()}]"
+
+extend Point with Tagged
+
+fn main() i32:
+    let Point p = Point(1)
+    let Line l = Line(2)
+    println(p.describe())       # <point>: the copy of the default
+    println(l.describe())       # [line]: the override
+    println(p.tag())            # tagged
+    return 0
+```
+
+`extend Point with Tagged` has no body: it is a header-only implementation. It is valid when
+each method of the perk has a default. A method with no default that the implementation does
+not write is [CE4005](error-catalog.md#ce4005).
+
+**Rules:**
+- A default calls the other methods of its perk (`self.label()`, `Self.parse(s)`), the methods
+  and the operators of the superperks (`==` of `Eq`, `"{self}"` of `Display`), and the private
+  functions of the unit of the perk.
+- A default cannot read a field of `self` ([CE2106](error-catalog.md#ce2106)). It clones `Self`
+  only when `Clone` is in the closure of the perk ([CE4018](error-catalog.md#ce4018)). The
+  receiver is borrowed, so `return self` as an owning `Self` is
+  [CE2411](error-catalog.md#ce2411).
+- `??` in a default with no channel is [CE0131](error-catalog.md#ce0131). `self` in a static
+  default is [CE0134](error-catalog.md#ce0134).
+- `dont_panic` stands on a method with a body. On a method with no body it is
+  [CE6111](error-catalog.md#ce6111).
+- A doc block can stand first in the body of a default, as in a function.
+- Only the perk that declares a method gives its default. A subperk that writes the name of a
+  method of a superperk is [CE4015](error-catalog.md#ce4015), with a body or without one.
+- An implementation that writes the method overrides the default. The override cannot call
+  the default that it replaces, and there is no `override` marker. Put shared logic in a
+  public function.
+- Dispatch is static. A default that calls another method of the perk calls the override of
+  the implementation, if it writes one.
+- The copy of a default lives in the unit of the perk. So a default calls a private function
+  of that unit also for a private type of another unit.
+- The methods with a default are methods of the implementation, also when it omits them. An
+  extension method of the same name on the type is [CE4007](error-catalog.md#ce4007), and a
+  second perk that gives the type the same name is [CE4015](error-catalog.md#ce4015). The
+  caret is at the perk name of the implementation.
+- The predefined perks have no default bodies.
+
+The stdlib uses these rules. The perk `Default` of [`<default>`](stdlib/core/default.md) has
+the static `default()`, and `T.default()` calls it through a type parameter. The perk `Reader`
+of [`<io/contracts>`](stdlib/io/contracts.md) gives the default methods `read_text(max)` and
+`read_all()` to each reader.
 
 ### Error Channels on Perk Methods
 
@@ -357,9 +614,9 @@ Six perks ship with the compiler. None needs an import, none can be declared
 | `Display` | `fn to_str() string` |
 | `Clone` | `fn clone() Self` |
 
-**`Self` exists in these contracts only.** A perk you write still cannot name its receiver.
-An implementation of `Eq`, `Ord` or `Display` writes its own type where the contract says
-`Self`. A generic target writes its own instantiation. A mismatch is **[CE4004](error-catalog.md#ce4004)**, and its help
+An implementation of `Eq` or `Ord` writes its own type or `Self` where the contract says
+`Self`, as for a perk that you write (see
+[`Self`: the implementing type](#self-the-implementing-type)). A generic target writes its own instantiation. A mismatch is **[CE4004](error-catalog.md#ce4004)**, and its help
 prints the contract with the target filled in.
 
 ```sushi
@@ -405,6 +662,13 @@ The design is in [Derived contracts](design/derived-contracts.md).
   satisfy `Ord`, because a bare bool has no order. A bool FIELD orders `false` before `true`.
 - **Methods:** `a.eq(b)` and `a.compare(b)` exist on every struct, enum and primitive. `x.to_str()`
   exists on every struct and enum. A wrong argument type is **[CE2006](error-catalog.md#ce2006)**.
+- **`Ord` has the superperk `Eq`.** A body with `@(T: Ord)` can use `==` and `!=`. A type
+  with an explicit `Ord` and no `Eq` (written or derived) is
+  **[CE4022](error-catalog.md#ce4022)**; a struct or an enum derives `Eq`, so it is valid
+  there. You keep `compare` and `==` consistent: the compiler does not check it.
+  `Eq` declares `eq`, so a perk with a method `eq` in the same closure as `Ord` is
+  **[CE4015](error-catalog.md#ce4015)** (`@(T: Ord + Same)`, `perk Ranked: Ord:` with
+  `fn eq`). A type can implement both perks.
 - **One home per name.** Two perks that give one type a method of the same name are
   **[CE4015](error-catalog.md#ce4015)**. A derived method is not a home: a type can implement a user perk that provides
   `compare`. An explicit `a.compare(b)` then reads that implementation, and `<` still reads
@@ -513,6 +777,90 @@ fn main() i32:
     process(p)
     return 0
 ```
+
+## Superperks and Bundles
+
+A perk can name other perks as its superperks. Write them after a colon, as in a
+constraint: `perk Loud: Named:`. The second colon opens the body. A type that implements
+`Loud` must also satisfy `Named`, and a constraint `T: Loud` gives a generic body the
+methods of `Loud` and of `Named`.
+
+```sushi
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+fn label@(U: Named)(U x) string:
+    return "({x.name()})"
+
+fn shout@(T: Loud)(T x) string:
+    return "{x.name()}! {label(x)} {x.volume()}"
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+extend Dog with Named:
+    fn name() string:
+        return "rex"
+
+fn main() i32:
+    println(shout(Dog(9)))
+    return 0
+```
+
+The rules:
+
+- `perk A: B + p.C` names the direct superperks of `A`. A qualified name (`p.C`, through
+  `use ... as p`) is valid. The relation is transitive: with `perk C: B` and `perk B: A`,
+  `T: C` gives the methods of `A`, `B` and `C`.
+- A constraint `T: A` promises all the superperks of `A`: their methods, the operators of
+  `Eq` and `Ord`, the `Display` hole in a string, `.clone()` of `Clone`, the `hash()` of
+  `Hashable`, and a call to another generic function that asks for a superperk.
+- `extend X with A` requires that `X` satisfies each direct superperk of `A`
+  ([CE4022](error-catalog.md#ce4022)). A written implementation counts, and so does a
+  derived contract: a struct derives `Eq`, `Ord`, `Display`, `Hashable` and `Clone` from its
+  fields. There is no implied implementation. The order of the `extend` blocks does not
+  matter.
+- A method has one home: the perk that declares it. A subperk cannot declare a method of a
+  superperk again, and two perks of one closure cannot declare one method name
+  ([CE4015](error-catalog.md#ce4015)). A diamond (`D: B + C`, `B: A`, `C: A`) has `A` one
+  time, and is valid.
+- A cycle of superperks (`perk A: B`, `perk B: A`) is [CE4021](error-catalog.md#ce4021).
+  `Drop` cannot be a superperk ([CE4024](error-catalog.md#ce4024)).
+- A superperk follows the visibility rules of a constraint: it must be in the scope of the
+  unit ([CE4003](error-catalog.md#ce4003)), it cannot be a private perk of another unit
+  ([CE4011](error-catalog.md#ce4011)), and a public perk cannot extend a private perk
+  ([CE3010](error-catalog.md#ce3010)).
+
+A **bundle** is a perk with superperks and no methods of its own. It has no body. A bundle
+is nominal: a type that has all the superperks does not have the bundle until it writes a
+header-only implementation, `extend Point with Key`, with no colon and no body.
+
+```sushi
+perk Key: Hashable + Eq
+
+struct Point:
+    i32 x
+    i32 y
+
+extend Point with Key
+
+fn same@(T: Key)(T a, T b) bool:
+    return a == b and a.hash() == b.hash()
+
+fn main() i32:
+    println("{same(Point(1, 2), Point(1, 2))}")
+    return 0
+```
+
+A header-only implementation of a perk that declares a method is
+[CE4005](error-catalog.md#ce4005). A perk with no methods and no superperk is not valid.
 
 ## Common Patterns
 
@@ -638,6 +986,7 @@ What a private perk hides is the CONTRACT:
   type can call what the type implements.
 - A public declaration cannot constrain a type parameter with a private perk of its own unit
   ([CE3010](error-catalog.md#ce3010)), because the caller would have to name a perk that it cannot see.
+  For the same reason, a public perk cannot extend a private perk.
 
 An implementation (`extend T with P`) carries no `public` marker. It is global: one for each
 pair of type and perk, and its methods are callable wherever there is a value of the type
@@ -653,7 +1002,7 @@ Perk-related compiler errors:
 | [CE4002](error-catalog.md#ce4002) | Type already implements perk | Two `extend Point with Hashable:` blocks, or `extend@(T) T[] with P` and `extend i32[] with P` |
 | [CE4003](error-catalog.md#ce4003) | Unknown perk, or a perk out of the unit's scope | `extend Point with UnknownPerk:`, or `@(T: Named)` where only another unit imports `Named` |
 | [CE4004](error-catalog.md#ce4004) | Method signature mismatch | Wrong parameter types, modes or return type; also a template header that does not match for every `T` |
-| [CE4005](error-catalog.md#ce4005) | Missing required method | Perk defines `hash()` but implementation lacks it |
+| [CE4005](error-catalog.md#ce4005) | Missing required method | Perk defines `hash()` with no default body, and the implementation lacks it |
 | [CE4006](error-catalog.md#ce4006) | Type doesn't implement required perk | `Container@(T: Hashable)` used with a type that is not `Hashable`. Reported one time, at the type that names the instantiation, with a note at the constraint |
 | [CE4017](error-catalog.md#ce4017) | `Clone` implemented by hand | `extend Point with Clone:`; the compiler decides `Clone` |
 | [CE4018](error-catalog.md#ce4018) | Clone of a type parameter with no `Clone` | `x.clone()` in `fn f@(T)(T x)` |
@@ -665,11 +1014,15 @@ Perk-related compiler errors:
 | [CE4011](error-catalog.md#ce4011) | Private perk used from another unit | `extend Box with other.PrivatePerk:`, or `@(T: other.PrivatePerk)` |
 | [CE4012](error-catalog.md#ce4012) | `Drop` implemented outside the declaring unit | `extend lib.Handle with Drop:` in a consumer |
 | [CE4016](error-catalog.md#ce4016) | `Drop` on a type that no unit declares | `extend i32[] with Drop:`, `extend@(T) T[] with Drop:`, `extend string with Drop:` |
-| [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name |
-| [CE4014](error-catalog.md#ce4014) | Static method in a perk | `static fn get() i32` in an implementation |
+| [CE4015](error-catalog.md#ce4015) | Method name with two homes | `extend Score with Ord:` and `extend Score with Ranked:` that both provide `compare`; also `@(T: A + B)` where `A` and `B` both declare one method name; also `perk Loud: Named:` that declares a method of `Named` again |
+| [CE4021](error-catalog.md#ce4021) | A cycle of superperks | `perk A: B:` and `perk B: A:` |
+| [CE4022](error-catalog.md#ce4022) | A superperk that the target does not satisfy | `extend Dog with Loud:` with `perk Loud: Named` and no `Named` for `Dog` |
+| [CE4024](error-catalog.md#ce4024) | `Drop` as a superperk | `perk Gone: Drop:` |
+| [CE4014](error-catalog.md#ce4014) | The static marker of the contract and of the implementation do not agree | `static fn get() i32` in an implementation of `fn get() i32` |
+| [CE4023](error-catalog.md#ce4023) | `Self` in a wrong place | `extend Point twin() Self`, `fn f(Self p)`, `fn f() i32 \| Self` in a perk, `struct Self`, `fn f@(Self)()`, `Self.make()` in a function |
 | [CE0133](error-catalog.md#ce0133) | Error channel mismatch | The contract declares `| E` and the implementation does not, or the two channels differ |
 | [CE2110](error-catalog.md#ce2110) | Function type as the target | `extend fn(i32) -> i32 with Show:` |
-| [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint | `public fn f@(T: MyPrivatePerk)(T x) ~` |
+| [CE3010](error-catalog.md#ce3010) | Private perk in a public constraint or superperk list | `public fn f@(T: MyPrivatePerk)(T x) ~`, `public perk Loud: MyPrivatePerk:` |
 
 ## Known Limitations
 
@@ -694,23 +1047,11 @@ Iteration needs no perk. `foreach` walks any type that has a `next()` method tha
 `Maybe@(T)`. The compiler finds that method by name, not through a contract. See
 [Iteration (design)](design/iteration.md), ruling 1.
 
-### 2. No Perk Inheritance
+### 2. No `Self(...)`, and No Static on an Array Type Name
 
-A perk cannot require another perk. Write both constraints at the use site instead:
-`@(T: Hashable + Describe)`.
-
-### 3. No Default Implementations
-
-Each implementation must write every method of the perk. A perk method has no body in the
-perk declaration.
-
-### 4. No `Self` Type
-
-A perk method that you write cannot name "the implementing type". A method that takes a value
-of that type names a concrete type in its signature, so the perk fits that type only. The
-predefined `Eq` and `Ord` are the exception: their contracts hold a `Self` placeholder that
-only the compiler can write, and an implementation writes its own type there. For the same reason,
-a perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#ce4014)).
+A body cannot construct a value with `Self(...)`; it writes the type name. An array type has no
+spelling before a dot (`i32[].default()`): a static of an array target is called through a type
+parameter (`T.default()`).
 
 ## Best Practices
 
@@ -724,5 +1065,6 @@ a perk cannot hold a static method or a constructor ([CE4014](error-catalog.md#c
 ## See Also
 
 - [Generics](generics.md) - Generic types and monomorphization
+- [Perk contracts (design)](design/perk-contracts.md) - The rulings for `Self`, superperks, statics and default bodies
 - [Language Reference](language-reference.md) - Complete syntax reference
 - [Examples](examples/README.md) - Working code examples

@@ -1,0 +1,19 @@
+# The same with no `Self`: the copy that the constraint question of a template check
+# cuts for `Box@(i32)` is not adopted by the program.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn k() i32
+struct Box@(T):
+    T item
+extend@(T: Clone) Box@(T) with Base:
+    fn k() i32:
+        return 1
+    fn maybe() Maybe@(Box@(T)):
+        return Maybe.Some(Box(self.item.clone()))
+fn need@(V: Base)(V v) i32:
+    return v.k()
+fn never@(U)() i32:
+    return need(Box(3))
+fn main() i32:
+    println("ok")
+    return 0

@@ -1,0 +1,19 @@
+# A template check names a concrete instance (`Box@(bool)` in the body of `never`).
+# The perk copy that the check cuts stays in the overlay of the check: the program does
+# not adopt it, and its `Self` is never checked as a program copy.
+# EXPECT_STDOUT_EXACT: "ok\n"
+perk Base:
+    fn maybe() Maybe@(Self)
+struct Box@(T):
+    T item
+extend@(T: Clone) Box@(T) with Base:
+    fn maybe() Maybe@(Self):
+        return Maybe.Some(Box(self.item.clone()))
+fn never@(U)() i32:
+    let Box@(bool) b = Box(true)
+    match b.maybe():
+        Maybe.Some(_) -> return 1
+        Maybe.None() -> return 0
+fn main() i32:
+    println("ok")
+    return 0

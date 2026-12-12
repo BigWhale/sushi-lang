@@ -253,8 +253,8 @@ class FuncDef(Node):
     # the template's source and is told once, not once per instantiation (#648). Set by
     # generics/monomorphize, and carried onto a lambda lifted out of such a body.
     instance_of: Optional[str] = None
-    # Where a `static` marker was written on a perk-implementation method. The
-    # grammar admits it in that position only so the perk pass can refuse it (CE4014).
+    # Where a `static` marker was written on a perk-implementation method (#1475): the
+    # method has no receiver. None on every other function.
     static_span: Optional[Span] = None
     # A `peek T` return (#1229): the written candidates for its source set. None for an
     # owned return. A copy shares the record of its template.
@@ -279,6 +279,11 @@ class FuncDef(Node):
     # The `dont_panic` marker, None when the header has none (docs/design/dont-panic.md).
     # The builder stamps the indexes of the body.
     dont_panic: Optional[DontPanicMarker] = None
+
+    @property
+    def is_static(self) -> bool:
+        """A static perk-implementation method: it has no receiver (#1475)."""
+        return self.static_span is not None
 
 
 @dataclass(slots=True)
@@ -440,6 +445,32 @@ class PerkMethodSignature:
     err_type: Optional[Type] = None  # `| E` opts the CONTRACT into the Result channel
     err_span: Optional[Span] = None
     doc: Optional[DocBlock] = None
+    # Where the `static` marker was written (#1475): the method has no receiver.
+    static_span: Optional[Span] = None
+    # A default body (#1476): the method of each implementation that does not write it.
+    body: Optional["Block"] = None
+    # The `dont_panic` marker of a method with a body; see `FuncDef`.
+    dont_panic: Optional[DontPanicMarker] = None
+    # The default as a declaration of its own: the same parameters and the same block.
+    # The scope pass, SHIR lowering and the check at the perk read a body through it.
+    # None when the method has no body.
+    default: Optional["FuncDef"] = field(default=None, repr=False, compare=False)
+
+    @property
+    def is_static(self) -> bool:
+        return self.static_span is not None
+
+@dataclass(frozen=True, slots=True)
+class PerkParent:
+    """One direct superperk of a perk: `Named` in `perk Loud: Named:` (PC15)."""
+    name: str
+    namespace: Optional[str] = None
+    span: Optional[Span] = None
+
+    @property
+    def written(self) -> str:
+        """The superperk as the program writes it: `p.Named` or `Named`."""
+        return self.name if self.namespace is None else f"{self.namespace}.{self.name}"
 
 @dataclass(slots=True)
 class PerkDef(Node):
@@ -451,6 +482,8 @@ class PerkDef(Node):
     doc: Optional[DocBlock] = None
     is_public: bool = True
     public_span: Optional[Span] = None
+    # The direct superperks, as written. `PerkTable` is the one reader of the edges.
+    parents: Tuple[PerkParent, ...] = ()
 
 @dataclass(slots=True)
 class ExtendWithDef(Node):
@@ -470,6 +503,9 @@ class ExtendWithDef(Node):
     perk_namespace: Optional[str] = None
     # What each argument at the top level of the written target declares; see `ExtendDef`.
     target_params: Tuple[Optional[BoundedTypeParam], ...] = ()
+    # True for a block of default copies (`materialize_default_methods`, #1476). A
+    # question cuts it late (#1516), and no dependent reads it as an interface.
+    is_default_block: bool = False
 
 @dataclass(slots=True)
 class ExternalDecl(Node):
@@ -925,6 +961,11 @@ class DotCall(Node):
     # states is unharmed and only the parse shape changed (unit-namespaces.md 5.1).
     type_args: Optional[List["Type"]] = None
     type_args_loc: Optional["Span"] = None
+    # The TYPE that a receiver name stands for, when the name is a type parameter or
+    # `Self` (#1475): `T.default()` in a copy of a template, `Self.make()` in a perk
+    # implementation. A name rewrite is not enough, because `Box@(i32)`, `i32[]` and a
+    # type behind an alias have no bare-name spelling. A local of the name still wins.
+    receiver_type: Optional["Type"] = None
 
 
 @dataclass(slots=True)
@@ -933,6 +974,8 @@ class MemberAccess(Node):
     receiver: "Expr"    # The struct expression (p in p.x)
     member: str
     member_span: Optional[Span] = None  # the `.member` postfix; `loc` is the whole read
+    # The type that a `Self` receiver stands for (`Self.Nothing`, #1475); see `DotCall`.
+    receiver_type: Optional["Type"] = None
 
 @dataclass(slots=True)
 class EnumConstructor(Node):
@@ -1023,6 +1066,6 @@ __all__ = [
     "Node", "Program", "UseStatement", "DocBlock", "DocTag", "DocExample", "DontPanicMarker", "FuncDef", "ConstDef", "VarDef", "StructDef", "StructField", "EnumDef", "EnumVariant", "ExtendDef", "ExternalBlock", "ExternalDecl", "ExternalVar", "Block", "Param",
     "Let", "ExprStmt", "Return", "Print", "PrintLn", "Assert", "If", "While", "Foreach", "Expand", "Match", "MatchArm", "Pattern", "LiteralPattern", "RangePattern", "WildcardPattern", "TuplePattern", "OrPattern", "Break", "Continue",
     "Name", "IntLit", "FloatLit", "BoolLit", "CharLit", "BlankLit", "StringLit", "InterpolatedString", "ArrayElement", "ArrayLiteral", "DynamicArrayNew", "DynamicArrayFrom", "IndexAccess", "UnaryOp", "UnOp", "BinaryOp", "BinOp", "Call", "MethodCall", "DotCall", "MemberAccess", "EnumConstructor", "CastExpr", "Borrow", "TryExpr", "RangeExpr", "Spread", "Lambda", "TupleLiteral", "DestructureTarget", "destructure_binders",
-    "PerkDef", "PerkMethodSignature", "ExtendWithDef", "BoundedTypeParam", "OwnPattern", "RefBinding", "NomBinding",
+    "PerkDef", "PerkMethodSignature", "PerkParent", "ExtendWithDef", "BoundedTypeParam", "OwnPattern", "RefBinding", "NomBinding",
     "Stmt", "Expr", "Rebind", "normalize_bin_op",
 ]

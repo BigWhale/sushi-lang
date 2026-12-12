@@ -1,0 +1,25 @@
+# Each parameter of the implementation has the mode of the contract: `nom` where the
+# contract takes the value, a borrow where it borrows (#1511). The program compiles and runs.
+# EXPECT_STDOUT_EXACT: "16\n17 Mostly Harmless\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+perk Keeper:
+    fn keep(peek self, nom string s) i32
+    fn look(peek self, string s) i32
+
+struct Shelf:
+    i32 n
+
+extend Shelf with Keeper:
+    fn keep(peek self, nom string s) i32:
+        return self.n + (s.len() as i32)
+    fn look(peek self, string s) i32:
+        return self.n + 1 + (s.len() as i32)
+
+fn main() i32:
+    let Shelf sh = Shelf(1)
+    let string s = "Mostly Harmless"
+    let string t = "Mostly Harmless"
+    println("{sh.keep(nom s)}")
+    println("{sh.look(t)} {t}")
+    return 0

@@ -1,0 +1,30 @@
+# A call of a method of the kept template with an argument of the wrong type is a
+# different fault: the refusal of the implementation of B does not mute it.
+# EXPECT_ERROR_CODES_EXACT: CE4015, CE2006
+struct Box@(T):
+    T v
+
+perk A:
+    fn tag() i32
+    fn put(i32 x) i32
+
+perk B:
+    fn tag() i32
+    fn extra() i32
+
+extend@(T) Box@(T) with A:
+    fn tag() i32:
+        return 1
+    fn put(i32 x) i32:
+        return x
+
+extend Box@(i32) with B:
+    fn tag() i32:
+        return 2
+    fn extra() i32:
+        return 3
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.put("seven")}")
+    return 0

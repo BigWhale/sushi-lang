@@ -1,0 +1,32 @@
+# `Mid: Base` and `Sub: Mid` each declare `name` again: CE4015 at each of the two perk
+# definitions. The implementations of the three perks tell the same faults, so they add
+# nothing (#1493).
+# EXPECT_ERROR_CODES_EXACT: CE4015, CE4015
+perk Base:
+    fn name() i32
+
+perk Mid: Base:
+    fn name() i32
+
+perk Sub: Mid:
+    fn name() i32
+
+struct Point:
+    i32 x
+
+extend Point with Base:
+    fn name() i32:
+        return 1
+
+extend Point with Mid:
+    fn name() i32:
+        return 2
+
+extend Point with Sub:
+    fn name() i32:
+        return 3
+
+fn main() i32:
+    let Point p = Point(1)
+    println("{p.x}")
+    return 0

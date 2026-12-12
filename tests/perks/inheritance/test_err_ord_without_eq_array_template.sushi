@@ -1,0 +1,8 @@
+# CE4022: an explicit `Ord` on an array template, with no `Eq`.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+extend@(T) T[] with Ord:
+    fn compare(T[] other) i32:
+        return (self.len() as i32) - (other.len() as i32)
+
+fn main() i32:
+    return 0

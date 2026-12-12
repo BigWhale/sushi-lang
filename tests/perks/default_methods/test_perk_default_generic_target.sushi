@@ -1,0 +1,25 @@
+# A generic-target implementation omits a default: each instance gets a copy. `main`
+# names `Box@(i32)` (the early cut). `Box@(bool)` is first named in the body of a
+# generic function (a late cut).
+# EXPECT_STDOUT_EXACT: "<box>\n<box>\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Box@(T):
+    T value
+
+extend@(T) Box@(T) with Describe:
+    fn label() string:
+        return "box"
+
+fn boxed@(T)(nom T value) string:
+    let Box@(T) b = Box(value)
+    return b.describe()
+
+fn main() i32:
+    let Box@(i32) a = Box(1)
+    println(a.describe())
+    println(boxed(nom true))
+    return 0

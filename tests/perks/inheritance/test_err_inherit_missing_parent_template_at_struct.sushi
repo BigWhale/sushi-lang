@@ -1,0 +1,23 @@
+# The same through a template: `extend@(T) Box@(T) with Loud` has no `Named`, and
+# `Kennel@(Box@(i32))` is refused with no CE4006. CE4022 is the one diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Loud:
+    fn volume() i32:
+        return 1
+
+struct Kennel@(T: Loud):
+    T d
+
+fn main() i32:
+    let Kennel@(Box@(i32)) k = Kennel(Box(3))
+    println("{k.d.volume()}")
+    return 0

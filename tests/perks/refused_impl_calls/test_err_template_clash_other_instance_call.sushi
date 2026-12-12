@@ -1,0 +1,29 @@
+# The refused implementation of B is on 'Box@(i32)' only. 'Box@(f64)' has no 'extra',
+# so its call is a different fault and gives CE2008.
+# EXPECT_ERROR_CODES_EXACT: CE4015, CE2008
+# EXPECT_STDERR_CONTAINS: test_err_template_clash_other_instance_call.sushi:28:15: error [CE2008]
+struct Box@(T):
+    T v
+
+perk A:
+    fn tag() i32
+
+perk B:
+    fn tag() i32
+    fn extra() i32
+
+extend@(T) Box@(T) with A:
+    fn tag() i32:
+        return 1
+
+extend Box@(i32) with B:
+    fn tag() i32:
+        return 2
+    fn extra() i32:
+        return 3
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    let Box@(f64) c = Box(1.0)
+    println("{c.extra()}")
+    return b.v

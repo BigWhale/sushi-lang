@@ -1,0 +1,15 @@
+# In one unit, the type parameter `T` of `Box@(T)` names the parameter, not the private
+# struct `T` of the same unit (#1510).
+# EXPECT_STDOUT_EXACT: "5 6\n"
+
+struct T:
+    i32 v
+
+public struct Box@(T):
+    T v
+
+fn main() i32:
+    let Box@(i32) b = Box(5)
+    let T t = T(6)
+    println("{b.v} {t.v}")
+    return 0

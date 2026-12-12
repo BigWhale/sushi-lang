@@ -1,0 +1,6 @@
+# With no `use <default>`, `i32` has no static `default`.
+# EXPECT_ERROR_CODES_EXACT: CE2102
+fn main() i32:
+    let i32 n = i32.default()
+    println("{n}")
+    return 0

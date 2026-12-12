@@ -34,6 +34,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.semantics.ast import Program, FuncDef, ExtendDef
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.type_predicates import BUILTIN_NUMERIC_TYPES
 from sushi_lang.semantics.typesys import Type, BuiltinType
 from sushi_lang.semantics.passes.types.visit.statements import check_block, check_params
@@ -161,6 +162,9 @@ class TypeValidator:
         # The key of the copy whose body this is (`FuncDef.instance_key`), or None: a
         # call-site copy that the body names records it as its parent.
         self.body_instance_key: Optional[tuple] = None
+        # The name of the function or method whose body the pass checks: the growth rule
+        # reads the method that makes a perk call (`generics/perk_copies.py`).
+        self.body_method_name: Optional[str] = None
         self.channel_result: Optional[Type] = None
         # True while the body is a copy of a template (`ast_walk.is_template_copy`): the
         # statement rules that need no type ran once on the written template (#1070).
@@ -225,6 +229,11 @@ class TypeValidator:
             validate_template_header(self, impl)
             if self.checks_templates and check_perk_template(self, impl):
                 checked.add(id(impl))
+        from .perks import check_perk_default_bodies
+        for perk in program.perks:
+            self.reporter.leave_body()
+            if self.checks_templates and check_perk_default_bodies(self, perk):
+                checked.add(id(perk))
 
         for ext in program.extensions:
             self._validate_extension_method(ext)
@@ -317,7 +326,10 @@ class TypeValidator:
         try:
             check_params(self, body)
             header_failed = self.errors_offered() != offered
-            check_block(self, body.block)
+            # A perk copy that the body asks for has this body as its parent, and a
+            # dot call gives it its own site (#1505).
+            with asked_at(self, getattr(decl, "name_span", None) or decl.loc):
+                check_block(self, body.block)
             walk_failed = self.errors_offered() != offered or self.refused_before
         except AfterAnError:
             return

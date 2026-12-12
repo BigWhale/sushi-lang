@@ -1,0 +1,20 @@
+# A perk implementation on a reference type is refused (CE2420). Its method is still
+# declared for the name lookup on the referent, so 'p.hush()' gives no second
+# diagnostic. 'p.other()' is a different fault and gives CE2008.
+# EXPECT_ERROR_CODES_EXACT: CE2420, CE2008
+# EXPECT_STDERR_CONTAINS: test_err_reference_target_mutes_call.sushi:19:13: error [CE2008]
+perk Q:
+    fn hush() string
+
+struct Point:
+    i32 x
+
+extend peek Point with Q:
+    fn hush() string:
+        return "p"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.hush())
+    println(p.other())
+    return 0

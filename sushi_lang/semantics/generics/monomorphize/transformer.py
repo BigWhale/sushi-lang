@@ -1,7 +1,7 @@
 """Type parameter substitution and AST transformation."""
 from __future__ import annotations
 from dataclasses import fields, replace
-from typing import Dict, List, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
 import copy
 
 from sushi_lang.internals import errors as er
@@ -98,12 +98,24 @@ def _copied_try_let(source, copy_):
 class TypeSubstitutor:
     """Handles type parameter substitution in types and AST nodes."""
 
-    def __init__(self, monomorphizer):
-        """Initialize substitutor with reference to parent monomorphizer."""
+    def __init__(self, monomorphizer, receiver: Optional[Type] = None):
+        """Initialize substitutor with reference to parent monomorphizer.
+
+        `receiver` is the type that `Self` stands for, or None."""
         self.monomorphizer = monomorphizer
+        self._receiver = receiver
+
+    def with_receiver(self, target: Type) -> "TypeSubstitutor":
+        """A substitutor that names `target` in the place of `Self` in each type that it
+        reads, BEFORE it substitutes and interns the type: no instance over `Self` reaches
+        a program table (the copy of a default body, `generics/default_methods.py`)."""
+        return TypeSubstitutor(self.monomorphizer, target)
 
     def substitute_type(self, ty: Type, substitution: Dict[str, "Type | TypePack"]) -> Type:
         """Recursively substitute type parameters in a type."""
+        if self._receiver is not None:
+            from sushi_lang.semantics.receiver import substitute_receiver
+            ty = substitute_receiver(ty, self._receiver) or ty
         if isinstance(ty, TypeParameter):
             if ty.name in substitution:
                 result = substitution[ty.name]
@@ -401,6 +413,26 @@ class TypeSubstitutor:
             result.body = self.substitute_expr(lam.body, substitution)
         return result
 
+    def _receiver_type(self, call, substitution: Dict[str, "Type | TypePack"]
+                       ) -> Optional[Type]:
+        """The type that the receiver name of `call` stands for in the copy (#1475).
+
+        A name bound to a type parameter (`T.default()`) gets the type argument, and a
+        receiver type already written (`Self` of an implementation, `Box@(T)`) is
+        substituted. A pack name is no type. A local of the name still wins in the scope
+        pass, so a name that a local holds keeps the field to no effect.
+        """
+        from sushi_lang.semantics.ast import Name
+        if call.receiver_type is not None:
+            return self.substitute_type(call.receiver_type, substitution)
+        receiver = call.receiver
+        if not isinstance(receiver, Name):
+            return None
+        bound = substitution.get(receiver.id)
+        if bound is None or isinstance(bound, TypePack):
+            return None
+        return self.substitute_type(UnknownType(receiver.id), substitution)
+
     def substitute_expr(self, expr: 'Expr', substitution: Dict[str, "Type | TypePack"]) -> 'Expr':
         """Substitute types in an expression. Total over `Expr`; the `else` is a hard CE0135."""
         from sushi_lang.semantics.ast import (
@@ -430,6 +462,7 @@ class TypeSubstitutor:
                 result = copy.copy(expr)
                 result.receiver = self.substitute_expr(expr.receiver, substitution)
                 result.args = [self.substitute_expr(a, substitution) for a in expr.args]
+                result.receiver_type = self._receiver_type(expr, substitution)
                 if expr.type_args:
                     result.type_args = [
                         self.substitute_type(t, substitution) for t in expr.type_args
@@ -443,6 +476,9 @@ class TypeSubstitutor:
             case MemberAccess():
                 result = copy.copy(expr)
                 result.receiver = self.substitute_expr(expr.receiver, substitution)
+                if expr.receiver_type is not None:
+                    result.receiver_type = self.substitute_type(expr.receiver_type,
+                                                                substitution)
                 return result
             case EnumConstructor():
                 result = copy.copy(expr)

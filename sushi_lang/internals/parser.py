@@ -305,7 +305,8 @@ def _sole_lpar_hint(e: UnexpectedInput) -> Optional[str]:
         return _CONDITION_HINTS[kinds[-1]]
     # A function definition takes `@(` after its name; a perk method takes only `(`.
     token = getattr(getattr(e, "token", None), "type", None)
-    if kinds == ["FN", "NAME"] and token == "AT" and _inside_a_perk(stack):
+    named = kinds[-1] == "NAME" or getattr(stack[-1], "data", None) == "method_name"
+    if kinds[0] == "FN" and named and token == "AT" and _inside_a_perk(stack):
         return _PERK_METHOD_HINT
     return None
 

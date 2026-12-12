@@ -1,0 +1,16 @@
+# A perk method cannot have the name of a built-in method of its target (CE2097): the
+# built-in 'string.len()' is chosen before a perk method, so this one could never be
+# called. Before the fix, the stdlib link failed with an internal error (CE0007).
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "10:8: error [CE2097]"
+perk Sized:
+    fn len() i64
+
+extend string with Sized:
+    fn len() i64:
+        return 98
+
+fn main() i32:
+    let string s = "abc"
+    println(s.len())
+    return 0

@@ -1,0 +1,12 @@
+# `dont_panic` stands on a perk method with a body.
+# COMPILER_FLAGS: --dont-panic
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+perk Indexed:
+    fn values() i32[]
+    fn first() i32 dont_panic because "the caller keeps one value in the array":
+        let i32[] xs = self.values()
+        return xs[0]
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

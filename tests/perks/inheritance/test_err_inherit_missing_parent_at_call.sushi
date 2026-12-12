@@ -1,0 +1,23 @@
+# One fault, one diagnostic: `Dog` implements `Loud` and not its superperk `Named`.
+# The implementation gets CE4022, and the call that passes `Dog` to `@(T: Loud)` is
+# refused with no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4022
+perk Named:
+    fn name() string
+
+perk Loud: Named:
+    fn volume() i32
+
+struct Dog:
+    i32 v
+
+extend Dog with Loud:
+    fn volume() i32:
+        return self.v
+
+fn shout@(T: Loud)(T x) i32:
+    return x.volume()
+
+fn main() i32:
+    println("{shout(Dog(3))}")
+    return 0

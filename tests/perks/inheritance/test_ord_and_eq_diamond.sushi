@@ -1,0 +1,21 @@
+# `@(T: Eq + Ord)` and `perk Sorted: Eq + Ord` have `Eq` one time: no CE4015.
+# EXPECT_STDOUT_EXACT: "true true false\n"
+perk Sorted: Eq + Ord:
+    fn rank() i32
+
+struct Item:
+    i32 v
+
+extend Item with Sorted:
+    fn rank() i32:
+        return self.v
+
+fn both@(T: Eq + Ord)(T a, T b) bool:
+    return a == b and a <= b
+
+fn bundled@(T: Sorted)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    println("{both(1, 1)} {bundled(Item(1), Item(1))} {bundled(Item(1), Item(2))}")
+    return 0

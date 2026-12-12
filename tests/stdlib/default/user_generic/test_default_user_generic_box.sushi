@@ -1,0 +1,18 @@
+# A user generic implements `Default` under the bound `T: Default`; `Box.default()` takes
+# `T` from the declared type.
+# EXPECT_STDOUT_EXACT: "0 [] false\n"
+use <default>
+
+struct Box@(T):
+    T value
+
+extend@(T: Default) Box@(T) with Default:
+    static fn default() Box@(T):
+        return Box(T.default())
+
+fn main() i32:
+    let Box@(i32) a = Box.default()
+    let Box@(string) b = Box.default()
+    let Box@(bool) c = Box.default()
+    println("{a.value} [{b.value}] {c.value}")
+    return 0

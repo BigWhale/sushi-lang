@@ -1,0 +1,19 @@
+# A name has one home on a type: a static perk method and an extension static of one
+# name on one type is CE4007.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+perk Default:
+    static fn default() Self
+
+struct Point:
+    i32 x
+
+extend Point static default() Point:
+    return Point(1)
+
+extend Point with Default:
+    static fn default() Point:
+        return Point(0)
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

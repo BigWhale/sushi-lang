@@ -1,0 +1,19 @@
+# The bound of a perk template names no perk (`Dflt`): CE4003 at the bound is the one
+# diagnostic. The copy for `Box@(i32)` adds no CE2102 for `T.default()`. CW1001 is the
+# unused `z` of the template.
+# EXPECT_ERROR_CODES_EXACT: CE4003, CW1001
+perk Named:
+    fn name() string
+
+struct Box@(T):
+    T v
+
+extend@(T: Dflt) Box@(T) with Named:
+    fn name() string:
+        let T z = T.default()
+        return "b"
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println(b.name())
+    return 0

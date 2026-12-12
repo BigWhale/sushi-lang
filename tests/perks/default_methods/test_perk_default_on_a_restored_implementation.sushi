@@ -1,0 +1,26 @@
+# An implementation on one instance (`extend Box@(string) with P`) omits a default, and
+# only an inferred generic call names `Box@(string)`. The call goes through `T: P`, so no
+# lookup on `Box@(string)` misses: the analyzer restores the implementation in the copy
+# fixpoint (`_place_reached_perk_impls`) and cuts the copy of the default there.
+# EXPECT_STDOUT_EXACT: "<sbox>\n"
+perk Describe:
+    fn label() string
+    fn describe() string:
+        return "<{self.label()}>"
+
+struct Box@(T):
+    T value
+
+extend Box@(string) with Describe:
+    fn label() string:
+        return "sbox"
+
+fn wrap@(T)(nom T v) Box@(T):
+    return Box(v)
+
+fn show@(T: Describe)(T x) string:
+    return x.describe()
+
+fn main() i32:
+    println(show(wrap(nom "x".concat("y"))))
+    return 0

@@ -1,0 +1,18 @@
+# Perk A declares `make` three times: CE0101 at the second and at the third. The
+# implementation `fn make() string` agrees with no declaration: CE4004 (#1495).
+# EXPECT_ERROR_CODES_EXACT: CE0101, CE0101, CE4004
+perk A:
+    static fn make() Self
+    fn make() i32
+    fn make() bool
+
+struct Point:
+    i32 x
+
+extend Point with A:
+    fn make() string:
+        return "Mostly Harmless"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

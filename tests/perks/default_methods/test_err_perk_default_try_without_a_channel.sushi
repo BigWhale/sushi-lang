@@ -1,0 +1,13 @@
+# A default with no channel has no place to send an error: `??` in it is CE0131.
+# EXPECT_ERROR_CODES_EXACT: CE0131
+error ParseError:
+    Empty
+
+perk Parse:
+    fn parse() i32 | ParseError
+    fn parsed() i32:
+        return self.parse()??
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

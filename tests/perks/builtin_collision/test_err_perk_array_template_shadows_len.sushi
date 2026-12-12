@@ -1,0 +1,13 @@
+# A perk method of an array-target template cannot have the name of a built-in array
+# method (CE2097): the built-in answers for every element type.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+perk Counted:
+    fn len() i32
+
+extend@(T) T[] with Counted:
+    fn len() i32:
+        return 3
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

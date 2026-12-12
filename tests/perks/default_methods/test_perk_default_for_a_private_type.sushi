@@ -1,0 +1,9 @@
+# A default lives in the unit of its perk (PC18): it calls a private helper of that unit.
+# A private type of another unit implements the perk and omits the default; the copy
+# runs.
+# EXPECT_STDOUT_EXACT: "<secret>\n"
+use "helpers/secret"
+
+fn main() i32:
+    println(show_secret())
+    return 0

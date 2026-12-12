@@ -1,0 +1,10 @@
+# `Self` is valid only in a perk and in a perk implementation. A struct field cannot
+# have the type `Self`.
+# EXPECT_ERROR_CODES_EXACT: CE4023
+
+struct Point:
+    i32 x
+    Self other
+
+fn main() i32:
+    return 0

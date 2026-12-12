@@ -18,7 +18,7 @@ each named for the stage it runs.
 | `docs` | check each doc block against its declaration ([CE7001](../error-catalog.md#ce7001)-[CE7008](../error-catalog.md#ce7008), [CW7001](../error-catalog.md#cw7001)), and its completeness under `--warn-missing-docs` ([CW7002](../error-catalog.md#cw7002)-[CW7006](../error-catalog.md#cw7006)) | `semantics/passes/docs.py` |
 | `unused` | under `--warn-unused`: a private declaration nothing in its unit reaches ([CW1004](../error-catalog.md#cw1004)), an import whose unit names nothing it brings ([CW3006](../error-catalog.md#cw3006)) | `semantics/unused.py` |
 | `externs` | extern signatures ([CE5003](../error-catalog.md#ce5003)), [`CW5001`](../error-catalog.md#cw5001), the `ptr` unit gate ([CE5009](../error-catalog.md#ce5009)), the `link` clauses ([CE5017](../error-catalog.md#ce5017)-[CE5019](../error-catalog.md#ce5019)) | `semantics/passes/types/externals.py` |
-| `namespaces` | bind what each unit may write behind a dot, and what its flat scope holds ([CE3013](../error-catalog.md#ce3013), [CE3014](../error-catalog.md#ce3014), [CE3016](../error-catalog.md#ce3016), [CW3004](../error-catalog.md#cw3004), [CW3005](../error-catalog.md#cw3005)) | `semantics/passes/namespaces.py` |
+| `namespaces` | bind what each unit may write behind a dot, and what its flat scope holds ([CE3013](../error-catalog.md#ce3013), [CE3014](../error-catalog.md#ce3014), [CE3016](../error-catalog.md#ce3016), [CE3026](../error-catalog.md#ce3026), [CW3004](../error-catalog.md#cw3004), [CW3005](../error-catalog.md#cw3005)) | `semantics/passes/namespaces.py` |
 | `ffi-clash` | fold each link name written as a string constant ([CE5015](../error-catalog.md#ce5015)), then reject an `unsafe external` that names a symbol this build defines ([CE5013](../error-catalog.md#ce5013)). Its instance half runs directly after `monomorphize` (see below) | `semantics/passes/types/externals.py` |
 | `entrypoint` | main's whole rule: it exists ([CE3007](../error-catalog.md#ce3007)), a library carries none ([CE3501](../error-catalog.md#ce3501)), it returns an integer ([CE0106](../error-catalog.md#ce0106)), and it takes `string[] args` or nothing ([CE0138](../error-catalog.md#ce0138)) | `semantics/semantic_analyzer.py` |
 | `instantiate` | collect every generic instantiation the program asks for | `semantics/generics/instantiate/` |
@@ -26,7 +26,7 @@ each named for the stage it runs.
 | `resolve` | struct field, enum variant and constant types become concrete; a spelled Result return is interned | `semantics/passes/resolve.py` |
 | `finite-types` | reject a type that contains itself by value ([CE2095](../error-catalog.md#ce2095)) | `semantics/passes/finite_types.py` |
 | `derive` | auto-derive `hash()` and `clone()` (not `Eq`, `Ord` or `Display`: the contract walk answers those) | `semantics/passes/derive.py` |
-| `shadowing` | reject an extension method that collides with a built-in or with a stdlib method on a built-in type ([CE2097](../error-catalog.md#ce2097)); warn where a unit's own extension hides an imported public one ([CW3007](../error-catalog.md#cw3007)) | `semantics/semantic_analyzer.py` |
+| `shadowing` | reject an extension method that collides with a built-in or with a stdlib method on a built-in type, an extension static or a perk static with the name of a built-in static, and a perk method (written, or an omitted default) that a built-in answers before a perk ([CE2097](../error-catalog.md#ce2097)); warn where a unit's own extension hides an imported public one ([CW3007](../error-catalog.md#cw3007)) | `semantics/semantic_analyzer.py` |
 | `effects` | which functions destroy a `poke` parameter, transitively; on the AST | `semantics/passes/effects.py` |
 | `scope` | scope and variable analysis; on the AST | `semantics/passes/scope.py` |
 | `typecheck` | type validation and inference; each generic template is checked one time, where it is written, with its type parameters opaque; on SHIR, into `TypeckResults` | `semantics/passes/types/` |
@@ -98,7 +98,9 @@ Collect global definitions before analyzing function bodies.
    one type (C5); one unit cannot (C1, [`CE0101`](../error-catalog.md#ce0101)). The two refusals a static
    brings are structural and so are decided here: a receiver named in the signature or
    the body is [`CE0134`](../error-catalog.md#ce0134), and a static spelling a variant of the enum it extends is
-   [`CE2103`](../error-catalog.md#ce2103). A `static` inside a perk implementation is [`CE4014`](../error-catalog.md#ce4014), in the perk collector.
+   [`CE2103`](../error-catalog.md#ce2103). A static perk method with a receiver is
+   [`CE0134`](../error-catalog.md#ce0134), in the perk collector; the static marker against the
+   contract ([`CE4014`](../error-catalog.md#ce4014)) is the `typecheck` pass's contract check.
 6a. **The `dont_panic` gate.** `passes/collect/dont_panic.py` reads the marker once, at the
    header of a function, a static, an extension method, a perk implementation method or a
    conversion, so there is one [`CE0152`](../error-catalog.md#ce0152) per declaration and
@@ -160,6 +162,28 @@ of another kind holds: [`CE0006`](../error-catalog.md#ce0006) for a struct besid
 pair. A refused declaration enters no table. Two declarations of one kind
 stay with that kind's collector and its own code.
 
+### `Self`: filled in, then refused everywhere else
+
+The parse makes `ReceiverType` from a bare `Self` in a type position. The collect pass then
+applies two rules of `semantics/receiver.py` to each unit:
+
+1. Before the collectors run, a struct, an enum, an error type or a perk named `Self` is
+   [`CE4023`](../error-catalog.md#ce4023), and the declaration enters no table.
+2. `PerkCollector._collect_perk_impl` first puts the target type in the place of `Self` in
+   each method of `extend T with P:`, in its signature and its body (`normalize_method`,
+   over `walk_nodes`). Directly after `collect_implementations`,
+   `reject_misplaced_receivers` reads `signature_types` and the body walk: a `Self` that is
+   left outside a perk definition, and `| Self` in the channel of a perk method, are
+   [`CE4023`](../error-catalog.md#ce4023). An implementation whose target is `Self` gives one
+   CE4023, at the target.
+
+A CE4023 stops the analysis after the `entrypoint` stage, before `instantiate`, as a refused
+pack body does: a `Self` with no implementing type has no type to stand for, and a later
+pass would only read the fault back. So after the collect pass, only a perk contract holds
+`Self`. A constraint reads it as the type parameter (`_as_implementation`), and the contract
+check reads it as the target (`_filled`). An end-of-analysis scan, the declaration table and
+the SLIR verifier check that no `Self` reached them.
+
 ### A unit is collected after the units it depends on
 
 The compilation order (`UnitManager.topological_sort`) yields every unit AFTER the units
@@ -175,13 +199,53 @@ creates. That is why a library unit comes first without being told to.
 The order also serves the two rules that read the perk table when an implementation is
 collected -- the perk exists ([`CE4003`](../error-catalog.md#ce4003)), and its marker lets this unit implement it
 ([`CE4011`](../error-catalog.md#ce4011)). A perk declared next door is in the table when the implementing unit is reached.
-Five perks are in the table before any unit is collected: `Drop`, `Hashable`, `Eq`, `Ord`
-and `Display`, the compiler's own (`register_predefined_perks`). The contracts of `Eq` and
-`Ord` hold a receiver placeholder (`ReceiverType`) where a user perk cannot write `Self`;
-only this function builds it. The constraint check reads `Hashable` through the derive
+Six perks are in the table before any unit is collected: `Drop`, `Hashable`, `Eq`, `Ord`,
+`Display` and `Clone`, the compiler's own (`register_predefined_perks`). The contracts of
+`Eq`, `Ord` and `Clone` write the implementing type as `Self` (`ReceiverType`), as a user
+perk can. The constraint check reads `Hashable` through the derive
 pass's predicate, `hashability_of`, and `Eq`, `Ord` and `Display` through the contract
 walk (`operand_contract`), so no implementation table entry stands for a derived hash or
 a derived contract.
+
+The superperks of a perk (`perk Loud: Named:`, #1474) are judged in this pass too, by
+`PerkCollector.collect_definitions`, at the end of the definitions of each unit. A
+superperk is in the unit or in a unit that it imports, so the compilation order has
+collected it already. The order of the checks:
+
+1. `PerkTable.reject_cycles`: a depth-first walk from each perk of the unit.
+   A cycle is [`CE4021`](../error-catalog.md#ce4021), with a note at each edge, and the
+   edge that closes it is cut. It runs before any closure walk.
+2. A `Drop` superperk is [`CE4024`](../error-catalog.md#ce4024), and its edge is cut.
+3. One home in the hierarchy: two superperks whose closures declare one method name, and a
+   method of the perk that a superperk declares too, are
+   [`CE4015`](../error-catalog.md#ce4015).
+
+`PerkTable.superperks_of` and `PerkTable.closure` are the one walk of the edges (gate
+`tests/unit/test_perk_closure_is_one.py`). The function collector builds each opaque type
+parameter with the closure of its constraints (`TypeParameter.implied`), so the template
+check, the method lookup on `T` (`promising_perks`, which answers the HOME perk of a
+method) and `satisfies` read one fact. A superperk is a site of `signature_constraints`,
+so the constraint rules read it with no code of their own: the use-site rule
+([`CE4011`](../error-catalog.md#ce4011)) in this pass, and [`CE4003`](../error-catalog.md#ce4003),
+the qualifier and the leak rule ([`CE3010`](../error-catalog.md#ce3010)) in the typecheck
+pass. The `unused` pass reads the same sites, so a perk or an import that only a
+superperk list names is live.
+
+[`CE4022`](../error-catalog.md#ce4022) (a target that does not satisfy a direct superperk)
+needs every implementation of every unit, so the typecheck pass reports it:
+`validate_perk_implementation` for a concrete target, and `check_perk_template` for a
+generic or an array target, on its opaque target. An instance that no unit reaches is
+interned in an overlay (`template_scope`) for the question. A constraint refusal whose own
+perk holds and whose superperk does not gives no [`CE4006`](../error-catalog.md#ce4006):
+`validate_constraint` keeps it in `PerkTable.unmet`, and at the end of `check()` the
+analyzer reports the CE4022 of each kept refusal that no pass reported. The analysis can
+stop after `monomorphize`, before the typecheck pass, so this is the place that always
+runs. A type with a derived `Ord` that holds a type with a written `Ord` and no `Eq` has no
+implementation to keep the refusal against; it is kept against each held type that the
+derived walk of `Ord` answers with a written `Ord` and has no `Eq` (`_mute_held`, #1491), and
+the CE4022 at that type is the one diagnostic. A walk that names no such type keeps it against
+each type with a written `Ord` and no `Eq`. A kept
+refusal in a build with no error is an internal error (`CE0015`).
 
 ### Example
 
@@ -454,11 +518,15 @@ generic into the importer's `UnitScope`. A binding a re-export answers carries t
 re-export's own provider, so the back end routes a call through `sh.origin` to the unit
 that declares `origin`.
 
-Five rules:
+Six rules:
 
 - [`CE3014`](../error-catalog.md#ce3014) -- a `use` below a declaration. The span comes from the AST builder.
 - [`CE3013`](../error-catalog.md#ce3013) -- the alias is already bound in this unit: another alias, an FFI namespace,
   or one of its own declarations. `_` is refused too, as the discard name.
+- [`CE3026`](../error-catalog.md#ce3026) -- a type parameter that the unit writes has the name of one of its
+  `use ... as` aliases (`unit-namespaces.md` section 8). The caret is at the type
+  parameter, and a note points at the alias. The analysis stops after the `entrypoint`
+  stage, as for a CE4023, so a `T.` in the body gives no second diagnostic.
 - [`CW3004`](../error-catalog.md#cw3004) -- the `as` reached no name. A warning, because a namespace is empty for
   three reasons and only one is a mistake (`unit-namespaces.md` section 4.4). An aliased
   import still brings the public extensions of its unit on types that the unit does not
@@ -706,8 +774,8 @@ A lambda in a generic body is cut once for each instance, with the symbol of the
 as its prefix. The `borrow` pass checks a template on its check copy
 (see "The template check"), and its per-unit walk skips a written template that the
 `typecheck` pass checked (`BorrowChecker.run(..., skip=)` reads `checked_template_ids`). A
-written template that the driver did not check (a constraint that names no perk, a
-template of a consumed library unit) is walked as written, as before.
+written template that the driver did not check (a template of a consumed library unit) is
+walked as written, as before.
 
 ### The substitution walk is total
 
@@ -1074,11 +1142,15 @@ diagnostic to show.
   can answer gives no record, so the unit is never reused: a call that an extension
   template can answer (`resolve_extension_method`, `_queue_extension_instantiation`), and a
   lookup of the perk-implementation table that a perk template can answer (`on_question`).
-  The record also says whether the object calls a UTF-8 scan (`char_scans`, the
-  `needs_char_scans` rule over the SLIR of the unit), so a build that reuses the unit still
-  links `<collections/strings>` for it.
+  A lookup of a default method that a held implementation omits goes into the record as
+  (type, method) (`BodyRecord.defaults`): the copy of a default is cut on its question
+  (#1516), and it is not a part of the interface of the unit of the perk, so the key of the
+  unit that asks does not change when the copy is cut. The record also says whether the
+  object calls a UTF-8 scan (`char_scans`, the `needs_char_scans` rule over the SLIR of the
+  unit), so a build that reuses the unit still links `<collections/strings>` for it.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
-  again for each instance of the record (`_replay`, through `_request_function_instance`).
+  again for each instance of the record (`_replay`, through `_request_function_instance`),
+  and for each default question of the record (`get_method`, which cuts the copy on a miss).
   So the home unit of an instance gets the same copy as in a full build: the body of
   `io/fs` gives `io/contracts` the copy `read_all__File`. A type of the record that is not in
   the tables of the build cancels the reuse, and the body passes run.

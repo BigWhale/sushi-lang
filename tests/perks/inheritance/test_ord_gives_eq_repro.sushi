@@ -1,0 +1,8 @@
+# `@(T: Ord)` allows `==`, because `Ord` has the superperk `Eq`.
+# EXPECT_STDOUT_EXACT: "true\n"
+fn same@(T: Ord)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    println("{same(1, 1)}")
+    return 0

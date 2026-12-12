@@ -1,0 +1,18 @@
+# `Tag.default()` is a static perk method; nothing gives `T`: CE2060. The text calls it a
+# static method, not a generic function (#1497).
+# EXPECT_ERROR_CODES_EXACT: CE2060
+# EXPECT_STDERR_CONTAINS: "for static method 'Tag."
+perk Default:
+    static fn default() Self
+
+struct Tag@(T):
+    i32 n
+
+extend@(T) Tag@(T) with Default:
+    static fn default() Tag@(T):
+        return Tag(0)
+
+fn main() i32:
+    let i32 n = Tag.default().n
+    println("{n}")
+    return 0

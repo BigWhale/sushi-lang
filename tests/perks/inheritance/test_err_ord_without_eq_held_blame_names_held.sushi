@@ -1,0 +1,34 @@
+# `S` holds `X`, and `X` and `A` each have an explicit `Ord` and no `Eq`. Each is a fault
+# of its own (CE4022 at each implementation). The refusal of `S` at `@(T: Ord)` is muted
+# against `X`, the held type, and not against `A`. CW1001 is the unused `other` of `A`.
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE4022, CE4022
+# EXPECT_STDERR_CONTAINS: 'A' implements 'Ord' and does not satisfy its superperk 'Eq'
+# EXPECT_STDERR_CONTAINS: 'X' implements 'Ord' and does not satisfy its superperk 'Eq'
+struct A:
+    fn() -> i32 f
+
+extend A with Ord:
+    fn compare(A other) i32:
+        return 0
+
+struct X:
+    fn() -> i32 f
+
+extend X with Ord:
+    fn compare(X other) i32:
+        return other.f() - self.f()
+
+struct S:
+    X x
+
+fn one() i32:
+    return 1
+
+fn m@(T: Ord)(T a, T b) bool:
+    return a < b
+
+fn main() i32:
+    let S a = S(X(one))
+    let S b = S(X(one))
+    println("{m(a, b)}")
+    return 0

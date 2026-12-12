@@ -1,0 +1,25 @@
+# With an array target, `Self` is the array type: `T[]`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "5\n3\n"
+# EXPECT_NO_LEAKS: true
+
+perk Merge:
+    fn merge(peek Self other) Self
+
+extend@(T: Clone) T[] with Merge:
+    fn merge(peek Self other) T[]:
+        let Self out = self.clone()
+        foreach(item in other.iter()):
+            out.push(item.clone())
+        return out
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] b = from([4, 5])
+    let i32[] c = a.merge(peek b)
+    println("{c.len()}")
+    let string[] s = from(["Mostly", "Harmless"])
+    let string[] t = from(["towel"])
+    let string[] u = s.merge(peek t)
+    println("{u.len()}")
+    return 0

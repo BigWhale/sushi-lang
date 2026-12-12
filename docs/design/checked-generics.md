@@ -33,8 +33,8 @@ language before this work.
 |---|---|---|
 | **(b)** | A template is checked once, where it is written, with each type parameter opaque. An operation on `T` is legal only when a constraint promises it (2026-09-28) | 2 |
 | **R1** | An extension or a perk implementation on `Box@(T)` INHERITS every bound that `Box` declares. It may ADD bounds in its target: `extend@(T: Clone) List@(T) filter(...)` | 5 |
-| **R2** | `==`/`!=` need `Eq`, and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
-| **R3** | There are no perk bundles. `Ord` does not give `Eq` | 3.4 |
+| **R2** | `==`/`!=` need `Eq` (or `Ord`, which has the superperk `Eq`), and `< <= > >=` need `Ord`. Arithmetic on `T` is REFUSED. Generic numbers are a separate design item | 3.1, 3.2 |
+| **R3** | A bundle (`perk Key: Hashable + Eq`) names a set of perks, and a constraint promises the superperks of each perk ([perk-contracts.md](perk-contracts.md), PC4, PC15). `Ord` has the superperk `Eq` (PC5), so `T: Ord` gives `==` | 3.4 |
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
 | **R5** | `.clone()` on `T` is opt-in, through a new predefined structural perk `Clone`. Every type that holds no resource satisfies it. A handle does not, and `.share()` stays. An opaque `T` always moves | 3.3, 8 |
 | **R6** | An element of a pack is opaque and carries the constraints of the pack. The body of an `expand` is checked once | 6 |
@@ -125,8 +125,12 @@ A template whose body is correct gives no diagnostic, also when nothing calls it
   are not checked at the consumer either: a template fault shows in a copy, for the type
   argument that has it, with the note that names the library (the behaviour before this
   work). A copy for a type argument that has no fault compiles.
-- **Not a template whose constraint names no perk.** [CE4003](../error-catalog.md#ce4003) is the one fault, and
-  the body would read a promise that does not exist.
+- **Also a template whose constraint names no perk.** [CE4003](../error-catalog.md#ce4003) is the one fault of
+  the bound. The opaque parameter promises every perk (`TypeParameter.bound_names_no_perk`), so a
+  call, a hole, `clone()` or an operator on it adds nothing, and a call of a method or a static
+  on it is muted (`declaration_was_refused`). Every other fault of the body is reported. The
+  template is refused (`_refuse_unknown_bound`), so its copies, where the parameter is a
+  concrete type, report nothing: `T.default()` with no `use <default>` gives no CE2102.
 
 The statement rules of option (a) run on the written template: [CE0107](../error-catalog.md#ce0107), [CE0140](../error-catalog.md#ce0140),
 [CE2030](../error-catalog.md#ce2030), and the scope lints [CW1001](../error-catalog.md#cw1001) and [CW1002](../error-catalog.md#cw1002). A copy does not report them
@@ -146,10 +150,13 @@ again.
 | `Hashable` | `x.hash()` |
 | `Clone` | `x.clone()`, and `.clone()` of a type that holds `T` (`List@(T)`, `Box@(T)`, `Maybe@(T)`) |
 | `Hashable + Eq` | a `HashMap@(T, V)` key |
+| a user perk | each method that it or a superperk declares: `x.m()` for an instance method, `T.m()` for a static method (`static fn m() Self`, #1475) |
 
 A refusal reuses the code of the same fault on a concrete type: [CE2514](../error-catalog.md#ce2514) for a
 comparison, [CE2035](../error-catalog.md#ce2035) for a hole, [CE2115](../error-catalog.md#ce2115) for `print`, [CE2008](../error-catalog.md#ce2008) for a method,
-[CE2100](../error-catalog.md#ce2100) for `contains`, [CE2054](../error-catalog.md#ce2054) and [CE2055](../error-catalog.md#ce2055) for a key. `.clone()` has its own code,
+[CE2100](../error-catalog.md#ce2100) for `contains`, [CE2054](../error-catalog.md#ce2054) and [CE2055](../error-catalog.md#ce2055) for a key,
+[CE2102](../error-catalog.md#ce2102) for a static (`T.make()`) that no constraint promises, with
+a help that names the perks that declare `static fn make`. `.clone()` has its own code,
 [CE4018](../error-catalog.md#ce4018) (3.3).
 
 ```sushi
@@ -178,7 +185,6 @@ fn main() i32:
 | a field (`x.weight`) | [CE2106](../error-catalog.md#ce2106) | a perk has no fields |
 | a cast (`x as i32`, `v as T`) | [CE2014](../error-catalog.md#ce2014) | a cast reads the concrete type |
 | a `T` where a concrete type is expected: an argument, a `return`, a `let` of a concrete type | [CE2006](../error-catalog.md#ce2006), [CE2003](../error-catalog.md#ce2003), [CE2002](../error-catalog.md#ce2002) | `T` is not `i32` in every copy. These are the ordinary type mismatches: they name `T` and carry no note at it (CE2002 notes the `let`) |
-| a static (`T.make()`) | [CE1001](../error-catalog.md#ce1001) ("use of undeclared identifier") | a perk has no static ([Perks, Known Limitations](../perks.md#known-limitations)) |
 | a method of a built-in family (`len`, `push`, `to_bits`) | [CE2008](../error-catalog.md#ce2008) | no family claims an opaque receiver |
 
 <!-- docs-sweep: error CE2518 -->
@@ -225,8 +231,14 @@ fn main() i32:
 
 - For a CONCRETE type argument, `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay
   structural: the derived contract satisfies them, and an implementation is the override.
-- For an OPAQUE `T`, a perk is satisfied only when `T` declares it. `T: Ord` does not
-  give `==` ([CE2514](../error-catalog.md#ce2514)): there are no bundles, so write `@(T: Eq + Ord)`.
+- For an OPAQUE `T`, a perk is satisfied only when `T` declares it. `T: Ord` gives `==`
+  and `!=` too, because the predefined `Ord` has the superperk `Eq` (PC5 of
+  [perk-contracts.md](perk-contracts.md)).
+- A constraint promises the superperks of its perk too (PC15 of
+  [perk-contracts.md](perk-contracts.md)). A bundle `perk Key: Hashable + Eq` names the
+  set: `@(T: Key)` gives `hash()` and `==`. The bundle stays NOMINAL for a concrete type:
+  a type satisfies it through `extend Point with Key` and its superperks, not through the
+  superperks alone.
 - A user perk stays explicit: an implementation is the only way to satisfy it. `Drop`
   stays explicit too.
 
@@ -234,8 +246,9 @@ fn main() i32:
 
 A user perk gives its methods, with their modes and their error channel. A method of
 the perk that declares `| E` gives a `Result@(T, E)` at the call, as a method of a
-concrete type does. `read_all@(R: Reader)` in `<io/contracts>` is the stdlib case: its
-body calls `poke self` methods with `| IoError` through the constraint.
+concrete type does. A generic `@(R: Reader)` over the stdlib perk `Reader` of
+`<io/contracts>` is the stdlib case: its body calls the `poke self` methods `read_bytes()`
+and `read_all()` with `| IoError` through the constraint.
 
 Two constraints of one `T` that both declare a method of one name give that name two
 homes. The body cannot call it, and the template is [CE4015](../error-catalog.md#ce4015), at the second
@@ -647,8 +660,8 @@ The typecheck pass checks each template on a CHECK COPY, then discards it
 (`passes/types/templates.py`: `check_function_template`, `check_extension_template`,
 `check_perk_template`):
 
-1. Find the record of the template. Stop for a refused declaration, or a constraint that
-   names no perk.
+1. Find the record of the template. Stop for a refused declaration. A template with a
+   constraint that names no perk is refused, and it is checked (section 2.3).
 2. Refuse a method that two constraints give a second home ([CE4015](../error-catalog.md#ce4015)).
 3. Open an OVERLAY of the program tables (`semantics/template_scope.py`). A read goes
    through to the program table, and a write stays in the overlay. A scratch
@@ -694,7 +707,8 @@ layout for it.
 | Code | In a template |
 |---|---|
 | [CE2008](../error-catalog.md#ce2008) | a method that no constraint promises; the help names the perks that declare it |
-| [CE2514](../error-catalog.md#ce2514) | `==`/`!=` with no `Eq`, `<` with no `Ord` |
+| [CE2102](../error-catalog.md#ce2102) | a static on `T` (`T.make()`) that no constraint promises; the help names the perks that declare `static fn make` |
+| [CE2514](../error-catalog.md#ce2514) | `==`/`!=` with no `Eq` and no `Ord`, `<` with no `Ord` |
 | [CE2518](../error-catalog.md#ce2518) | arithmetic on a type parameter |
 | [CE2035](../error-catalog.md#ce2035), [CE2115](../error-catalog.md#ce2115) | a hole, `print` or `println` with no `Display` |
 | [CE2100](../error-catalog.md#ce2100) | `contains`, `index_of` with no `Eq` |
@@ -724,10 +738,14 @@ it.
 ## 12. Limits
 
 - **No generic numbers.** Arithmetic, a numeric literal as a `T` and a zero or one of `T`
-  have no constraint (R2). Write the function for a numeric type.
-- **No perk bundles** (R3). `@(T: Eq + Ord + Display)` is written in full.
-- **No static on `T`.** A perk has no static method, so no constraint promises
-  `T.make()`.
+  have no constraint (R2). Write the function for a numeric type. `T.default()` through
+  `@(T: Default)` of `<default>` gives the default value of `T` (zero for a number), but no
+  arithmetic.
+- **`Ord` gives `Eq`** (R3, PC5). `@(T: Ord)` allows `==` and `!=`. `@(T: Eq + Ord)` and a
+  bundle (`perk Sorted: Eq + Ord`) stay valid: `Eq` is one time in the closure.
+- **A static on `T` only through a perk.** `T.make()` is legal when a constraint (or a
+  superperk of one) declares `static fn make` (#1475). There is no static of a built-in
+  family on `T` (`T.new()`, `T.from_bits(...)`).
 - **A user cannot implement `Clone`** ([CE4017](../error-catalog.md#ce4017)). Allowing it later breaks no program.
 - **A consumed library is not checked again.** A library that an older compiler built,
   and that `--ignore-compiler-version` lets in, keeps the per-instance behaviour at the

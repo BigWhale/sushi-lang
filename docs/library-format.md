@@ -365,10 +365,15 @@ section. `--lib-info` reads the other keys.
         #       "name": str,
         #       **SIG,
         #       "self_mode": str,      # "peek" | "poke", only when declared
+        #       "default": bool,       # True, only for a perk method with a default body
         #       "doc": DOC             # If documented
         #   }
+        # "parents" names the direct superperks as the library writes them
+        # (`perk Loud: Named:`, `perk Loud: p.Named:` for a perk of another unit), only
+        # when the perk has one; a bundle has superperks and an empty "methods". A
+        # consumer does not read it: it resolves a superperk in the source.
         "perks": [
-            {"name": str, "unit": str, "methods": [METHOD], "doc": DOC}
+            {"name": str, "unit": str, "methods": [METHOD], "parents": [str], "doc": DOC}
         ],
 
         # Concrete perk IMPLEMENTATIONS that the library's own units write, of a public
@@ -486,7 +491,7 @@ Example output, with `--docs` (without it, no doc block prints):
 ```
 Library: mylib
 Version: 1.0.0
-Compiler: 0.18.1
+Compiler: 0.19.0
 Requires compiler: ~0.14
 Protocol: 3.0
 

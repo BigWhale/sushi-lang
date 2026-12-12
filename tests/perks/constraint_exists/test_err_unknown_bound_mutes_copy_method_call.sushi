@@ -1,0 +1,9 @@
+# `Nmd` names no perk: CE4003 at the bound is the one diagnostic. The copy `show@(i32)`
+# adds no CE2008 for `x.name()`.
+# EXPECT_ERROR_CODES_EXACT: CE4003
+fn show@(T: Nmd)(T x) string:
+    return x.name()
+
+fn main() i32:
+    println(show(1))
+    return 0

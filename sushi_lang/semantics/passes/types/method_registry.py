@@ -143,11 +143,13 @@ class MethodTypeRegistry:
         return None
 
     def answers(self, receiver_type: 'Type', method_name: str,
-                derived_methods: 'DerivedMethodTable') -> bool:
+                derived_methods: 'DerivedMethodTable', *, beats_perk: bool = False) -> bool:
         """Does any family define this method name on this receiver? No perk question:
-        a perk implementation overrides a built-in, it does not remove it."""
+        a perk implementation overrides a built-in, it does not remove it. With
+        `beats_perk`, only a family that answers before a perk implementation counts."""
         return any(family.answers(receiver_type, method_name, derived_methods)
-                   for family in self._families)
+                   for family in self._families
+                   if family.beats_perk or not beats_perk)
 
 
 METHOD_TYPE_REGISTRY = MethodTypeRegistry()

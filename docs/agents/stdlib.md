@@ -9,7 +9,7 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 
 ## Modules
 
-Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<time>`, `<time/date>`, `<math>`,
+Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<default>`, `<time>`, `<time/date>`, `<math>`,
 `<random>`, `<random/secure>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
 `<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
 `<cli/args>`, `<cli/term>`, `<compression/zlib>`, `<crypto/hmac>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
@@ -58,7 +58,7 @@ keywords. **Positional and shared I/O**: `read_at(offset, count)` and
 answer for concurrent reads of one file. `share()` on a `File` and on a `TcpListener` is
 `dup(2)`: a plain-borrow receiver, and the answer is a second OWNER over a SHARED open
 file description, so the offset is shared and each handle closes on its own drop. It is
-concrete on each handle because a perk has no `Self` (HANDLES.md R7); `TcpListener` gets it
+concrete on each handle (HANDLES.md R7, ruled when a perk had no `Self`); `TcpListener` gets it
 and no contract (R9). The socket primitive is `sock_dup`, beside `fd_dup`.
 
 **`<io/buf>` is the buffered layer, and it owns LINE ITERATION.** `BufReader@(R)` over
@@ -75,10 +75,12 @@ the contracts take `poke self` (ruling on #546), so a generic written over `Read
 a `BufReader@(File)` and a `File` alike.
 
 **`<io/contracts>` is what a handle can DO**: three perks and nothing else -- `Reader`
-(`read`, `read_bytes`), `Writer` (`write`, `write_bytes`, `flush`) and `Seek` (`seek`).
+(`read`, `read_bytes`, and the DEFAULT methods `read_text` and `read_all`, which call
+`read_bytes` and never `read`, so a `read()` that calls `self.read_text(max)` makes no
+loop), `Writer` (`write`, `write_bytes`, `flush`) and `Seek` (`seek`).
 `File` implements all three, `TcpStream` implements `Reader` and `Writer`, `TcpListener`
 none. **Every contract method answers `IoError`**, and it must: a contract carries ONE
-signature and there is no `Self`, so a method cannot answer `FileError` here and `NetError`
+signature, `| Self` is refused and there is no associated type, so a method cannot answer `FileError` here and `NetError`
 there. **A name has exactly one home** -- a perk method beside a concrete method of the
 same name on one type is an error -- so `read`, `write`, `flush` and `seek` are the
 contract's and not `File`'s. The line for the channel: a read, a write, a seek, `open()`
@@ -136,6 +138,13 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   library through a private `unsafe external` block. `getentropy()` gives at most 256 bytes
   for each call, so `fill_secure` fills a 256-byte scratch buffer for each chunk and copies it
   into the target. A negative count and a failure of `getentropy()` give `StdError.Error`.
+- **`<default>` is Sushi source**: `src_sushi/default.sushi` (a `SOURCE_STDLIB_MODULES` row
+  and a `_virtual_units` row) declares `public perk Default: static fn default() Self` and
+  implements it for the ten number types (0), `bool` (`false`), `char` (`'\0'`), `string`
+  (`""`), `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` (empty). The generic
+  implementations have no bound. The module imports `<collections/hashmap>`. There is no
+  derive, and `Default` is not a predefined perk. Without `use <default>`, `i32.default()`
+  is CE2102.
 - **`<time>` is Sushi source**: `src_sushi/time.sushi` (a `SOURCE_STDLIB_MODULES` row and a
   `_virtual_units` row) calls `nanosleep()` and `clock_gettime()` of the C library through an
   `unsafe external` block, and reads the clock ids, `TIMESPEC_SIZE` and `EINTR` from

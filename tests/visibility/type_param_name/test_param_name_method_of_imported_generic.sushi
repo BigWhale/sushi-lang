@@ -1,0 +1,14 @@
+# A type parameter of an imported generic extension and of an imported generic perk
+# implementation names the parameter. The private struct `T` of this unit has the same
+# name, and it does not leak (#1510).
+# EXPECT_STDOUT_EXACT: "7 7\n"
+
+use "helpers/param_methods"
+
+struct T:
+    i32 v
+
+fn main() i32:
+    let Cell@(i32) c = Cell(7)
+    println("{c.peek_it()} {c.twin().v}")
+    return 0

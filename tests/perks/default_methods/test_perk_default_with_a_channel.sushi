@@ -1,0 +1,31 @@
+# A default with a channel (`| E`) uses `??` on a required method of its perk.
+# EXPECT_STDOUT_EXACT: "8\nerr\n"
+error CountError:
+    Empty
+
+perk Counted:
+    fn count() i32 | CountError
+    fn doubled() i32 | CountError:
+        let i32 n = self.count()??
+        return Result.Ok(n * 2)
+
+struct Bag:
+    i32 n
+
+extend Bag with Counted:
+    fn count() i32 | CountError:
+        if (self.n == 0):
+            return Result.Err(CountError.Empty)
+        return Result.Ok(self.n)
+
+fn report(peek Bag bag) ~:
+    match bag.doubled():
+        Result.Ok(v) -> println(v)
+        Result.Err(_) -> println("err")
+
+fn main() i32:
+    let Bag a = Bag(4)
+    let Bag b = Bag(0)
+    report(peek a)
+    report(peek b)
+    return 0

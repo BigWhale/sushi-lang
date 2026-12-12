@@ -1,0 +1,18 @@
+# The implementation misses `name`, which the contract of `Show` promises (CE4005). The
+# call `p.name()` is the same fault, so it gives no second diagnostic.
+# EXPECT_ERROR_CODES_EXACT: CE4005
+perk Show:
+    fn show() string
+    fn name() string
+
+struct Point:
+    i32 x
+
+extend Point with Show:
+    fn show() string:
+        return "p"
+
+fn main() i32:
+    let Point p = Point(1)
+    println(p.name())
+    return 0

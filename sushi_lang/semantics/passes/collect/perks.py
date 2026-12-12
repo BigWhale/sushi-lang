@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import (
+    TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple)
 
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.internals import errors as er
@@ -11,18 +12,62 @@ from sushi_lang.semantics.visibility import (
     VisibilityTable, library_clash_origin, record_declaration,
     reject_library_clash, reject_private_perk_contract, taken_by_a_library)
 from sushi_lang.semantics.ast import (
-    BoundedTypeParam, Param, PerkDef, PerkMethodSignature, ExtendWithDef, FuncDef, Program)
+    BoundedTypeParam, Param, PerkDef, PerkMethodSignature, PerkParent, ExtendWithDef,
+    FuncDef, Program)
 from sushi_lang.semantics.passes.collect.unit_names import RefusedDeclarations
+from sushi_lang.semantics.stdlib_registry import reject_unknown_perk
 from sushi_lang.semantics.typesys import (
-    Type, BuiltinType, StructType, EnumType, FunctionType, ReceiverType)
+    Type, BuiltinType, StructType, EnumType, FunctionType, IteratorType, ReceiverType,
+    ReferenceType, UnknownType)
 from sushi_lang.semantics.generics.extension_targets import RefusalRecord
 
 from .dont_panic import MarkerGate, check_dont_panic
 from .utils import (
-    reject_misplaced_expands, reject_reference_in, reject_try_in_body, reject_variadic_param)
+    reject_misplaced_expands, reject_reference_in, reject_self_in_body, reject_try_in_body,
+    reject_variadic_param)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.generics.types import TypeParameter
+
+
+@dataclass(frozen=True)
+class MutedRefusal:
+    """A constraint refused because a superperk is missing: the implementation that gives
+    the perk itself, where it is written, the type and the missing direct superperk."""
+    impl: ExtendWithDef
+    unit_name: Optional[str]
+    filename: Optional[str]
+    target: Type
+    parent: str
+
+
+@dataclass
+class UnmetSuperperks:
+    """CE4022, one diagnostic for each (implementation, superperk), from either reporter.
+
+    The typecheck pass reports it at the implementation. A constraint refusal that it
+    causes is muted (`validate_constraint`) and kept here, and the analyzer reports it if
+    the typecheck pass did not. `muted_count` is read by the backstop at the end.
+    """
+    reported: Set[Tuple[int, str]] = field(default_factory=set)
+    muted: List[MutedRefusal] = field(default_factory=list)
+    muted_count: int = 0
+
+    def claim(self, impl: ExtendWithDef, parent: str) -> bool:
+        """True the first time a pair is reported."""
+        key = (id(impl), parent)
+        if key in self.reported:
+            return False
+        self.reported.add(key)
+        return True
+
+    def mute(self, refusal: MutedRefusal) -> None:
+        self.muted.append(refusal)
+        self.muted_count += 1
+
+    def take_muted(self) -> List[MutedRefusal]:
+        taken, self.muted = self.muted, []
+        return taken
 
 
 @dataclass
@@ -33,6 +78,30 @@ class PerkTable:
     # The unit each perk was defined in. A PerkDef is an AST node and carries no file,
     # and a duplicate is reported while ANOTHER unit is being collected (#473).
     files: Dict[str, Optional[str]] = field(default_factory=dict)
+    # The name of the unit of each perk: the home of the copies of its default bodies
+    # (PC18). None for a predefined perk.
+    units: Dict[str, Optional[str]] = field(default_factory=dict)
+
+    # The CE4022 faults reported and the constraint refusals muted for them.
+    unmet: UnmetSuperperks = field(default_factory=UnmetSuperperks, repr=False)
+    # The edges a cycle check cut (CE4021), as (perk, superperk). No walk reads them.
+    _cut: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # The contract methods that CE0101 dropped (a second declaration of one name, #1475),
+    # by (perk, method). The implementation check reads them for the static marker only:
+    # an implementation whose marker matches a dropped declaration is checked against
+    # that one (channel and signature), and gets no CE4014 against the kept one.
+    second_names: Dict[Tuple[str, str], List[PerkMethodSignature]] = field(
+        default_factory=dict, repr=False)
+    # The CE4015 faults of a hierarchy that the perk definition reported: a method of a
+    # subperk that a superperk declares too, as (subperk, method). An implementation of
+    # the subperk and one of a perk in its superperk closure tell the same fault, so they
+    # add nothing, at any depth of the chain (#1493, `same_hierarchy_home`).
+    hierarchy_homes: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # The implementations that such a fault refused with no diagnostic, as (type key,
+    # perk). CE4022 does not report the perk of one as missing: the user wrote it.
+    hierarchy_refused: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    # The answer of `superperks_of` for each perk, cleared when a perk is registered.
+    _closures: Dict[str, Tuple[str, ...]] = field(default_factory=dict, repr=False)
 
     def register(self, perk: PerkDef) -> bool:
         """Register a perk. Returns False if duplicate."""
@@ -40,11 +109,106 @@ class PerkTable:
             return False
         self.by_name[perk.name] = perk
         self.order.append(perk.name)
+        self._closures.clear()
         return True
 
     def get(self, name: str) -> Optional[PerkDef]:
         """Get a perk definition by name."""
         return self.by_name.get(name)
+
+    def direct_superperks(self, name: str) -> Tuple['PerkParent', ...]:
+        """The direct superperks of a perk that the table holds, as written."""
+        return tuple(edge for _parent, edge in self._parents(name))
+
+    def cut(self, name: str, parent: str) -> None:
+        """Take one edge out of every walk: a refused superperk (CE4021, CE4024)."""
+        self._cut.add((name, parent))
+        self._closures.clear()
+
+    def _parents(self, name: str) -> Iterator[Tuple[str, 'PerkParent']]:
+        """The direct superperks of a perk that the table holds, and the edge of each."""
+        perk = self.by_name.get(name)
+        for parent in perk.parents if perk is not None else ():
+            if parent.name in self.by_name and (name, parent.name) not in self._cut:
+                yield parent.name, parent
+
+    def same_hierarchy_home(self, perk: str, other: str, method: str) -> bool:
+        """Is the clash of `perk` and `other` on `method` a fault that a perk definition
+        already reported? One of the two declares the method again over a superperk
+        (`hierarchy_homes`), and the other is in its superperk closure (#1493)."""
+        return any((sub, method) in self.hierarchy_homes and sup in self.superperks_of(sub)
+                   for sub, sup in ((perk, other), (other, perk)))
+
+    def superperks_of(self, name: str) -> Tuple[str, ...]:
+        """Every superperk of a perk, direct and indirect (PC15).
+
+        The ONE walk of the parent edges. Breadth first, each perk one time (a diamond
+        has its top one time), and the perk itself left out. A cycle cannot loop here:
+        each perk is visited one time, and `reject_cycles` cut the closing edges.
+        """
+        known = self._closures.get(name)
+        if known is not None:
+            return known
+        found: List[str] = []
+        seen = {name}
+        queue = [name]
+        while queue:
+            for parent, _edge in self._parents(queue.pop(0)):
+                if parent not in seen:
+                    seen.add(parent)
+                    found.append(parent)
+                    queue.append(parent)
+        self._closures[name] = tuple(found)
+        return self._closures[name]
+
+    def closure(self, names: Sequence[str]) -> Tuple[str, ...]:
+        """The perks `names` promise: each one, then its superperks, each perk one time."""
+        found: List[str] = []
+        for name in names:
+            for perk in (name, *self.superperks_of(name)):
+                if perk not in found:
+                    found.append(perk)
+        return tuple(found)
+
+    def reject_cycles(self, reporter: Reporter, names: Sequence[str]) -> None:
+        """CE4021 for each cycle of superperks that one of `names` starts (PC15).
+
+        A depth-first walk, run after the definitions of a unit are collected and before
+        any closure walk. The edge that closes a cycle is cut, so no later pass loops,
+        and the cycle is reported one time, with a note at each edge.
+        """
+        done: Set[str] = set()
+
+        def visit(name: str, path: List[Tuple[str, 'PerkParent']]) -> None:
+            for parent, edge in list(self._parents(name)):
+                at = next((i for i, (perk, _) in enumerate(path) if perk == parent), None)
+                if parent == name or at is not None:
+                    cycle = [*path[at:], (name, edge)] if at is not None else [(name, edge)]
+                    self.cut(name, parent)
+                    self._emit_cycle(reporter, cycle)
+                elif parent not in done:
+                    visit(parent, [*path, (name, edge)])
+            done.add(name)
+
+        for name in names:
+            if name in self.by_name and name not in done:
+                visit(name, [])
+
+    def _emit_cycle(self, reporter: Reporter,
+                    cycle: List[Tuple[str, 'PerkParent']]) -> None:
+        """One CE4021: the caret at the edge that closes the cycle, a note at each edge."""
+        perks = [perk for perk, _edge in cycle]
+        closing_perk, closing = cycle[-1]
+        diagnostic = er.emit_with(
+            reporter, ERR.CE4021, closing.span or self.by_name[closing_perk].name_span,
+            filename=self.files.get(closing_perk),
+            cycle=" -> ".join([*perks, perks[0]]))
+        for perk, edge in cycle:
+            if edge.span is not None:
+                diagnostic = diagnostic.note_at(
+                    f"'{perk}' names the superperk '{edge.name}' here", edge.span,
+                    self.files.get(perk))
+        diagnostic.help("remove one superperk of the cycle").emit()
 
 
 def reject_second_homes(reporter: Reporter, perks: PerkTable, params: Sequence[object],
@@ -63,30 +227,39 @@ def reject_second_homes(reporter: Reporter, perks: PerkTable, params: Sequence[o
     for tp in params:
         if not isinstance(tp, BoundedTypeParam):
             continue
-        seen: Dict[str, str] = {}
+        # Each method name, the perk that is its home, and the constraint that reached it
+        # first. A constraint and a superperk of another one reach one home: no clash.
+        seen: Dict[str, Tuple[str, int]] = {}
         for index, perk_name in enumerate(tp.constraints or ()):
-            perk = perks.get(perk_name)
-            if perk is None:
-                continue
-            for method in perk.methods:
-                first = seen.setdefault(method.name, perk_name)
-                if first == perk_name or index < tp.inherited:
-                    continue
-                at = tp.constraints.index(first)
-                diagnostic = er.emit_with(
-                    reporter, ERR.CE4015, tp.constraint_span(index) or tp.loc,
-                    filename=tp.constraint_file(index), perk=perk_name,
-                    method=method.name, other=first)
-                first_span = tp.constraint_span(at)
-                if first_span is not None:
-                    diagnostic = diagnostic.note_at(
-                        f"'{first}' provides '{method.name}' here", first_span,
-                        tp.constraint_file(at))
-                elif base is not None:
-                    from sushi_lang.semantics.generics.extension_targets import (
-                        implied_bound_note)
-                    diagnostic = diagnostic.note(implied_bound_note(base, tp.name, first))
-                diagnostic.emit()
+            for home in perks.closure((perk_name,)) if perks.get(perk_name) else ():
+                for method in perks.by_name[home].methods:
+                    first_home, at = seen.setdefault(method.name, (home, index))
+                    if first_home == home or at == index or index < tp.inherited:
+                        continue
+                    _emit_constraint_second_home(reporter, tp, index, at, home,
+                                                 method.name, first_home, base)
+
+
+def _emit_constraint_second_home(reporter: Reporter, tp: BoundedTypeParam, index: int,
+                                 at: int, perk_name: str, method_name: str, other: str,
+                                 base: Optional[str]) -> None:
+    """One CE4015 of a type parameter: the later constraint, a note at the first one.
+
+    The note names the constraint as written; its home `other` can be a superperk of it.
+    """
+    first = tp.constraints[at]
+    diagnostic = er.emit_with(
+        reporter, ERR.CE4015, tp.constraint_span(index) or tp.loc,
+        filename=tp.constraint_file(index), perk=perk_name, method=method_name,
+        other=other)
+    first_span = tp.constraint_span(at)
+    if first_span is not None:
+        diagnostic = diagnostic.note_at(f"'{first}' provides '{method_name}' here",
+                                        first_span, tp.constraint_file(at))
+    elif base is not None:
+        from sushi_lang.semantics.generics.extension_targets import implied_bound_note
+        diagnostic = diagnostic.note(implied_bound_note(base, tp.name, first))
+    diagnostic.emit()
 
 
 @dataclass
@@ -134,8 +307,39 @@ class GenericPerkImplTable(RefusalRecord):
     def templates(self, base_type_name: str) -> List[GenericPerkImpl]:
         return self.by_base.get(base_type_name, [])
 
+    def held(self) -> Iterator[GenericPerkImpl]:
+        """Each template, by base in the order the bases were filed."""
+        for templates in self.by_base.values():
+            yield from templates
+
+    def template_methods(self, template: GenericPerkImpl, *, name: Optional[str] = None,
+                         static: Optional[bool] = None) -> Iterator[FuncDef]:
+        """The methods of a template, in the written order; `name` keeps one name, and
+        `static` keeps the static methods (True) or the instance methods (False)."""
+        return (method for method in template.impl.methods
+                if (name is None or method.name == name)
+                and (static is None or method.is_static == static))
+
     def __bool__(self) -> bool:
         return bool(self.by_base)
+
+
+@dataclass(frozen=True)
+class HeldImpl:
+    """One implementation the table holds: a written one, the copy of a template, or the
+    block of default copies of an implementation (`is_default`, in the unit of the perk)."""
+    type_name: str
+    perk_name: str
+    impl: ExtendWithDef
+    unit_name: Optional[str]
+    is_default: bool = False
+
+
+@dataclass(frozen=True)
+class HeldMethod:
+    """One method of a held implementation."""
+    held: HeldImpl
+    method: FuncDef
 
 
 @dataclass
@@ -152,6 +356,13 @@ class PerkImplementationTable:
     # (decision 11 of `docs/design/visibility.md`). A library manifest record has no
     # declaring unit, so the answer may be None.
     units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
+
+    # The default slot (#1476): for each (type, perk), the blocks of copies of the default
+    # bodies that the implementation omits, and the unit of the perk that holds them. A
+    # block holds the copy of one default, cut when a question first reaches it (#1516).
+    # `materialize_default_methods` makes each block.
+    defaults: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
+    default_units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
                  *, unit_name: Optional[str] = None) -> bool:
@@ -185,7 +396,68 @@ class PerkImplementationTable:
         previous = self.implementations.get(key)
         self.implementations[key] = impl
         self.units[key] = unit_name
+        # The default copies of the displaced implementation go with it.
+        self.defaults.pop(key, None)
+        self.default_units.pop(key, None)
         return previous
+
+    def register_defaults(self, block: ExtendWithDef, type_name: str,
+                          *, unit_name: Optional[str] = None) -> bool:
+        """Add a block of default copies of the implementation of `type_name` to the
+        default slot. False when the slot holds a copy of a method of the block already,
+        or when no implementation of the pair is held."""
+        key = (type_name, block.perk_name)
+        if key not in self.implementations or any(
+                self.has_default(type_name, block.perk_name, method.name)
+                for method in block.methods):
+            return False
+        self.defaults.setdefault(key, []).append(block)
+        self.default_units[key] = unit_name
+        return True
+
+    def has_default(self, type_name: str, perk_name: str, method_name: str) -> bool:
+        """Does the default slot of this pair hold the copy of `method_name`?"""
+        return any(method.name == method_name
+                   for block in self.defaults.get((type_name, perk_name), ())
+                   for method in block.methods)
+
+    def omits_default(self, type_name: str, method_name: str) -> bool:
+        """Does a held implementation of `type_name` omit a default of this name, so that
+        a question for it can cut a copy (#1516)?"""
+        return any(sig.name == method_name
+                   for held in self.held(type_name=type_name) if not held.is_default
+                   for sig in self.omitted_defaults(held.impl))
+
+    def omitted_defaults(self, impl: ExtendWithDef) -> List[PerkMethodSignature]:
+        """The methods of the perk of `impl` that have a default body and that `impl` does
+        not write, in the order of the perk (#1476). A perk that the table does not know
+        gives none."""
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        if perk is None:
+            return []
+        written = {method.name for method in impl.methods}
+        return [method for method in perk.methods
+                if method.default is not None and method.name not in written]
+
+    def missing_methods(self, impl: ExtendWithDef) -> List[str]:
+        """The methods of the perk of `impl` with no default that `impl` does not write:
+        its CE4005 (`missing_methods_of`)."""
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        if perk is None:
+            return []
+        return missing_methods_of(perk, {method.name for method in impl.methods})
+
+    def detached(self, **changes) -> 'PerkImplementationTable':
+        """A copy with the implementations in dicts of its own and no cut-on-miss hook:
+        what it registers does not reach this table (an overlay, #1474)."""
+        from dataclasses import replace
+        return replace(
+            self, implementations=dict(self.implementations),
+            by_type={name: set(perks) for name, perks in self.by_type.items()},
+            by_perk={name: set(types) for name, types in self.by_perk.items()},
+            units=dict(self.units),
+            defaults={key: list(blocks) for key, blocks in self.defaults.items()},
+            default_units=dict(self.default_units), on_perk_miss=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
@@ -260,26 +532,62 @@ class PerkImplementationTable:
         """Get a specific perk implementation."""
         return self.implementations.get((type_name, perk_name))
 
-    def get_method(self, target_type: 'Type', method_name: str) -> Optional['FuncDef']:
-        """Get a specific perk method for a type.
+    def held(self, *, type_name: Optional[str] = None,
+             perk: Optional[str] = None) -> Iterator[HeldImpl]:
+        """Each held implementation, of one type or one perk when it is given.
+
+        With no type, in the order of registration; with a type, in the order of the
+        type's perk set, which `get_method` and `providing_perk` take the first of. The
+        blocks of default copies of an implementation come directly after it.
+        """
+        if type_name is None:
+            keys = list(self.implementations)
+        else:
+            keys = [(type_name, perk_name) for perk_name in self.by_type.get(type_name, ())]
+        for key in keys:
+            if perk is not None and key[1] != perk:
+                continue
+            impl = self.implementations.get(key)
+            if impl is not None:
+                yield HeldImpl(key[0], key[1], impl, self.units.get(key))
+            for block in self.defaults.get(key, ()):
+                yield HeldImpl(key[0], key[1], block, self.default_units.get(key),
+                               is_default=True)
+
+    def methods_of(self, type_name: Optional[str] = None, *, name: Optional[str] = None,
+                   perk: Optional[str] = None,
+                   static: Optional[bool] = None) -> Iterator[HeldMethod]:
+        """The methods of the held implementations, in the order of `held`. `static`
+        keeps the static methods (True) or the instance methods (False)."""
+        for held in self.held(type_name=type_name, perk=perk):
+            for method in held.impl.methods:
+                if ((name is None or method.name == name)
+                        and (static is None or method.is_static == static)):
+                    yield HeldMethod(held, method)
+
+    def get_method(self, target_type: 'Type', method_name: str, *,
+                   static: bool = False) -> Optional['FuncDef']:
+        """Get a specific perk method for a type: an instance method, or with `static` a
+        static method (#1475).
 
         An opaque type parameter answers the method a constraint of it declares (#1070).
         """
         from sushi_lang.semantics.generics.types import TypeParameter
         if isinstance(target_type, TypeParameter):
-            return self._promised_method(target_type, method_name)
+            return self._promised_method(target_type, method_name, static)
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
         self._asked(target_type, method=method_name)
-        found = self._method(type_name, method_name)
+        found = self._method(type_name, method_name, static)
         if found is None and self._cut_on_miss(target_type, method=method_name):
-            found = self._method(type_name, method_name)
+            found = self._method(type_name, method_name, static)
         if found is None:
-            found = self._template_method(target_type, method_name)
+            found = self._template_method(target_type, method_name, static)
         return found
 
-    def providing_perk(self, target_type: 'Type', method_name: str) -> Optional[str]:
+    def providing_perk(self, target_type: 'Type', method_name: str, *,
+                       static: bool = False) -> Optional[str]:
         """The perk that gives this type `method_name`, or None.
 
         The sources of `get_method`, in its order: a constraint of an opaque type
@@ -288,24 +596,41 @@ class PerkImplementationTable:
         """
         from sushi_lang.semantics.generics.types import TypeParameter
         if isinstance(target_type, TypeParameter):
-            perks = self.promising_perks(target_type, method_name)
+            perks = self.promising_perks(target_type, method_name, static=static)
             return perks[0] if perks else None
         type_name = perk_type_name(target_type)
         if type_name is None:
             return None
         self._asked(target_type, method=method_name)
-        for perk_name in self.by_type.get(type_name, set()):
-            impl = self.implementations.get((type_name, perk_name))
-            if impl and any(m.name == method_name for m in impl.methods):
-                return perk_name
-        base = getattr(target_type, "generic_base", None)
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
+        if found is not None:
+            return found.held.perk_name
+        from sushi_lang.semantics.generics.perk_copies import template_base
+        base, _args = template_base(target_type)
         if self.templates is not None and base is not None:
             for template in self.templates.templates(base):
-                if any(m.name == method_name for m in template.impl.methods):
+                if self.template_gives(template, method_name, static=static):
                     return template.impl.perk_name
         return None
 
-    def _template_method(self, target_type: 'Type', method_name: str) -> Optional[FuncDef]:
+    def template_gives(self, template: GenericPerkImpl, method_name: str, *,
+                       static: Optional[bool] = None) -> bool:
+        """Does the template give its instances `method_name`: a method it writes, or a
+        default of its perk that it omits (#1476)?"""
+        if self.templates is not None and next(self.templates.template_methods(
+                template, name=method_name, static=static), None) is not None:
+            return True
+        return self._template_default(template, method_name, static) is not None
+
+    def _template_default(self, template: GenericPerkImpl, method_name: str,
+                          static: Optional[bool]) -> Optional[PerkMethodSignature]:
+        """The default of the perk of `template` that it omits, of this name and marker."""
+        return next((sig for sig in self.omitted_defaults(template.impl)
+                     if sig.name == method_name
+                     and (static is None or sig.is_static == static)), None)
+
+    def _template_method(self, target_type: 'Type', method_name: str,
+                         static: bool = False) -> Optional[FuncDef]:
         """The method a generic-target template gives an instance over an opaque parameter.
 
         `extend Box@(T) with Show` gives every `Box@(...)` its `show()`, and in a template
@@ -317,8 +642,10 @@ class PerkImplementationTable:
         from sushi_lang.semantics.generics.extensions import substitute_header
         from sushi_lang.semantics.generics.opaque import holds_opaque
         from sushi_lang.semantics.generics.constraints import target_bounds_hold
-        base = getattr(target_type, "generic_base", None)
-        args = getattr(target_type, "generic_args", None) or ()
+        from sushi_lang.semantics.generics.perk_copies import template_base
+        # An array target (`extend@(T) T[] with P`) is keyed by the element base key, and
+        # its one argument is the element (#1475: `Self.x()` in such a body).
+        base, args = template_base(target_type)
         templates = self.templates
         holds = self.holds_bound
         if (templates is None or holds is None or base is None
@@ -330,15 +657,20 @@ class PerkImplementationTable:
                 if (len(template.type_params) != len(args)
                         or not target_bounds_hold(template.target_bounds, args, holds)):
                     continue
-                method = next((m for m in template.impl.methods if m.name == method_name),
-                              None)
+                method = next(templates.template_methods(template, name=method_name,
+                                                         static=static), None)
                 if method is not None:
                     return substitute_header(
                         method, dict(zip(template.type_params, args, strict=True)),
                         Block(loc=method.loc, statements=[]))
+                # A default of the perk that the template omits (#1476): its contract,
+                # with the instance in the place of `Self`.
+                default = self._template_default(template, method_name, static)
+                if default is not None:
+                    return _as_implementation(default, target_type)
             return None
 
-        return self._remembered((target_type, (), method_name), build)
+        return self._remembered((target_type, (), method_name, static), build)
 
     def _remembered(self, key: tuple, build: Callable[[], Optional[FuncDef]]
                     ) -> Optional[FuncDef]:
@@ -349,19 +681,31 @@ class PerkImplementationTable:
             self.promised[key] = build()
         return self.promised[key]
 
-    def promising_perks(self, param: 'Type', method_name: str) -> List[str]:
-        """The constraints of an opaque parameter that declare `method_name`, in order."""
+    def promising_perks(self, param: 'Type', method_name: str, *,
+                        static: bool = False) -> List[str]:
+        """The perks that an opaque parameter promises and that declare `method_name`,
+        an instance method or with `static` a static method.
+
+        The closure of the constraints, in order (PC15): each answer is the HOME of the
+        method, the perk that declares it, a superperk of a constraint included.
+        """
         from sushi_lang.semantics.generics.types import TypeParameter
         if not isinstance(param, TypeParameter) or self.perks is None:
             return []
-        found = []
-        for perk_name in param.constraints:
-            perk = self.perks.get(perk_name)
-            if perk is not None and any(m.name == method_name for m in perk.methods):
-                found.append(perk_name)
-        return found
+        return [perk_name for perk_name in self.perks.closure(param.constraints)
+                if self._declared(perk_name, method_name, static) is not None]
 
-    def _promised_method(self, param: "TypeParameter", method_name: str) -> Optional[FuncDef]:
+    def _declared(self, perk_name: str, method_name: str,
+                  static: bool = False) -> Optional[PerkMethodSignature]:
+        """The method of this name and this marker that the contract of the perk declares."""
+        perk = self.perks.get(perk_name) if self.perks is not None else None
+        if perk is None:
+            return None
+        return next((m for m in perk.methods
+                     if m.name == method_name and m.is_static == static), None)
+
+    def _promised_method(self, param: "TypeParameter", method_name: str,
+                         static: bool = False) -> Optional[FuncDef]:
         """The method of the first constraint that declares it, as an implementation.
 
         The contract's signature, with the implementing type (`ReceiverType`) read as the
@@ -370,40 +714,99 @@ class PerkImplementationTable:
         is the template's CE4015, and the first one answers here.
         """
         def build() -> Optional[FuncDef]:
-            perks = self.promising_perks(param, method_name)
-            perk = self.perks.get(perks[0]) if perks and self.perks is not None else None
-            if perk is None:
-                return None
-            sig = next(m for m in perk.methods if m.name == method_name)
-            return _as_implementation(sig, param)
+            perks = self.promising_perks(param, method_name, static=static)
+            sig = self._declared(perks[0], method_name, static) if perks else None
+            return _as_implementation(sig, param) if sig is not None else None
 
-        return self._remembered((param, param.constraints, method_name), build)
+        return self._remembered((param, param.constraints, method_name, static), build)
 
-    def _method(self, type_name: str, method_name: str) -> Optional['FuncDef']:
-        for perk_name in self.by_type.get(type_name, set()):
-            impl = self.implementations.get((type_name, perk_name))
-            if impl:
-                for method in impl.methods:
-                    if method.name == method_name:
-                        return method
-        return None
+    def _method(self, type_name: str, method_name: str,
+                static: bool = False) -> Optional['FuncDef']:
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
+        return found.method if found is not None else None
+
+
+def missing_methods_of(perk: PerkDef, written: Set[str]) -> List[str]:
+    """The methods of `perk` that an implementation that writes `written` misses, in the
+    order of the perk: each method with no default body that it does not write (#1476)."""
+    return [method.name for method in perk.methods
+            if method.default is None and method.name not in written]
 
 
 def _as_implementation(sig: PerkMethodSignature, param: Type) -> FuncDef:
-    """A contract method as the implementation an opaque parameter promises (#1070)."""
+    """A contract method as the implementation an opaque parameter promises (#1070).
+
+    `Self` is the parameter, at every depth: the parameters, the return and the channel.
+    The substitution is pure, as the header of a template copy is (`substitute_header`):
+    a generic instance in the answer stays a written reference, and the reader resolves
+    it.
+    """
     from dataclasses import replace
     from sushi_lang.semantics.ast import Block
+    from sushi_lang.semantics.receiver import substitute_receiver
 
     def receiver_is(ty: Optional[Type]) -> Optional[Type]:
-        return param if isinstance(ty, ReceiverType) else ty
+        return substitute_receiver(ty, param)
 
     return FuncDef(
         loc=sig.loc, name=sig.name,
         params=[replace(p, ty=receiver_is(p.ty)) for p in sig.params],
         ret=receiver_is(sig.ret), body=Block(loc=sig.loc, statements=[]),
-        err_type=sig.err_type, err_span=sig.err_span, name_span=sig.name_span,
+        err_type=receiver_is(sig.err_type), err_span=sig.err_span, name_span=sig.name_span,
         ret_span=sig.ret_span, self_mode=sig.self_mode,
-        self_mode_span=sig.self_mode_span)
+        self_mode_span=sig.self_mode_span, static_span=sig.static_span)
+
+
+def _drop_second_names(reporter: Reporter, perk_name: str, methods: list,
+                       filename: Optional[str]) -> list:
+    """CE0101 for a second method of one name in one perk or one implementation, static or
+    instance: a name has one home (#1475). The note is at the first one. The answer keeps
+    the first method of each name, so no later pass reads two."""
+    first: Dict[str, Any] = {}
+    kept = []
+    for method in methods:
+        earlier = first.get(method.name)
+        if earlier is None:
+            first[method.name] = method
+            kept.append(method)
+            continue
+        diagnostic = er.emit_with(reporter, ERR.CE0101, method.name_span or method.loc,
+                                  name=f"{perk_name}.{method.name}")
+        earlier_span = earlier.name_span or earlier.loc
+        if earlier_span is not None:
+            diagnostic = diagnostic.note_at(f"'{method.name}' is first declared here",
+                                            earlier_span, filename)
+        diagnostic.help("a method name has one home in a perk, static or instance: "
+                        "rename one of the two").emit()
+    return kept
+
+
+def _reject_static_receiver(reporter: Reporter, method) -> None:
+    """CE0134: a static perk method, in a contract or an implementation, declares a
+    receiver mode (#1475)."""
+    if method.self_mode is None:
+        return
+    er.emit_with(reporter, ERR.CE0134, method.self_mode_span or method.name_span,
+                 name=method.name) \
+        .help("a static is called on the type name; drop the receiver, or drop the "
+              "`static` marker to get an instance method").emit()
+
+
+def refusal_key(impl: ExtendWithDef, type_name: Optional[str]) -> Optional[str]:
+    """The key of the refusal record for a refused implementation (#1492).
+
+    A template (`extend@(T) Box@(T) with P`) is keyed by its base, so that a call on
+    every instance stays silent; an array template (`extend@(T) T[] with P`) by the
+    element base key (#1501). A concrete target is keyed by the instance it names, so
+    that a refusal for `Box@(i32)` does not mute a call on `Box@(f64)`.
+    """
+    from sushi_lang.semantics.generics.extension_targets import element_base_key
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    if any(impl.target_params):
+        if isinstance(impl.target_type, GenericTypeRef):
+            return impl.target_type.base_name
+        return element_base_key(impl.target_type) or type_name
+    return type_name
 
 
 def perk_type_name(ty: Optional[Type]) -> Optional[str]:
@@ -463,6 +866,25 @@ class _Written:
     impl: ExtendWithDef
     filename: Optional[str]
     unit_name: Optional[str]
+
+
+@dataclass(frozen=True)
+class _Filed:
+    """How the collect pass filed one perk implementation (`_file_perk_impl`).
+
+    `leaves`: the implementation leaves `perk_impls` (a template, or one refused whole).
+    `refused`: a rule refused it, so its methods are recorded under `key`, or under
+    `refusal_key` when `key` is None (#1501).
+    """
+    leaves: bool = False
+    refused: bool = False
+    key: Optional[str] = None
+
+
+_KEPT = _Filed()
+_TEMPLATE = _Filed(leaves=True)
+_REFUSED = _Filed(refused=True)
+_REFUSED_WHOLE = _Filed(leaves=True, refused=True)
 
 
 def covering_base(ty: Optional[Type]) -> Optional[str]:
@@ -528,12 +950,79 @@ class PerkCollector:
         self._concretes: Dict[Tuple[str, str], _Written] = {}
 
     def collect_definitions(self, root: Program) -> None:
-        """Collect all perk definitions from program AST."""
+        """Collect all perk definitions from program AST, then judge their superperks.
+
+        A superperk is in this unit or in a unit it imports, and the compilation order
+        collects an import first, so each edge of the unit is known here. The cycle check
+        runs before any closure walk (CE4021).
+        """
         perks = root.perks
-        if isinstance(perks, list):
-            for perk in perks:
-                if isinstance(perk, PerkDef) and self.refused.admits(perk):
-                    self._collect_perk_def(perk)
+        if not isinstance(perks, list):
+            return
+        for perk in perks:
+            if isinstance(perk, PerkDef) and self.refused.admits(perk):
+                self._collect_perk_def(perk)
+        own = [perk for perk in perks
+               if isinstance(perk, PerkDef) and self.perks.get(perk.name) is perk]
+        self.perks.reject_cycles(self.r, [perk.name for perk in own])
+        for perk in own:
+            self._reject_drop_superperk(perk)
+        for perk in own:
+            self._reject_hierarchy_homes(perk)
+
+    def _reject_drop_superperk(self, perk: PerkDef) -> None:
+        """CE4024 (PC17): `Drop` is not a superperk. The edge is cut."""
+        for edge in self.perks.direct_superperks(perk.name):
+            if edge.name == self.DROP_PERK:
+                er.emit_with(self.r, ERR.CE4024, edge.span or perk.name_span,
+                             perk=perk.name) \
+                    .help("implement 'Drop' on the resource type itself").emit()
+                self.perks.cut(perk.name, edge.name)
+
+    def _reject_hierarchy_homes(self, perk: PerkDef) -> None:
+        """CE4015 at a perk definition (PC13): each method has one home in its closure.
+
+        Two superperks whose closures declare one name give it two homes: the caret is at
+        the later superperk. A clash inside the closure of ONE superperk is that perk's
+        own, and it is reported where that perk is written. A diamond reaches one perk
+        two times, and one perk is one home. Then a method of the perk itself that a
+        superperk declares too is a second home.
+        """
+        homes: Dict[str, Tuple[str, int]] = {}
+        reported: Set[str] = set()
+        for index, edge in enumerate(self.perks.direct_superperks(perk.name)):
+            for home in (edge.name, *self.perks.superperks_of(edge.name)):
+                for method in self._declared_methods(home):
+                    first = homes.setdefault(method.name, (home, index))
+                    if first[0] == home or first[1] == index or method.name in reported:
+                        continue
+                    reported.add(method.name)
+                    self._emit_second_home(edge.span or perk.name_span, home,
+                                           method.name, first[0])
+        for method in perk.methods or ():
+            first = homes.get(method.name)
+            if first is not None and method.name not in reported:
+                reported.add(method.name)
+                self.perks.hierarchy_homes.add((perk.name, method.name))
+                self._emit_second_home(method.name_span or method.loc, perk.name,
+                                       method.name, first[0])
+
+    def _declared_methods(self, name: str) -> List[PerkMethodSignature]:
+        perk = self.perks.get(name)
+        return list(perk.methods or ()) if perk is not None else []
+
+    def _emit_second_home(self, span: Optional[Span], perk: str, method: str,
+                          other: str) -> None:
+        """One CE4015 of a hierarchy, with a note at the method of the first home."""
+        diagnostic = er.emit_with(self.r, ERR.CE4015, span,
+                                  perk=perk, method=method, other=other)
+        first = next((m for m in self._declared_methods(other) if m.name == method), None)
+        first_span = first.name_span if first is not None else None
+        if first_span is not None:
+            diagnostic = diagnostic.note_at(f"'{other}' provides '{method}' here",
+                                            first_span, self.perks.files.get(other))
+        diagnostic.help("a method has one home: declare it in one perk of the "
+                        "hierarchy").emit()
 
     def collect_implementations(self, root: Program) -> None:
         """Collect all perk implementations from program AST.
@@ -556,9 +1045,10 @@ class PerkCollector:
                     continue
                 if (self._reject_type_params_in_impl(impl)
                         or self._reject_function_target(impl, impl.target_type)
+                        or self._reject_iterator_target(impl)
                         or self._reject_clone_impl(impl)):
                     refused.append(impl)
-                elif self._collect_perk_impl(impl):
+                elif self._file_perk_impl(impl):
                     moved.append(impl)
             if moved or refused:
                 dropped = {id(i) for i in (*moved, *refused)}
@@ -616,6 +1106,7 @@ class PerkCollector:
                     name="compare", params=[Param(name="other", ty=ReceiverType())],
                     ret=BuiltinType.I32)],
                 is_public=True,
+                parents=(PerkParent(self.EQ_PERK),),
             ),
             PerkDef(
                 loc=None,
@@ -680,6 +1171,15 @@ class PerkCollector:
         # documented contract and stay correct by construction (#246).
         for method in perk.methods or []:
             reject_variadic_param(self.r, method.params, name_span, "a perk method")
+            if method.is_static:
+                _reject_static_receiver(self.r, method)
+        if perk.methods:
+            kept = _drop_second_names(self.r, name, perk.methods, self.current_unit_file)
+            for method in perk.methods:
+                if method not in kept:
+                    self.perks.second_names.setdefault((name, method.name), []).append(method)
+            perk.methods[:] = kept
+        self._check_default_bodies(perk)
 
         # A perk method that promises to RETURN a borrow is the same unsound shape as a
         # plain function returning one (CE2417, #314): the implementation would hand out a
@@ -693,6 +1193,7 @@ class PerkCollector:
 
         if self.perks.register(perk):
             self.perks.files[name] = self.current_unit_file
+            self.perks.units[name] = self.current_unit_name
         else:
             if self._reject_library_clash(name, name_span):
                 return
@@ -703,6 +1204,24 @@ class PerkCollector:
                 diag.note_at("first defined here", prev_span, self.perks.files.get(name))
             diag.emit()
             return
+
+    def _check_default_bodies(self, perk: PerkDef) -> None:
+        """The rules of a default body that read no type (#1476), as for a method of an
+        implementation: the marker gate, CE0131 for a `??` in a bare default, a misplaced
+        `expand`, and CE0134 for `self` in a static default."""
+        from sushi_lang.semantics.channel import has_channel
+        for method in perk.methods:
+            default = method.default
+            if default is None:
+                continue
+            check_dont_panic(self, default)
+            if not has_channel(default):
+                reject_try_in_body(self.r, default.body, "a perk method")
+            if reject_misplaced_expands(self.r, default.body, frozenset(),
+                                        default.name_span or perk.loc):
+                self.refused_pack_bodies.append(default.name)
+            if default.is_static:
+                reject_self_in_body(self.r, default.body, default.name)
 
     def _reject_library_clash(self, name: str, name_span: Optional[Span]) -> bool:
         """CE3011 when a library already took this name PRIVATELY (#705).
@@ -723,21 +1242,6 @@ class PerkCollector:
                              filename=self.current_unit_file)
         return True
 
-    def _reject_static_in_impl(self, impl: ExtendWithDef, perk_name: str) -> bool:
-        """CE4014: a perk implementation may not declare a static method (#542, R1)."""
-        refused = False
-        for method in impl.methods or []:
-            span = method.static_span
-            if span is None:
-                continue
-            er.emit_with(self.r, ERR.CE4014, span,
-                         perk=perk_name, method=method.name) \
-                .help("declare it as a plain extension method on the type "
-                      "('extend T static name(...)'); a perk contracts instance "
-                      "methods only").emit()
-            refused = True
-        return refused
-
     def _reject_type_params_in_impl(self, impl: ExtendWithDef) -> bool:
         """CE4010: an implementation method declares no type parameters of its own.
 
@@ -746,8 +1250,8 @@ class PerkCollector:
         list was read by nothing: `@(U)` compiled and did nothing when the rest of the
         signature matched, and named an unknown type `U` when it did not (#704).
 
-        The methods ride the shared `function_def`, which admits the list here for the
-        reason it admits `public` and `static`: so this diagnostic can point at it.
+        The methods ride `impl_method`, which admits the list here for the reason it
+        admits `public`: so this diagnostic can point at it.
         """
         perk_name = impl.perk_name if isinstance(impl.perk_name, str) else "?"
         refused = False
@@ -761,6 +1265,8 @@ class PerkCollector:
                       "its implementation; a generic method is a plain extension "
                       "method ('extend T name@(U)(...)')").emit()
             refused = True
+        if refused:
+            self._refuse_by_target(impl)
         return refused
 
     def _reject_bad_drop_target(self, impl: ExtendWithDef, target_type: Optional[Type],
@@ -801,50 +1307,71 @@ class PerkCollector:
         A name has one home. Two perks that each provide `compare` on one type leave a
         call of it naming neither, and both bodies would take one symbol.
         """
-        others = []
-        for other_perk in sorted(self.perk_impls.by_type.get(type_name, set())):
-            other = self.perk_impls.get(type_name, other_perk)
-            if other is not None:
-                others.append(_Written(other, None, None))
-        return self._reject_shared_name(impl, others)
+        held = sorted(self.perk_impls.held(type_name=type_name), key=lambda h: h.perk_name)
+        return self._reject_shared_name(impl, [_Written(h.impl, None, None) for h in held],
+                                        type_name)
 
     def _reject_second_home_on_base(self, impl: ExtendWithDef, base: str, *,
-                                    template: bool) -> bool:
+                                    template: bool, key: Optional[str] = None) -> bool:
         """CE4015 where a template takes part: the template and every type it covers.
 
         A perk's method names are its contract's, so one implementation of each other
         perk on the base is enough to read. A template meets the templates and the
         concrete implementations of its base; a concrete one meets the templates.
+        `key` is the type key of a concrete implementation (`perk_type_name`).
         """
         others = [_Written(t.impl, t.filename, t.unit_name)
                   for t in self.generic_perk_impls.templates(base)]
         if template:
             others += [w for (b, _perk), w in sorted(self._concretes.items())
                        if b == base]
-        return self._reject_shared_name(impl, others)
+        return self._reject_shared_name(impl, others, key or base)
 
-    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written]) -> bool:
-        """One CE4015 for the first method name another perk's implementation gives."""
+    def _reject_shared_name(self, impl: ExtendWithDef, others: List[_Written],
+                            key: str) -> bool:
+        """One CE4015 for the first method name another perk's implementation gives.
+
+        Each side gives ALL the methods of its perk: the written ones, and the defaults
+        that it omits (#1476). An omitted default has its caret at the perk name of the
+        implementation, and its note at the default in the perk.
+
+        A clash that the perk definition already reported (a subperk that declares a
+        method of its superperk, `hierarchy_homes`) refuses the implementation with no
+        second CE4015 (#1493), and records it in `hierarchy_refused` under `key`. A
+        different clash is still reported.
+        """
+        reported_before = False
+        given: List[Tuple[str, Optional[Span]]] = [
+            (m.name, m.name_span or m.loc) for m in impl.methods or []]
+        given += [(sig.name, impl.perk_name_span or impl.loc)
+                  for sig in self.perk_impls.omitted_defaults(impl)]
         for other in others:
             other_perk = other.impl.perk_name
             if other_perk == impl.perk_name:
                 continue
-            taken = {m.name: m for m in other.impl.methods}
-            for method in impl.methods or []:
-                previous = taken.get(method.name)
+            taken: Dict[str, Tuple[Any, Optional[str]]] = {
+                m.name: (m, other.filename) for m in other.impl.methods}
+            perk_file = self.perks.files.get(other_perk)
+            taken.update((sig.name, (sig, perk_file))
+                         for sig in self.perk_impls.omitted_defaults(other.impl))
+            for name, span in given:
+                previous = taken.get(name)
                 if previous is None:
                     continue
-                diag = er.emit_with(self.r, ERR.CE4015,
-                                    method.name_span or method.loc,
-                                    method=method.name, perk=impl.perk_name,
-                                    other=other_perk)
-                prev_span = previous.name_span or previous.loc
+                if self.perks.same_hierarchy_home(impl.perk_name, other_perk, name):
+                    reported_before = True
+                    continue
+                diag = er.emit_with(self.r, ERR.CE4015, span,
+                                    method=name, perk=impl.perk_name, other=other_perk)
+                prev_span = previous[0].name_span or previous[0].loc
                 if prev_span is not None:
-                    diag.note_at(f"perk '{other_perk}' provides '{method.name}' here",
-                                 prev_span, other.filename)
+                    diag.note_at(f"perk '{other_perk}' provides '{name}' here",
+                                 prev_span, previous[1])
                 diag.emit()
                 return True
-        return False
+        if reported_before:
+            self.perks.hierarchy_refused.add((key, impl.perk_name))
+        return reported_before
 
     def _reject_clone_impl(self, impl: ExtendWithDef) -> bool:
         """CE4017: `Clone` is structural, and the compiler decides it.
@@ -855,27 +1382,41 @@ class PerkCollector:
         if impl.perk_name != self.CLONE_PERK:
             return False
         from sushi_lang.semantics.generics.type_display import display_type
-        from sushi_lang.semantics.generics.types import GenericTypeRef
         target_type = impl.target_type
         er.emit(self.r, ERR.CE4017, impl.perk_name_span or impl.loc,
                 type=display_type(target_type))
-        type_name = (target_type.base_name if isinstance(target_type, GenericTypeRef)
-                     else perk_type_name(target_type))
-        if type_name is not None:
-            self._refuse_methods(type_name, impl)
+        self._refuse_by_target(impl)
         return True
 
-    def _refuse_methods(self, base_type_name: str, impl: ExtendWithDef) -> None:
-        """Record every method of a refused implementation, so its calls stay silent."""
+    def _refuse_by_target(self, impl: ExtendWithDef, key: Optional[str] = None) -> None:
+        """Record the methods of a refused implementation under `key`, or under the
+        key of its written target (`refusal_key`). A reference target (CE2420) is keyed
+        by its referent, the type of the receiver that a call has (`refusal_keys`)."""
+        if key is None:
+            target = impl.target_type
+            if isinstance(target, ReferenceType):
+                target = target.referenced_type
+            key = refusal_key(impl, perk_type_name(target))
+        if key is not None:
+            self._refuse_methods(key, impl)
+
+    def _refuse_methods(self, key: str, impl: ExtendWithDef) -> None:
+        """Record every method of a refused implementation, so its calls stay silent:
+        the methods it writes, and the defaults of its perk that it omits (#1501).
+
+        `key` is a base name or an instance name (`refusal_key`)."""
         for method in impl.methods or []:
-            self.generic_perk_impls.refuse(base_type_name, method.name)
+            self.generic_perk_impls.refuse(key, method.name)
+        for sig in self.perk_impls.omitted_defaults(impl):
+            self.generic_perk_impls.refuse(key, sig.name)
 
     def _reject_function_target(self, impl: ExtendWithDef,
                                 target_type: Optional[Type]) -> bool:
         """CE2110: a function type or a tuple type is not a perk-implementation target.
 
-        The extension path's rule (#771, #864, and ruling 5 of tuples). The caller drops the implementation from both
-        lists, and its methods are recorded, so the one diagnostic is this.
+        The extension path's rule (#771, #864, and ruling 5 of tuples). The caller drops
+        the implementation from both lists, and its methods are recorded, so the one
+        diagnostic is this.
         """
         from sushi_lang.semantics.generics.tuples import is_tuple_type
         if isinstance(target_type, FunctionType):
@@ -891,18 +1432,52 @@ class PerkCollector:
         self._refuse_methods(target, impl)
         return True
 
+    def _reject_iterator_target(self, impl: ExtendWithDef) -> bool:
+        """CE4025: an iterator is no target of a perk implementation (#1515).
+
+        An extension method is the way to give an iterator a method, so the help writes
+        one, with the name of the first method of the contract. The caller drops the
+        implementation, and its methods are recorded, so a call of one adds no second
+        diagnostic. A name in the item type that names no type is a fault of its own, and
+        it is CE2001 as for the target of an extension method."""
+        target_type = impl.target_type
+        if not isinstance(target_type, IteratorType):
+            return False
+        from sushi_lang.semantics.generics.type_display import display_type
+        from sushi_lang.semantics.type_walk import walk_named_types
+        span = impl.target_type_span or impl.perk_name_span
+        declared = {param.name for param in impl.target_params or () if param is not None}
+        reported: Set[str] = set()
+        for held in walk_named_types(target_type.element_type, through_declarations=False):
+            if (isinstance(held, UnknownType) and held.name not in declared
+                    and held.name not in reported and not self.is_declared_type(held.name)):
+                reported.add(held.name)
+                er.emit(self.r, ERR.CE2001, span, name=held.name)
+        target = display_type(target_type)
+        names = [param.name for param in impl.target_params or () if param is not None]
+        header = f"extend@({', '.join(names)}) {target}" if names else f"extend {target}"
+        perk = self.perks.get(impl.perk_name) if self.perks is not None else None
+        contract = perk.methods if perk is not None else []
+        shown = f"'{header} {contract[0].name}(...)'" if contract else f"'{header} ...'"
+        er.emit_with(self.r, ERR.CE4025, span, target=target) \
+            .help(f"an extension method gives an iterator a method: {shown}").emit()
+        key = refusal_key(impl, perk_type_name(target_type))
+        if key is not None:
+            self._refuse_methods(key, impl)
+        return True
+
     def _register_generic_template(self, impl: ExtendWithDef,
-                                   target_type: Optional[Type]) -> bool:
-        """Register a GENERIC-target implementation as a template. True when it is one.
+                                   target_type: Optional[Type]) -> Optional[_Filed]:
+        """Register a GENERIC-target implementation as a template. None when the target
+        is not one.
 
         The signature of every method is rewritten in `TypeParameter`s over the names
         the target declares, exactly as `_collect_extension_def` does for a generic
         extension method, so one substitution answers the whole signature later.
 
-        True also when the target was REFUSED. The implementation then leaves
-        `perk_impls` and registers nowhere, and its methods are recorded by the base
-        name, which is what keeps one fault to one diagnostic: a call of one adds no
-        CE2008 (#860).
+        A REFUSED template leaves `perk_impls` and registers nowhere, and its methods
+        are recorded by the base name, which is what keeps one fault to one diagnostic:
+        a call of one adds no CE2008 (#860).
         """
         from sushi_lang.semantics.generics.extension_targets import (
             classify_extension_target, reject_bound_on_type, reject_mixed_target,
@@ -910,30 +1485,29 @@ class PerkCollector:
         from sushi_lang.semantics.generics.types import GenericTypeRef
 
         if not isinstance(target_type, GenericTypeRef):
-            return False
+            return None
+        refused = _Filed(leaves=True, refused=True, key=target_type.base_name)
         span = impl.target_type_span or impl.perk_name_span
         if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
                                            self.is_declared_type, span)
                 or reject_bound_on_type(self.r, target_type, impl.target_params,
                                         self.is_declared_type, span)):
-            self._refuse_methods(target_type.base_name, impl)
-            return True
+            return refused
         shape = classify_extension_target(target_type, self.is_declared_type,
                                           impl.target_params)
         if (reject_mixed_target(self.r, target_type, shape, span, "perk-implementation")
                 or reject_unwritable_target(self.r, shape, self.is_declared_type, span)
                 or self._reject_drop_bound(impl, target_type, shape)):
-            self._refuse_methods(target_type.base_name, impl)
-            return True
+            return refused
         if not shape.param_names:
-            return False
+            return None
         if (self._reject_overlap(impl, target_type, target_type.base_name, template=True)
                 or self._reject_second_home_on_base(impl, target_type.base_name,
                                                     template=True)):
-            return True
+            return refused
 
         self._add_template(impl, target_type.base_name, shape.param_names, shape.bounds)
-        return True
+        return _TEMPLATE
 
     def _reject_drop_bound(self, impl: ExtendWithDef, target_type, shape) -> bool:
         """CE4019: a `Drop` implementation adds no bound to its target (#1070).
@@ -958,13 +1532,14 @@ class PerkCollector:
         return False
 
     def _register_array_template(self, impl: ExtendWithDef,
-                                 target_type: Optional[Type]) -> bool:
-        """Register an `extend T[] with P` implementation as a template. True when it is one.
+                                 target_type: Optional[Type]) -> Optional[_Filed]:
+        """Register an `extend T[] with P` implementation as a template. None when the
+        target is not one.
 
         The element position reads as an array extension's does: a declared parameter name
         is the type parameter, a declared or built-in name is ONE array type and
-        registers as it stands, and anything else is CE2101. True also when the target
-        was refused.
+        registers as it stands, and anything else is CE2101. A refused target is
+        refused whole, and its methods are recorded by the element base key.
         """
         from sushi_lang.semantics.generics.extension_targets import (
             ARRAY_BASE_KEY, classify_array_extension_target, reject_array_target,
@@ -972,26 +1547,26 @@ class PerkCollector:
         from sushi_lang.semantics.typesys import DynamicArrayType
 
         if not isinstance(target_type, DynamicArrayType):
-            return False
+            return None
+        refused = _Filed(leaves=True, refused=True, key=ARRAY_BASE_KEY)
         element = target_type.base_type
         span = impl.target_type_span or impl.perk_name_span
         if (reject_undeclared_target_names(self.r, target_type, impl.target_params,
                                            self.is_declared_type, span)
                 or reject_bound_on_type(self.r, target_type, impl.target_params,
                                         self.is_declared_type, span)):
-            self._refuse_methods(ARRAY_BASE_KEY, impl)
-            return True
+            return refused
         shape = classify_array_extension_target(element, self.is_declared_type,
                                                 impl.target_params)
         if reject_array_target(self.r, shape, element, span) or shape is None:
-            return True
+            return _REFUSED_WHOLE
         if not shape.param_names:
-            return False
+            return None
         if (self._reject_overlap(impl, target_type, ARRAY_BASE_KEY, template=True)
                 or self._reject_second_home_on_base(impl, ARRAY_BASE_KEY, template=True)):
-            return True
+            return refused
         self._add_template(impl, ARRAY_BASE_KEY, shape.param_names, shape.bounds)
-        return True
+        return _TEMPLATE
 
     def _add_template(self, impl: ExtendWithDef, base_type_name: str,
                       type_params: Tuple[str, ...],
@@ -1054,15 +1629,32 @@ class PerkCollector:
         diag.help("Sushi has no specialization: implement the perk once, on the "
                   "template or on each concrete target").emit()
 
-    def _collect_perk_impl(self, impl: ExtendWithDef) -> bool:
-        """Collect one perk implementation. Answers True when it is a TEMPLATE.
+    def _file_perk_impl(self, impl: ExtendWithDef) -> bool:
+        """File one perk implementation (`_collect_perk_impl`). Answers True when it leaves
+        `perk_impls`: a TEMPLATE, or an implementation refused whole.
 
         A template is re-filed by the caller: its target names a type parameter, so it
         registers nothing here and one copy per instantiation is registered later.
+
+        The methods of a refused implementation are recorded (`_refuse_by_target`, the
+        one writer that the pre-filters of `collect_implementations` call too), so a call
+        of one gives no second diagnostic (#1501).
         """
+        filed = self._collect_perk_impl(impl)
+        if filed.refused:
+            self._refuse_by_target(impl, filed.key)
+        return filed.leaves
+
+    def _collect_perk_impl(self, impl: ExtendWithDef) -> _Filed:
+        """Judge one perk implementation, and register it when no rule refuses it."""
+        # `Self` is the target type in the signatures and the bodies (PC1).
+        from sushi_lang.semantics.receiver import normalize_method
+        for method in impl.methods or []:
+            normalize_method(method, impl.target_type)
+
         perk_name = impl.perk_name
         if not isinstance(perk_name, str):
-            return False
+            return _KEPT
 
         # A `??` has no error channel in a BARE perk-impl body (CE0131, #398), the
         # rule every bare body has.
@@ -1075,11 +1667,16 @@ class PerkCollector:
                                         method.name_span or impl.loc):
                 self.refused_pack_bodies.append(method.name)
 
-        # A perk has no `Self` (HANDLES.md R7), so a contract cannot hold a
-        # constructor. The grammar admits the marker here only so this diagnostic can
-        # point at it (#542, ruling R1).
-        if self._reject_static_in_impl(impl, perk_name):
-            return False
+        if impl.methods:
+            impl.methods[:] = _drop_second_names(self.r, perk_name, impl.methods,
+                                                 self.current_unit_file)
+
+        # A static method has no receiver (CE0134, #1475): neither a receiver mode nor
+        # a `self` in the body. The contract check reads the marker itself (CE4014).
+        for method in impl.methods or []:
+            if method.is_static:
+                _reject_static_receiver(self.r, method)
+                reject_self_in_body(self.r, method.body, method.name)
 
         for method in impl.methods or []:
             reject_variadic_param(self.r, method.params,
@@ -1094,32 +1691,26 @@ class PerkCollector:
         if reject_reference_in(self.r, target_type,
                                impl.target_type_span
                                or impl.loc, ERR.CE2420):
-            return False
+            return _REFUSED
 
         type_name = perk_type_name(target_type)
         if type_name is None:
-            return False
+            return _KEPT
 
         if not self.perks.get(perk_name):
-            # The one diagnostic of the fault. Its calls stay silent.
-            er.emit(self.r, ERR.CE4003, perk_name_span, perk=perk_name)
-            from sushi_lang.semantics.generics.types import GenericTypeRef
-            self._refuse_methods(target_type.base_name
-                                 if isinstance(target_type, GenericTypeRef)
-                                 else type_name, impl)
-            return False
+            reject_unknown_perk(self.r, perk_name_span, perk_name, self.perks)
+            return _REFUSED
 
         if perk_name == self.DROP_PERK and _is_built_in(target_type):
             # Refused whole: it leaves `perk_impls`, so no later pass reads its target.
             from sushi_lang.semantics.generics.type_display import display_type
             er.emit(self.r, ERR.CE4016, impl.target_type_span or perk_name_span,
                     type=display_type(target_type))
-            self._refuse_methods(type_name, impl)
-            return True
+            return _REFUSED_WHOLE
 
         if perk_name == self.DROP_PERK and self._reject_bad_drop_target(
                 impl, target_type, type_name, perk_name_span):
-            return False
+            return _REFUSED
 
         # Ruling 3: a private perk keeps its CONTRACT, so another unit may not implement
         # it. The method it provides stays callable, which is the rest of the ruling.
@@ -1127,20 +1718,22 @@ class PerkCollector:
                 self.r, self.visibility, perk_name, perk_name_span,
                 action="implement", current_unit=self.current_unit_name,
                 filename=self.current_unit_file):
-            return False
+            return _REFUSED
 
-        if (self._register_generic_template(impl, target_type)
-                or self._register_array_template(impl, target_type)):
-            return True
+        filed = (self._register_generic_template(impl, target_type)
+                 or self._register_array_template(impl, target_type))
+        if filed is not None:
+            return filed
 
         base = covering_base(target_type)
         if base is not None and (
                 self._reject_overlap(impl, target_type, base, template=False)
-                or self._reject_second_home_on_base(impl, base, template=False)):
-            return False
+                or self._reject_second_home_on_base(impl, base, template=False,
+                                                    key=type_name)):
+            return _REFUSED
 
         if self._reject_second_home(impl, type_name):
-            return False
+            return _REFUSED
 
         if not self.perk_impls.register(impl, type_name,
                                         unit_name=self.current_unit_name):
@@ -1152,9 +1745,9 @@ class PerkCollector:
                     impl, target_type,
                     _Written(first, self.current_unit_file, owner)
                     if first is not None and owner == self.current_unit_name else None)
-                return False
+                return _REFUSED
             previous = self.perk_impls.replace(impl, type_name,
                                                unit_name=self.current_unit_name)
             if previous is not None:
                 self.shadowed_impls.append(previous)
-        return False
+        return _KEPT

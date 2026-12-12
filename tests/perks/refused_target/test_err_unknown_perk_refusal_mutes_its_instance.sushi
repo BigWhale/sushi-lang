@@ -1,0 +1,14 @@
+# `Missing` is not a perk: CE4003 at the implementation for `Box@(i32)`. A call of `tag`
+# on `Box@(i32)` adds no diagnostic (#1492).
+# EXPECT_ERROR_CODES_EXACT: CE4003
+struct Box@(T):
+    T v
+
+extend Box@(i32) with Missing:
+    fn tag() i32:
+        return 1
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    println("{b.tag()}")
+    return 0

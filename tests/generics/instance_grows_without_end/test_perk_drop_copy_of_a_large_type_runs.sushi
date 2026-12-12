@@ -1,0 +1,18 @@
+# A generic 'Drop' implementation on an instance whose type argument is large (eight fields
+# of 'Maybe@(Maybe@(Maybe@(i32)))'). The copy does not grow, so the growth rule does not
+# refuse it, and the destructor runs at the end of main.
+# EXPECT_STDOUT_EXACT: "1\nreleasing 1\n"
+struct Row@(A, B, C, D, E, F, G, H):
+    i32 n
+
+struct Guard@(T):
+    i32 tag
+
+extend@(T) Guard@(T) with Drop:
+    fn drop(poke self) ~:
+        println("releasing {self.tag}")
+
+fn main() i32:
+    let Guard@(Row@(Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))), Maybe@(Maybe@(Maybe@(i32))))) g = Guard(1)
+    println("{g.tag}")
+    return 0

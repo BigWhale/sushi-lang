@@ -69,6 +69,24 @@ def is_builtin_static(type_name: Optional[str], method: str) -> bool:
     return method in BUILTIN_STATICS.get(type_name, frozenset())
 
 
+def static_owner(target) -> Optional[str]:
+    """The name that the built-in statics of `target` are filed under: the name of a
+    primitive, or the BASE name of a generic type, so a template target (`List@(T)`) and
+    an instance (`List@(i32)`) are judged as one type."""
+    if target is None:
+        return None
+    if isinstance(target, BuiltinType):
+        return target.value
+    return (getattr(target, "base_name", None) or getattr(target, "generic_base", None)
+            or getattr(target, "name", None))
+
+
+def collides_with_builtin_static(target, method: str) -> bool:
+    """Whether a user static `method` on `target` has the name of a built-in static of the
+    type (CE2097): the built-in is always chosen first."""
+    return is_builtin_static(static_owner(target), method)
+
+
 def static_template(generic_extensions, base: str, method: str, order=None):
     """The generic-target TEMPLATE that declares `<base>.<method>` as a static, or None.
 

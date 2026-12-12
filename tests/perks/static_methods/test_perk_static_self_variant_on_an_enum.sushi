@@ -1,0 +1,26 @@
+# In an implementation on an enum, `Self` is the enum: `Self.Some(1)` and `Self.Nothing`
+# are the variants, as `Opt.Some(1)` and `Opt.Nothing` are.
+# EXPECT_STDOUT_EXACT: "1 none\n"
+perk Make:
+    static fn one() Self
+    static fn none() Self
+
+enum Opt:
+    Some(i32)
+    Nothing
+
+extend Opt with Make:
+    static fn one() Opt:
+        return Self.Some(1)
+
+    static fn none() Opt:
+        return Self.Nothing
+
+fn show(Opt o) string:
+    match o:
+        Opt.Some(v) -> return "{v}"
+        Opt.Nothing -> return "none"
+
+fn main() i32:
+    println("{show(Opt.one())} {show(Opt.none())}")
+    return 0
