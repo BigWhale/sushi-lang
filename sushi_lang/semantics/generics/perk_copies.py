@@ -184,12 +184,13 @@ class PerkCopies:
                 or (type_name, perk, method) in self._cut):
             return False
         self._cut.add((type_name, perk, method))
+        refused = self.monomorphizer.constraint_violations
         block = monomorphize_perk_impl(template, target, type_args,
                                        substitutor=self.substitutor, method=method)
         if block is None or not perk_impls.register_cut(block, type_name):
             return False
         self._record_asker(block)
-        if not self._refuses(block):
+        if self._places(block, refused):
             self.pending.append((template, block))
         return True
 
@@ -205,12 +206,13 @@ class PerkCopies:
             if (held.is_default or held.is_cut
                     or perk_impls.has_default(type_name, held.perk_name, method)):
                 continue
+            refused = self.monomorphizer.constraint_violations
             block = materialize_default_methods(held.impl, target, self.tables,
                                                 self.substitutor, method)
             if block is not None and perk_impls.register_defaults(
                     block, type_name, unit_name=self.tables.perks.units.get(held.perk_name)):
                 self._record_asker(block)
-                if not self._refuses(block):
+                if self._places(block, refused):
                     self.pending_defaults.append(block)
                 cut = True
         return cut
@@ -221,6 +223,15 @@ class PerkCopies:
         if self.judges_growth and self.asker is not None:
             site, parent = self.asker
             self.monomorphizer.record_copy_site(block.methods[0].instance_key, site, parent)
+
+    def _places(self, block: Any, refused: int) -> bool:
+        """Is the body of the copy in `block` placed and checked? Not when its cut refused
+        an instance (`refused` is the count of refusals before the cut): the refusal
+        stands, as for a function copy and an extension copy. Not when the growth rule
+        refuses it. A copy that is not placed still answers its call."""
+        if self.monomorphizer.constraint_violations != refused:
+            return False
+        return not self._refuses(block)
 
     def _refuses(self, block: Any, *, force: bool = False) -> bool:
         """The growth rule (CE0151) for the copy of one method in `block`, as for the copy
