@@ -1,0 +1,12 @@
+# --write-ll on a program of two units takes the monolithic build, as --dump-ll does, so
+# the compiler writes the IR beside the output and gives no CW0003 (#1520).
+# COMPILER_FLAGS: --write-ll
+# OUTPUT_PATH: prog
+# EXPECT_PATH_EXISTS: prog.ll
+# EXPECT_PATH_ABSENT: __sushi_cache__
+# A compile-only claim: the point is the IR file and the absence of a warning, and a warning exits 1.
+
+use "answer"
+
+fn main() i32:
+    return answer() - 42

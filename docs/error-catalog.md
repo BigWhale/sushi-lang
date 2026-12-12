@@ -3781,7 +3781,7 @@ Source file should end with a newline character.
 
 **Message:** `'{flag}' has no effect {reason}`
 
-The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--write-ll` is not written by the incremental build either; `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. The build goes on without the flag.
+The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. The build goes on without the flag.
 
 ### CW0004 {#cw0004}
 

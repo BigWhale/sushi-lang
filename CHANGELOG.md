@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--write-ll` on a program of more than one unit (#1520).** The incremental build has no
+  module for the whole program, so it wrote no `.ll` file. It gave CW0003 and the build
+  exited 1. Now `--write-ll` selects the monolithic build, as `--dump-ll` does: the
+  compiler writes `<output>.ll` and exits 0. The cache of the unit objects is not used for
+  that build. `--keep-object` on the incremental build still gives CW0003.
+
 ## [0.19.0] - 2026-12-12
 
 Perks are contracts. A perk can name the implementing type with `Self`, extend other perks,

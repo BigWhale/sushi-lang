@@ -586,8 +586,8 @@ def _unit_reuse(options: BuildOptions, cache: CacheManager, incremental: bool,
     """The reuse decisions of this build, or None when no unit may skip its body passes.
 
     A build that dumps SHIR or SLIR prints each body, and a build that is not incremental
-    (`--lib`, `--no-incremental`, `--dump-ll`, a program of one unit) emits each body in
-    one module, so each needs the body passes of every unit. A per-user cache that is not
+    (`--lib`, `--no-incremental`, `--dump-ll`, `--write-ll`, a program of one unit) emits
+    each body in one module, so each needs the body passes of every unit. A per-user cache that is not
     the user's alone is not read: then only the source library units, whose objects are in
     the project cache, are reused.
     """
@@ -694,7 +694,8 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
         return 2
 
     use_incremental = (len(compilation_order) > 1 and not options.lib
-                       and not options.no_incremental and not options.dump_ll)
+                       and not options.no_incremental and not options.dump_ll
+                       and not options.write_ll)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
                         reuse)
@@ -947,12 +948,10 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
 
     from sushi_lang.compiler.cli import COMMAND_LINE
     from sushi_lang.internals import errors as er
-    for flag, given in (("--write-ll", options.write_ll),
-                         ("--keep-object", options.keep_object)):
-        if given:
-            er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE, flag=flag,
-                    reason="on the incremental build of a program of more than one unit; "
-                           "add --no-incremental")
+    if options.keep_object:
+        er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE, flag="--keep-object",
+                reason="on the incremental build of a program of more than one unit; "
+                       "add --no-incremental")
 
     print(f"Success! Wrote native binary: {out_path}")
 
