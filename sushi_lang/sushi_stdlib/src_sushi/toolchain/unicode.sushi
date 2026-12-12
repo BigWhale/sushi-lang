@@ -43,6 +43,17 @@ public error UcdError:
     table cannot hold the set. The payload is the name of the set.
     :##
     EmptySet(string)
+    ##:
+    A file has no version line. The payload is the path of the file under the directory of
+    the UCD.
+    :##
+    NoVersion(string)
+    ##:
+    Two files have different versions of Unicode. The payloads are the first file, its
+    version, the other file and its version. Each file is a path under the directory of the
+    UCD.
+    :##
+    VersionMismatch(string, string, string, string)
 
 ##:
 Gives one stable line for the error. The line holds no payload.
@@ -59,6 +70,8 @@ public extend UcdError text() string:
         UcdError.Syntax(_, _) -> return "a line of a Unicode data file is not valid"
         UcdError.UnknownClass(_, _, _) -> return "a class value is not known"
         UcdError.EmptySet(_) -> return "a set of the table has no range"
+        UcdError.NoVersion(_) -> return "a Unicode data file has no version line"
+        UcdError.VersionMismatch(_, _, _, _) -> return "two Unicode data files have different versions"
 
 ##:
 The files of the table, in the order that `render_table` reads them. Each name is the path
@@ -341,12 +354,53 @@ fn append(poke List@(Range) dst, List@(Range) src) ~:
         dst.push(r)
 
 ##:
+Gives the version of Unicode of one file of the UCD.
+
+The first line of the file is `# <Name>-<version>.txt`, where `<Name>` is the base name of
+the file. A file whose first line is `# <Name>.txt` (for example `emoji-data.txt`) has a
+line `# Version: <version>` in the comment block at its start.
+
+- Parameter text: The text of the file.
+- Parameter path: The path of the file under the directory of the UCD, for example
+  `emoji/emoji-data.txt`.
+- Returns: The version, for example `18.0.0`.
+- Errors: `UcdError.NoVersion` with the path when the file has no version line, or when its
+  first line names a different file.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  println(input_version("# EastAsianWidth-18.0.0.txt\n", "EastAsianWidth.txt").realise("?"))
+  ```
+:##
+public fn input_version(string text, string path) string | UcdError:
+    let string name = path.clone()
+    match path.find_last("/"):
+        Maybe.Some(at) -> name := path[at + 1..path.len()].clone()
+        Maybe.None -> name := path.clone()
+    let string head = "# {name.strip_suffix(".txt")}-"
+    let i64 number = 0
+    foreach(line in text.lines()):
+        number := number + 1
+        if (number == 1):
+            if (line.starts_with(head) and line.ends_with(".txt") and line.len() > head.len() + 4):
+                return Result.Ok(line[head.len()..line.len() - 4].clone())
+            if (line != "# {name}"):
+                return Result.Err(UcdError.NoVersion(path.clone()))
+        elif (not line.starts_with("#")):
+            break
+        elif (line.starts_with("# Version: ")):
+            let string version = line[11..line.len()].trim().clone()
+            if (not version.is_empty()):
+                return Result.Ok(version)
+    return Result.Err(UcdError.NoVersion(path.clone()))
+
+##:
 Gives the version of Unicode from the first line of `DerivedGeneralCategory.txt`.
 
 - Parameter text: The text of the file. Its first line is
   `# DerivedGeneralCategory-<version>.txt`.
 - Returns: The version, for example `17.0.0`.
-- Errors: `UcdError.Syntax` with line 1 when the first line does not have this form.
+- Errors: `UcdError.NoVersion` when the first line does not have this form.
 - Example:
   ```sushi
   use <toolchain/unicode>
@@ -354,16 +408,40 @@ Gives the version of Unicode from the first line of `DerivedGeneralCategory.txt`
   ```
 :##
 public fn unicode_version(string text) string | UcdError:
-    let string first = ""
-    foreach(line in text.lines()):
-        first := line.clone()
-        break
-    let string head = "# DerivedGeneralCategory-"
-    if (not first.starts_with(head) or not first.ends_with(".txt")):
-        return Result.Err(UcdError.Syntax(1, first))
-    let string version = first[head.len()..first.len() - 4].clone()
-    if (version.is_empty()):
-        return Result.Err(UcdError.Syntax(1, first))
+    return Result.Ok(input_version(text, TABLE_INPUTS[1])??)
+
+##:
+Gives the one version of Unicode of a set of files of the UCD, and checks that all the files
+have this version.
+
+- Parameter paths: The paths of the files under the directory of the UCD. It holds at least
+  one path.
+- Parameter texts: The texts of the files, in the order of `paths`.
+- Returns: The version.
+- Errors: `UcdError.NoVersion` with the path of the first file that has no version line.
+  `UcdError.VersionMismatch` with the first file, its version, the first other file whose
+  version is different, and that version.
+- Example:
+  ```sushi
+  use <toolchain/unicode>
+  let List@(string) paths = List.new()
+  paths.push("EastAsianWidth.txt")
+  paths.push("emoji/emoji-data.txt")
+  let List@(string) texts = List.new()
+  texts.push("# EastAsianWidth-18.0.0.txt\n")
+  texts.push("# emoji-data.txt\n# Version: 18.0.0\n")
+  println(common_version(paths, texts).realise("?"))
+  ```
+:##
+public fn common_version(List@(string) paths, List@(string) texts) string | UcdError:
+    assert(paths.len() > 0 and paths.len() == texts.len(), "common_version: paths and texts must hold the same count of files, at least one")
+    let string first = paths.get(0).realise("")
+    let string version = input_version(texts.get(0).realise(""), first)??
+    foreach(i in 1..paths.len()):
+        let string path = paths.get(i).realise("")
+        let string other = input_version(texts.get(i).realise(""), path)??
+        if (other != version):
+            return Result.Err(UcdError.VersionMismatch(first.clone(), version.clone(), path.clone(), other.clone()))
     return Result.Ok(version)
 
 ##:
@@ -531,7 +609,7 @@ line `# input <file> sha256 <hex>` for each file of `TABLE_INPUTS`, and the line
 `# body sha256 <hex>`. A blank line follows, then the body. The body hash is the SHA-256
 of the bytes after the blank line.
 
-- Parameter version: The version of Unicode, for example from `unicode_version`.
+- Parameter version: The version of Unicode, for example from `common_version`.
 - Parameter inputs: The texts of the files of `TABLE_INPUTS`, in that order.
 - Returns: The text of the unit.
 - Errors: `UcdError.Syntax` when a line of a file is not valid. `UcdError.UnknownClass`
@@ -612,16 +690,20 @@ end the fixture prints `ok <count>`, and its `EXPECT_STDOUT_EXACT` expects the c
 checks. A case with a surrogate (U+D800-U+DFFF) is skipped, because a Sushi string cannot
 hold it; a comment line of the fixture gives the count of skipped cases.
 
+The line `# Unicode <version>` of the header gives the version of `GraphemeBreakTest.txt`.
+
 - Parameter test_text: The text of `GraphemeBreakTest.txt`.
 - Returns: The text of the fixture.
-- Errors: `UcdError.Syntax` with the line number and the line when a case is not valid.
+- Errors: `UcdError.NoVersion` when the file has no version line. `UcdError.Syntax` with
+  the line number and the line when a case is not valid.
 - Example:
   ```sushi
   use <toolchain/unicode>
-  println(render_conformance("÷ 0020 ÷ 0020 ÷\n").is_ok())
+  println(render_conformance("# GraphemeBreakTest-18.0.0.txt\n÷ 0020 ÷ 0020 ÷\n").is_ok())
   ```
 :##
 public fn render_conformance(string test_text) string | UcdError:
+    let string version = input_version(test_text, GRAPHEME_TEST_INPUT)??
     let List@(string) calls = List.new()
     let i64 skipped = 0
     let i64 number = 0
@@ -653,6 +735,7 @@ public fn render_conformance(string test_text) string | UcdError:
 
     let StringBuilder out = StringBuilder.new()
     out.push("# Generated by toolchain/bin/unicode-tables. Do not edit by hand.\n")
+    out.push("# Unicode {version}\n")
     out.push("# The cases of GraphemeBreakTest.txt. For each case, graphemes() must give the\n")
     out.push("# clusters of the case. A failing case prints its line in the file and the two results.\n")
     out.push("# Skipped: {skipped} {noun} with a surrogate.\n")

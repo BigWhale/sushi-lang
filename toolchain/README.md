@@ -95,7 +95,11 @@ hand: `tests/unit/test_unicode_table_hash.py` fails when its body does not agree
    ```
 
    The exit code is 0 when both files are written, and 2 for a usage error or an input
-   file that is missing or not valid. The same inputs always give the same bytes.
+   file that is missing or not valid. All six files must have the same Unicode version:
+   the tool reads it from the first line `# <Name>-<version>.txt` of each file, or from the
+   line `# Version: <version>` of `emoji-data.txt`. A file with no version line, or two
+   files with different versions, give exit code 2. The same inputs always give the same
+   bytes.
 
 3. Run the hash gate and the fixtures of `<cli/term>`:
 
@@ -106,4 +110,4 @@ hand: `tests/unit/test_unicode_table_hash.py` fails when its body does not agree
 
 4. Commit `unicode_tables.sushi` and `tests/stdlib/cli/term/test_term_grapheme_conformance.sushi`
    together. The header of the table names the Unicode version and the SHA-256 of each
-   input file.
+   input file. The header of the fixture names the Unicode version.

@@ -6,7 +6,8 @@ It reads the files of the Unicode Character Database from the input directory. I
 `unicode_tables.sushi` to the output directory and `test_term_grapheme_conformance.sushi`
 to the tests directory. The work is in `<toolchain/unicode>`; this program reads the
 command line and the files. The exit code is 0 when both files are written, and 2 for a
-usage error or a file that is missing or not valid. The design is in
+usage error, a file that is missing or not valid, or two files with different versions of
+Unicode. The design is in
 `docs/design/cli-term.md`, section 6.
 :##
 
@@ -59,6 +60,8 @@ fn fail_ucd(string input, string path, UcdError e) ~:
         UcdError.Syntax(number, line) -> fail("{path}:{number}: {e.text()}: {line}")
         UcdError.UnknownClass(file, number, value) -> fail("{input}/{file}:{number}: {e.text()}: {value}")
         UcdError.EmptySet(name) -> fail("{e.text()}: {name}")
+        UcdError.NoVersion(file) -> fail("{input}/{file}: {e.text()}")
+        UcdError.VersionMismatch(first, version, other, other_version) -> fail("{e.text()}: {input}/{first} is {version}, {input}/{other} is {other_version}")
 
 ##:
 Writes one output file, or prints an error.
@@ -82,39 +85,40 @@ Reads the inputs and writes the two outputs.
 :##
 fn generate(Matches m) i32:
     let string input = m.value("input").realise("")
-    let List@(string) texts = List.new()
+    let List@(string) paths = List.new()
     foreach(i in 0..5):
-        match read_input(input, TABLE_INPUTS[i]):
+        paths.push(TABLE_INPUTS[i].clone())
+    paths.push(GRAPHEME_TEST_INPUT.clone())
+    let List@(string) texts = List.new()
+    foreach(path in paths.iter()):
+        match read_input(input, path):
             Maybe.Some(nom text) -> texts.push(text)
             Maybe.None -> return 2
+    let string version = ""
+    match common_version(paths, texts):
+        Result.Ok(nom v) -> version := v
+        Result.Err(e) ->
+            fail_ucd(input, input, e)
+            return 2
+    let string test_text = texts.pop().realise("")
     foreach(i in 0..5):
         match parse_property_file(texts.get(i).realise(""), from([])):
             Result.Ok(_) -> continue
             Result.Err(e) ->
                 fail_ucd(input, "{input}/{TABLE_INPUTS[i]}", e)
                 return 2
-    let string version = ""
-    match unicode_version(texts.get(1).realise("")):
-        Result.Ok(nom v) -> version := v
-        Result.Err(e) ->
-            fail_ucd(input, "{input}/{TABLE_INPUTS[1]}", e)
-            return 2
     let string table = ""
     match render_table(version, texts):
         Result.Ok(nom t) -> table := t
         Result.Err(e) ->
             fail_ucd(input, input, e)
             return 2
-    let string test_path = "{input}/{GRAPHEME_TEST_INPUT}"
     let string fixture = ""
-    match read_input(input, GRAPHEME_TEST_INPUT):
-        Maybe.Some(text) ->
-            match render_conformance(text):
-                Result.Ok(nom f) -> fixture := f
-                Result.Err(e) ->
-                    fail_ucd(input, test_path, e)
-                    return 2
-        Maybe.None -> return 2
+    match render_conformance(test_text):
+        Result.Ok(nom f) -> fixture := f
+        Result.Err(e) ->
+            fail_ucd(input, "{input}/{GRAPHEME_TEST_INPUT}", e)
+            return 2
     if (not write_output("{m.value("output").realise("")}/unicode_tables.sushi", table)):
         return 2
     if (not write_output("{m.value("tests").realise("")}/test_term_grapheme_conformance.sushi", fixture)):
