@@ -1,0 +1,38 @@
+# The method 'a' of a perk template calls 'b' on a copy whose type argument doubles
+# ('Two@(Two@(L, R), Two@(L, R))'), and 'b' calls nothing. Two other methods 'r' and 's'
+# call each other on a rotated instance ('Two@(R, L)'), which is finite, and main calls 'r'
+# first. The compiler must stop all the same: one CE0151 at the call 'w.b()', with a note
+# at the call 'w.r()' in main: the chain of 'r' names the copies of this size first.
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_perk_doubling_copy_beside_a_rotating_method_cycle.sushi:22:16: error [CE0151]: the copies of the method 'b'"
+# EXPECT_STDERR_CONTAINS: "test_err_perk_doubling_copy_beside_a_rotating_method_cycle.sushi:36:13"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn a() i32
+    fn b() i32
+    fn r() i32
+    fn s() i32
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n + 2)
+        return w.b()
+    fn b() i32:
+        return self.n + 1
+    fn r() i32:
+        if (self.n > 5):
+            return self.n
+        let Two@(R, L) t = Two(self.n + 1)
+        return t.s()
+    fn s() i32:
+        let Two@(R, L) t = Two(self.n + 1)
+        return t.r()
+
+fn main() i32:
+    let Two@(i32, bool) w = Two(4)
+    println(w.r())
+    println(w.a())
+    return 0

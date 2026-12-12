@@ -189,7 +189,9 @@ the end of this section.
   difference from a function chain stays: when no method grows on its own and a method only
   calls another method on a larger instance, each copy (which holds every method) names a
   larger copy, and the chain of the copies is refused at its ninth copy with one CE0151 at
-  that call, also when the type argument doubles at each step.
+  that call, also when the type argument doubles at each step, when the method names two
+  different larger copies, and when another method of the template calls itself on a
+  rotated instance (`Two@(R, L)`).
 - **The note of a perk chain that a function or another perk enters is at the call in
   main.** When main calls a generic function (`go(p)`) whose copy calls the perk method,
   or calls a method of another perk template that calls it, the CE0151 had no note, or a

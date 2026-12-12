@@ -1196,10 +1196,12 @@ fixpoint, a started method chain is refused at its call, and else the chain of t
 gap stays (a known gap; an issue asks for written methods that are cut one at a time): a call
 that only reaches another method on a larger copy, where no method grows on its own (`w.b()` in
 `a`, and `b` calls nothing), is finite for functions, but a copy holds every method, so each
-copy names a larger copy. When the calls between the methods of the template make no cycle, and
-the chain of the copy holds only copies of the template, the chain of the copy is the last
-guard: it refuses the ninth copy, as for a function, so a type argument that doubles at each
-step stops at once. A copy that waits for its place is judged only when a call starts the chain
+copy names a larger copy. When no cycle of the calls between the methods of the template holds
+a call that names a larger copy, and the chain of the copy holds only copies of the template,
+the chain of the copy is the last guard (a cycle of calls that keep the size, such as a method
+that rotates its type arguments, makes finitely many copies and does not switch it off): it
+refuses the ninth copy, as for a function, so a type argument that doubles at each step stops
+at once. A copy that waits for its place is judged only when a call starts the chain
 of one of its methods, or when the fixpoint has nothing more to check. So a chain that main
 enters through a generic function or through the template of another perk has its note at the
 call in main. A perk implementation on one instantiation (`extend Box@(string) with Show`)

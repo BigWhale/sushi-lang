@@ -201,6 +201,9 @@ class PerkCopies:
         # methods of its template (`_calls_between_methods`).
         self._method_calls: List[Tuple[object, object, str, str]] = []
         self._template_calls: Dict[object, Set[Tuple[str, str]]] = {}
+        # The calls between the methods of each template that name a larger copy than the
+        # copy that makes them (a larger growth record).
+        self._growing_calls: Dict[object, Set[Tuple[str, str]]] = {}
         # The template identity, the target and the perk of each copy that the growth rule
         # judged, by key: a later call of a refused copy is judged with them.
         self._judged: Dict[object, Tuple[object, Type, str]] = {}
@@ -419,7 +422,8 @@ class PerkCopies:
         method reaches gives none, as for generic functions. A copy that no call names yet,
         and a forced refusal, judge the chain of the copy (its growth record).
 
-        When no method chain can grow, the chain of the copy is the last guard
+        When no method chain can grow (no cycle of the calls between the methods holds a
+        call that names a larger copy), the chain of the copy is the last guard
         (`_needs_the_copy_guard`): a call that only reaches another method on a larger copy
         names a larger copy in each copy, because a copy holds every method, so the chain
         of the copies has no end although no method grows on its own (a known gap to the
@@ -453,15 +457,17 @@ class PerkCopies:
 
     def _needs_the_copy_guard(self, key: object, template_id: object) -> bool:
         """Is the chain of the copy the last guard for `key` (`_judge`)? Only when no
-        method of the template can grow on its own: the calls between its methods make no
-        cycle, so no method chain is longer than the count of the methods. And only for a
-        chain of copies of this template alone: a chain through a function copy is judged
-        by the function and the method chains. A template with a CE0151 already needs no
-        guard."""
+        method of the template can grow on its own: no call between its methods that names
+        a larger copy is on a cycle of those calls. A cycle of calls that keep the size (a
+        method that rotates its type arguments, `Two@(R, L)`) makes finitely many copies,
+        so it does not switch the guard off. And only for a chain of copies of this
+        template alone: a chain through a function copy is judged by the function and the
+        method chains. A template with a CE0151 already needs no guard."""
         if template_id in self._reported:
             return False
         calls = self._calls_between_methods(template_id)
-        if any(_reaches(calls, called, caller) for caller, called in calls):
+        growing = self._growing_calls.get(template_id, set())
+        if any(_reaches(calls, called, caller) for caller, called in growing):
             return False
         monomorphizer = self.monomorphizer
         seen: Set[object] = set()
@@ -549,6 +555,9 @@ class PerkCopies:
                 waiting.append((called, calling, caller, method))
             elif called_record[0] == calling_record[0]:
                 self._template_calls.setdefault(called_record[0], set()).add((caller, method))
+                if called_record[1] > calling_record[1]:
+                    self._growing_calls.setdefault(called_record[0], set()).add(
+                        (caller, method))
         self._method_calls = waiting
         return self._template_calls.get(template, set())
 
