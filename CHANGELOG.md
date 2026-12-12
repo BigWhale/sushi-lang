@@ -4,6 +4,22 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: a perk method on a concrete type needs the implementing unit in reach
+  (#1522).** A call of a method of a perk implementation on a concrete type, an instance
+  method (`7.shout()`) or a static method (`i32.default()`), now follows the rule of a
+  public extension (R8 of `docs/design/extension-visibility.md`). An implementation in the
+  unit that declares the type travels with the type, so `f.read_all()` on a `File` needs
+  no import. An implementation in another unit needs an import of that unit in the unit of
+  the call, or a `public use` chain to it. Before, the call compiled when ANY unit of the
+  build imported the implementing unit. Now it is CE3022, with a note at the
+  implementation and a help that names the import: for example `i32.default()` needs
+  `use <default>` in each unit that calls it. A call through a type parameter
+  (`T.default()`), a bound, an operator and a `foreach` still use an implementation in
+  every unit. The CE2102 help that names `use <default>` stays when another unit declares
+  a private perk with `static fn default`.
+
 ### Fixed
 
 - **`--write-ll` on a program of more than one unit (#1520).** The incremental build has no

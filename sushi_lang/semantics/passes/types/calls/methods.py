@@ -251,9 +251,11 @@ RungResult = TypeVar("RungResult")
 @dataclass(frozen=True)
 class RungAnswer(Generic[RungResult]):
     """The answer of the ladder with the extension rung of a call site: the method of the
-    perk rung, else the answer of that extension rung. One of the two is None."""
+    perk rung, else the answer of that extension rung. One of the two is None. `refused`:
+    the perk rung refused the call and reported it, and both are None."""
     perk: Optional[ResolvedMethod]
     extension: Optional[RungResult]
+    refused: bool = False
 
 
 def resolve_extension_method(validator: 'TypeValidator', receiver_type,
@@ -461,21 +463,67 @@ def _template_for(validator: 'TypeValidator', receiver_type, method_name: str):
     return None
 
 
+def perk_rung(validator: 'TypeValidator', receiver_type, method_name: str, *,
+              static: bool = False, site: Optional[Span] = None):
+    """The method of a perk implementation that a written call at `site` may call.
+
+    Returns the method, None, or RESOLUTION_REPORTED. With no `site`, the table answers
+    for the whole build: a bound, the `foreach` protocol and a help read it so. A written
+    call on a concrete type follows R5 and R6 by the unit that wrote the implementation
+    (`docs/design/extension-visibility.md` R8, #1522), through the one predicate
+    `extension_reach`. A refusal is CE3022 at `site`, and its help names the import.
+    """
+    method = validator.perk_impl_table.get_method(receiver_type, method_name, static=static)
+    if method is None or site is None or not _reads_perk_reach(validator, receiver_type):
+        return method
+    from sushi_lang.semantics.passes.types.visibility import (
+        extension_reaches, reject_unreachable_extension)
+    from sushi_lang.semantics.visibility import MethodReach, PerkImplementationClaim
+    table = validator.perk_impl_table
+    held = table.answering_impl(receiver_type, method_name, static=static)
+    if held is None:
+        return method
+    claim = PerkImplementationClaim(
+        held.unit_name, table.file_of(held.type_name, held.perk_name),
+        held.impl.perk_name_span or held.impl.loc)
+    reaches = extension_reaches(validator, [claim], receiver_type)
+    if reaches[0][1] is MethodReach.VISIBLE:
+        return method
+    reject_unreachable_extension(validator, receiver_type, method_name, reaches, site)
+    return RESOLUTION_REPORTED
+
+
+def _reads_perk_reach(validator: 'TypeValidator', receiver_type) -> bool:
+    """Does a call in the body being checked read the reach of a perk implementation?
+
+    A receiver over a type parameter calls through its bound. A template copy and a
+    synthesized body (a default copy lives in the unit of the perk, PC18) were written
+    for another type, and a library body was checked when the library was built.
+    """
+    from sushi_lang.semantics.generics.opaque import holds_opaque
+    return not (isinstance(receiver_type, TypeParameter) or holds_opaque(receiver_type)
+                or validator.in_template_copy
+                or getattr(validator, "in_synthesized_body", False)
+                or validator.in_library_unit)
+
+
 @overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False,
-                   extension_rung: None = None) -> Any: ...
+                   extension_rung: None = None, site: Optional[Span] = None) -> Any: ...
 
 
 @overload
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False, *,
-                   extension_rung: Callable[[], RungResult]) -> RungAnswer[RungResult]: ...
+                   extension_rung: Callable[[], RungResult],
+                   site: Optional[Span] = None) -> RungAnswer[RungResult]: ...
 
 
 def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
                    report: bool = True, static: bool = False,
-                   extension_rung: Optional[Callable[[], Any]] = None) -> Any:
+                   extension_rung: Optional[Callable[[], Any]] = None,
+                   site: Optional[Span] = None) -> Any:
     """The whole ladder for a USER-written method: a perk implementation, then extensions.
 
     A perk implementation is the sanctioned override and wins
@@ -494,13 +542,19 @@ def resolve_method(validator: 'TypeValidator', receiver_type, method_name: str,
     and the copy of a method-generic template). With it, the ladder answers a
     `RungAnswer`: the perk rung's `ResolvedMethod`, else the answer of `extension_rung`.
     `report` is not read when `extension_rung` is given.
+
+    `site` is the written call: the perk rung reads the reach of the implementation
+    there (`perk_rung`). A refusal answers `RungAnswer.refused`, or RESOLUTION_REPORTED.
     """
-    perk_method = validator.perk_impl_table.get_method(receiver_type, method_name,
-                                                       static=static)
+    perk_method = perk_rung(validator, receiver_type, method_name, static=static, site=site)
     if extension_rung is not None:
+        if perk_method is RESOLUTION_REPORTED:
+            return RungAnswer(perk=None, extension=None, refused=True)
         if perk_method is not None:
             return RungAnswer(perk=ResolvedMethod(method=perk_method), extension=None)
         return RungAnswer(perk=None, extension=extension_rung())
+    if perk_method is RESOLUTION_REPORTED:
+        return RESOLUTION_REPORTED
     if perk_method is not None:
         return ResolvedMethod(method=perk_method)
 

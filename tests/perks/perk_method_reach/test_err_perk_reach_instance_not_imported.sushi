@@ -1,0 +1,12 @@
+# A perk implementation on a type that its unit does not declare follows R6 (#1522): the
+# unit `pmr_loud` implements `Loud` on `i32`, and this unit does not import it. The helper
+# imports it, but that does not make the method visible here. The help names the import.
+# EXPECT_ERROR_CODES_EXACT: CE3022
+# EXPECT_STDERR_CONTAINS: add `use "helpers/pmr_loud"`
+# EXPECT_STDERR_CONTAINS: "test_err_perk_reach_instance_not_imported.sushi:11:"
+use "helpers/pmr_user"
+
+fn main() i32:
+    println(make_horn().shout())
+    println(level().shout())
+    return 0

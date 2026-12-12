@@ -1,8 +1,9 @@
-# R8: a perk implementation is global. This unit imports neither the perk nor the unit
-# that implements it, and it calls the methods.
+# R8: the implementation of `Loud` on `Horn` is in the home unit of `Horn`, so it travels
+# with the type. The implementation on `i32` is not, so this unit imports its unit (#1522).
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\n7!\n"
 # EXPECT_NO_LEAKS: true
 use "helpers/ev_r8_maker"
+use "helpers/ev_r8_loud"
 
 fn main() i32:
     println(make_horn().shout())

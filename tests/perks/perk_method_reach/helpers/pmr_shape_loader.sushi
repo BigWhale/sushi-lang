@@ -1,0 +1,4 @@
+use "helpers/pmr_shape_i32"
+
+public fn loaded() i32:
+    return 0

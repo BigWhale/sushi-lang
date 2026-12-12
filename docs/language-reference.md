@@ -3568,7 +3568,8 @@ error channel. The rules of the contract:
   [`CE4014`](error-catalog.md#ce4014), with a note at the contract. A receiver mode or a `self`
   in a static is [`CE0134`](error-catalog.md#ce0134). The call writes a concrete type before
   the dot: `Point.default()`, `geo.Point.default()`, `Mode.default()`, `i32.default()`. The
-  perk rung is asked before the extension statics. A static perk method cannot have the name
+  perk rung is asked before the extension statics. The unit of the call must reach the
+  implementation, as for an instance method: `i32.default()` needs `use <default>`. A static perk method cannot have the name
   of a variant of its enum ([`CE2103`](error-catalog.md#ce2103)) or of a built-in static of its
   type ([`CE2097`](error-catalog.md#ce2097)); an extension static follows the same rule. A perk
   method cannot have the name of a built-in method that is chosen before a perk method
@@ -4130,15 +4131,20 @@ travels with `Point` when the unit declares `Point`. A public extension on a typ
 unit does not declare comes with an import of the unit.
 
 A **perk implementation** and a **conversion** carry no marker. A perk implementation is
-global, one for each pair of type and perk, and a conversion is as visible as its target
-type. `public` before `extend T with P:` or `extend A as B:` is a parse error
+unique in the program, one for each pair of type and perk, and it satisfies a bound in
+every unit. A call of its method on a concrete type follows the rule of a public
+extension: an implementation in the unit that declares the type travels with the type,
+and an implementation in another unit needs an import of that unit (`i32.default()` needs
+`use <default>`); else the call is [`CE3022`](error-catalog.md#ce3022). A call through a
+type parameter (`T.default()`) needs no import: the bound gives the method. A conversion
+is as visible as its target type. `public` before `extend T with P:` or `extend A as B:` is a parse error
 ([`CE6001`](error-catalog.md#ce6001)), and `public` on an implementation method is
 [`CE6103`](error-catalog.md#ce6103).
 
 A **private perk** hides the CONTRACT, not the method. Another unit may not implement it
 (`extend X with Loud`) and may not constrain a type parameter with it (`@(T: Loud)`) --
-both are [`CE4011`](error-catalog.md#ce4011) -- but a method it provides stays callable on any type you publish,
-because a perk implementation is global.
+both are [`CE4011`](error-catalog.md#ce4011) -- but a method it provides stays callable on any type you publish
+in the same unit, because the implementation travels with the type.
 
 **A public thing may not hand out a private one.** A public signature that names a private
 type is [`CE3009`](error-catalog.md#ce3009), and a public constraint that names a private perk is [`CE3010`](error-catalog.md#ce3010). The rule

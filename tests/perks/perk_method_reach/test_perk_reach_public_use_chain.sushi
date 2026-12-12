@@ -1,0 +1,10 @@
+# A `public use` chain brings the methods of a perk implementation as it brings an
+# extension (#1522): the bundle re-exports `pmr_loud`.
+# EXPECT_STDOUT_EXACT: "7!\n7\n"
+# EXPECT_NO_LEAKS: true
+use "helpers/pmr_bundle"
+
+fn main() i32:
+    println(7.shout())
+    println(i32.zero())
+    return 0

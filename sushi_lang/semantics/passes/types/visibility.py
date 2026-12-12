@@ -134,6 +134,23 @@ def reject_out_of_scope_perk(validator: 'TypeValidator', name: str, loc: Any) ->
     return True
 
 
+def perk_is_nameable(validator: 'TypeValidator', name: str) -> bool:
+    """May the unit being validated name the perk `name`? Its own perk, or a public perk
+    of a unit that it imports (an aliased import too). A predefined perk has no record,
+    and every unit names it."""
+    table = getattr(validator, "visibility", None)
+    if table is None:
+        return True
+    origins = [origin for origin in table.origins("perk", name)
+               if origin.unit_name is not None]
+    if not origins:
+        return True
+    unit = calling_unit(validator)
+    return any(origin.unit_name == unit
+               or (origin.is_public and validator.scope.brings_methods_of(origin.unit_name))
+               for origin in origins)
+
+
 def _unit_tables(validator: 'TypeValidator') -> Any:
     """Every unit's namespace table, which says whether a unit is a library's."""
     return getattr(getattr(validator, "tables", None), "namespaces", None)
@@ -367,8 +384,9 @@ def reject_unreachable_extension(validator: 'TypeValidator', receiver_type: Any,
     """Refuse a call of extension methods that this unit may not call.
 
     A public method of a unit that this unit does not import is CE3022, and its help
-    names the import: that is the fault the user can correct here. Otherwise the method
-    is private to another unit, and that is CE3005.
+    names the import: that is the fault the user can correct here. A method of a perk
+    implementation is CE3022 in the same way (#1522). Otherwise the method is private to
+    another unit, and that is CE3005.
     """
     name = _method_name(receiver_type, method_name)
     for record, reach in reaches:
@@ -376,7 +394,10 @@ def reject_unreachable_extension(validator: 'TypeValidator', receiver_type: Any,
             written = import_target(record.unit_name, tables=_unit_tables(validator))
             diagnostic = er.emit_with(validator.reporter, er.ERR.CE3022, loc,
                                       name=name, owner=record.unit_name)
-            _note_declared(validator, diagnostic, record, "declared here, with `public`") \
+            at = ("the perk implementation is here"
+                  if getattr(record, "is_perk_implementation", False)
+                  else "declared here, with `public`")
+            _note_declared(validator, diagnostic, record, at) \
                 .help(f"add `use {written}` above the first declaration of this unit") \
                 .emit()
             return

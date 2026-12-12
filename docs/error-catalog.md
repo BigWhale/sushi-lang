@@ -2875,6 +2875,8 @@ A per-platform standard-library module is one bundled source file per platform a
 
 A public extension on a type that its unit does not declare (a built-in type, an array type, the type of another unit) is visible in its own unit and in each unit that imports that unit: with `use "u"`, with `use "u" as x`, or through a `public use` chain. It is not visible in another unit, even when a third unit of the program imports it. A public extension in the unit that declares its target type travels with the type and needs no import. Add the import that the help names.
 
+A method of a perk implementation follows the same rule when it is called on a concrete type: `i32.default()` needs `use <default>` in the unit of the call, because `<default>` implements `Default` on `i32` and is not the home of `i32`. The note points at the implementation. A call through a type parameter (`T.default()`) needs no import.
+
 ### CE3023 {#ce3023}
 
 **Error** · unit

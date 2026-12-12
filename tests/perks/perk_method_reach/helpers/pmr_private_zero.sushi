@@ -1,0 +1,12 @@
+perk Zero:
+    static fn default() Self
+
+struct P:
+    i32 x
+
+extend P with Zero:
+    static fn default() P:
+        return P(0)
+
+public fn one() i32:
+    return P.default().x + 1

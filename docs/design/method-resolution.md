@@ -54,6 +54,15 @@ extensions of the units that the calling unit imports. One predicate answers it,
 [`CE3022`](../error-catalog.md#ce3022), and two imported public ones are
 [`CE3023`](../error-catalog.md#ce3023) at the call.
 
+**Row 2 reads the unit of the call too** (#1522, R8 of `extension-visibility.md`). A
+written call of a method of a perk implementation on a concrete type, instance or static,
+needs the implementation in reach: in the home unit of the receiver type, in the unit of
+the call, or in a unit that it imports. Else the call is
+[`CE3022`](../error-catalog.md#ce3022), and no lower row answers it. `perk_rung`
+(`passes/types/calls/methods.py`) asks `extension_reach`, the one predicate, for both
+ladders. A call through a type parameter or `Self`, a template copy, a default copy, a
+library body and the `foreach` protocol do not read the reach.
+
 ## The layers
 
 One table reads the precedence: the family table, `METHOD_TYPE_REGISTRY` in

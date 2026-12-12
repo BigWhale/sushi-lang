@@ -316,6 +316,14 @@ may implement it, and who may demand it in a constraint. It never governs a meth
 that is already public. That is the whole content of Ruling 3, and the table is the shortest
 way to say it.
 
+**An implementation in another unit than the home of its target** (#1522). In the examples
+above, `unit` declares `Box` and `extend Box with Loud`, so the method travels with `Box`.
+When a unit implements a perk on a type that it does not declare (`extend i32 with Loud`,
+or `extend Other with Loud` for a struct of another unit), a call of the method on that
+concrete type needs an import of the implementing unit, as a public extension does (R8 of
+`extension-visibility.md`). A bound (`@(T: Loud)`) does not need it: the implementation
+satisfies a bound in every unit.
+
 **The perk must also be in the unit's own scope** (#1124). Visibility decides who MAY name a
 perk; scope decides where the name is written. An implementation (`extend T with P`), a
 constraint (`@(T: P)`) and a pack constraint (`@(...Ts: P)`) are legal only when `P` is

@@ -364,6 +364,8 @@ class PerkImplementationTable:
     # (decision 11 of `docs/design/visibility.md`). A library manifest record has no
     # declaring unit, so the answer may be None.
     units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
+    # The file of each implementation, for the note of a call that cannot reach it (#1522).
+    files: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
 
     # The default slot (#1476): for each (type, perk), the blocks of copies of the default
     # bodies that the implementation omits, and the unit of the perk that holds them. A
@@ -379,7 +381,8 @@ class PerkImplementationTable:
     cuts: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
-                 *, unit_name: Optional[str] = None) -> bool:
+                 *, unit_name: Optional[str] = None,
+                 filename: Optional[str] = None) -> bool:
         """Register an implementation. Returns False if duplicate."""
         key = (type_name, impl.perk_name)
         if key in self.implementations:
@@ -387,6 +390,7 @@ class PerkImplementationTable:
 
         self.implementations[key] = impl
         self.units[key] = unit_name
+        self.files[key] = filename
 
         if type_name not in self.by_type:
             self.by_type[type_name] = set()
@@ -399,7 +403,8 @@ class PerkImplementationTable:
         return True
 
     def replace(self, impl: ExtendWithDef, type_name: str,
-                *, unit_name: Optional[str] = None) -> Optional[ExtendWithDef]:
+                *, unit_name: Optional[str] = None,
+                filename: Optional[str] = None) -> Optional[ExtendWithDef]:
         """Take a pair over, and hand back the implementation it displaced.
 
         The sanctioned override: a consumer's `extend X with P` wins over a library's
@@ -410,6 +415,7 @@ class PerkImplementationTable:
         previous = self.implementations.get(key)
         self.implementations[key] = impl
         self.units[key] = unit_name
+        self.files[key] = filename
         # The default copies and the method copies of the displaced implementation go
         # with it.
         self.defaults.pop(key, None)
@@ -490,7 +496,7 @@ class PerkImplementationTable:
             self, implementations=dict(self.implementations),
             by_type={name: set(perks) for name, perks in self.by_type.items()},
             by_perk={name: set(types) for name, types in self.by_perk.items()},
-            units=dict(self.units),
+            units=dict(self.units), files=dict(self.files),
             defaults={key: list(blocks) for key, blocks in self.defaults.items()},
             default_units=dict(self.default_units),
             cuts={key: list(blocks) for key, blocks in self.cuts.items()},
@@ -499,6 +505,28 @@ class PerkImplementationTable:
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
         return self.units.get((type_name, perk_name))
+
+    def answering_impl(self, target_type: 'Type', method_name: str, *,
+                       static: bool = False) -> Optional[HeldImpl]:
+        """The implementation whose method `get_method` answers on a concrete type, with
+        the unit that wrote it. A default copy answers with its implementation, not with
+        the unit of the perk: the implementation gives the type the method (#1522). None
+        when no held implementation of the type gives it."""
+        type_name = perk_type_name(target_type)
+        if type_name is None:
+            return None
+        found = next(self.methods_of(type_name, name=method_name, static=static), None)
+        if found is None:
+            return None
+        key = (found.held.type_name, found.held.perk_name)
+        impl = self.implementations.get(key)
+        if impl is None:
+            return None
+        return HeldImpl(key[0], key[1], impl, self.units.get(key))
+
+    def file_of(self, type_name: str, perk_name: str) -> Optional[str]:
+        """The file of this implementation, if the table knows it."""
+        return self.files.get((type_name, perk_name))
 
     # Cuts the copy of a template (`extend T[] with P`, `extend Box@(T) with P`) for one
     # type, on a miss (#699): an array has no instantiation set to cut it from ahead of
@@ -1794,7 +1822,8 @@ class PerkCollector:
             return _REFUSED
 
         if not self.perk_impls.register(impl, type_name,
-                                        unit_name=self.current_unit_name):
+                                        unit_name=self.current_unit_name,
+                                        filename=self.current_unit_file):
             owner = self.perk_impls.owner(type_name, perk_name)
             if not taken_by_a_library(owner, current_unit=self.current_unit_name,
                                       library_units=self.library_units):
@@ -1805,7 +1834,8 @@ class PerkCollector:
                     if first is not None and owner == self.current_unit_name else None)
                 return _REFUSED
             previous = self.perk_impls.replace(impl, type_name,
-                                               unit_name=self.current_unit_name)
+                                               unit_name=self.current_unit_name,
+                                               filename=self.current_unit_file)
             if previous is not None:
                 self.shadowed_impls.append(previous)
         return _KEPT

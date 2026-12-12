@@ -9,9 +9,9 @@ call gives it the call-site form of the extension rung.
 
 The scan parses each module of the typecheck pass and finds each function that calls both
 a perk rung and an extension rung (`resolve_extension_method` or `resolve_user_method`).
-The perk rung has three spellings: `x.perk_impl_table.get_method`, `x.perk_impls.get_method`
-(the table of `validator.tables`), and `get_method` on a local name that holds one of the
-two.
+The perk rung has four spellings: `x.perk_impl_table.get_method`, `x.perk_impls.get_method`
+(the table of `validator.tables`), `get_method` on a local name that holds one of the
+two, and `perk_rung` (the rung with the reach of a written call, #1522).
 """
 from __future__ import annotations
 
@@ -48,6 +48,8 @@ def _called(node: ast.AST) -> set[str]:
         func = call.func
         if isinstance(func, ast.Name):
             names.add(func.id)
+            if func.id == "perk_rung":
+                names.add("perk_impl_table.get_method")
         elif isinstance(func, ast.Attribute):
             names.add(func.attr)
             if func.attr == "get_method" and (

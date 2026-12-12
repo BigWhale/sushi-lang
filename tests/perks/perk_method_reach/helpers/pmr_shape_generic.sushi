@@ -1,0 +1,7 @@
+use "helpers/pmr_shape"
+
+public fn measure@(T: Sized)(T x) i32:
+    return x.size() + x.double_size()
+
+public fn unit_of@(T: Unit)() T:
+    return T.unit()

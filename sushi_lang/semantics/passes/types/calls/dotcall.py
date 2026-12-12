@@ -26,7 +26,8 @@ from sushi_lang.semantics.method_effects import receiver_convention
 from sushi_lang.semantics.param_modes import Convention, receiver_mode
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type
 from .methods import (AMBIGUOUS, RESOLUTION_REPORTED, declaration_was_refused,
-                      explain_unpromised_method, extension_answering, resolve_method)
+                      explain_unpromised_method, extension_answering, perk_rung,
+                      resolve_method)
 from ..call_facts import declaring_units
 from ..method_registry import METHOD_TYPE_REGISTRY, MethodFamily
 
@@ -41,6 +42,8 @@ class MethodRung(Enum):
     PERK = auto()
     EXTENSION = auto()
     UNANSWERED = auto()
+    # A rung refused the call and reported it (a perk method that the unit cannot reach).
+    REPORTED = auto()
 
 
 @dataclass(frozen=True)
@@ -63,7 +66,8 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
     """The rung that answers the method `name` on a receiver of `receiver_type`.
 
     The family of the table first: its claim puts a perk implementation before a family
-    that yields to it (`MethodFamily.claims`). Then a perk implementation, then an
+    that yields to it (`MethodFamily.claims`). Then a perk implementation that the unit
+    reaches (`perk_rung`; a refusal is reported and answers REPORTED), then an
     extension method of the name in any unit. Last, a `List@(T)` receiver that no
     extension of its own answers is lent as a `T[]` (`_lend_rung`), and else nothing. An
     extension of the `List` that the calling unit cannot see is no answer. Two that it can
@@ -72,7 +76,10 @@ def resolve_dotted(validator: 'TypeValidator', receiver_type: Type, name: str,
     family = METHOD_TYPE_REGISTRY.claim(receiver_type, name, validator)
     if family is not None:
         return MethodAnswer(MethodRung.FAMILY, family)
-    if validator.perk_impl_table.get_method(receiver_type, name) is not None:
+    perk = perk_rung(validator, receiver_type, name, site=site)
+    if perk is RESOLUTION_REPORTED:
+        return MethodAnswer(MethodRung.REPORTED)
+    if perk is not None:
         return MethodAnswer(MethodRung.PERK)
     extension = bool(declaring_units(validator, name))
     lent = lent_array(validator, receiver_type)

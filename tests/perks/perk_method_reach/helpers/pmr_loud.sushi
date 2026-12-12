@@ -1,0 +1,20 @@
+public perk Loud:
+    fn shout() string
+
+public perk Zero:
+    static fn zero() Self
+
+public struct Horn:
+    i32 level
+
+extend Horn with Loud:
+    fn shout() string:
+        return "Mostly Harmless"
+
+extend i32 with Loud:
+    fn shout() string:
+        return "{self}!"
+
+extend i32 with Zero:
+    static fn zero() i32:
+        return 7

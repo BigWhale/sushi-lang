@@ -1,0 +1,10 @@
+# An import of the unit that implements the perk on `i32` brings its methods, the
+# instance method and the static method (#1522).
+# EXPECT_STDOUT_EXACT: "7!\n7\n"
+# EXPECT_NO_LEAKS: true
+use "helpers/pmr_loud"
+
+fn main() i32:
+    println(7.shout())
+    println(i32.zero())
+    return 0

@@ -163,7 +163,8 @@ class PerkCopies:
         from sushi_lang.semantics.passes.collect.perks import perk_type_name
         if not self.tables.perk_impls.register(perk_copy_header(template, target),
                                                perk_type_name(target),
-                                               unit_name=template.unit_name):
+                                               unit_name=template.unit_name,
+                                               filename=template.filename):
             return False
         implicit = IMPLICIT_METHODS.get(template.impl.perk_name)
         if implicit is not None:

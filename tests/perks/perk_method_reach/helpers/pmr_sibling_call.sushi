@@ -1,0 +1,2 @@
+public fn from_sibling() i32:
+    return i32.default()

@@ -249,6 +249,11 @@ fn main() i32:
   are [CE0134](../error-catalog.md#ce0134).
 - Call forms: a concrete type (`Point.default()`, `ns.Point.default()`), a generic base
   (`Box.default()`; PC7), and a type parameter (`T.default()`, `Self.default()`).
+- A call on a concrete type, static or instance, follows R8 of
+  [Extension visibility](extension-visibility.md) (#1522): the unit of the call must reach
+  the unit of the implementation, through the home of the type, an import or a `public use`
+  chain. `i32.default()` needs `use <default>`. A call through a type parameter does not
+  read the reach: the bound gives the method.
 - An array target can implement a perk that has a static (PC6). `i32[].default()` has no spelling.
 - A static perk method on an enum must not share a variant name
   ([CE2103](../error-catalog.md#ce2103)). A static perk method must not collide with a built-in
