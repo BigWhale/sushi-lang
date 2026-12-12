@@ -29,8 +29,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
-from sushi_lang.semantics.generics.instance_growth import (
-    MAX_GROWTH, GrowthView, spells_too_much)
+from sushi_lang.semantics.generics.instance_growth import MAX_GROWTH, GrowthView
 from sushi_lang.semantics.typesys import Type
 
 
@@ -420,12 +419,12 @@ class PerkCopies:
         method reaches gives none, as for generic functions. A copy that no call names yet,
         and a forced refusal, judge the chain of the copy (its growth record).
 
-        A copy whose type arguments spell more than `MAX_SPELLED_TYPES` types is refused
-        with no count, at the call that names it (`_refuse_at_the_bound`). A copy holds
-        every method, so a call that only reaches another method on a larger copy names a
-        larger copy in each copy, and no method chain sees that growth (a known gap to the
-        function twin, which compiles). The bound stops each such chain, whatever cycles
-        the calls between the methods make, and keeps each copy short."""
+        When no method chain can grow, the chain of the copy is the last guard
+        (`_needs_the_copy_guard`): a call that only reaches another method on a larger copy
+        names a larger copy in each copy, because a copy holds every method, so the chain
+        of the copies has no end although no method grows on its own (a known gap to the
+        function twin, which compiles). Without the guard the fixpoint runs to its bound,
+        and a type argument that doubles at each step makes that too slow."""
         if not self.judges_growth:
             return False
         from sushi_lang.semantics.generics.extension_targets import perk_copy_key
@@ -434,10 +433,6 @@ class PerkCopies:
         links = self._method_links(key)
         if force:
             return self._refuse_at_the_bound(key, links)
-        if spells_too_much(template_base(target)[1]):
-            refused = self._refuse_at_the_bound(key, links)
-            self._reported.add(template_id)
-            return refused
         if not links:
             return judge_perk_copy(self.monomorphizer, template_id, target, perk,
                                    self._methods.get(key))
@@ -450,18 +445,43 @@ class PerkCopies:
         if refused:
             self._reported.add(template_id)
             self._judge_after_refusal(key)
+        elif self._needs_the_copy_guard(key, template_id) and judge_perk_copy(
+                self.monomorphizer, template_id, target, perk, self._methods.get(key)):
+            self._reported.add(template_id)
+            refused = True
         return refused
 
+    def _needs_the_copy_guard(self, key: object, template_id: object) -> bool:
+        """Is the chain of the copy the last guard for `key` (`_judge`)? Only when no
+        method of the template can grow on its own: the calls between its methods make no
+        cycle, so no method chain is longer than the count of the methods. And only for a
+        chain of copies of this template alone: a chain through a function copy is judged
+        by the function and the method chains. A template with a CE0151 already needs no
+        guard."""
+        if template_id in self._reported:
+            return False
+        calls = self._calls_between_methods(template_id)
+        if any(_reaches(calls, called, caller) for caller, called in calls):
+            return False
+        monomorphizer = self.monomorphizer
+        seen: Set[object] = set()
+        current: object = key
+        while current is not None and current not in seen:
+            seen.add(current)
+            record = monomorphizer.instance_records.get(current)
+            if not _is_perk_copy_key(current) or record is None or record[0] != template_id:
+                return False
+            current = monomorphizer.parents.get(current)
+        return True
+
     def _refuse_at_the_bound(self, key: object, links: List[tuple]) -> bool:
-        """The copy `key` is above a bound: the copy fixpoint stopped at its bound with the
-        copy still waiting, or its type arguments spell more than `MAX_SPELLED_TYPES`
-        types. The chain has no end. A method chain that a call starts is refused at its
-        call, as a function chain is. When no call starts a chain of the copy, it waits
-        only because a copy holds every method: the copy of an instance that a type
-        argument or another method names. If the template has a CE0151 already, those
-        copies grow from its chains, and the refusal adds no diagnostic; else the chain of
-        the copy is refused at its first call (a call that only reaches another method on
-        a larger copy)."""
+        """The copy fixpoint stopped at its bound with the copy `key` still waiting: the
+        chain has no end. A method chain that a call starts is refused at its call, as a
+        function chain is. When no call starts a chain of the copy, it waits only because
+        a copy holds every method: the copy of an instance that a type argument or another
+        method names. If the program has a CE0151 already, those copies grow from its
+        chains, and the refusal adds no diagnostic; else the chain of the copy is refused
+        at its first call (a call that only reaches another method on a larger copy)."""
         template_id, target, perk = self._judged[key]
         started = [link for link in links if self._is_started(link)]
         if started:

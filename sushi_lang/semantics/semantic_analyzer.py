@@ -1374,18 +1374,13 @@ class SemanticAnalyzer:
 
         from sushi_lang.semantics.generics.extension_targets import perk_template_id
         from sushi_lang.semantics.generics.perk_copies import judge_perk_copy
-        from sushi_lang.semantics.generics.instance_growth import (
-            spells_too_much, type_arguments_size)
+        from sushi_lang.semantics.generics.instance_growth import type_arguments_size
         from sushi_lang.semantics.generics.perk_copies import template_base
         # A fixed order (the size of the type arguments, then the name): the bodies are
         # checked in this order, and the growth rule reads the calls that they make.
         ordered = sorted(copies.items(), key=lambda item: (
             type_arguments_size(template_base(item[1][1].target_type)[1]), item[0]))
         for (type_name, perk_name), (template, copy) in ordered:
-            # A copy above the bound of the growth rule waits for a call that asks for it:
-            # the rule then refuses it at that call (`PerkCopies`).
-            if spells_too_much(template_base(copy.target_type)[1]):
-                continue
             if not self.tables.perk_impls.register(copy, type_name,
                                                    unit_name=template.unit_name):
                 continue

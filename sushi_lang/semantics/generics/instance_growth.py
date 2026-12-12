@@ -19,7 +19,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Protocol
 
-from sushi_lang.semantics.type_walk import spelled_parts, walk_named_types
+from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import Type
 
 class Lookup(Protocol):
@@ -47,48 +47,6 @@ def type_arguments_size(type_args: Iterable[Type]) -> int:
     for arg in type_args:
         size += len(list(walk_named_types(arg, struct_type_args=True)))
     return size
-
-
-# How many types the type arguments of a perk copy may spell, each repeat counted. A copy
-# holds every method of its template, so the chain of one method cannot see each growth
-# (#1518), and a type argument that doubles makes each copy twice as long as the one
-# before it. A copy above this bound is refused (`PerkCopies`). So the copies of a
-# program are finite, and each copy is short. The largest perk copy of a valid program in
-# the test corpus spells 9 types; a perk chain that `MAX_GROWTH` refuses there spells at
-# most 19.
-MAX_SPELLED_TYPES = 32
-
-
-def spelled_size(type_args: Iterable[Type], limit: int = MAX_SPELLED_TYPES) -> int:
-    """How many types the type arguments spell, each repeat counted: the length of the
-    type arguments as they are written. `(Box@(i32), Box@(i32))` spells four types. The
-    count stops above `limit`, so a type that doubles at each level costs no more than
-    its distinct parts."""
-    counts: dict[int, int] = {}
-
-    def count(ty: Type) -> int:
-        known = counts.get(id(ty))
-        if known is None:
-            known = 1
-            for part in spelled_parts(ty):
-                known += count(part)
-                if known > limit:
-                    break
-            known = min(known, limit + 1)
-            counts[id(ty)] = known
-        return known
-
-    total = 0
-    for arg in type_args:
-        total += count(arg)
-        if total > limit:
-            return limit + 1
-    return total
-
-
-def spells_too_much(type_args: Iterable[Type]) -> bool:
-    """Do the type arguments of a perk copy spell more than `MAX_SPELLED_TYPES` types?"""
-    return spelled_size(type_args) > MAX_SPELLED_TYPES
 
 
 def chain_records(key: object, parents: Lookup,
