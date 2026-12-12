@@ -1,0 +1,31 @@
+# The method `a` of a generic-target implementation with the bound `T: A` calls itself
+# on a larger instance. The bound holds at each level, so the one diagnostic is the
+# growth CE0151, not CE4006 and not the internal error CE0149 (#1523).
+# EXPECT_ERROR_CODES_EXACT: CE0151
+# EXPECT_STDERR_CONTAINS: "error [CE0151]: the copies of the method 'a' grow without end"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend i32 with A:
+    fn a() i32:
+        return 0
+    fn b() i32:
+        return 0
+
+extend@(T: A) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return w.a()
+    fn b() i32:
+        return 2
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    println(w.a())
+    let Wrap@(Wrap@(Wrap@(Wrap@(i32)))) big = Wrap(1)
+    println(big.b())
+    return 0

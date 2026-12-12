@@ -1,0 +1,26 @@
+# Each level of a four-level instance calls the method of its field, and a function
+# with the bound `T: Depth` takes the instance (#1523).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "4\n4\n"
+perk Depth:
+    fn depth() i32
+
+struct Wrap@(T):
+    T inner
+
+extend i32 with Depth:
+    fn depth() i32:
+        return 0
+
+extend@(T: Depth) Wrap@(T) with Depth:
+    fn depth() i32:
+        return self.inner.depth() + 1
+
+fn show@(T: Depth)(T x) i32:
+    return x.depth()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(i32)))) w = Wrap(Wrap(Wrap(Wrap(5))))
+    println(w.depth())
+    println(show(w))
+    return 0

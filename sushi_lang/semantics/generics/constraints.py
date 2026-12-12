@@ -15,7 +15,7 @@ from sushi_lang.semantics.generics.contract_walk import perk_override_of, templa
 from sushi_lang.semantics.generics.contracts import CONTRACTS, operand_contract
 from sushi_lang.semantics.generics.hashing import hash_override_of, hashability_of
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 
 
 #: "Does this type satisfy this perk?" -- what a target bound asks of one argument.
@@ -111,7 +111,14 @@ class ConstraintValidator:
                 if not self.holds_own(type_arg, edge.name)]
 
     def holds_own(self, type_arg: Type, constraint_name: str) -> bool:
-        """Does the type meet this one perk, its superperks left out?"""
+        """Does the type meet this one perk, its superperks left out?
+
+        A written instance (`GenericTypeRef`) is first resolved to its published type, so
+        the template rung can read its base and recurse through a nested bound (#1523).
+        """
+        resolve = self._resolver()
+        if resolve is not None and isinstance(type_arg, GenericTypeRef):
+            type_arg = resolve(type_arg)
         key = (str(type_arg), constraint_name)
         if key in self._asking:
             return True
@@ -123,6 +130,12 @@ class ConstraintValidator:
                     or self._derived_implements(type_arg, constraint_name))
         finally:
             self._asking.discard(key)
+
+    def _resolver(self) -> Optional[Callable[[Type], Type]]:
+        """The live resolver over the struct and enum tables, when the validator has them."""
+        if self.struct_table is None or self.enum_table is None:
+            return None
+        return table_resolver(self.struct_table, self.enum_table)
 
     @contextmanager
     def reporting_to(self, reporter: Reporter) -> Iterator[None]:
@@ -322,9 +335,7 @@ class ConstraintValidator:
         type with such an implementation is the override and answers for itself (#891).
         `answered`, when given, receives each type that such an override answered.
         """
-        resolve = (table_resolver(self.struct_table, self.enum_table)
-                   if self.struct_table is not None and self.enum_table is not None
-                   else None)
+        resolve = self._resolver()
         if constraint_name in CONTRACTS:
             # `Eq`, `Ord` and `Display` read the rule their operators read, so a
             # constraint never admits a type whose body would then refuse `==`.
@@ -349,9 +360,7 @@ class ConstraintValidator:
         The one predicate, `holds_declared_resource`, with its `found` list, so the refusal
         names the type parameter at fault (#1070).
         """
-        resolve = (table_resolver(self.struct_table, self.enum_table)
-                   if self.struct_table is not None and self.enum_table is not None
-                   else None)
+        resolve = self._resolver()
         found: list = []
         holds_declared_resource(type_arg, drop_type_names(self.perk_impl_table),
                                 resolve=resolve, found=found)
