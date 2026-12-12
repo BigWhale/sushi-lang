@@ -1,0 +1,20 @@
+# A written method of a perk template calls a default method of the perk on a larger
+# instance of the target. The default calls nothing, so the program compiles (#1524).
+# EXPECT_STDOUT_EXACT: "7\n"
+perk A:
+    fn a() i32
+    fn d() i32:
+        return 7
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n)
+        return w.d()
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(4)
+    println(w.a())
+    return 0

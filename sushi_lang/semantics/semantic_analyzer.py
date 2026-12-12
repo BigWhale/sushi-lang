@@ -195,9 +195,6 @@ class SemanticAnalyzer:
         # The implementations on one instantiation that no unit reached at the drop,
         # with their units: a late cut can still intern the instance.
         self._unreached_perk_impls: list[tuple[Unit, ExtendWithDef]] = []
-        # The perk copies cut for each instance before the per-unit loop, for the growth
-        # rule after the loop (`PerkCopies.judge_cut_copies`).
-        self._cut_perk_copies: list[tuple[Any, Any, str]] = []
         self.main_expects_args: bool = False  # Whether main function has string[] args parameter
         # The SHIR of each body that the scope pass checked, per unit, in the compilation
         # order (docs/design/ir.md 6.3). The typecheck pass walks it, and `--dump-shir`
@@ -732,24 +729,20 @@ class SemanticAnalyzer:
         # are, and that order is load-bearing: a `@(S: Show)` constraint is checked while
         # a generic function is monomorphized, so `Box@(i32)` has to already say it
         # implements `Show` or the call is CE4006 for a type that does.
-        perk_impl_fn_instantiations: set = set()
         self._monomorphize_generic_perk_impls(
-            monomorphizer, compilation_order, struct_instantiations, concrete_structs,
-            enum_instantiations, concrete_enums, perk_impl_fn_instantiations)
+            monomorphizer, struct_instantiations, concrete_structs,
+            enum_instantiations, concrete_enums)
 
         monomorphizer.monomorphize_all_functions(func_instantiations, compilation_order)
 
-        if perk_impl_fn_instantiations:
-            monomorphizer.monomorphize_all_functions(perk_impl_fn_instantiations,
-                                                     compilation_order)
         self._judge_extension_error_arguments(
             monomorphizer, [*concrete_structs.values(), *concrete_enums.values()])
 
         # monomorphize (cont.): a LATE instantiation -- one the instantiate pass never
-        # saw, interned while a generic body was substituted -- gets its
+        # saw, interned while a generic body was substituted -- gets the headers of its
         # perk-implementation copies and its E3 judge exactly as an early one did (#555).
         self._cut_templates_for_late_instantiations(
-            monomorphizer, compilation_order, struct_instantiations, enum_instantiations)
+            monomorphizer, struct_instantiations, enum_instantiations)
 
         # Every instantiation the program names now exists, so an implementation whose
         # target still names none is one the program never reached.
@@ -797,7 +790,6 @@ class SemanticAnalyzer:
         # constraint check of the next stage is the first reader that can miss.
         from sushi_lang.semantics.generics.perk_copies import PerkCopies
         self.perk_copies = PerkCopies(self.tables, monomorphizer)
-        self.perk_copies.cut_copies = self._cut_perk_copies
         self.tables.perk_impls.on_perk_miss = self.perk_copies
         return monomorphizer
 
@@ -1064,8 +1056,6 @@ class SemanticAnalyzer:
         checked = 0
         growing_rounds = 0
         bound = self.MAX_NEW_TYPE_ROUNDS + self._template_count()
-        if self.perk_copies is not None:
-            self.perk_copies.judge_cut_copies()
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
@@ -1084,10 +1074,7 @@ class SemanticAnalyzer:
                                            drop_type_names(self.tables.perk_impls)),
                         monomorphizer):
                     continue
-                perk_copies = self._place_perk_copies(monomorphizer, compilation_order,
-                                                      release=True)
-                if not perk_copies:
-                    break
+                break
             checked = len(self.monomorphized_extensions)
             units = {u.name: u for u in compilation_order if u.ast is not None}
             copies: list[tuple[Unit, Any]] = [
@@ -1195,10 +1182,9 @@ class SemanticAnalyzer:
         if fn_instantiations:
             monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
 
-    def _place_perk_copies(self, monomorphizer, compilation_order: list[Unit], *,
-                           release: bool = False) -> list[tuple[Unit, ExtendWithDef]]:
-        """Put each perk copy cut since the last round in its home unit. With `release`,
-        also each copy whose chain no call starts yet (`PerkCopies.take_judged_pending`).
+    def _place_perk_copies(self, monomorphizer,
+                           compilation_order: list[Unit]) -> list[tuple[Unit, ExtendWithDef]]:
+        """Put each perk method copy cut since the last round in its home unit.
 
         A copy is cut on demand (`generics/perk_copies.py`), at any point from the
         `monomorphize` stage on, and its body waits until here: placed during the
@@ -1208,7 +1194,7 @@ class SemanticAnalyzer:
         if self.perk_copies is None:
             return placed
         fn_instantiations: set = set()
-        for template, copy in self.perk_copies.take_judged_pending(release=release):
+        for template, copy in self.perk_copies.take_pending():
             home = self._adopt_perk_copy(template.unit_name, template.filename, copy,
                                          compilation_order, monomorphizer, fn_instantiations)
             if home is not None:
@@ -1344,56 +1330,33 @@ class SemanticAnalyzer:
             unit.ast.perk_impls.append(impl)
         return placed
 
-    def _monomorphize_generic_perk_impls(self, monomorphizer, compilation_order,
-                                         struct_instantiations, concrete_structs,
-                                         enum_instantiations, concrete_enums,
-                                         fn_instantiations) -> None:
-        """Instantiate every generic-target perk implementation the program names.
+    def _monomorphize_generic_perk_impls(self, monomorphizer, struct_instantiations,
+                                         concrete_structs, enum_instantiations,
+                                         concrete_enums) -> None:
+        """Register the header of the copy of each generic-target perk implementation for
+        each instance the program names, so the instance implements the perk.
 
-        The copy goes home to the unit that DECLARED the template, which is the same
-        rule a monomorphized generic function follows (#495): its methods are emitted
-        with that unit's symbol prefix, and a second unit's copy of one name would be a
-        second definition of one symbol.
+        No written method is cut here (#1524): a question cuts each method that it reaches
+        (`PerkCopies`), and the copy goes home to the unit that DECLARED the template,
+        which is the same rule a monomorphized generic function follows (#495).
 
-        A copy that does not register meets a consumer's implementation of a LIBRARY
+        A header that does not register meets a consumer's implementation of a LIBRARY
         template, which is the sanctioned override. A user's template beside a concrete
         implementation of the same perk is refused in the collect pass (CE4002).
         """
         from sushi_lang.semantics.generics.extensions import monomorphize_all_perk_impls
 
         templates = self.tables.generic_perk_impls
-        if not templates:
+        if not templates or self.perk_copies is None:
             return
-
-        copies = monomorphize_all_perk_impls(
+        instances = monomorphize_all_perk_impls(
             templates, struct_instantiations, concrete_structs,
             enum_instantiations, concrete_enums,
             substitutor=monomorphizer.substitutor)
-        if not copies:
-            return
-
-        from sushi_lang.semantics.generics.extension_targets import perk_template_id
-        from sushi_lang.semantics.generics.perk_copies import judge_perk_copy
-        from sushi_lang.semantics.generics.instance_growth import type_arguments_size
-        from sushi_lang.semantics.generics.perk_copies import template_base
-        # A fixed order (the size of the type arguments, then the name): the bodies are
-        # checked in this order, and the growth rule reads the calls that they make.
-        ordered = sorted(copies.items(), key=lambda item: (
-            type_arguments_size(template_base(item[1][1].target_type)[1]), item[0]))
-        for (type_name, perk_name), (template, copy) in ordered:
-            if not self.tables.perk_impls.register(copy, type_name,
-                                                   unit_name=template.unit_name):
-                continue
-            # The growth rule records the copy, so that a chain of copies counts it as
-            # it counts a function copy (CE0151). No call has a record yet, so this
-            # cannot refuse; `PerkCopies.judge_cut_copies` judges it after the loop.
-            template_id = perk_template_id(template)
-            if judge_perk_copy(monomorphizer, template_id, copy.target_type, perk_name,
-                               None):
-                continue
-            self._cut_perk_copies.append((template_id, copy.target_type, perk_name))
-            self._adopt_perk_copy(template.unit_name, template.filename, copy,
-                                  compilation_order, monomorphizer, fn_instantiations)
+        # A fixed order (the name), so the copies of the predefined perks are cut in the
+        # same order in each run.
+        for _key, (template, target, type_args) in sorted(instances.items()):
+            self.perk_copies.register_header(template, target, type_args)
 
     def _defaults_home(self, perk_name: str, compilation_order: list[Unit]) -> Optional[Unit]:
         """The home of the default copies of a perk: the unit of the perk (PC18)."""
@@ -1444,19 +1407,20 @@ class SemanticAnalyzer:
         else:
             self._intern_late_type_instantiations(monomorphizer, methods)
 
-    def _cut_templates_for_late_instantiations(self, monomorphizer, compilation_order,
-                                               struct_instantiations,
+    def _cut_templates_for_late_instantiations(self, monomorphizer, struct_instantiations,
                                                enum_instantiations) -> None:
-        """Cut the perk copies for every instantiation interned AFTER the collector ran.
+        """Register the headers of the perk copies for every instantiation interned AFTER
+        the collector ran.
 
-        The generic-target perk-implementation copies are cut from the instantiations
-        the instantiate pass collected, and each instance gets the E3 judge of the
-        generic-target extension templates. A type a generic BODY names -- `let Box@(T)
-        b` in `outer@(T)`, or the return of a generic it calls -- is interned only while
-        that body is substituted, so `Box<string>` existed and had no `show()` (#555).
-        The tables are the authority on what exists: every interned instantiation that
-        was not seen yet gets both here. A copy's body can instantiate more functions and
-        those can intern more types, so this runs to a fixpoint; the bound exists so a
+        The headers of the generic-target perk-implementation copies are registered for
+        the instantiations the instantiate pass collected, and each instance gets the E3
+        judge of the generic-target extension templates. A type a generic BODY names --
+        `let Box@(T) b` in `outer@(T)`, or the return of a generic it calls -- is
+        interned only while that body is substituted, so `Box<string>` existed and had
+        no `show()` (#555). The tables are the authority on what exists: every interned
+        instantiation that was not seen yet gets both here. The copy of a method that the
+        backend calls (`perk_copies.IMPLICIT_METHODS`) can intern more types, so this
+        runs to a fixpoint; the bound exists so a
         pathological program cannot spin, and reaching it drops an instantiation, which
         surfaces as the ordinary CE2008, never as a hang. A call cuts the copy of a
         generic-target extension method (#1196).
@@ -1481,14 +1445,10 @@ class SemanticAnalyzer:
             struct_insts = {(ty.generic_base, ty.generic_args) for ty in late_structs.values()}
             enum_insts = {(ty.generic_base, ty.generic_args) for ty in late_enums.values()}
 
-            fn_instantiations: set = set()
             self._monomorphize_generic_perk_impls(
-                monomorphizer, compilation_order, struct_insts, late_structs,
-                enum_insts, late_enums, fn_instantiations)
+                monomorphizer, struct_insts, late_structs, enum_insts, late_enums)
             self._judge_extension_error_arguments(
                 monomorphizer, [*late_structs.values(), *late_enums.values()])
-            if fn_instantiations:
-                monomorphizer.monomorphize_all_functions(fn_instantiations, compilation_order)
 
     def _intern_late_type_instantiations(self, monomorphizer, extend_defs) -> None:
         """Intern the type instantiations a call-site-solved copy names (risk 1).

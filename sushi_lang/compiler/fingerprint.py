@@ -464,14 +464,17 @@ def _hash_declaration_shapes(hasher: hashlib._Hash, ast: Program, *,
     for sig in sorted(_extension_signature(ext) for ext in all_extensions):
         hasher.update(sig.encode())
 
-    # The monomorphized copies of a GENERIC-target implementation are appended to the
-    # declaring unit's list before this runs, so a new instantiation anywhere in the
-    # program changes that unit's signature list and flips its key. The body comes from
-    # the template, whose source is in the declaring unit's own source hash; the types
-    # the body reads are covered by the held-copies rule (`unit_reuse.holds_template_copies`).
+    # The method copies of a GENERIC-target implementation and the default copies are
+    # appended to the home unit's list when a question reaches them, so a new call
+    # anywhere in the program changes that unit's signature list and flips its own key.
+    # The body comes from the template, whose source is in the home unit's own source
+    # hash; the types the body reads are covered by the held-copies rule
+    # (`unit_reuse.holds_template_copies`). The interface reads no copy: the template is
+    # the interface, and a copy is cut only after the reuse is decided (#1524), so the
+    # interface is the same in a clean and in an incremental build.
     hasher.update(b"PERK_IMPLS:")
     all_impls = [impl for impl in list(ast.perk_impls) + list(ast.generic_perk_impls or ())
-                 if not (interface and impl.is_default_block)]
+                 if not (interface and impl.is_synthesized)]
     impl_sigs = [s for impl in all_impls for s in _perk_impl_signatures(impl)]
     for sig in sorted(impl_sigs):
         hasher.update(sig.encode())

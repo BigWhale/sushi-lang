@@ -1,0 +1,30 @@
+# The method 'a' of a perk template calls 'b' on two different larger copies
+# ('Two@(Wrap@(L), R)' and 'Two@(Box@(L), R)'), and 'b' calls nothing. No method grows on
+# its own, so the program compiles, as its function twin does (#1524).
+# EXPECT_STDOUT_EXACT: "4\n"
+# COMPILE_TIMEOUT_SECONDS: 20
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+struct Box@(T):
+    i32 n
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(Wrap@(L), R) x = Two(1)
+        let Two@(Box@(L), R) y = Two(1)
+        return x.b() + y.b()
+    fn b() i32:
+        return self.n + 1
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.a())
+    return 0

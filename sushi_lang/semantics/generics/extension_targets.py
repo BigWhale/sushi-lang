@@ -673,13 +673,14 @@ def perk_template_id(template: Any) -> TemplateId:
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
 
 
-def perk_copy_key(target: Type, perk: str) -> tuple:
-    """The key of the copy of a perk template for one type: the growth rule reads it
-    (`generics/instance_growth.py`), and the methods of the copy carry it as their
-    `instance_key`, so a copy that their bodies name records it as its parent (#1505).
-    The key derives the name of the type here, so that each site gets the same key."""
+def perk_copy_key(target: Type, perk: str, method: str) -> tuple:
+    """The key of the copy of one method of a perk for one type, written or default: the
+    growth rule reads it (`generics/instance_growth.py`), and the copy carries it as its
+    `instance_key`, so a copy that its body names records it as its parent (#1505). A copy
+    holds one method (#1524), so its chain is the chain of a function. The key derives
+    the name of the type here, so that each site gets the same key."""
     from sushi_lang.semantics.passes.collect.perks import perk_type_name
-    return ("perk", perk_type_name(target), perk)
+    return ("perk", perk_type_name(target), perk, method)
 
 
 def perk_default_name(perk: str, method: str) -> str:

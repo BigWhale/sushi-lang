@@ -1,0 +1,23 @@
+# The method 'a' of a perk template calls 'b' on a copy whose type argument doubles
+# ('Two@(Two@(L, R), Two@(L, R))'), and 'b' calls nothing. No method grows on its own, and a
+# copy holds only the methods that a call reaches, so the program compiles at once (#1524).
+# EXPECT_STDOUT_EXACT: "7\n"
+# COMPILE_TIMEOUT_SECONDS: 10
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) with A:
+    fn a() i32:
+        let Two@(Two@(L, R), Two@(L, R)) w = Two(self.n + 2)
+        return w.b()
+    fn b() i32:
+        return self.n + 1
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.a())
+    return 0

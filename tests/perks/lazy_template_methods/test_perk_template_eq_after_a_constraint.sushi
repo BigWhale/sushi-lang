@@ -1,0 +1,20 @@
+# A perk template gives 'Wrap@(T)' its own 'eq', which is always true. The constraint of
+# 'same' asks first whether 'Wrap@(i32)' implements 'Eq'; then '==' in main calls 'eq'.
+# Both read the copy of 'eq'.
+# EXPECT_STDOUT_EXACT: "true\ntrue\n"
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Eq:
+    fn eq(Wrap@(T) other) bool:
+        return other.n == other.n
+
+fn same@(T: Eq)(T a, T b) bool:
+    return a == b
+
+fn main() i32:
+    let Wrap@(i32) a = Wrap(1)
+    let Wrap@(i32) b = Wrap(2)
+    println(same(a, b))
+    println(a == b)
+    return 0

@@ -1,0 +1,14 @@
+# A perk template gives 'Wrap@(T)' its own 'to_str'. No call names 'to_str': the
+# interpolation calls it. So the copy of 'to_str' is cut with the implementation.
+# EXPECT_STDOUT_EXACT: "wrap 3\n"
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Display:
+    fn to_str() string:
+        return "wrap {self.n}"
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(3)
+    println("{w}")
+    return 0

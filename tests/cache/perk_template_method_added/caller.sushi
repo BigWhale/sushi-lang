@@ -1,0 +1,7 @@
+use "wrap"
+use "bystander"
+
+public fn run() ~:
+    let Wrap@(i32) w = make()
+    println(w.a())
+    return ~

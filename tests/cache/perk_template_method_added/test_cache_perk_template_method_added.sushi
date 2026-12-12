@@ -1,0 +1,13 @@
+# The first build calls one method of a perk template, and the second build calls a second
+# method too, in 'caller'. The copies of the template live in 'wrap', so 'wrap' is rebuilt
+# with the copy of 'c'. The interface of 'wrap' does not change, so 'bystander' stays
+# cached.
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "4\n"
+# EXPECT_STDOUT_EXACT: "4\n5\n"
+# EXPECT_REBUILT: wrap, caller
+# EXPECT_CACHED: bystander, test_cache_perk_template_method_added
+use "caller"
+
+fn main() i32:
+    run()
+    return 0

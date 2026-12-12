@@ -1,0 +1,19 @@
+# The program names a deep instance of the target, 'Wrap@(...)' with ten levels, and calls
+# no perk method. The method 'deep' grows, but no call reaches it, so no copy of it is cut,
+# and the program compiles, as an unused generic function does (#1524).
+# EXPECT_STDOUT_EXACT: "1\n"
+perk Deep:
+    fn deep() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Deep:
+    fn deep() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 1)
+        return w.deep()
+
+fn main() i32:
+    let Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(Wrap@(i32)))))))))) p = Wrap(1)
+    println(p.n)
+    return 0

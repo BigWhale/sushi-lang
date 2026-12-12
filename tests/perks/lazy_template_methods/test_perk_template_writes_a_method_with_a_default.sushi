@@ -1,0 +1,24 @@
+# The perk gives 'name' a default body, and the template writes its own 'name'. Only
+# 'name' and 'tag' are called. The written 'name' runs, and the default 'tag' runs.
+# EXPECT_STDOUT_EXACT: "written\ntag\n"
+perk Named:
+    fn name() string:
+        return "default"
+    fn tag() string:
+        return "tag"
+    fn size() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Named:
+    fn name() string:
+        return "written"
+    fn size() i32:
+        return self.n
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(3)
+    println(w.name())
+    println(w.tag())
+    return 0

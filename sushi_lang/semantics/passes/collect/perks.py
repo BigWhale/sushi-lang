@@ -326,13 +326,15 @@ class GenericPerkImplTable(RefusalRecord):
 
 @dataclass(frozen=True)
 class HeldImpl:
-    """One implementation the table holds: a written one, the copy of a template, or the
+    """One implementation the table holds: a written one, the header of the copy of a
+    template, the block of the copy of one written method of a template (`is_cut`), or the
     block of default copies of an implementation (`is_default`, in the unit of the perk)."""
     type_name: str
     perk_name: str
     impl: ExtendWithDef
     unit_name: Optional[str]
     is_default: bool = False
+    is_cut: bool = False
 
 
 @dataclass(frozen=True)
@@ -363,6 +365,12 @@ class PerkImplementationTable:
     # `materialize_default_methods` makes each block.
     defaults: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
     default_units: Dict[Tuple[str, str], Optional[str]] = field(default_factory=dict)
+
+    # The method slot of the copy of a template (#1524): for each (type, perk) whose
+    # implementation is the header of a copy (`perk_copy_header`), the blocks of the
+    # written methods that a question reached, one method each. They live in the unit of
+    # the template, as the header does.
+    cuts: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
 
     def register(self, impl: ExtendWithDef, type_name: str,
                  *, unit_name: Optional[str] = None) -> bool:
@@ -396,10 +404,31 @@ class PerkImplementationTable:
         previous = self.implementations.get(key)
         self.implementations[key] = impl
         self.units[key] = unit_name
-        # The default copies of the displaced implementation go with it.
+        # The default copies and the method copies of the displaced implementation go
+        # with it.
         self.defaults.pop(key, None)
         self.default_units.pop(key, None)
+        self.cuts.pop(key, None)
         return previous
+
+    def register_cut(self, block: ExtendWithDef, type_name: str) -> bool:
+        """Add the block of the copy of one written method of a template to the method
+        slot of its header. False when the slot holds that method already, or when the
+        implementation of the pair is not the header of a copy of the same template."""
+        key = (type_name, block.perk_name)
+        header = self.implementations.get(key)
+        if (header is None or header.copy_of is None or header.copy_of is not block.copy_of
+                or any(self.has_cut(type_name, block.perk_name, method.name)
+                       for method in block.methods)):
+            return False
+        self.cuts.setdefault(key, []).append(block)
+        return True
+
+    def has_cut(self, type_name: str, perk_name: str, method_name: str) -> bool:
+        """Does the method slot of this pair hold the copy of `method_name`?"""
+        return any(method.name == method_name
+                   for block in self.cuts.get((type_name, perk_name), ())
+                   for method in block.methods)
 
     def register_defaults(self, block: ExtendWithDef, type_name: str,
                           *, unit_name: Optional[str] = None) -> bool:
@@ -435,7 +464,7 @@ class PerkImplementationTable:
         perk = self.perks.get(impl.perk_name) if self.perks is not None else None
         if perk is None:
             return []
-        written = {method.name for method in impl.methods}
+        written = written_names(impl)
         return [method for method in perk.methods
                 if method.default is not None and method.name not in written]
 
@@ -445,7 +474,7 @@ class PerkImplementationTable:
         perk = self.perks.get(impl.perk_name) if self.perks is not None else None
         if perk is None:
             return []
-        return missing_methods_of(perk, {method.name for method in impl.methods})
+        return missing_methods_of(perk, written_names(impl))
 
     def detached(self, **changes) -> 'PerkImplementationTable':
         """A copy with the implementations in dicts of its own and no cut-on-miss hook:
@@ -457,7 +486,9 @@ class PerkImplementationTable:
             by_perk={name: set(types) for name, types in self.by_perk.items()},
             units=dict(self.units),
             defaults={key: list(blocks) for key, blocks in self.defaults.items()},
-            default_units=dict(self.default_units), on_perk_miss=None, **changes)
+            default_units=dict(self.default_units),
+            cuts={key: list(blocks) for key, blocks in self.cuts.items()},
+            on_perk_miss=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
@@ -538,7 +569,8 @@ class PerkImplementationTable:
 
         With no type, in the order of registration; with a type, in the order of the
         type's perk set, which `get_method` and `providing_perk` take the first of. The
-        blocks of default copies of an implementation come directly after it.
+        blocks of the method copies and then of the default copies of an implementation
+        come directly after it.
         """
         if type_name is None:
             keys = list(self.implementations)
@@ -550,6 +582,8 @@ class PerkImplementationTable:
             impl = self.implementations.get(key)
             if impl is not None:
                 yield HeldImpl(key[0], key[1], impl, self.units.get(key))
+            for block in self.cuts.get(key, ()):
+                yield HeldImpl(key[0], key[1], block, self.units.get(key), is_cut=True)
             for block in self.defaults.get(key, ()):
                 yield HeldImpl(key[0], key[1], block, self.default_units.get(key),
                                is_default=True)
@@ -724,6 +758,14 @@ class PerkImplementationTable:
                 static: bool = False) -> Optional['FuncDef']:
         found = next(self.methods_of(type_name, name=method_name, static=static), None)
         return found.method if found is not None else None
+
+
+def written_names(impl: ExtendWithDef) -> Set[str]:
+    """The names of the methods that `impl` writes. A block of the copy of a template
+    holds only the methods that a question reached (#1524): the template writes the
+    others."""
+    source = impl.copy_of if impl.copy_of is not None else impl
+    return {method.name for method in source.methods}
 
 
 def missing_methods_of(perk: PerkDef, written: Set[str]) -> List[str]:

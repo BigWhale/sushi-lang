@@ -25,9 +25,9 @@ ASKERS = {
     ("semantics/generics/extensions.py", "target_methods_of"):
         "what an instance has: the E3 judge of each instance, the shadowing check",
     ("semantics/generics/extensions.py", "monomorphize_all_perk_impls"):
-        "the eager and late perk-template copies",
+        "the headers of the perk-template copies of each instance",
     ("semantics/generics/perk_copies.py", "PerkCopies.__call__"):
-        "the array perk-template copies, cut on a miss",
+        "the headers of the perk-template copies, registered on a miss",
     ("semantics/passes/types/calls/statics.py", "_interned_static_target"):
         "the late copy of a static",
     ("semantics/passes/types/calls/methods.py", "instantiate_array_extension"):
@@ -50,6 +50,8 @@ CUTTING_CALLS = {"monomorphize_extension_method", "monomorphize_perk_impl",
 
 # A function that cuts or queues a copy and asks no predicate itself, with the reason.
 CUT_WITHOUT_ASKING = {
+    ("semantics/generics/perk_copies.py", "PerkCopies._cut_method"):
+        "cuts a method only under the header of its template, and each writer of a header asked",
     ("semantics/semantic_analyzer.py", "SemanticAnalyzer._drain_pending_array_extensions"):
         "cuts what a call queued, and every queue writer asked",
     ("semantics/passes/types/calls/statics.py", "_add_late_static_copy"):

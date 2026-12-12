@@ -1,0 +1,23 @@
+# The method 'a' of a perk template calls the method 'b' on a larger instance of the target.
+# 'b' calls nothing, so no method grows. A copy holds only the methods that a call reaches,
+# so the copy for the larger instance has 'b' alone, and the program compiles, as its
+# function twin does (#1524).
+# EXPECT_STDOUT_EXACT: "7\n"
+perk A:
+    fn a() i32
+    fn b() i32
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with A:
+    fn a() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(self.n + 2)
+        return w.b()
+    fn b() i32:
+        return self.n + 1
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(4)
+    println(w.a())
+    return 0

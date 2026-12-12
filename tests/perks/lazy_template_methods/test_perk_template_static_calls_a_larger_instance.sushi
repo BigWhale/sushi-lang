@@ -1,0 +1,22 @@
+# A method of a perk template calls a static method on a larger instance of the target.
+# The static method does not grow, so the program compiles, as its function twin does
+# (#1524).
+# EXPECT_STDOUT_EXACT: "2\n"
+perk Make:
+    fn one() i32
+    static fn make() Self
+
+struct Wrap@(T):
+    i32 n
+
+extend@(T) Wrap@(T) with Make:
+    fn one() i32:
+        let Wrap@(Wrap@(T)) w = Wrap.make()
+        return w.n
+    static fn make() Wrap@(T):
+        return Wrap(2)
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap.make()
+    println(w.one())
+    return 0
