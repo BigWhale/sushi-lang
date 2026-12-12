@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-12
+
+Fixes after the perk contracts. A perk method on a concrete type now follows the reach of
+its implementation, as a public extension does, so a program that calls `i32.default()`
+or a perk method of another unit with no import of that unit needs a change. Recursive
+perk bounds compile, a refused perk implementation gives one diagnostic and not two, and
+`--write-ll` works on a program of more than one unit.
+
 ### Changed
 
 - **BREAKING: a perk method on a concrete type needs the implementing unit in reach
