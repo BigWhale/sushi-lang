@@ -1,0 +1,33 @@
+# common_version gives the one version of all the inputs. Two inputs with different versions
+# give UcdError.VersionMismatch with the first file, its version, the other file and its
+# version. An input with no version line gives UcdError.NoVersion.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "18.0.0\nmismatch: EastAsianWidth.txt 18.0.0, emoji/emoji-data.txt 17.0.0\ntwo Unicode data files have different versions\nno version: extracted/DerivedGeneralCategory.txt\n"
+# EXPECT_NO_LEAKS: true
+use <toolchain/unicode>
+
+fn check(List@(string) texts) ~:
+    let List@(string) paths = List.new()
+    paths.push("EastAsianWidth.txt")
+    paths.push("extracted/DerivedGeneralCategory.txt")
+    paths.push("emoji/emoji-data.txt")
+    match common_version(paths, texts):
+        Result.Ok(v) -> println(v)
+        Result.Err(UcdError.VersionMismatch(a, va, b, vb)) ->
+            println("mismatch: {a} {va}, {b} {vb}")
+            println(UcdError.VersionMismatch(a.clone(), va.clone(), b.clone(), vb.clone()).text())
+        Result.Err(UcdError.NoVersion(file)) -> println("no version: {file}")
+        Result.Err(e) -> println(e.text())
+
+fn texts(string dgc, string emoji_version) List@(string):
+    let List@(string) out = List.new()
+    out.push("# EastAsianWidth-18.0.0.txt\n")
+    out.push(dgc.clone())
+    out.push("# emoji-data.txt\n#\n# Version: {emoji_version}\n")
+    return out
+
+fn main() i32:
+    check(texts("# DerivedGeneralCategory-18.0.0.txt\n", "18.0.0"))
+    check(texts("# DerivedGeneralCategory-18.0.0.txt\n", "17.0.0"))
+    check(texts("0300..036F ; Mn\n", "18.0.0"))
+    return 0

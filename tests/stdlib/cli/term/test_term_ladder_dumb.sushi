@@ -3,6 +3,9 @@
 # EXPECT_STDOUT_EXACT: "false\n"
 # EXPECT_NO_LEAKS: true
 # TEST_ENV: TERM=dumb
+# TEST_ENV_UNSET: NO_COLOR
+# TEST_ENV_UNSET: CLICOLOR_FORCE
+# TEST_ENV_UNSET: CLICOLOR
 use <cli/term>
 
 fn main() i32:

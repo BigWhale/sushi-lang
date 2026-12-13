@@ -50,9 +50,10 @@ and the rules of a negation, a float operation, a comparison and a cast, so a bo
 constant cannot disagree. The fold keeps the value of each node for each type that a read
 asked for, so a nest is folded one time.
 
-**The back end is not the blocker.** `_materialize_constant` (`backend/codegen_llvm.py`)
-builds an `ir.ArrayType` initializer of any length, and `_register_global_constant` (same
-file) puts it in `.rodata` with internal linkage. A table of 256 or 32768 entries needs no new back-end work. Only the front end has
+**The back end is not the blocker.** The converter of a constant (`constant_initializer`,
+`backend/constants/enum_initializers.py`) builds an `ir.ArrayType` initializer of any
+length, and a read of a part of the constant puts it in a private read-only global
+(`static_address`, `backend/slir/values.py`). A table of 256 or 32768 entries needs no new back-end work. Only the front end has
 no way to write one.
 
 **One compile-time loop exists, and it is not usable here.** `unroll_expands`
@@ -239,7 +240,7 @@ array_element: expr (";" expr)?
 
 | Target | Emission |
 |---|---|
-| a `const` | expand into the existing `_materialize_constant` initializer, in `.rodata` |
+| a `const` | expand into the existing constant initializer (`constant_initializer`), in `.rodata` |
 | a fixed local | a fill loop or a memset. Never N stores |
 | `from([v; n])` | reserve the capacity once, then a fill loop or a memset. Never N pushes |
 

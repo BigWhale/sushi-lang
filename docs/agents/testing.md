@@ -55,9 +55,10 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
   the second build of a rebuild fixture, each library build) whose flags do not spell
   `--opt`. A fixture that spells `--opt` keeps its level, and `NO_OPT_FLAG` keeps the
   compiler default. At a level other than the compiler default (`mem2reg`), a fixture with
-  `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is NOT APPLICABLE, unless it
-  spells `--opt` in `COMPILER_FLAGS` or has `NO_OPT_FLAG`: the inliner can remove the
-  function that the directive names. `EXPECT_IR_NO_FUNCTION` still runs. The nightly
+  `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION` or `EXPECT_IR_GLOBAL` is NOT
+  APPLICABLE, unless it spells `--opt` in `COMPILER_FLAGS` or has `NO_OPT_FLAG`: the
+  optimizer can remove the function or the global that the directive names.
+  `EXPECT_IR_NO_FUNCTION` and `EXPECT_IR_NO_GLOBAL` still run. The nightly
   workflow `.github/workflows/nightly-o2.yml` runs `python tests/run_tests.py --opt O2` on
   Linux.
 
@@ -108,7 +109,9 @@ Each step has a runner test under `tests/unit/runner/`.
   included: `CE0112, CE0112` is two, so a fixture can assert that a fault is reported
   once), `EXPECT_IR_HOLDS` / `EXPECT_IR_LACKS` (a text in the IR of one function),
   `EXPECT_IR_FUNCTION` / `EXPECT_IR_NO_FUNCTION` (a glob over the symbols the IR defines;
-  with no `$` it reads the stem after the unit: `Box__string_tag`), `COMPILER_FLAGS` (extra
+  with no `$` it reads the stem after the unit: `Box__string_tag`), `EXPECT_IR_GLOBAL` /
+  `EXPECT_IR_NO_GLOBAL` (the same glob over the globals the IR defines; a declaration with
+  no initializer is no definition), `COMPILER_FLAGS` (extra
   `sushic` flags; a flag the runner owns is refused). The IR directives describe the IR at
   the level of the fixture (`mem2reg` unless `COMPILER_FLAGS` sets `--opt`). At `O2` and
   `O3` the inliner can remove the function that a directive names.
@@ -152,6 +155,11 @@ Each step has a runner test under `tests/unit/runner/`.
   `tests/test_metadata.py` (#604). A file name must still be UNIQUE across `tests/`,
   because the runners report and quarantine by name (gate:
   `tests/unit/runner/test_fixture_identity_is_its_path.py`).
+- The binary gets the environment of the runner, then each `TEST_ENV` variable.
+  `TEST_ENV_UNSET: <NAME>` (one name for each line) removes a variable first, so a
+  variable that the developer exports cannot change the result (#1507). Both runs, the
+  run of the binary and the leak re-run, get the environment from one helper,
+  `fixture_env` (`tests/enhanced_test_runner.py`).
 - The runner reads a fixture as BYTES. A directive block it cannot decode FAILS the
   fixture. To give the binary a byte that is not UTF-8, write `\xNN` in a `CMD_ARGS`
   argument or a `TEST_ENV` value (`\\` is one backslash); the directive block stays

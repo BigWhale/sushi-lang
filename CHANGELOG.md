@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`sushic --purge-old-cache` (#1336).** The flag deletes the entries of the per-user
+  cache (`~/.sushi/cache/compiler/`) that this compiler cannot use: each `stdlib/<key>/`
+  directory whose key no `--opt` and `--overflow` value of this compiler gives, and each
+  grammar file of another grammar. It prints each deleted path. With no source file, it
+  exits after the purge.
+
 ## [0.19.1] - 2026-12-12
 
 Fixes after the perk contracts. A perk method on a concrete type now follows the reach of

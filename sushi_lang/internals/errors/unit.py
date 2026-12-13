@@ -83,7 +83,7 @@ _add(ErrorMessage("CE3017", Severity.ERROR,
 
 _add(ErrorMessage("CE3018", Severity.ERROR,
     "no source file to compile",
-    Category.UNIT, "`sushic` needs a `.sushi` file to compile, unless the run only rebuilds the standard library (`--build-stdlib`) or only removes the cache (`--clean-cache`). Name the source file: `sushic app.sushi`."))
+    Category.UNIT, "`sushic` needs a `.sushi` file to compile, unless the run only rebuilds the standard library (`--build-stdlib`) or only removes a cache (`--clean-cache`, `--purge-old-cache`). Name the source file: `sushic app.sushi`."))
 
 _add(ErrorMessage("CE3019", Severity.ERROR,
     "cannot write '{path}': '{directory}' is not a directory",

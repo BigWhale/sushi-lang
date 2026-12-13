@@ -356,6 +356,31 @@ that an extension copy is not made when no call reaches it.
 - The runner adds `--write-ll --no-incremental`, as for `EXPECT_IR_HOLDS`. The directive
   may be repeated
 
+#### EXPECT_IR_GLOBAL / EXPECT_IR_NO_GLOBAL
+
+Asserts that the emitted LLVM IR defines a global, or defines no global, whose symbol
+matches a pattern. Use it for a rule about which globals the compiler makes, for example
+that a `const` gets no global of its own.
+
+```sushi
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_NO_GLOBAL: helpers$TABLE
+# EXPECT_IR_GLOBAL: .const.*
+```
+
+- The pattern is read as for `EXPECT_IR_FUNCTION`: one glob, the STEM of a symbol when it
+  has no `$`, the full symbol when it has one
+- A global is a line `@<symbol> = ...` of the IR. A declaration (`external global`, with no
+  initializer) defines nothing, so the declaration of a `var` of another unit does not
+  match. A function is no global
+- `EXPECT_IR_GLOBAL` asks for at least one match, `EXPECT_IR_NO_GLOBAL` for none. Put a
+  twin `EXPECT_IR_GLOBAL` beside an absence where you can
+- The IR is the module after the optimizer, and Global DCE removes a global that nothing
+  reads at `O1` and above. So a fixture about a global usually adds
+  `# COMPILER_FLAGS: --opt none`
+- The runner adds `--write-ll --no-incremental`, as for `EXPECT_IR_HOLDS`. The directive
+  may be repeated
+
 #### EXPECT_DUMP_SHIR / EXPECT_DUMP_SLIR
 
 Compares a dump of the program with a golden file beside the fixture:
@@ -465,6 +490,26 @@ Set environment variables for the compiled binary.
 - Use it instead of baking the developer's host environment into an expected-stdout
   snapshot: a test that prints `getenv("HOME")` is otherwise unreproducible
 
+#### TEST_ENV_UNSET
+
+Remove a variable from the environment of the compiled binary.
+
+```sushi
+# TEST_ENV: CLICOLOR_FORCE=1
+# TEST_ENV_UNSET: NO_COLOR
+# TEST_ENV_UNSET: TERM
+```
+
+- One variable name per directive; repeat the directive to remove several variables. A
+  value that is not one name (`A B`, `A=1`) fails the fixture
+- The binary gets the environment of the shell that starts the runner. `TEST_ENV` can
+  only add or change a variable, so a variable that the developer exports (for example
+  `NO_COLOR`) can change the result of a fixture. Remove each variable that the program
+  reads and that the fixture does not set
+- The runner removes the variables, then applies `TEST_ENV`. A name in both directives
+  fails the fixture
+- Also applied to the `EXPECT_NO_LEAKS` re-run
+
 #### TEST_CWD
 
 Run the compiled binary in a specific working directory.
@@ -554,11 +599,11 @@ build spell `--opt` (`COMPILER_FLAGS`, `REBUILD_FLAGS`, `LIB_FLAGS`). A fixture'
 `--opt` always wins.
 
 At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`,
-`EXPECT_IR_LACKS` or `EXPECT_IR_FUNCTION` is NOT APPLICABLE: the runner does not compile it,
-and the summary gives the reason. These directives read the IR of a named function at the
-level of the fixture, and the inliner can remove that function. A fixture that spells
-`--opt` in `COMPILER_FLAGS`, or has `NO_OPT_FLAG`, still runs. `EXPECT_IR_NO_FUNCTION`
-always runs.
+`EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION` or `EXPECT_IR_GLOBAL` is NOT APPLICABLE: the runner
+does not compile it, and the summary gives the reason. These directives read the IR of a
+named function or global at the level of the fixture, and the optimizer can remove it. A
+fixture that spells `--opt` in `COMPILER_FLAGS`, or has `NO_OPT_FLAG`, still runs.
+`EXPECT_IR_NO_FUNCTION` and `EXPECT_IR_NO_GLOBAL` always run.
 
 `NO_OPT_FLAG` is the one way to build with no `--opt` flag in such a run, so that the
 fixture stays at the compiler default:
@@ -725,6 +770,9 @@ fixture file itself, because the one set of directives describes both steps.
   temporary directory. A run never writes the home directory of the user.
 - Use it in each fixture that reads what the per-user cache does: the objects of the
   bundled stdlib units are there, not in the project cache.
+- The fixture may commit a home (a stale cache, for example). The runner removes the group
+  and other write bits of each entry of the copy of the home, because the compiler does not
+  trust a cache that another user can write, and a checkout with umask 002 sets these bits.
 - An empty path, an absolute path, or a path with a `..` part fails the fixture.
 
 #### SECOND_BUILD_IN

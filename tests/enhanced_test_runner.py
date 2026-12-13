@@ -8,6 +8,7 @@ import io
 import re
 import subprocess
 import signal
+import stat
 import sys
 import tempfile
 import shutil
@@ -16,7 +17,7 @@ import json
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, Iterable, List, Tuple, Optional
 import threading
 import time
 import os
@@ -119,6 +120,16 @@ def paint(message: str) -> str:
 
 
 # --- sticky progress bar -----------------------------------------------------
+
+def _make_private(home: Path) -> None:
+    """Remove the group and other write bits of each entry of a committed fixture home. A
+    checkout with umask 002 sets them, and the compiler does not trust such a cache."""
+    if not home.exists():
+        return
+    for entry in [home, *home.rglob("*")]:
+        if not entry.is_symlink():
+            entry.chmod(entry.stat().st_mode & ~(stat.S_IWGRP | stat.S_IWOTH))
+
 
 def _clock(seconds: float) -> str:
     """Format a duration as MM:SS (or HH:MM:SS past an hour), matching tqdm."""
@@ -322,6 +333,17 @@ def ir_functions(ir_text: str) -> Dict[str, str]:
     return bodies
 
 
+# The head of one global definition in the IR, and the symbol it defines. A declaration
+# (`external global`, with no initializer) defines nothing.
+_IR_GLOBAL = re.compile(r'^@(?:"([^"]+)"|([^\s=]+)) = (?!external )')
+
+
+def ir_globals(ir_text: str) -> List[str]:
+    """The symbol of each global the IR defines, in written order."""
+    return [match.group(1) or match.group(2)
+            for match in map(_IR_GLOBAL.match, ir_text.splitlines()) if match is not None]
+
+
 def ir_function(bodies: Dict[str, str], function: str) -> List[str]:
     """The symbols that define the source function `function`: the bare name, or the name
     behind its unit (`unit$name`)."""
@@ -329,12 +351,13 @@ def ir_function(bodies: Dict[str, str], function: str) -> List[str]:
             if symbol == function or symbol.endswith("$" + function)]
 
 
-# How many matching symbols a failed EXPECT_IR_NO_FUNCTION names; it counts the rest.
+# How many matching symbols a failed EXPECT_IR_NO_FUNCTION or EXPECT_IR_NO_GLOBAL names;
+# it counts the rest.
 IR_SYMBOLS_SHOWN = 5
 
 
-def ir_symbols_matching(bodies: Dict[str, str], pattern: str) -> List[str]:
-    """The symbols that the glob `pattern` matches.
+def ir_symbols_matching(symbols: Iterable[str], pattern: str) -> List[str]:
+    """The symbols of `symbols` that the glob `pattern` matches.
 
     A pattern with no `$` reads the STEM of a symbol, the text after its last `$`, so
     after its unit (`collections$iter$List__i32_enumerate` has the stem
@@ -342,8 +365,8 @@ def ir_symbols_matching(bodies: Dict[str, str], pattern: str) -> List[str]:
     reads the whole symbol, so it can name the unit too (`*left$Pack__i32_tag`).
     """
     if "$" in pattern:
-        return [symbol for symbol in bodies if fnmatch.fnmatchcase(symbol, pattern)]
-    return [symbol for symbol in bodies
+        return [symbol for symbol in symbols if fnmatch.fnmatchcase(symbol, pattern)]
+    return [symbol for symbol in symbols
             if fnmatch.fnmatchcase(symbol.rpartition("$")[2], pattern)]
 
 
@@ -352,24 +375,17 @@ def check_ir(ll_path: Path, metadata: TestMetadata, message: str) -> Tuple[bool,
 
     For EXPECT_IR_HOLDS and EXPECT_IR_LACKS, a function that no symbol defines, or that
     two symbols define, fails the fixture: the directive must name one body.
-    EXPECT_IR_FUNCTION asks for at least one symbol that its pattern matches, and
-    EXPECT_IR_NO_FUNCTION for none.
+    EXPECT_IR_FUNCTION and EXPECT_IR_GLOBAL ask for at least one symbol that the pattern
+    matches, and EXPECT_IR_NO_FUNCTION and EXPECT_IR_NO_GLOBAL for none.
     """
     if not ll_path.is_file():
         return False, f"✗ Compilation: the compiler wrote no IR at {ll_path}"
-    bodies = ir_functions(ll_path.read_text(encoding="utf-8"))
-    problems = []
-    for pattern, defined in metadata.ir_function_expectations or []:
-        symbols = ir_symbols_matching(bodies, pattern)
-        if defined and not symbols:
-            problems.append(f"{pattern}: expected the IR to define a function that the "
-                            f"pattern matches, and it defines none")
-        elif not defined and symbols:
-            shown = ", ".join(symbols[:IR_SYMBOLS_SHOWN])
-            more = len(symbols) - IR_SYMBOLS_SHOWN
-            problems.append(f"{pattern}: expected the IR to define no function that the "
-                            f"pattern matches, and it defines {shown}"
-                            + (f", and {more} more" if more > 0 else ""))
+    ir_text = ll_path.read_text(encoding="utf-8")
+    bodies = ir_functions(ir_text)
+    problems = [
+        *_symbol_problems(bodies, metadata.ir_function_expectations, "function"),
+        *_symbol_problems(ir_globals(ir_text), metadata.ir_global_expectations, "global"),
+    ]
     for function, text, holds in metadata.ir_expectations or []:
         symbols = ir_function(bodies, function)
         if len(symbols) != 1:
@@ -382,6 +398,24 @@ def check_ir(ll_path: Path, metadata: TestMetadata, message: str) -> Tuple[bool,
     if problems:
         return False, "✗ Compilation: the IR differs\n  " + "\n  ".join(problems)
     return True, message
+
+
+def _symbol_problems(symbols: Iterable[str], expectations: List[Tuple[str, bool]],
+                     kind: str) -> List[str]:
+    """Each expectation `(pattern, defined)` that the defined `symbols` of one `kind` break."""
+    problems = []
+    for pattern, defined in expectations or []:
+        matched = ir_symbols_matching(symbols, pattern)
+        if defined and not matched:
+            problems.append(f"{pattern}: expected the IR to define a {kind} that the "
+                            f"pattern matches, and it defines none")
+        elif not defined and matched:
+            shown = ", ".join(matched[:IR_SYMBOLS_SHOWN])
+            more = len(matched) - IR_SYMBOLS_SHOWN
+            problems.append(f"{pattern}: expected the IR to define no {kind} that the "
+                            f"pattern matches, and it defines {shown}"
+                            + (f", and {more} more" if more > 0 else ""))
+    return problems
 
 
 def stdout_contains(stdout: str, expected: str) -> bool:
@@ -444,6 +478,15 @@ class TestResult:
 def result_failed(result: TestResult) -> bool:
     """The fixture ran and did not pass. A fixture that is not applicable did not run."""
     return not result.total_success and not result.not_applicable
+
+
+def fixture_env(metadata: TestMetadata) -> Dict[str, str]:
+    """The environment of a fixture binary: the environment of the runner without each
+    `TEST_ENV_UNSET` variable, then each `TEST_ENV` variable. So output that depends on
+    the host (getenv, getcwd with TEST_CWD) is the same on each machine."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in metadata.test_env_unset}
+    return {**env, **metadata.test_env}
 
 
 def binary_command(binary_path: Path, metadata: TestMetadata) -> List[str]:
@@ -865,6 +908,8 @@ class TestRunner:
         root = home / "fixture"
         shutil.copytree(test_file.parent, root,
                         ignore=shutil.ignore_patterns(REBUILD_DIR, "__sushi_cache__"))
+        if metadata.fixture_sushi_home is not None:
+            _make_private(root / metadata.fixture_sushi_home)
         # In its own directory the compiler picks its own cache, as it does for a user,
         # unless the fixture spells one relative to that directory.
         cache: Optional[Path] = home / "cache"
@@ -1394,9 +1439,7 @@ class TestRunner:
             # Prepare stdin input if specified
             stdin_input = metadata.stdin_input if metadata.stdin_input else None
 
-            # A test may pin its environment (TEST_ENV) and working directory (TEST_CWD)
-            # so host-dependent output (getenv/getcwd) is deterministic across machines.
-            run_env = {**os.environ, **(metadata.test_env or {})}
+            run_env = fixture_env(metadata)
 
             # Execute the binary
             result = subprocess.run(
@@ -1457,7 +1500,7 @@ class TestRunner:
             preload = {"LD_PRELOAD": str(shim)}
 
         cmd = binary_command(binary_path, metadata)
-        run_env = {**os.environ, **(metadata.test_env or {}), **preload}
+        run_env = {**fixture_env(metadata), **preload}
         if metadata.expect_no_overread:
             run_env[GUARD_ENV] = "1"
         guarded = run_env.get(GUARD_ENV) == "1"

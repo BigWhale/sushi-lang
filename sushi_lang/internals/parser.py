@@ -87,6 +87,7 @@ def _reject_nested_doc_open(token: Token) -> Token:
 _RUNTIME_OPTIONS = frozenset({"postlex", "lexer_callbacks"})
 
 GRAMMAR_CACHE_ENV = "SUSHI_GRAMMAR_CACHE_DIR"
+GRAMMAR_DIR = "grammar"
 
 
 def grammar_cache_dir() -> Optional[Path]:
@@ -98,7 +99,7 @@ def grammar_cache_dir() -> Optional[Path]:
     override = os.environ.get(GRAMMAR_CACHE_ENV)
     if override:
         return None if override == "off" else Path(override)
-    return compiler_cache_dir("grammar")
+    return compiler_cache_dir(GRAMMAR_DIR)
 
 
 def _build_lark(grammar_text: str, grammar_path: Path, options: dict[str, Any]) -> Lark:
@@ -140,6 +141,16 @@ def _store(parser: Lark, cache_dir: Path, cache_file: Path) -> None:
             pass
 
 
+def _cache_file_name(grammar_path: Path, grammar_text: str, stored: dict[str, Any]) -> str:
+    key = hashlib.sha256("\0".join((
+        grammar_text,
+        repr(sorted(stored.items())),
+        lark.__version__,
+        "%d.%d" % sys.version_info[:2],
+    )).encode("utf-8")).hexdigest()[:32]
+    return f"{grammar_path.stem}-{key}.lark"
+
+
 def cached_lark(grammar_path: Path, cache_dir: Optional[Path], **options: Any) -> Lark:
     """A LALR `Lark` for `grammar_path`, with its tables kept in `cache_dir`.
 
@@ -154,13 +165,7 @@ def cached_lark(grammar_path: Path, cache_dir: Optional[Path], **options: Any) -
     if cache_dir is None or not trusted_dir(cache_dir):
         return _build_lark(grammar_text, grammar_path, options)
 
-    key = hashlib.sha256("\0".join((
-        grammar_text,
-        repr(sorted(stored.items())),
-        lark.__version__,
-        "%d.%d" % sys.version_info[:2],
-    )).encode("utf-8")).hexdigest()[:32]
-    cache_file = cache_dir / f"{grammar_path.stem}-{key}.lark"
+    cache_file = cache_dir / _cache_file_name(grammar_path, grammar_text, stored)
 
     loaded = _load_cached(cache_file, runtime)
     if loaded is not None:
@@ -182,7 +187,19 @@ def build_parser() -> Lark:
     every delimiter mistake, in every position, with the caret on the delimiter --
     see docs/design/documentation.md section 4.
     """
-    options: dict[str, Any] = dict(
+    # A broken grammar.lark raises GrammarError here -- an ICE.
+    return cached_lark(GRAMMAR_PATH, grammar_cache_dir(), **_parser_options())
+
+
+def grammar_cache_file_name() -> str:
+    """The name of the file that holds the tables of the current grammar in the grammar
+    cache. `--purge-old-cache` keeps this file and deletes the others."""
+    stored = {k: v for k, v in _parser_options().items() if k not in _RUNTIME_OPTIONS}
+    return _cache_file_name(GRAMMAR_PATH, GRAMMAR_PATH.read_text(encoding="utf-8"), stored)
+
+
+def _parser_options() -> dict[str, Any]:
+    return dict(
         parser="lalr",
         start=["start", "expr"],
         propagate_positions=True,
@@ -195,8 +212,6 @@ def build_parser() -> Lark:
             "DOC_BLOCK": _outside_holes(_reject_nested_doc_open),
         },
     )
-    # A broken grammar.lark raises GrammarError here -- an ICE.
-    return cached_lark(GRAMMAR_PATH, grammar_cache_dir(), **options)
 
 
 def parse_hole(text: str):

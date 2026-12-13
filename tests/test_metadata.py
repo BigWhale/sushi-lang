@@ -61,6 +61,8 @@ class TestMetadata:
     cmd_args: Optional[List[str]] = None  # Command-line arguments for runtime test
     stdin_input: Optional[str] = None  # Standard input to provide to the test
     test_env: Optional[Dict[str, str]] = None  # Env vars to set for the runtime binary
+    # `TEST_ENV_UNSET`: the variables to remove from the environment of the runtime binary.
+    test_env_unset: Optional[List[str]] = None
     test_cwd: Optional[str] = None  # Working directory to run the runtime binary in
     # `ONLY_ON`: the one platform the fixture runs on (a value of PLATFORMS), or None.
     only_on: Optional[str] = None
@@ -131,6 +133,8 @@ class TestMetadata:
     # defined), in written order. A pattern with no `$` reads the stem, the symbol after
     # its unit.
     ir_function_expectations: Optional[List[Tuple[str, bool]]] = None
+    # Which globals the emitted IR must define or must not define, as for the functions.
+    ir_global_expectations: Optional[List[Tuple[str, bool]]] = None
     # The golden file of each dump the fixture compares: kind ("shir", "slir") -> the
     # name of a file beside the fixture. The runner asks the compiler for each dump.
     golden_dumps: Optional[Dict[str, str]] = None
@@ -151,6 +155,8 @@ class TestMetadata:
             self.expect_error_code = []
         if self.test_env is None:
             self.test_env = {}
+        if self.test_env_unset is None:
+            self.test_env_unset = []
         if self.compiler_flags is None:
             self.compiler_flags = []
         if self.lib_flags is None:
@@ -179,6 +185,8 @@ class TestMetadata:
             self.ir_expectations = []
         if self.ir_function_expectations is None:
             self.ir_function_expectations = []
+        if self.ir_global_expectations is None:
+            self.ir_global_expectations = []
         if self.golden_dumps is None:
             self.golden_dumps = {}
         if self.directive_errors is None:
@@ -212,7 +220,8 @@ class TestMetadata:
     @property
     def reads_the_ir(self) -> bool:
         """A directive that reads the emitted IR, so the compilation must write it."""
-        return bool(self.ir_expectations or self.ir_function_expectations)
+        return bool(self.ir_expectations or self.ir_function_expectations
+                    or self.ir_global_expectations)
 
     @property
     def level_bound(self) -> bool:
@@ -222,7 +231,8 @@ class TestMetadata:
         if self.no_opt_flag or spells(self.compiler_flags, OPT_FLAG):
             return False
         return bool(self.ir_expectations
-                    or any(defined for _, defined in self.ir_function_expectations))
+                    or any(defined for _, defined in self.ir_function_expectations)
+                    or any(defined for _, defined in self.ir_global_expectations))
 
     @property
     def declares_a_rebuild(self) -> bool:
@@ -523,6 +533,26 @@ def _test_env(metadata: TestMetadata, value: str, test_file: Path) -> None:
         _warn(f"Invalid TEST_ENV value in {test_file}: {value}")
 
 
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _test_env_unset(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    name = value.strip()
+    if _ENV_NAME.fullmatch(name):
+        metadata.test_env_unset.append(name)
+    else:
+        metadata.directive_errors.append(
+            f"TEST_ENV_UNSET takes the name of one variable, not {value!r}")
+
+
+def _check_env_unset(metadata: TestMetadata) -> None:
+    """A variable that `TEST_ENV` sets and `TEST_ENV_UNSET` removes is a contradiction."""
+    for name in metadata.test_env_unset:
+        if name in metadata.test_env:
+            metadata.directive_errors.append(
+                f"TEST_ENV sets {name} and TEST_ENV_UNSET removes it; keep one of the two")
+
+
 # The platforms `ONLY_ON` can name, by `sys.platform`.
 PLATFORMS = {'linux': 'linux', 'darwin': 'macos'}
 
@@ -668,8 +698,9 @@ def _ir_expectation(directive: str, holds: bool):
 _SYMBOL_PATTERN = re.compile(r"[A-Za-z0-9_.$*?]+")
 
 
-def _ir_function(directive: str, defined: bool):
-    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`."""
+def _ir_symbol(directive: str, field_name: str, defined: bool):
+    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`, and
+    `EXPECT_IR_GLOBAL: <pattern>` / `EXPECT_IR_NO_GLOBAL: <pattern>`."""
     def handle(metadata: TestMetadata, value: str, test_file: Path) -> None:
         pattern = _unquote(value).strip()
         if not _SYMBOL_PATTERN.fullmatch(pattern):
@@ -677,7 +708,7 @@ def _ir_function(directive: str, defined: bool):
                 f"{directive} takes one symbol pattern (`*` and `?` allowed), "
                 f"not {value!r}")
             return
-        metadata.ir_function_expectations.append((pattern, defined))
+        getattr(metadata, field_name).append((pattern, defined))
     return handle
 
 
@@ -729,6 +760,7 @@ VALUED_DIRECTIVES = {
     'CMD_ARGS': _cmd_args,
     'STDIN_INPUT': _set('stdin_input', _text),
     'TEST_ENV': _test_env,
+    'TEST_ENV_UNSET': _test_env_unset,
     # Working directory to run the binary in, so getcwd()-style output is
     # host-independent (e.g. TEST_CWD: / yields a deterministic "/").
     'TEST_CWD': _set('test_cwd', str),
@@ -755,8 +787,11 @@ VALUED_DIRECTIVES = {
     'OUTPUT_PATH': _output_path,
     'EXPECT_IR_HOLDS': _ir_expectation('EXPECT_IR_HOLDS', True),
     'EXPECT_IR_LACKS': _ir_expectation('EXPECT_IR_LACKS', False),
-    'EXPECT_IR_FUNCTION': _ir_function('EXPECT_IR_FUNCTION', True),
-    'EXPECT_IR_NO_FUNCTION': _ir_function('EXPECT_IR_NO_FUNCTION', False),
+    'EXPECT_IR_FUNCTION': _ir_symbol('EXPECT_IR_FUNCTION', 'ir_function_expectations', True),
+    'EXPECT_IR_NO_FUNCTION': _ir_symbol('EXPECT_IR_NO_FUNCTION', 'ir_function_expectations',
+                                        False),
+    'EXPECT_IR_GLOBAL': _ir_symbol('EXPECT_IR_GLOBAL', 'ir_global_expectations', True),
+    'EXPECT_IR_NO_GLOBAL': _ir_symbol('EXPECT_IR_NO_GLOBAL', 'ir_global_expectations', False),
     **{dump.directive: _golden_dump(dump) for dump in GOLDEN_DUMPS},
 }
 
@@ -819,6 +854,7 @@ def parse_test_metadata(test_file: Path) -> TestMetadata:
         metadata.directive_errors.append(f"the directives cannot be read: {e}")
 
     _release_lib_flag(metadata, test_file)
+    _check_env_unset(metadata)
     _check_opt_out(metadata, 'NO_OVERFLOW_FLAG', metadata.no_overflow_flag, OVERFLOW_FLAG)
     _check_opt_out(metadata, 'NO_OPT_FLAG', metadata.no_opt_flag, OPT_FLAG)
 

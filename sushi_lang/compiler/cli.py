@@ -203,6 +203,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Remove __sushi_cache__/ directory and exit",
     )
     cache.add_argument(
+        "--purge-old-cache",
+        action="store_true",
+        help="Remove the per-user cache entries that this compiler cannot use",
+    )
+    cache.add_argument(
         "--cache-dir",
         metavar="PATH",
         help="Custom cache directory location (default: __sushi_cache__/)",
@@ -263,6 +268,16 @@ def _run(session: Session) -> int:
             print(f"Removed cache: {cm.cache_path}")
         else:
             print("No cache found.")
+        if not args.source:
+            return 1 if session.reporter.has_warnings else 0
+
+    if args.purge_old_cache:
+        from sushi_lang.compiler.cache import purge_old_user_cache
+        removed = purge_old_user_cache()
+        for path in removed:
+            print(f"Removed old cache: {path}")
+        if not removed:
+            print("No old cache found.")
         if not args.source:
             return 1 if session.reporter.has_warnings else 0
 

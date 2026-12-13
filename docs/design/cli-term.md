@@ -242,6 +242,11 @@ hand in the format of the real files, committed beside the fixtures.
   - the table unit of the stdlib (6.3);
   - a fixture that holds every case of `GraphemeBreakTest.txt` and checks `graphemes`.
 - The output is deterministic: the same inputs give the same bytes.
+- All six inputs must have one Unicode version. The first line of a file is
+  `# <Name>-<version>.txt`, where `<Name>` is the base name of the file. The first line of
+  `emoji-data.txt` has no version, so the generator reads its line `# Version: <version>`.
+  A file with no version line, or two files with different versions, is an error (exit 2).
+  The header of the fixture names the version.
 - The parsing code that fixtures must reach goes in a stdlib unit under
   `src_sushi/toolchain/` (the rule of `toolchain/README.md`), and the program stays thin.
 
