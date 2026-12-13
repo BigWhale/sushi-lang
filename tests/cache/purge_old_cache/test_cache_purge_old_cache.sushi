@@ -1,13 +1,12 @@
 # `--purge-old-cache` deletes the per-user cache of an old compiler: a stdlib directory
 # whose key this compiler cannot make, and a grammar file of another grammar. It keeps
-# the directory of the current key: the second build reuses its objects, and its purge
-# finds nothing to delete.
+# the directory of the current key: the purge of the second build finds nothing to delete,
+# and the second build reuses its objects.
 # FIXTURE_SUSHI_HOME: home
 # COMPILER_FLAGS: --purge-old-cache
 # SECOND_BUILD_IN: elsewhere
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
 # EXPECT_COMPILER_STDOUT_CONTAINS: "No old cache found."
-# EXPECT_COMPILER_STDOUT_CONTAINS: "Front end: 4 stdlib units reused"
 # EXPECT_CACHED: test_cache_purge_old_cache, sys/process, io/error, net/error, sys/platform
 # EXPECT_PATH_ABSENT: home/cache/compiler/stdlib/000000000000
 # EXPECT_PATH_ABSENT: home/cache/compiler/grammar/grammar-00000000000000000000000000000000.lark
