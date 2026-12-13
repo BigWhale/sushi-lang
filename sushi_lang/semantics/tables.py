@@ -80,6 +80,11 @@ class SymbolTables:
     # copy at once and checks its body after the per-unit loop. None outside the
     # per-unit passes.
     request_function_instance: object = None
+    # The analyzer's record of each call that asks for a copy, with the key of the copy and
+    # the (span, file) of the call, also when the copy is cut already (#1527). It records
+    # nothing outside the per-unit passes.
+    record_copy_asker: Callable[[object, tuple], None] = field(
+        default=lambda *_call: None, repr=False, compare=False)
     # The templates whose check reported an error (#1070). The reporter mutes every copy
     # of one: the template said each fault one time, at its own spans.
     refused_templates: set = field(default_factory=set)

@@ -500,7 +500,7 @@ class PerkImplementationTable:
             defaults={key: list(blocks) for key, blocks in self.defaults.items()},
             default_units=dict(self.default_units),
             cuts={key: list(blocks) for key, blocks in self.cuts.items()},
-            on_perk_miss=None, **changes)
+            on_perk_miss=None, on_answer=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
@@ -539,6 +539,10 @@ class PerkImplementationTable:
     # Told of each lookup by type while the body passes of a bundled stdlib unit record
     # (`unit_reuse.BodyRecord.perk_question`). None otherwise.
     on_question: Optional[Callable[..., None]] = field(
+        default=None, repr=False, compare=False)
+    # Told of each method that `get_method` answers by type, so the analyzer records the
+    # call that asks for a method copy that is cut already (#1527). None otherwise.
+    on_answer: Optional[Callable[['FuncDef'], None]] = field(
         default=None, repr=False, compare=False)
 
     # The program's perks, set by `SymbolTables`: an opaque type parameter answers the
@@ -652,6 +656,8 @@ class PerkImplementationTable:
             found = self._method(type_name, method_name, static)
         if found is None:
             found = self._template_method(target_type, method_name, static)
+        elif self.on_answer is not None:
+            self.on_answer(found)
         return found
 
     def providing_perk(self, target_type: 'Type', method_name: str, *,

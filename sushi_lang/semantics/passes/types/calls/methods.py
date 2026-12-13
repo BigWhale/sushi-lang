@@ -221,6 +221,7 @@ def _queue_extension_instantiation(validator: 'TypeValidator', template, target_
     tables = validator.tables
     if validator.body_record is not None:
         validator.body_record.refuse(f"a call asks for a copy of the template {template.name}")
+    tables.record_copy_asker(("method", *key), (site, validator.reporter.filename))
     if key in tables.queued_extension_keys:
         return
     tables.queued_extension_keys.add(key)

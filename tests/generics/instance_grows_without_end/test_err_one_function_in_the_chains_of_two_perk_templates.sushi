@@ -1,0 +1,33 @@
+# One generic function `go` is in the growing chains of two perk templates. A report of the
+# chain of `Wrap` does not stop the chain of `Box`: two CE0151, one at each call of `go` in a
+# method (#1527).
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_one_function_in_the_chains_of_two_perk_templates.sushi:22:16: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_one_function_in_the_chains_of_two_perk_templates.sushi:27:16: error [CE0151]"
+perk P:
+    fn m() i32
+
+struct Wrap@(T):
+    i32 n
+
+struct Box@(T):
+    i32 n
+
+fn go@(U: P)(U x) i32:
+    return x.m()
+
+extend@(T) Wrap@(T) with P:
+    fn m() i32:
+        let Wrap@(Wrap@(T)) w = Wrap(1)
+        return go(w)
+
+extend@(T) Box@(T) with P:
+    fn m() i32:
+        let Box@(Box@(T)) b = Box(1)
+        return go(b)
+
+fn main() i32:
+    let Wrap@(i32) w = Wrap(1)
+    let Box@(i32) b = Box(1)
+    println(go(w) + go(b))
+    return 0

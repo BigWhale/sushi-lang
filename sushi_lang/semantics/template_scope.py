@@ -84,7 +84,8 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
     overlay = dataclasses.replace(
         tables, structs=overlay_structs(tables.structs), enums=overlay_enums(tables.enums),
         perk_impls=tables.perk_impls.detached(promised={}),
-        request_function_instance=None, pending_extension_instantiations=[],
+        request_function_instance=None, record_copy_asker=lambda *_call: None,
+        pending_extension_instantiations=[],
         queued_extension_keys=set(), refused_extension_keys=set())
     monomorphizer = Monomorphizer(
         reporter=reporter, constraint_validator=None,

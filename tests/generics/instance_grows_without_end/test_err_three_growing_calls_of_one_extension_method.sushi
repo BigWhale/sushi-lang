@@ -1,0 +1,20 @@
+# A generic-target extension method with three calls of itself, each on a larger instance:
+# three CE0151, one at each call, in a short time (#1527).
+# COMPILE_TIMEOUT_SECONDS: 3
+# EXPECT_ERROR_CODES_EXACT: CE0151, CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_extension_method.sushi:15:12: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_extension_method.sushi:15:21: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_three_growing_calls_of_one_extension_method.sushi:15:30: error [CE0151]"
+struct Two@(L, R):
+    i32 n
+
+extend@(L, R) Two@(L, R) fa() i32:
+    let Two@(Two@(L, R), R) x = Two(1)
+    let Two@(L, Two@(L, R)) y = Two(1)
+    let Two@(Two@(R, L), L) z = Two(1)
+    return x.fa() + y.fa() + z.fa()
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(w.fa())
+    return 0

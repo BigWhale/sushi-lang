@@ -225,6 +225,13 @@ class PerkCopies:
             site, parent = self.asker
             self.monomorphizer.record_copy_site(block.methods[0].instance_key, site, parent)
 
+    def answered(self, method: Any) -> None:
+        """A lookup in the call that asks now answered `method`: when it is the copy of a
+        method, the call is one more asker of that copy (#1527)."""
+        key = getattr(method, "instance_key", None)
+        if self.judges_growth and self.asker is not None and key is not None:
+            self.monomorphizer.record_asker(key, self.asker[0])
+
     def _places(self, block: Any, refused: int) -> bool:
         """Is the body of the copy in `block` placed and checked? Not when its cut refused
         an instance (`refused` is the count of refusals before the cut): the refusal

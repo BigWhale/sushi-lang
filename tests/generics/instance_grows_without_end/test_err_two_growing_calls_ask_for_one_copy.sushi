@@ -1,0 +1,20 @@
+# The calls `fa(y)` and `fa(t)` name the same copy from `fa@(i32, i32)`. The chains of `fa(t)`
+# go through that copy too, so a copy that a reported call asked for first is still checked
+# while an unreported call asks for it: three CE0151, one at each call (#1527).
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE0151, CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_two_growing_calls_ask_for_one_copy.sushi:15:12: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_two_growing_calls_ask_for_one_copy.sushi:15:20: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_two_growing_calls_ask_for_one_copy.sushi:15:28: error [CE0151]"
+struct Two@(L, R):
+    i32 n
+
+fn fa@(L, R)(Two@(L, R) s) i32:
+    let Two@(Two@(L, R), R) x = Two(1)
+    let Two@(L, Two@(L, R)) y = Two(1)
+    let Two@(R, Two@(R, R)) t = Two(1)
+    return fa(x) + fa(y) + fa(t)
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(fa(w))
+    return 0
