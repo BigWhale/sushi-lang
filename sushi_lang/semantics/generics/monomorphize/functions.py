@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Dict, Iterator, Tuple, Set, Optional, TYPE_CHECKING
 import copy
 import typing
-from collections import deque
 
 from sushi_lang.semantics.ast import Expr
 from sushi_lang.semantics.generics.name_mangling import mangle_function_name
@@ -351,14 +350,24 @@ class FunctionMonomorphizer:
         target_program = program_or_units if is_single_file else None
         units = None if is_single_file else program_or_units
 
-        sites = self.monomorphizer.sites
-        worklist = deque(functions_in_site_order(function_instantiations, sites))
+        from sushi_lang.semantics.generics.extension_targets import function_instance_key
+        from sushi_lang.semantics.generics.instance_growth import GrowFirst
+
+        monomorphizer = self.monomorphizer
+        sites = monomorphizer.sites
+
+        def instance(item) -> tuple:
+            unit, name, args = item
+            return function_instance_key(unit, name, args), ("fn", unit, name), args
+
+        worklist = GrowFirst(lambda item: monomorphizer.growth_depth(*instance(item)))
+        worklist.add(functions_in_site_order(function_instantiations, sites))
         processed = set()
 
-        self.monomorphizer.pending_instantiations = set()
+        monomorphizer.pending_instantiations = set()
 
         while worklist:
-            unit_name, func_name, type_args = worklist.popleft()
+            unit_name, func_name, type_args = worklist.pop()
 
             if (unit_name, func_name, type_args) in processed:
                 continue
@@ -366,6 +375,12 @@ class FunctionMonomorphizer:
 
             generic_func = self._generic_def(unit_name, func_name)
             if generic_func is None:
+                continue
+            if ((unit_name, func_name, type_args) not in monomorphizer.func_cache
+                    and monomorphizer.only_reported_calls_ask(
+                        *instance((unit_name, func_name, type_args)))):
+                monomorphizer.refuse_in_silence(
+                    function_instance_key(unit_name, func_name, type_args))
                 continue
 
             concrete_func = self.monomorphize_function(generic_func, type_args)
@@ -430,7 +445,7 @@ class FunctionMonomorphizer:
                 defer_to=self.monomorphizer.late_bodies,
             )
 
-            worklist.extend(functions_in_site_order(
+            worklist.add(functions_in_site_order(
                 self.monomorphizer.pending_instantiations, sites))
             self.monomorphizer.pending_instantiations.clear()
 
@@ -465,6 +480,7 @@ class FunctionMonomorphizer:
             return
         from sushi_lang.semantics.generics.extension_targets import function_instance_key
         key = function_instance_key(unit, name, type_args)
+        self.monomorphizer.record_asker(key, (loc, self._asking_file))
         if key in self.monomorphizer.sites:
             return
         self.monomorphizer.sites[key] = (loc, self._asking_file)

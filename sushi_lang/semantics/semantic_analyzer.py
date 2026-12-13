@@ -146,6 +146,14 @@ def _copy_entry(node: Any) -> _CopyEntry:
                           f"{type(node).__name__}")
 
 
+def _copy_key(node: Any) -> object:
+    """The key of a copy for the growth rule, or None: a perk copy holds one method, and a
+    written implementation has no key."""
+    if isinstance(node, ExtendWithDef):
+        node = node.methods[0] if node.methods else None
+    return getattr(node, "instance_key", None)
+
+
 class SemanticAnalyzer:
     """Semantic analysis coordinator that runs all semantic analysis passes."""
 
@@ -300,6 +308,7 @@ class SemanticAnalyzer:
         finally:
             # A miss in the backend is a miss: every copy it needs was cut here.
             self.tables.perk_impls.on_perk_miss = None
+            self.tables.perk_impls.on_answer = None
 
     def _report_muted_superperks(self) -> None:
         """CE4022 for each constraint refusal muted for a missing superperk (#1474).
@@ -791,6 +800,7 @@ class SemanticAnalyzer:
         from sushi_lang.semantics.generics.perk_copies import PerkCopies
         self.perk_copies = PerkCopies(self.tables, monomorphizer)
         self.tables.perk_impls.on_perk_miss = self.perk_copies
+        self.tables.perk_impls.on_answer = self.perk_copies.answered
         return monomorphizer
 
     def _resolved_instantiations(self, type_instantiations) -> tuple[set, set]:
@@ -1051,11 +1061,20 @@ class SemanticAnalyzer:
         # A function copy cut after the per-unit loop started -- a late request of the
         # typecheck pass, or a call in an extension copy -- is checked in the same round
         # (#1155). Checking it can request another, so it is part of the same fixpoint.
+        #
+        # The copies are checked in the grow-first order (`instance_growth.GrowFirst`,
+        # #1527): a copy whose chain grew is checked alone and first, so a chain that
+        # grows without end reaches its refusal after about `MAX_GROWTH` checks. The other
+        # copies are checked in rounds, as before. A growing copy that only reported calls
+        # ask for is not checked: the program failed, and its chains add no new fault.
+        from sushi_lang.semantics.generics.instance_growth import GrowFirst
         from sushi_lang.semantics.passes.finite_types import table_marks
 
         checked = 0
         growing_rounds = 0
         bound = self.MAX_NEW_TYPE_ROUNDS + self._template_count()
+        order: GrowFirst[tuple[Unit, Any]] = GrowFirst(
+            lambda copy: monomorphizer.growth_depth(_copy_key(copy[1])))
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
@@ -1068,19 +1087,26 @@ class SemanticAnalyzer:
             batch = self.monomorphized_extensions[checked:]
             functions = self._place_late_functions(monomorphizer, compilation_order)
             self._check_late_instance_clash(compilation_order, functions)
-            if not batch and not functions and not perk_copies:
+            checked = len(self.monomorphized_extensions)
+            units = {u.name: u for u in compilation_order if u.ast is not None}
+            order.add([(units[ext.home_unit or ""], ext) for ext in batch]
+                      + perk_copies + functions)
+            if order.has_growing():
+                copy = order.pop()
+                key = _copy_key(copy[1])
+                if monomorphizer.only_reported_calls_ask(key):
+                    monomorphizer.refuse_in_silence(key)
+                else:
+                    self._check_copies([copy], monomorphizer)
+                continue
+            copies = order.take_round()
+            if not copies:
                 if self.reuse is not None and self._fall_back(
                         self.reuse.drifted(compilation_order, self.monomorphized_extensions,
                                            drop_type_names(self.tables.perk_impls)),
                         monomorphizer):
                     continue
                 break
-            checked = len(self.monomorphized_extensions)
-            units = {u.name: u for u in compilation_order if u.ast is not None}
-            copies: list[tuple[Unit, Any]] = [
-                (units[ext.home_unit or ""], ext) for ext in batch]
-            copies += perk_copies
-            copies += functions
             self._check_copies(copies, monomorphizer)
             if marks != table_marks(self.tables.structs, self.tables.enums):
                 growing_rounds += 1
@@ -1215,6 +1241,7 @@ class SemanticAnalyzer:
         waits in `late_bodies`, and `_check_array_extensions` puts it in and checks it.
         """
         monomorphizer.late_bodies = []
+        self.tables.record_copy_asker = monomorphizer.record_asker
         self.tables.request_function_instance = (
             lambda key, site, parent, reporter: self._request_function_instance(
                 monomorphizer, compilation_order, key, site, parent, reporter))

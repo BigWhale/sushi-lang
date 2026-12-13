@@ -1,0 +1,25 @@
+# A generic function with four calls of itself, each on a larger instance: four faults, so four
+# CE0151, one at each call. A chain that grows is followed first and to its end, and a copy
+# that only reported calls ask for is not checked, so the time does not grow with the count of
+# calls (#1527).
+# COMPILE_TIMEOUT_SECONDS: 3
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE0151, CE0151, CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_of_one_function.sushi:20:12: error [CE0151]: the copies of the function 'fa' grow without end: this call names the copy 'fa@(Two@(Two@(Two@(Two@(Two@(Two@(Two@(Two@(i32, i32), i32), i32), i32), i32), i32), i32), i32), i32)', which has a larger type argument."
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_of_one_function.sushi:20:20: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_of_one_function.sushi:20:28: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_of_one_function.sushi:20:36: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_of_one_function.sushi:24:13"
+struct Two@(L, R):
+    i32 n
+
+fn fa@(L, R)(Two@(L, R) s) i32:
+    let Two@(Two@(L, R), R) x = Two(1)
+    let Two@(L, Two@(L, R)) y = Two(1)
+    let Two@(Two@(R, L), L) z = Two(1)
+    let Two@(R, Two@(R, L)) u = Two(1)
+    return fa(x) + fa(y) + fa(z) + fa(u)
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(fa(w))
+    return 0

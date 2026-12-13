@@ -27,6 +27,7 @@ FILLED_LATER = {
     "refused_extension_keys": "the typecheck pass",
     "intern_generic_ref": "the analyzer's late interner",
     "request_function_instance": "the analyzer's late function request",
+    "record_copy_asker": "the analyzer's record of each call that asks for a copy (#1527)",
     "check_call_constraints": "the analyzer's constraint check for one call site",
     "refused_templates": "the typecheck pass's template check (#1070)",
     "checked_templates": "the typecheck pass's template check (#1070)",

@@ -4510,6 +4510,15 @@ passes of the home unit, as the per-unit loop lowers a unit after `scope`. A cop
 its home unit, and a unit lists its copies in the order of their names, which hold the type
 arguments, never in the order of the fixpoint.
 
+The fixpoint checks the copies grow-first (`instance_growth.GrowFirst`, #1527), and so does the
+early worklist of the function copies (`monomorphize_all_functions`). A copy whose chain holds
+a smaller copy of its template is checked alone and first, and the copies that its body asks
+for are checked in the order of the calls. The other copies are checked in rounds, as before,
+and only a round counts toward the bound. A chain that grows without end thus reaches the
+refusal of the growth rule after about `MAX_GROWTH` copies, and not after every copy of
+`MAX_GROWTH - 1` levels. A growing copy that only calls with a CE0151 of its template ask for
+(`Monomorphizer.askers`, `reported_calls`) is refused in silence, with no check of its body.
+
 A monomorphized instance carries its declaring unit, so the SLIR functions group into one
 module per unit (8.2), and the per-unit `.o` cache keys on the same fingerprints.
 

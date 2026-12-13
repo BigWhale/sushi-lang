@@ -82,6 +82,11 @@ class Monomorphizer:
     # growing call reached through another chain, and is silent (#1505). A refusal at
     # another site is a fault of its own.
     growing_sites: Set[object] = field(default_factory=set)
+    # Each (site, template) pair of the copies of each cycle that CE0151 reported, and
+    # the sites of every call that asks for each copy, by key (#1527). A growing copy
+    # that only reported calls ask for is not checked (`only_reported_calls_ask`).
+    reported_calls: Set[tuple] = field(default_factory=set)
+    askers: Dict[object, Set[tuple]] = field(default_factory=dict)
     # How many instantiations a constraint refused. The analyzer STOPS the whole-program
     # analysis after the monomorphize step when this is non-zero (Ruling 4, #579): no copy
     # was cut for a refused instantiation, and the per-unit passes would only read the
@@ -336,8 +341,53 @@ class Monomorphizer:
         the first ones only. The growth rule reads both (CE0151)."""
         if site is not None:
             self.sites.setdefault(key, site)
+            self.record_asker(key, site)
         if parent is not None and parent != key:
             self.parents.setdefault(key, parent)
+
+    def record_asker(self, key: object, site: Optional[tuple]) -> None:
+        """A call at `site`, (span, file), asks for the copy `key`: each call is kept."""
+        found = site_id(site)
+        if found is not None:
+            self.askers.setdefault(key, set()).add(found)
+
+    def growth_depth(self, key: object, template: object = None,
+                     type_args: Optional[Tuple[Type, ...]] = None) -> int:
+        """How many smaller copies of its template the chain of `key` holds. A key that the
+        rule judged has its record; a key that waits for its cut gives its template and
+        type arguments."""
+        from sushi_lang.semantics.generics.instance_growth import (
+            growth_depth, type_arguments_size)
+        if template is None:
+            record = self.instance_records.get(key)
+            if record is None:
+                return 0
+            template, size = record
+        else:
+            size = type_arguments_size(type_args or ())
+        return growth_depth(key, template, size, self.parents, self.instance_records)
+
+    def only_reported_calls_ask(self, key: object, template: object = None,
+                                type_args: Optional[Tuple[Type, ...]] = None) -> bool:
+        """Is `key` a growing copy that only calls with a CE0151 of its template ask for?
+
+        Its chains end in a refusal that each of those calls has, so the copy is refused
+        in silence, with no check of its body (#1527). A call that no CE0151 reported
+        keeps the copy, so the chains through that call are still followed.
+        """
+        if not self.reported_calls:
+            return False
+        depth = self.growth_depth(key, template, type_args)
+        if template is None:
+            template = self.instance_records[key][0] if depth else None
+        askers = self.askers.get(key)
+        return bool(depth and askers and all(
+            (site, template) in self.reported_calls for site in askers))
+
+    def refuse_in_silence(self, key: object) -> None:
+        """Refuse `key` as a later reach of a reported chain: CE0151, said one time."""
+        self.constraint_violations += 1
+        self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
 
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
                        kind: str, name: str, instance: str, force: bool = False) -> bool:
@@ -363,9 +413,12 @@ class Monomorphizer:
             return False
         site = site_id(sites.get(key))
         if site is None or site not in self.growing_sites:
-            self.growing_sites.update(
-                site_id(sites.get(copy)) for copy in cycle_copies(key, parents, records))
+            cycle = cycle_copies(key, parents, records)
+            self.growing_sites.update(site_id(sites.get(copy)) for copy in cycle)
             self.growing_sites.discard(None)
+            self.reported_calls.update(
+                (site_id(sites.get(copy)), records[copy][0]) for copy in cycle
+                if site_id(sites.get(copy)) is not None)
             span, filename = sites.get(key, (None, None))
             builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
                                    kind=kind, name=name, instance=instance)

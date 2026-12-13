@@ -219,6 +219,11 @@ def declared_or_late_instance(validator: TypeValidator, ref: e.GlobalRef,
     record = validator.body_record
     if record is not None and not validator.in_template_check:
         record.instance((template.unit_name, template.name, type_args))
+    if not validator.in_template_check:
+        from sushi_lang.semantics.generics.extension_targets import function_instance_key
+        validator.tables.record_copy_asker(
+            function_instance_key(template.unit_name, template.name, type_args),
+            (site or ref.loc, validator.reporter.filename))
     sig = _declared_instance(validator, template, mangled)
     if sig is None:
         request = validator.tables.request_function_instance

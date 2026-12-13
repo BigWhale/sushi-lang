@@ -13,11 +13,15 @@ earlier copies of the same template in the chain that are smaller than the new o
 A finite chain makes no such count: a chain of different templates names each template
 one time, a copy that calls itself with the same type arguments is the same key, and a
 written type argument (`wrap(nom Box(5))`) grows one time and stops.
+
+The copies are cut and checked in the grow-first order (`GrowFirst`, #1527): a copy whose
+chain already grew is followed first, to its end, so the first refusal comes after about
+`MAX_GROWTH` copies and not after every copy of `MAX_GROWTH - 1` levels.
 """
 from __future__ import annotations
 
-from collections import Counter
-from typing import Any, Iterable, Iterator, Protocol
+from collections import Counter, deque
+from typing import Any, Callable, Generic, Iterable, Iterator, List, Optional, Protocol, TypeVar
 
 from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import Type
@@ -88,9 +92,10 @@ def cycle_copies(key: object, parents: Lookup,
     return [copy for copy, record in chain if counts[record[0]] > 1 or record[0] == first]
 
 
-def grows_without_end(key: object, template: object, size: int,
-                      parents: Lookup, records: Lookup) -> bool:
-    """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?
+def growth_depth(key: object, template: object, size: int, parents: Lookup,
+                 records: Lookup, limit: Optional[int] = None) -> int:
+    """How many earlier copies of `template` that are smaller than `size` the chain that
+    ends at `key` holds, up to `limit`.
 
     `records` holds the template and the size of each key that was judged.
     """
@@ -98,6 +103,55 @@ def grows_without_end(key: object, template: object, size: int,
     for copy, record in chain_records(key, parents, records):
         if copy != key and record[0] == template and record[1] < size:
             smaller += 1
-            if smaller >= MAX_GROWTH:
-                return True
-    return False
+            if limit is not None and smaller >= limit:
+                break
+    return smaller
+
+
+def grows_without_end(key: object, template: object, size: int,
+                      parents: Lookup, records: Lookup) -> bool:
+    """Does the chain that ends at `key` hold `MAX_GROWTH` smaller copies of `template`?"""
+    return growth_depth(key, template, size, parents, records, MAX_GROWTH) >= MAX_GROWTH
+
+
+Item = TypeVar("Item")
+
+
+class GrowFirst(Generic[Item]):
+    """The order in which the copies are cut and checked: a copy whose chain grew is
+    followed first (#1527).
+
+    A copy with a growth depth of 0 (`growth_depth`) waits in a round, in the order of its
+    request, as before. A copy whose chain already holds a smaller copy of its template
+    goes on a stack: the last one added is taken first, and the copies that one body
+    asks for are taken in the order of the calls. So a chain that grows reaches the
+    refusal of the rule after about `MAX_GROWTH` copies, and each copy that does not grow
+    keeps its order. `depth` gives the growth depth of an item when it is added.
+    """
+
+    def __init__(self, depth: Callable[[Item], int]) -> None:
+        self._depth = depth
+        self._round: deque = deque()
+        self._growing: List[Item] = []
+
+    def add(self, items: Iterable[Item]) -> None:
+        """Add the copies that one step asked for, in the order of the requests."""
+        growing = []
+        for item in items:
+            (growing if self._depth(item) else self._round).append(item)
+        self._growing.extend(reversed(growing))
+
+    def has_growing(self) -> bool:
+        return bool(self._growing)
+
+    def __bool__(self) -> bool:
+        return bool(self._growing or self._round)
+
+    def pop(self) -> Item:
+        """The next copy: the top of the stack, else the first copy of the round."""
+        return self._growing.pop() if self._growing else self._round.popleft()
+
+    def take_round(self) -> List[Item]:
+        """Every copy of the round, when no growing copy waits."""
+        items, self._round = list(self._round), deque()
+        return items

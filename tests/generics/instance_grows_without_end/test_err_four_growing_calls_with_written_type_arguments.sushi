@@ -1,0 +1,23 @@
+# The program of four growing calls, with the type arguments written at each call: the copies
+# are cut in the monomorphize pass, before any body is checked. Four CE0151, one at each call,
+# in a short time (#1527).
+# COMPILE_TIMEOUT_SECONDS: 3
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE0151, CE0151, CE0151, CE0151
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_with_written_type_arguments.sushi:18:12: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_with_written_type_arguments.sushi:18:36: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_with_written_type_arguments.sushi:18:60: error [CE0151]"
+# EXPECT_STDERR_CONTAINS: "test_err_four_growing_calls_with_written_type_arguments.sushi:18:84: error [CE0151]"
+struct Two@(L, R):
+    i32 n
+
+fn fa@(L, R)(Two@(L, R) s) i32:
+    let Two@(Two@(L, R), R) x = Two(1)
+    let Two@(L, Two@(L, R)) y = Two(1)
+    let Two@(Two@(R, L), L) z = Two(1)
+    let Two@(R, Two@(R, L)) u = Two(1)
+    return fa@(Two@(L, R), R)(x) + fa@(L, Two@(L, R))(y) + fa@(Two@(R, L), L)(z) + fa@(R, Two@(R, L))(u)
+
+fn main() i32:
+    let Two@(i32, i32) w = Two(4)
+    println(fa(w))
+    return 0
