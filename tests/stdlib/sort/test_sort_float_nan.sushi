@@ -16,7 +16,10 @@ fn main() i32:
     foreach(i in 0..xs.len()):
         if (i > 0):
             line := "{line} "
-        line := "{line}{xs[i]}"
+        if (xs[i] == xs[i]):
+            line := "{line}{xs[i]}"
+        else:
+            line := "{line}nan"
     println(line)
     println(xs.binary_search(3.0).realise(-1))
     let f64[] zs = from([-1.0, 0.0, 1.0])
