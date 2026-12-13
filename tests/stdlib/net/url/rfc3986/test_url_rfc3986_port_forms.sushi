@@ -1,0 +1,24 @@
+# RFC 3986 3.2.3: port = *DIGIT. An empty port is valid and text() omits it
+# with its `:`. Leading zeros are valid, so their count is not limited. The
+# value must still be 1 to 65535, because the Url keeps 0 for "no port".
+# EXPECT_STDOUT_EXACT: "[http://h:/] port 0 text http://h/\n[http://[::1]:/a] port 0 text http://[::1]/a\n[foo://h:] port 0 text foo://h\n[http://h:000000080/] port 80 text http://h/\n[http://h:0000008080/] port 8080 text http://h:8080/\n[http://h:000/] bad port\n[http://h:0065536/] bad port\n[http://h:-1/] bad port\n[http://h:+1/] bad port\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] port {u.port} text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http://h:/")
+    show("http://[::1]:/a")
+    show("foo://h:")
+    show("http://h:000000080/")
+    show("http://h:0000008080/")
+    show("http://h:000/")
+    show("http://h:0065536/")
+    show("http://h:-1/")
+    show("http://h:+1/")
+    return 0

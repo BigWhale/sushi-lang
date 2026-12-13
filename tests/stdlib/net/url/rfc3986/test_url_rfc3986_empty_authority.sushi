@@ -1,0 +1,19 @@
+# RFC 3986 3.2.2 lets the host be empty, and RFC 8089 2 uses that for the
+# common `file` form. RFC 3986 3.2.3 lets the port be empty, and text() then
+# writes no `:`. The four lines are the reproduction of issue 1540.
+# EXPECT_STDOUT_EXACT: "file:///etc/hosts -> file:///etc/hosts\nfile://localhost/etc/hosts -> file://localhost/etc/hosts\nhttp://h:/a -> http://h/a\nfoo:// -> foo://\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("{text} -> {u.text()}")
+        Result.Err(e) -> println("{text} refused: {e.text()}")
+
+fn main() i32:
+    show("file:///etc/hosts")
+    show("file://localhost/etc/hosts")
+    show("http://h:/a")
+    show("foo://")
+    return 0
