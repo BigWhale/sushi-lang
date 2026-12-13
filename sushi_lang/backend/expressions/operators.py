@@ -74,10 +74,14 @@ def emit_number_comparison(codegen: 'LLVMCodegen', op: str, lhs: ir.Value, rhs: 
                            operand_type: 'Optional[Type]') -> ir.Value:
     """The i1 answer of a comparison of two numbers of one type.
 
-    A float compares ordered, so a NaN operand answers false. An integer compares by the
-    sign of `operand_type`. The operator and the array reductions read this one rule.
+    A float compares ordered, so a NaN operand answers false, except for `!=`: it is the
+    IEEE negation of `==` and compares unordered, so a NaN operand answers true. An integer
+    compares by the sign of `operand_type`. The operator and the array reductions read this
+    one rule.
     """
     if isinstance(lhs.type, (ir.FloatType, ir.DoubleType)):
+        if op == NE_OP:
+            return codegen.builder.fcmp_unordered(op, lhs, rhs)
         return codegen.builder.fcmp_ordered(op, lhs, rhs)
 
     for operand in (lhs, rhs):

@@ -1083,7 +1083,8 @@ replacement wins in every position: the operator, a field of another derived met
 `contains` and `index_of`, and a `HashMap` key.
 
 **Two float equalities.** A bare float `==` is IEEE: `NaN == NaN` is false, and `-0.0 == 0.0`
-is true. A float that a type HOLDS uses a total rule instead: `-0.0` equals `0.0`, every
+is true. A bare float `!=` is the IEEE negation of `==`: it is true when an operand is a NaN,
+so `x != x` is true exactly when `x` is a NaN. A float that a type HOLDS uses a total rule instead: `-0.0` equals `0.0`, every
 NaN equals every NaN, and a NaN orders after every number. So `compare` is zero exactly when
 `==` is true, and a struct with a float field is a usable sort key and map key.
 

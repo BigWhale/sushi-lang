@@ -1,0 +1,65 @@
+# A bare float `!=` is the IEEE negation of `==`: it is true when an operand is a NaN.
+# The NaN comes at run time, so that no fold hides the comparison. The constants make
+# a NaN in the fold and show that the fold gives the same answer.
+# EXPECT_STDOUT_EXACT: "f64\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nf32\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nconst\ntrue\nfalse\ntrue\n"
+const f64 HUGE = 1e308 * 10.0
+const f64 CNAN = HUGE - HUGE
+const bool CNAN_NE = CNAN != CNAN
+const bool CNAN_EQ = CNAN == CNAN
+
+fn zero64() f64:
+    return 0.0
+
+fn zero32() f32:
+    return 0.0
+
+fn agree64(f64 a, f64 b) bool:
+    return (a != b) == not (a == b)
+
+fn agree32(f32 a, f32 b) bool:
+    return (a != b) == not (a == b)
+
+fn main() i32:
+    let f64 nan = zero64() / zero64()
+    let f64 one = 1.0
+    let f64 nz = -0.0
+    let f64 pz = 0.0
+    println("f64")
+    println(nan != nan)
+    println(nan != one)
+    println(one != nan)
+    println(one != one)
+    println(nz != pz)
+    let f64[] xs = from([nan, one, nz, pz])
+    let bool all = true
+    foreach(a in xs.iter()):
+        foreach(b in xs.iter()):
+            if (not agree64(a, b)):
+                all := false
+    println(all)
+    println(not (nan == nan))
+
+    let f32 nan32 = zero32() / zero32()
+    let f32 one32 = 1.0
+    let f32 nz32 = -0.0
+    let f32 pz32 = 0.0
+    println("f32")
+    println(nan32 != nan32)
+    println(nan32 != one32)
+    println(one32 != nan32)
+    println(one32 != one32)
+    println(nz32 != pz32)
+    let f32[] ys = from([nan32, one32, nz32, pz32])
+    let bool all32 = true
+    foreach(a in ys.iter()):
+        foreach(b in ys.iter()):
+            if (not agree32(a, b)):
+                all32 := false
+    println(all32)
+    println(not (nan32 == nan32))
+
+    println("const")
+    println(CNAN_NE)
+    println(CNAN_EQ)
+    println(CNAN != CNAN)
+    return 0
