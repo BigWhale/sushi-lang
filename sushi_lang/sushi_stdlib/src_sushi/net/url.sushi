@@ -128,7 +128,7 @@ public fn parse_url(string text) Url | UrlError:
         let i32 close = hostport.find("]").realise(-1) as i32
         if (close < 0):
             return Result.Err(UrlError.UnclosedHost)
-        host := hostport[1..close].clone()
+        host := hostport[1..close].lower()
         let string tail = hostport[close + 1..]
         if (tail.len() > 0):
             if (not tail.starts_with(":")):
