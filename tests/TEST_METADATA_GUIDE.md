@@ -770,6 +770,9 @@ fixture file itself, because the one set of directives describes both steps.
   temporary directory. A run never writes the home directory of the user.
 - Use it in each fixture that reads what the per-user cache does: the objects of the
   bundled stdlib units are there, not in the project cache.
+- The fixture may commit a home (a stale cache, for example). The runner removes the group
+  and other write bits of each entry of the copy of the home, because the compiler does not
+  trust a cache that another user can write, and a checkout with umask 002 sets these bits.
 - An empty path, an absolute path, or a path with a `..` part fails the fixture.
 
 #### SECOND_BUILD_IN

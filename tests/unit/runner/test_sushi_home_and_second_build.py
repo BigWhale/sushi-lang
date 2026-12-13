@@ -79,3 +79,17 @@ def test_a_path_outside_the_copy_is_refused(tmp_path):
         path = _fixture(tmp_path / header[2:8], PRINTS_1 + header)
         assert parse_test_metadata(path).directive_errors, header
         assert not run_single(path).total_success, header
+
+
+def test_a_seeded_fixture_home_is_the_users_alone(tmp_path):
+    """A checkout with umask 002 gives the committed home of a fixture group-write bits; the
+    compiler does not trust such a cache. The copy of the home is the user's alone."""
+    header = (PRINTS_1 + "# FIXTURE_SUSHI_HOME: home\n# SECOND_BUILD_IN: other\n"
+              '# EXPECT_COMPILER_STDOUT_CONTAINS: "stdlib units reused,"\n')
+    path = _fixture(tmp_path, header, PROCESS)
+    stdlib = path.parent / "home" / "cache" / "compiler" / "stdlib"
+    stdlib.mkdir(parents=True)
+    for directory in (stdlib, stdlib.parent, stdlib.parent.parent, stdlib.parents[2]):
+        directory.chmod(0o775)
+    result = run_single(path)
+    assert result.total_success, detail(result)

@@ -8,6 +8,7 @@ import io
 import re
 import subprocess
 import signal
+import stat
 import sys
 import tempfile
 import shutil
@@ -119,6 +120,16 @@ def paint(message: str) -> str:
 
 
 # --- sticky progress bar -----------------------------------------------------
+
+def _make_private(home: Path) -> None:
+    """Remove the group and other write bits of each entry of a committed fixture home. A
+    checkout with umask 002 sets them, and the compiler does not trust such a cache."""
+    if not home.exists():
+        return
+    for entry in [home, *home.rglob("*")]:
+        if not entry.is_symlink():
+            entry.chmod(entry.stat().st_mode & ~(stat.S_IWGRP | stat.S_IWOTH))
+
 
 def _clock(seconds: float) -> str:
     """Format a duration as MM:SS (or HH:MM:SS past an hour), matching tqdm."""
@@ -897,6 +908,8 @@ class TestRunner:
         root = home / "fixture"
         shutil.copytree(test_file.parent, root,
                         ignore=shutil.ignore_patterns(REBUILD_DIR, "__sushi_cache__"))
+        if metadata.fixture_sushi_home is not None:
+            _make_private(root / metadata.fixture_sushi_home)
         # In its own directory the compiler picks its own cache, as it does for a user,
         # unless the fixture spells one relative to that directory.
         cache: Optional[Path] = home / "cache"
