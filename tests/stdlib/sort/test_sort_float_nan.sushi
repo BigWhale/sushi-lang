@@ -1,0 +1,27 @@
+# `.sort()` and `.binary_search()` on a float array use the total order of `compare`:
+# a NaN goes after every number, all NaNs are equal, and -0.0 is equal to 0.0.
+# EXPECT_STDOUT_EXACT: "0.5 1 2 3 inf nan nan\n3\n0\n-1\ntrue\n"
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/sort>
+
+fn zero() f64:
+    return 0.0
+
+fn main() i32:
+    let f64 nan = zero() / zero()
+    let f64 inf = 1.0 / zero()
+    let f64[] xs = from([3.0, nan, 1.0, inf, 2.0, nan, 0.5])
+    xs.sort()
+    let string line = ""
+    foreach(i in 0..xs.len()):
+        if (i > 0):
+            line := "{line} "
+        line := "{line}{xs[i]}"
+    println(line)
+    println(xs.binary_search(3.0).realise(-1))
+    let f64[] zs = from([-1.0, 0.0, 1.0])
+    println(zs.binary_search(-0.0).realise(-1) - 1)
+    println(xs.binary_search(4.0).realise(-1))
+    let i64 at = xs.binary_search(nan).realise(-1)
+    println(at == 5 or at == 6)
+    return 0

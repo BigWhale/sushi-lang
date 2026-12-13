@@ -29,9 +29,14 @@ array, so a `T[N]` has none of these methods ([CE2008](../../error-catalog.md#ce
 
 ## `.sort() -> ~`
 
-Puts the array in ascending order by `<`, in place. The element type must have an order:
-a numeric type, `string`, or a struct or an enum with a derived or implemented `Ord`. An
-element type with no order is [CE4006](../../error-catalog.md#ce4006).
+Puts the array in ascending order by the `compare` method of `Ord`, in place. The element
+type must have an order: a numeric type, `string`, or a struct or an enum with a derived or
+implemented `Ord`. An element type with no order is
+[CE4006](../../error-catalog.md#ce4006).
+
+This order is total. For a float, a NaN goes after every number, all NaNs are equal, and
+-0.0 is equal to 0.0. On the other types the order is the order of `<`. The `<` of a float
+is not total (a NaN is neither less nor greater than a number), so `.sort()` does not use it.
 
 The sort is **stable**: equal elements keep their order.
 
@@ -45,7 +50,7 @@ fn main() i32:
 
 The algorithm is a bottom-up merge sort of the element indexes, followed by one pass that
 puts each element in its place with `.swap()`. The merge sort makes O(n log n) comparisons
-in the worst case, and it uses two `i32[]` buffers of length n. The last pass makes fewer
+in the worst case, and it uses two `i64[]` buffers of length n. The last pass makes fewer
 than n swaps.
 
 ## `.sort_by(fn(T, T) -> i32 cmp) -> ~`
@@ -74,9 +79,9 @@ fn main() i32:
 
 ## `.binary_search(T v) -> Maybe@(i64)`
 
-Finds `v` in an array sorted in ascending order by `<`. The answer is `Maybe.Some(i)` when
-element `i` is neither less than `v` nor greater than `v`, and `Maybe.None()` when no such
-element exists. When several elements are equal to `v`, the index of any one of them can
+Finds `v` in an array sorted in ascending order by `compare`, the order that `.sort()`
+gives. The answer is `Maybe.Some(i)` when `compare` of element `i` and `v` gives zero, and
+`Maybe.None()` when no such element exists. So a NaN finds a NaN, and -0.0 finds 0.0. When several elements are equal to `v`, the index of any one of them can
 be the answer. The needle is a borrow, as for `.contains()`.
 
 On an array that is not sorted the answer is not defined. The method always ends, and it
