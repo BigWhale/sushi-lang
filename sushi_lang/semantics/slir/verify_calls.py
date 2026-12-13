@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.conversions import CONVERSION_METHOD
-from sushi_lang.semantics.generics.name_mangling import extension_symbol, method_symbol
+from sushi_lang.semantics.generics.name_mangling import extension_symbol
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.param_modes import (
     Convention, declared_modes, mode_of_type, receiver_mode)
@@ -63,14 +63,13 @@ def _perk_params(perk_impls: Optional[PerkImplementationTable], symbol: str,
                  name: str) -> Optional[DeclaredParams]:
     """The method `name` of the perk implementation whose perk symbol is `symbol`: the
     receiver of an instance method first. A static has no receiver (#1475)."""
-    for entry in () if perk_impls is None else perk_impls.methods_of(name=name):
-        if method_symbol(entry.held.impl.target_type, name, None) != symbol:
-            continue
-        method = entry.method
-        receiver = () if method.is_static else (receiver_mode(method.self_mode).convention,)
-        return DeclaredParams(receiver + tuple(
-            mode.convention for mode in declared_modes(method.params)))
-    return None
+    entry = None if perk_impls is None else perk_impls.method_by_symbol(name, symbol)
+    if entry is None:
+        return None
+    method = entry.method
+    receiver = () if method.is_static else (receiver_mode(method.self_mode).convention,)
+    return DeclaredParams(receiver + tuple(
+        mode.convention for mode in declared_modes(method.params)))
 
 
 def function_of(funcs: FunctionTable, symbol: str, name: str) -> Optional[FuncSig]:
@@ -91,11 +90,7 @@ def function_of(funcs: FunctionTable, symbol: str, name: str) -> Optional[FuncSi
 def extension_of(extensions: ExtensionTable, symbol: str,
                  method: str) -> Optional[ExtensionMethod]:
     """The extension method or static `method` whose symbol is `symbol`."""
-    for record in extensions.signatures_named(method):
-        if symbol == method_symbol(
-                record.target_type, method, record.unit_name, record.method_type_args):
-            return record
-    return None
+    return extensions.by_symbol(method, symbol)
 
 
 def declared_params(funcs: FunctionTable, extensions: ExtensionTable,

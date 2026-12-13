@@ -205,23 +205,22 @@ class FunctionMonomorphizer:
     def _grows_without_end(self, generic, type_args) -> bool:
         """CE0151 when this instantiation makes its chain of copies grow without end."""
         from sushi_lang.semantics.generics.extension_targets import function_instance_key
-        from sushi_lang.semantics.generics.type_display import display_type
         unit_name = getattr(generic, "unit_name", None)
-        instance = f"{generic.name}@({', '.join(display_type(arg) for arg in type_args)})"
         return self.monomorphizer.refuses_growth(
             function_instance_key(unit_name, generic.name, type_args),
             ("fn", unit_name, generic.name),
-            tuple(type_args), "function", generic.name, instance)
+            tuple(type_args), "function", generic.name,
+            lambda: _function_instance(generic.name, type_args))
 
     def refuse_at_the_bound(self, copy: 'GenericFuncDef') -> None:
         """CE0151 with no count for a late copy that waits when the copy fixpoint stops at its
         bound. The call that asked for it has its signature and no body may follow."""
-        from sushi_lang.semantics.generics.type_display import display_type
         unit, name, type_args = next(key for key, cut in self.monomorphizer.func_cache.items()
                                      if cut is copy)
-        instance = f"{name}@({', '.join(display_type(arg) for arg in type_args)})"
         self.monomorphizer.refuses_growth(copy.instance_key, ("fn", unit, name), type_args,
-                                          "function", name, instance, force=True)
+                                          "function", name,
+                                          lambda: _function_instance(name, type_args),
+                                          force=True)
 
     def monomorphize_function(
         self,
@@ -745,3 +744,9 @@ class FunctionMonomorphizer:
         structs = self.monomorphizer.struct_table.by_name if self.monomorphizer.struct_table else {}
         enums = self.monomorphizer.enum_table.by_name if self.monomorphizer.enum_table else {}
         return resolve_explicit_type_args(call.type_args, structs, enums)
+
+
+def _function_instance(name: str, type_args: Tuple[Type, ...]) -> str:
+    """The copy of a generic function as the user spells it: `name@(args)`."""
+    from sushi_lang.semantics.generics.type_display import display_type
+    return f"{name}@({', '.join(display_type(arg) for arg in type_args)})"
