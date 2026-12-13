@@ -1,0 +1,17 @@
+# truncate and truncate_with copy each piece of the text at its own offset: a multi-byte cluster, an escape sequence before the cut, and an escape sequence after the cut.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[a^[[31mé日^[[0m]\n[a^[[31mé^[[0m]\n[👍🏽^[[0m]\n[x^[[1m^[[0m^[[2m]\n[a^[[31mé…^[[0m]\n[👍🏽…^[[0m]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    println(show(truncate("a\x1b[31mé日本\x1b[0m", 4)))
+    println(show(truncate("a\x1b[31mé日本\x1b[0m", 3)))
+    println(show(truncate("👍🏽👍🏽\x1b[0m", 2)))
+    println(show(truncate("xyz\x1b[1m\x1b[0mw\x1b[2m", 1)))
+    println(show(truncate_with("a\x1b[31mé日本\x1b[0m", 4, "…")))
+    println(show(truncate_with("👍🏽👍🏽\x1b[0m", 3, "…")))
+    return 0
