@@ -132,12 +132,24 @@ fn fill(poke u8[] block, i64 used, u8[] data, i64 at) i64:
     return take
 
 ##:
+Writes a 64-bit word as 8 big-endian bytes.
+
+- Parameter out: The destination bytes.
+- Parameter last: The index of the last of the 8 bytes.
+- Parameter value: The word.
+:##
+fn put_be64(poke u8[] out, i64 last, u64 value) ~:
+    foreach(i in 0..8):
+        out[last - (i as i64)] := ((value >> ((8 * i) as u64)) & 0xff) as u8
+
+##:
 Makes the padding of a message: one `0x80` byte, zero bytes, and the length of the message
 in bits, big-endian, so that the message and the padding fill whole blocks.
 
 - Parameter total: The count of bytes in the message.
 - Parameter block: The size of a block in bytes.
-- Parameter width: The size of the length field in bytes, from 8 to 16.
+- Parameter width: The size of the length field in bytes: 8 or 16. A 16-byte field holds
+  all the bits of `total * 8`; an 8-byte field holds its low 64 bits.
 - Returns: The padding bytes.
 :##
 fn padding(u64 total, i64 block, i64 width) u8[]:
@@ -147,10 +159,10 @@ fn padding(u64 total, i64 block, i64 width) u8[]:
         zeros := zeros + block
     let u8[] out = from([0; 1 + zeros + width])
     out[0] := 0x80
-    let u64 bits = total.wrapping_mul(8)
     let i64 last = (out.len() as i64) - 1
-    foreach(i in 0..8):
-        out[last - (i as i64)] := ((bits >> ((8 * i) as u64)) & 0xff) as u8
+    put_be64(poke out, last, total.wrapping_mul(8))
+    if (width > 8):
+        put_be64(poke out, last - 8, total >> 61)
     return out
 
 ##:

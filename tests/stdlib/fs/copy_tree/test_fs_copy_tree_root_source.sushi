@@ -1,0 +1,37 @@
+# copy_tree finds a destination inside the source "/", and a sibling with a longer name is not inside.
+# The destination of the "/" case exists, so no form of the check copies anything: a wrong check gives AlreadyExists.
+# EXPECT_STDOUT_EXACT: "root: InvalidPath\nsibling: Ok true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+
+fn name_unit(Result@(~, FileError) r) string:
+    match r:
+        Result.Ok(_) -> return "Ok"
+        Result.Err(FileError.InvalidPath) -> return "InvalidPath"
+        Result.Err(FileError.AlreadyExists) -> return "AlreadyExists"
+        Result.Err(FileError.NotFound) -> return "NotFound"
+        Result.Err(_) -> return "other"
+
+fn body() i32 | FileError:
+    mkdir("taken", 0o755)??
+    let string a = name_unit(copy_tree("/", "taken"))
+    println("root: {a}")
+
+    mkdir("a", 0o755)??
+    match write_string("a/f.txt", "x"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    let string b = name_unit(copy_tree("a", "ab"))
+    println("sibling: {b} {exists("ab/f.txt")}")
+
+    remove_all("taken")??
+    remove_all("a")??
+    remove_all("ab")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

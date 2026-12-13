@@ -524,11 +524,11 @@ fn cut(u8[] b, i64 cols, string tail) string:
     while (at < b.len()):
         let i64 end = piece_end(b, at)
         if (b[at] == 0x1B):
-            out.extend_range(b, at as i32, (end - at) as i32)
+            out.extend(b[at..end])
         elif (not done):
             let i64 w = piece_width(b, at, end)
             if (used + w <= cols):
-                out.extend_range(b, at as i32, (end - at) as i32)
+                out.extend(b[at..end])
                 used := used + w
             else:
                 done := true

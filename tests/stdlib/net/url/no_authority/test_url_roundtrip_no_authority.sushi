@@ -1,0 +1,23 @@
+# text() writes `//` only when the URL has an authority. parse_url refuses an
+# authority with an empty host (NoHost), so an empty host means no authority:
+# `mailto:a@b` and `urn:isbn:0451450523` come back without `//`. The
+# `file:///x` form has an empty authority, and parse_url refuses it.
+# EXPECT_STDOUT_EXACT: "mailto:a@b\nurn:isbn:0451450523\nnews:comp.lang?x#y\nfile:/etc/hosts\nhttp://example.com/a\nfile://localhost/x\nfile:///x refused: no host\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("{u.text()}")
+        Result.Err(e) -> println("{text} refused: {e.text()}")
+
+fn main() i32:
+    show("mailto:a@b")
+    show("URN:isbn:0451450523")
+    show("news:comp.lang?x#y")
+    show("file:/etc/hosts")
+    show("http://example.com/a")
+    show("file://localhost/x")
+    show("file:///x")
+    return 0

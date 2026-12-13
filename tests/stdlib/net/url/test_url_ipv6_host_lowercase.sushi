@@ -1,0 +1,17 @@
+# An IPv6 literal host is lowercased like a name host, so two spellings of one
+# address give one host.
+# EXPECT_STDOUT_EXACT: "host 2001:db8::1 port 80\nhost 2001:db8::1 port 0\nhost example.com port 0\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("host {u.host} port {u.port}")
+        Result.Err(_) -> println("{text} refused")
+
+fn main() i32:
+    show("http://[2001:DB8::1]:80/a")
+    show("http://[2001:db8::1]/a")
+    show("http://EXAMPLE.Com/a")
+    return 0

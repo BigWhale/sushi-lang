@@ -256,25 +256,24 @@ def _a_range(validator: 'TypeValidator', node: e.Call, array_type: ArrayReceiver
 
 
 def _check_an_element(validator: 'TypeValidator', node: e.Call, element_type: Type,
-                      position: int, *, typed_by_position: bool = True) -> None:
+                      position: int) -> None:
     """The one check for "is this argument an element of this array?" (CE2006). A bare
-    literal takes the element type of its position, except where the row says otherwise."""
+    literal takes the element type of its position."""
     from .arguments import check_argument
     check_argument(validator, node_name(node), node.args[position], position + 1,
-                   element_type, mismatch_code=er.ERR.CE2006,
-                   typed_by_position=typed_by_position)
+                   element_type, mismatch_code=er.ERR.CE2006)
 
 
 def _an_element(validator: 'TypeValidator', node: e.Call, array_type: ArrayReceiver) -> None:
-    """`fill(v)`: one value of the element type, read with no type from its position."""
-    _check_an_element(validator, node, array_type.base_type, 0, typed_by_position=False)
+    """`fill(v)`: one value of the element type."""
+    _check_an_element(validator, node, array_type.base_type, 0)
 
 
 def _a_length_and_an_element(validator: 'TypeValidator', node: e.Call,
                              array_type: ArrayReceiver) -> None:
     """`resize(n, v)`: an integer length, then the value of `fill(v)`, a borrowed element."""
     _check_an_index(validator, node, array_type, 0, bounded=True)
-    _check_an_element(validator, node, array_type.base_type, 1, typed_by_position=False)
+    _check_an_element(validator, node, array_type.base_type, 1)
 
 
 def _a_numeric_element(validator: 'TypeValidator', node: e.Call,

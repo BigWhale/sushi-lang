@@ -500,20 +500,36 @@ false, and the later mkdir gives the error.
 - Returns: true when the destination is the source or is under it.
 :##
 fn copy_tree_inside(string src, string dst_path) bool:
-    let string dst = dst_path.trim_end_matches("/").clone()
-    if (dst.is_empty()):
-        dst := dst_path.clone()
-    let string parent = dirname(dst)
-    if (parent.is_empty()):
-        parent := "."
     match canonical(src):
         Result.Err(_) -> return false
         Result.Ok(real_src) ->
+            let string dst = dst_path.trim_end_matches("/")
+            if (dst.is_empty()):
+                return real_src == "/"
+            let string parent = dirname(dst)
+            if (parent.is_empty()):
+                parent := "."
             match canonical(parent):
                 Result.Err(_) -> return false
                 Result.Ok(real_parent) ->
                     let string real_dst = join(real_parent, basename(dst))
-                    return real_dst == real_src or real_dst.starts_with(real_src.concat("/"))
+                    return path_within(real_dst, real_src)
+
+##:
+Tells whether a real path is a real directory or lies under it.
+
+The test is by whole names: `/tmp/ab` is not under `/tmp/a`, and every path is under `/`.
+
+- Parameter path: The real path to test.
+- Parameter dir: The real directory.
+- Returns: true when the path is the directory or is under it.
+:##
+fn path_within(string path, string dir) bool:
+    if (not path.starts_with(dir)):
+        return false
+    if (path.size() == dir.size() or dir.ends_with("/")):
+        return true
+    return path.as_bytes()[dir.size()] == a'/'
 
 ##:
 Resolves a path to its real path: every link, `.` and `..` is gone.

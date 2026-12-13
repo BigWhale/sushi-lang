@@ -128,7 +128,7 @@ public fn parse_url(string text) Url | UrlError:
         let i32 close = hostport.find("]").realise(-1) as i32
         if (close < 0):
             return Result.Err(UrlError.UnclosedHost)
-        host := hostport[1..close].clone()
+        host := hostport[1..close].lower()
         let string tail = hostport[close + 1..]
         if (tail.len() > 0):
             if (not tail.starts_with(":")):
@@ -173,25 +173,31 @@ public extend Url host_is_ipv6_literal() bool:
 ##:
 The URL rebuilt as canonical text.
 
-The scheme and host are already lowercase. A port equal to the scheme's
-default is dropped. An empty userinfo, query or fragment writes no delimiter,
-and an IPv6 host is bracketed again.
+The scheme and host are already lowercase. The `//` and the authority are
+written only when the host is not empty, so a URL with no authority, such as
+`mailto:a@b`, comes back without `//`. A port equal to the scheme's default is
+dropped. An empty userinfo, query or fragment writes no delimiter, and an IPv6
+host is bracketed again.
 
 - Returns: The URL as text.
 :##
 public extend Url text() string:
     # Every piece is an interpolated COPY. A field read is a borrow and push
     # consumes by position, so pushing self.scheme itself is CE2411.
+    # parse_url refuses an authority with an empty host, so an empty host
+    # means that the URL has no authority.
     let string[] pieces = from([])
-    pieces.push("{self.scheme}://")
-    if (self.userinfo.len() > 0):
-        pieces.push("{self.userinfo}@")
-    if (self.host_is_ipv6_literal()):
-        pieces.push("[{self.host}]")
-    else:
-        pieces.push("{self.host}")
-    if (self.port != 0 and self.port != default_port(self.scheme).realise(0)):
-        pieces.push(":{self.port}")
+    pieces.push("{self.scheme}:")
+    if (self.host.len() > 0):
+        pieces.push("//")
+        if (self.userinfo.len() > 0):
+            pieces.push("{self.userinfo}@")
+        if (self.host_is_ipv6_literal()):
+            pieces.push("[{self.host}]")
+        else:
+            pieces.push("{self.host}")
+        if (self.port != 0 and self.port != default_port(self.scheme).realise(0)):
+            pieces.push(":{self.port}")
     pieces.push("{self.path}")
     if (self.query.len() > 0):
         pieces.push("?{self.query}")

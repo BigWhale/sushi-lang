@@ -1,0 +1,24 @@
+# accept() on a listener with the largest i32 timeout (2147483647 ms) takes a client that
+# waits. The receive timeout is read back from the kernel as seconds and microseconds,
+# and is changed to milliseconds that stay in the i32 range.
+# EXPECT_STDOUT_EXACT: "accepted\nsame port true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 10
+
+use <net/tcp>
+
+fn exchange() ~ | NetError:
+    let TcpListener listener = listen("127.0.0.1", 0, 8)??
+    listener.set_timeout(2147483647)??
+    let TcpStream client = connect("127.0.0.1", listener.local_port()??)??
+    let (TcpStream served, _) = listener.accept()??
+    println("accepted")
+    println("same port {served.peer_port()?? == client.local_port()??}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match exchange():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed: {e}")
+    return 1

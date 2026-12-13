@@ -1,0 +1,6 @@
+# A literal that the element type cannot hold is CE2073 at `resize`, as at `push`.
+# EXPECT_ERROR_CODE: CE2073
+fn main() i32:
+    let u8[] k = from([1, 2])
+    k.resize(4, 300)
+    return 0
