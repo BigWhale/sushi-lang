@@ -1,0 +1,53 @@
+# recv_exact() gives exactly `count` bytes, in order, when the count is larger
+# than one chunk of its read loop (262144 bytes). The bytes after the count
+# stay in the socket for the next read.
+# EXPECT_STDOUT_EXACT: "sent 266243\nlength 266240\norder ok\nrest 3\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/tcp>
+
+const i64 COUNT = 266240
+
+fn pattern(i64 count) u8[]:
+    let u8[] data = from([0; count])
+    foreach (i in 0..count):
+        data[i] := (i % 251) as u8
+    return data
+
+fn run(poke TcpStream client, poke TcpStream served) ~ | NetError:
+    let u8[] data = pattern(COUNT + 3)
+    client.send_all(data)??
+    println("sent {data.len()}")
+    let u8[] heard = served.recv_exact(COUNT)??
+    println("length {heard.len()}")
+    let bool same = true
+    foreach (i in 0..heard.len()):
+        if (heard[i] != (i % 251) as u8):
+            same := false
+    if (same):
+        println("order ok")
+    else:
+        println("order wrong")
+    let u8[] rest = served.recv_exact(3)??
+    println("rest {rest.len()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
+    if (listener.fd < 0):
+        println("listen failed")
+        return 1
+    if (not listener.set_timeout(5000).is_ok()):
+        return 1
+    let i32 port = listener.local_port().realise(-1)
+    let TcpStream client = connect("127.0.0.1", port).realise(TcpStream(-1))
+    if (not client.set_timeouts(5000, 5000).is_ok()):
+        return 1
+    let (TcpStream served, _) = listener.accept().realise((TcpStream(-1), IpAddr.V4(0)))
+    if (not served.set_timeouts(5000, 5000).is_ok()):
+        return 1
+    match run(poke client, poke served):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> println("run failed")
+    return 0

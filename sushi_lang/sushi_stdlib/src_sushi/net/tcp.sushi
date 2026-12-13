@@ -299,6 +299,12 @@ public extend TcpStream send_all(u8[] data) ~ | NetError:
     return Result.Ok(~)
 
 ##:
+The most bytes that one read of recv_exact() asks for. One `recv()` gives at most one
+window of the kernel, so a larger buffer is only zeroed and not filled.
+:##
+const i64 RECV_CHUNK = 262144
+
+##:
 Reads exactly `count` bytes, looping until they have all arrived.
 
 A peer that closes early is an error, not a short answer: a caller asking for
@@ -309,9 +315,13 @@ an exact count has no use for a partial one.
 - Errors: NetError.Closed when the peer closed early, or the read's own error.
 :##
 public extend TcpStream recv_exact(i64 count) u8[] | NetError:
-    let u8[] out = from([])
+    if (count <= 0):
+        return Result.Ok(from([]))
+    let u8[] out = sock_recv(self.fd, count.min(RECV_CHUNK))??
+    if (out.len() == 0):
+        return Result.Err(NetError.Closed)
     while (out.len() < count):
-        let u8[] chunk = sock_recv(self.fd, count - out.len())??
+        let u8[] chunk = sock_recv(self.fd, (count - out.len()).min(RECV_CHUNK))??
         if (chunk.len() == 0):
             return Result.Err(NetError.Closed)
         out.extend(chunk)
