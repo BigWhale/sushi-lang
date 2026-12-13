@@ -70,7 +70,7 @@ Whether the host was written bracketed, as `http://[::1]:8080/`. The brackets ar
 
 ### `u.text() string`
 
-Rebuild the URL as canonical text. A port equal to the scheme's default is dropped, an IPv6 host is bracketed again, and an empty userinfo, query or fragment writes no delimiter.
+Rebuild the URL as canonical text. The `//` and the authority are written only when `host` is not empty, so a URL with no authority keeps its form: `mailto:a@b` comes back as `mailto:a@b`. A port equal to the scheme's default is dropped, an IPv6 host is bracketed again, and an empty userinfo, query or fragment writes no delimiter.
 
 ### `e.text() string`
 
