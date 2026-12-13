@@ -2,7 +2,7 @@
 from __future__ import annotations
 from collections import Counter
 from contextlib import contextmanager, nullcontext
-from typing import Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
+from typing import Callable, Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
 from dataclasses import dataclass, field
 
 from sushi_lang.semantics.generics.types import GenericEnumType, GenericStructType
@@ -390,7 +390,8 @@ class Monomorphizer:
         self.refuse(key, Counter({er.ERR.CE0151.code: 1}))
 
     def refuses_growth(self, key: object, template: object, type_args: Tuple[Type, ...],
-                       kind: str, name: str, instance: str, force: bool = False) -> bool:
+                       kind: str, name: str, instance: Callable[[], str],
+                       force: bool = False) -> bool:
         """CE0151 when the copy `key` makes its chain grow without end. True when refused.
 
         The one emitter of the rule in `generics/instance_growth.py`, for a function copy,
@@ -398,7 +399,8 @@ class Monomorphizer:
         at the site that named the copy (the call in the template body), with a note at
         the call that started the chain. A refusal is recorded like a refused constraint:
         no copy is cut, a later reach of the key is refused in silence, and the analysis
-        stops. `instance` is the copy as the user spells it. `force` refuses the copy with
+        stops. `instance` gives the copy as the user spells it; it runs only when the rule
+        emits. `force` refuses the copy with
         no count: the call-site fixpoint stopped at its bound.
         """
         from sushi_lang.semantics.generics.instance_growth import (
@@ -421,7 +423,7 @@ class Monomorphizer:
                 if site_id(sites.get(copy)) is not None)
             span, filename = sites.get(key, (None, None))
             builder = er.emit_with(self.reporter, er.ERR.CE0151, span, filename=filename,
-                                   kind=kind, name=name, instance=instance)
+                                   kind=kind, name=name, instance=instance())
             note = self.required_by(key)
             # A chain that no earlier call started has no note at its own site again.
             if note is not None and (note[1], note[2]) != (span, filename):

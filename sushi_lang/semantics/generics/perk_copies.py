@@ -252,7 +252,7 @@ class PerkCopies:
         return self.monomorphizer.refuses_growth(
             method.instance_key, (method.template_id, method.name),
             template_base(block.target_type)[1], "method", method.name,
-            f"{display_type(block.target_type)}.{method.name}", force=force)
+            lambda: f"{display_type(block.target_type)}.{method.name}", force=force)
 
     def refuse_pending(self) -> None:
         """CE0151 with no count for each copy that waits when the copy fixpoint stops at

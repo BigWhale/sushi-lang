@@ -1162,9 +1162,13 @@ class SemanticAnalyzer:
         from sushi_lang.semantics.generics.extension_targets import extension_template_id
         from sushi_lang.semantics.generics.type_display import display_type
         template = request.template
-        instance = f"{display_type(request.target_type)}.{template.name}"
-        if request.method_type_args:
-            instance += f"@({', '.join(display_type(a) for a in request.method_type_args)})"
+
+        def instance() -> str:
+            text = f"{display_type(request.target_type)}.{template.name}"
+            if request.method_type_args:
+                text += f"@({', '.join(display_type(a) for a in request.method_type_args)})"
+            return text
+
         return monomorphizer.refuses_growth(
             request.key, ("method", extension_template_id(template)),
             (*request.receiver_args, *request.method_type_args), "method", template.name,
