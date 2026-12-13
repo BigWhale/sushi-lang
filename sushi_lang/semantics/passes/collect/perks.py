@@ -20,6 +20,7 @@ from sushi_lang.semantics.typesys import (
     Type, BuiltinType, StructType, EnumType, FunctionType, IteratorType, ReceiverType,
     ReferenceType, UnknownType)
 from sushi_lang.semantics.generics.extension_targets import RefusalRecord
+from sushi_lang.semantics.generics.name_mangling import method_symbol
 
 from .dont_panic import MarkerGate, check_dont_panic
 from .utils import (
@@ -351,6 +352,14 @@ class HeldMethod:
 
 
 @dataclass
+class _MethodIndex:
+    """The held methods by (name, perk symbol) and by identity, at one count of writes."""
+    writes: int
+    by_symbol: Dict[Tuple[str, str], HeldMethod] = field(default_factory=dict)
+    by_identity: Dict[int, HeldMethod] = field(default_factory=dict)
+
+
+@dataclass
 class PerkImplementationTable:
     """Tracks which types implement which perks."""
     implementations: Dict[Tuple[str, str], ExtendWithDef] = field(default_factory=dict)
@@ -379,6 +388,11 @@ class PerkImplementationTable:
     # written methods that a question reached, one method each. They live in the unit of
     # the template, as the header does.
     cuts: Dict[Tuple[str, str], List[ExtendWithDef]] = field(default_factory=dict)
+    # The index of `method_by_symbol` and `holder_of`, and the count of writes it was made
+    # at (#1535). An overlay (`detached`) starts with none.
+    _writes: int = field(default=0, init=False, repr=False, compare=False)
+    _index: Optional['_MethodIndex'] = field(default=None, init=False, repr=False,
+                                             compare=False)
 
     def register(self, impl: ExtendWithDef, type_name: str,
                  *, unit_name: Optional[str] = None,
@@ -400,6 +414,7 @@ class PerkImplementationTable:
             self.by_perk[impl.perk_name] = set()
         self.by_perk[impl.perk_name].add(type_name)
 
+        self._writes += 1
         return True
 
     def replace(self, impl: ExtendWithDef, type_name: str,
@@ -421,6 +436,7 @@ class PerkImplementationTable:
         self.defaults.pop(key, None)
         self.default_units.pop(key, None)
         self.cuts.pop(key, None)
+        self._writes += 1
         return previous
 
     def register_cut(self, block: ExtendWithDef, type_name: str) -> bool:
@@ -434,6 +450,7 @@ class PerkImplementationTable:
                        for method in block.methods)):
             return False
         self.cuts.setdefault(key, []).append(block)
+        self._writes += 1
         return True
 
     def has_cut(self, type_name: str, perk_name: str, method_name: str) -> bool:
@@ -454,6 +471,7 @@ class PerkImplementationTable:
             return False
         self.defaults.setdefault(key, []).append(block)
         self.default_units[key] = unit_name
+        self._writes += 1
         return True
 
     def has_default(self, type_name: str, perk_name: str, method_name: str) -> bool:
@@ -636,6 +654,27 @@ class PerkImplementationTable:
                 if ((name is None or method.name == name)
                         and (static is None or method.is_static == static)):
                     yield HeldMethod(held, method)
+
+    def method_by_symbol(self, name: str, symbol: str) -> Optional[HeldMethod]:
+        """The method `name` whose perk symbol is `symbol`: the first in the order of
+        `methods_of`."""
+        return self._methods().by_symbol.get((name, symbol))
+
+    def holder_of(self, method: 'FuncDef') -> Optional[HeldMethod]:
+        """The held method that is `method`: the first in the order of `methods_of`."""
+        found = self._methods().by_identity.get(id(method))
+        return found if found is not None and found.method is method else None
+
+    def _methods(self) -> '_MethodIndex':
+        """The index of the held methods, made again after a write."""
+        if self._index is None or self._index.writes != self._writes:
+            index = _MethodIndex(self._writes)
+            for entry in self.methods_of():
+                index.by_symbol.setdefault((entry.method.name, method_symbol(
+                    entry.held.impl.target_type, entry.method.name, None)), entry)
+                index.by_identity.setdefault(id(entry.method), entry)
+            self._index = index
+        return self._index
 
     def get_method(self, target_type: 'Type', method_name: str, *,
                    static: bool = False) -> Optional['FuncDef']:

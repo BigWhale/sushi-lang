@@ -64,6 +64,7 @@ from sushi_lang.semantics.conversions import ConversionTable
 from .conversions import Filed, collect_conversion
 from .dont_panic import MarkerGate, check_dont_panic
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.tuples import is_tuple_type
 
 
@@ -436,19 +437,31 @@ class ExtensionTable:
     # The copies of the method-generic templates, by (target, name, method arguments, unit).
     # A copy is no answer of (type, name), so only a reader by symbol reads it.
     method_generic_copies: Dict[tuple, ExtensionMethod] = field(default_factory=dict)
+    # The index of `by_symbol`, and the count of writes it was made at (#1535).
+    _writes: int = field(default=0, init=False, repr=False, compare=False)
+    _symbol_index: Optional[Tuple[int, Dict[Tuple[str, str], ExtensionMethod]]] = field(
+        default=None, init=False, repr=False, compare=False)
 
     def add_method_generic_copy(self, method: ExtensionMethod) -> None:
         """File the signature of the copy of a method-generic template."""
         key = (method.target_type, method.name, method.method_type_args, method.unit_name)
-        self.method_generic_copies.setdefault(key, method)
+        if self.method_generic_copies.setdefault(key, method) is method:
+            self._writes += 1
 
-    def signatures_named(self, method_name: str) -> Iterator[ExtensionMethod]:
-        """Every signature of one method name that has a symbol, on any type."""
-        for by_name in self.by_type.values():
-            yield from by_name.get(method_name, ())
-        for copy in self.method_generic_copies.values():
-            if copy.name == method_name:
-                yield copy
+    def by_symbol(self, method_name: str, symbol: str) -> Optional[ExtensionMethod]:
+        """The signature of `method_name` whose symbol is `symbol`. When two records have one
+        symbol, the first wins: by target type in filing order, then each list in filing
+        order, then the method-generic copies. The index is made again after a write."""
+        if self._symbol_index is None or self._symbol_index[0] != self._writes:
+            index: Dict[Tuple[str, str], ExtensionMethod] = {}
+            records = [record for by_name in self.by_type.values()
+                       for named in by_name.values() for record in named]
+            for record in records + list(self.method_generic_copies.values()):
+                index.setdefault((record.name, method_symbol(
+                    record.target_type, record.name, record.unit_name,
+                    record.method_type_args)), record)
+            self._symbol_index = (self._writes, index)
+        return self._symbol_index[1].get((method_name, symbol))
 
     def add_method(self, method: ExtensionMethod) -> None:
         """File a method. A second record from the same unit replaces the first.
@@ -462,9 +475,12 @@ class ExtensionTable:
             method.name, [])
         for index, record in enumerate(records):
             if record.unit_name == method.unit_name:
-                records[index] = method
+                if record is not method:
+                    records[index] = method
+                    self._writes += 1
                 return
         records.append(method)
+        self._writes += 1
 
     def declarations(self, target_type: Type, method_name: str) -> List[ExtensionMethod]:
         """Every declaration of one method name on one type, in the order they were filed."""
