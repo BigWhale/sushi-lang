@@ -13,6 +13,11 @@ The query is the raw text after `?` rather than a list of pairs. Whether `&`
 or `;` separates them, and what a repeated key means, is the caller's policy
 and not this module's.
 
+The generic split follows RFC 3986. A scheme rule applies on top of it only
+where an RFC states one: RFC 9110 for http and https, and RFC 6455 for ws and
+wss. RFC 8089 gives no extra rule for file: `file:///x`, `file://host/x` and
+`file:/x` all follow the generic syntax.
+
 Limitations: an absolute URL only, so a relative reference is refused. No
 percent decoding and no IDNA. A port is read as written and is not checked
 against the scheme.
@@ -22,17 +27,21 @@ against the scheme.
 One absolute URL, split into its parts.
 
 A part the text did not carry is empty, and a port it did not carry is 0.
+`authority` tells a URL with no authority (`file:/x`) from a URL with an empty
+authority (`file:///x`), because the host is empty in the two.
 :##
 public struct Url:
     ##: The scheme, lowercased, with no trailing colon. :##
     string scheme
+    ##: True when the text had an authority (`//` after the scheme), also an empty one. :##
+    bool authority
     ##: The userinfo before `@`, or empty when none was written. :##
     string userinfo
-    ##: The host, lowercased, with the brackets of an IPv6 literal removed. :##
+    ##: The host, lowercased, with the brackets of an IPv6 literal removed. Empty when there is no authority or the authority has an empty host (RFC 3986 3.2.2). :##
     string host
-    ##: The port as written, or 0 when none was written. :##
+    ##: The port as written, or 0 when none was written or the port is empty (RFC 3986 3.2.3). :##
     i32 port
-    ##: The path, `/` when the URL had an authority and no path. :##
+    ##: The path. An http, https, ws or wss URL gets `/` for an empty path; another scheme keeps it empty. :##
     string path
     ##: The raw query after `?`, without the `?`, or empty when none. :##
     string query
@@ -49,9 +58,9 @@ public error UrlError:
     NoScheme
     ##: The scheme holds a character RFC 3986 does not allow there. :##
     BadScheme
-    ##: There is an authority and its host is empty. :##
+    ##: An http, https, ws or wss URL has no authority, or an empty host (RFC 9110 4.2, RFC 6455 3). :##
     NoHost
-    ##: The port is not a number, or is outside 1 to 65535. :##
+    ##: The port holds a character that is not a digit, or its value is outside 1 to 65535. :##
     BadPort
     ##: An IPv6 literal opens a bracket it never closes. :##
     UnclosedHost
@@ -73,10 +82,16 @@ public extend UrlError text() string:
 ##:
 Parses an absolute URL into its parts.
 
-The scheme and the host are lowercased; every other part is kept as written. A
-URL with an authority and no path gets the path `/`, as RFC 3986 6.2.3
-requires, which is what makes `http://host` and `http://host/` one address. A
-URL with no authority keeps its path exactly.
+The split follows RFC 3986 3. The scheme and the host are lowercased; every
+other part is kept as written. An authority can have an empty host
+(`file:///x`, RFC 3986 3.2.2 and RFC 8089 2) and an empty port (`h:`, RFC 3986
+3.2.3). Two scheme rules apply on top:
+
+- http, https, ws and wss need an authority with a host that is not empty
+  (RFC 9110 4.2.1 and 4.2.2, RFC 6455 3), else `UrlError.NoHost`.
+- http, https, ws and wss give the path `/` to an empty path (RFC 3986 6.2.3,
+  RFC 9110 4.2.3), so `http://host` and `http://host/` are one address. Every
+  other scheme keeps its path exactly, and an empty path stays empty.
 
 - Parameter text: The URL to read.
 - Returns: The split URL.
@@ -106,16 +121,19 @@ public fn parse_url(string text) Url | UrlError:
     let string body = without_fragment[0..ask]
     let string query = without_fragment.sright(without_fragment.len() - ask - 1)
 
+    let string scheme = raw_scheme.lower()
+    let bool web = is_web_scheme(scheme)
     if (not body.starts_with("//")):
-        # No authority: an opaque or rooted path, kept exactly as written.
-        return Result.Ok(Url(raw_scheme.lower(), "", "", 0, body.clone(), query.clone(), fragment.clone()))
+        if (web):
+            return Result.Err(UrlError.NoHost)
+        return Result.Ok(Url(scheme, false, "", "", 0, body.clone(), query.clone(), fragment.clone()))
 
     let string authority_and_path = body[2..]
     let i64 slash = authority_and_path.find("/").realise(authority_and_path.len())
     let string authority = authority_and_path[0..slash]
-    let string path = "/"
-    if (slash < authority_and_path.len()):
-        path := authority_and_path[slash..].clone()
+    let string path = authority_and_path[slash..].clone()
+    if (web and path.len() == 0):
+        path := "/"
 
     # The last `@` ends the userinfo. With no `@`, `sleft(-1)` is empty.
     let i64 at = authority.find_last("@").realise(-1)
@@ -142,9 +160,9 @@ public fn parse_url(string text) Url | UrlError:
             host := hostport[0..mark].lower()
             port := read_port(hostport[mark + 1..])??
 
-    if (host.len() == 0):
+    if (web and host.len() == 0):
         return Result.Err(UrlError.NoHost)
-    return Result.Ok(Url(raw_scheme.lower(), userinfo.clone(), host, port, path, query.clone(), fragment.clone()))
+    return Result.Ok(Url(scheme, true, userinfo.clone(), host, port, path, query.clone(), fragment.clone()))
 
 ##:
 The port to connect to: the one written, or the scheme's default.
@@ -174,21 +192,20 @@ public extend Url host_is_ipv6_literal() bool:
 The URL rebuilt as canonical text.
 
 The scheme and host are already lowercase. The `//` and the authority are
-written only when the host is not empty, so a URL with no authority, such as
-`mailto:a@b`, comes back without `//`. A port equal to the scheme's default is
-dropped. An empty userinfo, query or fragment writes no delimiter, and an IPv6
-host is bracketed again.
+written when `authority` is true, also for an empty host, so `file:///x` comes
+back as `file:///x` and `mailto:a@b` comes back without `//`. A port of 0 (none
+written, or empty) and a port equal to the scheme's default are dropped with
+their `:` (RFC 3986 3.2.3 and 6.2.3). An empty userinfo, query or fragment
+writes no delimiter, and an IPv6 host is bracketed again.
 
 - Returns: The URL as text.
 :##
 public extend Url text() string:
     # Every piece is an interpolated COPY. A field read is a borrow and push
     # consumes by position, so pushing self.scheme itself is CE2411.
-    # parse_url refuses an authority with an empty host, so an empty host
-    # means that the URL has no authority.
     let string[] pieces = from([])
     pieces.push("{self.scheme}:")
-    if (self.host.len() > 0):
+    if (self.authority):
         pieces.push("//")
         if (self.userinfo.len() > 0):
             pieces.push("{self.userinfo}@")
@@ -222,6 +239,20 @@ fn default_port(string scheme) Maybe@(i32):
         _ -> return Maybe.None()
 
 ##:
+Whether a scheme has the host rule of RFC 9110 4.2 (http, https) or RFC 6455 3 (ws, wss).
+
+These four schemes need an authority with a host that is not empty, and give
+the path `/` to an empty path.
+
+- Parameter scheme: The lowercased scheme.
+- Returns: True for http, https, ws and wss.
+:##
+fn is_web_scheme(string scheme) bool:
+    match scheme:
+        "http" | "https" | "ws" | "wss" -> return true
+        _ -> return false
+
+##:
 Whether a text is a scheme.
 
 RFC 3986 wants a letter first, then letters, digits, `+`, `-` and `.`.
@@ -240,16 +271,29 @@ fn is_scheme(string text) bool:
     return true
 
 ##:
-Reads a port: digits only, and 1 to 65535.
+Reads a port: digits only (RFC 3986 3.2.3, `port = *DIGIT`), and 1 to 65535.
+
+An empty port is valid and gives 0, the value of "no port". Leading zeros are
+valid, so `00080` is 80.
 
 - Parameter text: The port's text.
-- Returns: The port.
-- Errors: UrlError.BadPort, when the text is not a port in range.
+- Returns: The port, or 0 when the text is empty.
+- Errors: UrlError.BadPort, when the text holds a character that is not a digit, or the value is not in range.
 :##
 fn read_port(string text) i32 | UrlError:
-    if (text.len() == 0 or text.len() > 5):
+    if (text.len() == 0):
+        return Result.Ok(0)
+    let u8[] bytes = text.as_bytes()
+    let i64 first = text.size()
+    foreach(i in 0..text.size()):
+        if (not bytes[i].is_ascii_digit()):
+            return Result.Err(UrlError.BadPort)
+        if (first == text.size() and bytes[i] != a'0'):
+            first := i
+    let string digits = text[first..]
+    if (digits.len() == 0 or digits.len() > 5):
         return Result.Err(UrlError.BadPort)
-    let u32 value = text.parse_u32(10).or_err(nom UrlError.BadPort)??
+    let u32 value = digits.parse_u32(10).or_err(nom UrlError.BadPort)??
     if (value < 1 or value > 65535):
         return Result.Err(UrlError.BadPort)
     return Result.Ok(value as i32)

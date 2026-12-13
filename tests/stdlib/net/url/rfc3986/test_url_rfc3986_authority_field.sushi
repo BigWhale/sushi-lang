@@ -1,0 +1,25 @@
+# Url.authority tells "no authority" (no `//`) from "an empty authority" (`//`
+# and an empty host). Only http, https, ws and wss give `/` to an empty path
+# (RFC 3986 6.2.3, RFC 9110 4.2.3, RFC 6455 3); another scheme keeps it empty.
+# EXPECT_STDOUT_EXACT: "[file:///x] authority true host [] path [/x] text file:///x\n[file:/x] authority false host [] path [/x] text file:/x\n[file://localhost/x] authority true host [localhost] path [/x] text file://localhost/x\n[foo://] authority true host [] path [] text foo://\n[foo://h] authority true host [h] path [] text foo://h\n[foo://h?q#f] authority true host [h] path [] text foo://h?q#f\n[foo://u@:7] authority true host [] path [] text foo://u@:7\n[ws://h] authority true host [h] path [/] text ws://h/\n[https://h?q] authority true host [h] path [/] text https://h/?q\n[mailto:a@b] authority false host [] path [a@b] text mailto:a@b\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] authority {u.authority} host [{u.host}] path [{u.path}] text {u.text()}")
+        Result.Err(e) -> println("[{text}] refused: {e.text()}")
+
+fn main() i32:
+    show("file:///x")
+    show("file:/x")
+    show("file://localhost/x")
+    show("foo://")
+    show("foo://h")
+    show("foo://h?q#f")
+    show("foo://u@:7")
+    show("ws://h")
+    show("https://h?q")
+    show("mailto:a@b")
+    return 0

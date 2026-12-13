@@ -1,0 +1,27 @@
+# RFC 9110 4.2.1 and 4.2.2: an http or https URI has an authority with a host
+# that is not empty, and a recipient must refuse one without. RFC 6455 3 gives
+# the same rule for ws and wss. Every other scheme accepts an empty host.
+# EXPECT_STDOUT_EXACT: "[http:///a] no host\n[https:///a] no host\n[ws:///a] no host\n[wss:///a] no host\n[HTTP:///a] no host\n[http://u@/a] no host\n[http://:80/a] no host\n[http:/a] no host\n[https:a] no host\n[ws:] no host\n[ftp:///a] ok\n[ssh://] ok\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(_) -> println("[{text}] ok")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http:///a")
+    show("https:///a")
+    show("ws:///a")
+    show("wss:///a")
+    show("HTTP:///a")
+    show("http://u@/a")
+    show("http://:80/a")
+    show("http:/a")
+    show("https:a")
+    show("ws:")
+    show("ftp:///a")
+    show("ssh://")
+    return 0

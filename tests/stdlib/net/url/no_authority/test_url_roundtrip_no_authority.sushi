@@ -1,8 +1,7 @@
-# text() writes `//` only when the URL has an authority. parse_url refuses an
-# authority with an empty host (NoHost), so an empty host means no authority:
-# `mailto:a@b` and `urn:isbn:0451450523` come back without `//`. The
-# `file:///x` form has an empty authority, and parse_url refuses it.
-# EXPECT_STDOUT_EXACT: "mailto:a@b\nurn:isbn:0451450523\nnews:comp.lang?x#y\nfile:/etc/hosts\nhttp://example.com/a\nfile://localhost/x\nfile:///x refused: no host\n"
+# text() writes `//` only when the URL has an authority: `mailto:a@b` and
+# `urn:isbn:0451450523` come back without `//`. The `file:///x` form has an
+# empty authority (RFC 3986 3.2.2, RFC 8089 2), and it comes back with `//`.
+# EXPECT_STDOUT_EXACT: "mailto:a@b\nurn:isbn:0451450523\nnews:comp.lang?x#y\nfile:/etc/hosts\nhttp://example.com/a\nfile://localhost/x\nfile:///x\n"
 # EXPECT_NO_LEAKS: true
 
 use <net/url>
