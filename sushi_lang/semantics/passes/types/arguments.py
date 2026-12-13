@@ -226,13 +226,12 @@ def record_builtin_conventions(validator: 'TypeValidator', call: ShirId,
 
 def check_argument(validator: 'TypeValidator', callee_name: str, arg: e.Arg, index: int,
                    expected: Optional[Type], *, mismatch_code: er.ErrorMessage,
-                   field: Optional[str] = None, typed_by_position: bool = True,
+                   field: Optional[str] = None,
                    mode: Optional[ParamMode] = None) -> bool:
     """Check ONE argument at the type of the parameter that it fills, at the position
     `index` (from 1), and answer whether it fits. A mismatch is `mismatch_code` at the
-    argument. `typed_by_position` False checks the value with no type from its position."""
-    position = deref_type(expected) if typed_by_position else None
-    actual = marked_type(arg, visit.check_expr(validator, arg.value, position))
+    argument."""
+    actual = marked_type(arg, visit.check_expr(validator, arg.value, deref_type(expected)))
     return compare_argument(validator, callee_name, arg, index, actual, expected,
                             mismatch_code=mismatch_code, field=field, mode=mode)
 
