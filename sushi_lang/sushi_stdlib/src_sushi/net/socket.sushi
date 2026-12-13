@@ -418,7 +418,8 @@ fn set_timeout(i32 fd, i32 option, i32 ms) i32 | NetError:
 Reads the receive timeout of a socket, through `getsockopt()`.
 
 The time comes from a `struct timeval`. A part of a millisecond counts as one millisecond.
-A timeout that is longer than the `i32` range gives the largest `i32`.
+A timeout that is longer than the `i32` range gives the largest `i32`. A negative timeout
+gives 0.
 
 - Parameter fd: The socket descriptor.
 - Returns: The timeout, in milliseconds. 0 means no timeout.
@@ -438,11 +439,11 @@ fn recv_timeout_of(i32 fd) i32 | NetError:
     libc.free(tv)
     if (rc != 0):
         return Result.Err(NetError.from_errno(code))
-    if (seconds < 0 as i64 or micros < 0 as i64):
-        return Result.Ok(0)
-    if (seconds >= 2147483 as i64):
-        return Result.Ok(2147483647)
-    return Result.Ok((seconds * 1000 + (micros + 999) / 1000) as i32)
+    let i64 part = micros / 1000
+    if (micros % 1000 > 0 as i64):
+        part := part + 1
+    let i64 ms = seconds.saturating_mul(1000).saturating_add(part)
+    return Result.Ok(ms.clamp(0, 2147483647) as i32)
 
 ##:
 Waits until a connection waits on a listener, through `poll()`.
