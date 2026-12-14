@@ -8,8 +8,7 @@ puff.c, the reference inflate of Mark Adler: a Huffman code is a count for each 
 length and the symbols sorted by length, and the decode reads one bit at a time.
 
 gzip (RFC 1952) is not handled, so there is no CRC-32. A preset dictionary gives
-`ZError.DictNeeded`. A buffer of 2 GiB or more is out of range: a length casts to a
-negative count, and the read gives `ZError.Truncated`.
+`ZError.DictNeeded`.
 :##
 
 # On the casts: a bitwise operator rejects two different numeric types
@@ -377,9 +376,9 @@ Symbol 16 repeats the length before it. Symbols 17 and 18 repeat a zero.
 - Errors: `ZError.Truncated`, `ZError.BadCode` or `ZError.BadSymbol`.
 :##
 fn inflate_lengths(peek u8[] src, poke ZBits s, peek ZHuff clencode,
-                    i32 total) i32[] | ZError:
+                    i64 total) i32[] | ZError:
     let i32[] lengths = from([])
-    while (lengths.len() as i32 < total):
+    while (lengths.len() < total):
         let i32 sym = huff_decode(peek src, poke s, peek clencode)??
         if (sym < 16):
             lengths.push(sym)
@@ -398,10 +397,9 @@ fn inflate_lengths(peek u8[] src, poke ZBits s, peek ZHuff clencode,
                     rep := 11 + (bits_get(peek src, poke s, 7)?? as i32)
                 _ ->
                     return Result.Err(ZError.BadSymbol(sym))
-            if (((lengths.len() as i32) + rep) > total):
+            if ((lengths.len() + (rep as i64)) > total):
                 return Result.Err(ZError.BadCode())
-            foreach(_ in 0..rep):
-                lengths.push(val)
+            lengths.resize(lengths.len() + (rep as i64), val)
     return Result.Ok(lengths)
 
 ##:
@@ -424,7 +422,7 @@ fn inflate_dynamic(peek u8[] src, poke ZBits s, poke u8[] out) ~ | ZError:
         return Result.Err(ZError.BadSymbol(ndist))
 
     let ZHuff clencode = inflate_clen(peek src, poke s, ncode)??
-    let i32[] lengths = inflate_lengths(peek src, poke s, peek clencode, nlen + ndist)??
+    let i32[] lengths = inflate_lengths(peek src, poke s, peek clencode, (nlen + ndist) as i64)??
 
     let i32[] litlen = lengths[0..nlen]
     let ZHuff lencode = huff_build(peek litlen, nlen)??
@@ -582,12 +580,13 @@ Counts the bytes that agree at `a` and at `b`.
 - Returns: The count, 258 or less, and not past the end of the input.
 :##
 fn match_len(peek u8[] src, i64 a, i64 b, i64 n) i32:
-    foreach(l in (0 as i64)..258):
-        if ((b + l) >= n):
-            return l as i32
+    let i64 max_l = n - b
+    if (max_l > 258):
+        max_l := 258
+    foreach(l in 0..max_l):
         if (src[a + l] != src[b + l]):
             return l as i32
-    return 258
+    return max_l as i32
 
 ##:
 Writes the input as stored blocks, which is level 0.
@@ -764,21 +763,11 @@ public fn deflate_raw(u8[] src, i32 level) u8[] | ZError:
     return Result.Ok(out)
 
 ##:
-Gives the second byte of the zlib header (FLG).
+The second byte of the zlib header (FLG) for each level, 0 to 9.
 
 Bits 6 and 7 are the level hint. The value makes CMF * 256 + FLG a multiple of 31.
-
-- Parameter level: The compression level.
-- Returns: The FLG byte.
 :##
-fn header_flg(i32 level) i32:
-    if (level < 2):
-        return 1
-    if (level < 6):
-        return 94
-    if (level < 7):
-        return 156
-    return 218
+const u8[10] FLG_BY_LEVEL = [1;2, 94;4, 156;1, 218;3]
 
 ##:
 Compresses into a zlib stream (RFC 1950).
@@ -796,7 +785,7 @@ public fn zlib_compress(u8[] src, i32 level) u8[] | ZError:
     let u8[] out = from([])
     # CMF: method 8 with a 32 KiB window
     out.push(120)
-    out.push(header_flg(level) as u8)
+    out.push(FLG_BY_LEVEL[level])
     deflate_into(peek src, level, poke out)
 
     let u32 sum = adler32(src)

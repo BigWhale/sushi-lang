@@ -229,8 +229,6 @@ fn main() i32:
 - gzip (RFC 1952) is not handled. There is no CRC-32 and no gzip header or trailer.
 - A preset dictionary (`FDICT` set in the zlib header) is rejected with
   `ZError.DictNeeded`.
-- Buffers of 2 GiB or more are out of range, because a length casts to a negative count.
-  The read then reports `Truncated` rather than misbehaving.
 - The whole input and the whole output are held in memory; there is no streaming entry
   point.
 - Speed has not been tuned. Every array index is bounds-checked and the bit writer works
