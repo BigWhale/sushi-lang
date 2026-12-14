@@ -209,10 +209,15 @@ Bytes go into the buffer. Nothing is promised to have reached the handle when th
 own. The buffer drains itself when it reaches `cap`, so a write can answer the `IoError` of
 that drain.
 
+A `write` or `write_bytes` of `cap` bytes or more does not go into the buffer. The bytes that
+wait go to the handle first, then the large write goes to the handle in one call, with no
+copy into the buffer. The handle is not flushed. The order of the bytes stays the same. This
+is the rule of Rust's `BufWriter` and Go's `bufio.Writer`.
+
 ### `drain_if_full() ~ | IoError`
 
 Drains the buffer if it holds `cap` bytes or more, and does nothing otherwise. Every write
-goes through it. A caller rarely needs it; it is callable for the same reason as `fill()`.
+that goes into the buffer goes through it. A caller rarely needs it; it is callable for the same reason as `fill()`.
 
 ### `flush() ~ | IoError`
 
