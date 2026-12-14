@@ -21,20 +21,30 @@ unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
     fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
 
 ##:
-Gives the greatest common divisor of two values, with the algorithm of Euclid.
+Gives the greatest common divisor of two values, with the binary algorithm of Stein. No
+operator can overflow: each shift count is less than 64, and each subtraction takes the
+smaller value from the larger.
 
 - Parameter a: One value.
 - Parameter b: The other value.
 - Returns: The greatest common divisor, or 0 when both values are 0.
 :##
 fn gcd_u64(u64 a, u64 b) u64:
-    let u64 x = a
+    if (a == 0):
+        return b
+    if (b == 0):
+        return a
+    let i32 shift = (a | b).trailing_zeros()
+    let u64 x = a >> a.trailing_zeros()
     let u64 y = b
     while (y != 0):
-        let u64 r = x % y
-        x := y
-        y := r
-    return x
+        y := y >> y.trailing_zeros()
+        if (x > y):
+            let u64 t = x
+            x := y
+            y := t
+        y := y - x
+    return x << shift
 
 ##:
 Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest

@@ -1,0 +1,46 @@
+# gcd on the boundary values: zero on each side, equal values, powers of two, the largest
+# u64, large coprime values and the smallest signed values. The corpus builds this in the
+# trap mode; test_run_gcd_edges_wrap.sushi builds the same program in the wrap mode.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n12\n12\n42\n1024\n32\n4611686018427387904\n18446744073709551615\n18446744073709551615\n18446744073709551615\n1\n5\n1\n1\n90000000009\n9223372036854775808\n2\n128\n32768\n2\n12\n4294967296\n"
+
+fn main() i32:
+    let u64 zero = 0
+    println("{zero.gcd(0)}")
+    println("{zero.gcd(12)}")
+    let u64 twelve = 12
+    println("{twelve.gcd(0)}")
+    let u64 same = 42
+    println("{same.gcd(42)}")
+    let u64 p10 = 1024
+    println("{p10.gcd(4096)}")
+    let u64 p6 = 64
+    println("{p6.gcd(96)}")
+    let u64 p63 = 9223372036854775808
+    println("{p63.gcd(4611686018427387904)}")
+    let u64 highest = 18446744073709551615
+    println("{highest.gcd(18446744073709551615)}")
+    println("{highest.gcd(0)}")
+    println("{zero.gcd(18446744073709551615)}")
+    println("{highest.gcd(9223372036854775808)}")
+    println("{highest.gcd(5)}")
+    let u64 prime = 18446744073709551557
+    println("{prime.gcd(18446744073709551533)}")
+    let u64 fib = 12200160415121876738
+    println("{fib.gcd(7540113804746346429)}")
+    let u64 big = 12345678901234567890
+    println("{big.gcd(9876543210987654321)}")
+    let i64 lowest64 = -9223372036854775808
+    println("{lowest64.gcd(-9223372036854775808)}")
+    println("{lowest64.gcd(6)}")
+    let i8 lowest8 = -128
+    println("{lowest8.gcd(-128)}")
+    let i16 lowest16 = -32768
+    println("{lowest16.gcd(-32768)}")
+    let i32 lowest32 = -2147483648
+    println("{lowest32.gcd(-6)}")
+    let i32 neg = -4
+    println("{neg.lcm(6)}")
+    let u64 p32 = 4294967296
+    println("{p32.lcm(2147483648)}")
+    return 0
