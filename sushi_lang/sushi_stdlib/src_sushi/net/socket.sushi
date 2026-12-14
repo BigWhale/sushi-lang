@@ -609,6 +609,23 @@ fn lookup(Maybe@(string) node, i32 socktype, i32 flags) Maybe@(ptr) | NetError:
         return Result.Err(NetError.from_errno(code))
     return Result.Err(NetError.ResolveFailed)
 
+##: A walk of the `addrinfo` list of `getaddrinfo()`, in the order of the list. :##
+struct Answers:
+    ##: The next `addrinfo`, or `Maybe.None` at the end of the list. :##
+    Maybe@(ptr) at
+
+##:
+Gives the next `addrinfo` of the list.
+
+- Returns: The `addrinfo`, or `Maybe.None` at the end of the list.
+:##
+extend Answers next(poke self) Maybe@(ptr):
+    let Maybe@(ptr) here = self.at
+    match here:
+        Maybe.Some(ai) -> self.at := ai.load_ptr(AI_NEXT_OFFSET)
+        Maybe.None -> ~
+    return here
+
 ##:
 Gives the host of an address walk to `getaddrinfo()`.
 
@@ -709,18 +726,12 @@ function gives the list to `freeaddrinfo()` on each path.
 :##
 fn first_answer(Maybe@(ptr) answers, i32 port, Use action, i32 backlog) i32 | NetError:
     let NetError last = NetError.Other
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match try_answer(ai, port, action, backlog):
-                    Result.Ok(fd) ->
-                        free_answers(answers)
-                        return Result.Ok(fd)
-                    Result.Err(e) -> last := e
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+    foreach(ai in Answers(answers)):
+        match try_answer(ai, port, action, backlog):
+            Result.Ok(fd) ->
+                free_answers(answers)
+                return Result.Ok(fd)
+            Result.Err(e) -> last := e
     free_answers(answers)
     return Result.Err(last)
 
@@ -853,19 +864,13 @@ public fn sock_dns_resolve(string host) string[] | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
     let string[] texts = from([])
     let ptr buffer = libc.malloc(NI_MAXHOST as i64)
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match ai.load_ptr(AI_ADDR_OFFSET):
-                    Maybe.Some(sa) ->
-                        match numeric_text_in(sa, ai.load_u32(AI_ADDRLEN_OFFSET), buffer):
-                            Maybe.Some(nom text) -> texts.push(text)
-                            Maybe.None -> ~
+    foreach(ai in Answers(answers)):
+        match ai.load_ptr(AI_ADDR_OFFSET):
+            Maybe.Some(sa) ->
+                match numeric_text_in(sa, ai.load_u32(AI_ADDRLEN_OFFSET), buffer):
+                    Maybe.Some(nom text) -> texts.push(text)
                     Maybe.None -> ~
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+            Maybe.None -> ~
     libc.free(buffer)
     free_answers(answers)
     return Result.Ok(texts)
@@ -988,23 +993,17 @@ SIGPIPE.
 public fn sock_udp_send_to(i32 fd, u8[] data, string host, i32 port) i64 | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_DGRAM, 0)??
     let NetError last = NetError.Other
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match ai.load_ptr(AI_ADDR_OFFSET):
-                    Maybe.Some(sa) ->
-                        put_port(sa, port)
-                        let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, ai.load_u32(AI_ADDRLEN_OFFSET))
-                        let i32 code = errno()
-                        if (sent >= 0 as i64):
-                            free_answers(answers)
-                            return Result.Ok(sent)
-                        last := NetError.from_errno(code)
-                    Maybe.None -> last := NetError.InvalidAddress
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+    foreach(ai in Answers(answers)):
+        match ai.load_ptr(AI_ADDR_OFFSET):
+            Maybe.Some(sa) ->
+                put_port(sa, port)
+                let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, ai.load_u32(AI_ADDRLEN_OFFSET))
+                let i32 code = errno()
+                if (sent >= 0 as i64):
+                    free_answers(answers)
+                    return Result.Ok(sent)
+                last := NetError.from_errno(code)
+            Maybe.None -> last := NetError.InvalidAddress
     free_answers(answers)
     return Result.Err(last)
 
