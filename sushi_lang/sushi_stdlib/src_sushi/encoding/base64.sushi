@@ -27,8 +27,7 @@ Writes bytes as Base64 text, with `=` padding.
 - Returns: The Base64 text, four characters for each three bytes or part of three.
 - Example:
 ```sushi
-use <collections/strings>
-println(encode("Mostly Harmless".to_bytes()))
+println(encode("Mostly Harmless".as_bytes()))
 ```
 :##
 public fn encode(u8[] data) string dont_panic because "g < n / 3 holds 3 * g + 2 < n and 4 * g + 3 < out.len(); the tail reads n - rest to n - 1 and writes at to at + 3 < out.len(); each ALPHABET index has 6 bits":
