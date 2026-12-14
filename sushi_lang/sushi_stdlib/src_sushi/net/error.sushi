@@ -27,7 +27,7 @@ public error NetError:
     ConnectionRefused
     ##: The peer reset or stopped the connection (ECONNRESET, ECONNABORTED). :##
     ConnectionReset
-    ##: The time limit expired (ETIMEDOUT, or EAGAIN on a blocking socket). :##
+    ##: The time limit expired (ETIMEDOUT, or EAGAIN or EINPROGRESS on a blocking socket). :##
     TimedOut
     ##: The socket is closed or not connected (EPIPE, ENOTCONN, EBADF). :##
     Closed
@@ -59,7 +59,9 @@ Gives the NetError variant for an errno number of a failed socket call.
 
 The numbers come from `<sys/platform>`, so the map is right on each host. `EAGAIN` gives
 `TimedOut`, because each socket of the net modules is blocking: on a blocking socket,
-`EAGAIN` means that a receive or a send timeout expired. `EBADF` gives `Closed`. A number
+`EAGAIN` means that a receive or a send timeout expired. `EINPROGRESS` also gives
+`TimedOut`: on a blocking socket, `connect()` gives it when the send timeout
+(`SO_SNDTIMEO`) expires, for example on Linux. `EBADF` gives `Closed`. A number
 that has no row gives `NetError.Other`. No errno number gives `ResolveFailed`.
 
 - Parameter code: The errno number, from `errno()` directly after the failed call.
