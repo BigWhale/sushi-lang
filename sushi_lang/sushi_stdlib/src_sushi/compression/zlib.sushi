@@ -713,6 +713,42 @@ public fn adler32(u8[] data) u32:
     return (b << 16) | a
 
 ##:
+Checks that a compression level is 0 to 9.
+
+- Parameter level: The level.
+- Errors: `ZError.BadLevel` when the level is not 0 to 9.
+:##
+fn check_level(i32 level) ~ | ZError:
+    if (level < 0):
+        return Result.Err(ZError.BadLevel(level))
+    if (level > 9):
+        return Result.Err(ZError.BadLevel(level))
+    return Result.Ok(~)
+
+##:
+Adds a raw DEFLATE stream for the input to the end of `out`.
+
+When the coded block is larger than stored blocks, the function removes the coded block
+from `out` and writes stored blocks in its place.
+
+- Parameter src: The bytes to compress.
+- Parameter level: The level, 0 to 9. The caller checks it.
+- Parameter out: The output. The function adds the stream to it.
+:##
+fn deflate_into(peek u8[] src, i32 level, poke u8[] out) ~:
+    if (level == 0):
+        deflate_stored(peek src, poke out)
+        return ~
+    let i64 start = out.len()
+    deflate_fixed(peek src, poke out, level)
+    # A fixed literal costs eight or nine bits, so incompressible input grows.
+    let i64 blocks = 1 + (src.len() / 65535)
+    let i64 stored_size = src.len() + (5 * blocks)
+    if ((out.len() - start) > stored_size):
+        out.truncate(start)
+        deflate_stored(peek src, poke out)
+
+##:
 Compresses into a raw DEFLATE stream (RFC 1951), with no header and no checksum.
 
 Level 0 writes stored blocks. Levels 1 to 9 write one fixed-Huffman block, and a higher
@@ -726,24 +762,10 @@ and five bytes for each 65535.
 - Errors: `ZError.BadLevel` when the level is not 0 to 9.
 :##
 public fn deflate_raw(u8[] src, i32 level) u8[] | ZError:
-    if (level < 0):
-        return Result.Err(ZError.BadLevel(level))
-    if (level > 9):
-        return Result.Err(ZError.BadLevel(level))
+    check_level(level)??
     let u8[] out = from([])
-    if (level == 0):
-        deflate_stored(peek src, poke out)
-        return Result.Ok(out)
-
-    deflate_fixed(peek src, poke out, level)
-    # A fixed literal costs eight or nine bits, so incompressible input grows.
-    let i64 blocks = 1 + (src.len() / 65535)
-    let i64 stored_size = src.len() + (5 * blocks)
-    if (out.len() <= stored_size):
-        return Result.Ok(out)
-    let u8[] plain = from([])
-    deflate_stored(peek src, poke plain)
-    return Result.Ok(plain)
+    deflate_into(peek src, level, poke out)
+    return Result.Ok(out)
 
 ##:
 Gives the second byte of the zlib header (FLG).
@@ -774,13 +796,12 @@ the input.
 - Errors: `ZError.BadLevel` when the level is not 0 to 9.
 :##
 public fn zlib_compress(u8[] src, i32 level) u8[] | ZError:
+    check_level(level)??
     let u8[] out = from([])
     # CMF: method 8 with a 32 KiB window
     out.push(120)
     out.push(header_flg(level) as u8)
-
-    let u8[] body = deflate_raw(src, level)??
-    out.extend(body)
+    deflate_into(peek src, level, poke out)
 
     let u32 sum = adler32(src)
     out.push_u32_be(sum)

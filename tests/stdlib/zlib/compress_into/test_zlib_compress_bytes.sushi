@@ -1,0 +1,73 @@
+# zlib_compress gives the same bytes at each level: an empty input, a short text, a
+# text with repeats, and random bytes that make the coded block larger than stored
+# blocks (the stored fallback, in one block and in two). Each line gives the length
+# and the Adler-32 of the stream, and the hex of a short stream. Each stream must
+# also decompress to its input. A level out of 0 to 9 is an error.
+# EXPECT_STDOUT_EXACT: "empty L0 len=11 sum=272368250 ok=1 7801010000ffff00000001\nshort L0 len=26 sum=2113604048 ok=1 7801010f00f0ff4d6f73746c79204861726d6c6573732e5505e8\ntext L0 len=5011 sum=4001447987 ok=1\nnoise1k L0 len=1011 sum=943252136 ok=1\nnoise70k L0 len=70016 sum=3803242678 ok=1\nempty L1 len=8 sum=65142910 ok=1 7801030000000001\nshort L1 len=23 sum=2114324850 ok=1 7801f3cd2f2ec9a954f0482ccacd492d2e06002e5505e8\ntext L1 len=114 sum=3903404081 ok=1\nnoise1k L1 len=1011 sum=943252136 ok=1\nnoise70k L1 len=70016 sum=3803242678 ok=1\nempty L6 len=8 sum=136249625 ok=1 789c030000000001\nshort L6 len=23 sum=2337802765 ok=1 789cf3cd2f2ec9a954f0482ccacd492d2e06002e5505e8\ntext L6 len=114 sum=757283020 ok=1\nnoise1k L6 len=1011 sum=2614944579 ok=1\nnoise70k L6 len=70016 sum=2219827537 ok=1\nempty L9 len=8 sum=164692311 ok=1 78da030000000001\nshort L9 len=23 sum=2427193931 ok=1 78daf3cd2f2ec9a954f0482ccacd492d2e06002e5505e8\ntext L9 len=114 sum=1216428298 ok=1\nnoise1k L9 len=1011 sum=2424824705 ok=1\nnoise70k L9 len=70016 sum=3304055183 ok=1\nlevel 10: compression level out of range\nlevel -1: compression level out of range\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 120
+
+use <compression/zlib>
+use <encoding/hex>
+
+fn show(string name, u8[] data, i32 level, bool with_hex) ~ | ZError:
+    let u8[] z = zlib_compress(data, level)??
+    let u8[] back = zlib_uncompress(z)??
+    let i32 ok = 0
+    if (back.len() == data.len()):
+        if (adler32(back) == adler32(data)):
+            ok := 1
+    if (with_hex):
+        println("{name} L{level} len={z.len()} sum={adler32(z)} ok={ok} {encode(z)}")
+    else:
+        println("{name} L{level} len={z.len()} sum={adler32(z)} ok={ok}")
+    return Result.Ok(~)
+
+fn noise(i32 n) u8[]:
+    let u8[] out = new()
+    let u32 x = 2463534242
+    let i32 i = 0
+    while (i < n):
+        x := x ^ (x << 13)
+        x := x ^ (x >> 17)
+        x := x ^ (x << 5)
+        out.push((x & 255) as u8)
+        i := i + 1
+    return out
+
+fn prose(i32 n) u8[]:
+    let u8[] words = "the quick brown fox jumps over the lazy dog and mostly harmless ".to_bytes()
+    let u8[] out = new()
+    let i32 i = 0
+    while (i < n):
+        out.push(words[((i * 7) as i64) % words.len()])
+        i := i + 1
+    return out
+
+fn run_test() i32 | ZError:
+    let u8[] nothing = new()
+    let u8[] short = "Mostly Harmless".to_bytes()
+    let u8[] text = prose(5000)
+    let u8[] small_noise = noise(1000)
+    let u8[] big_noise = noise(70000)
+    let i32[] levels = from([0, 1, 6, 9])
+    foreach(level in levels.iter()):
+        show("empty", nothing, level, true)??
+        show("short", short, level, true)??
+        show("text", text, level, false)??
+        show("noise1k", small_noise, level, false)??
+        show("noise70k", big_noise, level, false)??
+    match zlib_compress(short, 10):
+        Result.Ok(_) -> println("level 10 ok")
+        Result.Err(e) -> println("level 10: {e.text()}")
+    match zlib_compress(short, -1):
+        Result.Ok(_) -> println("level -1 ok")
+        Result.Err(e) -> println("level -1: {e.text()}")
+    return Result.Ok(0)
+
+fn main() i32:
+    match run_test():
+        Result.Ok(r) -> return r
+        Result.Err(e) ->
+            println("error: {e.text()}")
+            return 1
