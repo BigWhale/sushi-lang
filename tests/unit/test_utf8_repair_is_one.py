@@ -53,6 +53,7 @@ VALID_BYTES_INTRINSIC = "__sushi_string_from_valid_bytes"
 VALID_BYTES_INTRINSIC_CALLERS = {
     STDLIB_SUSHI / "collections" / "strings.sushi",
     STDLIB_SUSHI / "encoding" / "base64.sushi",
+    STDLIB_SUSHI / "encoding" / "hex.sushi",
 }
 FOREIGN = BACKEND / "slir" / "foreign.py"
 CHECKED_TEXT = "emit_checked_text"
