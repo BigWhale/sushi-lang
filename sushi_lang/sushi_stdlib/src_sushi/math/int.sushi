@@ -625,9 +625,9 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 saturating_pow(u32 e) i8:
-    let Maybe@(i8) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
         return -128
     return 127
@@ -717,9 +717,9 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 saturating_pow(u32 e) i16:
-    let Maybe@(i16) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
         return -32768
     return 32767
@@ -794,15 +794,13 @@ public extend i32 checked_pow(u32 e) Maybe@(i32):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(i32) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(i32) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -820,9 +818,9 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i32 saturating_pow(u32 e) i32:
-    let Maybe@(i32) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
         return -2147483648
     return 2147483647
@@ -897,15 +895,13 @@ public extend i64 checked_pow(u32 e) Maybe@(i64):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(i64) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(i64) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -923,9 +919,9 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i64 saturating_pow(u32 e) i64:
-    let Maybe@(i64) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
         return -9223372036854775808
     return 9223372036854775807
@@ -1015,10 +1011,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u8 saturating_pow(u32 e) u8:
-    let Maybe@(u8) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 255
+    return self.checked_pow(e).realise(255)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u8. It is the
@@ -1115,10 +1108,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u16 saturating_pow(u32 e) u16:
-    let Maybe@(u16) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 65535
+    return self.checked_pow(e).realise(65535)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u16. It is the
@@ -1200,15 +1190,13 @@ public extend u32 checked_pow(u32 e) Maybe@(u32):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(u32) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(u32) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -1226,10 +1214,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u32 saturating_pow(u32 e) u32:
-    let Maybe@(u32) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 4294967295
+    return self.checked_pow(e).realise(4294967295)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u32. It is the
@@ -1311,15 +1296,13 @@ public extend u64 checked_pow(u32 e) Maybe@(u64):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(u64) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(u64) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -1337,10 +1320,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u64 saturating_pow(u32 e) u64:
-    let Maybe@(u64) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 18446744073709551615
+    return self.checked_pow(e).realise(18446744073709551615)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u64. It is the
