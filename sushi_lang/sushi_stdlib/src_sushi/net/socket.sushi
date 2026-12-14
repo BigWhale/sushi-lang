@@ -10,6 +10,11 @@ Each function answers `Result@(T, NetError)`. A failed C call gives the variant 
 use <net/error>
 use <sys/platform>
 
+unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
+    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
+    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
+    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
+
 unsafe external "C" as libc because "the socket descriptor calls of the C library":
     fn malloc(i64 n) ptr = "malloc"
     fn free(ptr p) ~ = "free"
@@ -138,25 +143,41 @@ The port is at the same offset in each family, in network byte order.
 - Returns: The port, in host byte order.
 :##
 fn port_in(ptr sa) i32:
-    let i32 high = sa.load_u8(SOCKADDR_PORT_OFFSET) as i32
-    let i32 low = sa.load_u8(SOCKADDR_PORT_OFFSET + 1) as i32
-    return high * 256 + low
+    return network_u16(sa.load_u16(SOCKADDR_PORT_OFFSET)) as i32
 
 ##:
-Reads bytes of an address in network byte order as one number.
+Changes a 16-bit number between network byte order and host byte order. The change is
+the same in the two directions.
 
-- Parameter sa: The address.
-- Parameter offset: The byte offset of the first byte.
-- Parameter count: The number of bytes, 8 or fewer.
-- Returns: The number, in host byte order. The first byte is the most significant.
+- Parameter x: The number.
+- Returns: The number in the other byte order.
 :##
-fn word_at(ptr sa, i32 offset, i32 count) u64:
-    let u64 word = 0
-    let i32 i = 0
-    while (i < count):
-        word := (word << 8) | (sa.load_u8(offset + i) as u64)
-        i := i + 1
-    return word
+fn network_u16(u16 x) u16:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u16(x)
+    return x
+
+##:
+Changes a 32-bit number between network byte order and host byte order.
+
+- Parameter x: The number.
+- Returns: The number in the other byte order.
+:##
+fn network_u32(u32 x) u32:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u32(x)
+    return x
+
+##:
+Changes a 64-bit number between network byte order and host byte order.
+
+- Parameter x: The number.
+- Returns: The number in the other byte order.
+:##
+fn network_u64(u64 x) u64:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u64(x)
+    return x
 
 ##:
 Reads the IP address of a `sockaddr` as (version, high, low).
@@ -176,9 +197,10 @@ fn address_in(ptr sa) (i32, u64, u64):
     else:
         family := sa.load_u16(SOCKADDR_FAMILY_OFFSET) as i32
     if (family == AF_INET):
-        return (4, 0, word_at(sa, SOCKADDR_IN_ADDR_OFFSET, 4))
+        return (4, 0, network_u32(sa.load_u32(SOCKADDR_IN_ADDR_OFFSET)) as u64)
     if (family == AF_INET6):
-        return (6, word_at(sa, SOCKADDR_IN6_ADDR_OFFSET, 8), word_at(sa, SOCKADDR_IN6_ADDR_OFFSET + 8, 8))
+        let u64 high = network_u64(sa.load_u64(SOCKADDR_IN6_ADDR_OFFSET))
+        return (6, high, network_u64(sa.load_u64(SOCKADDR_IN6_ADDR_OFFSET + 8)))
     return (0, 0, 0)
 
 ##:
@@ -608,8 +630,7 @@ The port is at the same offset in each family. Only the low 16 bits of the port 
 - Parameter port: The port, in host byte order.
 :##
 fn put_port(ptr sa, i32 port) ~:
-    sa.store_u8(SOCKADDR_PORT_OFFSET, ((port >> 8) & 255) as u8)
-    sa.store_u8(SOCKADDR_PORT_OFFSET + 1, (port & 255) as u8)
+    sa.store_u16(SOCKADDR_PORT_OFFSET, network_u16((port & 65535) as u16))
 
 ##: What an address walk does with a socket and an address. :##
 enum Use:

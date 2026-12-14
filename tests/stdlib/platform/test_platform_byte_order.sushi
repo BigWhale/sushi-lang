@@ -1,0 +1,17 @@
+# The platform constant for the byte order agrees with the memory of the host: a 16-bit
+# store of 0x0102 puts 0x02 first on a little-endian host.
+# EXPECT_STDOUT_EXACT: "byte order agrees true\n"
+# EXPECT_NO_LEAKS: true
+use <sys/platform>
+
+unsafe external "C" as libc because "a buffer to look at the byte order":
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn free(ptr p) ~ = "free"
+
+fn main() i32:
+    let ptr buf = libc.calloc(1, 2)
+    buf.store_u16(0, 258)
+    let bool little = buf.load_u8(0) == 2
+    libc.free(buf)
+    println("byte order agrees {little == HOST_IS_LITTLE_ENDIAN}")
+    return 0
