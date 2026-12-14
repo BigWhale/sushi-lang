@@ -172,7 +172,7 @@ Runs the SHA-256 compression function on one block.
 - Parameter block: The 64 bytes of the block.
 :##
 fn compress256(poke u32[] state, u8[] block) ~:
-    let u32[] w = from([0; 64])
+    let u32[64] w = [0; 64]
     foreach(t in 0..16):
         w[t] := ((block[4 * t] as u32) << 24) | ((block[4 * t + 1] as u32) << 16) | ((block[4 * t + 2] as u32) << 8) | (block[4 * t + 3] as u32)
     foreach(t in 16..64):
@@ -296,7 +296,7 @@ Runs the SHA-512 compression function on one block.
 - Parameter block: The 128 bytes of the block.
 :##
 fn compress512(poke u64[] state, u8[] block) ~:
-    let u64[] w = from([0; 80])
+    let u64[80] w = [0; 80]
     foreach(t in 0..16):
         let u64 word = 0
         foreach(j in 0..8):
