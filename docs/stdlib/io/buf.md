@@ -222,7 +222,8 @@ that goes into the buffer goes through it. A caller rarely needs it; it is calla
 ### `flush() ~ | IoError`
 
 Sends everything waiting, then flushes the handle under it. The repeatable checked drain:
-call it as often as you like, and it answers Ok when the buffer is already empty.
+call it as often as you like. It flushes the handle also when the buffer is empty, because
+a large write goes to the handle past the buffer.
 
 ### `finish() ~ | IoError`
 
