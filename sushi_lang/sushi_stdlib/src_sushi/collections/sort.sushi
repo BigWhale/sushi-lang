@@ -130,8 +130,7 @@ fn stable_order@(T)(T[] xs, fn(T, T) -> i32 cmp) i64[]:
                     spare[k] := order[j]
                     j := j + 1
             lo := hi
-        foreach(k in 0..n):
-            order[k] := spare[k]
+        (order, spare) := (spare, order)
         width := width * 2
     return order
 

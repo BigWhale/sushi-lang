@@ -1,0 +1,37 @@
+# `.sort_by(cmp)` is sorted and stable for every length from 0 to 40, so each merge pass
+# with a short last run and an odd count of passes gives the correct order.
+# EXPECT_STDOUT_EXACT: "41 of 41 lengths in order\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <collections/sort>
+
+struct Item:
+    i32 key
+    i32 pos
+
+fn by_key(Item a, Item b) i32:
+    return a.key - b.key
+
+fn in_order(Item[] items) bool:
+    foreach(k in 1..items.len()):
+        let Item a = items[k - 1]
+        let Item b = items[k]
+        if (a.key > b.key):
+            return false
+        if (a.key == b.key and a.pos > b.pos):
+            return false
+    return true
+
+fn main() i32:
+    let i32 good = 0
+    let i32 total = 0
+    foreach(n in 0..=40):
+        let Item[] items = from([])
+        foreach(i in 0..n):
+            items.push(Item((i * 7 + n) % 5, i))
+        items.sort_by(by_key)
+        if (in_order(items) and items.len() == n as i64):
+            good := good + 1
+        total := total + 1
+    println("{good} of {total} lengths in order")
+    return 0
