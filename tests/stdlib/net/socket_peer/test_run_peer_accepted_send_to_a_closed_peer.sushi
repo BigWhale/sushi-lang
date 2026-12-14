@@ -1,6 +1,5 @@
 # The socket of sock_tcp_accept gives an error, not SIGPIPE, when it sends to a closed
-# peer. An accepted socket does not get SO_NOSIGPIPE from the listener, so on macOS
-# sock_tcp_accept sets it; on Linux each send carries MSG_NOSIGNAL.
+# peer. On each platform each send carries MSG_NOSIGNAL.
 # EXPECT_STDOUT_EXACT: "the send to the closed peer fails\nstill alive\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS: true

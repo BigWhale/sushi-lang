@@ -1,0 +1,42 @@
+# The port that sock_local_port reads is the port in the bytes of getsockname(): the high
+# byte first. A connect to that port reaches the listener, so the written port is correct
+# too. The v4 and v6 words of sock_tcp_accept are in host order.
+# EXPECT_STDOUT_EXACT: "v4 port agrees true\nv4 connect true\nv4 words 4 0 2130706433\nv6 port agrees true\nv6 connect true\nv6 words 6 0 1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+use <net/error>
+
+unsafe external "C" as c because "an oracle for the bytes of a socket address":
+    fn calloc(i64 count, i64 size) ptr = "calloc"
+    fn free(ptr p) ~ = "free"
+    fn getsockname(i32 fd, ptr addr, ptr len) i32 = "getsockname"
+
+fn port_from_bytes(i32 fd) i32:
+    let ptr sa = c.calloc(1, 128)
+    let ptr len = c.calloc(1, 4)
+    len.store_u32(0, 128)
+    c.getsockname(fd, sa, len)
+    let i32 port = (sa.load_u8(2) as i32) * 256 + (sa.load_u8(3) as i32)
+    c.free(sa)
+    c.free(len)
+    return port
+
+fn check(string tag, string host) ~:
+    let i32 lfd = sock_tcp_listen(host, 0, 8).realise(-1)
+    let i32 port = sock_local_port(lfd).realise(-1)
+    println("{tag} port agrees {port > 0 && port == port_from_bytes(lfd)}")
+    let i32 cfd = sock_tcp_connect(host, port).realise(-1)
+    println("{tag} connect {cfd >= 0}")
+    let (i32 afd, i32 version, u64 high, u64 low) = sock_tcp_accept(lfd).realise((-1, 0, 0, 0))
+    println("{tag} words {version} {high} {low}")
+    sock_close(afd).realise(-1)
+    sock_close(cfd).realise(-1)
+    sock_close(lfd).realise(-1)
+
+fn main() i32:
+    check("v4", "127.0.0.1")
+    check("v6", "::1")
+    return 0

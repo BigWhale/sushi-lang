@@ -10,6 +10,11 @@ Each function answers `Result@(T, NetError)`. A failed C call gives the variant 
 use <net/error>
 use <sys/platform>
 
+unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
+    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
+    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
+    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
+
 unsafe external "C" as libc because "the socket descriptor calls of the C library":
     fn malloc(i64 n) ptr = "malloc"
     fn free(ptr p) ~ = "free"
@@ -138,25 +143,41 @@ The port is at the same offset in each family, in network byte order.
 - Returns: The port, in host byte order.
 :##
 fn port_in(ptr sa) i32:
-    let i32 high = sa.load_u8(SOCKADDR_PORT_OFFSET) as i32
-    let i32 low = sa.load_u8(SOCKADDR_PORT_OFFSET + 1) as i32
-    return high * 256 + low
+    return network_u16(sa.load_u16(SOCKADDR_PORT_OFFSET)) as i32
 
 ##:
-Reads bytes of an address in network byte order as one number.
+Changes a 16-bit number between network byte order and host byte order. The change is
+the same in the two directions.
 
-- Parameter sa: The address.
-- Parameter offset: The byte offset of the first byte.
-- Parameter count: The number of bytes, 8 or fewer.
-- Returns: The number, in host byte order. The first byte is the most significant.
+- Parameter x: The number.
+- Returns: The number in the other byte order.
 :##
-fn word_at(ptr sa, i32 offset, i32 count) u64:
-    let u64 word = 0
-    let i32 i = 0
-    while (i < count):
-        word := (word << 8) | (sa.load_u8(offset + i) as u64)
-        i := i + 1
-    return word
+fn network_u16(u16 x) u16:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u16(x)
+    return x
+
+##:
+Changes a 32-bit number between network byte order and host byte order.
+
+- Parameter x: The number.
+- Returns: The number in the other byte order.
+:##
+fn network_u32(u32 x) u32:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u32(x)
+    return x
+
+##:
+Changes a 64-bit number between network byte order and host byte order.
+
+- Parameter x: The number.
+- Returns: The number in the other byte order.
+:##
+fn network_u64(u64 x) u64:
+    if (HOST_IS_LITTLE_ENDIAN):
+        return llvm.bswap_u64(x)
+    return x
 
 ##:
 Reads the IP address of a `sockaddr` as (version, high, low).
@@ -176,9 +197,10 @@ fn address_in(ptr sa) (i32, u64, u64):
     else:
         family := sa.load_u16(SOCKADDR_FAMILY_OFFSET) as i32
     if (family == AF_INET):
-        return (4, 0, word_at(sa, SOCKADDR_IN_ADDR_OFFSET, 4))
+        return (4, 0, network_u32(sa.load_u32(SOCKADDR_IN_ADDR_OFFSET)) as u64)
     if (family == AF_INET6):
-        return (6, word_at(sa, SOCKADDR_IN6_ADDR_OFFSET, 8), word_at(sa, SOCKADDR_IN6_ADDR_OFFSET + 8, 8))
+        let u64 high = network_u64(sa.load_u64(SOCKADDR_IN6_ADDR_OFFSET))
+        return (6, high, network_u64(sa.load_u64(SOCKADDR_IN6_ADDR_OFFSET + 8)))
     return (0, 0, 0)
 
 ##:
@@ -193,16 +215,28 @@ The function does not ask a resolver.
 :##
 fn numeric_text(ptr sa, u32 salen) Maybe@(string):
     let ptr text = libc.malloc(NI_MAXHOST as i64)
+    let Maybe@(string) rendered = numeric_text_in(sa, salen, text)
+    libc.free(text)
+    return rendered
+
+##:
+Renders an address as its numeric text into a buffer that the caller owns.
+
+The caller allocates the buffer and frees it. A loop over many addresses can use one
+buffer for all of them.
+
+- Parameter sa: The address.
+- Parameter salen: The length of the address.
+- Parameter text: A buffer of `NI_MAXHOST` bytes.
+- Returns: The text, or `Maybe.None` when `getnameinfo()` fails.
+:##
+fn numeric_text_in(ptr sa, u32 salen, ptr text) Maybe@(string):
     let i32 rc = libc.getnameinfo(sa, salen, text, NI_MAXHOST as u32, Maybe.None, 0, NI_NUMERICHOST)
     if (rc != 0):
-        libc.free(text)
         return Maybe.None
     match text.to_string(0):
-        Result.Ok(nom s) ->
-            libc.free(text)
-            return Maybe.Some(s)
+        Result.Ok(nom s) -> return Maybe.Some(s)
         Result.Err(_) -> ~
-    libc.free(text)
     return Maybe.None
 
 ##:
@@ -261,18 +295,16 @@ public fn sock_peer_port(i32 fd) i32 | NetError:
     return Result.Ok(port_of(fd, true)??)
 
 ##:
-Gives the flags of each `send()`.
+Gives the flags of each `send()` and `sendto()`.
 
-Linux has no `SO_NOSIGPIPE`, so each send carries `MSG_NOSIGNAL`. On macOS each socket of
-the net modules has `SO_NOSIGPIPE`, so the flags are 0. Thus a send to a closed peer gives
-an error, and the process does not get SIGPIPE.
+Each send carries `MSG_NOSIGNAL`, on Linux and on macOS. Thus a send to a closed peer gives
+an error, and the process does not get SIGPIPE. Each write of the net modules to a socket
+is a `send()` or a `sendto()`, so no socket needs `SO_NOSIGPIPE`.
 
 - Returns: The flags.
 :##
 fn send_flags() i32:
-    if (SO_NOSIGPIPE == 0):
-        return MSG_NOSIGNAL
-    return 0
+    return MSG_NOSIGNAL
 
 ##: The most bytes that one `send()` call gets (1 GiB). macOS refuses a count above 2147483647. :##
 const i64 SEND_MAX = 1073741824
@@ -532,18 +564,6 @@ fn set_flag(i32 fd, i32 option) ~:
     libc.free(one)
 
 ##:
-Sets `SO_NOSIGPIPE` on a new socket, when the platform has the option.
-
-On macOS a send to a closed peer then gives an error, and the process does not get
-SIGPIPE. Linux has no `SO_NOSIGPIPE`; there each send carries `MSG_NOSIGNAL`.
-
-- Parameter fd: The new socket descriptor.
-:##
-fn no_sigpipe(i32 fd) ~:
-    if (SO_NOSIGPIPE != 0):
-        set_flag(fd, SO_NOSIGPIPE)
-
-##:
 Resolves a host through `getaddrinfo()`, with no service.
 
 The hints give `AF_UNSPEC`, so the answers can be of each family. A failure is an `EAI_*`
@@ -596,8 +616,7 @@ The port is at the same offset in each family. Only the low 16 bits of the port 
 - Parameter port: The port, in host byte order.
 :##
 fn put_port(ptr sa, i32 port) ~:
-    sa.store_u8(SOCKADDR_PORT_OFFSET, ((port >> 8) & 255) as u8)
-    sa.store_u8(SOCKADDR_PORT_OFFSET + 1, (port & 255) as u8)
+    sa.store_u16(SOCKADDR_PORT_OFFSET, network_u16((port & 65535) as u16))
 
 ##: What an address walk does with a socket and an address. :##
 enum Use:
@@ -647,8 +666,7 @@ fn take_address(i32 fd, ptr sa, u32 salen, Use action, i32 backlog) i32 | NetErr
 ##:
 Tries one answer of `getaddrinfo()`: makes a socket and gives it the address.
 
-The socket gets `SO_NOSIGPIPE` where the platform has it. When a call fails, the function
-reads `errno`, then closes the socket.
+When a call fails, the function reads `errno`, then closes the socket.
 
 - Parameter ai: The `addrinfo`.
 - Parameter port: The port, in host byte order.
@@ -662,7 +680,6 @@ fn try_answer(ptr ai, i32 port, Use action, i32 backlog) i32 | NetError:
     let i32 code = errno()
     if (fd < 0):
         return Result.Err(NetError.from_errno(code))
-    no_sigpipe(fd)
     match ai.load_ptr(AI_ADDR_OFFSET):
         Maybe.Some(sa) ->
             put_port(sa, port)
@@ -833,6 +850,7 @@ answer that cannot be rendered is skipped. `resolve` of `<net/dns>` reads the te
 public fn sock_dns_resolve(string host) string[] | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
     let string[] texts = from([])
+    let ptr buffer = libc.malloc(NI_MAXHOST as i64)
     let Maybe@(ptr) next = answers
     let bool more = true
     while (more):
@@ -840,12 +858,13 @@ public fn sock_dns_resolve(string host) string[] | NetError:
             Maybe.Some(ai) ->
                 match ai.load_ptr(AI_ADDR_OFFSET):
                     Maybe.Some(sa) ->
-                        match numeric_text(sa, ai.load_u32(AI_ADDRLEN_OFFSET)):
+                        match numeric_text_in(sa, ai.load_u32(AI_ADDRLEN_OFFSET), buffer):
                             Maybe.Some(nom text) -> texts.push(text)
                             Maybe.None -> ~
                     Maybe.None -> ~
                 next := ai.load_ptr(AI_NEXT_OFFSET)
             Maybe.None -> more := false
+    libc.free(buffer)
     free_answers(answers)
     return Result.Ok(texts)
 
@@ -855,8 +874,7 @@ Takes the next connection that waits on a listener.
 The function calls `accept()`, which also writes the address of the peer, so the peer
 costs no second C call. When the listener has a receive timeout (`sock_set_recv_timeout`),
 the function first waits for a connection with `poll()` for that time, on each platform.
-The new socket gets `SO_NOSIGPIPE` where the platform has it: an accepted socket does not
-get the option from the listener. The address is in the shape of
+The address is in the shape of
 `sock_peer`: the version (4, 6, or 0 for a family that is not IP), then the high and the
 low 64 bits. A v4 address is the low 32 bits of `low`. `TcpListener.accept()` of
 `<net/tcp>` makes an `IpAddr` from the three numbers.
@@ -884,7 +902,6 @@ public fn sock_tcp_accept(i32 fd) (i32, i32, u64, u64) | NetError:
     if (accepted < 0):
         libc.free(storage)
         return Result.Err(NetError.from_errno(code))
-    no_sigpipe(accepted)
     let (i32 version, u64 high, u64 low) = address_in(storage)
     libc.free(storage)
     return Result.Ok((accepted, version, high, low))

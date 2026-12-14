@@ -50,6 +50,9 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | `StringBuilder.finish()` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
+| each cluster of `graphemes` (`Graphemes.next`, `cli/term.sushi`, through `__sushi_string_from_valid_bytes`) | set when the whole text is ASCII (`is_ascii()` one time, in `graphemes`); else clear. A cluster ends on a code point boundary of a valid text, so its bytes are valid UTF-8 |
+| `to_hex`, `to_bin` and their `_width` forms (`radix_digits`, `collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | set: each byte is an ASCII digit or letter. `to_fixed` (`fixed_digits`) does not use the intrinsic: `snprintf` follows the locale, so its bytes go through `string.from_bytes` |
+| the answer of `truncate` and `truncate_with` (`cut`, `cli/term.sushi`, through `__sushi_string_from_valid_bytes`) | set when the text (and the tail, when the tail is used) is ASCII; else clear. Each piece ends on a code point boundary of a valid text: a cluster, or an escape sequence, which ends after an ASCII byte, after a whole character or at the end of the text. The tail is a valid text. So the bytes are valid UTF-8 |
 | an interpolation `"{a}-{n}"` (`emit_interpolation`, `backend/types/display.py`) | the AND of the parts: the bit of a string part, set for a `char` below 0x80, set for a number and a `bool`, clear for a part through `Display` |
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
@@ -515,11 +518,15 @@ of the views of `split_once` below apply to them.
 
 The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
 `trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
-that answer `peek string`: each returns the slice `self[a..b]` (a borrowed return,
-[borrow-model.md](borrow-model.md) section 10h). The source set of each holds `self` and
-the text argument, so a call freezes both while the answer lives. `trim_*_chars` reads
-the receiver one `char` at a time (`self[i]`, the one decode) and compares it with each
-`char` of `set`.
+that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borrowed
+return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
+`self` and the text argument, so a call freezes both while the answer lives. A trim that
+removes nothing returns `self` at once, so the slice does not scan a text that is not
+ASCII. `trim_*_chars` with an ASCII `set` compares the bytes of the receiver with the
+bytes of `set`: a byte of 0x80 or more is never in an ASCII `set`, so the removed
+characters are ASCII and their count is the byte count. With another `set`, it decodes
+the receiver one character at a time and compares each code point with each `char` of
+`set`.
 
 ## Update (2026-12-06): `split_once` and `rsplit_once` answer views
 

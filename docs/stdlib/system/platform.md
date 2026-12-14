@@ -180,7 +180,11 @@ same names of the same types in the same order:
   offsets of `fd`, `events` and `revents`);
 - the errno numbers the standard library maps to an error variant, `ENOMEM`, which
   makes `setenv` of `<sys/env>` stop the program, and `EINTR`, which makes `run` of
-  `<sys/process>` wait again for the child.
+  `<sys/process>` wait again for the child;
+- `HOST_IS_LITTLE_ENDIAN`, a `bool`: `true` when the host keeps the least significant
+  byte of an integer first (`true` on the two files today). `<net/socket>` reads and
+  writes the network byte order with one load and a byte swap when it is `true`. The
+  condition is a constant, so the compiler removes the branch that cannot occur.
 
 ```sushi
 use <sys/platform>
@@ -209,7 +213,7 @@ file is made in the `linux/amd64` container.
 
 - **The fixtures ask C.** `tests/stdlib/platform/` causes each behaviour a constant
   names and compares the answer with the constant: `open` with the flags, `lseek` with
-  the whences, both clocks, each file and socket errno caused on purpose, `ENOMEM` from a `malloc`
+  the whences, the byte order, both clocks, each file and socket errno caused on purpose, `ENOMEM` from a `malloc`
   that cannot succeed, `stat` and
   `lstat` of a file, a directory and a link, a `readdir` walk, the `addrinfo` and
   `sockaddr` fields of a numeric `getaddrinfo`, and each socket option set and read back.

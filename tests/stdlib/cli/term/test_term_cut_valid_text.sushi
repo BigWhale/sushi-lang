@@ -1,0 +1,31 @@
+# The result of truncate and truncate_with is a full string: its len, size and is_ascii are right
+# for an escape sequence with no end, an escape with a multi-byte final character, a cut in a
+# multi-byte character or a grapheme cluster, a zero-width character, 0 columns and CJK text.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[a^[[31] 5 5 true 5\n[ab^[]8;;é] 8 9 false 9\n[^[] 1 1 true 1\n[a^[é] 3 4 false 4\n[a^[(] 3 3 true 3\n[e<ACUTE>] 2 3 false 3\n[é] 1 2 false 2\n[] 0 0 true 0\n[👨<ZWJ>👩<ZWJ>👧] 5 18 false 18\n[日] 1 3 false 3\n[] 0 0 true 0\n[a<ZWSP>] 2 4 false 4\n[] 0 0 true 0\n[日…^[[] 4 8 false 8\n[abc…] 4 6 false 6\n[] 0 0 true 0\n[a..] 3 3 true 3\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    let string seen = text.replace("\x1b", "^[").replace("\u200b", "<ZWSP>").replace("\u200d", "<ZWJ>").replace("\u0301", "<ACUTE>")
+    return "[{seen}] {text.len()} {text.size()} {text.is_ascii()} {text[0..text.len()].size()}"
+
+fn main() i32:
+    println(show(truncate("ab\x1b[31", 1)))
+    println(show(truncate("ab\x1b]8;;é", 5)))
+    println(show(truncate("é\x1b", 0)))
+    println(show(truncate("a\x1bé日", 1)))
+    println(show(truncate("a\x1b(", 5)))
+    println(show(truncate("éx", 1)))
+    println(show(truncate("éé", 1)))
+    println(show(truncate("👨\u200d👩\u200d👧ab", 1)))
+    println(show(truncate("👨\u200d👩\u200d👧ab", 2)))
+    println(show(truncate("日本語", 3)))
+    println(show(truncate("日本語", 0)))
+    println(show(truncate("a​b", 1)))
+    println(show(truncate("", 4)))
+    println(show(truncate_with("日本語\x1b[", 4, "…")))
+    println(show(truncate_with("abcdef", 4, "…")))
+    println(show(truncate_with("abc", 1, "日本")))
+    println(show(truncate_with("abcdef", 3, "..")))
+    return 0

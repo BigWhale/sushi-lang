@@ -1,0 +1,30 @@
+# The help pads a label with non-ASCII characters by characters, and the usage line, the notes and a list of one command keep their form.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Ein Werkzeug\n\nusage: tool -g ZAHL [--modus MODUS] [--leise] <eingabe> [<übrige>]...\n\nArguments:\n  <eingabe>          Die Datei\n  <übrige>           Mehr Dateien (can repeat)\n\nOptions:\n  -g, --größe ZAHL   Die Größe (an integer, required)\n      --modus MODUS   (one of schnell|langsam)\n      --leise        Kein Text\n  -h, --help         Print this help\ntool: --modus must be one of schnell, langsam: mittel\nusage: tool -g ZAHL [--modus MODUS] [--leise] <eingabe> [<übrige>]...\nTry 'tool --help' for more information.\nok\nEine Gruppe\n\nusage: grp <command>\n\nCommands:\n  zeige       Zeigt alles\n\nOptions:\n  -h, --help  Print this help\ngrp: unknown command: nein\ncommands: zeige\nusage: grp <command>\nTry 'grp --help' for more information.\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("tool", "Ein Werkzeug")
+        .option("größe", "ZAHL", "Die Größe").short('g').integer().required()
+        .option("modus", "MODUS", "").choices(from(["schnell", "langsam"]))
+        .flag("leise", "Kein Text")
+        .positional("eingabe", "Die Datei")
+        .positional("übrige", "Mehr Dateien").optional().repeat())
+
+fn group() Command:
+    return (Command.new("grp", "Eine Gruppe")
+        .command(Command.new("zeige", "Zeigt alles")))
+
+fn show(Command cmd, string[] words) ~:
+    match cmd.parse(words):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(table(), from(["tool", "--help"]))
+    show(table(), from(["tool", "--modus", "mittel"]))
+    show(table(), from(["tool", "-g", "1", "a"]))
+    show(group(), from(["grp", "-h"]))
+    show(group(), from(["grp", "nein"]))
+    return 0

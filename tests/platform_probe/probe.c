@@ -52,6 +52,10 @@ static void sym(const char *name, const char *value, const char *doc) {
     printf("\n##: %s :##\npublic const string %s = \"%s\"\n", doc, name, value);
 }
 
+static void flag(const char *name, int value, const char *doc) {
+    printf("\n##: %s :##\npublic const bool %s = %s\n", doc, name, value ? "true" : "false");
+}
+
 int main(void) {
     struct stat st;
     struct timeval tv;
@@ -193,5 +197,9 @@ int main(void) {
     num("ETIMEDOUT", ETIMEDOUT, "errno: the operation timed out.");
     num("ECONNREFUSED", ECONNREFUSED, "errno: the peer refused the connection.");
     num("EHOSTUNREACH", EHOSTUNREACH, "errno: the host cannot be reached.");
+
+    section("Byte order");
+    flag("HOST_IS_LITTLE_ENDIAN", __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+         "True when the host keeps the least significant byte of an integer first.");
     return 0;
 }

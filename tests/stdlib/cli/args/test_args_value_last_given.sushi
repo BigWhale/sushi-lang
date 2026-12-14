@@ -1,0 +1,17 @@
+# .value() gives the last value of an option that the user gave three times, also when an
+# other option comes between them. An option that the user did not give gives its default,
+# or None when it has no default.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "c x 1\ndot none\nf.txt\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn main() i32:
+    let Command table = Command.new("p", "A tool").option("level", "L", "The level").option("name", "N", "The name").option("style", "S", "The style").default("dot").option("mode", "M", "The mode").positional("file", "The input file")
+    match table.parse(from(["p", "--level", "a", "--name", "x", "--level=b", "f.txt", "--level", "c"])):
+        Result.Ok(m) ->
+            println("{m.value("level").realise("none")} {m.value("name").realise("none")} {m.values("level").len()}")
+            println("{m.value("style").realise("none")} {m.value("mode").realise("none")}")
+            println(m.value("file").realise("none"))
+        Result.Err(e) -> println(e.text())
+    return 0

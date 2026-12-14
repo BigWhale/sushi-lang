@@ -19,7 +19,8 @@ This order is total. For a float, a NaN goes after every number, all NaNs are eq
 The sort is stable: equal elements keep their order. The algorithm is a bottom-up merge
 sort of the element INDEXES, followed by one pass that puts each element in its place
 with `.swap()`. The merge sort makes O(n log n) comparisons in the worst case, and it uses
-two `i64[]` buffers of length n. The last pass makes fewer than n swaps.
+two `i64[]` buffers of length n. The last pass makes fewer than n swaps. An array of zero or
+one element is already in order, and the sort allocates nothing for it.
 
 - Example:
   ```sushi
@@ -30,7 +31,7 @@ two `i64[]` buffers of length n. The last pass makes fewer than n swaps.
 :##
 public extend@(T: Ord) T[] sort(poke self) ~:
     let fn(T, T) -> i32 by_order = order_by_compare
-    self.sort_by(by_order)
+    sort_with(poke self, by_order)
 
 ##:
 Puts the array in the order that `cmp` gives, in place.
@@ -48,8 +49,7 @@ the algorithm of `sort`.
   ```
 :##
 public extend@(T) T[] sort_by(poke self, fn(T, T) -> i32 cmp) ~:
-    let i64[] order = stable_order(self, cmp)
-    apply_order(poke self, nom order)
+    sort_with(poke self, cmp)
 
 ##:
 Finds a value in an array sorted in ascending order by `compare`, as `sort` gives.
@@ -83,7 +83,23 @@ public extend@(T: Ord) T[] binary_search(T v) Maybe@(i64):
     return Maybe.None()
 
 ##:
-The comparison that `sort` gives to `sort_by`: the total order of `compare`.
+Puts `xs` in the order that `cmp` gives, in place: the body of `sort` and `sort_by`.
+
+This function is private, so the optimizer can put it into its one caller. In a program
+that calls `sort` and not `sort_by` for one element type, `cmp` is then a known function,
+and each comparison is a direct call.
+
+- Parameter xs: The array to put in order.
+- Parameter cmp: The comparison of two elements.
+:##
+fn sort_with@(T)(poke T[] xs, fn(T, T) -> i32 cmp) ~:
+    if (xs.len() <= 1):
+        return ~
+    let i64[] order = stable_order(xs, cmp)
+    apply_order(poke xs, nom order)
+
+##:
+The comparison that `sort` gives to `sort_with`: the total order of `compare`.
 
 - Parameter a: The first element.
 - Parameter b: The second element.
@@ -130,8 +146,7 @@ fn stable_order@(T)(T[] xs, fn(T, T) -> i32 cmp) i64[]:
                     spare[k] := order[j]
                     j := j + 1
             lo := hi
-        foreach(k in 0..n):
-            order[k] := spare[k]
+        (order, spare) := (spare, order)
         width := width * 2
     return order
 

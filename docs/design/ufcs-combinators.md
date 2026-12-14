@@ -22,21 +22,25 @@ extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U):
 Call site: `xs.mapv(|i32 x| x * 2)`. Targets: `List@(T)` and `T[]`. The free
 functions stay.
 
-Since #1228 the stdlib methods do not hold this loop. The logic lives in ONE place, the
-lazy adapters of `Iterator@(T)` (`docs/design/iteration.md`), which are compiler code. Each
-eager method is a one-line forwarder over them, with the same signature and the same
+Since #1228 the logic of the filtering methods lives in ONE place, the lazy adapters of
+`Iterator@(T)` (`docs/design/iteration.md`), which are compiler code. `filter`, `fold` and
+`partition` are one-line forwarders over them, with the same signature and the same
 promise:
 
 ```sushi
-public extend@(T) T[] map@(U)(fn(T) -> U f) List@(U):
-    return self.iter().map(nom f.clone()).collect()
+public extend@(T: Clone) T[] filter(fn(T) -> bool pred) List@(T):
+    return self.iter().filter(nom pred.clone()).clone_each().collect()
 ```
 
 The adapter takes its function with `nom`, and the eager method borrows its `f`, so the
 forwarder gives a clone. `filter`, `enumerate`, `zip` and `partition` keep their
-`T: Clone` bound and clone the items before `collect` keeps them
-(`.clone_each().collect()`): in the template `T` is opaque and may own, and `collect`
-refuses a borrowed item of an owning type (CE2129). Each method has one body, on `T[]`. A
+`T: Clone` bound and clone the items before the list keeps them: in the template `T` is
+opaque and may own, and `collect` refuses a borrowed item of an owning type (CE2129).
+
+`map`, `enumerate` and `zip` know the length of the result before they start (`zip`
+takes the shorter length). Each of them is a direct loop that fills a list made with
+`List.with_capacity(n)`, so the list does not grow and `f` is not cloned. `map` calls `f`
+once for each element, in order, as the adapter does. Each method has one body, on `T[]`. A
 `List@(T)` receiver is lent to it as a `T[]` (`slices.md` 3.4).
 
 A bare combinator is correct here because it is total over its inputs: it cannot fail

@@ -23,6 +23,8 @@ percent decoding and no IDNA. A port is read as written and is not checked
 against the scheme.
 :##
 
+use <collections/strings>
+
 ##:
 One absolute URL, split into its parts.
 
@@ -201,26 +203,30 @@ writes no delimiter, and an IPv6 host is bracketed again.
 - Returns: The URL as text.
 :##
 public extend Url text() string:
-    # Every piece is an interpolated COPY. A field read is a borrow and push
-    # consumes by position, so pushing self.scheme itself is CE2411.
-    let string[] pieces = from([])
-    pieces.push("{self.scheme}:")
+    let StringBuilder sb = StringBuilder.new()
+    sb.push(self.scheme)
+    sb.push_char(':')
     if (self.authority):
-        pieces.push("//")
+        sb.push("//")
         if (self.userinfo.len() > 0):
-            pieces.push("{self.userinfo}@")
+            sb.push(self.userinfo)
+            sb.push_char('@')
         if (self.host_is_ipv6_literal()):
-            pieces.push("[{self.host}]")
+            sb.push_char('[')
+            sb.push(self.host)
+            sb.push_char(']')
         else:
-            pieces.push("{self.host}")
+            sb.push(self.host)
         if (self.port != 0 and self.port != default_port(self.scheme).realise(0)):
-            pieces.push(":{self.port}")
-    pieces.push("{self.path}")
+            sb.push(":{self.port}")
+    sb.push(self.path)
     if (self.query.len() > 0):
-        pieces.push("?{self.query}")
+        sb.push_char('?')
+        sb.push(self.query)
     if (self.fragment.len() > 0):
-        pieces.push("#{self.fragment}")
-    return "".join(pieces)
+        sb.push_char('#')
+        sb.push(self.fragment)
+    return sb.finish()
 
 ##:
 The default port of a scheme.

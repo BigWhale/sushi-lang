@@ -142,8 +142,10 @@ fn main() i32:
 ## Methods
 
 Each method is a bare extension method on `T[]`, and a `List@(T)` receiver is lent to it.
-Each method is a one-line forwarder over the built-in adapters: `xs.map(f)` is
-`xs.iter().map(nom f.clone()).collect()`. The collecting methods return a `List`, because
+`filter`, `fold` and `partition` are one-line forwarders over the built-in adapters:
+`xs.filter(p)` is `xs.iter().filter(nom p.clone()).clone_each().collect()`. `map`,
+`enumerate` and `zip` know the length of the result, and fill a list of that capacity in
+one loop; `map` calls `f` once for each element, in order. The collecting methods return a `List`, because
 a dynamic array has no empty generic constructor to fill.
 
 ### `xs.map@(U)(fn(T) -> U f) -> List@(U)`

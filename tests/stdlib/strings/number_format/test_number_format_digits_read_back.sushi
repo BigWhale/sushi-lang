@@ -1,0 +1,31 @@
+# The text of `to_hex`, `to_bin` and `to_fixed` reads back by character: `len()`, an index,
+# a slice and `get` past the end. Covers one digit, a padded width and a long value.
+# EXPECT_STDOUT_EXACT: "1 0 0\n2 f f ff\n8 0 1 0011\n64 1 1 none\n4 3 . 14\n1 0\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn main() i32:
+    let u8 zero = 0
+    let string a = zero.to_hex()
+    println("{a.len()} {a[0]} {a[a.len() - 1]}")
+    let u8 top = 255
+    let string b = top.to_hex()
+    println("{b.len()} {b[0]} {b[1]} {b[0..2]}")
+    let u8 three = 3
+    let string c = three.to_bin_width(8)
+    println("{c.len()} {c[0]} {c[7]} {c[4..8]}")
+    let u64 all = 18446744073709551615
+    let string d = all.to_bin()
+    let string past = "none"
+    match d.get(64):
+        Maybe.Some(ch) -> past := "{ch}"
+        Maybe.None() -> past := "none"
+    println("{d.len()} {d[0]} {d[63]} {past}")
+    let f64 pi = 3.14159
+    let string e = pi.to_fixed(2)
+    println("{e.len()} {e[0]} {e[1]} {e[2..4]}")
+    let f64 one = 0.4
+    let string f = one.to_fixed(0)
+    println("{f.len()} {f[0]}")
+    return 0

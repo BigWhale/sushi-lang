@@ -135,7 +135,8 @@ source module. Another host is [`CE3021`](../error-catalog.md#ce3021).
   [`CE1001`](../error-catalog.md#ce1001).
 - **The SIGPIPE pair is two facts.** macOS has both `SO_NOSIGPIPE` and `MSG_NOSIGNAL`
   (0x80000), so a single "send flags" constant would state a policy and not a fact. The
-  files state both, with 0 where a platform has none, and the library chooses.
+  files state both, with 0 where a platform has none, and the library chooses. The net
+  library sends with `MSG_NOSIGNAL` on each platform and does not set `SO_NOSIGPIPE`.
 
 ## An external variable (#1090)
 

@@ -349,3 +349,8 @@ public const i32 ECONNREFUSED = 111
 
 ##: errno: the host cannot be reached. :##
 public const i32 EHOSTUNREACH = 113
+
+# Byte order
+
+##: True when the host keeps the least significant byte of an integer first. :##
+public const bool HOST_IS_LITTLE_ENDIAN = true

@@ -8,6 +8,9 @@ method here is bare and total, so a call gives the value directly, with no `??`.
 :##
 use <collections/strings>
 
+##: The value of each byte as a digit: 0-9 for `0`-`9`, 10-35 for `A`-`Z` and `a`-`z`, else 36. :##
+const u8[256] DIGIT_VAL = [36; 48, 0..=9, 36; 7, 10..=35, 36; 6, 10..=35, 36; 133]
+
 ##:
 Gives the value of one digit byte: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35.
 
@@ -15,13 +18,7 @@ Gives the value of one digit byte: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35
 - Returns: The value of the digit, or 36 when the byte is not a digit.
 :##
 fn strict_digit(u8 c) u64:
-    if (c >= a'0' and c <= a'9'):
-        return (c - a'0') as u64
-    if (c >= a'a' and c <= a'z'):
-        return (c - a'a' + 10) as u64
-    if (c >= a'A' and c <= a'Z'):
-        return (c - a'A' + 10) as u64
-    return 36
+    return DIGIT_VAL[c] as u64
 
 ##:
 Reads the digits of `base` from `start` to the end of the text, with no sign.
@@ -202,24 +199,6 @@ public extend string parse_i64(i32 base) Maybe@(i64):
         Maybe.None -> return Maybe.None()
 
 ##:
-Tests if the bytes of `t` are in `s` at the offset `at`.
-
-- Parameter s: The text to search.
-- Parameter t: The bytes to find.
-- Parameter at: The offset in `s`.
-- Returns: True when `s` holds all the bytes of `t` from `at`.
-:##
-fn bytes_match_at(string s, string t, i64 at) bool:
-    if (at < 0 or at + t.size() > s.size()):
-        return false
-    let u8[] hay = s.as_bytes()
-    let u8[] want = t.as_bytes()
-    foreach(i in 0..t.size()):
-        if (hay[at + i] != want[i]):
-            return false
-    return true
-
-##:
 Removes every repeat of `t` at the start of the text.
 
 An empty `t` gives the text unchanged.
@@ -235,8 +214,10 @@ public extend string trim_start_matches(string t) peek string:
     let i64 m = t.size()
     let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, k * m)):
+        while (self.as_bytes().eq_range(k * m, t.as_bytes())):
             k := k + 1
+    if (k == 0):
+        return self
     return self[k * t.len()..]
 
 ##:
@@ -255,8 +236,10 @@ public extend string trim_end_matches(string t) peek string:
     let i64 m = t.size()
     let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, self.size() - (k + 1) * m)):
+        while (self.as_bytes().eq_range(self.size() - (k + 1) * m, t.as_bytes())):
             k := k + 1
+    if (k == 0):
+        return self
     return self[0..self.len() - k * t.len()]
 
 ##:
@@ -342,6 +325,22 @@ fn holds_code_point(string set, u32 v) bool:
     return false
 
 ##:
+Tests if the bytes of an ASCII text hold a byte.
+
+A byte of 0x80 or more is never in an ASCII text, so the answer for it is false.
+
+- Parameter set: The ASCII text to search.
+- Parameter b: The byte to find.
+- Returns: True when one byte of `set` is `b`.
+:##
+fn holds_byte(string set, u8 b) bool:
+    let u8[] bytes = set.as_bytes()
+    foreach(i in 0..set.size()):
+        if (bytes[i] == b):
+            return true
+    return false
+
+##:
 Removes the characters of `set` at the start of the text.
 
 The text is read one character at a time. A character is removed when `set` holds it,
@@ -356,15 +355,24 @@ gives the text unchanged.
   ```
 :##
 public extend string trim_start_chars(string set) peek string:
+    if (set.is_empty()):
+        return self
     let i64 size = self.size()
-    let i64 at = 0
     let i64 k = 0
-    while (at < size):
-        let i64 w = char_width_at(self, at)
-        if (not holds_code_point(set, code_point_at(self, at, w))):
-            break
-        at := at + w
-        k := k + 1
+    if (set.is_ascii()):
+        let u8[] bytes = self.as_bytes()
+        while (k < size and holds_byte(set, bytes[k])):
+            k := k + 1
+    else:
+        let i64 at = 0
+        while (at < size):
+            let i64 w = char_width_at(self, at)
+            if (not holds_code_point(set, code_point_at(self, at, w))):
+                break
+            at := at + w
+            k := k + 1
+    if (k == 0):
+        return self
     return self[k..]
 
 ##:
@@ -382,14 +390,24 @@ holds it, and the removal stops at the first character that `set` does not hold.
   ```
 :##
 public extend string trim_end_chars(string set) peek string:
+    if (set.is_empty()):
+        return self
     let i64 end = self.size()
     let i64 k = 0
-    while (end > 0):
-        let i64 at = char_start_before(self, end)
-        if (not holds_code_point(set, code_point_at(self, at, end - at))):
-            break
-        end := at
-        k := k + 1
+    if (set.is_ascii()):
+        let u8[] bytes = self.as_bytes()
+        while (end > 0 and holds_byte(set, bytes[end - 1])):
+            end := end - 1
+            k := k + 1
+    else:
+        while (end > 0):
+            let i64 at = char_start_before(self, end)
+            if (not holds_code_point(set, code_point_at(self, at, end - at))):
+                break
+            end := at
+            k := k + 1
+    if (k == 0):
+        return self
     return self[0..self.len() - k]
 
 ##:
@@ -462,20 +480,24 @@ public extend string ieq(string other) bool:
 unsafe external "C" as libc because "printf rounding for to_fixed":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
 
+##: The digits of `radix_digits`, in the order of their values. :##
+const u8[16] HEX_DIGITS = [a'0'..=a'9', a'a'..=a'f']
+
 ##:
-Writes an unsigned value in a base, with leading zeros to a width.
+Writes an unsigned value in base 2 or base 16, with leading zeros to a width.
 
 - Parameter v: The value.
-- Parameter base: The base, 2 or 16.
+- Parameter bits: The bits in each digit: 1 for base 2, 4 for base 16.
 - Parameter width: The least count of digits. A value of 0 or below adds no zero.
 - Returns: The digits, lower case, as a new string.
 :##
-fn radix_digits(u64 v, u64 base, i32 width) string:
+fn radix_digits(u64 v, u64 bits, i32 width) string:
+    let u64 mask = (1 << bits) - 1
     let i32 count = 1
-    let u64 rest = v / base
+    let u64 rest = v >> bits
     while (rest > 0):
         count := count + 1
-        rest := rest / base
+        rest := rest >> bits
     let i32 size = count
     if (width > size):
         size := width
@@ -483,14 +505,10 @@ fn radix_digits(u64 v, u64 base, i32 width) string:
     let u64 left = v
     let i32 i = size - 1
     while (left > 0):
-        let u8 d = (left % base) as u8
-        if (d < 10):
-            out[i] := a'0' + d
-        else:
-            out[i] := a'a' + d - 10
-        left := left / base
+        out[i] := HEX_DIGITS[left & mask]
+        left := left >> bits
         i := i - 1
-    return string.from_bytes(nom out).realise("")
+    return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:
 Writes a value with a count of digits after the point, through C `snprintf`.
@@ -503,11 +521,12 @@ fn fixed_digits(f64 v, i32 p) string:
     let i32 places = p
     if (places < 0):
         places := 0
-    let u8[] probe = from([0; 1])
-    let i32 need = libc.snprintf(poke probe, 1, "%.*f", places, v)
-    let i64 size = (need as i64) + 1
-    let u8[] buf = from([0; size])
-    let i32 got = libc.snprintf(poke buf, size, "%.*f", places, v)
+    let u8[] buf = from([0; 64])
+    let i32 got = libc.snprintf(poke buf, 64, "%.*f", places, v)
+    if (got >= 64):
+        let i64 size = (got as i64) + 1
+        buf := from([0; size])
+        got := libc.snprintf(poke buf, size, "%.*f", places, v)
     buf.truncate(got)
     return string.from_bytes(nom buf).realise("")
 
@@ -522,7 +541,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u8 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -535,7 +554,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u16 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -548,7 +567,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u32 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -561,7 +580,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u64 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -576,7 +595,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_hex() string:
-    return radix_digits((self as u8) as u64, 16, 0)
+    return radix_digits((self as u8) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -591,7 +610,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_hex() string:
-    return radix_digits((self as u16) as u64, 16, 0)
+    return radix_digits((self as u16) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -606,7 +625,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_hex() string:
-    return radix_digits((self as u32) as u64, 16, 0)
+    return radix_digits((self as u32) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -621,7 +640,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex() string:
-    return radix_digits((self as u64) as u64, 16, 0)
+    return radix_digits((self as u64) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -635,7 +654,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u8 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -649,7 +668,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u16 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -663,7 +682,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u32 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -677,7 +696,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u64 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -693,7 +712,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_hex_width(i32 w) string:
-    return radix_digits((self as u8) as u64, 16, w)
+    return radix_digits((self as u8) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -709,7 +728,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_hex_width(i32 w) string:
-    return radix_digits((self as u16) as u64, 16, w)
+    return radix_digits((self as u16) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -725,7 +744,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_hex_width(i32 w) string:
-    return radix_digits((self as u32) as u64, 16, w)
+    return radix_digits((self as u32) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -741,7 +760,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 16, w)
+    return radix_digits((self as u64) as u64, 4, w)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -754,7 +773,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u8 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -767,7 +786,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u16 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -780,7 +799,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u32 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -793,7 +812,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u64 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -808,7 +827,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_bin() string:
-    return radix_digits((self as u8) as u64, 2, 0)
+    return radix_digits((self as u8) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -823,7 +842,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_bin() string:
-    return radix_digits((self as u16) as u64, 2, 0)
+    return radix_digits((self as u16) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -838,7 +857,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_bin() string:
-    return radix_digits((self as u32) as u64, 2, 0)
+    return radix_digits((self as u32) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -853,7 +872,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin() string:
-    return radix_digits((self as u64) as u64, 2, 0)
+    return radix_digits((self as u64) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -867,7 +886,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u8 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -881,7 +900,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u16 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -895,7 +914,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u32 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -909,7 +928,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u64 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -925,7 +944,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_bin_width(i32 w) string:
-    return radix_digits((self as u8) as u64, 2, w)
+    return radix_digits((self as u8) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -941,7 +960,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_bin_width(i32 w) string:
-    return radix_digits((self as u16) as u64, 2, w)
+    return radix_digits((self as u16) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -957,7 +976,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_bin_width(i32 w) string:
-    return radix_digits((self as u32) as u64, 2, w)
+    return radix_digits((self as u32) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -973,7 +992,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 2, w)
+    return radix_digits((self as u64) as u64, 1, w)
 
 ##:
 Writes the value with exactly `p` digits after the point.
@@ -1070,16 +1089,18 @@ public extend StringBuilder push_char(poke self, char c) ~:
     elif (v < 0x800):
         self.bytes.push((0xC0 | (v >> 6)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
+        self.is_ascii := false
     elif (v < 0x10000):
         self.bytes.push((0xE0 | (v >> 12)) as u8)
         self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
+        self.is_ascii := false
     else:
         self.bytes.push((0xF0 | (v >> 18)) as u8)
         self.bytes.push((0x80 | ((v >> 12) & 0x3F)) as u8)
         self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
-    self.is_ascii := self.is_ascii and c.is_ascii()
+        self.is_ascii := false
 
 ##:
 Counts the bytes collected so far.
