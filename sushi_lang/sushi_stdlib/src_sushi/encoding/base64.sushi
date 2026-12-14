@@ -6,7 +6,7 @@ The alphabet is the standard one of RFC 4648 section 4 (`A`-`Z`, `a`-`z`, `0`-`9
 :##
 
 ##: The alphabet of RFC 4648 section 4, in the order of the values. :##
-const string ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+const u8[64] ALPHABET = [a'A'..=a'Z', a'a'..=a'z', a'0'..=a'9', a'+', a'/']
 
 ##: The value of each byte in the alphabet, from 0 to 63, or -1 for a byte outside it. :##
 const i8[256] SEXTET = [-1; 43, 62, -1; 3, 63, 52..=61, -1; 7, 0..=25, -1; 6, 26..=51, -1; 133]
@@ -34,32 +34,31 @@ println(encode("Mostly Harmless".to_bytes()))
 public fn encode(u8[] data) string:
     let i64 n = data.len()
     let u8[] out = from([0; (n + 2) / 3 * 4])
-    let u8[] alphabet = ALPHABET.as_bytes()
     let i64 full = n / 3
     foreach(g in 0..full):
         let u8 b0 = data[3 * g]
         let u8 b1 = data[3 * g + 1]
         let u8 b2 = data[3 * g + 2]
-        out[4 * g] := alphabet[(b0 >> 2) as i32]
-        out[4 * g + 1] := alphabet[(((b0 & 0x03) << 4) | (b1 >> 4)) as i32]
-        out[4 * g + 2] := alphabet[(((b1 & 0x0f) << 2) | (b2 >> 6)) as i32]
-        out[4 * g + 3] := alphabet[(b2 & 0x3f) as i32]
+        out[4 * g] := ALPHABET[b0 >> 2]
+        out[4 * g + 1] := ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)]
+        out[4 * g + 2] := ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)]
+        out[4 * g + 3] := ALPHABET[b2 & 0x3f]
     let i64 rest = n - 3 * full
     let i64 at = 4 * full
     if (rest == 1):
         let u8 b0 = data[n - 1]
-        out[at] := alphabet[(b0 >> 2) as i32]
-        out[at + 1] := alphabet[((b0 & 0x03) << 4) as i32]
+        out[at] := ALPHABET[b0 >> 2]
+        out[at + 1] := ALPHABET[(b0 & 0x03) << 4]
         out[at + 2] := a'='
         out[at + 3] := a'='
     if (rest == 2):
         let u8 b0 = data[n - 2]
         let u8 b1 = data[n - 1]
-        out[at] := alphabet[(b0 >> 2) as i32]
-        out[at + 1] := alphabet[(((b0 & 0x03) << 4) | (b1 >> 4)) as i32]
-        out[at + 2] := alphabet[((b1 & 0x0f) << 2) as i32]
+        out[at] := ALPHABET[b0 >> 2]
+        out[at + 1] := ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)]
+        out[at + 2] := ALPHABET[(b1 & 0x0f) << 2]
         out[at + 3] := a'='
-    return string.from_bytes(nom out).realise("")
+    return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:
 Reads Base64 text as bytes.

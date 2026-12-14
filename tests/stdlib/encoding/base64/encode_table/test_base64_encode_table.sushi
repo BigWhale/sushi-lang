@@ -1,0 +1,29 @@
+# `encode` gives the same text for each length from 0 to 5, for a block of all 256 byte
+# values, and for each byte value alone. The text is ASCII: `is_ascii()` is true, and
+# `len()` and `size()` are equal.
+# EXPECT_STDOUT_EXACT: " 0 0 true\n/w== 4 4 true\n/wA= 4 4 true\n/wCA 4 4 true\n/wCAfw== 8 8 true\n/wCAf0E= 8 8 true\nAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w== 344 344 true\nAA==AQ==Ag==Aw==BA==BQ==Bg==Bw==CA==CQ==Cg==Cw==DA==DQ==Dg==Dw==EA==EQ==Eg==Ew==FA==FQ==Fg==Fw==GA==GQ==Gg==Gw==HA==HQ==Hg==Hw==IA==IQ==Ig==Iw==JA==JQ==Jg==Jw==KA==KQ==Kg==Kw==LA==LQ==Lg==Lw==MA==MQ==Mg==Mw==NA==NQ==Ng==Nw==OA==OQ==Og==Ow==PA==PQ==Pg==Pw==QA==QQ==Qg==Qw==RA==RQ==Rg==Rw==SA==SQ==Sg==Sw==TA==TQ==Tg==Tw==UA==UQ==Ug==Uw==VA==VQ==Vg==Vw==WA==WQ==Wg==Ww==XA==XQ==Xg==Xw==YA==YQ==Yg==Yw==ZA==ZQ==Zg==Zw==aA==aQ==ag==aw==bA==bQ==bg==bw==cA==cQ==cg==cw==dA==dQ==dg==dw==eA==eQ==eg==ew==fA==fQ==fg==fw==gA==gQ==gg==gw==hA==hQ==hg==hw==iA==iQ==ig==iw==jA==jQ==jg==jw==kA==kQ==kg==kw==lA==lQ==lg==lw==mA==mQ==mg==mw==nA==nQ==ng==nw==oA==oQ==og==ow==pA==pQ==pg==pw==qA==qQ==qg==qw==rA==rQ==rg==rw==sA==sQ==sg==sw==tA==tQ==tg==tw==uA==uQ==ug==uw==vA==vQ==vg==vw==wA==wQ==wg==ww==xA==xQ==xg==xw==yA==yQ==yg==yw==zA==zQ==zg==zw==0A==0Q==0g==0w==1A==1Q==1g==1w==2A==2Q==2g==2w==3A==3Q==3g==3w==4A==4Q==4g==4w==5A==5Q==5g==5w==6A==6Q==6g==6w==7A==7Q==7g==7w==8A==8Q==8g==8w==9A==9Q==9g==9w==+A==+Q==+g==+w==/A==/Q==/g==/w== 1024\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/base64>
+
+fn check(u8[] data) ~:
+    let string s = encode(data)
+    println("{s} {s.len()} {s.size()} {s.is_ascii()}")
+
+fn main() i32:
+    let u8[] sample = from([0xff, 0x00, 0x80, 0x7f, 0x41])
+    foreach(n in 0..6):
+        let u8[] part = from([0; n])
+        foreach(i in 0..n):
+            part[i] := sample[i]
+        check(part)
+    let u8[] all = from([0; 256])
+    foreach(i in 0..256):
+        all[i] := i as u8
+    check(all)
+    let string joined = ""
+    foreach(i in 0..256):
+        let u8[] one = from([i as u8])
+        joined := joined.concat(encode(one))
+    println("{joined} {joined.size()}")
+    return 0
