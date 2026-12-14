@@ -1,0 +1,11 @@
+# A `bool` crosses the C boundary as a byte, and `llvm.cttz.i32` takes an `i1`. The row
+# cannot be declared today, and it is a user error on the row (#1543).
+# EXPECT_ERROR_CODES_EXACT: CE5020
+# EXPECT_STDERR_CONTAINS: "test_err_llvm_intrinsic_bool_param.sushi:7:"
+# EXPECT_STDERR_LACKS: "CE0015"
+unsafe external "C" as llvm because "count the trailing zero bits":
+    fn cttz(i32 x, bool zero_is_poison) i32 = "llvm.cttz.i32"
+
+fn main() i32:
+    println("{llvm.cttz(8, false)}")
+    return 0

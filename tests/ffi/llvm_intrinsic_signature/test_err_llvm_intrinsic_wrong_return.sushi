@@ -1,0 +1,11 @@
+# The intrinsic `llvm.sqrt.f64` returns an `f64`. A row that declares an `i32` return
+# is a user error on the row, not an internal error (#1543).
+# EXPECT_ERROR_CODES_EXACT: CE5020
+# EXPECT_STDERR_CONTAINS: "test_err_llvm_intrinsic_wrong_return.sushi:7:"
+# EXPECT_STDERR_LACKS: "CE0015"
+unsafe external "C" as llvm because "the square root intrinsic":
+    fn bad_sqrt(f64 x) i32 = "llvm.sqrt.f64"
+
+fn main() i32:
+    println("{llvm.bad_sqrt(4.0)}")
+    return 0

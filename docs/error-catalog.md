@@ -3422,6 +3422,14 @@ The linker makes the file name from the library name: `-lz` finds `libz.so`, `li
 
 One `link` clause names each library one time. The note points at the first name. Two blocks can name the same library: the link plan keeps each library one time, in the order of its first appearance.
 
+### CE5020 {#ce5020}
+
+**Error** · ffi
+
+**Message:** `the signature of '{name}' does not agree with the LLVM intrinsic '{symbol}': {reason}`
+
+A link name that starts with `llvm.` names an LLVM intrinsic, and LLVM gives each intrinsic one signature: `llvm.sqrt.f64` takes an `f64` and returns an `f64`. The compiler asks LLVM to verify a call through the declaration of the row, and `{reason}` is the reason that LLVM gives. Write the parameter types and the return type of the intrinsic. A `bool` crosses the C boundary as a byte, so you cannot declare an intrinsic that takes an `i1` (`llvm.cttz`, `llvm.ctlz`, `llvm.abs`). Use the operation of the standard library.
+
 ## CE6xxx: Syntax errors {#ce6xxx}
 
 The parser gives these errors.

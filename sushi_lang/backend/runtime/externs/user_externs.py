@@ -2,12 +2,14 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+import llvmlite.binding as llvm
 from llvmlite import ir
 
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern
 from sushi_lang.semantics.never_return import returned_value
 from sushi_lang.semantics.ffi_boundary import is_byte_buffer, nullable_payload
 from sushi_lang.semantics.typesys import BuiltinType
+from sushi_lang.internals.diagnostics import SushiError
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -79,5 +81,27 @@ def _declare_one(codegen: 'LLVMCodegen', sig: 'ExternalSig'):
     """The callee of a single foreign signature, with the type of this declaration."""
     ret_ll = _abi_return_type(codegen, sig.ret_type)
     param_lls = [_abi_param_type(codegen, ty) for ty in sig.param_types]
+    if sig.link_name.startswith("llvm."):
+        _check_intrinsic(codegen, sig, ret_ll, param_lls)
     return declare_extern(codegen.module, sig.link_name, ret_ll, param_lls,
                           var_arg=getattr(sig, "is_variadic", False))
+
+
+def _check_intrinsic(codegen: 'LLVMCodegen', sig: 'ExternalSig', ret_ll: ir.Type,
+                     param_lls: list[ir.Type]) -> None:
+    """LLVM checks the signature of an intrinsic at a call, not at its declaration, so
+    a probe module calls it once and LLVM verifies the probe (CE5020, #1543)."""
+    probe = ir.Module(context=codegen.module.context)
+    fn_ty = ir.FunctionType(ret_ll, param_lls,
+                            var_arg=getattr(sig, "is_variadic", False))
+    callee = ir.Function(probe, fn_ty, name=sig.link_name)
+    caller = ir.Function(probe, ir.FunctionType(ir.VoidType(), []), name="probe")
+    builder = ir.IRBuilder(caller.append_basic_block())
+    builder.call(callee, [ir.Constant(ty, None) for ty in param_lls])
+    builder.ret_void()
+    try:
+        llvm.parse_assembly(str(probe)).verify()
+    except RuntimeError as exc:
+        reason = str(exc).splitlines()[0].rstrip("!")
+        raise SushiError("CE5020", span=sig.loc or sig.name_span, filename=sig.filename,
+                         name=sig.name, symbol=sig.link_name, reason=reason) from None
