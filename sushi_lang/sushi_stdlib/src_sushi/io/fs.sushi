@@ -114,19 +114,18 @@ target stays.
   when a prefix of the path is a regular file.
 :##
 public fn remove_all(string path) ~ | FileError:
-    let bool link = false
-    match is_symlink(path):
-        Result.Ok(l) -> link := l
+    let i32 md = 0
+    match path_stat(path, false):
+        Result.Ok((_, _, _, m)) -> md := m
         Result.Err(FileError.NotFound) -> return Result.Ok(~)
         Result.Err(e) -> return Result.Err(e)
-    if (not link):
-        if (is_dir(path)):
-            let string[] names = read_dir(path)??
-            foreach(name in names.iter()):
-                let string full = join(path, name)
-                remove_all(full)??
-            rmdir(path)??
-            return Result.Ok(~)
+    if ((md & S_IFMT) == S_IFDIR):
+        let string[] names = read_dir(path)??
+        foreach(name in names.iter()):
+            let string full = join(path, name)
+            remove_all(full)??
+        rmdir(path)??
+        return Result.Ok(~)
     remove(path)??
     return Result.Ok(~)
 
