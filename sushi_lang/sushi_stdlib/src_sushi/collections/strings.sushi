@@ -462,20 +462,24 @@ public extend string ieq(string other) bool:
 unsafe external "C" as libc because "printf rounding for to_fixed":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
 
+##: The digits of `radix_digits`, in the order of their values. :##
+const u8[16] HEX_DIGITS = [a'0'..=a'9', a'a'..=a'f']
+
 ##:
-Writes an unsigned value in a base, with leading zeros to a width.
+Writes an unsigned value in base 2 or base 16, with leading zeros to a width.
 
 - Parameter v: The value.
-- Parameter base: The base, 2 or 16.
+- Parameter bits: The bits in each digit: 1 for base 2, 4 for base 16.
 - Parameter width: The least count of digits. A value of 0 or below adds no zero.
 - Returns: The digits, lower case, as a new string.
 :##
-fn radix_digits(u64 v, u64 base, i32 width) string:
+fn radix_digits(u64 v, u64 bits, i32 width) string:
+    let u64 mask = (1 << bits) - 1
     let i32 count = 1
-    let u64 rest = v / base
+    let u64 rest = v >> bits
     while (rest > 0):
         count := count + 1
-        rest := rest / base
+        rest := rest >> bits
     let i32 size = count
     if (width > size):
         size := width
@@ -483,12 +487,8 @@ fn radix_digits(u64 v, u64 base, i32 width) string:
     let u64 left = v
     let i32 i = size - 1
     while (left > 0):
-        let u8 d = (left % base) as u8
-        if (d < 10):
-            out[i] := a'0' + d
-        else:
-            out[i] := a'a' + d - 10
-        left := left / base
+        out[i] := HEX_DIGITS[left & mask]
+        left := left >> bits
         i := i - 1
     return __sushi_string_from_valid_bytes(nom out, true)
 
@@ -523,7 +523,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u8 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -536,7 +536,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u16 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -549,7 +549,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u32 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -562,7 +562,7 @@ Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u64 to_hex() string:
-    return radix_digits(self as u64, 16, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -577,7 +577,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_hex() string:
-    return radix_digits((self as u8) as u64, 16, 0)
+    return radix_digits((self as u8) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -592,7 +592,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_hex() string:
-    return radix_digits((self as u16) as u64, 16, 0)
+    return radix_digits((self as u16) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -607,7 +607,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_hex() string:
-    return radix_digits((self as u32) as u64, 16, 0)
+    return radix_digits((self as u32) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -622,7 +622,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex() string:
-    return radix_digits((self as u64) as u64, 16, 0)
+    return radix_digits((self as u64) as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -636,7 +636,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u8 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -650,7 +650,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u16 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -664,7 +664,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u32 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -678,7 +678,7 @@ Writes the value in base 16, lower case, with leading zeros to `w` digits.
   ```
 :##
 public extend u64 to_hex_width(i32 w) string:
-    return radix_digits(self as u64, 16, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -694,7 +694,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_hex_width(i32 w) string:
-    return radix_digits((self as u8) as u64, 16, w)
+    return radix_digits((self as u8) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -710,7 +710,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_hex_width(i32 w) string:
-    return radix_digits((self as u16) as u64, 16, w)
+    return radix_digits((self as u16) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -726,7 +726,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_hex_width(i32 w) string:
-    return radix_digits((self as u32) as u64, 16, w)
+    return radix_digits((self as u32) as u64, 4, w)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -742,7 +742,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 16, w)
+    return radix_digits((self as u64) as u64, 4, w)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -755,7 +755,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u8 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -768,7 +768,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u16 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -781,7 +781,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u32 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -794,7 +794,7 @@ Writes the value in base 2, with no leading zero (`0` gives `"0"`).
   ```
 :##
 public extend u64 to_bin() string:
-    return radix_digits(self as u64, 2, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -809,7 +809,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_bin() string:
-    return radix_digits((self as u8) as u64, 2, 0)
+    return radix_digits((self as u8) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -824,7 +824,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_bin() string:
-    return radix_digits((self as u16) as u64, 2, 0)
+    return radix_digits((self as u16) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -839,7 +839,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_bin() string:
-    return radix_digits((self as u32) as u64, 2, 0)
+    return radix_digits((self as u32) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -854,7 +854,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin() string:
-    return radix_digits((self as u64) as u64, 2, 0)
+    return radix_digits((self as u64) as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -868,7 +868,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u8 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -882,7 +882,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u16 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -896,7 +896,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u32 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -910,7 +910,7 @@ Writes the value in base 2, with leading zeros to `w` digits.
   ```
 :##
 public extend u64 to_bin_width(i32 w) string:
-    return radix_digits(self as u64, 2, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -926,7 +926,7 @@ A negative value gives the two's complement bits of a `i8`.
   ```
 :##
 public extend i8 to_bin_width(i32 w) string:
-    return radix_digits((self as u8) as u64, 2, w)
+    return radix_digits((self as u8) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -942,7 +942,7 @@ A negative value gives the two's complement bits of a `i16`.
   ```
 :##
 public extend i16 to_bin_width(i32 w) string:
-    return radix_digits((self as u16) as u64, 2, w)
+    return radix_digits((self as u16) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -958,7 +958,7 @@ A negative value gives the two's complement bits of a `i32`.
   ```
 :##
 public extend i32 to_bin_width(i32 w) string:
-    return radix_digits((self as u32) as u64, 2, w)
+    return radix_digits((self as u32) as u64, 1, w)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -974,7 +974,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 2, w)
+    return radix_digits((self as u64) as u64, 1, w)
 
 ##:
 Writes the value with exactly `p` digits after the point.
