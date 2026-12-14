@@ -68,14 +68,9 @@ Splits a string at `/` into its components.
 - Returns: The components, in order.
 :##
 fn components(string text) string[]:
-    let List@(string) parts = List.new()
+    let string[] out = from([])
     foreach(part in text.split("/")):
-        parts.push(part.clone())
-    let string[] out = from([""; parts.len()])
-    let i64 at = 0
-    foreach(part in parts.iter()):
-        out[at] := part.clone()
-        at := at + 1
+        out.push(part.clone())
     return out
 
 ##:
