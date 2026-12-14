@@ -408,9 +408,8 @@ The smallest i8 has no size that an i8 holds. Under `--overflow=trap` the progra
   This prints `7`.
 :##
 public extend i8 abs() i8:
-    let i8 negated = 0 - self
     if (self < 0):
-        return negated
+        return 0 - self
     return self
 
 ##:
@@ -427,9 +426,8 @@ The smallest i16 has no size that an i16 holds. Under `--overflow=trap` the prog
   This prints `7`.
 :##
 public extend i16 abs() i16:
-    let i16 negated = 0 - self
     if (self < 0):
-        return negated
+        return 0 - self
     return self
 
 ##:
@@ -446,9 +444,8 @@ The smallest i32 has no size that an i32 holds. Under `--overflow=trap` the prog
   This prints `7`.
 :##
 public extend i32 abs() i32:
-    let i32 negated = 0 - self
     if (self < 0):
-        return negated
+        return 0 - self
     return self
 
 ##:
@@ -465,9 +462,8 @@ The smallest i64 has no size that an i64 holds. Under `--overflow=trap` the prog
   This prints `7`.
 :##
 public extend i64 abs() i64:
-    let i64 negated = 0 - self
     if (self < 0):
-        return negated
+        return 0 - self
     return self
 
 ##:
