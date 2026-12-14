@@ -28,6 +28,11 @@ unsafe external "C" as libc because "the size of the terminal window":
     fn free(ptr p) ~ = "free"
     fn ioctl(i32 fd, u64 req, ...) i32 = "ioctl"
 
+##: The escape byte, the first byte of an escape sequence. :##
+const u8 ESC = a'\x1b'
+##: The bell byte, one end of an OSC. :##
+const u8 BEL = a'\x07'
+
 ##:
 Gives the index of the range that holds a code point, with a binary search.
 
@@ -446,19 +451,19 @@ fn escape_end(u8[] b, i64 start) i64:
     let i64 at = start + 1
     if (at >= n):
         return n
-    if (b[at] == 0x5B):
+    if (b[at] == a'['):
         at := at + 1
         while (at < n):
             if (b[at] >= 0x40 and b[at] <= 0x7E):
                 return at + 1
             at := at + 1
         return n
-    if (b[at] == 0x5D):
+    if (b[at] == a']'):
         at := at + 1
         while (at < n):
-            if (b[at] == 0x07):
+            if (b[at] == BEL):
                 return at + 1
-            if (b[at] == 0x1B and at + 1 < n and b[at + 1] == 0x5C):
+            if (b[at] == ESC and at + 1 < n and b[at + 1] == a'\\'):
                 return at + 2
             at := at + 1
         return n
@@ -477,7 +482,7 @@ sequence when its first byte is ESC, else it is one grapheme cluster.
 - Returns: The offset of the byte after the piece.
 :##
 fn piece_end(u8[] b, i64 start) i64:
-    if (b[start] == 0x1B):
+    if (b[start] == ESC):
         return escape_end(b, start)
     return cluster_end(b, start)
 
@@ -490,7 +495,7 @@ Gives the columns of a piece of a text. An escape sequence takes 0 columns.
 - Returns: The columns.
 :##
 fn piece_width(u8[] b, i64 start, i64 end) i64:
-    if (b[start] == 0x1B):
+    if (b[start] == ESC):
         return 0
     return span_width(b, start, end, false)
 
@@ -526,7 +531,7 @@ fn cut(u8[] b, i64 cols, string tail, bool ascii) string:
     let i64 at = 0
     while (at < b.len()):
         let i64 end = piece_end(b, at)
-        if (b[at] == 0x1B):
+        if (b[at] == ESC):
             out.extend(b[at..end])
         elif (not done):
             let i64 w = piece_width(b, at, end)
