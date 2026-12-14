@@ -1,0 +1,42 @@
+# The IPv6 group runs: where each side of `::` goes, the count limit on each
+# side, a trailing dotted quad on either side, and the empty text.
+# EXPECT_STDOUT_EXACT: "[] refused\n[::] -> ::\n[::1] -> ::1\n[1::] -> 1::\n[1:2:3:4:5:6:7:8] -> 1:2:3:4:5:6:7:8\n[1:2:3:4:5:6:7:8:9] refused\n[1:2:3:4:5:6:7] refused\n[1:2:3:4:5:6:7::] -> 1:2:3:4:5:6:7:0\n[::2:3:4:5:6:7:8] -> 0:2:3:4:5:6:7:8\n[1:2:3:4:5:6:7:8::] refused\n[::1:2:3:4:5:6:7:8] refused\n[1:2:3::4:5:6:7:8] refused\n[1:2:3::6:7:8] -> 1:2:3::6:7:8\n[1:2::3:4:5:6:7] -> 1:2:0:3:4:5:6:7\n[1::2::3] refused\n[::ffff:1.2.3.4] -> ::ffff:1.2.3.4\n[1:2:3:4:5:6:1.2.3.4] -> 1:2:3:4:5:6:102:304\n[1:2:3:4:5:6:7:1.2.3.4] refused\n[1:2:3:4:5:1.2.3.4] refused\n[1:2:3:4:5:6:1.2.3.4::] refused\n[1.2.3.4::] -> 102:304::\n[1:2:3:4:5:1.2.3.4::] -> 1:2:3:4:5:102:304:0\n[1.2.3.4:5::] refused\n[1:2:3:4:5:6:7:8:9:a:b:c:d:e:f:10:11] refused\n[1:2:3:4:5:6:7:8:9::a] refused\n[a::1:2:3:4:5:6:7:8:9] refused\n[12345::] refused\n[fe80::1%en0] refused\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/ip>
+
+fn show(string text) ~:
+    match parse_ip_v6(text):
+        Result.Ok(a) -> println("[{text}] -> {a.text()}")
+        Result.Err(_) -> println("[{text}] refused")
+
+fn main() i32:
+    show("")
+    show("::")
+    show("::1")
+    show("1::")
+    show("1:2:3:4:5:6:7:8")
+    show("1:2:3:4:5:6:7:8:9")
+    show("1:2:3:4:5:6:7")
+    show("1:2:3:4:5:6:7::")
+    show("::2:3:4:5:6:7:8")
+    show("1:2:3:4:5:6:7:8::")
+    show("::1:2:3:4:5:6:7:8")
+    show("1:2:3::4:5:6:7:8")
+    show("1:2:3::6:7:8")
+    show("1:2::3:4:5:6:7")
+    show("1::2::3")
+    show("::ffff:1.2.3.4")
+    show("1:2:3:4:5:6:1.2.3.4")
+    show("1:2:3:4:5:6:7:1.2.3.4")
+    show("1:2:3:4:5:1.2.3.4")
+    show("1:2:3:4:5:6:1.2.3.4::")
+    show("1.2.3.4::")
+    show("1:2:3:4:5:1.2.3.4::")
+    show("1.2.3.4:5::")
+    show("1:2:3:4:5:6:7:8:9:a:b:c:d:e:f:10:11")
+    show("1:2:3:4:5:6:7:8:9::a")
+    show("a::1:2:3:4:5:6:7:8:9")
+    show("12345::")
+    show("fe80::1%en0")
+    return 0

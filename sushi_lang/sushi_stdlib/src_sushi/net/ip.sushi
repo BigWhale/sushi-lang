@@ -80,7 +80,8 @@ IPv4 rules.
 - Errors: NetError.InvalidAddress, when the text is not an IPv6 address.
 :##
 public fn parse_ip_v6(string text) IpAddr | NetError:
-    let u16[] groups = parse_v6_groups(text)??
+    let u16[8] groups = [0; 8]
+    parse_v6_groups(text, poke groups)??
     let u64 high = 0
     let u64 low = 0
     foreach(i in 0..4):
@@ -241,13 +242,13 @@ fn parse_group(string piece) u16 | NetError:
     return Result.Ok(piece.parse_u16(16).or_err(nom NetError.InvalidAddress)??)
 
 ##:
-The eight groups of an IPv6 address, with any `::` run expanded.
+Reads the eight groups of an IPv6 address, with any `::` run expanded.
 
 - Parameter text: The address to read.
-- Returns: Exactly eight groups, most significant first.
+- Parameter groups: Gets exactly eight groups, most significant first.
 - Errors: NetError.InvalidAddress, when the text is not an IPv6 address.
 :##
-fn parse_v6_groups(string text) u16[] | NetError:
+fn parse_v6_groups(string text, poke u16[8] groups) ~ | NetError:
     if (text.contains(":::")):
         return Result.Err(NetError.InvalidAddress)
 
@@ -256,58 +257,67 @@ fn parse_v6_groups(string text) u16[] | NetError:
             if (tail.contains("::")):
                 return Result.Err(NetError.InvalidAddress)
 
-            let u16[] left = parse_group_run(head)??
-            let u16[] right = parse_group_run(tail)??
+            # `::` has to stand for at least one group, so the two sides
+            # together spell seven groups or fewer.
+            let i32 left = parse_group_run(head, poke groups, 0, 7)??
+            let i32 right = parse_group_run(tail, poke groups, left, 7)??
 
-            # `::` has to stand for at least one group, so a compressed address
-            # that already spells eight of them is not an address.
-            let i32 total = (left.len() as i32) + (right.len() as i32)
-            if (total >= 8):
-                return Result.Err(NetError.InvalidAddress)
-
-            let u16[] groups = from([])
-            groups.extend(left)
-            foreach(_ in total..8):
-                groups.push(0)
-            groups.extend(right)
-            return Result.Ok(groups)
+            # Move the right side to the end, last group first, and put zeros
+            # in the gap that `::` stands for.
+            let i32 k = right
+            while (k > 0):
+                k := k - 1
+                groups[8 - right + k] := groups[left + k]
+            foreach(i in left..(8 - right)):
+                groups[i] := 0
+            return Result.Ok(~)
         Maybe.None() ->
-            let u16[] whole = parse_group_run(text)??
-            if (whole.len() != 8):
+            let i32 count = parse_group_run(text, poke groups, 0, 8)??
+            if (count != 8):
                 return Result.Err(NetError.InvalidAddress)
-            return Result.Ok(whole)
+            return Result.Ok(~)
 
 ##:
-The groups on one side of a `::`.
+Reads the groups on one side of a `::`.
 
 A trailing dotted quad is expanded into the two groups it stands for, which is
 the mixed ::ffff:a.b.c.d form.
 
 - Parameter run: The text on one side, which may be empty.
-- Returns: The groups that side spells.
-- Errors: NetError.InvalidAddress, when a piece is not a group.
+- Parameter groups: Gets the groups that side spells, from the index start.
+- Parameter start: The index of the first group to write.
+- Parameter limit: The index that no group can reach.
+- Returns: The number of groups that side spells.
+- Errors: NetError.InvalidAddress, when a piece is not a group, or when the
+  groups do not fit before the limit.
 :##
-fn parse_group_run(string run) u16[] | NetError:
-    let u16[] groups = from([])
+fn parse_group_run(string run, poke u16[8] groups, i32 start, i32 limit) i32 | NetError:
     if (run.len() == 0):
-        return Result.Ok(groups)
+        return Result.Ok(0)
     if (run.starts_with(":") or run.ends_with(":")):
         return Result.Err(NetError.InvalidAddress)
 
     # A dotted quad is only ever the LAST piece, and it fills two groups: this
     # is the mixed ::ffff:a.b.c.d form. A piece after a quad is a refusal.
     let bool after_quad = false
+    let i32 at = start
     foreach(piece in run.split(":")):
         if (after_quad):
             return Result.Err(NetError.InvalidAddress)
         if (piece.contains(".")):
             after_quad := true
+            if (at + 2 > limit):
+                return Result.Err(NetError.InvalidAddress)
             let u32 quad = parse_v4_bits(piece)??
-            groups.push((quad >> 16) as u16)
-            groups.push((quad & 65_535) as u16)
+            groups[at] := (quad >> 16) as u16
+            groups[at + 1] := (quad & 65_535) as u16
+            at := at + 2
         else:
-            groups.push(parse_group(piece)??)
-    return Result.Ok(groups)
+            if (at + 1 > limit):
+                return Result.Err(NetError.InvalidAddress)
+            groups[at] := parse_group(piece)??
+            at := at + 1
+    return Result.Ok(at - start)
 
 ##:
 Renders a packed u32 as a dotted quad.
