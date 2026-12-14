@@ -348,6 +348,18 @@ fn v6_groups(u64 high, u64 low) u16[]:
     return groups
 
 ##:
+Renders a run of groups as hexadecimal text, separated by colons.
+
+- Parameter groups: The groups.
+- Returns: The text, or an empty text for no groups.
+:##
+fn hex_run(u16[] groups) string:
+    let string[] texts = from([])
+    foreach(g in groups.iter()):
+        texts.push(g.to_hex())
+    return ":".join(texts)
+
+##:
 Renders a V6 payload as RFC 5952 text.
 
 - Parameter high: The high 64 bits.
@@ -383,18 +395,8 @@ fn v6_text(u64 high, u64 low) string:
         best_start := -1
 
     if (best_start < 0):
-        let string[] all = from([])
-        foreach(i in 0..8):
-            all.push(groups[i].to_hex())
-        return ":".join(all)
+        return hex_run(groups)
 
-    let string[] before = from([])
-    foreach(i in 0..best_start):
-        before.push(groups[i].to_hex())
-    let string[] after = from([])
-    foreach(i in (best_start + best_len)..8):
-        after.push(groups[i].to_hex())
-
-    let string head = ":".join(before)
-    let string tail = ":".join(after)
+    let string head = hex_run(groups[0..best_start])
+    let string tail = hex_run(groups[(best_start + best_len)..])
     return "{head}::{tail}"
