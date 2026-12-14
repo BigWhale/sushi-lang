@@ -76,26 +76,13 @@ Divides and rounds the quotient down (toward negative infinity).
 
 - Parameter a: The dividend.
 - Parameter b: The divisor. It is not zero.
-- Returns: The floor quotient.
+- Returns: The floor quotient, and the rest. The rest has the sign of the divisor.
 :##
-fn fdiv(i64 a, i64 b) i64:
-    let i64 q = a / b
-    if (a % b != 0 and ((a < 0) != (b < 0))):
-        return q - 1
-    return q
-
-##:
-Gives the rest of the floor division. The rest has the sign of the divisor.
-
-- Parameter a: The dividend.
-- Parameter b: The divisor. It is not zero.
-- Returns: The floor rest.
-:##
-fn fmod(i64 a, i64 b) i64:
-    let i64 r = a % b
+fn floor_divmod(i64 a, i64 b) (i64, i64):
+    let (i64 q, i64 r) = a.divmod(b)
     if (r != 0 and ((r < 0) != (b < 0))):
-        return r + b
-    return r
+        return (q - 1, r + b)
+    return (q, r)
 
 ##:
 Tells if a year is a leap year.
@@ -135,7 +122,7 @@ fn days_from_civil(i64 year, i32 month, i32 day) i64:
     let i64 y = year
     if (m <= 2):
         y := y - 1
-    let i64 era = fdiv(y, 400)
+    let i64 era = floor_divmod(y, 400).0
     let i64 yoe = y - era * 400
     let i64 shift = 9
     if (m > 2):
@@ -152,7 +139,7 @@ Gives the civil date of a number of days since 1970-01-01 (H. Hinnant, civil_fro
 :##
 fn civil_from_days(i64 days) (i64, i32, i32):
     let i64 z = days + 719468
-    let i64 era = fdiv(z, 146097)
+    let i64 era = floor_divmod(z, 146097).0
     let i64 doe = z - era * 146097
     let i64 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
     let i64 doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
@@ -206,7 +193,8 @@ Makes a `DateTime` from unix nanoseconds. The division rounds down, so `-1` is
   This prints `999999999`.
 :##
 public extend DateTime static from_unix_nanos(i64 nanos) DateTime:
-    return DateTime(fdiv(nanos, NANOS_PER_SEC), fmod(nanos, NANOS_PER_SEC) as i32)
+    let (i64 secs, i64 rest) = floor_divmod(nanos, NANOS_PER_SEC)
+    return DateTime(secs, rest as i32)
 
 ##:
 Makes a `DateTime` from the civil parts of a date and a time in UTC.
@@ -282,7 +270,7 @@ Gives the year.
   This prints `1970`.
 :##
 public extend DateTime year() i64:
-    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).0
+    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).0
 
 ##:
 Gives the month.
@@ -295,7 +283,7 @@ Gives the month.
   This prints `12`.
 :##
 public extend DateTime month() i32:
-    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).1
+    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).1
 
 ##:
 Gives the day of the month.
@@ -308,7 +296,7 @@ Gives the day of the month.
   This prints `31`.
 :##
 public extend DateTime day() i32:
-    return civil_from_days(fdiv(self.secs, SECS_PER_DAY)).2
+    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).2
 
 ##:
 Gives the hour.
@@ -321,7 +309,7 @@ Gives the hour.
   This prints `23`.
 :##
 public extend DateTime hour() i32:
-    return (fmod(self.secs, SECS_PER_DAY) / 3600) as i32
+    return (floor_divmod(self.secs, SECS_PER_DAY).1 / 3600) as i32
 
 ##:
 Gives the minute.
@@ -334,7 +322,7 @@ Gives the minute.
   This prints `59`.
 :##
 public extend DateTime minute() i32:
-    return (fmod(self.secs, 3600) / 60) as i32
+    return (floor_divmod(self.secs, 3600).1 / 60) as i32
 
 ##:
 Gives the second.
@@ -347,7 +335,7 @@ Gives the second.
   This prints `59`.
 :##
 public extend DateTime second() i32:
-    return fmod(self.secs, 60) as i32
+    return floor_divmod(self.secs, 60).1 as i32
 
 ##:
 Gives the day of the week.
@@ -360,7 +348,7 @@ Gives the day of the week.
   This prints `Weekday.Thursday`.
 :##
 public extend DateTime weekday() Weekday:
-    let i64 w = fmod(fdiv(self.secs, SECS_PER_DAY) + 4, 7)
+    let i64 w = floor_divmod(floor_divmod(self.secs, SECS_PER_DAY).0 + 4, 7).1
     if (w == 0):
         return Weekday.Sunday
     if (w == 1):
@@ -410,8 +398,8 @@ Moves the instant forward by a duration. The value saturates at the limits.
   This prints `999000000`.
 :##
 public extend DateTime plus(Duration d) DateTime:
-    let i64 n = d.as_nanos()
-    return shift(self, fdiv(n, NANOS_PER_SEC), fmod(n, NANOS_PER_SEC))
+    let (i64 secs, i64 rest) = floor_divmod(d.as_nanos(), NANOS_PER_SEC)
+    return shift(self, secs, rest)
 
 ##:
 Moves the instant back by a duration. The value saturates at the limits.
@@ -427,9 +415,7 @@ Moves the instant back by a duration. The value saturates at the limits.
   This prints `-1`.
 :##
 public extend DateTime minus(Duration d) DateTime:
-    let i64 n = d.as_nanos()
-    let i64 secs = fdiv(n, NANOS_PER_SEC)
-    let i64 rest = fmod(n, NANOS_PER_SEC)
+    let (i64 secs, i64 rest) = floor_divmod(d.as_nanos(), NANOS_PER_SEC)
     if (rest == 0):
         return shift(self, -secs, 0)
     return shift(self, -secs - 1, NANOS_PER_SEC - rest)
@@ -494,8 +480,8 @@ has at least 4 digits. A year above 9999 has all its digits, and a year below 0 
   This prints `1970-01-01T00:00:01.5Z`.
 :##
 public extend DateTime to_rfc3339() string:
-    let (i64 year, i32 month, i32 day) = civil_from_days(fdiv(self.secs, SECS_PER_DAY))
-    let i64 clock = fmod(self.secs, SECS_PER_DAY)
+    let (i64 days, i64 clock) = floor_divmod(self.secs, SECS_PER_DAY)
+    let (i64 year, i32 month, i32 day) = civil_from_days(days)
     # The longest text: a sign, 12 digits of the year, 15 bytes of the date and the time, a
     # dot, 9 digits of the fraction and the Z.
     let u8[] out = from([0; 40])
