@@ -339,13 +339,11 @@ Gives the `open()` flags of an intent of `fd_open`.
 - Returns: The `O_*` flags of this platform.
 :##
 fn open_flags(i32 intent) i32:
-    if (intent == 1):
-        return O_WRONLY | O_CREAT | O_TRUNC
-    if (intent == 2):
-        return O_WRONLY | O_CREAT | O_APPEND
-    if (intent == 3):
-        return O_RDWR | O_CREAT
-    return O_RDONLY
+    match intent:
+        1 -> return O_WRONLY | O_CREAT | O_TRUNC
+        2 -> return O_WRONLY | O_CREAT | O_APPEND
+        3 -> return O_RDWR | O_CREAT
+        _ -> return O_RDONLY
 
 ##:
 Opens a file and gives its descriptor.
@@ -435,11 +433,10 @@ Gives the `lseek()` whence of a whence of `fd_seek`.
 - Returns: The `SEEK_*` value of this platform.
 :##
 fn seek_whence(i32 whence) i32:
-    if (whence == 1):
-        return SEEK_CUR
-    if (whence == 2):
-        return SEEK_END
-    return SEEK_SET
+    match whence:
+        1 -> return SEEK_CUR
+        2 -> return SEEK_END
+        _ -> return SEEK_SET
 
 ##:
 Moves the file position of a descriptor.
