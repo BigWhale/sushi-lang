@@ -16,6 +16,15 @@ unsafe external "C" as libc because "the sleep and the clocks of the C library":
     fn nanosleep(ptr req, ptr rem) i32 = "nanosleep"
     fn clock_gettime(i32 id, ptr ts) i32 = "clock_gettime"
 
+##: The nanoseconds of one second. :##
+const i64 NANOS_PER_SEC = 1_000_000_000
+
+##: The nanoseconds of one millisecond. :##
+const i64 NANOS_PER_MILLI = 1_000_000
+
+##: The nanoseconds of one microsecond. :##
+const i64 NANOS_PER_MICRO = 1_000
+
 ##:
 Reads one clock. When `clock_gettime()` fails, the program stops with RE2026.
 
@@ -94,7 +103,7 @@ between two values has a meaning.
 :##
 public fn monotonic_ns() i64:
     let (i64 sec, i64 nsec) = read_clock(CLOCK_MONOTONIC)
-    return sec * 1_000_000_000 + nsec
+    return sec * NANOS_PER_SEC + nsec
 
 ##:
 Reads the wall clock in nanoseconds since 1970-01-01 00:00:00 UTC. The wall clock can
@@ -109,7 +118,7 @@ change (for example, an NTP adjustment). To measure a duration, use `Instant`.
 :##
 public fn now_ns() i64:
     let (i64 sec, i64 nsec) = read_clock(CLOCK_REALTIME)
-    return sec * 1_000_000_000 + nsec
+    return sec * NANOS_PER_SEC + nsec
 
 ##:
 A signed span of time, in nanoseconds. The range is about 292 years in each direction.
@@ -147,7 +156,7 @@ Makes a duration from seconds. The value saturates at the limits.
   This prints `3600s`.
 :##
 public extend Duration static from_secs(i64 secs) Duration:
-    return Duration(secs.saturating_mul(1_000_000_000))
+    return Duration(secs.saturating_mul(NANOS_PER_SEC))
 
 ##:
 Makes a duration from milliseconds. The value saturates at the limits.
@@ -161,7 +170,7 @@ Makes a duration from milliseconds. The value saturates at the limits.
   This prints `1.5s`.
 :##
 public extend Duration static from_millis(i64 millis) Duration:
-    return Duration(millis.saturating_mul(1_000_000))
+    return Duration(millis.saturating_mul(NANOS_PER_MILLI))
 
 ##:
 Makes a duration from microseconds. The value saturates at the limits.
@@ -175,7 +184,7 @@ Makes a duration from microseconds. The value saturates at the limits.
   This prints `0.0025s`.
 :##
 public extend Duration static from_micros(i64 micros) Duration:
-    return Duration(micros.saturating_mul(1_000))
+    return Duration(micros.saturating_mul(NANOS_PER_MICRO))
 
 ##:
 Makes a duration from nanoseconds.
@@ -202,7 +211,7 @@ Gives the whole seconds of the duration. The division truncates toward zero.
   This prints `-1`.
 :##
 public extend Duration as_secs() i64:
-    return self.nanos / 1_000_000_000
+    return self.nanos / NANOS_PER_SEC
 
 ##:
 Gives the whole milliseconds of the duration. The division truncates toward zero.
@@ -215,7 +224,7 @@ Gives the whole milliseconds of the duration. The division truncates toward zero
   This prints `2`.
 :##
 public extend Duration as_millis() i64:
-    return self.nanos / 1_000_000
+    return self.nanos / NANOS_PER_MILLI
 
 ##:
 Gives the whole microseconds of the duration. The division truncates toward zero.
@@ -228,7 +237,7 @@ Gives the whole microseconds of the duration. The division truncates toward zero
   This prints `2`.
 :##
 public extend Duration as_micros() i64:
-    return self.nanos / 1_000
+    return self.nanos / NANOS_PER_MICRO
 
 ##:
 Gives the duration in nanoseconds.
@@ -254,7 +263,7 @@ Gives the nanoseconds that are not a whole second. The value has the sign of the
   This prints `-500000000`.
 :##
 public extend Duration subsec_nanos() i32:
-    return (self.nanos % 1_000_000_000) as i32
+    return (self.nanos % NANOS_PER_SEC) as i32
 
 ##:
 Gives the duration in seconds, as a float.
@@ -267,9 +276,8 @@ Gives the duration in seconds, as a float.
   This prints `1.5`.
 :##
 public extend Duration as_secs_f64() f64:
-    let f64 secs = (self.nanos / 1_000_000_000) as f64
-    let f64 frac = (self.nanos % 1_000_000_000) as f64
-    return secs + frac / 1_000_000_000.0
+    let (i64 secs, i64 frac) = self.nanos.divmod(NANOS_PER_SEC)
+    return (secs as f64) + (frac as f64) / (NANOS_PER_SEC as f64)
 
 ##:
 Tells if the duration is less than zero.
@@ -337,8 +345,7 @@ extend Duration with Display:
     - Returns: The seconds with the fraction and an `s`, for example `1.5s`.
     :##
     fn to_str() string:
-        let i64 secs = self.nanos / 1_000_000_000
-        let i64 frac = self.nanos % 1_000_000_000
+        let (i64 secs, i64 frac) = self.nanos.divmod(NANOS_PER_SEC)
         let string sign = ""
         if (self.nanos < 0):
             sign := "-"
