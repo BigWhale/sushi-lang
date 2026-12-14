@@ -136,19 +136,35 @@ fn is_pict(u32 cp) bool:
         return false
     return find(EXT_PICT_LO[0..], EXT_PICT_HI[0..], cp) >= 0
 
+##: The state of rule GB11 at the end of a cluster. :##
+enum PictState:
+    ##: The cluster does not end with `Extended_Pictographic Extend*`. :##
+    Outside
+    ##: The cluster ends with `Extended_Pictographic Extend*`. :##
+    Pict
+    ##: The cluster ends with `Extended_Pictographic Extend* ZWJ`. :##
+    Joined
+
+##: The state of rule GB9c at the end of a cluster. :##
+enum ConjState:
+    ##: The cluster does not end with an Indic linker and its extends. :##
+    Outside
+    ##: The cluster ends with an Indic linker and its extends. :##
+    Linked
+
 ##:
 Tells if the rules GB3 to GB13 of UAX #29 keep two code points in one cluster.
 
 - Parameter prev: The class of the code point before the position.
 - Parameter cur: The class of the code point after the position.
-- Parameter pict: 2 when the cluster ends with `Extended_Pictographic Extend* ZWJ`.
-- Parameter conj: 2 when the cluster ends with an Indic linker and its extends.
+- Parameter pict: The state of rule GB11 at the end of the cluster.
+- Parameter conj: The state of rule GB9c at the end of the cluster.
 - Parameter ri: The count of Regional Indicators at the end of the cluster.
 - Parameter cur_pict: True when the code point after the position is `Extended_Pictographic`.
 - Parameter cur_incb: The Indic conjunct break class of the code point after the position.
 - Returns: True when there is no break between the two code points.
 :##
-fn joins(u8 prev, u8 cur, i32 pict, i32 conj, i64 ri, bool cur_pict, u8 cur_incb) bool:
+fn joins(u8 prev, u8 cur, PictState pict, ConjState conj, i64 ri, bool cur_pict, u8 cur_incb) bool:
     if (prev == GCB_CR and cur == GCB_LF):
         return true
     if (prev == GCB_CONTROL or prev == GCB_CR or prev == GCB_LF):
@@ -165,9 +181,9 @@ fn joins(u8 prev, u8 cur, i32 pict, i32 conj, i64 ri, bool cur_pict, u8 cur_incb
         return true
     if (prev == GCB_PREPEND):
         return true
-    if (conj == 2 and cur_incb == INCB_CONSONANT):
+    if (conj == ConjState.Linked and cur_incb == INCB_CONSONANT):
         return true
-    if (prev == GCB_ZWJ and pict == 2 and cur_pict):
+    if (prev == GCB_ZWJ and pict == PictState.Joined and cur_pict):
         return true
     if (prev == GCB_REGIONAL_INDICATOR and cur == GCB_REGIONAL_INDICATOR):
         return ri % 2 == 1
@@ -179,16 +195,16 @@ Gives the state of rule GB11 after a code point.
 - Parameter pict: The state before the code point.
 - Parameter cls: The grapheme break class of the code point.
 - Parameter is_pict: True when the code point is `Extended_Pictographic`.
-- Returns: 1 after `Extended_Pictographic Extend*`, 2 after its `ZWJ`, else 0.
+- Returns: The state after the code point.
 :##
-fn next_pict(i32 pict, u8 cls, bool is_pict) i32:
+fn next_pict(PictState pict, u8 cls, bool is_pict) PictState:
     if (is_pict):
-        return 1
-    if (pict == 1 and cls == GCB_EXTEND):
-        return 1
-    if (pict == 1 and cls == GCB_ZWJ):
-        return 2
-    return 0
+        return PictState.Pict
+    if (pict == PictState.Pict and cls == GCB_EXTEND):
+        return PictState.Pict
+    if (pict == PictState.Pict and cls == GCB_ZWJ):
+        return PictState.Joined
+    return PictState.Outside
 
 ##:
 Gives the state of rule GB9c after a code point. In Unicode 18, the rule is
@@ -196,14 +212,14 @@ Gives the state of rule GB9c after a code point. In Unicode 18, the rule is
 
 - Parameter conj: The state before the code point.
 - Parameter incb: The Indic conjunct break class of the code point.
-- Returns: 2 after a linker and the extends or linkers after it, else 0.
+- Returns: `Linked` after a linker and the extends or linkers after it, else `Outside`.
 :##
-fn next_conj(i32 conj, u8 incb) i32:
+fn next_conj(ConjState conj, u8 incb) ConjState:
     if (incb == INCB_LINKER):
-        return 2
-    if (conj == 2 and incb == INCB_EXTEND):
-        return 2
-    return 0
+        return ConjState.Linked
+    if (conj == ConjState.Linked and incb == INCB_EXTEND):
+        return ConjState.Linked
+    return ConjState.Outside
 
 ##:
 Gives the end of the grapheme cluster that starts at a byte offset.
@@ -218,8 +234,8 @@ fn cluster_end(u8[] b, i64 start) i64:
         return n
     let u32 first = decode(b, start)
     let u8 prev = gcb_of(first)
-    let i32 pict = next_pict(0, prev, is_pict(first))
-    let i32 conj = next_conj(0, incb_of(first))
+    let PictState pict = next_pict(PictState.Outside, prev, is_pict(first))
+    let ConjState conj = next_conj(ConjState.Outside, incb_of(first))
     let i64 ri = 0
     if (prev == GCB_REGIONAL_INDICATOR):
         ri := 1
