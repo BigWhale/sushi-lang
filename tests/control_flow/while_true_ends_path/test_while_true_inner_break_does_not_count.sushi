@@ -1,0 +1,23 @@
+# A `break` in a nested loop leaves the nested loop only, so the outer `while (true)` still
+# ends the path. A `break` inside a `match` arm of the nested loop is the same.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless 42\n"
+fn find(i32 target) i32:
+    let i32 round = 0
+    while (true):
+        round := round + 1
+        let i32 step = 0
+        while (true):
+            step := step + 1
+            if (step > 6):
+                break
+            match (step):
+                3 ->
+                    break
+                _ ->
+                    continue
+        if (round * 6 + step == target + 3):
+            return round * 7
+
+fn main() i32:
+    println("Mostly Harmless {find(36)}")
+    return 0

@@ -793,28 +793,33 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
                         reporter: Reporter, options: BuildOptions,
                         char_scans: frozenset[str]) -> int:
-    """One module for the whole program: a native binary, or a `.slib`."""
+    """One module for the whole program: a native binary, or a `.slib`. `--dump-ll` with no
+    `-o` prints the IR and writes no binary."""
     from sushi_lang.backend.driver import LLVMDriver
     cg = codegen_for(analyzer, compilation_order, char_scans)
     driver = LLVMDriver(cg)
 
+    written: Optional[str] = None
     if options.lib:
         if not _emit_library(analyzer, compilation_order, out_path, reporter, options):
             return 2
         written = "library"
     else:
-        driver.compile_multi_unit(compilation_order, out=out_path, cc="cc",
-                                  debug=options.dump_ll, opt=options.opt,
+        links = not options.dump_ll or options.out is not None
+        driver.compile_multi_unit(compilation_order, out=out_path if links else None,
+                                  cc="cc", debug=options.dump_ll, opt=options.opt,
                                   verify=not options.no_verify,
                                   keep_object=options.keep_object,
                                   main_expects_args=analyzer.main_expects_args,
                                   link=_link_inputs(analyzer, options))
-        written = "native binary"
+        if links:
+            written = "native binary"
 
     if options.write_ll:
         _write_ll(cg, out_path, reporter)
 
-    print(f"Success! Wrote {written}: {out_path}")
+    if written is not None:
+        print(f"Success! Wrote {written}: {out_path}")
     return 1 if reporter.has_warnings else 0
 
 

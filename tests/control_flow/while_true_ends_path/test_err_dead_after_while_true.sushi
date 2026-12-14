@@ -1,0 +1,14 @@
+# A statement after a `while (true)` loop with no `break` can never run.
+# EXPECT_ERROR_CODES_EXACT: CE0140
+# EXPECT_STDERR_CONTAINS: test_err_dead_after_while_true.sushi:10:5
+fn spin(i32 n) i32:
+    let i32 i = 0
+    while (true):
+        i := i + 1
+        if (i > n):
+            return i
+    return 0
+
+fn main() i32:
+    println("{spin(3)}")
+    return 0

@@ -569,7 +569,7 @@ The main function answers the exit code of the program, so it returns a bare int
 
 **Message:** `{callable} must return a value on all code paths`
 
-A body that answers a value or a Result must end in a return on every code path. The rule is one for a function, a lambda and an extension or perk-implementation method alike. A body with a channel ('| E', or an explicit Result@(T, E) return) answers a Result, so a `~` one ends with `return Result.Ok(~)`. A BARE `~` body answers nothing, so it may reach its end. See [the error-channel design](design/error-channel.md). For a lambda, the diagnostic names it `lambda` and points at its own location. An `expand` may run zero times, as a loop may, so a `return` inside it does not end the path. The rule is judged once, on the template.
+A body that answers a value or a Result must end in a return on every code path. The rule is one for a function, a lambda and an extension or perk-implementation method alike. A body with a channel ('| E', or an explicit Result@(T, E) return) answers a Result, so a `~` one ends with `return Result.Ok(~)`. A BARE `~` body answers nothing, so it may reach its end. See [the error-channel design](design/error-channel.md). For a lambda, the diagnostic names it `lambda` and points at its own location. An `expand` may run zero times, as a loop may, so a `return` inside it does not end the path. A loop may run zero times or `break`, so a `return` inside it does not end the path. The one exception is a `while (true)` (the literal `true`) with no `break` that leaves it: it leaves only through a `return` or a call that never returns, so it ends the path, as a `return` does, and the body needs no `return` after it. A `break` in a nested loop leaves the nested loop only, so it does not count. The rule is judged once, on the template.
 
 ### CE0108 {#ce0108}
 
@@ -778,7 +778,7 @@ The typecheck pass refuses a mixed width for `== != < <= > >=`, `+ - * / %` and 
 
 **Help:** `remove the statement, or move it before the one that ends the path`
 
-A statement that follows a statement which always ends the path can never run: a `return`, an `if` with an `else` whose every arm returns, an exhaustive `match` whose every arm returns, and a `break` or a `continue` in the same block. It is an error, not a warning: dead code is a statement the author thinks runs. The rule uses the same reach analysis as [CE0107](#ce0107). A `match` that is not exhaustive ends no path: its exhaustiveness error ([CE2040](#ce2040), [CE2074](#ce2074)) is the one diagnostic, and the next statement is not dead. It is reported ONCE per block, at the first dead statement, with a note at the statement that ends the path. Remove the statement, or move it before the one that ends the path.
+A statement that follows a statement which always ends the path can never run: a `return`, an `if` with an `else` whose every arm returns, an exhaustive `match` whose every arm returns, a `while (true)` with no `break` that leaves it, and a `break` or a `continue` in the same block. It is an error, not a warning: dead code is a statement the author thinks runs. The rule uses the same reach analysis as [CE0107](#ce0107). A `match` that is not exhaustive ends no path: its exhaustiveness error ([CE2040](#ce2040), [CE2074](#ce2074)) is the one diagnostic, and the next statement is not dead. It is reported ONCE per block, at the first dead statement, with a note at the statement that ends the path. Remove the statement, or move it before the one that ends the path.
 
 ### CE0141 {#ce0141}
 
@@ -927,7 +927,7 @@ The SLIR lowering makes one SLIR function from each body ([the IR design](design
 
 **Message:** `` {callable} is marked `!`, and its body can reach its end ``
 
-A function marked `!` never returns, so no path of its body may reach the end of the body. Each path must end in a call of another `!` function, such as `exit` of `<sys/process>` or an extern marked `!`. The path rule is the rule of [CE0107](#ce0107) and [CE0140](#ce0140): an `if` ends the path only when it has an `else` and each of its blocks ends it, and a loop never ends it. Add a call of a `!` function at the end of each path, or give the function a return type. See [the never-return design](design/never-return.md).
+A function marked `!` never returns, so no path of its body may reach the end of the body. Each path must end in a call of another `!` function, such as `exit` of `<sys/process>` or an extern marked `!`. The path rule is the rule of [CE0107](#ce0107) and [CE0140](#ce0140): an `if` ends the path only when it has an `else` and each of its blocks ends it, and a loop does not end it, except a `while (true)` with no `break` that leaves it. Add a call of a `!` function at the end of each path, or give the function a return type. See [the never-return design](design/never-return.md).
 
 ### CE0160 {#ce0160}
 

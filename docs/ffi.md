@@ -428,7 +428,6 @@ fn count(ptr dir) i32:
                 if (code != 0):
                     return -1
                 return entries
-    return entries
 
 fn main() i32:
     match libc.opendir("/"):

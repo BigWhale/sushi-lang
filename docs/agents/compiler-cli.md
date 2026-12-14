@@ -23,6 +23,9 @@ when you add or change a flag, change the driver, compare IR, or build a library
 ## Inspection
 
 - `--dump-parse`, `--dump-ast`, `--write-ll` (a file), `--dump-ll` (stdout).
+- `--dump-ll` with no `-o` writes no binary (the module is still verified and optimized);
+  with `-o` it also writes the binary. `--dump-parse`, `--dump-ast`, `--dump-shir` and
+  `--dump-slir` do not stop the build: each writes the binary.
 - Emitted IR is hash-nondeterministic: pin `PYTHONHASHSEED` before you diff it.
 
 ## Libraries

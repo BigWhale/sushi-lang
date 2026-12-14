@@ -1590,7 +1590,9 @@ a value or a `Result` and can reach its end with no `return`
 function. With `leaves_round`, a `Break` and a `Continue` leave the round of their loop,
 which is the question of a join in a loop body. An `If` ends the path when it has an
 `otherwise` and each of its blocks ends it. A `Loop` can run zero times or break, so it
-never ends the path, and an `Assert`, an `Expand` and every other statement go on to the
+does not end the path, except a `Cond` loop whose condition is the literal `true` and whose
+body holds no `Break` that leaves it (a `Break` in a nested `Loop` or in a lambda body does
+not count); SLIR lowering ends the exit block of that loop in `Unreachable`. An `Assert`, an `Expand` and every other statement go on to the
 next, except an `ExprStmt` that is a call of a `!` function: the callee rows of the body
 (`calls`, the `TypeckResults`) say that it never returns, and it ends the path as a `Return`
 does (docs/design/never-return.md). A statement after a `Break` or a `Continue` of its block is dead too, and so is a

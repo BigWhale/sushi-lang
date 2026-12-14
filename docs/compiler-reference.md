@@ -64,7 +64,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--traceback`       | Show full Python traceback on errors               |
 | `--dump-parse`      | Print the raw Lark parse tree                      |
 | `--dump-ast`        | Print abstract syntax tree                         |
-| `--dump-ll`         | Print LLVM IR to terminal                          |
+| `--dump-ll`         | Print LLVM IR to terminal; with no `-o`, write no binary |
 | `--dump-shir PATH`  | Write the SHIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
 | `--dump-slir PATH`  | Write the SLIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
 | `--write-ll`        | Write LLVM IR to `<output>.ll` file                |
@@ -706,6 +706,14 @@ Display generated LLVM IR:
 ```bash
 ./sushic --dump-ll program.sushi
 ```
+
+- The compiler prints the IR of the program before optimization. It still verifies and
+  optimizes the module, so an IR fault is reported
+- With no `-o`, the compiler writes no binary and no object file. `--keep-object` and
+  `-L` then have no effect ([CW0003](error-catalog.md#cw0003))
+- With `-o`, the compiler also writes the binary at that path:
+  `./sushic --dump-ll program.sushi -o program`
+- `--write-ll` still writes `<output>.ll`
 
 **When to use:**
 - Understanding code generation

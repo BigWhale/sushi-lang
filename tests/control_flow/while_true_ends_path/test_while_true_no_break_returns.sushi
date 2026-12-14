@@ -1,0 +1,13 @@
+# A `while (true)` loop with no `break` ends the path, as a `return` does, so the body
+# needs no `return` after it.
+# EXPECT_STDOUT_EXACT: "4\n"
+fn spin(i32 n) i32:
+    let i32 i = 0
+    while (true):
+        i := i + 1
+        if (i > n):
+            return i
+
+fn main() i32:
+    println("{spin(3)}")
+    return 0

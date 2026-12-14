@@ -65,8 +65,9 @@ class LLVMDriver:
         keep_object: bool = False,
         main_expects_args: bool = False,
         link: LinkInputs = NO_LINK_INPUTS,
-    ) -> Path:
-        """Compile every unit into one module, and link it to a native executable."""
+    ) -> Optional[Path]:
+        """Compile every unit into one module, and link it to the native executable `out`.
+        With no `out`, the module is verified and optimized, and nothing is written."""
         cg = self.codegen
         cg.main_expects_args = main_expects_args
 
@@ -84,8 +85,9 @@ class LLVMDriver:
 
         cg.module = llvm.parse_assembly(str(llmod))
 
-        out_path = out or Path("a.out")
-        return self.link_executable(llmod, out_path, cc, debug, tm=tm, keep_object=keep_object,
+        if out is None:
+            return None
+        return self.link_executable(llmod, out, cc, debug, tm=tm, keep_object=keep_object,
                                     link=link)
 
     def link_executable(

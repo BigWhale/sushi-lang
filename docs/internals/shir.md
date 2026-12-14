@@ -322,7 +322,8 @@ a statement comes after one that ends the path (CE0140). `borrow` asks it at a j
 
 `RULES` has a rule for each statement class (gate:
 `tests/unit/test_shir_paths_are_total.py`).
-A loop never ends the path. A `match` ends it when it has an arm and each arm ends it,
+A loop does not end the path, except a `while (true)` (the literal `true`) with no `break`
+that leaves it. A `match` ends it when it has an arm and each arm ends it,
 except a match whose arms miss a value.
 
 ### Holes

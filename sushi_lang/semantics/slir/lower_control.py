@@ -23,6 +23,7 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.loop_kind import CountedRange, While
 from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
+from sushi_lang.semantics.shir.paths import terminates
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -331,7 +332,8 @@ def _while(low: Lowering, stmt: s.Loop, source: s.Cond) -> None:
     """A header block that evaluates the condition and switches, the body, which goes back
     to the header, and the exit block. When a condition local must end on the zero edge,
     that edge goes to a block of its own, which goes to the exit, because a `break` goes to
-    the exit too."""
+    the exit too. A `while (true)` with no `break` ends the path, so no path reaches its
+    exit block, which ends in `Unreachable`."""
     header = enter_header(low, stmt)
     among, at_header = header_state(low, stmt)
     cond, local = condition(low, source.cond)
@@ -340,6 +342,8 @@ def _while(low: Lowering, stmt: s.Loop, source: s.Cond) -> None:
     exit_ = low.new_block()
     rounds(low, stmt, (cond, local, source.cond.loc), body, header, done, exit_,
             (among, at_header), ())
+    if terminates(stmt, calls=low.typeck):
+        low.block.terminator = tm.Unreachable(stmt.loc)
 
 
 def _counted(low: Lowering, stmt: s.Loop, source: s.Items, range_: e.Range) -> None:

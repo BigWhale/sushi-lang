@@ -180,7 +180,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     inspect.add_argument("--write-ll", action="store_true",
                          help="Write LLVM IR to <OUT>.ll file")
     inspect.add_argument("--dump-ll", action="store_true",
-                         help="Dump generated LLVM IR to terminal")
+                         help="Print the generated LLVM IR; with no -o, write no binary")
     inspect.add_argument("--dump-shir", metavar="PATH",
                          help="Write the SHIR of each body to PATH ('-' for the terminal); "
                               "the compile goes on as usual")
@@ -231,8 +231,12 @@ _NO_EFFECT: tuple[tuple[str, str, Callable[[argparse.Namespace], bool], str], ..
     ("lib_version", "--lib-version", lambda a: not a.lib, "without --lib"),
     ("keep_object", "--keep-object", lambda a: a.lib,
      "with --lib: a library build writes no object file"),
+    ("keep_object", "--keep-object", lambda a: a.dump_ll and not a.out and not a.lib,
+     "with --dump-ll and no -o: the build writes no object file"),
     ("link_dirs", "-L", lambda a: a.lib or a.lib_info,
      "with --lib or --lib-info: the build links no executable"),
+    ("link_dirs", "-L", lambda a: a.dump_ll and not a.out and not a.lib and not a.lib_info,
+     "with --dump-ll and no -o: the build links no executable"),
 )
 
 

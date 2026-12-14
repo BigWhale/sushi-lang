@@ -1,0 +1,16 @@
+# A `while (true)` with no `break` ends the path with owned locals in scope: the `return`
+# in the loop drops each of them, and no path reaches the exit of the loop.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless 2\n"
+# EXPECT_NO_LEAKS: true
+fn pick(i32 n) string:
+    let string s = "Mostly Harmless"
+    let i32 i = 0
+    while (true):
+        let string t = "{s} {i}"
+        i := i + 1
+        if (i > n):
+            return t
+
+fn main() i32:
+    println(pick(2))
+    return 0
