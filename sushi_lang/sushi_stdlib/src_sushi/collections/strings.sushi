@@ -490,7 +490,7 @@ fn radix_digits(u64 v, u64 base, i32 width) string:
             out[i] := a'a' + d - 10
         left := left / base
         i := i - 1
-    return string.from_bytes(nom out).realise("")
+    return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:
 Writes a value with a count of digits after the point, through C `snprintf`.
