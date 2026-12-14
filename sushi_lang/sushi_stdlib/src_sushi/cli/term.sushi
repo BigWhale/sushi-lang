@@ -945,29 +945,22 @@ the foreground colour, the background colour.
 - Returns: The parameters with `;` between them, or the empty text for the empty style.
 :##
 fn sgr_params(Style s) string:
-    let string out = ""
-    out := add_param(out, s.bold, "1")
-    out := add_param(out, s.dim, "2")
-    out := add_param(out, s.italic, "3")
-    out := add_param(out, s.underline, "4")
-    out := add_param(out, s.inverse, "7")
-    out := add_param(out, s.fg.len() > 0, s.fg)
-    return add_param(out, s.bg.len() > 0, s.bg)
-
-##:
-Adds one SGR parameter to a list of parameters.
-
-- Parameter out: The parameters before, with `;` between them.
-- Parameter on: True to add the parameter.
-- Parameter param: The parameter.
-- Returns: The parameters, with `param` at the end when `on` is true.
-:##
-fn add_param(string out, bool on, string param) string:
-    if (not on):
-        return out.clone()
-    if (out.len() == 0):
-        return param.clone()
-    return "{out};{param}"
+    let string[] parts = from([])
+    if (s.bold):
+        parts.push("1")
+    if (s.dim):
+        parts.push("2")
+    if (s.italic):
+        parts.push("3")
+    if (s.underline):
+        parts.push("4")
+    if (s.inverse):
+        parts.push("7")
+    if (s.fg.len() > 0):
+        parts.push(s.fg.clone())
+    if (s.bg.len() > 0):
+        parts.push(s.bg.clone())
+    return ";".join(parts)
 
 ##:
 One output stream of the terminal: the colour decision, made one time, and the stream for

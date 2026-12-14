@@ -1,0 +1,16 @@
+# paint puts a ";" between the SGR parameters of each set: all seven together, one attribute with only a bg, and only dim.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[^[[1;2;3;4;7;31;44mx^[[0m]\n[^[[3;42mx^[[0m]\n[^[[2mx^[[0m]\n[^[[7;38;5;9;48;2;0;0;0mx^[[0m]\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn show(string text) string:
+    return "[{text.replace("\x1b", "^[")}]"
+
+fn main() i32:
+    let Term t = Term.forced()
+    println(show(t.paint(Style.new().bold().dim().italic().underline().inverse().fg(Colour.Red).bg(Colour.Blue), "x")))
+    println(show(t.paint(Style.new().italic().bg(Colour.Green), "x")))
+    println(show(t.paint(Style.new().dim(), "x")))
+    println(show(t.paint(Style.new().inverse().fg(Colour.Index(9)).bg(Colour.Rgb(0, 0, 0)), "x")))
+    return 0
