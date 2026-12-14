@@ -59,6 +59,18 @@ public fn exists(string path) bool:
     return libc.access(path, F_OK) == 0
 
 ##:
+Gives an error when a C call that answers `0` on success fails.
+
+- Parameter rc: The answer of the C call.
+- Parameter code: The `errno` that the caller read at once after the call.
+- Errors: FileError, from `code`, when `rc` is not `0`.
+:##
+fn check_rc(i32 rc, i32 code) ~ | FileError:
+    if (rc == 0):
+        return Result.Ok(~)
+    return Result.Err(FileError.from_errno(code))
+
+##:
 Removes a file.
 
 The function calls `unlink()`. A directory is an error: use `rmdir` for a directory. A
@@ -78,10 +90,8 @@ symbolic link is removed as the link, and its target stays.
 :##
 public fn remove(string path) i32 | FileError:
     let i32 rc = libc.unlink(path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Removes an empty directory.
@@ -103,10 +113,8 @@ entries first, or use `remove_all` of `<io/fs>`.
 :##
 public fn rmdir(string path) i32 | FileError:
     let i32 rc = libc.rmdir(path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Makes a directory.
@@ -129,10 +137,8 @@ of `<io/fs>` for them. The umask of the process removes bits from `mode`.
 :##
 public fn mkdir(string path, i32 mode) i32 | FileError:
     let i32 rc = libc.mkdir(path, mode)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Renames or moves a file or a directory.
@@ -155,10 +161,8 @@ step.
 :##
 public fn rename(string old_path, string new_path) i32 | FileError:
     let i32 rc = libc.rename(old_path, new_path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Makes a symbolic link.
@@ -180,10 +184,8 @@ does not have to exist.
 :##
 public fn symlink(string target, string link) ~ | FileError:
     let i32 rc = libc.symlink(target, link)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(~)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(~)
 
 ##:
 Reads the target of a symbolic link, as the exact bytes.
@@ -252,10 +254,8 @@ The function calls `chmod()`. It follows a symbolic link, so it changes the targ
 :##
 public fn chmod(string path, i32 mode) ~ | FileError:
     let i32 rc = libc.chmod(path, mode)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(~)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(~)
 
 ##:
 Gives the bytes of a template and one 0 byte, as the C library reads them.
@@ -424,10 +424,8 @@ The function calls `close()` one time. It does not try again after an interrupt.
 :##
 public fn fd_close(i32 fd) i32 | FileError:
     let i32 rc = libc.close(fd)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Gives the `lseek()` whence of a whence of `fd_seek`.
@@ -854,9 +852,7 @@ Gives the `st_mode` of an open file: the file type bits and the permission bits.
 fn file_mode(i32 fd) i32 | FileError:
     let u8[] buf = from([0; STAT_SIZE])
     let i32 rc = libc.fstat(fd, poke buf)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(stat_mode(buf))
 
 ##:
@@ -923,9 +919,7 @@ Sets the permission bits of the destination, and then copies the bytes to it.
 :##
 fn copy_with_bits(i32 from_fd, i32 to_fd, i32 bits) i32 | FileError:
     let i32 rc = libc.fchmod(to_fd, bits)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(copy_bytes(from_fd, to_fd)??)
 
 ##:
@@ -1002,15 +996,11 @@ Calls `stat()` or `lstat()` on a path, and gives the `struct stat` buffer.
 fn stat_buffer(string path, bool follow) u8[] | FileError:
     let u8[] buf = from([0; STAT_SIZE])
     let i32 rc = 0
-    let i32 code = 0
     if (follow):
         rc := libc.stat(path, poke buf)
-        code := errno()
     else:
         rc := libc.lstat(path, poke buf)
-        code := errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(buf)
 
 ##:
