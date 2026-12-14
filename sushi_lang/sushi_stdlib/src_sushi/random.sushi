@@ -60,7 +60,7 @@ with RE2026.
 public fn rand_range(i32 min, i32 max) i32:
     assert(min < max, "rand_range needs min < max")
     let u64 span = ((max as i64) - (min as i64)) as u64
-    let u64 two32 = 4294967296
+    let u64 two32 = 0x1_0000_0000
     let u64 limit = two32 - (two32 % span)
     let u64 x = rand() >> 32
     while (x >= limit):
@@ -82,7 +82,7 @@ generator uses only the low 32 bits of `seed`.
   This prints `true`.
 :##
 public fn srand(u64 seed) ~:
-    libc.srandom((seed & 4294967295) as u32)
+    libc.srandom(seed as u32)
 
 ##:
 Mixes one word with the output step of SplitMix64.
@@ -91,8 +91,8 @@ Mixes one word with the output step of SplitMix64.
 - Returns: The mixed word.
 :##
 fn splitmix_mix(u64 z) u64:
-    let u64 a = (z ^ (z >> 30)).wrapping_mul(13787848793156543929)
-    let u64 b = (a ^ (a >> 27)).wrapping_mul(10723151780598845931)
+    let u64 a = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+    let u64 b = (a ^ (a >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
     return b ^ (b >> 31)
 
 ##:
@@ -144,7 +144,7 @@ public extend Rng static from_seed(u64 seed) Rng:
     let u64[4] state = [0; 4]
     let u64 z = seed
     foreach(i in 0..4):
-        z := z.wrapping_add(11400714819323198485)
+        z := z.wrapping_add(0x9e37_79b9_7f4a_7c15)
         state[i] := splitmix_mix(z)
     return Rng(state)
 
@@ -214,8 +214,7 @@ RE2026.
 public extend Rng range(poke self, i64 min, i64 max) i64:
     assert(min < max, "range needs min < max")
     let u64 span = (max as u64).wrapping_sub(min as u64)
-    let u64 zero = 0
-    let u64 threshold = zero.wrapping_sub(span) % span
+    let u64 threshold = span.wrapping_neg() % span
     let u64 x = self.next_u64()
     while (x < threshold):
         x := self.next_u64()
@@ -237,7 +236,7 @@ low bytes.
   This prints `8`.
 :##
 public extend Rng fill(poke self, poke u8[] buf) ~:
-    let i64 total = buf.len() as i64
+    let i64 total = buf.len()
     let i64 at = 0
     while (at < total):
         let u64 word = self.next_u64()
@@ -245,6 +244,6 @@ public extend Rng fill(poke self, poke u8[] buf) ~:
         if (take > 8):
             take := 8
         foreach(i in 0..take):
-            buf[at + i] := (word & 255) as u8
+            buf[at + i] := word as u8
             word := word >> 8
         at := at + take
