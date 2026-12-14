@@ -1,0 +1,55 @@
+# show() writes each MsgValue variant, empty containers, nested arrays and maps, a Bin
+# with every byte value, and strings with quotes, backslashes and non-ASCII text.
+# EXPECT_STDOUT_EXACT: "nil\ntrue\nfalse\n0\n-1\n-9223372036854775808\n9223372036854775807\n18446744073709551615u\nf64(4614253070214989087)\nf64(9223372036854775808)\nf64(13836183955189006336)\n""\n"Mostly Harmless"\n"a"b\c"\n"café ß"\nbin()\nbin(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255)\n[]\n{}\n[1,[2,[3,[nil]],{}],[]]\n{"m":{"in":{"bin":bin(0,255),-7:f64(4609434218613702656)},[true]:10u},nil:[{},"x"]}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn every_byte() u8[]:
+    let u8[] out = from([])
+    let i32 i = 0
+    while (i < 256):
+        out.push(i as u8)
+        i := i + 1
+    return out
+
+fn main() i32:
+    println(show(MsgValue.Nil()))
+    println(show(MsgValue.Bool(true)))
+    println(show(MsgValue.Bool(false)))
+    println(show(MsgValue.Int(0)))
+    println(show(MsgValue.Int(-1)))
+    println(show(MsgValue.Int(-9223372036854775807 - 1)))
+    println(show(MsgValue.Int(9223372036854775807)))
+    println(show(MsgValue.UInt(18446744073709551615)))
+    println(show(MsgValue.Float(3.14)))
+    println(show(MsgValue.Float(-0.0)))
+    println(show(MsgValue.Float(-2.5)))
+    println(show(MsgValue.Str("")))
+    println(show(MsgValue.Str("Mostly Harmless")))
+    println(show(MsgValue.Str("a\"b\\c")))
+    println(show(MsgValue.Str("caf\u00e9 \u00df")))
+    println(show(MsgValue.Bin(from([]))))
+    println(show(MsgValue.Bin(every_byte())))
+    println(show(MsgValue.Arr(from([]))))
+    println(show(MsgValue.Map(from([]))))
+
+    let MsgValue[] deep = from([MsgValue.Int(3), MsgValue.Arr(from([MsgValue.Nil()]))])
+    let MsgValue[] mid = from([MsgValue.Int(2), MsgValue.Arr(deep), MsgValue.Map(from([]))])
+    let MsgValue[] top = from([MsgValue.Int(1), MsgValue.Arr(mid), MsgValue.Arr(from([]))])
+    println(show(MsgValue.Arr(top)))
+
+    let (MsgValue, MsgValue)[] inner = from([
+        (MsgValue.Str("bin"), MsgValue.Bin(from([0, 255]))),
+        (MsgValue.Int(-7), MsgValue.Float(1.5))
+    ])
+    let (MsgValue, MsgValue)[] middle = from([
+        (MsgValue.Str("in"), MsgValue.Map(inner)),
+        (MsgValue.Arr(from([MsgValue.Bool(true)])), MsgValue.UInt(10))
+    ])
+    let (MsgValue, MsgValue)[] outer = from([
+        (MsgValue.Str("m"), MsgValue.Map(middle)),
+        (MsgValue.Nil(), MsgValue.Arr(from([MsgValue.Map(from([])), MsgValue.Str("x")])))
+    ])
+    println(show(MsgValue.Map(outer)))
+    return 0
