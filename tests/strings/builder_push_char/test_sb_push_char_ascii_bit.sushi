@@ -1,0 +1,24 @@
+# `push_char` keeps the ASCII bit of a builder only while every char is ASCII. One
+# non-ASCII char clears the bit, and a later ASCII char does not set it again.
+# EXPECT_STDOUT_EXACT: "[] true 0 0\n[a] true 1 1\n[Mostly] true 6 6\n[é] false 1 2\n[😀] false 1 4\n[aé] false 2 3\n[éa] false 2 3\n[x€y😀z] false 5 10\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn show(char[] cs) ~:
+    let StringBuilder sb = StringBuilder.new()
+    foreach(c in cs.iter()):
+        sb.push_char(c)
+    let string s = sb.finish()
+    println("[{s}] {s.is_ascii()} {s.len()} {s.size()}")
+
+fn main() i32:
+    show(from([]))
+    show(from(['a']))
+    show(from(['M', 'o', 's', 't', 'l', 'y']))
+    show(from(['é']))
+    show(from(['😀']))
+    show(from(['a', 'é']))
+    show(from(['é', 'a']))
+    show(from(['x', '€', 'y', '😀', 'z']))
+    return 0

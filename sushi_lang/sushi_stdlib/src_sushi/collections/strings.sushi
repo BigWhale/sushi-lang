@@ -1110,16 +1110,18 @@ public extend StringBuilder push_char(poke self, char c) ~:
     elif (v < 0x800):
         self.bytes.push((0xC0 | (v >> 6)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
+        self.is_ascii := false
     elif (v < 0x10000):
         self.bytes.push((0xE0 | (v >> 12)) as u8)
         self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
+        self.is_ascii := false
     else:
         self.bytes.push((0xF0 | (v >> 18)) as u8)
         self.bytes.push((0x80 | ((v >> 12) & 0x3F)) as u8)
         self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
         self.bytes.push((0x80 | (v & 0x3F)) as u8)
-    self.is_ascii := self.is_ascii and c.is_ascii()
+        self.is_ascii := false
 
 ##:
 Counts the bytes collected so far.
