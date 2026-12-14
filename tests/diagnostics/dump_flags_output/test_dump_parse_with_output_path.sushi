@@ -1,0 +1,12 @@
+# --dump-parse prints the raw Lark tree. With an explicit -o (the runner always gives one), the build
+# also writes the binary at that path. With no -o, --dump-parse writes no binary; the runner
+# cannot state that case, because it always passes -o.
+# COMPILER_FLAGS: --dump-parse
+# OUTPUT_PATH: prog
+# EXPECT_PATH_EXISTS: prog
+# EXPECT_COMPILER_STDOUT_CONTAINS: "function_def"
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

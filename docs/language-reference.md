@@ -653,9 +653,29 @@ The body must return on every code path. A `~` function with a channel ends with
 `return Result.Ok(~)`; a bare `~` function can reach its end. Any other body that can
 reach its end is [`CE0107`](error-catalog.md#ce0107).
 
+A loop can run zero times or `break`, so a `return` inside a loop does not end the path.
+The exception is a `while (true)` loop (the condition is the literal `true`) with no
+`break` that leaves it. Such a loop ends the path, as a `return` does, so the body needs no
+`return` after it. A `break` in a nested loop leaves the nested loop only, and does not
+count:
+
+```sushi
+fn first_over(i32 limit) i32:
+    let i32 i = 0
+    while (true):
+        i := i + 1
+        if (i * i > limit):
+            return i
+
+fn main() i32:
+    println("{first_over(10)}")
+    return 0
+```
+
 A statement that can never run is an error too, [`CE0140`](error-catalog.md#ce0140): a statement after a `return`,
 after an `if` with an `else` whose every arm returns, after a `match` whose every arm
-returns, or after a `break` or a `continue` in the same block. It is reported once per
+returns, after a `while (true)` loop with no `break` that leaves it, or after a `break` or
+a `continue` in the same block. It is reported once per
 block, at the first dead statement, with a note at the statement that ends the path.
 
 ### Functions That Never Return (`!`)

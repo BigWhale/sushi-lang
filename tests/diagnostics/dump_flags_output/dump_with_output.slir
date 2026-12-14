@@ -1,0 +1,13 @@
+unit test_dump_slir_with_output_path
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin println@(string)(const "Mostly Harmless" @guaranteed)
+    StorageDead(_1)
+    _0 = const 0_i32
+    return
+}

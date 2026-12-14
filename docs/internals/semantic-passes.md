@@ -1354,7 +1354,9 @@ A body that answers a value or a Result and can reach its end with no `return` i
 [`CE0107`](../error-catalog.md#ce0107). The rule is one for a function, a lambda block body and an extension or perk
 method. A `~` body with a channel ends with `return Result.Ok(~)`; nothing adds the
 `Ok`. A BARE `~` body (a function, a method or a lambda) answers nothing and may reach its
-end.
+end. A loop does not end the path, except a `while (true)` (the literal `true`) with no
+`break` that leaves it (`semantics/shir/paths.py`). SLIR lowering ends the exit block of
+such a loop in `Unreachable`.
 
 A statement after a statement that always ends the path is [`CE0140`](../error-catalog.md#ce0140): one diagnostic for
 each block, at the first dead statement, with a note at the statement that ends the path.

@@ -1,0 +1,13 @@
+# A `while (true)` loop with a `break` that leaves it does not end the path: the `break`
+# goes on to the end of the body, which has no `return`.
+# EXPECT_ERROR_CODES_EXACT: CE0107
+fn spin(i32 n) i32:
+    let i32 i = 0
+    while (true):
+        i := i + 1
+        if (i > n):
+            break
+
+fn main() i32:
+    println("{spin(3)}")
+    return 0

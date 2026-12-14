@@ -695,6 +695,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
 
     use_incremental = (len(compilation_order) > 1 and not options.lib
                        and not options.no_incremental and not options.dump_ll
+                       and options.links
                        and not options.write_ll)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
@@ -793,28 +794,33 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
                         reporter: Reporter, options: BuildOptions,
                         char_scans: frozenset[str]) -> int:
-    """One module for the whole program: a native binary, or a `.slib`."""
+    """One module for the whole program: a native binary, or a `.slib`. A run that only
+    prints (`BuildOptions.links` is False) writes no binary."""
     from sushi_lang.backend.driver import LLVMDriver
     cg = codegen_for(analyzer, compilation_order, char_scans)
     driver = LLVMDriver(cg)
 
+    written: Optional[str] = None
     if options.lib:
         if not _emit_library(analyzer, compilation_order, out_path, reporter, options):
             return 2
         written = "library"
     else:
-        driver.compile_multi_unit(compilation_order, out=out_path, cc="cc",
-                                  debug=options.dump_ll, opt=options.opt,
+        links = options.links
+        driver.compile_multi_unit(compilation_order, out=out_path if links else None,
+                                  cc="cc", debug=options.dump_ll, opt=options.opt,
                                   verify=not options.no_verify,
                                   keep_object=options.keep_object,
                                   main_expects_args=analyzer.main_expects_args,
                                   link=_link_inputs(analyzer, options))
-        written = "native binary"
+        if links:
+            written = "native binary"
 
     if options.write_ll:
         _write_ll(cg, out_path, reporter)
 
-    print(f"Success! Wrote {written}: {out_path}")
+    if written is not None:
+        print(f"Success! Wrote {written}: {out_path}")
     return 1 if reporter.has_warnings else 0
 
 

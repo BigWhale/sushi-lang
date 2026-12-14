@@ -92,11 +92,28 @@ def test_a_break_and_a_continue_leave_the_round_only() -> None:
     assert not paths.ends_the_path(_if(_block(_break()), _block(_return())))
 
 
-def test_a_loop_never_ends_the_path_and_its_body_is_not_read() -> None:
-    loop = s.Loop(_IDS.allocate(), _SPAN, s.Cond(_value()), _block(_return()))
-    assert not paths.terminates(loop)
-    loop_with_break = s.Loop(_IDS.allocate(), _SPAN, s.Cond(_value()), _block(_break()))
-    assert not paths.terminates(loop_with_break, leaves_round=True)
+def _loop(cond: e.ShirExpr, *statements: object) -> s.Loop:
+    return s.Loop(_IDS.allocate(), _SPAN, s.Cond(cond), _block(*statements))
+
+
+def _false() -> e.Lit:
+    return e.Lit(_IDS.allocate(), _SPAN, e.BoolConst(False))
+
+
+def test_a_loop_does_not_end_the_path_unless_it_is_while_true() -> None:
+    assert not paths.terminates(_loop(_false(), _return()))
+    assert not paths.terminates(_loop(_false(), _break()), leaves_round=True)
+    assert not paths.terminates(_loop(_false(), _say()), leaves_round=True)
+
+
+def test_a_while_true_with_no_break_that_leaves_it_ends_the_path() -> None:
+    assert paths.terminates(_loop(_value(), _say()))
+    assert paths.terminates(_loop(_value(), _if(_block(_return()), None)))
+    assert paths.ends_the_path(_loop(_value(), _say()))
+    assert not paths.terminates(_loop(_value(), _break()))
+    assert not paths.terminates(_loop(_value(), _if(_block(_say()), _block(_break()))))
+    assert not paths.terminates(_loop(_value(), _match(_block(_break()), _block(_say()))))
+    assert paths.terminates(_loop(_value(), _loop(_value(), _break())))
 
 
 def _match(*bodies: ShirBlock) -> s.Match:

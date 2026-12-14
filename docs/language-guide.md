@@ -291,6 +291,8 @@ fn main() i32:
 - Every path must end with a `return`: a body that can reach its end is [CE0107](error-catalog.md#ce0107), also for a
   `~` function with a channel (end it with `return Result.Ok(~)`). A bare `~` function can
   reach its end
+- A `while (true)` loop with no `break` that leaves it ends the path, as a `return` does: the
+  body needs no `return` after the loop. A `break` in a nested loop does not count
 - A statement after a statement that always ends the path is dead code, and it is [CE0140](error-catalog.md#ce0140)
 
 **The blank type (`~`)**: When a function performs an action but doesn't produce a value (like printing or modifying a reference), it returns `~`. A bare `~` function needs no `return`. A `~` function with a channel (`~ | E`) ends with `return Result.Ok(~)`.

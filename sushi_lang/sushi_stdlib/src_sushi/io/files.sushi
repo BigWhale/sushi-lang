@@ -1247,7 +1247,6 @@ fn next_entry(ptr dir) Maybe@(ptr) | FileError:
                 if (code != 0):
                     return Result.Err(FileError.from_errno(code))
                 return Result.Ok(Maybe.None())
-    return Result.Ok(Maybe.None())
 
 ##:
 Opens a directory for `readdir()`.

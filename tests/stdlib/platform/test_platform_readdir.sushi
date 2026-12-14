@@ -19,7 +19,6 @@ fn finds(ptr dir, string wanted) bool:
                 if (entry.to_string(DIRENT_NAME_OFFSET).realise("") == wanted):
                     return true
             Maybe.None -> return false
-    return false
 
 fn main() i32:
     match libc.opendir("."):

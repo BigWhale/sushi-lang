@@ -15,7 +15,10 @@ after it in its block.
 An `if` ends the path when it has an `else` and each of its blocks ends it. A `match` ends
 it when it has an arm and each arm ends it, except a match of `uncovered`: its arms miss a
 value (CE2040, CE2074), and the arm that the author adds decides its path (#886). A loop can
-run zero times or break, so it never ends the path, and the predicate does not read its body.
+run zero times or break, so it does not end the path, with one exception: a `while (true)`
+(the condition is the literal `true`) with no `break` that leaves it. Such a loop leaves only
+through a `return` or a call that never returns. A `break` in a nested loop leaves the nested
+loop, and a `break` in a lambda body is not a `break` of the loop.
 Every other statement goes on to the next.
 """
 from __future__ import annotations
@@ -135,6 +138,30 @@ def _expr_stmt(node: s.ExprStmt, question: _Question) -> bool:
     return row is not None and row.never_returns
 
 
+def _loop(node: s.Loop, _question: _Question) -> bool:
+    """A `while (true)` with no `break` that leaves it ends the path."""
+    source = node.source
+    return (isinstance(source, s.Cond) and isinstance(source.cond, e.Lit)
+            and source.cond.value == e.BoolConst(True) and not _breaks(node.body))
+
+
+def _breaks(block: ShirBlock) -> bool:
+    """Whether a `break` in `block` leaves the loop whose body holds `block`."""
+    for statement in block.statements:
+        if isinstance(statement, s.Break):
+            return True
+        if isinstance(statement, s.If):
+            if _breaks(statement.then) or (
+                    statement.otherwise is not None and _breaks(statement.otherwise)):
+                return True
+        elif isinstance(statement, s.Match):
+            if any(_breaks(arm.body) for arm in statement.arms):
+                return True
+        elif isinstance(statement, s.Expand) and _breaks(statement.body):
+            return True
+    return False
+
+
 def _goes_on(_node: Any, _question: _Question) -> bool:
     return False
 
@@ -149,7 +176,7 @@ RULES: dict[type, Callable[[Any, _Question], bool]] = {
     s.Assign: _goes_on,
     s.Destructure: _goes_on,
     s.ExprStmt: _expr_stmt,
-    s.Loop: _goes_on,
+    s.Loop: _loop,
     s.Assert: _goes_on,
     s.Expand: _goes_on,
     Hole: _goes_on,
