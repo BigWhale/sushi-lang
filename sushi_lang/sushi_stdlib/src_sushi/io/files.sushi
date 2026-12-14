@@ -209,7 +209,8 @@ public fn readlink_bytes(string path) u8[] | FileError:
     let i32 code = errno()
     if (n < 0 as i64):
         return Result.Err(FileError.from_errno(code))
-    return Result.Ok(buf[0..n as i32].clone())
+    buf.truncate(n)
+    return Result.Ok(buf)
 
 ##:
 Reads the target of a symbolic link, as a string.

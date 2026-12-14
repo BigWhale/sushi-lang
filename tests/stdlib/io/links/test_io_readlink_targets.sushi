@@ -1,0 +1,51 @@
+# readlink_bytes and readlink give the exact target: absolute, long, non-ASCII, repeated.
+# EXPECT_STDOUT_EXACT: "abs: /tmp/sushi-absent/x\nlong: 900 900 true\nutf8: 12 café/ž.txt\nloop: 50\ndir: Err\nmissing: NotFound\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/files>
+use <io/fs>
+
+fn long_target() string:
+    let string s = ""
+    foreach (_ in 0..90):
+        s := "{s}abcdefghi/"
+    return s
+
+fn body() i32 | FileError:
+    symlink("/tmp/sushi-absent/x", "la")??
+    println("abs: {readlink("la")??}")
+
+    let string want = long_target()
+    symlink(want, "ll")??
+    let u8[] raw = readlink_bytes("ll")??
+    let string got = readlink("ll")??
+    println("long: {raw.len()} {want.len()} {got == want}")
+
+    symlink("café/ž.txt", "lu")??
+    let u8[] utf = readlink_bytes("lu")??
+    println("utf8: {utf.len()} {readlink("lu")??}")
+
+    let i32 count = 0
+    foreach (_ in 0..50):
+        let u8[] again = readlink_bytes("la")??
+        if (again.len() == 19):
+            count := count + 1
+    println("loop: {count}")
+
+    match readlink_bytes("."):
+        Result.Ok(_) -> println("dir: Ok")
+        Result.Err(_) -> println("dir: Err")
+
+    match readlink_bytes("missing"):
+        Result.Ok(_) -> println("missing: Ok")
+        Result.Err(FileError.NotFound) -> println("missing: NotFound")
+        Result.Err(_) -> println("missing: other")
+
+    remove("la")??
+    remove("ll")??
+    remove("lu")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
