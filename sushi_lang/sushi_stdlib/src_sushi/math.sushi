@@ -1005,11 +1005,10 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend i8 checked_add(i8 b) Maybe@(i8):
-    if (b > 0 and self > 127 - b):
+    let i64 sum = (self as i64) + (b as i64)
+    if (sum < -128 or sum > 127):
         return Maybe.None()
-    if (b < 0 and self < -128 - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
+    return Maybe.Some(sum as i8)
 
 ##:
 Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i8.
@@ -1026,11 +1025,10 @@ It never stops the program, in each overflow mode.
   This prints `73`.
 :##
 public extend i8 checked_sub(i8 b) Maybe@(i8):
-    if (b < 0 and self > 127 + b):
+    let i64 difference = (self as i64) - (b as i64)
+    if (difference < -128 or difference > 127):
         return Maybe.None()
-    if (b > 0 and self < -128 + b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
+    return Maybe.Some(difference as i8)
 
 ##:
 Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i8.
@@ -1129,11 +1127,10 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend i16 checked_add(i16 b) Maybe@(i16):
-    if (b > 0 and self > 32767 - b):
+    let i64 sum = (self as i64) + (b as i64)
+    if (sum < -32768 or sum > 32767):
         return Maybe.None()
-    if (b < 0 and self < -32768 - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
+    return Maybe.Some(sum as i16)
 
 ##:
 Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i16.
@@ -1150,11 +1147,10 @@ It never stops the program, in each overflow mode.
   This prints `73`.
 :##
 public extend i16 checked_sub(i16 b) Maybe@(i16):
-    if (b < 0 and self > 32767 + b):
+    let i64 difference = (self as i64) - (b as i64)
+    if (difference < -32768 or difference > 32767):
         return Maybe.None()
-    if (b > 0 and self < -32768 + b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
+    return Maybe.Some(difference as i16)
 
 ##:
 Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i16.
@@ -1253,11 +1249,10 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend i32 checked_add(i32 b) Maybe@(i32):
-    if (b > 0 and self > 2147483647 - b):
+    let i64 sum = (self as i64) + (b as i64)
+    if (sum < -2147483648 or sum > 2147483647):
         return Maybe.None()
-    if (b < 0 and self < -2147483648 - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
+    return Maybe.Some(sum as i32)
 
 ##:
 Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i32.
@@ -1274,11 +1269,10 @@ It never stops the program, in each overflow mode.
   This prints `73`.
 :##
 public extend i32 checked_sub(i32 b) Maybe@(i32):
-    if (b < 0 and self > 2147483647 + b):
+    let i64 difference = (self as i64) - (b as i64)
+    if (difference < -2147483648 or difference > 2147483647):
         return Maybe.None()
-    if (b > 0 and self < -2147483648 + b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
+    return Maybe.Some(difference as i32)
 
 ##:
 Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i32.
