@@ -17,11 +17,14 @@ fail=0
 # worktree sets GIT_DIR. GIT_DIR overrides an explicit -C, so any check that asks
 # git about a path is answered about the repository being pushed instead. CI runs
 # these same checks with none of it set, and this hook exists to predict CI, so it
-# removes them here -- once, for every check.
+# removes them here -- once, for every check. It also removes VIRTUAL_ENV and
+# UV_PROJECT_ENVIRONMENT, so that `uv run` uses the `.venv` of this checkout and not
+# the `.venv` of another one.
 run() {
   local label="$1"; shift
   echo "== pre-push: $label =="
-  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX "$@"; then
+  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX \
+      -u VIRTUAL_ENV -u UV_PROJECT_ENVIRONMENT "$@"; then
     echo "!! pre-push: $label FAILED"
     fail=1
   fi
