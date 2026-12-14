@@ -1,0 +1,38 @@
+# map calls the transform once for each element, in order, and gives the results
+# in that order. The free function, the List method and the array method agree.
+# An empty input calls the transform zero times. The result can own its elements.
+# EXPECT_STDOUT_EXACT: "see ab\nsee cde\nab! cde!\nsee ab\nsee cde\nab! cde!\nsee x\nx!\n0 0\nsee 3\n6\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/iter>
+use <collections/strings>
+
+fn shout(string s) string:
+    println("see {s}")
+    return s.concat("!")
+
+fn twice(i32 n) i32:
+    println("see {n}")
+    return n * 2
+
+fn main() i32:
+    let List@(string) xs = List.new()
+    xs.push("ab")
+    xs.push("cde")
+
+    let List@(string) a = map(xs, shout)
+    println("{a.get(0).realise("")} {a.get(1).realise("")}")
+    let List@(string) b = xs.map(shout)
+    println("{b.get(0).realise("")} {b.get(1).realise("")}")
+
+    let string[] one = from(["x"])
+    let List@(string) c = one.map(shout)
+    println(c.get(0).realise(""))
+
+    let List@(string) none = List.new()
+    let i32[] nothing = from([])
+    println("{map(none, shout).len()} {nothing.map(twice).len()}")
+
+    let i32[] three = from([3])
+    println(three.map(twice).get(0).realise(0))
+    return 0
