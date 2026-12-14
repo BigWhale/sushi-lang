@@ -173,19 +173,6 @@ fn fields_of(string record) string[]:
     return fields
 
 ##:
-Gives the index of a word in a list of words, or -1.
-
-- Parameter words: The words.
-- Parameter word: The word to find.
-- Returns: The index, or -1 when no word is equal.
-:##
-fn index_in(string[] words, string word) i64:
-    foreach(i in 0..words.len()):
-        if (words[i] == word):
-            return i
-    return -1
-
-##:
 Gives the value of a record: the second field, or the third field for an `InCB` record.
 
 - Parameter fields: The fields of the record.
@@ -236,9 +223,9 @@ public fn parse_property_file(string text, string[] values) List@(Range) | UcdEr
             Maybe.None -> return Result.Err(UcdError.Syntax(number, line.clone()))
         match parse_span(fields[0]):
             Maybe.Some(span) ->
-                let i64 class = index_in(values, value)
-                if (class >= 0):
-                    out.push(Range(span.lo, span.hi, class as u8))
+                match values.index_of(value):
+                    Maybe.Some(class) -> out.push(Range(span.lo, span.hi, class as u8))
+                    Maybe.None -> continue
             Maybe.None -> return Result.Err(UcdError.Syntax(number, line.clone()))
     return Result.Ok(out)
 
@@ -265,7 +252,7 @@ fn check_classes(string text, string file, string[] known, bool incb_only) ~ | U
             continue
         match value_of(fields):
             Maybe.Some(v) ->
-                if (index_in(known, v) < 0):
+                if (not known.contains(v)):
                     return Result.Err(UcdError.UnknownClass(file.clone(), number, v.clone()))
             Maybe.None -> return Result.Err(UcdError.Syntax(number, line.clone()))
     return Result.Ok(~)
@@ -515,7 +502,7 @@ Writes one `public const u8` of a class number, with its doc block.
 - Parameter class: The name of the class in the UCD.
 - Parameter number: The class number.
 :##
-fn write_class(poke StringBuilder out, string prefix, string class, i32 number) ~:
+fn write_class(poke StringBuilder out, string prefix, string class, i64 number) ~:
     out.push("##: The class number of {prefix} `{class}`. :##\n")
     out.push("public const u8 {prefix}_{class.upper()} = {number}\n\n")
 
@@ -536,17 +523,8 @@ fn render_body(string version, List@(string) inputs) string | UcdError:
     let string emoji = inputs.get(2).realise("")
     let string gbp = inputs.get(3).realise("")
     let string dcp = inputs.get(4).realise("")
-    let string[] gcb_names = from([])
-    let string[] gcb_known = from([])
-    foreach(i in 0..14):
-        gcb_known.push(GCB_NAMES[i].clone())
-        if ((i as i64) < GCB_LISTED):
-            gcb_names.push(GCB_NAMES[i].clone())
-    let string[] incb_names = from([])
-    foreach(i in 0..4):
-        incb_names.push(INCB_NAMES[i].clone())
-    check_classes(gbp, TABLE_INPUTS[3], gcb_known, false)??
-    check_classes(dcp, TABLE_INPUTS[4], incb_names, true)??
+    check_classes(gbp, TABLE_INPUTS[3], GCB_NAMES[0..], false)??
+    check_classes(dcp, TABLE_INPUTS[4], INCB_NAMES[0..], true)??
 
     let List@(Range) wide = plain(parse_property_file(eaw, from(["W", "F"]))??)
     append(poke wide, parse_property_file(emoji, from(["Emoji_Presentation"]))??)
@@ -556,9 +534,9 @@ fn render_body(string version, List@(string) inputs) string | UcdError:
     zero.push(Range(0x1160, 0x11ff, 0))
     let List@(Range) emoji_set = parse_property_file(emoji, from(["Emoji"]))??
     let List@(Range) prepend = parse_property_file(gbp, from(["Prepend"]))??
-    let List@(Range) gcb = parse_property_file(gbp, gcb_names)??
+    let List@(Range) gcb = parse_property_file(gbp, GCB_NAMES[0..GCB_LISTED])??
     let List@(Range) ext_pict = parse_property_file(emoji, from(["Extended_Pictographic"]))??
-    let List@(Range) incb = parse_property_file(dcp, incb_names)??
+    let List@(Range) incb = parse_property_file(dcp, INCB_NAMES[0..])??
 
     let StringBuilder out = StringBuilder.new()
     out.push("##:\ncli/unicode_tables -- the Unicode data of `<cli/term>`, generated from the Unicode\n")
@@ -570,18 +548,18 @@ fn render_body(string version, List@(string) inputs) string | UcdError:
     out.push("The grapheme break classes of `GCB_CLASS`, with their numbers. A code point that no\n")
     out.push("range holds is `Other`. `LV` and `LVT` are not in the table: `<cli/term>` computes them\n")
     out.push("from the code point (U+AC00 + n * 28 is `LV`).\n\n")
-    foreach(i in 0..14):
+    foreach(i in 0..GCB_NAMES.len()):
         out.push("- {i}: {GCB_NAMES[i]}\n")
     out.push("\nThe Indic conjunct break classes of `INCB_CLASS`, with their numbers. A code point that\n")
     out.push("no range holds is `None`.\n\n")
-    foreach(i in 0..4):
+    foreach(i in 0..INCB_NAMES.len()):
         out.push("- {i}: {INCB_NAMES[i]}\n")
     out.push(":##\n\n")
     out.push("##: The version of Unicode of the table. :##\n")
     out.push("public const string UNICODE_VERSION = \"{version}\"\n\n")
-    foreach(i in 0..14):
+    foreach(i in 0..GCB_NAMES.len()):
         write_class(poke out, "GCB", GCB_NAMES[i], i)
-    foreach(i in 0..4):
+    foreach(i in 0..INCB_NAMES.len()):
         write_class(poke out, "INCB", INCB_NAMES[i], i)
     write_set(poke out, "WIDE", "Two columns: East Asian Wide (W) and Fullwidth (F), and Emoji_Presentation.", merge(wide), false)??
     write_set(poke out, "AMBIGUOUS", "East Asian Ambiguous (A).", merge(ambiguous), false)??
@@ -628,7 +606,7 @@ public fn render_table(string version, List@(string) inputs) string | UcdError:
     let StringBuilder out = StringBuilder.new()
     out.push("# GENERATED by toolchain/bin/unicode-tables. Do not edit by hand.\n")
     out.push("# Unicode {version}\n")
-    foreach(i in 0..5):
+    foreach(i in 0..TABLE_INPUTS.len()):
         out.push("# input {TABLE_INPUTS[i]} sha256 {sha256_hex(inputs.get(i).realise(""))}\n")
     out.push("# body sha256 {sha256_hex(body)}\n\n")
     out.push(body)
