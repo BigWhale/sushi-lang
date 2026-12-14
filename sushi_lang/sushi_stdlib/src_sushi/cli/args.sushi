@@ -1154,6 +1154,21 @@ fn value_index(Matches m, string name, string read) i64:
     return at
 
 ##:
+Gives the last value that the user gave for an item, or its default.
+
+- Parameter m: The matches.
+- Parameter at: The index of an option or a positional.
+- Returns: `Some` of the value, or `None` when the user gave none and the item has no default.
+:##
+fn value_at(Matches m, i64 at) Maybe@(string):
+    foreach(k in (0..m.given_at.len()).rev()):
+        if (m.given_at[k] == at):
+            return Maybe.Some(m.given_text[k].clone())
+    if (m.items[at].has_default):
+        return Maybe.Some(m.items[at].default_value.clone())
+    return Maybe.None()
+
+##:
 Gives the value of an option or a positional. An option that the user gave more than once
 gives the last value. When the user gave none, the value is the default of the item.
 
@@ -1172,13 +1187,7 @@ gives the last value. When the user gave none, the value is the default of the i
   the program with RE2026.
 :##
 public extend Matches value(string name) Maybe@(string):
-    let i64 at = value_index(self, name, "value")
-    foreach(k in (0..self.given_at.len()).rev()):
-        if (self.given_at[k] == at):
-            return Maybe.Some(self.given_text[k].clone())
-    if (self.items[at].has_default):
-        return Maybe.Some(self.items[at].default_value.clone())
-    return Maybe.None()
+    return value_at(self, value_index(self, name, "value"))
 
 ##:
 Gives each value of a repeated option or positional, in the order the user gave them. An
@@ -1207,7 +1216,7 @@ public extend Matches values(string name) List@(string):
             if (self.given_at[k] == at):
                 all.push(self.given_text[k].clone())
     else:
-        match self.value(name):
+        match value_at(self, at):
             Maybe.Some(v) -> all.push(v.clone())
             Maybe.None() -> all.clear()
     if (all.len() == 0 and self.items[at].has_default):
@@ -1234,7 +1243,7 @@ Gives the value of an option or positional that has `integer`, as a number.
 public extend Matches int(string name) Maybe@(i64):
     let i64 at = value_index(self, name, "int")
     assert(self.items[at].integer, "{self.path}: {name}: .int() reads an item that has .integer(), and this item has not")
-    match self.value(name):
+    match value_at(self, at):
         Maybe.Some(v) -> return v.parse_i64(10)
         Maybe.None() -> return Maybe.None()
 
