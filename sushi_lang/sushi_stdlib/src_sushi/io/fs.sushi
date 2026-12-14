@@ -538,7 +538,7 @@ fn canonical(string path) string | FileError:
     match found:
         Maybe.None -> return Result.Err(FileError.from_errno(code))
         Maybe.Some(_) ->
-            buf.truncate(buf.index_of(0 as u8).realise(buf.len()))
+            buf.truncate(buf.index_of(a'\0').realise(buf.len()))
             match string.from_bytes(nom buf):
                 Result.Ok(nom text) -> return Result.Ok(text)
                 Result.Err(_) -> return Result.Err(FileError.InvalidPath)

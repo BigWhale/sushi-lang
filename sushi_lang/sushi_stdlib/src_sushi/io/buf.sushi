@@ -411,7 +411,7 @@ costs no system call of its own.
 :##
 public extend@(W) BufWriter@(W) write_line(poke self, string data) ~ | IoError:
     self.buf.extend_str(data)
-    self.buf.push(10)
+    self.buf.push(a'\n')
     self.drain_if_full()??
     return Result.Ok(~)
 

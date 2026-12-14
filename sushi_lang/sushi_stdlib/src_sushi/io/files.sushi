@@ -265,7 +265,7 @@ Gives the bytes of a template and one 0 byte, as the C library reads them.
 :##
 fn template_buffer(string template) u8[]:
     let u8[] buf = template.to_bytes()
-    buf.push(0 as u8)
+    buf.push(0)
     return buf
 
 ##:
@@ -1195,12 +1195,12 @@ Tells if an entry name is `.` or `..`.
 - Returns: `true` when the name is `.` or `..`.
 :##
 fn is_dot_entry(ptr entry) bool:
-    if (entry.load_u8(DIRENT_NAME_OFFSET) != 46 as u8):
+    if (entry.load_u8(DIRENT_NAME_OFFSET) != a'.'):
         return false
     let u8 second = entry.load_u8(DIRENT_NAME_OFFSET + 1)
-    if (second == 0 as u8):
+    if (second == 0):
         return true
-    return second == 46 as u8 and entry.load_u8(DIRENT_NAME_OFFSET + 2) == 0 as u8
+    return second == a'.' and entry.load_u8(DIRENT_NAME_OFFSET + 2) == 0
 
 ##:
 Copies the name of a directory entry into a string, repaired to valid UTF-8.
