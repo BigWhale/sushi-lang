@@ -114,8 +114,8 @@ Gives the record part of a line: the text before `#`, without white space at the
 - Returns: The record part. It is empty for a blank line or a comment line.
 :##
 fn record_of(string line) string:
-    match line.find("#"):
-        Maybe.Some(at) -> return line[0..at].trim().clone()
+    match line.split_once("#"):
+        Maybe.Some((before, _)) -> return before.trim().clone()
         Maybe.None -> return line.trim().clone()
 
 ##:
@@ -141,24 +141,13 @@ Reads the code point field of a record: `XXXX` or `XXXX..YYYY`.
 - Returns: The range with class 0, or `Maybe.None()` when the field is not valid.
 :##
 fn parse_span(string field) Maybe@(Range):
-    let string lo_text = field.clone()
-    let string hi_text = field.clone()
-    match field.find(".."):
-        Maybe.Some(at) ->
-            lo_text := field[0..at].clone()
-            hi_text := field[at + 2..field.len()].clone()
-        Maybe.None -> lo_text := field.clone()
-    let u32 lo = 0
-    let u32 hi = 0
-    match parse_code_point(lo_text):
-        Maybe.Some(v) -> lo := v
-        Maybe.None -> return Maybe.None()
-    match parse_code_point(hi_text):
-        Maybe.Some(v) -> hi := v
-        Maybe.None -> return Maybe.None()
-    if (lo > hi):
-        return Maybe.None()
-    return Maybe.Some(Range(lo, hi, 0))
+    let (lo_text, hi_text) = field.split_once("..").realise((field.clone(), field.clone()))
+    match (parse_code_point(lo_text), parse_code_point(hi_text)):
+        (Maybe.Some(lo), Maybe.Some(hi)) ->
+            if (lo <= hi):
+                return Maybe.Some(Range(lo, hi, 0))
+            return Maybe.None()
+        _ -> return Maybe.None()
 
 ##:
 Splits a record at each `;` and removes the white space at the ends of each field.
@@ -354,10 +343,7 @@ line `# Version: <version>` in the comment block at its start.
   ```
 :##
 public fn input_version(string text, string path) string | UcdError:
-    let string name = path.clone()
-    match path.find_last("/"):
-        Maybe.Some(at) -> name := path[at + 1..path.len()].clone()
-        Maybe.None -> name := path.clone()
+    let (_, name) = path.rsplit_once("/").realise(("", path.clone()))
     let string head = "# {name.strip_suffix(".txt")}-"
     let i64 number = 0
     foreach(line in text.lines()):
@@ -370,7 +356,7 @@ public fn input_version(string text, string path) string | UcdError:
         elif (not line.starts_with("#")):
             break
         elif (line.starts_with("# Version: ")):
-            let string version = line[11..line.len()].trim().clone()
+            let string version = line[11..].trim().clone()
             if (not version.is_empty()):
                 return Result.Ok(version)
     return Result.Err(UcdError.NoVersion(path.clone()))
