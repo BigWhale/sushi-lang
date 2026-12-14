@@ -1,0 +1,47 @@
+# A guard for the path functions that read the path one time: join, split,
+# dirname, basename and split_extension give the same answers on each form.
+# EXPECT_STDOUT_EXACT: "[] split=[|] dir=[] base=[] ext=[|] x=[]\n[/] split=[/|] dir=[/] base=[] ext=[/|] x=[]\n[//] split=[//|] dir=[//] base=[] ext=[//|] x=[]\n[a] split=[|a] dir=[] base=[a] ext=[a|] x=[]\n[a/] split=[a|] dir=[a] base=[] ext=[a/|] x=[]\n[/a] split=[/|a] dir=[/] base=[a] ext=[/a|] x=[]\n[a/b] split=[a|b] dir=[a] base=[b] ext=[a/b|] x=[]\n[a//b] split=[a|b] dir=[a] base=[b] ext=[a//b|] x=[]\n[a/b/] split=[a/b|] dir=[a/b] base=[] ext=[a/b/|] x=[]\n[.bashrc] split=[|.bashrc] dir=[] base=[.bashrc] ext=[.bashrc|] x=[]\n[a.] split=[|a.] dir=[] base=[a.] ext=[a.|] x=[]\n[a.b.c] split=[|a.b.c] dir=[] base=[a.b.c] ext=[a.b|c] x=[c]\n[dir.d/file] split=[dir.d|file] dir=[dir.d] base=[file] ext=[dir.d/file|] x=[]\n[..] split=[|..] dir=[] base=[..] ext=[..|] x=[]\n[a/..b] split=[a|..b] dir=[a] base=[..b] ext=[a/..b|] x=[]\n[/x/y.é.ü] split=[/x|y.é.ü] dir=[/x] base=[y.é.ü] ext=[/x/y.é|ü] x=[ü]\n[é/ü] split=[é|ü] dir=[é] base=[ü] ext=[é/ü|] x=[]\n[ü/é.tär/ö] split=[ü/é.tär|ö] dir=[ü/é.tär] base=[ö] ext=[ü/é.tär/ö|] x=[]\n[ä.ö/.ü] split=[ä.ö|.ü] dir=[ä.ö] base=[.ü] ext=[ä.ö/.ü|] x=[]\n[ä/ö.] split=[ä|ö.] dir=[ä] base=[ö.] ext=[ä/ö.|] x=[]\njoin([],[])=[]\njoin([],[a])=[a]\njoin([a],[])=[a/]\njoin([a],[b])=[a/b]\njoin([a/],[b])=[a/b]\njoin([a//],[b])=[a//b]\njoin([a],[/b])=[/b]\njoin([/],[b])=[/b]\njoin([é],[ü])=[é/ü]\njoin([é/],[ü.ö])=[é/ü.ö]\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <io/path>
+
+fn show(string p) ~:
+    let (dir, name) = split(p)
+    let (stem, ext) = split_extension(p)
+    println("[{p}] split=[{dir}|{name}] dir=[{dirname(p)}] base=[{basename(p)}] ext=[{stem}|{ext}] x=[{extension(p)}]")
+
+fn show_join(string a, string b) ~:
+    println("join([{a}],[{b}])=[{join(a, b)}]")
+
+fn main() i32:
+    show("")
+    show("/")
+    show("//")
+    show("a")
+    show("a/")
+    show("/a")
+    show("a/b")
+    show("a//b")
+    show("a/b/")
+    show(".bashrc")
+    show("a.")
+    show("a.b.c")
+    show("dir.d/file")
+    show("..")
+    show("a/..b")
+    show("/x/y.é.ü")
+    show("é/ü")
+    show("ü/é.tär/ö")
+    show("ä.ö/.ü")
+    show("ä/ö.")
+    show_join("", "")
+    show_join("", "a")
+    show_join("a", "")
+    show_join("a", "b")
+    show_join("a/", "b")
+    show_join("a//", "b")
+    show_join("a", "/b")
+    show_join("/", "b")
+    show_join("é", "ü")
+    show_join("é/", "ü.ö")
+    return 0
