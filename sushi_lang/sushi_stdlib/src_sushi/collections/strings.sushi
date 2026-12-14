@@ -640,7 +640,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex() string:
-    return radix_digits((self as u64) as u64, 4, 0)
+    return radix_digits(self as u64, 4, 0)
 
 ##:
 Writes the value in base 16, lower case, with leading zeros to `w` digits.
@@ -760,7 +760,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_hex_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 4, w)
+    return radix_digits(self as u64, 4, w)
 
 ##:
 Writes the value in base 2, with no leading zero (`0` gives `"0"`).
@@ -872,7 +872,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin() string:
-    return radix_digits((self as u64) as u64, 1, 0)
+    return radix_digits(self as u64, 1, 0)
 
 ##:
 Writes the value in base 2, with leading zeros to `w` digits.
@@ -992,7 +992,7 @@ A negative value gives the two's complement bits of a `i64`.
   ```
 :##
 public extend i64 to_bin_width(i32 w) string:
-    return radix_digits((self as u64) as u64, 1, w)
+    return radix_digits(self as u64, 1, w)
 
 ##:
 Writes the value with exactly `p` digits after the point.
