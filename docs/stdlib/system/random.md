@@ -272,8 +272,9 @@ use <random/secure>
 
 `<random/secure>` is a Sushi-source module. It calls `getentropy()` of the C library, which
 reads the random generator of the operating system. The bytes are safe for cryptography.
-`getentropy()` gives at most 256 bytes for each call, so the module asks in chunks. Each
-function can fail, so each gives a `Result` with `StdError`.
+`getentropy()` gives at most 256 bytes for each call, so the module asks in chunks. A request
+of 256 bytes or less takes one call, with no copy. Each function can fail, so each gives a
+`Result` with `StdError`.
 
 ### fill_secure(poke u8[] buf) -> ~ | StdError
 

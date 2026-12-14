@@ -1,0 +1,43 @@
+# secure_bytes and fill_secure at the sizes around the 256-byte limit of getentropy(): each
+# result has the asked length, the last 8 bytes are filled, and two calls differ.
+# EXPECT_STDOUT_EXACT: "0 true true\n1 true true\n255 true true\n256 true true\n257 true true\n1000 true true\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn same(u8[] a, u8[] b) bool:
+    if (a.len() != b.len()):
+        return false
+    foreach(i in 0..(a.len() as i64)):
+        if (a[i] != b[i]):
+            return false
+    return true
+
+fn tail_filled(u8[] buf) bool:
+    let i64 n = buf.len() as i64
+    if (n < 8):
+        return true
+    foreach(i in (n - 8)..n):
+        if (buf[i] != 0):
+            return true
+    return false
+
+fn check(i64 n) ~:
+    let u8[] a = secure_bytes(n).realise(from([0; 1]))
+    let u8[] b = from([0; n])
+    let bool ok = fill_secure(poke b).is_ok()
+    let bool differ = true
+    if (n >= 8):
+        differ := not same(a, b)
+    let bool lens = a.len() as i64 == n and b.len() as i64 == n and ok
+    println("{n} {lens and tail_filled(a) and tail_filled(b)} {differ}")
+    return ~
+
+fn main() i32:
+    check(0)
+    check(1)
+    check(255)
+    check(256)
+    check(257)
+    check(1000)
+    return 0

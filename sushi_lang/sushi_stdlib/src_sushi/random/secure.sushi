@@ -12,7 +12,7 @@ unsafe external "C" as libc because "the entropy call of the C library":
 
 ##:
 Fills a buffer with random bytes from the operating system. The function asks for 256 bytes
-or less in each call.
+or less in each call. A buffer of 256 bytes or less is filled in one call, with no copy.
 
 - Parameter buf: The buffer. Each byte is replaced.
 - Errors: `StdError.Error` when `getentropy()` fails.
@@ -26,6 +26,12 @@ or less in each call.
 :##
 public fn fill_secure(poke u8[] buf) ~ | StdError:
     let i64 total = buf.len() as i64
+    if (total == 0):
+        return Result.Ok(~)
+    if (total <= 256):
+        if (libc.getentropy(poke buf, total) != 0):
+            return Result.Err(StdError.Error)
+        return Result.Ok(~)
     let u8[] chunk = from([0; 256])
     let i64 done = 0
     while (done < total):
