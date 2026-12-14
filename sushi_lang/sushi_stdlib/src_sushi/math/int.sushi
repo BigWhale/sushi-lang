@@ -1351,6 +1351,27 @@ public extend u64 wrapping_pow(u32 e) u64:
     return result.wrapping_mul(base)
 
 ##:
+Keeps a value between two bounds. The bounds are put in order first.
+
+- Parameter x: The value.
+- Parameter a: One bound.
+- Parameter b: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+:##
+fn clamp_ord@(T: Ord)(nom T x, nom T a, nom T b) T:
+    if (a <= b):
+        if (x < a):
+            return a
+        if (x > b):
+            return b
+        return x
+    if (x < b):
+        return b
+    if (x > a):
+        return a
+    return x
+
+##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
 `x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
 
@@ -1367,7 +1388,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i8 clamp(i8 lo, i8 hi) i8:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1386,7 +1407,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i16 clamp(i16 lo, i16 hi) i16:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1405,7 +1426,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i32 clamp(i32 lo, i32 hi) i32:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1424,7 +1445,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i64 clamp(i64 lo, i64 hi) i64:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1443,7 +1464,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u8 clamp(u8 lo, u8 hi) u8:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1462,7 +1483,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u16 clamp(u16 lo, u16 hi) u16:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1481,7 +1502,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u32 clamp(u32 lo, u32 hi) u32:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1500,7 +1521,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u64 clamp(u64 lo, u64 hi) u64:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Gives the value with its bytes in the reverse order. A one-byte value does not change.
