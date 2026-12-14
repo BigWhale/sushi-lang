@@ -1,0 +1,35 @@
+# A wrapping_neg is one LLVM sub from 0 at the call, with no nsw or nuw flag and no
+# overflow check, also in the trap mode. The call goes to no function.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: neg_i8 call
+# EXPECT_IR_HOLDS: neg_i8 = sub i8 0,
+# EXPECT_IR_LACKS: neg_u8 call
+# EXPECT_IR_HOLDS: neg_u8 = sub i8 0,
+# EXPECT_IR_LACKS: neg_i64 call
+# EXPECT_IR_HOLDS: neg_i64 = sub i64 0,
+# EXPECT_IR_LACKS: neg_u32 call
+# EXPECT_IR_HOLDS: neg_u32 = sub i32 0,
+# EXPECT_STDOUT_EXACT: "-128 255 0 -9223372036854775808 4294967295 0\n"
+# EXPECT_RUNTIME_EXIT: 0
+
+fn neg_i8(i8 a) i8:
+    return a.wrapping_neg()
+
+fn neg_u8(u8 a) u8:
+    return a.wrapping_neg()
+
+fn neg_i64(i64 a) i64:
+    return a.wrapping_neg()
+
+fn neg_u32(u32 a) u32:
+    return a.wrapping_neg()
+
+fn main() i32:
+    let i8 r1 = neg_i8(-128)
+    let u8 r2 = neg_u8(1)
+    let u8 r3 = neg_u8(0)
+    let i64 r4 = neg_i64(-9223372036854775808)
+    let u32 r5 = neg_u32(1)
+    let u32 r6 = neg_u32(0)
+    println("{r1} {r2} {r3} {r4} {r5} {r6}")
+    return 0

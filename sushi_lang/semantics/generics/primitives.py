@@ -25,7 +25,9 @@ _INTEGERS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64) 
 
 #: The wrapping methods whose answer is one LLVM add, sub or mul with no flag, in each
 #: overflow mode. The call site emits the instruction, so no call crosses a unit.
-WRAPPING_METHODS = ("wrapping_add", "wrapping_sub", "wrapping_mul")
+#: `wrapping_neg` takes no argument; the others take one of the receiver type.
+WRAPPING_BINARY_METHODS = ("wrapping_add", "wrapping_sub", "wrapping_mul")
+WRAPPING_METHODS = WRAPPING_BINARY_METHODS + ("wrapping_neg",)
 
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
@@ -59,7 +61,7 @@ SELF_PARAM = "Self"
 #: takes none. `SELF_PARAM` stands for the type of the receiver.
 PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     "is_digit": (BuiltinType.I32,),
-    **{name: (SELF_PARAM,) for name in WRAPPING_METHODS},
+    **{name: (SELF_PARAM,) for name in WRAPPING_BINARY_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.
