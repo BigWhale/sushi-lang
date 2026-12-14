@@ -1,0 +1,72 @@
+# `decode` gives the same full result in each case: the bytes of a good text, and the
+# error variant with its payload for a bad text. The cases are the empty text, each
+# padding form, bits that are not zero under the padding, a bad byte at each of the 4
+# positions of a later group, a bad byte and a `=` in the last group, a bad length, a
+# `=` in the wrong position, a byte that is not ASCII, the first wrong byte in text
+# order, and a long round trip.
+# EXPECT_STDOUT_EXACT: "Ok[]\nOk[77]\nOk[77,97]\nOk[77,97,110]\nBadPadding\nBadChar(1)\nOk[77,97]\nOk[77]\nOk[77,97,110,77,97,110]\nOk[77,97,110,251,255,116]\nBadChar(4)\nBadChar(5)\nBadChar(6)\nBadChar(7)\nBadChar(4)\nBadChar(5)\nBadChar(6)\nBadPadding\nBadPadding\nBadLength\nBadLength\nBadPadding\nBadPadding\nBadPadding\nBadChar(4)\nBadChar(1)\nBadPadding\nBadChar(10)\n1000 pass\n1001 pass\n1002 pass\n100003 pass\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/base64>
+
+fn show(string text) string:
+    match decode(text):
+        Result.Ok(bytes) ->
+            let string s = "Ok["
+            foreach(i in 0..bytes.len()):
+                if (i > 0):
+                    s := s.concat(",")
+                s := s.concat("{bytes[i]}")
+            return s.concat("]")
+        Result.Err(Base64Error.BadLength) -> return "BadLength"
+        Result.Err(Base64Error.BadChar(at)) -> return "BadChar({at})"
+        Result.Err(Base64Error.BadPadding) -> return "BadPadding"
+
+fn round_trip(i64 n) string:
+    let u8[] data = from([0; n])
+    foreach(i in 0..n):
+        data[i] := ((i * 131 + 7) % 256) as u8
+    match decode(encode(data)):
+        Result.Ok(back) ->
+            if (back.len() != n):
+                return "{n} fail"
+            foreach(i in 0..n):
+                if (back[i] != data[i]):
+                    return "{n} fail"
+            return "{n} pass"
+        Result.Err(_) -> return "{n} error"
+
+fn main() i32:
+    println(show(""))
+    println(show("TQ=="))
+    println(show("TWE="))
+    println(show("TWFu"))
+    println(show("TW=u"))
+    println(show("T*Fu"))
+    println(show("TWF="))
+    println(show("TR=="))
+    println(show("TWFuTWFu"))
+    println(show("TWFu+/90"))
+    println(show("TWFu*WFu"))
+    println(show("TWFuT*Fu"))
+    println(show("TWFuTW*u"))
+    println(show("TWFuTWF*"))
+    println(show("TWFu*Q=="))
+    println(show("TWFuT*=="))
+    println(show("TWFuTW*="))
+    println(show("TWFu=Q=="))
+    println(show("TWFuT==="))
+    println(show("TWF"))
+    println(show("TWFuT"))
+    println(show("TWFu=WFu"))
+    println(show("TW=uTWFu"))
+    println(show("TWFuTWF=TWFu"))
+    println(show("TWFué=="))
+    println(show("T*=u"))
+    println(show("T=*u"))
+    println(show("TWFuTWFuTW*u"))
+    println(round_trip(1000))
+    println(round_trip(1001))
+    println(round_trip(1002))
+    println(round_trip(100003))
+    return 0
