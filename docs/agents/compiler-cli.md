@@ -23,9 +23,12 @@ when you add or change a flag, change the driver, compare IR, or build a library
 ## Inspection
 
 - `--dump-parse`, `--dump-ast`, `--write-ll` (a file), `--dump-ll` (stdout).
-- `--dump-ll` with no `-o` writes no binary (the module is still verified and optimized);
-  with `-o` it also writes the binary. `--dump-parse`, `--dump-ast`, `--dump-shir` and
-  `--dump-slir` do not stop the build: each writes the binary.
+- `--dump-parse`, `--dump-ast` and `--dump-ll` with no `-o` write no binary and no object
+  file; the program is still checked and compiled, so each error is reported. With `-o`
+  they also write the binary. The ONE predicate is `prints_only` (`compiler/options.py`):
+  `BuildOptions.links` and the CW0003 rows of `--keep-object` and `-L` read it. Such a run
+  takes the monolithic path, so it writes no unit object to the cache.
+- `--dump-shir` and `--dump-slir` do not stop the build: each writes the binary.
 - Emitted IR is hash-nondeterministic: pin `PYTHONHASHSEED` before you diff it.
 
 ## Libraries

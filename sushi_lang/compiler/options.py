@@ -16,6 +16,12 @@ OPT_LEVELS = ("none", "mem2reg", "O1", "O2", "O3")
 DEFAULT_OPT_LEVEL = "mem2reg"
 
 
+def prints_only(args: argparse.Namespace) -> bool:
+    """A run with a dump flag that prints (`--dump-parse`, `--dump-ast`, `--dump-ll`) and no
+    `-o`: it checks and compiles the program, and writes no binary and no object file."""
+    return bool(args.dump_parse or args.dump_ast or args.dump_ll) and not args.out
+
+
 @dataclass(frozen=True)
 class BuildOptions:
     """What one compilation was asked to do. The pipeline never sees the `Namespace`."""
@@ -36,6 +42,8 @@ class BuildOptions:
     no_incremental: bool
     cache_dir: Optional[str]
     dont_panic: bool
+    # False for a run of `prints_only`: the program is checked and compiled, not linked.
+    links: bool = True
     # `-L`: the search directories of the link, each resolved against the user's
     # directory (`cli.py:main()` changed into it).
     link_dirs: tuple[Path, ...] = ()
@@ -60,6 +68,7 @@ class BuildOptions:
             no_incremental=args.no_incremental,
             cache_dir=args.cache_dir,
             dont_panic=args.dont_panic,
+            links=not prints_only(args),
             link_dirs=tuple(Path(d).resolve() for d in args.link_dirs or ()),
         )
 

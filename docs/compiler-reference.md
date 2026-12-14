@@ -62,8 +62,8 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--warn-unused`     | Warn about a dead private declaration ([CW1004](error-catalog.md#cw1004)) and an unused import ([CW3006](error-catalog.md#cw3006)) |
 | `--dont-panic`      | Allow the `dont_panic` marker in this build, which removes the bounds check of `[]` in the marked function ([CE0152](error-catalog.md#ce0152)) |
 | `--traceback`       | Show full Python traceback on errors               |
-| `--dump-parse`      | Print the raw Lark parse tree                      |
-| `--dump-ast`        | Print abstract syntax tree                         |
+| `--dump-parse`      | Print the raw Lark parse tree; with no `-o`, write no binary |
+| `--dump-ast`        | Print abstract syntax tree; with no `-o`, write no binary |
 | `--dump-ll`         | Print LLVM IR to terminal; with no `-o`, write no binary |
 | `--dump-shir PATH`  | Write the SHIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
 | `--dump-slir PATH`  | Write the SLIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
@@ -614,6 +614,20 @@ Show complete Python stack trace on compiler errors:
 - Understanding internal errors
 - Debugging compiler itself
 
+### The Print Flags and the Binary
+
+`--dump-parse`, `--dump-ast` and `--dump-ll` print to the terminal. The rule for the three
+flags is the same:
+
+- With no `-o`, the compiler checks and compiles the program, and reports each error as a
+  build does. It writes no binary and no object file. `--keep-object` and `-L` then have
+  no effect ([CW0003](error-catalog.md#cw0003))
+- With `-o`, the compiler also writes the binary at that path:
+  `./sushic --dump-ast program.sushi -o program`
+- `--write-ll` still writes `<output>.ll`
+
+`--dump-shir` and `--dump-slir` write to a path, and the build goes on as usual.
+
 ### Dump the Parse Tree
 
 Print the raw Lark parse tree, before the AST is built:
@@ -709,11 +723,7 @@ Display generated LLVM IR:
 
 - The compiler prints the IR of the program before optimization. It still verifies and
   optimizes the module, so an IR fault is reported
-- With no `-o`, the compiler writes no binary and no object file. `--keep-object` and
-  `-L` then have no effect ([CW0003](error-catalog.md#cw0003))
-- With `-o`, the compiler also writes the binary at that path:
-  `./sushic --dump-ll program.sushi -o program`
-- `--write-ll` still writes `<output>.ll`
+- The binary follows the rule of [the print flags](#the-print-flags-and-the-binary)
 
 **When to use:**
 - Understanding code generation

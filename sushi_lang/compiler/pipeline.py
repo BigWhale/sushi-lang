@@ -695,6 +695,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
 
     use_incremental = (len(compilation_order) > 1 and not options.lib
                        and not options.no_incremental and not options.dump_ll
+                       and options.links
                        and not options.write_ll)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
@@ -793,8 +794,8 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
                         reporter: Reporter, options: BuildOptions,
                         char_scans: frozenset[str]) -> int:
-    """One module for the whole program: a native binary, or a `.slib`. `--dump-ll` with no
-    `-o` prints the IR and writes no binary."""
+    """One module for the whole program: a native binary, or a `.slib`. A run that only
+    prints (`BuildOptions.links` is False) writes no binary."""
     from sushi_lang.backend.driver import LLVMDriver
     cg = codegen_for(analyzer, compilation_order, char_scans)
     driver = LLVMDriver(cg)
@@ -805,7 +806,7 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
             return 2
         written = "library"
     else:
-        links = not options.dump_ll or options.out is not None
+        links = options.links
         driver.compile_multi_unit(compilation_order, out=out_path if links else None,
                                   cc="cc", debug=options.dump_ll, opt=options.opt,
                                   verify=not options.no_verify,

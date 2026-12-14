@@ -10,7 +10,7 @@ from sushi_lang.internals.diagnostics import InternalCompilerError, SushiError
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals.styling import COLOUR_CHOICES, set_colour_override
 from sushi_lang.internals.version import print_banner
-from sushi_lang.compiler.options import DEFAULT_OPT_LEVEL, OPT_LEVELS
+from sushi_lang.compiler.options import DEFAULT_OPT_LEVEL, OPT_LEVELS, prints_only
 from sushi_lang.semantics.overflow_mode import OverflowMode
 
 
@@ -175,8 +175,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="With --lib-info: print the documentation block of every symbol that has one",
     )
-    inspect.add_argument("--dump-parse", action="store_true", help="Print raw Lark tree")
-    inspect.add_argument("--dump-ast", action="store_true", help="Print AST")
+    inspect.add_argument("--dump-parse", action="store_true",
+                         help="Print the raw Lark tree; with no -o, write no binary")
+    inspect.add_argument("--dump-ast", action="store_true",
+                         help="Print the AST; with no -o, write no binary")
     inspect.add_argument("--write-ll", action="store_true",
                          help="Write LLVM IR to <OUT>.ll file")
     inspect.add_argument("--dump-ll", action="store_true",
@@ -231,12 +233,12 @@ _NO_EFFECT: tuple[tuple[str, str, Callable[[argparse.Namespace], bool], str], ..
     ("lib_version", "--lib-version", lambda a: not a.lib, "without --lib"),
     ("keep_object", "--keep-object", lambda a: a.lib,
      "with --lib: a library build writes no object file"),
-    ("keep_object", "--keep-object", lambda a: a.dump_ll and not a.out and not a.lib,
-     "with --dump-ll and no -o: the build writes no object file"),
+    ("keep_object", "--keep-object", lambda a: prints_only(a) and not a.lib,
+     "with a dump flag and no -o: the build writes no object file"),
     ("link_dirs", "-L", lambda a: a.lib or a.lib_info,
      "with --lib or --lib-info: the build links no executable"),
-    ("link_dirs", "-L", lambda a: a.dump_ll and not a.out and not a.lib and not a.lib_info,
-     "with --dump-ll and no -o: the build links no executable"),
+    ("link_dirs", "-L", lambda a: prints_only(a) and not a.lib and not a.lib_info,
+     "with a dump flag and no -o: the build links no executable"),
 )
 
 
