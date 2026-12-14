@@ -1,0 +1,75 @@
+# The fixed header is read in two parts: the 16 magic bytes, then the 36 bytes after
+# them. Each line gives the fault of read_library for one file: an empty file, a part
+# of the magic, the magic only, a header with one byte less, a wrong last magic byte,
+# and a full header with a version whose high bytes are not zero. The fixture removes
+# its directory.
+# EXPECT_STDOUT_EXACT: "empty: Truncated(52, 0)\npart: Truncated(52, 15)\nmagic: Truncated(52, 16)\nshort: Truncated(52, 51)\nmagic15: BadMagic\nversion: BadVersion(65542)\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/fs>
+use <collections/strings>
+use <toolchain/slib>
+
+const string ROOT = "/tmp/sushi_slib_header_edges"
+
+fn magic() u8[]:
+    return from([0xf0, 0x9f, 0x8d, 0xa3, 0x53, 0x55, 0x53, 0x48, 0x49, 0x4c, 0x49, 0x42, 0xf0, 0x9f, 0x8d, 0xa3])
+
+fn header(u8 v0, u8 v2) u8[]:
+    let u8[] out = magic()
+    out.push(v0)
+    out.push(0)
+    out.push(v2)
+    foreach(_ in 0..33):
+        out.push(0)
+    return out
+
+fn write_file(string path, peek u8[] bytes) bool:
+    match open(path, FileMode.WriteB()):
+        Result.Ok(nom out) ->
+            out.write_bytes(bytes)
+            out.close()
+            return true
+        Result.Err(_) ->
+            return false
+
+fn fault(SlibError e) string:
+    match e:
+        SlibError.BadMagic() -> return "BadMagic"
+        SlibError.BadVersion(v) -> return "BadVersion({v})"
+        SlibError.Truncated(_, expected, actual) ->
+            return "Truncated({expected}, {actual})"
+        _ -> return "another SlibError"
+
+fn check(string name, peek u8[] bytes) ~:
+    let string path = "{ROOT}/{name}.slib"
+    write_file(path, peek bytes)
+    match read_library(path):
+        Result.Ok(_) -> println("{name}: Ok")
+        Result.Err(e) -> println("{name}: {fault(e)}")
+
+fn run_test() i32:
+    if (mkdir_all(ROOT, 0o755).is_err()):
+        return 1
+    let u8[] empty = []
+    check("empty", peek empty)
+    let u8[] part = magic()
+    part.pop()
+    check("part", peek part)
+    let u8[] only = magic()
+    check("magic", peek only)
+    let u8[] short = header(6, 0)
+    short.pop()
+    check("short", peek short)
+    let u8[] wrong = header(6, 0)
+    wrong[15] := 0x00
+    check("magic15", peek wrong)
+    let u8[] version = header(6, 1)
+    check("version", peek version)
+    remove_all(ROOT)
+    return 0
+
+fn main() i32:
+    remove_all(ROOT)
+    return run_test()

@@ -194,12 +194,12 @@ fn read_header(poke File f, u64 total) u64 | SlibError:
     if (total < HEADER_SIZE):
         return Result.Err(SlibError.Truncated(SlibSection.Metadata(), HEADER_SIZE, total))
     let u8[] rest = read_part(poke f, HEADER_SIZE - first, total - first, SlibSection.Metadata())??
-    header.extend(rest)
-    let u64 have = header.len() as u64
-    let u32 version = header.read_u32_le(VERSION_AT).or_err(nom SlibError.Truncated(SlibSection.Metadata(), HEADER_SIZE, have))??
+    let u64 have = first + (rest.len() as u64)
+    let i64 skip = first as i64
+    let u32 version = rest.read_u32_le(VERSION_AT - skip).or_err(nom SlibError.Truncated(SlibSection.Metadata(), HEADER_SIZE, have))??
     if ((version as u64) != CONTAINER_VERSION):
         return Result.Err(SlibError.BadVersion(version))
-    return Result.Ok(header.read_u64_le(METADATA_LENGTH_AT).or_err(nom SlibError.Truncated(SlibSection.Metadata(), HEADER_SIZE, have))??)
+    return Result.Ok(rest.read_u64_le(METADATA_LENGTH_AT - skip).or_err(nom SlibError.Truncated(SlibSection.Metadata(), HEADER_SIZE, have))??)
 
 ##:
 Reads and decodes the metadata blob.
@@ -454,22 +454,31 @@ fn record_fault(MsgValue rec, string kind, string where) Maybe@(string):
     foreach(r in 0..SLIB_MANIFEST_SCHEMA.len()):
         let SchemaRow row = SLIB_MANIFEST_SCHEMA[r]
         if (row.kind == kind):
-            let string name = row.key.clone()
-            if (where != ""):
-                name := "{where}.{row.key}"
             match map_index(rec, row.key):
                 Maybe.Some(at) ->
                     match rec:
                         MsgValue.Map(pairs) ->
-                            let Maybe@(string) fault = value_fault(pairs[at].1, row.spec, name)
+                            let Maybe@(string) fault = value_fault(pairs[at].1, row.spec, field_path(where, row.key))
                             if (fault.is_some()):
                                 return fault
                         _ ->
-                            return Maybe.Some("field '{name}' is not a map")
+                            return Maybe.Some("field '{field_path(where, row.key)}' is not a map")
                 Maybe.None() ->
                     if (is_required(rec, row.presence)):
-                        return Maybe.Some("missing required field '{name}'")
+                        return Maybe.Some("missing required field '{field_path(where, row.key)}'")
     return Maybe.None()
+
+##:
+Gives the path of a field of a record.
+
+- Parameter where: The path of the record, or `""` for the top of the manifest.
+- Parameter key: The key of the field.
+- Returns: The path.
+:##
+fn field_path(string where, string key) string:
+    if (where == ""):
+        return key.clone()
+    return "{where}.{key}"
 
 ##:
 Tells if a record must hold a field that it does not hold.

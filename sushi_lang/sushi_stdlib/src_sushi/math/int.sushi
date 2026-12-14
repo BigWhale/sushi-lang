@@ -21,20 +21,30 @@ unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
     fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
 
 ##:
-Gives the greatest common divisor of two values, with the algorithm of Euclid.
+Gives the greatest common divisor of two values, with the binary algorithm of Stein. No
+operator can overflow: each shift count is less than 64, and each subtraction takes the
+smaller value from the larger.
 
 - Parameter a: One value.
 - Parameter b: The other value.
 - Returns: The greatest common divisor, or 0 when both values are 0.
 :##
 fn gcd_u64(u64 a, u64 b) u64:
-    let u64 x = a
+    if (a == 0):
+        return b
+    if (b == 0):
+        return a
+    let i32 shift = (a | b).trailing_zeros()
+    let u64 x = a >> a.trailing_zeros()
     let u64 y = b
     while (y != 0):
-        let u64 r = x % y
-        x := y
-        y := r
-    return x
+        y := y >> y.trailing_zeros()
+        if (x > y):
+            let u64 t = x
+            x := y
+            y := t
+        y := y - x
+    return x << shift
 
 ##:
 Gives the magnitude of a value in the unsigned twin, where the magnitude of the smallest
@@ -622,7 +632,7 @@ public extend i8 pow(u32 e) i8:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -652,7 +662,7 @@ public extend i8 checked_pow(u32 e) Maybe@(i8):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(i8) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -705,7 +715,7 @@ public extend i8 wrapping_pow(u32 e) i8:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -735,7 +745,7 @@ public extend i16 pow(u32 e) i16:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -765,7 +775,7 @@ public extend i16 checked_pow(u32 e) Maybe@(i16):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(i16) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -818,7 +828,7 @@ public extend i16 wrapping_pow(u32 e) i16:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -848,7 +858,7 @@ public extend i32 pow(u32 e) i32:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -878,7 +888,7 @@ public extend i32 checked_pow(u32 e) Maybe@(i32):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(i32) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -931,7 +941,7 @@ public extend i32 wrapping_pow(u32 e) i32:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -961,7 +971,7 @@ public extend i64 pow(u32 e) i64:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -991,7 +1001,7 @@ public extend i64 checked_pow(u32 e) Maybe@(i64):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(i64) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -1044,7 +1054,7 @@ public extend i64 wrapping_pow(u32 e) i64:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -1074,7 +1084,7 @@ public extend u8 pow(u32 e) u8:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -1104,7 +1114,7 @@ public extend u8 checked_pow(u32 e) Maybe@(u8):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(u8) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -1155,7 +1165,7 @@ public extend u8 wrapping_pow(u32 e) u8:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -1185,7 +1195,7 @@ public extend u16 pow(u32 e) u16:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -1215,7 +1225,7 @@ public extend u16 checked_pow(u32 e) Maybe@(u16):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(u16) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -1266,7 +1276,7 @@ public extend u16 wrapping_pow(u32 e) u16:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -1296,7 +1306,7 @@ public extend u32 pow(u32 e) u32:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -1326,7 +1336,7 @@ public extend u32 checked_pow(u32 e) Maybe@(u32):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(u32) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -1377,7 +1387,7 @@ public extend u32 wrapping_pow(u32 e) u32:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 
@@ -1407,7 +1417,7 @@ public extend u64 pow(u32 e) u64:
     while (n > 1):
         if ((n & 1) == 1):
             result := result * base
-        n := n / 2
+        n := n >> 1
         base := base * base
     return result * base
 
@@ -1437,7 +1447,7 @@ public extend u64 checked_pow(u32 e) Maybe@(u64):
             if (product.is_none()):
                 return Maybe.None()
             result := product.realise(0)
-        n := n / 2
+        n := n >> 1
         let Maybe@(u64) square = base.checked_mul(base)
         if (square.is_none()):
             return Maybe.None()
@@ -1488,7 +1498,7 @@ public extend u64 wrapping_pow(u32 e) u64:
     while (n > 1):
         if ((n & 1) == 1):
             result := result.wrapping_mul(base)
-        n := n / 2
+        n := n >> 1
         base := base.wrapping_mul(base)
     return result.wrapping_mul(base)
 

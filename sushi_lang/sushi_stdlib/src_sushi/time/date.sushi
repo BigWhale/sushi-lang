@@ -384,14 +384,17 @@ Moves an instant by whole seconds and nanoseconds. The value saturates at the li
 - Returns: The new instant.
 :##
 fn shift(DateTime base, i64 secs, i64 nanos) DateTime:
-    let i64 sum = (base.nanos as i64) + nanos
-    let i64 ds = secs + sum / NANOS_PER_SEC
-    let i64 dn = sum % NANOS_PER_SEC
-    if (ds > 0 and base.secs > MAX_SECS - ds):
-        return DateTime(MAX_SECS, 999_999_999)
-    if (ds < 0 and base.secs < MIN_SECS - ds):
-        return DateTime(MIN_SECS, 0)
-    return DateTime(base.secs + ds, dn as i32)
+    let i64 ds = secs
+    let i64 dn = (base.nanos as i64) + nanos
+    if (dn >= NANOS_PER_SEC):
+        ds := ds + 1
+        dn := dn - NANOS_PER_SEC
+    match base.secs.checked_add(ds):
+        Maybe.Some(s) -> return DateTime(s, dn as i32)
+        Maybe.None() ->
+            if (ds > 0):
+                return DateTime(MAX_SECS, 999_999_999)
+            return DateTime(MIN_SECS, 0)
 
 ##:
 Moves the instant forward by a duration. The value saturates at the limits.
@@ -452,14 +455,30 @@ public extend DateTime since(DateTime earlier) Duration:
     return Duration.from_nanos(dn)
 
 ##:
-Writes a number with zeros on the left.
+Writes a number with zeros on the left into a byte buffer.
 
+- Parameter out: The buffer. It has space for the digits at `at`.
+- Parameter at: The index of the first digit.
 - Parameter value: The number. It is not negative.
 - Parameter width: The smallest count of digits.
-- Returns: The digits. A number with more digits than `width` has all its digits.
+- Returns: The index after the last digit. A number with more digits than `width` has all
+  its digits.
 :##
-fn padded(i64 value, i64 width) string:
-    return "{value}".pad_left(width, "0")
+fn put_padded(poke u8[] out, i64 at, i64 value, i64 width) i64:
+    let i64 size = 1
+    let i64 rest = value / 10
+    while (rest > 0):
+        size := size + 1
+        rest := rest / 10
+    if (width > size):
+        size := width
+    let i64 i = at + size
+    let i64 v = value
+    while (i > at):
+        i := i - 1
+        out[i] := a'0' + (v % 10) as u8
+        v := v / 10
+    return at + size
 
 ##:
 Writes the instant as RFC 3339 text in UTC: `YYYY-MM-DDTHH:MM:SSZ`. When the nanoseconds
@@ -477,18 +496,37 @@ has at least 4 digits. A year above 9999 has all its digits, and a year below 0 
 public extend DateTime to_rfc3339() string:
     let (i64 year, i32 month, i32 day) = civil_from_days(fdiv(self.secs, SECS_PER_DAY))
     let i64 clock = fmod(self.secs, SECS_PER_DAY)
-    let string date = padded(year, 4)
+    # The longest text: a sign, 12 digits of the year, 15 bytes of the date and the time, a
+    # dot, 9 digits of the fraction and the Z.
+    let u8[] out = from([0; 40])
+    let i64 at = 0
+    let i64 y = year
     if (year < 0):
-        date := "-{padded(-year, 4)}"
-    let string text = "{date}-{padded(month as i64, 2)}-{padded(day as i64, 2)}T{padded(clock / 3600, 2)}:{padded(clock % 3600 / 60, 2)}:{padded(clock % 60, 2)}"
-    if (self.nanos == 0):
-        return "{text}Z"
-    let i64 frac = self.nanos as i64
-    let i64 width = 9
-    while (frac % 10 == 0):
-        frac := frac / 10
-        width := width - 1
-    return "{text}.{padded(frac, width)}Z"
+        out[0] := a'-'
+        at := 1
+        y := -year
+    at := put_padded(poke out, at, y, 4)
+    out[at] := a'-'
+    at := put_padded(poke out, at + 1, month as i64, 2)
+    out[at] := a'-'
+    at := put_padded(poke out, at + 1, day as i64, 2)
+    out[at] := a'T'
+    at := put_padded(poke out, at + 1, clock / 3600, 2)
+    out[at] := a':'
+    at := put_padded(poke out, at + 1, clock % 3600 / 60, 2)
+    out[at] := a':'
+    at := put_padded(poke out, at + 1, clock % 60, 2)
+    if (self.nanos != 0):
+        let i64 frac = self.nanos as i64
+        let i64 width = 9
+        while (frac % 10 == 0):
+            frac := frac / 10
+            width := width - 1
+        out[at] := a'.'
+        at := put_padded(poke out, at + 1, frac, width)
+    out[at] := a'Z'
+    out.truncate(at + 1)
+    return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:
 Writes the instant as RFC 3339 text in UTC, the same text as `to_rfc3339`.
