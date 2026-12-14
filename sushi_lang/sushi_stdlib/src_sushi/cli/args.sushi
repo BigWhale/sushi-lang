@@ -392,10 +392,8 @@ public extend Command command(nom self, Command cmd) Command:
     check_positionals(self, positional_count(self))
     foreach(i in 0..self.items.len()):
         check_open_positional(self, self.items[i], true)
-    foreach(i in 0..self.commands.len()):
-        match self.commands.get(i):
-            Maybe.Some(other) -> assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
-            Maybe.None() -> assert(false, "{self.name}: a command is missing")
+    foreach(other in self.commands.iter()):
+        assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
     self.commands.push(cmd.clone())
     self.has_last := false
     return self
@@ -674,12 +672,9 @@ fn help_width(Command cmd) i64:
             size := option_label(item).len()
         if (size > widest):
             widest := size
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (c.name.len() > widest):
-                    widest := c.name.len()
-            Maybe.None() -> widest := widest
+    foreach(c in cmd.commands.iter()):
+        if (c.name.len() > widest):
+            widest := c.name.len()
     return widest + 2
 
 ##:
@@ -704,12 +699,9 @@ fn help_text(Command cmd, string path) string:
                 text.push(help_row("<{item.long}>", "{item.help}{item_notes(item)}", width))
     if (cmd.commands.len() > 0):
         text.push("\n\nCommands:")
-        foreach(i in 0..cmd.commands.len()):
-            match cmd.commands.get(i):
-                Maybe.Some(c) ->
-                    text.push("\n")
-                    text.push(help_row(c.name, c.about, width))
-                Maybe.None() -> text.push("")
+        foreach(c in cmd.commands.iter()):
+            text.push("\n")
+            text.push(help_row(c.name, c.about, width))
     text.push("\n\nOptions:")
     foreach(item in cmd.items.iter()):
         if (item.kind != KIND_POSITIONAL):
@@ -796,30 +788,12 @@ Builds the line that lists the commands of a level.
 fn command_list(Command cmd) string:
     let StringBuilder line = StringBuilder.new()
     line.push("commands: ")
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (i > 0):
-                    line.push(", ")
-                line.push(c.name)
-            Maybe.None() -> line.push("")
+    let string separator = ""
+    foreach(c in cmd.commands.iter()):
+        line.push(separator)
+        line.push(c.name)
+        separator := ", "
     return line.finish()
-
-##:
-Finds a command of a level by its word.
-
-- Parameter cmd: The level.
-- Parameter word: The word.
-- Returns: The index of the command, or -1.
-:##
-fn find_command(Command cmd, string word) i64:
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (c.name == word):
-                    return i
-            Maybe.None() -> return -1
-    return -1
 
 ##:
 Reads the words of a command line against the table.
@@ -962,13 +936,10 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
             if (at < 0):
                 if (cmd.commands.len() == 0 or only_words):
                     return Result.Err(fail(cmd, args, n, path, only_words, "too many arguments: {word}"))
-                let i64 found = find_command(cmd, word)
-                if (found < 0):
-                    return Result.Err(fail(cmd, args, n, path, only_words, "unknown command: {word}\n{command_list(cmd)}"))
-                let string lacking = first_absent(cmd, counts)
-                let List@(Matches) children = List.new()
-                match cmd.commands.get(found):
-                    Maybe.Some(chosen) ->
+                foreach(chosen in cmd.commands.iter()):
+                    if (chosen.name == word):
+                        let string lacking = first_absent(cmd, counts)
+                        let List@(Matches) children = List.new()
                         match parse_level(chosen, args, n + 1, "{path} {word}"):
                             Result.Err(ArgsError.Help(nom text)) -> return Result.Err(ArgsError.Help(text))
                             Result.Err(nom e) ->
@@ -976,10 +947,10 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                                     return Result.Err(usage_error(cmd, path, lacking))
                                 return Result.Err(e)
                             Result.Ok(nom sub) -> children.push(sub)
-                    Maybe.None() -> return Result.Err(usage_error(cmd, path, "{word}: the command is missing"))
-                if (lacking != ""):
-                    return Result.Err(usage_error(cmd, path, lacking))
-                return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+                        if (lacking != ""):
+                            return Result.Err(usage_error(cmd, path, lacking))
+                        return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+                return Result.Err(fail(cmd, args, n, path, only_words, "unknown command: {word}\n{command_list(cmd)}"))
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word)
             if (problem != ""):
                 return Result.Err(fail(cmd, args, n, path, only_words, problem))
