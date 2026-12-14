@@ -3,8 +3,8 @@
 
 A fresh `sushic` process spends most of a small compile on its start-up: the `uv run`
 wrapper, the interpreter, the imports and the grammar. The server does that ONCE. It
-starts the way `./sushic` starts the compiler (`uv run --frozen --active python`, in the
-checkout), imports the compiler, builds the grammar, and then forks one child for each
+starts the way `./sushic` starts the compiler (`uv run --frozen python`, in the checkout,
+with the environment of that checkout), imports the compiler, builds the grammar, and then forks one child for each
 compile. The child is a copy of that clean image: it takes the arguments, the working
 directory and the environment of its request, runs `python -m sushi_lang` through
 `runpy` as the wrapper does, and exits with its code. No compile runs in the server, so
@@ -41,6 +41,10 @@ IMPORT_TIME_ENV = ("SUSHI_GRAMMAR_CACHE_DIR", "SUSHI_HOME", "HOME", "PYTHONHASHS
 # A Python file that a compile starts in place of `python -m sushi_lang`. Only the runner
 # tests set it: the stub of the golden dumps stands in for a compiler flag.
 COMPILER_STUB_ENV = "SUSHI_COMPILER_STUB"
+
+# The variables that make `uv run` use a `.venv` other than the one of this checkout.
+# `./sushic` and `./nori` remove them too.
+PROJECT_ENV_VARS = ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
 
 # The modules that `cli.main` and the pipeline import inside their functions, for a
 # compile that reaches code generation. The server imports them before it forks, so that
@@ -138,13 +142,17 @@ class ForkServer:
         self._socket_dir = tempfile.mkdtemp(prefix="sushi-fs-")
         self._socket_path = os.path.join(self._socket_dir, "s")
         self.env = dict(os.environ if self._start_env is None else self._start_env)
+        # Each checkout has its own `.venv`. An inherited VIRTUAL_ENV or
+        # UV_PROJECT_ENVIRONMENT can name the `.venv` of another checkout.
+        for name in PROJECT_ENV_VARS:
+            self.env.pop(name, None)
         base = self.work_dir / "server-env.json"
         base.write_text(json.dumps(self.env), encoding="utf-8")
         control_r, control_w = os.pipe()
         log = open(self.work_dir / "server.log", "wb")
         try:
             self._proc = subprocess.Popen(
-                ["uv", "run", "--frozen", "--active", "python", str(Path(__file__).resolve()),
+                ["uv", "run", "--frozen", "python", str(Path(__file__).resolve()),
                  self._socket_path, str(base), str(control_r)],
                 cwd=self.project_root, env=self.env, stdout=subprocess.PIPE, stderr=log,
                 pass_fds=(control_r,))
