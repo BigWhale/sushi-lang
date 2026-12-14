@@ -1,0 +1,9 @@
+# A row whose signature agrees with the intrinsic compiles and runs (#1543).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n"
+unsafe external "C" as llvm because "the square root intrinsic":
+    fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
+
+fn main() i32:
+    println("{llvm.sqrt(9.0) as i32}")
+    return 0

@@ -1,0 +1,11 @@
+# The reproduction of #1543: both the parameter and the return of the row disagree with
+# `llvm.sqrt.f64`.
+# EXPECT_ERROR_CODES_EXACT: CE5020
+# EXPECT_STDERR_CONTAINS: "test_err_llvm_intrinsic_wrong_original.sushi:7:"
+# EXPECT_STDERR_LACKS: "CE0015"
+unsafe external "C" as llvm because "the square root intrinsic":
+    fn bad_sqrt(i32 x) i32 = "llvm.sqrt.f64"
+
+fn main() i32:
+    println("{llvm.bad_sqrt(4)}")
+    return 0

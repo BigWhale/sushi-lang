@@ -58,6 +58,9 @@ ALLOWED = {
     ("runtime/string_builder.py", "_push_func"): "the push takes a pointer and scalars",
     ("types/arrays/methods/utf8_validate.py", "get_or_emit_utf8_validate"): "takes a pointer "
                                                                            "and a length",
+    ("runtime/externs/user_externs.py", "_check_intrinsic"): "the probe of an `llvm.` "
+                                                             "extern has the C types of "
+                                                             "the row and a void caller",
 }
 
 # (module, function) that must call `call_signature`.

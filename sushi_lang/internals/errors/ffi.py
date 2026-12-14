@@ -77,3 +77,7 @@ _add(ErrorMessage("CE5018", Severity.ERROR,
 _add(ErrorMessage("CE5019", Severity.ERROR,
     "the library '{name}' is named two times in one `link` clause",
     Category.FFI, "One `link` clause names each library one time. The note points at the first name. Two blocks may name the same library: the link plan keeps each library one time, in the order of its first appearance."))
+
+_add(ErrorMessage("CE5020", Severity.ERROR,
+    "the signature of '{name}' does not agree with the LLVM intrinsic '{symbol}': {reason}",
+    Category.FFI, "A link name that starts with `llvm.` names an LLVM intrinsic, and LLVM gives each intrinsic one signature: `llvm.sqrt.f64` takes an `f64` and returns an `f64`. The compiler asks LLVM to verify a call through the declaration of the row, and reports the reason LLVM gives on the row. Before #1543 the mismatch reached the verification of the whole module and was an internal error (CE0015) with no location. Write the parameter and return types of the intrinsic. A `bool` crosses the C boundary as a byte, so an intrinsic that takes an `i1` (`llvm.cttz`, `llvm.ctlz`, `llvm.abs`) cannot be declared today; use the operation of the standard library instead."))
