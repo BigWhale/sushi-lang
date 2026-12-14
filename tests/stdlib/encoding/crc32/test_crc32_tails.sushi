@@ -1,0 +1,40 @@
+# `crc32` and `crc32_update` give the `zlib.crc32` value for each length from 0 to 9, for a
+# slice that starts at an odd offset, for 1000003 bytes, and for that input in pieces of 3
+# and 4093 bytes.
+# EXPECT_STDOUT_EXACT: "0\n2212294583\n1330857165\n2286445522\n2615402659\n3421846044\n158520161\n1342400927\n2598427311\n3421780262\n3491110791\n961680294\n4294556352\n1281784366\n2867154299\npieces: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/crc32>
+
+fn by_pieces(u8[] data, i64 size) u32:
+    let u32 crc = 0
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 end = at + size
+        if (end > data.len()):
+            end := data.len()
+        crc := crc32_update(crc, data[at..end])
+        at := end
+    return crc
+
+fn main() i32:
+    let u8[] digits = "123456789".as_bytes()
+    foreach(k in 0..10):
+        println(crc32(digits[0..k]))
+    let u8[] all = from([0; 256])
+    foreach(i in 0..256):
+        all[i] := i as u8
+    println(crc32(all[1..256]))
+    println(crc32(all[3..250]))
+    println(crc32(all[5..14]))
+    println(crc32(all[7..8]))
+    let u8[] big = new()
+    foreach(i in 0..1000003):
+        big.push(((i * 31 + 7) & 0xff) as u8)
+    let u32 whole = crc32(big)
+    println(whole)
+    if (by_pieces(big, 3) == whole and by_pieces(big, 4093) == whole):
+        println("pieces: ok")
+    else:
+        println("pieces: fail")
+    return 0
