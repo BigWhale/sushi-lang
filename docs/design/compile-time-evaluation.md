@@ -291,8 +291,8 @@ every table it builds at run time is a run of one value. Each one is a repeated 
 |---|---|---|
 | `fixed_lit` | `from([8;144, 9;112, 7;24, 8;8])`, 288 entries in four runs | each fixed block |
 | `fixed_dist` | `from([5; 30])` | each fixed block |
-| `inflate_clen` | `from([0; 19])` | each dynamic block |
-| `huff_build` | `count` and `offs`, each `from([0; 16])` | each Huffman code |
+| `inflate_clen` | `[0; 19]`, a fixed array on the stack | each dynamic block |
+| `huff_fill` | `count` is `from([0; 16])`; `offs` is `[0; 16]`, a fixed array on the stack | each Huffman code |
 | `deflate_fixed` | `from([-1; 32768])`, 128 KiB | each `deflate` call |
 
 The tables that zlib spells out are 19 to 30 entries each. RFC 1951 specifies them, so they
