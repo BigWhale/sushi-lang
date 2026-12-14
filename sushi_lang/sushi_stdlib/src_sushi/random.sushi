@@ -115,7 +115,16 @@ is opaque: use `Rng.from_seed()` and the methods.
 :##
 public opaque struct Rng:
     ##: The four words of the state. :##
-    u64[] state
+    u64[4] state
+
+##:
+The state is a fixed array, so an `Rng` holds no resource. This destructor makes the type
+move-only: a `let` moves the generator, and a later use of the old name is an error.
+:##
+extend Rng with Drop:
+    ##: Does nothing. :##
+    fn drop(poke self) ~:
+        return ~
 
 ##:
 Makes a generator from a seed. The same seed gives the same sequence. For a seed from the
@@ -132,7 +141,7 @@ operating system, use `Rng.from_seed(secure_u64()??)` with `<random/secure>`.
   This prints `true`.
 :##
 public extend Rng static from_seed(u64 seed) Rng:
-    let u64[] state = from([0; 4])
+    let u64[4] state = [0; 4]
     let u64 z = seed
     foreach(i in 0..4):
         z := z.wrapping_add(11400714819323198485)
