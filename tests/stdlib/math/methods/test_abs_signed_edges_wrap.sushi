@@ -1,0 +1,28 @@
+# `abs` on each signed width, under `--overflow=wrap`: the smallest value, -1, 0, 1 and
+# the largest value. The smallest value wraps to the same value.
+# COMPILER_FLAGS: --overflow=wrap
+# EXPECT_STDOUT_EXACT: "i8 1 0 1 127\ni16 1 0 1 32767\ni32 1 0 1 2147483647\ni64 1 0 1 9223372036854775807\nmin -128 -32768 -2147483648 -9223372036854775808\n"
+# EXPECT_RUNTIME_EXIT: 0
+
+fn main(string[] args) i32:
+    let i8 o8 = args.len() as i8
+    let i8 min8 = o8 - 127 - 2
+    let i8 max8 = o8 + 126
+    println("i8 {(o8 - 2).abs()} {(o8 - 1).abs()} {o8.abs()} {max8.abs()}")
+
+    let i16 o16 = args.len() as i16
+    let i16 min16 = o16 - 32767 - 2
+    let i16 max16 = o16 + 32766
+    println("i16 {(o16 - 2).abs()} {(o16 - 1).abs()} {o16.abs()} {max16.abs()}")
+
+    let i32 o32 = args.len() as i32
+    let i32 min32 = o32 - 2147483647 - 2
+    let i32 max32 = o32 + 2147483646
+    println("i32 {(o32 - 2).abs()} {(o32 - 1).abs()} {o32.abs()} {max32.abs()}")
+
+    let i64 o64 = args.len() as i64
+    let i64 min64 = o64 - 9223372036854775807 - 2
+    let i64 max64 = o64 + 9223372036854775806
+    println("i64 {(o64 - 2).abs()} {(o64 - 1).abs()} {o64.abs()} {max64.abs()}")
+    println("min {min8.abs()} {min16.abs()} {min32.abs()} {min64.abs()}")
+    return 0

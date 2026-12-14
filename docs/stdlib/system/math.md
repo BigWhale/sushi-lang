@@ -170,9 +170,10 @@ fn main() i32:
 The compiler emits each call as one LLVM `add`, `sub` or `mul` with no `nsw` or `nuw` flag
 (`wrapping_neg` is `sub 0, a`), at the call, so no call goes to a function in another unit. `saturating_add` and
 `saturating_sub` compile to the LLVM intrinsics `llvm.sadd.sat` and `llvm.ssub.sat`
-(`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). The other methods are Sushi
-source. A method on a type narrower than 64 bits computes the result in a 64-bit type and
-then casts it with `as`.
+(`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). `saturating_mul` compiles to
+`llvm.smul.fix.sat` (`llvm.umul.fix.sat` on an unsigned type) with the scale `0`, so it
+does not divide. The other methods are Sushi source. A method on a type narrower than 64
+bits computes the result in a 64-bit type and then casts it with `as`.
 
 ## Integer Helpers
 

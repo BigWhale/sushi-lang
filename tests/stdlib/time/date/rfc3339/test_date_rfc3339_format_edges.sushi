@@ -1,0 +1,36 @@
+# The RFC 3339 text at the edges: a year from 0 to 999 gets zeros on the left to 4 digits,
+# a year above 9999 and below -9999 has all its digits, a negative year has a `-`, and the
+# limits of the i64 seconds and of from_civil write correctly. A fraction keeps its zeros on
+# the left and loses its zeros on the right. The text is always UTC with `Z`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0000-01-01T00:00:00Z\n0001-02-03T04:05:06.000000007Z\n0042-12-31T23:59:59.999999999Z\n0999-09-09T09:09:09.1Z\n1000-10-10T10:10:10.00000001Z\n9999-12-31T23:59:59.12Z\n12345-06-07T08:09:10.000000001Z\n-0001-01-01T00:00:00Z\n-0042-03-04T05:06:07.0000008Z\n-9999-01-01T00:00:00Z\n-10000-07-07T07:07:07.00000007Z\n999999999-12-31T23:59:59.999999999Z\n-999999999-01-01T00:00:00Z\n292277026596-12-04T15:30:07.999999999Z\n-292277022657-01-27T08:29:52Z\n1970-01-01T00:00:00.000000001Z\n1970-01-01T00:00:00.00000001Z\n1677-09-21T00:12:43.145224192Z\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+use <time/date>
+
+fn show(i64 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nanosecond) ~:
+    match DateTime.from_civil(year, month, day, hour, minute, second, nanosecond):
+        Result.Ok(t) -> println(t.to_rfc3339())
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    show(0, 1, 1, 0, 0, 0, 0)
+    show(1, 2, 3, 4, 5, 6, 7)
+    show(42, 12, 31, 23, 59, 59, 999_999_999)
+    show(999, 9, 9, 9, 9, 9, 100_000_000)
+    show(1000, 10, 10, 10, 10, 10, 10)
+    show(9999, 12, 31, 23, 59, 59, 120_000_000)
+    show(12345, 6, 7, 8, 9, 10, 1)
+    show(-1, 1, 1, 0, 0, 0, 0)
+    show(-42, 3, 4, 5, 6, 7, 800)
+    show(-9999, 1, 1, 0, 0, 0, 0)
+    show(-10000, 7, 7, 7, 7, 7, 70)
+    show(999_999_999, 12, 31, 23, 59, 59, 999_999_999)
+    show(-999_999_999, 1, 1, 0, 0, 0, 0)
+    println(DateTime.from_unix(9_223_372_036_854_775_807).plus(Duration.from_nanos(999_999_999)).to_rfc3339())
+    println("{DateTime.from_unix(-9_223_372_036_854_775_807 - 1)}")
+    println("{DateTime.from_unix_nanos(1)}")
+    println("{DateTime.from_unix_nanos(10)}")
+    println("{DateTime.from_unix_nanos(-9_223_372_036_854_775_807 - 1)}")
+    return 0
