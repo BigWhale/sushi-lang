@@ -85,12 +85,6 @@ public const string GRAPHEME_TEST_INPUT = "auxiliary/GraphemeBreakTest.txt"
 ##: The last code point of Unicode. :##
 const u32 MAX_CODE_POINT = 0x10ffff
 
-##: The first surrogate code point. A Sushi string cannot hold a surrogate. :##
-const u32 SURROGATE_LO = 0xd800
-
-##: The last surrogate code point. :##
-const u32 SURROGATE_HI = 0xdfff
-
 ##: The count of values on one line of a generated array. :##
 const i64 VALUES_PER_LINE = 8
 
@@ -719,7 +713,7 @@ public fn render_conformance(string test_text) string | UcdError:
         let bool surrogate = false
         let List@(string) cp_texts = List.new()
         foreach(v in cps.iter()):
-            surrogate := surrogate or (v >= SURROGATE_LO and v <= SURROGATE_HI)
+            surrogate := surrogate or char.from_u32(v).is_none()
             cp_texts.push(hex_literal(v))
         if (surrogate):
             skipped := skipped + 1
