@@ -672,9 +672,19 @@ public fn adler32(u8[] data) u32:
     let u32 base = 65521
     let u32 a = 1
     let u32 b = 0
-    foreach(byte in data.iter()):
-        a := (a + (byte as u32)) % base
-        b := (b + a) % base
+    let i64 n = data.len()
+    let i64 at = 0
+    while (at < n):
+        # 5552 is the zlib NMAX: the longest run of 0xFF bytes for which b stays below 2^32.
+        let i64 end = at + 5552
+        if (end > n):
+            end := n
+        foreach(byte in data[at..end].iter()):
+            a := a + (byte as u32)
+            b := b + a
+        a := a % base
+        b := b % base
+        at := end
     return (b << 16) | a
 
 ##:

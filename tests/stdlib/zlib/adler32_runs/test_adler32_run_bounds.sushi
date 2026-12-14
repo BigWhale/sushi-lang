@@ -1,0 +1,30 @@
+# Adler-32 at the run bounds of 5552 bytes (zlib NMAX), on all-0xFF bytes (the
+# largest sums) and on mixed bytes. The values come from Python zlib.adler32.
+# The corpus builds this fixture with --overflow=trap; its twin uses wrap.
+# EXPECT_STDOUT_EXACT: "ff5551=1443076749\nff5552=4052720524\nff5553=2385091723\nff11104=4285478694\nff11105=933443621\nff16661=1447221164\nmix=671148331\n"
+# EXPECT_NO_LEAKS: true
+
+use <compression/zlib>
+
+fn ff(i32 n) u32:
+    let u8[] data = from([255; n])
+    return adler32(data)
+
+# mix: n bytes, the byte at i is (7 * i + 3) mod 256.
+fn mix(i32 n) u32:
+    let u8[] data = from([0; n])
+    let i32 i = 0
+    while (i < n):
+        data[i] := ((7 * i + 3) % 256) as u8
+        i := i + 1
+    return adler32(data)
+
+fn main() i32:
+    println("ff5551={ff(5551)}")
+    println("ff5552={ff(5552)}")
+    println("ff5553={ff(5553)}")
+    println("ff11104={ff(11104)}")
+    println("ff11105={ff(11105)}")
+    println("ff16661={ff(16661)}")
+    println("mix={mix(20000)}")
+    return 0
