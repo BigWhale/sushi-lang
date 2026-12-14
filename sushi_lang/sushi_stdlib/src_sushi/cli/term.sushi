@@ -745,33 +745,6 @@ public opaque struct Style:
     string bg
 
 ##:
-Gives the slot of a named colour in the 16-colour palette.
-
-- Parameter c: The colour.
-- Returns: 0 to 7 for a colour, 8 to 15 for a bright colour, -1 for `Index` and `Rgb`.
-:##
-fn palette_slot(Colour c) i64:
-    match c:
-        Colour.Black -> return 0
-        Colour.Red -> return 1
-        Colour.Green -> return 2
-        Colour.Yellow -> return 3
-        Colour.Blue -> return 4
-        Colour.Magenta -> return 5
-        Colour.Cyan -> return 6
-        Colour.White -> return 7
-        Colour.BrightBlack -> return 8
-        Colour.BrightRed -> return 9
-        Colour.BrightGreen -> return 10
-        Colour.BrightYellow -> return 11
-        Colour.BrightBlue -> return 12
-        Colour.BrightMagenta -> return 13
-        Colour.BrightCyan -> return 14
-        Colour.BrightWhite -> return 15
-        Colour.Index(_) -> return -1
-        Colour.Rgb(_, _, _) -> return -1
-
-##:
 Gives the SGR parameters of a colour.
 
 - Parameter c: The colour.
@@ -779,15 +752,25 @@ Gives the SGR parameters of a colour.
 - Returns: The parameters, for example `31`, `96`, `38;5;208` or `48;2;1;2;3`.
 :##
 fn colour_code(Colour c, i64 base) string:
-    let i64 slot = palette_slot(c)
-    if (slot >= 8):
-        return "{base + 60 + slot - 8}"
-    if (slot >= 0):
-        return "{base + slot}"
     match c:
+        Colour.Black -> return "{base}"
+        Colour.Red -> return "{base + 1}"
+        Colour.Green -> return "{base + 2}"
+        Colour.Yellow -> return "{base + 3}"
+        Colour.Blue -> return "{base + 4}"
+        Colour.Magenta -> return "{base + 5}"
+        Colour.Cyan -> return "{base + 6}"
+        Colour.White -> return "{base + 7}"
+        Colour.BrightBlack -> return "{base + 60}"
+        Colour.BrightRed -> return "{base + 61}"
+        Colour.BrightGreen -> return "{base + 62}"
+        Colour.BrightYellow -> return "{base + 63}"
+        Colour.BrightBlue -> return "{base + 64}"
+        Colour.BrightMagenta -> return "{base + 65}"
+        Colour.BrightCyan -> return "{base + 66}"
+        Colour.BrightWhite -> return "{base + 67}"
         Colour.Index(n) -> return "{base + 8};5;{n}"
         Colour.Rgb(r, g, b) -> return "{base + 8};2;{r};{g};{b}"
-        _ -> return ""
 
 ##:
 Gives the empty style: no attribute and no colour. `paint` with the empty style gives the
