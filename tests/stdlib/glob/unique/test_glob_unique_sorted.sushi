@@ -1,0 +1,54 @@
+# glob() sorts its result by byte order and gives each path one time, also when `**` reaches it by more than one route.
+# EXPECT_STDOUT_EXACT: "u/C.txt u/Y.txt u/_x.txt u/a.txt u/a10.txt u/a2.txt u/b.txt u/z.txt u/é.txt\nu/C.txt u/E/a.txt u/Y.txt u/_x.txt u/a.txt u/a10.txt u/a2.txt u/b.txt u/d/a.txt u/d/e/a.txt u/z.txt u/é.txt\nu/E/a.txt u/a.txt u/d/a.txt u/d/e/a.txt\nu u/C.txt u/E u/E/a.txt u/Y.txt u/_x.txt u/a.txt u/a10.txt u/a2.txt u/b.txt u/d u/d/a.txt u/d/e u/d/e/a.txt u/z.txt u/é.txt\nu/E/a.txt u/d/a.txt u/d/e/a.txt\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <io/glob>
+
+fn touch(string path) ~ | FileError:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return Result.Ok(~)
+        Result.Err(_) -> return Result.Err(FileError.Other)
+
+fn build() ~ | FileError:
+    mkdir_all("u/d/e", 0o755)??
+    mkdir_all("u/E", 0o755)??
+    touch("u/b.txt")??
+    touch("u/C.txt")??
+    touch("u/a10.txt")??
+    touch("u/a2.txt")??
+    touch("u/a.txt")??
+    touch("u/_x.txt")??
+    touch("u/é.txt")??
+    touch("u/z.txt")??
+    touch("u/Y.txt")??
+    touch("u/d/a.txt")??
+    touch("u/d/e/a.txt")??
+    touch("u/E/a.txt")??
+    return Result.Ok(~)
+
+fn joined(string[] items) string:
+    let string line = ""
+    foreach(item in items.iter()):
+        if (line != ""):
+            line := line.concat(" ")
+        line := line.concat(item)
+    return line
+
+fn show(string pattern) ~:
+    println(joined(glob(pattern)))
+
+fn body() i32 | FileError:
+    build()??
+    show("u/*.txt")
+    show("u/**/*.txt")
+    show("u/**/**/a.txt")
+    show("u/**/**/**")
+    show("u/*/**/a.txt")
+    remove_all("u")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
