@@ -210,6 +210,11 @@ fn huff_fill(peek i32[] lengths, i32 n) ZHuff:
 ##:
 Decodes one symbol, one bit at a time.
 
+The function reads the bits in place, not through `bits_get`. Because `cnt` is less
+than 8, the cursor holds no bit or it holds a part of one byte. Thus the function reads
+the next byte only when `cnt` is 0. The cursor gets the same state and the same errors
+as a read of one bit at a time through `bits_get`.
+
 - Parameter src: The compressed input.
 - Parameter s: The bit cursor. The read moves it.
 - Parameter h: The code to decode with.
@@ -217,17 +222,37 @@ Decodes one symbol, one bit at a time.
 - Errors: `ZError.Truncated`, or `ZError.BadCode` when no code of 15 bits or fewer matches.
 :##
 fn huff_decode(peek u8[] src, poke ZBits s, peek ZHuff h) i32 | ZError:
+    let u32 acc = s.acc
+    let i32 cnt = s.cnt
+    let i64 pos = s.pos
     let i32 code = 0
     let i32 first = 0
     let i32 index = 0
     foreach(len in 1..16):
-        code := code | (bits_get(peek src, poke s, 1)?? as i32)
+        if (cnt == 0):
+            if (pos >= src.len()):
+                s.acc := acc
+                s.cnt := cnt
+                s.pos := pos
+                return Result.Err(ZError.Truncated(pos))
+            acc := src[pos] as u32
+            pos := pos + 1
+            cnt := 8
+        code := code | ((acc & 1) as i32)
+        acc := acc >> 1
+        cnt := cnt - 1
         let i32 count = h.count[len]
         if ((code - count) < first):
+            s.acc := acc
+            s.cnt := cnt
+            s.pos := pos
             return Result.Ok(h.symbol[index + (code - first)])
         index := index + count
         first := (first + count) * 2
         code := code * 2
+    s.acc := acc
+    s.cnt := cnt
+    s.pos := pos
     return Result.Err(ZError.BadCode())
 
 ##:

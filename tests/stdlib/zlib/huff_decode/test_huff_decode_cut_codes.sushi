@@ -1,0 +1,65 @@
+# huff_decode at each cut: a fixed stream and a dynamic stream, cut after each byte,
+# and an invalid fixed distance code (30) with a long tail and with a short tail.
+# The line gives the error variant and its payload for each cut length. Python zlib
+# also refuses each cut and both invalid codes, and accepts each whole stream. The
+# streams come from Python zlib: the fixed strategy and the Huffman-only strategy.
+# EXPECT_STDOUT_EXACT: "fixed T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14 T15 T16 T17 T18 T19 T20 T21 T22 T23 T24 T25 T26 T27 T28 T29 T30 T31 T32 T33 T34 T35 T36 T37 T38 T39 T40 ok50\ndyn T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14 T15 T16 T17 T18 T19 T20 T21 T22 T23 T24 T25 T26 T27 T28 T29 T30 T31 T32 T33 T34 T35 T36 T37 T38 T39 T40 T41 T42 T43 T44 T45 T46 T47 T48 T49 T50 T51 T52 T53 T54 T55 T56 T57 T58 T59 T60 T61 T62 T63 T64 T65 T66 T67 T68 T69 T70 T71 T72 T73 T74 T75 T76 T77 T78 ok104\nbad_dist_long C\nbad_dist_short T4\n"
+# EXPECT_NO_LEAKS: true
+
+use <compression/zlib>
+
+fn tag(u8[] blob) string:
+    match inflate_raw(blob):
+        Result.Ok(out) ->
+            return "ok{out.len()}"
+        Result.Err(e) ->
+            match e:
+                ZError.Truncated(pos) ->
+                    return "T{pos}"
+                ZError.BadCode() ->
+                    return "C"
+                ZError.BadSymbol(sym) ->
+                    return "S{sym}"
+                ZError.BadDistance(d, n) ->
+                    return "D{d}/{n}"
+                _ ->
+                    return "E"
+
+fn cuts(string name, peek u8[] blob) ~:
+    let string line = name.clone()
+    let i64 k = 0
+    while (k <= blob.len()):
+        let u8[] part = blob[0..k]
+        line := "{line} {tag(part)}"
+        k := k + 1
+    println(line)
+
+fn run_test() i32:
+    let u8[] fixed = from([
+        0xf3, 0xcd, 0x2f, 0x2e, 0xc9, 0xa9, 0x54, 0xf0, 0x48, 0x2c, 0xca, 0xcd,
+        0x49, 0x2d, 0x2e, 0xd6, 0x51, 0xc8, 0x85, 0x08, 0x64, 0x40, 0x05, 0xf4,
+        0x14, 0x82, 0x81, 0xcc, 0x54, 0x85, 0xc4, 0xbc, 0x14, 0x85, 0xd4, 0xbc,
+        0xac, 0xfc, 0x4a, 0x45, 0x00
+    ])
+    cuts("fixed", peek fixed)
+
+    let u8[] dyn = from([
+        0x05, 0xc1, 0xb1, 0x0d, 0x80, 0x30, 0x0c, 0x45, 0xc1, 0x55, 0xfe, 0x00,
+        0x28, 0x73, 0xd0, 0x50, 0x31, 0xc1, 0x93, 0x08, 0x04, 0xe1, 0xc4, 0x52,
+        0xec, 0x26, 0xdb, 0x73, 0x77, 0x78, 0xa4, 0x2d, 0xed, 0xcc, 0x6e, 0x35,
+        0xa2, 0xe8, 0xf0, 0x48, 0x5b, 0x6a, 0xcc, 0x6e, 0x35, 0x62, 0x53, 0xf7,
+        0x48, 0x5b, 0x45, 0xa7, 0xcb, 0x7c, 0x3c, 0x9b, 0x18, 0x97, 0xb2, 0x31,
+        0xbe, 0xd0, 0xed, 0x53, 0x98, 0x29, 0x5b, 0xd5, 0xfd, 0x46, 0x2b, 0x02,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x01
+    ])
+    cuts("dyn", peek dyn)
+
+    let u8[] bad_dist_long = from([0x4b, 0x04, 0xbe, 0xff, 0x7f])
+    println("bad_dist_long {tag(bad_dist_long)}")
+    let u8[] bad_dist_short = from([0x4b, 0x04, 0xbe, 0x03])
+    println("bad_dist_short {tag(bad_dist_short)}")
+    return 0
+
+fn main() i32:
+    let i32 r = run_test()
+    return r
