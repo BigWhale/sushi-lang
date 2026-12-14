@@ -10,6 +10,11 @@ method is bare and total: a read that does not fit answers `Maybe.None()`, and n
 traps.
 :##
 
+unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
+    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
+    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
+    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
+
 ##:
 Tells if `width` bytes start at an offset of a buffer.
 
@@ -33,20 +38,6 @@ fn le_bits(u8[] buf, i64 at, i64 width) u64:
     let u64 v = 0
     foreach(i in 0..width):
         v := v | ((buf[at + i] as u64) << (8 * i))
-    return v
-
-##:
-Reads `width` bytes at an offset, the most significant byte first.
-
-- Parameter buf: The buffer. The caller makes sure that the bytes fit.
-- Parameter at: The offset of the first byte.
-- Parameter width: The count of bytes, 1 to 8.
-- Returns: The bytes as an unsigned integer.
-:##
-fn be_bits(u8[] buf, i64 at, i64 width) u64:
-    let u64 v = 0
-    foreach(i in 0..width):
-        v := (v << 8) | (buf[at + i] as u64)
     return v
 
 ##:
@@ -79,7 +70,7 @@ Reads the 2 bytes at an offset as a big-endian `u16`, the most significant byte 
 public extend u8[] read_u16_be(i64 at) Maybe@(u16):
     if (not fits(self, at, 2)):
         return Maybe.None()
-    return Maybe.Some(be_bits(self, at, 2) as u16)
+    return Maybe.Some(llvm.bswap_u16(le_bits(self, at, 2) as u16))
 
 ##:
 Reads the 4 bytes at an offset as a little-endian `u32`, the least significant byte first.
@@ -111,7 +102,7 @@ Reads the 4 bytes at an offset as a big-endian `u32`, the most significant byte 
 public extend u8[] read_u32_be(i64 at) Maybe@(u32):
     if (not fits(self, at, 4)):
         return Maybe.None()
-    return Maybe.Some(be_bits(self, at, 4) as u32)
+    return Maybe.Some(llvm.bswap_u32(le_bits(self, at, 4) as u32))
 
 ##:
 Reads the 8 bytes at an offset as a little-endian `u64`, the least significant byte first.
@@ -127,7 +118,7 @@ Reads the 8 bytes at an offset as a little-endian `u64`, the least significant b
 public extend u8[] read_u64_le(i64 at) Maybe@(u64):
     if (not fits(self, at, 8)):
         return Maybe.None()
-    return Maybe.Some(le_bits(self, at, 8) as u64)
+    return Maybe.Some(le_bits(self, at, 8))
 
 ##:
 Reads the 8 bytes at an offset as a big-endian `u64`, the most significant byte first.
@@ -143,7 +134,7 @@ Reads the 8 bytes at an offset as a big-endian `u64`, the most significant byte 
 public extend u8[] read_u64_be(i64 at) Maybe@(u64):
     if (not fits(self, at, 8)):
         return Maybe.None()
-    return Maybe.Some(be_bits(self, at, 8) as u64)
+    return Maybe.Some(llvm.bswap_u64(le_bits(self, at, 8)))
 
 ##:
 Appends the 2 bytes of a `u16` in little-endian order, the least significant byte first.
@@ -157,8 +148,8 @@ Appends the 2 bytes of a `u16` in little-endian order, the least significant byt
   ```
 :##
 public extend u8[] push_u16_le(poke self, u16 v) ~:
-    foreach(i in 0..2):
-        self.push((v >> (8 * i)) as u8)
+    let u8[2] b = [v as u8, (v >> 8) as u8]
+    self.extend(b)
 
 ##:
 Appends the 2 bytes of a `u16` in big-endian order, the most significant byte first.
@@ -172,8 +163,7 @@ Appends the 2 bytes of a `u16` in big-endian order, the most significant byte fi
   ```
 :##
 public extend u8[] push_u16_be(poke self, u16 v) ~:
-    foreach(i in 0..2):
-        self.push((v >> (8 * (1 - i))) as u8)
+    self.push_u16_le(llvm.bswap_u16(v))
 
 ##:
 Appends the 4 bytes of a `u32` in little-endian order, the least significant byte first.
@@ -187,8 +177,8 @@ Appends the 4 bytes of a `u32` in little-endian order, the least significant byt
   ```
 :##
 public extend u8[] push_u32_le(poke self, u32 v) ~:
-    foreach(i in 0..4):
-        self.push((v >> (8 * i)) as u8)
+    let u8[4] b = [v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8]
+    self.extend(b)
 
 ##:
 Appends the 4 bytes of a `u32` in big-endian order, the most significant byte first.
@@ -202,8 +192,7 @@ Appends the 4 bytes of a `u32` in big-endian order, the most significant byte fi
   ```
 :##
 public extend u8[] push_u32_be(poke self, u32 v) ~:
-    foreach(i in 0..4):
-        self.push((v >> (8 * (3 - i))) as u8)
+    self.push_u32_le(llvm.bswap_u32(v))
 
 ##:
 Appends the 8 bytes of a `u64` in little-endian order, the least significant byte first.
@@ -217,8 +206,9 @@ Appends the 8 bytes of a `u64` in little-endian order, the least significant byt
   ```
 :##
 public extend u8[] push_u64_le(poke self, u64 v) ~:
-    foreach(i in 0..8):
-        self.push((v >> (8 * i)) as u8)
+    let u8[8] b = [v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8,
+                   (v >> 32) as u8, (v >> 40) as u8, (v >> 48) as u8, (v >> 56) as u8]
+    self.extend(b)
 
 ##:
 Appends the 8 bytes of a `u64` in big-endian order, the most significant byte first.
@@ -232,5 +222,4 @@ Appends the 8 bytes of a `u64` in big-endian order, the most significant byte fi
   ```
 :##
 public extend u8[] push_u64_be(poke self, u64 v) ~:
-    foreach(i in 0..8):
-        self.push((v >> (8 * (7 - i))) as u8)
+    self.push_u64_le(llvm.bswap_u64(v))
