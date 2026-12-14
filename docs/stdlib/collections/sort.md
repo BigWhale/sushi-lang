@@ -51,7 +51,8 @@ fn main() i32:
 The algorithm is a bottom-up merge sort of the element indexes, followed by one pass that
 puts each element in its place with `.swap()`. The merge sort makes O(n log n) comparisons
 in the worst case, and it uses two `i64[]` buffers of length n. The last pass makes fewer
-than n swaps.
+than n swaps. An array of zero or one element is already in order: the sort allocates nothing
+for it.
 
 ## `.sort_by(fn(T, T) -> i32 cmp) -> ~`
 
