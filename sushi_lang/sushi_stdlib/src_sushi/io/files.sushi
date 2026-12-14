@@ -785,8 +785,8 @@ end of the file, the position moves to the end of the bytes that the function re
 :##
 fn readln_chunked(i32 fd, i64 start) Maybe@(string) | FileError:
     let u8[] line = from([])
+    let u8[] chunk = from([0; LINE_CHUNK])
     while (true):
-        let u8[] chunk = from([0; LINE_CHUNK])
         let i64 got = libc.pread(fd, poke chunk, LINE_CHUNK, start + line.len())
         let i32 code = errno()
         if (got < 0 as i64):
@@ -797,18 +797,17 @@ fn readln_chunked(i32 fd, i64 start) Maybe@(string) | FileError:
                 let Maybe@(string) ended = Maybe.None()
                 return Result.Ok(ended)
             break
-        chunk.truncate(got)
-        let i64 at = 0
-        while (at < chunk.len()):
-            if (chunk[at] == a'\n'):
+        match chunk[0..got].index_of(a'\n'):
+            Maybe.Some(at) ->
+                libc.lseek(fd, start + line.len() + at + 1, SEEK_SET)
+                chunk.truncate(at)
+                if (line.len() == 0):
+                    let Maybe@(string) short = Maybe.Some(string.from_bytes(nom chunk)??)
+                    return Result.Ok(short)
+                line.extend(chunk)
                 break
-            at := at + 1
-        if (at < chunk.len()):
-            libc.lseek(fd, start + line.len() + at + 1, SEEK_SET)
-            chunk.truncate(at)
-            line.extend(chunk)
-            break
-        line.extend(chunk)
+            Maybe.None ->
+                line.extend(chunk[0..got])
     let Maybe@(string) got_line = Maybe.Some(string.from_bytes(nom line)??)
     return Result.Ok(got_line)
 

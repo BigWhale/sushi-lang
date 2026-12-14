@@ -1,0 +1,83 @@
+# fd_readln on a file that can seek: lines near the chunk size of 128 bytes, a long line,
+# CR LF, a character split across two chunks, bad UTF-8, a last line with no newline, and
+# an empty file. Each line prints its length, its byte sum and the file position after it.
+# EXPECT_STDOUT_EXACT: "0 0 1\n127 12319 129\n128 12544 258\n129 12771 388\n1000 100000 1389\n2 133 1392\n129 13191 1522\nerr 1 1525\n6 582 1532\nerr 130 1664\n4 470 1668\nnone 1668\nnone 1668\nempty: none 0\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+
+fn put(poke u8[] data, u8 b, i32 n) ~:
+    foreach (_ in 0..n):
+        data.push(b)
+
+fn sum(string s) i64:
+    let i64 total = 0
+    foreach (b in s.as_bytes().iter()):
+        total := total + (b as i64)
+    return total
+
+fn dump(i32 fd) i32 | FileError:
+    let bool done = false
+    while (not done):
+        match fd_readln(fd):
+            Result.Ok(Maybe.Some(line)) ->
+                println("{line.as_bytes().len()} {sum(line)} {fd_seek(fd, 0 as i64, 1)??}")
+            Result.Ok(Maybe.None) ->
+                println("none {fd_seek(fd, 0 as i64, 1)??}")
+                done := true
+            Result.Err(FileError.InvalidUtf8(at)) ->
+                println("err {at} {fd_seek(fd, 0 as i64, 1)??}")
+            Result.Err(e) ->
+                return Result.Err(e)
+    return Result.Ok(0)
+
+fn body() i32 | FileError:
+    let u8[] data = from([])
+    data.push(a'\n')
+    put(poke data, a'a', 127)
+    data.push(a'\n')
+    put(poke data, a'b', 128)
+    data.push(a'\n')
+    put(poke data, a'c', 129)
+    data.push(a'\n')
+    put(poke data, a'd', 1000)
+    data.push(a'\n')
+    data.push(a'x')
+    data.push(a'\r')
+    data.push(a'\n')
+    put(poke data, a'e', 127)
+    data.push(0xC3 as u8)
+    data.push(0xA9 as u8)
+    data.push(a'\n')
+    data.push(a'z')
+    data.push(0xFF as u8)
+    data.push(a'\n')
+    put(poke data, a'a', 6)
+    data.push(a'\n')
+    put(poke data, a'f', 130)
+    data.push(0xFF as u8)
+    data.push(a'\n')
+    put(poke data, a't', 3)
+    data.push(a'z')
+
+    let (i32 fd, string p) = fd_mkstemp("./mh_readlnXXXXXX")??
+    fd_write(fd, data)??
+    fd_seek(fd, 0 as i64, 0)??
+    dump(fd)??
+    match fd_readln(fd)??:
+        Maybe.Some(_) -> println("again: some")
+        Maybe.None -> println("none {fd_seek(fd, 0 as i64, 1)??}")
+    fd_close(fd)??
+    remove(p)??
+
+    let (i32 efd, string ep) = fd_mkstemp("./mh_readln_emptyXXXXXX")??
+    match fd_readln(efd)??:
+        Maybe.Some(_) -> println("empty: some")
+        Maybe.None -> println("empty: none {fd_seek(efd, 0 as i64, 1)??}")
+    fd_close(efd)??
+    remove(ep)??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
