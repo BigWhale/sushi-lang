@@ -651,23 +651,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 checked_pow(u32 e) Maybe@(i8):
-    if (e == 0):
-        return Maybe.Some(1)
-    let i8 base = self
-    let i8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(i8) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(i8) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as i32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p >= -128 and p <= 127):
+                return Maybe.Some(p as i8)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit i8, it gives the smallest i8 for a negative value and an odd `e`, else the largest i8.
@@ -707,17 +696,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 wrapping_pow(u32 e) i8:
-    if (e == 0):
-        return 1
-    let i8 base = self
-    let i8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u8).wrapping_pow(e) as i8
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -764,23 +743,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 checked_pow(u32 e) Maybe@(i16):
-    if (e == 0):
-        return Maybe.Some(1)
-    let i16 base = self
-    let i16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(i16) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(i16) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as i32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p >= -32768 and p <= 32767):
+                return Maybe.Some(p as i16)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit i16, it gives the smallest i16 for a negative value and an odd `e`, else the largest i16.
@@ -820,17 +788,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 wrapping_pow(u32 e) i16:
-    if (e == 0):
-        return 1
-    let i16 base = self
-    let i16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u16).wrapping_pow(e) as i16
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -933,17 +891,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i32 wrapping_pow(u32 e) i32:
-    if (e == 0):
-        return 1
-    let i32 base = self
-    let i32 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u32).wrapping_pow(e) as i32
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -1046,17 +994,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i64 wrapping_pow(u32 e) i64:
-    if (e == 0):
-        return 1
-    let i64 base = self
-    let i64 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u64).wrapping_pow(e) as i64
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -1103,23 +1041,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u8 checked_pow(u32 e) Maybe@(u8):
-    if (e == 0):
-        return Maybe.Some(1)
-    let u8 base = self
-    let u8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(u8) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(u8) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as u32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p <= 255):
+                return Maybe.Some(p as u8)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit u8, it gives the largest u8.
@@ -1214,23 +1141,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u16 checked_pow(u32 e) Maybe@(u16):
-    if (e == 0):
-        return Maybe.Some(1)
-    let u16 base = self
-    let u16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(u16) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(u16) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as u32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p <= 65535):
+                return Maybe.Some(p as u16)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit u16, it gives the largest u16.
