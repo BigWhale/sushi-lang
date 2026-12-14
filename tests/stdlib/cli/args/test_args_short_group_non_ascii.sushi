@@ -1,0 +1,31 @@
+# A short group with characters that are not ASCII: the unknown letter, the help letter after it, and the value of a letter that takes a value.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "p: unknown option: -é\nA tool\nA tool\nok 1 日本\nok 0 ébé\nok 1 é\nok 1 日本\np: unknown option: -日\nok 1 h\n"
+# EXPECT_NO_LEAKS
+use <cli/args>
+
+fn table() Command:
+    return (Command.new("p", "A tool")
+        .flag("verbose", "More").short('v')
+        .option("name", "NAME", "The name").short('n'))
+
+fn show(string[] words) ~:
+    match table().parse(words):
+        Result.Ok(m) -> println("ok {m.count("verbose")} {m.value("name").realise("-")}")
+        Result.Err(e) ->
+            let string text = e.text()
+            match text.find("\n"):
+                Maybe.Some(at) -> println(text.sleft(at))
+                Maybe.None() -> println(text)
+
+fn main() i32:
+    show(from(["p", "-vé"]))
+    show(from(["p", "-éh"]))
+    show(from(["p", "-vé日h"]))
+    show(from(["p", "-vn日本"]))
+    show(from(["p", "-nébé"]))
+    show(from(["p", "-vvné"]))
+    show(from(["p", "-vn", "日本"]))
+    show(from(["p", "-日v"]))
+    show(from(["p", "-vnh"]))
+    return 0

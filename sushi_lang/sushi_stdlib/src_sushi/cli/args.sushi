@@ -741,8 +741,8 @@ Tells if a short group holds the help letter `h`. A letter that takes a value en
 fn group_has_help(Command cmd, string word, i64 first) bool:
     if (not word.starts_with("-") or word.starts_with("--")):
         return false
-    foreach(k in first..word.len()):
-        let i64 code = char_code(word[k])
+    foreach(c in word[first..].chars()):
+        let i64 code = char_code(c)
         if (code == 104):
             return true
         let i64 at = find_short(cmd.items, code)
@@ -936,28 +936,27 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
             else:
                 pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
-            let bool done = false
-            foreach(i in 1..word.len()):
-                if (not done):
-                    let char c = word[i]
-                    if (char_code(c) == 104):
+            let i64 i = 0
+            foreach(c in word[1..].chars()):
+                i := i + 1
+                if (char_code(c) == 104):
+                    return Result.Err(ArgsError.Help(help_text(cmd, path)))
+                let i64 at = find_short(cmd.items, char_code(c))
+                if (at < 0):
+                    if (group_has_help(cmd, word, i + 1)):
                         return Result.Err(ArgsError.Help(help_text(cmd, path)))
-                    let i64 at = find_short(cmd.items, char_code(c))
-                    if (at < 0):
-                        if (group_has_help(cmd, word, i + 1)):
-                            return Result.Err(ArgsError.Help(help_text(cmd, path)))
-                        return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: -{c}"))
-                    if (cmd.items[at].kind == KIND_FLAG):
-                        bump(cmd, poke counts, at)
+                    return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: -{c}"))
+                if (cmd.items[at].kind == KIND_FLAG):
+                    bump(cmd, poke counts, at)
+                else:
+                    if (i + 1 < word.len()):
+                        let string rest = word.get(i + 1, word.len()).realise("")
+                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
+                        if (problem != ""):
+                            return Result.Err(fail(cmd, args, n, path, only_words, problem))
                     else:
-                        done := true
-                        if (i + 1 < word.len()):
-                            let string rest = word.get(i + 1, word.len()).realise("")
-                            let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
-                            if (problem != ""):
-                                return Result.Err(fail(cmd, args, n, path, only_words, problem))
-                        else:
-                            pending := at
+                        pending := at
+                    break
         else:
             let i64 at = positional_slot(cmd.items, taken)
             if (at < 0):
