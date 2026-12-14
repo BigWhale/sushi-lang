@@ -210,24 +210,20 @@ fn check_open_positional(Command cmd, Item item, bool has_commands) ~:
         assert(not (item.optional or item.has_default or item.repeat), "{cmd.name}: {item_label(item)}: a level with commands cannot have an optional or repeated positional")
 
 ##:
-Stops the program when the first count positionals are in a wrong order.
+Stops the program when the positionals of a level are in a wrong order.
 
 - Parameter cmd: The level.
-- Parameter count: How many positionals, from the first, the check reads.
 :##
-fn check_positionals(Command cmd, i64 count) ~:
+fn check_positionals(Command cmd) ~:
     let bool seen_optional = false
     let bool seen_repeat = false
-    let i64 seen = 0
     foreach(i in 0..cmd.items.len()):
         if (cmd.items[i].kind == Kind.Positional):
-            if (seen < count):
-                assert(not seen_repeat, "{cmd.name}: <{cmd.items[i].long}>: a positional cannot follow a repeated positional")
-                let bool is_optional = cmd.items[i].optional or cmd.items[i].has_default
-                assert(is_optional or not seen_optional, "{cmd.name}: <{cmd.items[i].long}>: a required positional cannot follow an optional positional")
-                seen_optional := seen_optional or is_optional
-                seen_repeat := cmd.items[i].repeat
-            seen := seen + 1
+            assert(not seen_repeat, "{cmd.name}: <{cmd.items[i].long}>: a positional cannot follow a repeated positional")
+            let bool is_optional = cmd.items[i].optional or cmd.items[i].has_default
+            assert(is_optional or not seen_optional, "{cmd.name}: <{cmd.items[i].long}>: a required positional cannot follow an optional positional")
+            seen_optional := seen_optional or is_optional
+            seen_repeat := cmd.items[i].repeat
 
 ##:
 Counts the positionals of a level.
@@ -257,7 +253,7 @@ fn declare(poke Command cmd, Kind kind, string long, string metavar, string help
         assert(long != "help", "{cmd.name}: --help: the name is reserved, every level has --help")
     assert(find_long(cmd.items, long) < 0, "{cmd.name}: {long}: declared twice")
     if (kind == Kind.Positional):
-        check_positionals(cmd, positional_count(cmd))
+        check_positionals(cmd)
         assert(not last_positional_repeats(cmd), "{cmd.name}: <{long}>: a positional cannot follow a repeated positional")
     cmd.items.push(Item(kind, long.clone(), metavar.clone(), help.clone(), -1, false, false, false, false, "", from([]), false))
     cmd.has_last := true
@@ -269,7 +265,7 @@ Tells if a name is not allowed for an item.
 - Returns: True when the name is empty, starts with `-`, or holds `=` or a space.
 :##
 fn bad_name(string name) bool:
-    return name == "" or name.starts_with("-") or name.find("=").is_some() or name.find(" ").is_some()
+    return name.is_empty() or name.starts_with("-") or name.contains("=") or name.contains(" ")
 
 ##:
 Tells if the last positional of a level is a repeated positional.
@@ -391,7 +387,7 @@ Adds a command to the level. After this call no modifier has an item to change.
   This prints `ok`. Two commands with one name stop the program with RE2026.
 :##
 public extend Command command(nom self, Command cmd) Command:
-    check_positionals(self, positional_count(self))
+    check_positionals(self)
     foreach(i in 0..self.items.len()):
         check_open_positional(self, self.items[i], true)
     foreach(other in self.commands.iter()):
@@ -540,7 +536,6 @@ public extend Command choices(nom self, string[] words) Command:
     assert(words.len() > 0, "{self.name}: {label}: the list of choices is empty")
     self.items[at].choices := words.clone()
     check_value_rules(self.name, self.items[at])
-    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -562,7 +557,6 @@ public extend Command integer(nom self) Command:
     assert(self.items[at].kind != Kind.Flag, "{self.name}: {item_label(self.items[at])}: a flag has no integer value")
     self.items[at].integer := true
     check_value_rules(self.name, self.items[at])
-    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -880,7 +874,7 @@ Reads the words of one level, from a start index, and goes down into a command.
 - Errors: `ArgsError.Usage` for the errors of `parse`, an unknown command, or a missing command.
 :##
 fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | ArgsError:
-    check_positionals(cmd, positional_count(cmd))
+    check_positionals(cmd)
     let i64[] counts = from([0; cmd.items.len()])
     let i64[] given_at = from([])
     let string[] given_text = from([])
@@ -990,7 +984,7 @@ Checks a value against the choices and the integer rule of an item.
 fn value_problem(Item item, string text) string:
     if (item.choices.len() > 0 and not item.choices.contains(text)):
         return "{item_label(item)} must be one of {choice_list(item)}: {text}"
-    if (item.integer and not text.parse_i64(10).is_some()):
+    if (item.integer and text.parse_i64(10).is_none()):
         return "{item_label(item)} needs an integer: {text}"
     return ""
 
