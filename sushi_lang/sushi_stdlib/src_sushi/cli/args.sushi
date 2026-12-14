@@ -9,6 +9,7 @@ message that names the level and the item. A word that the user gets wrong is ne
 fault: it is a usage error.
 :##
 
+use <collections/strings>
 use <io/fs>
 use <sys/process>
 
@@ -583,7 +584,9 @@ Builds the usage line of a level.
 - Returns: The usage line.
 :##
 fn usage_line(Command cmd, string path) string:
-    let string line = "usage: {path}"
+    let StringBuilder line = StringBuilder.new()
+    line.push("usage: ")
+    line.push(path)
     foreach(item in cmd.items.iter()):
         if (item.kind != KIND_POSITIONAL):
             let string form = short_label(item)
@@ -593,7 +596,8 @@ fn usage_line(Command cmd, string path) string:
                 form := "[{form}]"
             if (item.repeat):
                 form := "{form}..."
-            line := "{line} {form}"
+            line.push(" ")
+            line.push(form)
     foreach(item in cmd.items.iter()):
         if (item.kind == KIND_POSITIONAL):
             let string form = "<{item.long}>"
@@ -601,23 +605,11 @@ fn usage_line(Command cmd, string path) string:
                 form := "[{form}]"
             if (item.repeat):
                 form := "{form}..."
-            line := "{line} {form}"
+            line.push(" ")
+            line.push(form)
     if (cmd.commands.len() > 0):
-        line := "{line} <command>"
-    return line
-
-##:
-Pads a text with spaces on the right.
-
-- Parameter text: The text.
-- Parameter width: The width to reach.
-- Returns: The text, at least `width` characters long.
-:##
-fn pad(string text, i64 width) string:
-    let string out = text.clone()
-    while (out.len() < width):
-        out := "{out} "
-    return out
+        line.push(" <command>")
+    return line.finish()
 
 ##:
 Writes the left column of a flag or an option in the help.
@@ -644,26 +636,16 @@ fn item_notes(Item item) string:
     if (item.integer):
         notes.push("an integer")
     if (item.choices.len() > 0):
-        let string words = ""
-        foreach(i in 0..item.choices.len()):
-            if (i > 0):
-                words := "{words}|"
-            words := "{words}{item.choices[i]}"
-        notes.push("one of {words}")
+        notes.push("one of {"|".join(item.choices)}")
     if (item.required):
         notes.push("required")
     if (item.has_default):
         notes.push("default: {item.default_value}")
     if (item.repeat):
         notes.push("can repeat")
-    let string joined = ""
-    foreach(i in 0..notes.len()):
-        if (i > 0):
-            joined := "{joined}, "
-        joined := "{joined}{notes[i]}"
-    if (joined == ""):
+    if (notes.len() == 0):
         return ""
-    return " ({joined})"
+    return " ({", ".join(notes)})"
 
 ##:
 Writes one row of the help.
@@ -676,7 +658,7 @@ Writes one row of the help.
 fn help_row(string label, string text, i64 width) string:
     if (text == ""):
         return "  {label}"
-    return "  {pad(label, width)}{text}"
+    return "  {label.pad_right(width, " ")}{text}"
 
 ##:
 Gives the width of the left column of the help: the longest label and two spaces.
@@ -710,23 +692,32 @@ and the options, in one column. The text never wraps and has no newline at the e
 :##
 fn help_text(Command cmd, string path) string:
     let i64 width = help_width(cmd)
-    let string text = "{cmd.about}\n\n{usage_line(cmd, path)}"
+    let StringBuilder text = StringBuilder.new()
+    text.push(cmd.about)
+    text.push("\n\n")
+    text.push(usage_line(cmd, path))
     if (positional_count(cmd) > 0):
-        text := "{text}\n\nArguments:"
+        text.push("\n\nArguments:")
         foreach(item in cmd.items.iter()):
             if (item.kind == KIND_POSITIONAL):
-                text := "{text}\n{help_row("<{item.long}>", "{item.help}{item_notes(item)}", width)}"
+                text.push("\n")
+                text.push(help_row("<{item.long}>", "{item.help}{item_notes(item)}", width))
     if (cmd.commands.len() > 0):
-        text := "{text}\n\nCommands:"
+        text.push("\n\nCommands:")
         foreach(i in 0..cmd.commands.len()):
             match cmd.commands.get(i):
-                Maybe.Some(c) -> text := "{text}\n{help_row(c.name, c.about, width)}"
-                Maybe.None() -> text := text.clone()
-    text := "{text}\n\nOptions:"
+                Maybe.Some(c) ->
+                    text.push("\n")
+                    text.push(help_row(c.name, c.about, width))
+                Maybe.None() -> text.push("")
+    text.push("\n\nOptions:")
     foreach(item in cmd.items.iter()):
         if (item.kind != KIND_POSITIONAL):
-            text := "{text}\n{help_row(option_label(item), "{item.help}{item_notes(item)}", width)}"
-    return "{text}\n{help_row("-h, --help", "Print this help", width)}"
+            text.push("\n")
+            text.push(help_row(option_label(item), "{item.help}{item_notes(item)}", width))
+    text.push("\n")
+    text.push(help_row("-h, --help", "Print this help", width))
+    return text.finish()
 
 ##:
 Builds the usage error of a level from a message.
@@ -803,15 +794,16 @@ Builds the line that lists the commands of a level.
 - Returns: The text `commands: ` and the names, with a comma between them.
 :##
 fn command_list(Command cmd) string:
-    let string line = "commands: "
+    let StringBuilder line = StringBuilder.new()
+    line.push("commands: ")
     foreach(i in 0..cmd.commands.len()):
         match cmd.commands.get(i):
             Maybe.Some(c) ->
                 if (i > 0):
-                    line := "{line}, "
-                line := "{line}{c.name}"
-            Maybe.None() -> line := line.clone()
-    return line
+                    line.push(", ")
+                line.push(c.name)
+            Maybe.None() -> line.push("")
+    return line.finish()
 
 ##:
 Finds a command of a level by its word.
@@ -1010,12 +1002,7 @@ Writes the choices of an item as one text, with a comma and a space between them
 - Returns: The choices.
 :##
 fn choice_list(Item item) string:
-    let string joined = ""
-    foreach(i in 0..item.choices.len()):
-        if (i > 0):
-            joined := "{joined}, "
-        joined := "{joined}{item.choices[i]}"
-    return joined
+    return ", ".join(item.choices)
 
 ##:
 Checks a value against the choices and the integer rule of an item.
