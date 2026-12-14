@@ -40,6 +40,37 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn recvfrom(i32 fd, poke u8[] buf, i64 count, i32 flags, ptr addr, ptr len) i64 = "recvfrom"
 
 ##:
+Gives the answer of a C call, or the error of its `errno`.
+
+Call the function directly on the C call, so that no other call changes `errno` before the
+function reads it.
+
+- Parameter rc: The answer of the C call. A negative answer is a failure.
+- Returns: The answer.
+- Errors: NetError, the variant of `NetError.from_errno` for `errno`, when `rc` is negative.
+:##
+fn checked(i32 rc) i32 | NetError:
+    let i32 code = errno()
+    if (rc >= 0):
+        return Result.Ok(rc)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Gives the answer of a C call that answers a count, or the error of its `errno`.
+
+It is the `i64` twin of `checked`.
+
+- Parameter rc: The answer of the C call. A negative answer is a failure.
+- Returns: The answer.
+- Errors: NetError, the variant of `NetError.from_errno` for `errno`, when `rc` is negative.
+:##
+fn checked_count(i64 rc) i64 | NetError:
+    let i32 code = errno()
+    if (rc >= 0):
+        return Result.Ok(rc)
+    return Result.Err(NetError.from_errno(code))
+
+##:
 Makes a second descriptor over the same open socket.
 
 The function calls `dup()`. It is the socket twin of `fd_dup` of `<io/files>`, and
@@ -59,11 +90,7 @@ stays open.
   This prints `not copied`.
 :##
 public fn sock_dup(i32 fd) i32 | NetError:
-    let i32 copy = libc.dup(fd)
-    let i32 code = errno()
-    if (copy >= 0):
-        return Result.Ok(copy)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked(libc.dup(fd))??)
 
 ##:
 Closes a socket descriptor.
@@ -84,11 +111,7 @@ when the call fails.
   This prints `not closed`.
 :##
 public fn sock_close(i32 fd) i32 | NetError:
-    let i32 rc = libc.close(fd)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked(libc.close(fd))??)
 
 ##:
 Makes a `sockaddr_storage` of zero bytes for a C call that writes an address.
@@ -362,11 +385,7 @@ public fn sock_send_part(i32 fd, u8[] data, i64 part) i64 | NetError:
     let i64 want = data.len()
     if (want > part):
         want := part
-    let i64 sent = libc.send(fd, data, want, send_flags())
-    let i32 code = errno()
-    if (sent >= 0 as i64):
-        return Result.Ok(sent)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked_count(libc.send(fd, data, want, send_flags()))??)
 
 ##: The largest length of an array. A receive buffer is never longer. :##
 const i64 RECV_MAX = 2147483647
@@ -409,12 +428,8 @@ empty.
 :##
 public fn sock_recv(i32 fd, i64 max) u8[] | NetError:
     let u8[] buf = recv_buffer(max)
-    let i64 got = libc.recv(fd, poke buf, buf.len(), 0)
-    let i32 code = errno()
-    if (got >= 0 as i64):
-        buf.truncate(got)
-        return Result.Ok(buf)
-    return Result.Err(NetError.from_errno(code))
+    buf.truncate(checked_count(libc.recv(fd, poke buf, buf.len(), 0))??)
+    return Result.Ok(buf)
 
 ##:
 Sets a timeout option of a socket, through `setsockopt()`.
@@ -643,23 +658,13 @@ Connects, or binds, a new socket to one address.
 fn take_address(i32 fd, ptr sa, u32 salen, Use action, i32 backlog) i32 | NetError:
     match action:
         Use.Connect ->
-            let i32 rc = libc.connect(fd, sa, salen)
-            let i32 code = errno()
-            if (rc != 0):
-                return Result.Err(NetError.from_errno(code))
+            checked(libc.connect(fd, sa, salen))??
             return Result.Ok(fd)
         Use.Listen -> set_flag(fd, SO_REUSEADDR)
         Use.Bind -> ~
-    let i32 rc = libc.bind(fd, sa, salen)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(NetError.from_errno(code))
+    checked(libc.bind(fd, sa, salen))??
     match action:
-        Use.Listen ->
-            let i32 listened = libc.listen(fd, backlog)
-            let i32 listen_code = errno()
-            if (listened != 0):
-                return Result.Err(NetError.from_errno(listen_code))
+        Use.Listen -> checked(libc.listen(fd, backlog))??
         _ -> ~
     return Result.Ok(fd)
 
@@ -676,10 +681,7 @@ When a call fails, the function reads `errno`, then closes the socket.
 - Errors: NetError, from the `errno` of the call that failed.
 :##
 fn try_answer(ptr ai, i32 port, Use action, i32 backlog) i32 | NetError:
-    let i32 fd = libc.socket(ai.load_i32(AI_FAMILY_OFFSET), ai.load_i32(AI_SOCKTYPE_OFFSET), ai.load_i32(AI_PROTOCOL_OFFSET))
-    let i32 code = errno()
-    if (fd < 0):
-        return Result.Err(NetError.from_errno(code))
+    let i32 fd = checked(libc.socket(ai.load_i32(AI_FAMILY_OFFSET), ai.load_i32(AI_SOCKTYPE_OFFSET), ai.load_i32(AI_PROTOCOL_OFFSET)))??
     match ai.load_ptr(AI_ADDR_OFFSET):
         Maybe.Some(sa) ->
             put_port(sa, port)
