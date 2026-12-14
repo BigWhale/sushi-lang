@@ -611,17 +611,16 @@ public extend DateTime static parse_rfc3339(string text) DateTime | DateError:
     let i64 hours = 0
     let i64 minutes = 0
     let u8 mark = bytes[at]
-    if (mark == a'Z' or mark == a'z'):
-        at := at + 1
-    elif (mark == a'+' or mark == a'-'):
-        bad := misfit(bytes, at + 1, "dd:dd")
-        if (bad >= 0):
-            return Result.Err(DateError.Syntax(bad))
-        hours := number(bytes, at + 1, 2)
-        minutes := number(bytes, at + 4, 2)
-        at := at + 6
-    else:
-        return Result.Err(DateError.Syntax(at))
+    match mark:
+        a'Z' | a'z' -> at := at + 1
+        a'+' | a'-' ->
+            bad := misfit(bytes, at + 1, "dd:dd")
+            if (bad >= 0):
+                return Result.Err(DateError.Syntax(bad))
+            hours := number(bytes, at + 1, 2)
+            minutes := number(bytes, at + 4, 2)
+            at := at + 6
+        _ -> return Result.Err(DateError.Syntax(at))
     if (at != n):
         return Result.Err(DateError.Syntax(at))
     if (hours > 23 or minutes > 59):
