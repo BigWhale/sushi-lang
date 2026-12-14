@@ -295,18 +295,16 @@ public fn sock_peer_port(i32 fd) i32 | NetError:
     return Result.Ok(port_of(fd, true)??)
 
 ##:
-Gives the flags of each `send()`.
+Gives the flags of each `send()` and `sendto()`.
 
-Linux has no `SO_NOSIGPIPE`, so each send carries `MSG_NOSIGNAL`. On macOS each socket of
-the net modules has `SO_NOSIGPIPE`, so the flags are 0. Thus a send to a closed peer gives
-an error, and the process does not get SIGPIPE.
+Each send carries `MSG_NOSIGNAL`, on Linux and on macOS. Thus a send to a closed peer gives
+an error, and the process does not get SIGPIPE. Each write of the net modules to a socket
+is a `send()` or a `sendto()`, so no socket needs `SO_NOSIGPIPE`.
 
 - Returns: The flags.
 :##
 fn send_flags() i32:
-    if (SO_NOSIGPIPE == 0):
-        return MSG_NOSIGNAL
-    return 0
+    return MSG_NOSIGNAL
 
 ##: The most bytes that one `send()` call gets (1 GiB). macOS refuses a count above 2147483647. :##
 const i64 SEND_MAX = 1073741824
@@ -566,18 +564,6 @@ fn set_flag(i32 fd, i32 option) ~:
     libc.free(one)
 
 ##:
-Sets `SO_NOSIGPIPE` on a new socket, when the platform has the option.
-
-On macOS a send to a closed peer then gives an error, and the process does not get
-SIGPIPE. Linux has no `SO_NOSIGPIPE`; there each send carries `MSG_NOSIGNAL`.
-
-- Parameter fd: The new socket descriptor.
-:##
-fn no_sigpipe(i32 fd) ~:
-    if (SO_NOSIGPIPE != 0):
-        set_flag(fd, SO_NOSIGPIPE)
-
-##:
 Resolves a host through `getaddrinfo()`, with no service.
 
 The hints give `AF_UNSPEC`, so the answers can be of each family. A failure is an `EAI_*`
@@ -680,8 +666,7 @@ fn take_address(i32 fd, ptr sa, u32 salen, Use action, i32 backlog) i32 | NetErr
 ##:
 Tries one answer of `getaddrinfo()`: makes a socket and gives it the address.
 
-The socket gets `SO_NOSIGPIPE` where the platform has it. When a call fails, the function
-reads `errno`, then closes the socket.
+When a call fails, the function reads `errno`, then closes the socket.
 
 - Parameter ai: The `addrinfo`.
 - Parameter port: The port, in host byte order.
@@ -695,7 +680,6 @@ fn try_answer(ptr ai, i32 port, Use action, i32 backlog) i32 | NetError:
     let i32 code = errno()
     if (fd < 0):
         return Result.Err(NetError.from_errno(code))
-    no_sigpipe(fd)
     match ai.load_ptr(AI_ADDR_OFFSET):
         Maybe.Some(sa) ->
             put_port(sa, port)
@@ -890,8 +874,7 @@ Takes the next connection that waits on a listener.
 The function calls `accept()`, which also writes the address of the peer, so the peer
 costs no second C call. When the listener has a receive timeout (`sock_set_recv_timeout`),
 the function first waits for a connection with `poll()` for that time, on each platform.
-The new socket gets `SO_NOSIGPIPE` where the platform has it: an accepted socket does not
-get the option from the listener. The address is in the shape of
+The address is in the shape of
 `sock_peer`: the version (4, 6, or 0 for a family that is not IP), then the high and the
 low 64 bits. A v4 address is the low 32 bits of `low`. `TcpListener.accept()` of
 `<net/tcp>` makes an `IpAddr` from the three numbers.
@@ -919,7 +902,6 @@ public fn sock_tcp_accept(i32 fd) (i32, i32, u64, u64) | NetError:
     if (accepted < 0):
         libc.free(storage)
         return Result.Err(NetError.from_errno(code))
-    no_sigpipe(accepted)
     let (i32 version, u64 high, u64 low) = address_in(storage)
     libc.free(storage)
     return Result.Ok((accepted, version, high, low))
