@@ -141,7 +141,7 @@ Writes a 64-bit word as 8 big-endian bytes.
 :##
 fn put_be64(poke u8[] out, i64 last, u64 value) ~:
     foreach(i in 0..8):
-        out[last - (i as i64)] := ((value >> ((8 * i) as u64)) & 0xff) as u8
+        out[last - (i as i64)] := (value >> ((8 * i) as u64)) as u8
 
 ##:
 Makes the padding of a message: one `0x80` byte, zero bytes, and the length of the message
@@ -160,7 +160,7 @@ fn padding(u64 total, i64 block, i64 width) u8[]:
         zeros := zeros + block
     let u8[] out = from([0; 1 + zeros + width])
     out[0] := 0x80
-    let i64 last = (out.len() as i64) - 1
+    let i64 last = out.len() - 1
     put_be64(poke out, last, total.wrapping_mul(8))
     if (width > 8):
         put_be64(poke out, last - 8, total >> 61)
@@ -190,7 +190,7 @@ fn compress256(poke u32[8] state, u8[] block) ~:
     let u32 h = state[7]
     foreach(t in 0..64):
         let u32 big1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
-        let u32 ch = (e & f) ^ ((e ^ 0xFFFFFFFF) & g)
+        let u32 ch = (e & f) ^ (~e & g)
         let u32 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K256[t]).wrapping_add(w[t])
         let u32 big0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
         let u32 maj = (a & b) ^ (a & c) ^ (b & c)
@@ -280,7 +280,7 @@ public extend Sha256 finish(nom self) u8[]:
     let u8[] out = from([0; 32])
     foreach(i in 0..8):
         foreach(j in 0..4):
-            out[4 * i + j] := ((self.state[i] >> (24 - 8 * j) as u32) & 0xff) as u8
+            out[4 * i + j] := (self.state[i] >> (24 - 8 * j) as u32) as u8
     return out
 
 ##:
@@ -308,10 +308,8 @@ Runs the SHA-512 compression function on one block.
 fn compress512(poke u64[8] state, u8[] block) ~:
     let u64[80] w = [0; 80]
     foreach(t in 0..16):
-        let u64 word = 0
-        foreach(j in 0..8):
-            word := (word << 8) | (block[8 * t + j] as u64)
-        w[t] := word
+        let i32 p = 8 * t
+        w[t] := ((block[p] as u64) << 56) | ((block[p + 1] as u64) << 48) | ((block[p + 2] as u64) << 40) | ((block[p + 3] as u64) << 32) | ((block[p + 4] as u64) << 24) | ((block[p + 5] as u64) << 16) | ((block[p + 6] as u64) << 8) | (block[p + 7] as u64)
     foreach(t in 16..80):
         let u64 s0 = rotr64(w[t - 15], 1) ^ rotr64(w[t - 15], 8) ^ (w[t - 15] >> 7)
         let u64 s1 = rotr64(w[t - 2], 19) ^ rotr64(w[t - 2], 61) ^ (w[t - 2] >> 6)
@@ -326,7 +324,7 @@ fn compress512(poke u64[8] state, u8[] block) ~:
     let u64 h = state[7]
     foreach(t in 0..80):
         let u64 big1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41)
-        let u64 ch = (e & f) ^ ((e ^ 0xFFFFFFFFFFFFFFFF) & g)
+        let u64 ch = (e & f) ^ (~e & g)
         let u64 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K512[t]).wrapping_add(w[t])
         let u64 big0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39)
         let u64 maj = (a & b) ^ (a & c) ^ (b & c)
@@ -416,7 +414,7 @@ public extend Sha512 finish(nom self) u8[]:
     let u8[] out = from([0; 64])
     foreach(i in 0..8):
         foreach(j in 0..8):
-            out[8 * i + j] := ((self.state[i] >> (56 - 8 * j) as u64) & 0xff) as u8
+            out[8 * i + j] := (self.state[i] >> (56 - 8 * j) as u64) as u8
     return out
 
 ##:
