@@ -1,0 +1,50 @@
+# A wrapping add, sub or mul is one LLVM instruction at the call, with no nsw or nuw
+# flag and no overflow check, also in the trap mode. The call goes to no function.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: add_u32 call
+# EXPECT_IR_HOLDS: add_u32 = add i32
+# EXPECT_IR_LACKS: sub_u64 call
+# EXPECT_IR_HOLDS: sub_u64 = sub i64
+# EXPECT_IR_LACKS: mul_u64 call
+# EXPECT_IR_HOLDS: mul_u64 = mul i64
+# EXPECT_IR_LACKS: mul_u8 call
+# EXPECT_IR_HOLDS: mul_u8 = mul i8
+# EXPECT_IR_LACKS: add_i16 call
+# EXPECT_IR_HOLDS: add_i16 = add i16
+# EXPECT_IR_LACKS: mul_i64 call
+# EXPECT_IR_HOLDS: mul_i64 = mul i64
+# EXPECT_IR_HOLDS: plain_u32 @llvm.uadd.with.overflow.i32
+# EXPECT_STDOUT_EXACT: "0 18446744073709551615 18446744073709551614 1 -32768 -2 7\n"
+# EXPECT_RUNTIME_EXIT: 0
+
+fn add_u32(u32 a, u32 b) u32:
+    return a.wrapping_add(b)
+
+fn sub_u64(u64 a, u64 b) u64:
+    return a.wrapping_sub(b)
+
+fn mul_u64(u64 a, u64 b) u64:
+    return a.wrapping_mul(b)
+
+fn mul_u8(u8 a, u8 b) u8:
+    return a.wrapping_mul(b)
+
+fn add_i16(i16 a, i16 b) i16:
+    return a.wrapping_add(b)
+
+fn mul_i64(i64 a, i64 b) i64:
+    return a.wrapping_mul(b)
+
+fn plain_u32(u32 a, u32 b) u32:
+    return a + b
+
+fn main() i32:
+    let u32 r1 = add_u32(4294967295, 1)
+    let u64 r2 = sub_u64(0, 1)
+    let u64 r3 = mul_u64(18446744073709551615, 2)
+    let u8 r4 = mul_u8(255, 255)
+    let i16 r5 = add_i16(32767, 1)
+    let i64 r6 = mul_i64(9223372036854775807, 2)
+    let u32 r7 = plain_u32(3, 4)
+    println("{r1} {r2} {r3} {r4} {r5} {r6} {r7}")
+    return 0
