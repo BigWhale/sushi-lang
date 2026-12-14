@@ -360,7 +360,7 @@ a program cannot make one over a path of its own, so a TempDir cannot remove a d
 that it did not make.
 :##
 public opaque struct TempDir:
-    ##: The path of the directory, or an empty string after `remove()`. :##
+    ##: The path of the directory. :##
     string path
 
 ##:
@@ -397,7 +397,7 @@ public fn create_temp_dir(string prefix) TempDir | FileError:
 ##:
 Gives the path of the directory.
 
-- Returns: A copy of the path. It is empty after `remove()`.
+- Returns: A copy of the path.
 :##
 public extend TempDir path() string:
     return self.path.clone()
@@ -411,10 +411,7 @@ The call consumes the handle, so a failed removal cannot be tried again with the
 - Errors: FileError, when an entry cannot be removed.
 :##
 public extend TempDir remove(nom self) ~ | FileError:
-    let string target = self.path.clone()
-    self.path := ""
-    if (target.is_empty()):
-        return Result.Ok(~)
+    let string target = nom self.path
     remove_all(target)??
     return Result.Ok(~)
 
