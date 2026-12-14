@@ -3,7 +3,7 @@ A MessagePack decoder, written in Sushi. It decodes and does not encode.
 
 `decode` reads one whole buffer as exactly one value, and gives a `MsgValue` tree. There
 is no streaming entry. The `ext`, `fixext` and timestamp tags give
-`MpError.Unsupported`. The buffer must be less than 2 GiB. The decoder compares each
+`MpError.Unsupported`. The decoder compares each
 length prefix with the bytes that are left when it reads the prefix. Thus a length that
 the input cannot supply, `0xffffffff` included, is `Truncated` at the header.
 :##
@@ -210,7 +210,7 @@ fn take_map(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
 Reads one tag byte and decodes one value.
 
 The fix families (fixint, fixmap, fixarray, fixstr, negative fixint) are ranges of tags,
-so each one has an `if` guard. Each single-byte tag has an arm in the `match`.
+so each one has a range arm.
 
 - Parameter buf: The buffer.
 - Parameter cur: The cursor. It moves past the value.
@@ -219,17 +219,15 @@ so each one has an `if` guard. Each single-byte tag has an arm in the `match`.
 :##
 fn decode_value(peek u8[] buf, poke MpCursor cur) MsgValue | MpError:
     let u8 t = take(peek buf, poke cur)??
-    if (t <= 0x7f):
-        return Result.Ok(MsgValue.Int(t as i64))
-    if (t <= 0x8f):
-        return Result.Ok(take_map(peek buf, poke cur, (t & 0x0f) as i64)??)
-    if (t <= 0x9f):
-        return Result.Ok(take_arr(peek buf, poke cur, (t & 0x0f) as i64)??)
-    if (t <= 0xbf):
-        return Result.Ok(take_str(peek buf, poke cur, (t & 0x1f) as i64)??)
-    if (t >= 0xe0):
-        return Result.Ok(MsgValue.Int((t as i8) as i64))
     match t:
+        0x00..=0x7f ->
+            return Result.Ok(MsgValue.Int(t as i64))
+        0x80..=0x8f ->
+            return Result.Ok(take_map(peek buf, poke cur, (t & 0x0f) as i64)??)
+        0x90..=0x9f ->
+            return Result.Ok(take_arr(peek buf, poke cur, (t & 0x0f) as i64)??)
+        0xa0..=0xbf ->
+            return Result.Ok(take_str(peek buf, poke cur, (t & 0x1f) as i64)??)
         0xc0 ->
             return Result.Ok(MsgValue.Nil())
         0xc2 ->
@@ -271,6 +269,8 @@ fn decode_value(peek u8[] buf, poke MpCursor cur) MsgValue | MpError:
         0xde | 0xdf ->
             let i64 nmap = len(peek buf, poke cur, 2 * width(t, 0xde))??
             return Result.Ok(take_map(peek buf, poke cur, nmap)??)
+        0xe0..=0xff ->
+            return Result.Ok(MsgValue.Int((t as i8) as i64))
         _ ->
             return Result.Err(MpError.Unsupported(t))
 
@@ -356,13 +356,21 @@ match map_index(m, "b"):
 :##
 public fn map_index(MsgValue m, string key) Maybe@(i64):
     match m:
-        MsgValue.Map(pairs) ->
-            foreach(i in 0..pairs.len()):
-                if (is_key(pairs[i].0, key)):
-                    return Maybe.Some(i)
-            return Maybe.None()
-        _ ->
-            return Maybe.None()
+        MsgValue.Map(pairs) -> return pairs_index(pairs, key)
+        _ -> return Maybe.None()
+
+##:
+The position of a string key in the pairs of a map. The first key that matches wins.
+
+- Parameter pairs: The pairs of the map, in wire order.
+- Parameter key: The string key to find.
+- Returns: The position of the key, or `Maybe.None()` when the key is absent.
+:##
+fn pairs_index((MsgValue, MsgValue)[] pairs, string key) Maybe@(i64):
+    foreach(i in 0..pairs.len()):
+        if (is_key(pairs[i].0, key)):
+            return Maybe.Some(i)
+    return Maybe.None()
 
 ##:
 The value under a string key, as a deep copy. The tree does not change.
@@ -377,7 +385,7 @@ without a copy, use `map_index`.
 public fn map_get(MsgValue m, string key) Maybe@(MsgValue):
     match m:
         MsgValue.Map(pairs) ->
-            match map_index(m, key):
+            match pairs_index(pairs, key):
                 Maybe.Some(i) -> return Maybe.Some(pairs[i].1.clone())
                 Maybe.None() -> return Maybe.None()
         _ ->
@@ -394,7 +402,7 @@ The string under a string key. Only the string is copied, never the map.
 public fn map_get_str(MsgValue m, string key) Maybe@(string):
     match m:
         MsgValue.Map(pairs) ->
-            match map_index(m, key):
+            match pairs_index(pairs, key):
                 Maybe.Some(i) ->
                     match pairs[i].1:
                         MsgValue.Str(s) -> return Maybe.Some(s.clone())
@@ -414,7 +422,7 @@ The bool under a string key.
 public fn map_get_bool(MsgValue m, string key) Maybe@(bool):
     match m:
         MsgValue.Map(pairs) ->
-            match map_index(m, key):
+            match pairs_index(pairs, key):
                 Maybe.Some(i) ->
                     match pairs[i].1:
                         MsgValue.Bool(b) -> return Maybe.Some(b)

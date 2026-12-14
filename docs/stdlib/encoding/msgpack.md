@@ -252,10 +252,9 @@ fn main() i32:
   is no entry point that reads from a handle.
 - `ext`, `fixext`, and timestamp tags give `MpError.Unsupported` with the tag byte.
 - `show` does not escape string contents.
-- The decoder targets buffers below 2 GiB. A length prefix is checked against what is
-  left in the buffer as it is read, so a length the input cannot supply -- a hostile
-  `0xffffffff` included -- is `Truncated` at the header rather than part way through the
-  payload.
+- The decoder compares each length prefix with the bytes that are left in the buffer when
+  it reads the prefix. Thus a length that the input cannot supply, a hostile `0xffffffff`
+  included, is `Truncated` at the header and not part way through the payload.
 
 ## See also
 
