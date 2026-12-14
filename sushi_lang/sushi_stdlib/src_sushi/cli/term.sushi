@@ -516,9 +516,10 @@ of the text stays in the result, also an escape sequence after the cut.
 - Parameter b: The bytes of a valid UTF-8 text.
 - Parameter cols: The columns, 0 or more.
 - Parameter tail: The text to put at the cut. It is not used when no cluster is cut.
+- Parameter ascii: True only when every byte of `b` and of `tail` is ASCII.
 - Returns: The start of the text, with `tail` at the cut.
 :##
-fn cut(u8[] b, i64 cols, string tail) string:
+fn cut(u8[] b, i64 cols, string tail, bool ascii) string:
     let u8[] out = from([])
     let i64 used = 0
     let bool done = false
@@ -536,7 +537,7 @@ fn cut(u8[] b, i64 cols, string tail) string:
                 done := true
                 out.extend_str(tail)
         at := end
-    return string.from_bytes(nom out).realise("")
+    return __sushi_string_from_valid_bytes(nom out, ascii)
 
 ##:
 Gives a number of columns that is 0 or more.
@@ -591,7 +592,7 @@ the result, also those after the cut, so a reset at the end of a painted text st
   This prints `[a]`.
 :##
 public fn truncate(string text, i64 cols) string:
-    return cut(text.as_bytes(), at_least_zero(cols), "")
+    return cut(text.as_bytes(), at_least_zero(cols), "", text.is_ascii())
 
 ##:
 Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
@@ -623,8 +624,8 @@ public fn truncate_with(string text, i64 cols, string tail) string:
     let u8[] tb = tail.as_bytes()
     let i64 tail_cols = visible_columns(tb)
     if (tail_cols > limit):
-        return cut(tb, limit, "")
-    return cut(b, limit - tail_cols, tail)
+        return cut(tb, limit, "", tail.is_ascii())
+    return cut(b, limit - tail_cols, tail, text.is_ascii() and tail.is_ascii())
 
 ##:
 Gives a text with spaces after it, up to a number of columns. The text is measured with

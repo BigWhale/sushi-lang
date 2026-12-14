@@ -21,8 +21,8 @@ The gate holds these facts:
   answer);
 - only `src_sushi/collections/strings.sushi` (`StringBuilder.finish`, whose bytes are valid
   UTF-8 by construction), `src_sushi/encoding/base64.sushi`, `src_sushi/encoding/hex.sushi`
-  and `src_sushi/cli/term.sushi` (`Graphemes.next`, a cluster of a valid text) call
-  `__sushi_string_from_valid_bytes`;
+  and `src_sushi/cli/term.sushi` (`Graphemes.next`, a cluster of a valid text, and `cut`,
+  whole pieces of a valid text) call `__sushi_string_from_valid_bytes`;
 - no module of the backend other than `string_repair.py` writes the bytes of U+FFFD;
 - the checked string (`emit_checked_text`) has two callers: `string.from_bytes`
   (`slir/intrinsics.py`, `_string_from_bytes`) and `ptr.to_string` (`slir/foreign.py`,
