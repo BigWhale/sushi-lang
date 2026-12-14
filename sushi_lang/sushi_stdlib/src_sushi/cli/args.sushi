@@ -858,6 +858,18 @@ public extend Command parse_or_exit(string[] args) Matches:
                     exit(2)
 
 ##:
+Splits a long option word, `--name` or `--name=value`, at the first `=`.
+
+- Parameter word: The word, with `--` first.
+- Returns: The name, and `Some` of the value when the word holds `=`.
+:##
+fn long_parts(string word) (string, Maybe@(string)):
+    let string body = word[2..]
+    match body.split_once("="):
+        Maybe.Some((name, value)) -> return (name.clone(), Maybe.Some(value.clone()))
+        Maybe.None() -> return (body.clone(), Maybe.None())
+
+##:
 Reads the words of one level, from a start index, and goes down into a command.
 
 - Parameter cmd: The level.
@@ -885,32 +897,25 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
         elif (not only_words and word == "--"):
             only_words := true
         elif (not only_words and word.starts_with("--")):
-            let string name = word.get(2, word.len()).realise("")
-            let bool has_value = false
-            let string inline_value = ""
-            match word.find("="):
-                Maybe.Some(eq) ->
-                    name := word.get(2, eq).realise("")
-                    inline_value := word.get(eq + 1, word.len()).realise("")
-                    has_value := true
-                Maybe.None() -> has_value := false
+            let (string name, Maybe@(string) value) = long_parts(word)
             if (name == "help"):
-                if (has_value):
+                if (value.is_some()):
                     return Result.Err(fail(cmd, args, n, path, only_words, "--help takes no value"))
                 return Result.Err(ArgsError.Help(help_text(cmd, path)))
             let i64 at = find_long(cmd.items, name)
             if (at < 0):
                 return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: --{name}"))
             if (cmd.items[at].kind == Kind.Flag):
-                if (has_value):
+                if (value.is_some()):
                     return Result.Err(fail(cmd, args, n, path, only_words, "--{name} takes no value"))
                 bump(cmd, poke counts, at)
-            elif (has_value):
-                let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, inline_value)
-                if (problem != ""):
-                    return Result.Err(fail(cmd, args, n, path, only_words, problem))
             else:
-                pending := at
+                match value:
+                    Maybe.Some(text) ->
+                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, text)
+                        if (problem != ""):
+                            return Result.Err(fail(cmd, args, n, path, only_words, problem))
+                    Maybe.None() -> pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
             let i64 i = 0
             foreach(c in word[1..].chars()):
@@ -926,8 +931,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                     bump(cmd, poke counts, at)
                 else:
                     if (i + 1 < word.len()):
-                        let string rest = word.get(i + 1, word.len()).realise("")
-                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
+                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word[i + 1..])
                         if (problem != ""):
                             return Result.Err(fail(cmd, args, n, path, only_words, problem))
                     else:
