@@ -1,0 +1,50 @@
+# fd_mkstemp and mkdtemp give the template path with the six X replaced: ASCII, non-ASCII, repeated.
+# A missing directory gives NotFound.
+# EXPECT_STDOUT_EXACT: "file: true 14 true\nfile utf8: true 17 true\ndir: true 14 true\ndir utf8: true 17 true\nloop: 50\nfile missing: NotFound\ndir missing: NotFound\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/files>
+use <io/fs>
+
+fn file_case(string label, string stem) i32 | FileError:
+    let (i32 fd, string p) = fd_mkstemp("{stem}XXXXXX")??
+    fd_close(fd)??
+    println("{label}: {p.starts_with(stem)} {p.as_bytes().len()} {is_file(p)}")
+    remove(p)??
+    return Result.Ok(0)
+
+fn dir_case(string label, string stem) i32 | FileError:
+    let string p = mkdtemp("{stem}XXXXXX")??
+    println("{label}: {p.starts_with(stem)} {p.as_bytes().len()} {is_dir(p)}")
+    rmdir(p)??
+    return Result.Ok(0)
+
+fn body() i32 | FileError:
+    file_case("file", "./mh_tmp")??
+    file_case("file utf8", "./ž_café_")??
+    dir_case("dir", "./mh_dir")??
+    dir_case("dir utf8", "./ž_café_")??
+
+    let i32 count = 0
+    foreach (_ in 0..50):
+        let (i32 fd, string p) = fd_mkstemp("./mh_loopXXXXXX")??
+        fd_close(fd)??
+        if (p.as_bytes().len() == 15 and p.starts_with("./mh_loop")):
+            count := count + 1
+        remove(p)??
+    println("loop: {count}")
+
+    match fd_mkstemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("file missing: Ok")
+        Result.Err(FileError.NotFound) -> println("file missing: NotFound")
+        Result.Err(_) -> println("file missing: other")
+    match mkdtemp("/no/such/dir/mhXXXXXX"):
+        Result.Ok(_) -> println("dir missing: Ok")
+        Result.Err(FileError.NotFound) -> println("dir missing: NotFound")
+        Result.Err(_) -> println("dir missing: other")
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

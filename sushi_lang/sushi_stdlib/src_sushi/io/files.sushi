@@ -274,9 +274,9 @@ Gives the path that the C library wrote into a template buffer.
 - Parameter buf: The buffer, with the 0 byte at the end.
 - Returns: The path, repaired.
 :##
-fn template_path(u8[] buf) string:
-    let u8[] raw = buf[0..buf.len() - 1].clone()
-    return __sushi_string_repaired(nom raw)
+fn template_path(nom u8[] buf) string:
+    buf.truncate(buf.len() - 1)
+    return __sushi_string_repaired(nom buf)
 
 ##:
 Makes a new file with a unique name, and opens it.
@@ -302,7 +302,7 @@ public fn fd_mkstemp(string template) (i32, string) | FileError:
     let i32 code = errno()
     if (fd < 0):
         return Result.Err(FileError.from_errno(code))
-    return Result.Ok((fd, template_path(buf)))
+    return Result.Ok((fd, template_path(nom buf)))
 
 ##:
 Makes a new directory with a unique name.
@@ -328,7 +328,7 @@ public fn mkdtemp(string template) string | FileError:
     let Maybe@(ptr) made = libc.mkdtemp(poke buf)
     let i32 code = errno()
     match made:
-        Maybe.Some(_) -> return Result.Ok(template_path(buf))
+        Maybe.Some(_) -> return Result.Ok(template_path(nom buf))
         Maybe.None -> return Result.Err(FileError.from_errno(code))
 
 ##:
