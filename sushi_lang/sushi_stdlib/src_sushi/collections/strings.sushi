@@ -202,24 +202,6 @@ public extend string parse_i64(i32 base) Maybe@(i64):
         Maybe.None -> return Maybe.None()
 
 ##:
-Tests if the bytes of `t` are in `s` at the offset `at`.
-
-- Parameter s: The text to search.
-- Parameter t: The bytes to find.
-- Parameter at: The offset in `s`.
-- Returns: True when `s` holds all the bytes of `t` from `at`.
-:##
-fn bytes_match_at(string s, string t, i64 at) bool:
-    if (at < 0 or at + t.size() > s.size()):
-        return false
-    let u8[] hay = s.as_bytes()
-    let u8[] want = t.as_bytes()
-    foreach(i in 0..t.size()):
-        if (hay[at + i] != want[i]):
-            return false
-    return true
-
-##:
 Removes every repeat of `t` at the start of the text.
 
 An empty `t` gives the text unchanged.
@@ -235,7 +217,7 @@ public extend string trim_start_matches(string t) peek string:
     let i64 m = t.size()
     let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, k * m)):
+        while (self.as_bytes().eq_range(k * m, t.as_bytes())):
             k := k + 1
     if (k == 0):
         return self
@@ -257,7 +239,7 @@ public extend string trim_end_matches(string t) peek string:
     let i64 m = t.size()
     let i64 k = 0
     if (m > 0):
-        while (bytes_match_at(self, t, self.size() - (k + 1) * m)):
+        while (self.as_bytes().eq_range(self.size() - (k + 1) * m, t.as_bytes())):
             k := k + 1
     if (k == 0):
         return self
