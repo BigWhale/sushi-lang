@@ -1,0 +1,33 @@
+# The module converts an IoError and an MpError into a SlibError, so `??` passes
+# each one on in a function that answers `| SlibError`.
+# EXPECT_STDOUT_EXACT: "Io(NotFound)\nDecode\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/fs>
+use <encoding/msgpack>
+use <toolchain/slib>
+
+fn open_it(string path) ~ | SlibError:
+    let File f = open(path, FileMode.ReadB())??
+    f.close()
+    return Result.Ok(~)
+
+fn decode_it(u8[] bytes) MsgValue | SlibError:
+    return Result.Ok(decode(bytes)??)
+
+fn show_err(SlibError e) string:
+    match e:
+        SlibError.Io(IoError.NotFound) -> return "Io(NotFound)"
+        SlibError.Io(_) -> return "Io(another)"
+        SlibError.Decode(_) -> return "Decode"
+        _ -> return "another SlibError"
+
+fn main() i32:
+    match open_it("/tmp/sushi_slib_error_conversions/missing.slib"):
+        Result.Ok(_) -> println("Ok")
+        Result.Err(e) -> println(show_err(e))
+    let u8[] bad = from([0xc1])
+    match decode_it(bad):
+        Result.Ok(_) -> println("Ok")
+        Result.Err(e) -> println(show_err(e))
+    return 0
