@@ -10,9 +10,9 @@ recursive forms of mkdir() and remove()/rmdir().
 File implements Reader, Writer and Seek here. A File gets read_all() and read_text() from
 the default methods of Reader.
 
-Limitations: stat() costs two system calls, one stat and one lstat. walk() lists regular
-files only and does not follow a directory symlink, so a linked tree stays
-unvisited and a loop cannot form.
+Limitations: stat() costs one lstat, and one more stat for a symbolic link. walk()
+lists regular files only and does not follow a directory symlink, so a linked tree
+stays unvisited and a loop cannot form.
 :##
 
 public use <io/contracts>
@@ -42,17 +42,21 @@ public struct FileStat:
 ##:
 Reads the metadata of a path into one FileStat.
 
-The function makes two system calls: one stat, which follows a symbolic link and gives
-the size, the times and the mode, and one lstat, which gives is_symlink.
+The function makes one lstat. For a path that is not a symbolic link, that call gives
+all the fields. For a symbolic link, the function makes one more call, a stat, which
+follows the link and gives the size, the times and the mode of the target; is_symlink is
+then true.
 
 - Parameter path: The path to inspect.
 - Returns: The composed FileStat.
-- Errors: FileError, when the path cannot be read.
+- Errors: FileError, when the path cannot be read, or when a symbolic link has no target.
 :##
 public fn stat(string path) FileStat | FileError:
-    let (i64 size, i64 mt, i64 ct, i32 md) = path_stat(path, true)??
-    let bool link = is_symlink(path)??
-    return Result.Ok(FileStat(size, mt, ct, md, link))
+    let (i64 size, i64 mt, i64 ct, i32 md) = path_stat(path, false)??
+    if ((md & S_IFMT) != S_IFLNK):
+        return Result.Ok(FileStat(size, mt, ct, md, false))
+    let (i64 tsize, i64 tmt, i64 tct, i32 tmd) = path_stat(path, true)??
+    return Result.Ok(FileStat(tsize, tmt, tct, tmd, true))
 
 ##:
 Walks a directory tree and collects the regular files.
