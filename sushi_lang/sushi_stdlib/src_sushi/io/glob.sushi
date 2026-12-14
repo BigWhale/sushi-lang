@@ -214,7 +214,7 @@ Gives the path to list for a directory path.
 :##
 fn listing_path(string dir) string:
     if (dir == ""):
-        return ".".clone()
+        return "."
     return dir.clone()
 
 ##:
