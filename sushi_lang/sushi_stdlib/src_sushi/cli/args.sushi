@@ -584,8 +584,7 @@ Builds the usage line of a level.
 :##
 fn usage_line(Command cmd, string path) string:
     let string line = "usage: {path}"
-    foreach(i in 0..cmd.items.len()):
-        let Item item = cmd.items[i].clone()
+    foreach(item in cmd.items.iter()):
         if (item.kind != KIND_POSITIONAL):
             let string form = short_label(item)
             if (item.kind == KIND_OPTION):
@@ -595,8 +594,7 @@ fn usage_line(Command cmd, string path) string:
             if (item.repeat):
                 form := "{form}..."
             line := "{line} {form}"
-    foreach(i in 0..cmd.items.len()):
-        let Item item = cmd.items[i].clone()
+    foreach(item in cmd.items.iter()):
         if (item.kind == KIND_POSITIONAL):
             let string form = "<{item.long}>"
             if (item.optional or item.has_default):
@@ -688,11 +686,10 @@ Gives the width of the left column of the help: the longest label and two spaces
 :##
 fn help_width(Command cmd) i64:
     let i64 widest = "-h, --help".len()
-    foreach(i in 0..cmd.items.len()):
-        let Item item = cmd.items[i].clone()
-        let i64 size = option_label(item).len()
-        if (item.kind == KIND_POSITIONAL):
-            size := "<{item.long}>".len()
+    foreach(item in cmd.items.iter()):
+        let i64 size = item.long.len() + 2
+        if (item.kind != KIND_POSITIONAL):
+            size := option_label(item).len()
         if (size > widest):
             widest := size
     foreach(i in 0..cmd.commands.len()):
@@ -716,8 +713,7 @@ fn help_text(Command cmd, string path) string:
     let string text = "{cmd.about}\n\n{usage_line(cmd, path)}"
     if (positional_count(cmd) > 0):
         text := "{text}\n\nArguments:"
-        foreach(i in 0..cmd.items.len()):
-            let Item item = cmd.items[i].clone()
+        foreach(item in cmd.items.iter()):
             if (item.kind == KIND_POSITIONAL):
                 text := "{text}\n{help_row("<{item.long}>", "{item.help}{item_notes(item)}", width)}"
     if (cmd.commands.len() > 0):
@@ -727,8 +723,7 @@ fn help_text(Command cmd, string path) string:
                 Maybe.Some(c) -> text := "{text}\n{help_row(c.name, c.about, width)}"
                 Maybe.None() -> text := text.clone()
     text := "{text}\n\nOptions:"
-    foreach(i in 0..cmd.items.len()):
-        let Item item = cmd.items[i].clone()
+    foreach(item in cmd.items.iter()):
         if (item.kind != KIND_POSITIONAL):
             text := "{text}\n{help_row(option_label(item), "{item.help}{item_notes(item)}", width)}"
     return "{text}\n{help_row("-h, --help", "Print this help", width)}"
@@ -775,7 +770,7 @@ Tells if a help word follows a position. The scan stops at `--`. A help word is 
 :##
 fn help_follows(Command cmd, string[] args, i64 first) bool:
     foreach(i in first..args.len()):
-        let string word = args[i].clone()
+        let string word = args[i]
         if (word == "--"):
             return false
         if (word == "--help"):
@@ -913,7 +908,7 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
     let i64 pending = -1
     let i64 taken = 0
     foreach(n in start..args.len()):
-        let string word = args[n].clone()
+        let string word = args[n]
         if (pending >= 0):
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, pending, word)
             if (problem != ""):

@@ -1,0 +1,15 @@
+# The help of a level where a positional has the widest label: the positional sets the width of the left column.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "Copy files\n\nusage: cp [-f] <source> <destination-directory>\n\nArguments:\n  <source>                 The file to copy\n  <destination-directory>  Where to copy it\n\nOptions:\n  -f, --force              Overwrite a file\n  -h, --help               Print this help\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn main() i32:
+    let Command cmd = (Command.new("cp", "Copy files")
+        .flag("force", "Overwrite a file").short('f')
+        .positional("source", "The file to copy")
+        .positional("destination-directory", "Where to copy it"))
+    match cmd.parse(from(["cp", "--help"])):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(e.text())
+    return 0
