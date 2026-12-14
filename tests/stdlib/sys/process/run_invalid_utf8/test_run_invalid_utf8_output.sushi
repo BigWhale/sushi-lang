@@ -1,0 +1,16 @@
+# Output that is not UTF-8 gives `ProcessError.InvalidUtf8` with the offset of the first bad byte.
+# EXPECT_STDOUT_EXACT: "stdout at 2\nstderr at 1\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/process>
+
+fn report(string label, Result@(ProcessOutput, ProcessError) got) ~:
+    match got:
+        Result.Ok(_) -> println("{label} ok")
+        Result.Err(ProcessError.InvalidUtf8(at)) -> println("{label} at {at}")
+        Result.Err(_) -> println("{label} other")
+
+fn main() i32:
+    report("stdout", run("sh", "-c", "printf 'ab\\377'"))
+    report("stderr", run("sh", "-c", "printf 'a\\377' 1>&2"))
+    return 0

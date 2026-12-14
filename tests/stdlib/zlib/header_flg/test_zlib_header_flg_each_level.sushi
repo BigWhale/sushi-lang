@@ -1,0 +1,13 @@
+# zlib_compress writes the CMF byte 0x78 and the FLG byte of the level: 0x01 for levels
+# 0 and 1, 0x5e for 2 to 5, 0x9c for 6 and 0xda for 7 to 9.
+# EXPECT_STDOUT_EXACT: "0 78 01\n1 78 01\n2 78 5e\n3 78 5e\n4 78 5e\n5 78 5e\n6 78 9c\n7 78 da\n8 78 da\n9 78 da\n"
+
+use <compression/zlib>
+use <encoding/hex>
+
+fn main() i32:
+    foreach(level in 0..10):
+        match zlib_compress("Mostly Harmless".as_bytes(), level):
+            Result.Ok(z) -> println("{level} {encode(z[0..1])} {encode(z[1..2])}")
+            Result.Err(_) -> println("{level} error")
+    return 0

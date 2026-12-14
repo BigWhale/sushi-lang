@@ -185,7 +185,7 @@ public fn read_bytes(string path) u8[] | IoError:
     let File f = open(path, FileMode.Read())??
     let u8[] out = new()
     while (true):
-        let u8[] part = fd_read(f.fd, 65536 as i64)??
+        let u8[] part = fd_read(f.fd, 65536)??
         if (part.len() == 0):
             break
         out.extend(part)
@@ -538,7 +538,7 @@ fn canonical(string path) string | FileError:
     match found:
         Maybe.None -> return Result.Err(FileError.from_errno(code))
         Maybe.Some(_) ->
-            buf.truncate(buf.index_of(0 as u8).realise(buf.len()))
+            buf.truncate(buf.index_of(a'\0').realise(buf.len()))
             match string.from_bytes(nom buf):
                 Result.Ok(nom text) -> return Result.Ok(text)
                 Result.Err(_) -> return Result.Err(FileError.InvalidPath)
@@ -588,7 +588,7 @@ fn walk_into(string dir, poke string[] acc) ~ | FileError:
     let string[] names = read_dir(dir)??
     foreach(name in names.iter()):
         let string full = join(dir, name)
-        let (_, _, _, i32 md) = path_stat(full, false).realise((0 as i64, 0 as i64, 0 as i64, 0))
+        let (_, _, _, i32 md) = path_stat(full, false).realise((0, 0, 0, 0))
         let i32 kind = md & S_IFMT
         if (kind == S_IFDIR):
             walk_into(full, poke acc)??
@@ -696,12 +696,9 @@ mapping.
 :##
 public extend FileMode intent() i32:
     match self:
-        FileMode.Read -> return 0
-        FileMode.ReadB -> return 0
-        FileMode.Write -> return 1
-        FileMode.WriteB -> return 1
-        FileMode.Append -> return 2
-        FileMode.AppendB -> return 2
+        FileMode.Read | FileMode.ReadB -> return 0
+        FileMode.Write | FileMode.WriteB -> return 1
+        FileMode.Append | FileMode.AppendB -> return 2
 
 ##:
 Opens a file and takes ownership of its descriptor.
@@ -718,7 +715,7 @@ reads it carries ONE channel from end to end.
 - Errors: IoError, when the path could not be opened.
 :##
 public fn open(string path, FileMode mode) File | IoError:
-    let i32 fd = fd_open(path, mode.intent(), 420)??
+    let i32 fd = fd_open(path, mode.intent(), 0o644)??
     return Result.Ok(File(fd: fd, owned: true))
 
 ##:
@@ -859,7 +856,7 @@ The current file position, in bytes from the start.
 - Errors: IoError, when the descriptor cannot seek.
 :##
 public extend File tell(poke self) i64 | IoError:
-    return Result.Ok(self.seek(0 as i64, SeekFrom.Current)??)
+    return Result.Ok(self.seek(0, SeekFrom.Current)??)
 
 ##:
 Reads bytes at an offset, without moving the file position.

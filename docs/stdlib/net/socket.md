@@ -39,7 +39,7 @@ public error NetError:
 
 Two of the mappings are worth knowing:
 
-- **`TimedOut` covers `EAGAIN`.** Every socket this module creates is blocking, so `EAGAIN` from a read or a write can only mean the timeout you asked for expired — that is how POSIX reports a socket timeout, `connect` reporting `ETIMEDOUT` instead.
+- **`TimedOut` covers `EAGAIN`.** Every socket this module creates is blocking, so `EAGAIN` from a read or a write can only mean the timeout you asked for expired — that is how POSIX reports a socket timeout, `connect` reporting `ETIMEDOUT` instead. `EINPROGRESS` also gives `TimedOut`: a blocking `connect` gives it when the send timeout (`SO_SNDTIMEO`) expires, for example on Linux.
 - **`Closed` covers `EBADF`.** An operation on a descriptor that was already closed names the condition rather than falling through to `Other`.
 
 `ResolveFailed` is the one variant no `errno` reaches: `getaddrinfo` answers with an `EAI_*` code, which is not `errno` and whose sign is not even the same on macOS and Linux. `EAI_SYSTEM` is the exception: it means that the failure is in `errno`, and the function gives the `NetError` of that `errno`. `NetError.from_errno` in `<net/error>` is the one map from an `errno` to a variant.

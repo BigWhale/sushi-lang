@@ -136,7 +136,7 @@ public fn normalize(string path) string:
         else:
             kept.push(part.clone())
 
-    let string body = rebuild(kept)
+    let string body = "/".join(kept)
     if (rooted):
         return root.concat(body)
     if (body.is_empty()):
@@ -208,18 +208,7 @@ fn pop_or_keep_dotdot(poke List@(string) kept, bool rooted) ~:
                     kept.push("..")
                     return ~
             Maybe.None() -> ~
-        match kept.pop():
-            Maybe.Some(_) -> ~
-            Maybe.None() -> ~
+        kept.pop()
         return ~
     if (not rooted):
         kept.push("..")
-
-##:
-Joins the kept components with single separators.
-
-- Parameter kept: The components to join.
-- Returns: The joined body, or an empty string.
-:##
-fn rebuild(List@(string) kept) string:
-    return "/".join(kept)

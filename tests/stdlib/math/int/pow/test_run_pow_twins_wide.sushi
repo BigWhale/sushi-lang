@@ -1,0 +1,88 @@
+# checked_pow and saturating_pow on i32, i64, u32 and u64, at the edge of each type. Each
+# line is the checked result and the saturated result.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "-2147483648 -2147483648\nNone 2147483647\nNone 2147483647\n-1162261467 -1162261467\nNone 2147483647\nNone -2147483648\n2147395600 2147395600\nNone 2147483647\nNone 2147483647\n1977326743 1977326743\nNone 2147483647\n-9223372036854775808 -9223372036854775808\nNone 9223372036854775807\n4611686018427387904 4611686018427387904\n-4052555153018976267 -4052555153018976267\nNone 9223372036854775807\nNone -9223372036854775808\n9223372030926249001 9223372030926249001\nNone 9223372036854775807\nNone -9223372036854775808\n1000000000000000000 1000000000000000000\nNone 9223372036854775807\n2147483648 2147483648\nNone 4294967295\n3486784401 3486784401\nNone 4294967295\n4294836225 4294836225\nNone 4294967295\n1000000000 1000000000\nNone 4294967295\n9223372036854775808 9223372036854775808\nNone 18446744073709551615\n12157665459056928801 12157665459056928801\nNone 18446744073709551615\n18446744065119617025 18446744065119617025\nNone 18446744073709551615\n10000000000000000000 10000000000000000000\nNone 18446744073709551615\n"
+
+fn show@(T: Display)(Maybe@(T) m) string:
+    match m:
+        Maybe.Some(v) -> return "{v}"
+        Maybe.None() -> return "None"
+
+fn main() i32:
+    let i32 b_0 = -2
+    println("{show(b_0.checked_pow(31))} {b_0.saturating_pow(31)}")
+    let i32 b_1 = -2
+    println("{show(b_1.checked_pow(32))} {b_1.saturating_pow(32)}")
+    let i32 b_2 = 2
+    println("{show(b_2.checked_pow(31))} {b_2.saturating_pow(31)}")
+    let i32 b_3 = -3
+    println("{show(b_3.checked_pow(19))} {b_3.saturating_pow(19)}")
+    let i32 b_4 = -3
+    println("{show(b_4.checked_pow(20))} {b_4.saturating_pow(20)}")
+    let i32 b_5 = -3
+    println("{show(b_5.checked_pow(21))} {b_5.saturating_pow(21)}")
+    let i32 b_6 = 46340
+    println("{show(b_6.checked_pow(2))} {b_6.saturating_pow(2)}")
+    let i32 b_7 = 46341
+    println("{show(b_7.checked_pow(2))} {b_7.saturating_pow(2)}")
+    let i32 b_8 = -46341
+    println("{show(b_8.checked_pow(2))} {b_8.saturating_pow(2)}")
+    let i32 b_9 = 7
+    println("{show(b_9.checked_pow(11))} {b_9.saturating_pow(11)}")
+    let i32 b_10 = 7
+    println("{show(b_10.checked_pow(12))} {b_10.saturating_pow(12)}")
+    let i64 b_11 = -2
+    println("{show(b_11.checked_pow(63))} {b_11.saturating_pow(63)}")
+    let i64 b_12 = 2
+    println("{show(b_12.checked_pow(63))} {b_12.saturating_pow(63)}")
+    let i64 b_13 = 2
+    println("{show(b_13.checked_pow(62))} {b_13.saturating_pow(62)}")
+    let i64 b_14 = -3
+    println("{show(b_14.checked_pow(39))} {b_14.saturating_pow(39)}")
+    let i64 b_15 = -3
+    println("{show(b_15.checked_pow(40))} {b_15.saturating_pow(40)}")
+    let i64 b_16 = -3
+    println("{show(b_16.checked_pow(41))} {b_16.saturating_pow(41)}")
+    let i64 b_17 = 3037000499
+    println("{show(b_17.checked_pow(2))} {b_17.saturating_pow(2)}")
+    let i64 b_18 = 3037000500
+    println("{show(b_18.checked_pow(2))} {b_18.saturating_pow(2)}")
+    let i64 b_19 = -3037000500
+    println("{show(b_19.checked_pow(3))} {b_19.saturating_pow(3)}")
+    let i64 b_20 = 10
+    println("{show(b_20.checked_pow(18))} {b_20.saturating_pow(18)}")
+    let i64 b_21 = 10
+    println("{show(b_21.checked_pow(19))} {b_21.saturating_pow(19)}")
+    let u32 b_22 = 2
+    println("{show(b_22.checked_pow(31))} {b_22.saturating_pow(31)}")
+    let u32 b_23 = 2
+    println("{show(b_23.checked_pow(32))} {b_23.saturating_pow(32)}")
+    let u32 b_24 = 3
+    println("{show(b_24.checked_pow(20))} {b_24.saturating_pow(20)}")
+    let u32 b_25 = 3
+    println("{show(b_25.checked_pow(21))} {b_25.saturating_pow(21)}")
+    let u32 b_26 = 65535
+    println("{show(b_26.checked_pow(2))} {b_26.saturating_pow(2)}")
+    let u32 b_27 = 65536
+    println("{show(b_27.checked_pow(2))} {b_27.saturating_pow(2)}")
+    let u32 b_28 = 10
+    println("{show(b_28.checked_pow(9))} {b_28.saturating_pow(9)}")
+    let u32 b_29 = 10
+    println("{show(b_29.checked_pow(10))} {b_29.saturating_pow(10)}")
+    let u64 b_30 = 2
+    println("{show(b_30.checked_pow(63))} {b_30.saturating_pow(63)}")
+    let u64 b_31 = 2
+    println("{show(b_31.checked_pow(64))} {b_31.saturating_pow(64)}")
+    let u64 b_32 = 3
+    println("{show(b_32.checked_pow(40))} {b_32.saturating_pow(40)}")
+    let u64 b_33 = 3
+    println("{show(b_33.checked_pow(41))} {b_33.saturating_pow(41)}")
+    let u64 b_34 = 4294967295
+    println("{show(b_34.checked_pow(2))} {b_34.saturating_pow(2)}")
+    let u64 b_35 = 4294967296
+    println("{show(b_35.checked_pow(2))} {b_35.saturating_pow(2)}")
+    let u64 b_36 = 10
+    println("{show(b_36.checked_pow(19))} {b_36.saturating_pow(19)}")
+    let u64 b_37 = 10
+    println("{show(b_37.checked_pow(20))} {b_37.saturating_pow(20)}")
+    return 0

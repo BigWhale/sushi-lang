@@ -40,6 +40,37 @@ unsafe external "C" as libc because "the socket descriptor calls of the C librar
     fn recvfrom(i32 fd, poke u8[] buf, i64 count, i32 flags, ptr addr, ptr len) i64 = "recvfrom"
 
 ##:
+Gives the answer of a C call, or the error of its `errno`.
+
+Call the function directly on the C call, so that no other call changes `errno` before the
+function reads it.
+
+- Parameter rc: The answer of the C call. A negative answer is a failure.
+- Returns: The answer.
+- Errors: NetError, the variant of `NetError.from_errno` for `errno`, when `rc` is negative.
+:##
+fn checked(i32 rc) i32 | NetError:
+    let i32 code = errno()
+    if (rc >= 0):
+        return Result.Ok(rc)
+    return Result.Err(NetError.from_errno(code))
+
+##:
+Gives the answer of a C call that answers a count, or the error of its `errno`.
+
+It is the `i64` twin of `checked`.
+
+- Parameter rc: The answer of the C call. A negative answer is a failure.
+- Returns: The answer.
+- Errors: NetError, the variant of `NetError.from_errno` for `errno`, when `rc` is negative.
+:##
+fn checked_count(i64 rc) i64 | NetError:
+    let i32 code = errno()
+    if (rc >= 0):
+        return Result.Ok(rc)
+    return Result.Err(NetError.from_errno(code))
+
+##:
 Makes a second descriptor over the same open socket.
 
 The function calls `dup()`. It is the socket twin of `fd_dup` of `<io/files>`, and
@@ -59,11 +90,7 @@ stays open.
   This prints `not copied`.
 :##
 public fn sock_dup(i32 fd) i32 | NetError:
-    let i32 copy = libc.dup(fd)
-    let i32 code = errno()
-    if (copy >= 0):
-        return Result.Ok(copy)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked(libc.dup(fd))??)
 
 ##:
 Closes a socket descriptor.
@@ -84,11 +111,7 @@ when the call fails.
   This prints `not closed`.
 :##
 public fn sock_close(i32 fd) i32 | NetError:
-    let i32 rc = libc.close(fd)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked(libc.close(fd))??)
 
 ##:
 Makes a `sockaddr_storage` of zero bytes for a C call that writes an address.
@@ -351,22 +374,18 @@ peer gives an error, not SIGPIPE.
   or `NetError.TimedOut` when a send timeout expires).
 - Example:
   ```sushi
-  match sock_send_part(-1, from([1, 2, 3]), 2 as i64):
+  match sock_send_part(-1, from([1, 2, 3]), 2):
       Result.Ok(_) -> println("sent")
       Result.Err(_) -> println("not sent")
   ```
   This prints `not sent`.
 :##
 public fn sock_send_part(i32 fd, u8[] data, i64 part) i64 | NetError:
-    assert(part >= 1 as i64, "the part size of a send is less than 1")
+    assert(part >= 1, "the part size of a send is less than 1")
     let i64 want = data.len()
     if (want > part):
         want := part
-    let i64 sent = libc.send(fd, data, want, send_flags())
-    let i32 code = errno()
-    if (sent >= 0 as i64):
-        return Result.Ok(sent)
-    return Result.Err(NetError.from_errno(code))
+    return Result.Ok(checked_count(libc.send(fd, data, want, send_flags()))??)
 
 ##: The largest length of an array. A receive buffer is never longer. :##
 const i64 RECV_MAX = 2147483647
@@ -381,7 +400,7 @@ receive is then short. A negative count stops the program with RE2026.
 - Returns: A buffer of zero bytes. Its length is the count to receive.
 :##
 fn recv_buffer(i64 count) u8[]:
-    assert(count >= 0 as i64, "the count of a receive is negative")
+    assert(count >= 0, "the count of a receive is negative")
     if (count > RECV_MAX):
         return from([0; RECV_MAX])
     return from([0; count])
@@ -401,7 +420,7 @@ empty.
   `NetError.Closed` for a descriptor that is not open).
 - Example:
   ```sushi
-  match sock_recv(-1, 16 as i64):
+  match sock_recv(-1, 16):
       Result.Ok(_) -> println("received")
       Result.Err(_) -> println("not received")
   ```
@@ -409,12 +428,8 @@ empty.
 :##
 public fn sock_recv(i32 fd, i64 max) u8[] | NetError:
     let u8[] buf = recv_buffer(max)
-    let i64 got = libc.recv(fd, poke buf, buf.len(), 0)
-    let i32 code = errno()
-    if (got >= 0 as i64):
-        buf.truncate(got)
-        return Result.Ok(buf)
-    return Result.Err(NetError.from_errno(code))
+    buf.truncate(checked_count(libc.recv(fd, poke buf, buf.len(), 0))??)
+    return Result.Ok(buf)
 
 ##:
 Sets a timeout option of a socket, through `setsockopt()`.
@@ -463,7 +478,7 @@ fn recv_timeout_of(i32 fd) i32 | NetError:
     let i32 rc = libc.getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, tv, tv.offset(TIMEVAL_SIZE))
     let i32 code = errno()
     let i64 seconds = tv.load_i64(0)
-    let i64 micros = 0 as i64
+    let i64 micros = 0
     if (TIMEVAL_USEC_BYTES == 4):
         micros := tv.load_i32(TIMEVAL_USEC_OFFSET) as i64
     else:
@@ -472,7 +487,7 @@ fn recv_timeout_of(i32 fd) i32 | NetError:
     if (rc != 0):
         return Result.Err(NetError.from_errno(code))
     let i64 part = micros / 1000
-    if (micros % 1000 > 0 as i64):
+    if (micros % 1000 > 0):
         part := part + 1
     let i64 ms = seconds.saturating_mul(1000).saturating_add(part)
     return Result.Ok(ms.clamp(0, 2147483647) as i32)
@@ -594,6 +609,23 @@ fn lookup(Maybe@(string) node, i32 socktype, i32 flags) Maybe@(ptr) | NetError:
         return Result.Err(NetError.from_errno(code))
     return Result.Err(NetError.ResolveFailed)
 
+##: A walk of the `addrinfo` list of `getaddrinfo()`, in the order of the list. :##
+struct Answers:
+    ##: The next `addrinfo`, or `Maybe.None` at the end of the list. :##
+    Maybe@(ptr) at
+
+##:
+Gives the next `addrinfo` of the list.
+
+- Returns: The `addrinfo`, or `Maybe.None` at the end of the list.
+:##
+extend Answers next(poke self) Maybe@(ptr):
+    let Maybe@(ptr) here = self.at
+    match here:
+        Maybe.Some(ai) -> self.at := ai.load_ptr(AI_NEXT_OFFSET)
+        Maybe.None -> ~
+    return here
+
 ##:
 Gives the host of an address walk to `getaddrinfo()`.
 
@@ -643,23 +675,13 @@ Connects, or binds, a new socket to one address.
 fn take_address(i32 fd, ptr sa, u32 salen, Use action, i32 backlog) i32 | NetError:
     match action:
         Use.Connect ->
-            let i32 rc = libc.connect(fd, sa, salen)
-            let i32 code = errno()
-            if (rc != 0):
-                return Result.Err(NetError.from_errno(code))
+            checked(libc.connect(fd, sa, salen))??
             return Result.Ok(fd)
         Use.Listen -> set_flag(fd, SO_REUSEADDR)
         Use.Bind -> ~
-    let i32 rc = libc.bind(fd, sa, salen)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(NetError.from_errno(code))
+    checked(libc.bind(fd, sa, salen))??
     match action:
-        Use.Listen ->
-            let i32 listened = libc.listen(fd, backlog)
-            let i32 listen_code = errno()
-            if (listened != 0):
-                return Result.Err(NetError.from_errno(listen_code))
+        Use.Listen -> checked(libc.listen(fd, backlog))??
         _ -> ~
     return Result.Ok(fd)
 
@@ -676,10 +698,7 @@ When a call fails, the function reads `errno`, then closes the socket.
 - Errors: NetError, from the `errno` of the call that failed.
 :##
 fn try_answer(ptr ai, i32 port, Use action, i32 backlog) i32 | NetError:
-    let i32 fd = libc.socket(ai.load_i32(AI_FAMILY_OFFSET), ai.load_i32(AI_SOCKTYPE_OFFSET), ai.load_i32(AI_PROTOCOL_OFFSET))
-    let i32 code = errno()
-    if (fd < 0):
-        return Result.Err(NetError.from_errno(code))
+    let i32 fd = checked(libc.socket(ai.load_i32(AI_FAMILY_OFFSET), ai.load_i32(AI_SOCKTYPE_OFFSET), ai.load_i32(AI_PROTOCOL_OFFSET)))??
     match ai.load_ptr(AI_ADDR_OFFSET):
         Maybe.Some(sa) ->
             put_port(sa, port)
@@ -707,18 +726,12 @@ function gives the list to `freeaddrinfo()` on each path.
 :##
 fn first_answer(Maybe@(ptr) answers, i32 port, Use action, i32 backlog) i32 | NetError:
     let NetError last = NetError.Other
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match try_answer(ai, port, action, backlog):
-                    Result.Ok(fd) ->
-                        free_answers(answers)
-                        return Result.Ok(fd)
-                    Result.Err(e) -> last := e
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+    foreach(ai in Answers(answers)):
+        match try_answer(ai, port, action, backlog):
+            Result.Ok(fd) ->
+                free_answers(answers)
+                return Result.Ok(fd)
+            Result.Err(e) -> last := e
     free_answers(answers)
     return Result.Err(last)
 
@@ -851,19 +864,13 @@ public fn sock_dns_resolve(string host) string[] | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
     let string[] texts = from([])
     let ptr buffer = libc.malloc(NI_MAXHOST as i64)
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match ai.load_ptr(AI_ADDR_OFFSET):
-                    Maybe.Some(sa) ->
-                        match numeric_text_in(sa, ai.load_u32(AI_ADDRLEN_OFFSET), buffer):
-                            Maybe.Some(nom text) -> texts.push(text)
-                            Maybe.None -> ~
+    foreach(ai in Answers(answers)):
+        match ai.load_ptr(AI_ADDR_OFFSET):
+            Maybe.Some(sa) ->
+                match numeric_text_in(sa, ai.load_u32(AI_ADDRLEN_OFFSET), buffer):
+                    Maybe.Some(nom text) -> texts.push(text)
                     Maybe.None -> ~
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+            Maybe.None -> ~
     libc.free(buffer)
     free_answers(answers)
     return Result.Ok(texts)
@@ -955,9 +962,7 @@ public fn sock_peer_ip(i32 fd) string | NetError:
     let ptr storage = end_of(fd, true)??
     let Maybe@(string) text = numeric_text(storage, length_of(storage).load_u32(0))
     libc.free(storage)
-    match nom text:
-        Maybe.Some(nom rendered) -> return Result.Ok(rendered)
-        Maybe.None -> return Result.Err(NetError.ResolveFailed)
+    return Result.Ok(text.or_err(nom NetError.ResolveFailed)??)
 
 ##:
 Sends one datagram to a host and a port.
@@ -986,23 +991,17 @@ SIGPIPE.
 public fn sock_udp_send_to(i32 fd, u8[] data, string host, i32 port) i64 | NetError:
     let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_DGRAM, 0)??
     let NetError last = NetError.Other
-    let Maybe@(ptr) next = answers
-    let bool more = true
-    while (more):
-        match next:
-            Maybe.Some(ai) ->
-                match ai.load_ptr(AI_ADDR_OFFSET):
-                    Maybe.Some(sa) ->
-                        put_port(sa, port)
-                        let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, ai.load_u32(AI_ADDRLEN_OFFSET))
-                        let i32 code = errno()
-                        if (sent >= 0 as i64):
-                            free_answers(answers)
-                            return Result.Ok(sent)
-                        last := NetError.from_errno(code)
-                    Maybe.None -> last := NetError.InvalidAddress
-                next := ai.load_ptr(AI_NEXT_OFFSET)
-            Maybe.None -> more := false
+    foreach(ai in Answers(answers)):
+        match ai.load_ptr(AI_ADDR_OFFSET):
+            Maybe.Some(sa) ->
+                put_port(sa, port)
+                let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, ai.load_u32(AI_ADDRLEN_OFFSET))
+                let i32 code = errno()
+                if (sent >= 0):
+                    free_answers(answers)
+                    return Result.Ok(sent)
+                last := NetError.from_errno(code)
+            Maybe.None -> last := NetError.InvalidAddress
     free_answers(answers)
     return Result.Err(last)
 
@@ -1023,7 +1022,7 @@ arrive.
   `NetError.Closed` for a descriptor that is not open).
 - Example:
   ```sushi
-  match sock_udp_recv_from(-1, 16 as i64):
+  match sock_udp_recv_from(-1, 16):
       Result.Ok(_) -> println("received")
       Result.Err(_) -> println("not received")
   ```
@@ -1034,7 +1033,7 @@ public fn sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError:
     let ptr storage = new_storage()
     let i64 got = libc.recvfrom(fd, poke buf, buf.len(), 0, storage, length_of(storage))
     let i32 code = errno()
-    if (got < 0 as i64):
+    if (got < 0):
         libc.free(storage)
         return Result.Err(NetError.from_errno(code))
     buf.truncate(got)

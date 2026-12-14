@@ -604,7 +604,8 @@ let i32[] src = from([10, 20, 30, 40, 50, 60])
 out.extend_range(src, 2, 3)    # out is now [0, 30, 40, 50]
 ```
 
-`.extend(src)` is `extend_range(src, 0, src.len())`.
+`.extend(src)` is `extend_range(src, 0, src.len())`. `start` and `count` are index
+positions: they take a value of any integer type.
 
 ### `.extend_back(i32 dist, i32 count) -> ~`
 

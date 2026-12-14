@@ -1,0 +1,55 @@
+# checked_add and checked_sub on i8 and i16, against a reference in i64. i8 tests each
+# pair; i16 tests each value against each 257th value. Each line is the number of results
+# that are not equal to the reference; 0 is correct.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n0\n"
+
+fn wrong(Maybe@(i64) got, i64 want, i64 lo, i64 hi) bool:
+    if (want < lo or want > hi):
+        return not got.is_none()
+    return got.is_none() or got.realise(0) != want
+
+fn widen_i8(Maybe@(i8) m) Maybe@(i64):
+    match m:
+        Maybe.Some(v) -> return Maybe.Some(v as i64)
+        Maybe.None() -> return Maybe.None()
+
+fn probe_i8() i64:
+    let i64 bad = 0
+    let i64 first = -128
+    foreach(va in first..=127):
+        let i64 vb = -128
+        while (vb <= 127):
+            let i8 a = va as i8
+            let i8 b = vb as i8
+            if (wrong(widen_i8(a.checked_add(b)), va + vb, -128, 127)):
+                bad := bad + 1
+            if (wrong(widen_i8(a.checked_sub(b)), va - vb, -128, 127)):
+                bad := bad + 1
+            vb := vb + 1
+    return bad
+
+fn widen_i16(Maybe@(i16) m) Maybe@(i64):
+    match m:
+        Maybe.Some(v) -> return Maybe.Some(v as i64)
+        Maybe.None() -> return Maybe.None()
+
+fn probe_i16() i64:
+    let i64 bad = 0
+    let i64 first = -32768
+    foreach(va in first..=32767):
+        let i64 vb = -32768
+        while (vb <= 32767):
+            let i16 a = va as i16
+            let i16 b = vb as i16
+            if (wrong(widen_i16(a.checked_add(b)), va + vb, -32768, 32767)):
+                bad := bad + 1
+            if (wrong(widen_i16(a.checked_sub(b)), va - vb, -32768, 32767)):
+                bad := bad + 1
+            vb := vb + 257
+    return bad
+
+fn main() i32:
+    println("{probe_i8()}")
+    println("{probe_i16()}")
+    return 0

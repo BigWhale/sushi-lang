@@ -13,17 +13,19 @@ use <collections/strings>
 use <io/fs>
 use <sys/process>
 
-##: The kind of a flag. :##
-const i32 KIND_FLAG = 0
-##: The kind of an option that takes a value. :##
-const i32 KIND_OPTION = 1
-##: The kind of a positional. :##
-const i32 KIND_POSITIONAL = 2
+##: The kind of an item. :##
+enum Kind:
+    ##: A flag. :##
+    Flag
+    ##: An option that takes a value. :##
+    Option
+    ##: A positional. :##
+    Positional
 
 ##: One flag, option or positional of a level, with its modifiers. :##
 struct Item:
     ##: The kind: a flag, an option or a positional. :##
-    i32 kind
+    Kind kind
     ##: The long name, or the name of a positional. :##
     string long
     ##: The name of the value in the usage line. :##
@@ -178,7 +180,7 @@ Gives the name of an item as the messages of a fault show it.
 - Returns: The text that names the item: `--name` or `<name>`.
 :##
 fn item_label(Item item) string:
-    if (item.kind == KIND_POSITIONAL):
+    if (item.kind == Kind.Positional):
         return "<{item.long}>"
     return "--{item.long}"
 
@@ -204,28 +206,24 @@ or repeats. Such a positional would take the word of a command.
 - Parameter has_commands: True when the level has a command.
 :##
 fn check_open_positional(Command cmd, Item item, bool has_commands) ~:
-    if (has_commands and item.kind == KIND_POSITIONAL):
+    if (has_commands and item.kind == Kind.Positional):
         assert(not (item.optional or item.has_default or item.repeat), "{cmd.name}: {item_label(item)}: a level with commands cannot have an optional or repeated positional")
 
 ##:
-Stops the program when the first count positionals are in a wrong order.
+Stops the program when the positionals of a level are in a wrong order.
 
 - Parameter cmd: The level.
-- Parameter count: How many positionals, from the first, the check reads.
 :##
-fn check_positionals(Command cmd, i64 count) ~:
+fn check_positionals(Command cmd) ~:
     let bool seen_optional = false
     let bool seen_repeat = false
-    let i64 seen = 0
     foreach(i in 0..cmd.items.len()):
-        if (cmd.items[i].kind == KIND_POSITIONAL):
-            if (seen < count):
-                assert(not seen_repeat, "{cmd.name}: <{cmd.items[i].long}>: a positional cannot follow a repeated positional")
-                let bool is_optional = cmd.items[i].optional or cmd.items[i].has_default
-                assert(is_optional or not seen_optional, "{cmd.name}: <{cmd.items[i].long}>: a required positional cannot follow an optional positional")
-                seen_optional := seen_optional or is_optional
-                seen_repeat := cmd.items[i].repeat
-            seen := seen + 1
+        if (cmd.items[i].kind == Kind.Positional):
+            assert(not seen_repeat, "{cmd.name}: <{cmd.items[i].long}>: a positional cannot follow a repeated positional")
+            let bool is_optional = cmd.items[i].optional or cmd.items[i].has_default
+            assert(is_optional or not seen_optional, "{cmd.name}: <{cmd.items[i].long}>: a required positional cannot follow an optional positional")
+            seen_optional := seen_optional or is_optional
+            seen_repeat := cmd.items[i].repeat
 
 ##:
 Counts the positionals of a level.
@@ -236,7 +234,7 @@ Counts the positionals of a level.
 fn positional_count(Command cmd) i64:
     let i64 total = 0
     foreach(i in 0..cmd.items.len()):
-        if (cmd.items[i].kind == KIND_POSITIONAL):
+        if (cmd.items[i].kind == Kind.Positional):
             total := total + 1
     return total
 
@@ -249,13 +247,13 @@ Adds an item to a level, after the checks of its name.
 - Parameter metavar: The name of the value.
 - Parameter help: The text for the help.
 :##
-fn declare(poke Command cmd, i32 kind, string long, string metavar, string help) ~:
+fn declare(poke Command cmd, Kind kind, string long, string metavar, string help) ~:
     assert(not bad_name(long), "{cmd.name}: \"{long}\": a name cannot be empty, start with -, or hold = or a space")
-    if (kind != KIND_POSITIONAL):
+    if (kind != Kind.Positional):
         assert(long != "help", "{cmd.name}: --help: the name is reserved, every level has --help")
     assert(find_long(cmd.items, long) < 0, "{cmd.name}: {long}: declared twice")
-    if (kind == KIND_POSITIONAL):
-        check_positionals(cmd, positional_count(cmd))
+    if (kind == Kind.Positional):
+        check_positionals(cmd)
         assert(not last_positional_repeats(cmd), "{cmd.name}: <{long}>: a positional cannot follow a repeated positional")
     cmd.items.push(Item(kind, long.clone(), metavar.clone(), help.clone(), -1, false, false, false, false, "", from([]), false))
     cmd.has_last := true
@@ -267,7 +265,7 @@ Tells if a name is not allowed for an item.
 - Returns: True when the name is empty, starts with `-`, or holds `=` or a space.
 :##
 fn bad_name(string name) bool:
-    return name == "" or name.starts_with("-") or name.find("=").is_some() or name.find(" ").is_some()
+    return name.is_empty() or name.starts_with("-") or name.contains("=") or name.contains(" ")
 
 ##:
 Tells if the last positional of a level is a repeated positional.
@@ -278,7 +276,7 @@ Tells if the last positional of a level is a repeated positional.
 fn last_positional_repeats(Command cmd) bool:
     let bool repeats = false
     foreach(i in 0..cmd.items.len()):
-        if (cmd.items[i].kind == KIND_POSITIONAL):
+        if (cmd.items[i].kind == Kind.Positional):
             repeats := cmd.items[i].repeat
     return repeats
 
@@ -329,7 +327,7 @@ Declares a flag, an option with no value. The next modifiers change this flag.
   This prints `ok`. A name that the level declares already, or `help`, stops the program with RE2026.
 :##
 public extend Command flag(nom self, string long, string help) Command:
-    declare(poke self, KIND_FLAG, long, "", help)
+    declare(poke self, Kind.Flag, long, "", help)
     return self
 
 ##:
@@ -349,7 +347,7 @@ Declares an option that takes a value. The next modifiers change this option.
   This prints `ok`.
 :##
 public extend Command option(nom self, string long, string metavar, string help) Command:
-    declare(poke self, KIND_OPTION, long, metavar, help)
+    declare(poke self, Kind.Option, long, metavar, help)
     return self
 
 ##:
@@ -370,7 +368,7 @@ default.
   This prints `ok`. A positional after a repeated positional stops the program with RE2026.
 :##
 public extend Command positional(nom self, string name, string help) Command:
-    declare(poke self, KIND_POSITIONAL, name, "", help)
+    declare(poke self, Kind.Positional, name, "", help)
     return self
 
 ##:
@@ -389,13 +387,11 @@ Adds a command to the level. After this call no modifier has an item to change.
   This prints `ok`. Two commands with one name stop the program with RE2026.
 :##
 public extend Command command(nom self, Command cmd) Command:
-    check_positionals(self, positional_count(self))
+    check_positionals(self)
     foreach(i in 0..self.items.len()):
         check_open_positional(self, self.items[i], true)
-    foreach(i in 0..self.commands.len()):
-        match self.commands.get(i):
-            Maybe.Some(other) -> assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
-            Maybe.None() -> assert(false, "{self.name}: a command is missing")
+    foreach(other in self.commands.iter()):
+        assert(other.name != cmd.name, "{self.name}: {cmd.name}: the command is declared twice")
     self.commands.push(cmd.clone())
     self.has_last := false
     return self
@@ -419,7 +415,7 @@ public extend Command short(nom self, char c) Command:
     let i64 at = last_index(self, "short")
     let i64 code = char_code(c)
     let string label = item_label(self.items[at])
-    assert(self.items[at].kind != KIND_POSITIONAL, "{self.name}: {label}: a positional has no short form")
+    assert(self.items[at].kind != Kind.Positional, "{self.name}: {label}: a positional has no short form")
     assert(is_short_char(code), "{self.name}: {label}: a short form is an ASCII letter or digit")
     assert(code != 104, "{self.name}: {label}: -h is reserved, every level has -h")
     assert(find_short(self.items, code) < 0, "{self.name}: {label}: the short form is used twice")
@@ -442,7 +438,7 @@ and a positional takes all the positionals that are left.
 :##
 public extend Command repeat(nom self) Command:
     let i64 at = last_index(self, "repeat")
-    assert(not (self.items[at].kind == KIND_POSITIONAL and self.items[at].has_default), "{self.name}: {item_label(self.items[at])}: a repeated positional has no default")
+    assert(not (self.items[at].kind == Kind.Positional and self.items[at].has_default), "{self.name}: {item_label(self.items[at])}: a repeated positional has no default")
     self.items[at].repeat := true
     check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
@@ -464,7 +460,7 @@ option has no default: the two together stop the program with RE2026.
 :##
 public extend Command required(nom self) Command:
     let i64 at = last_index(self, "required")
-    assert(self.items[at].kind == KIND_OPTION, "{self.name}: {item_label(self.items[at])}: only an option can be required")
+    assert(self.items[at].kind == Kind.Option, "{self.name}: {item_label(self.items[at])}: only an option can be required")
     assert(not self.items[at].has_default, "{self.name}: {item_label(self.items[at])}: an option cannot be required and have a default")
     self.items[at].required := true
     return self
@@ -484,7 +480,7 @@ Makes the last positional optional: the user can leave it out.
 :##
 public extend Command optional(nom self) Command:
     let i64 at = last_index(self, "optional")
-    assert(self.items[at].kind == KIND_POSITIONAL, "{self.name}: {item_label(self.items[at])}: only a positional can be optional")
+    assert(self.items[at].kind == Kind.Positional, "{self.name}: {item_label(self.items[at])}: only a positional can be optional")
     self.items[at].optional := true
     check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
@@ -508,8 +504,8 @@ a default is optional.
 public extend Command default(nom self, string value) Command:
     let i64 at = last_index(self, "default")
     let string label = item_label(self.items[at])
-    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {label}: a flag has no default")
-    assert(not (self.items[at].kind == KIND_POSITIONAL and self.items[at].repeat), "{self.name}: {label}: a repeated positional has no default")
+    assert(self.items[at].kind != Kind.Flag, "{self.name}: {label}: a flag has no default")
+    assert(not (self.items[at].kind == Kind.Positional and self.items[at].repeat), "{self.name}: {label}: a repeated positional has no default")
     assert(not self.items[at].required, "{self.name}: {label}: an option cannot be required and have a default")
     self.items[at].has_default := true
     self.items[at].default_value := value.clone()
@@ -536,11 +532,10 @@ Limits the value of the last option or positional to a list of words.
 public extend Command choices(nom self, string[] words) Command:
     let i64 at = last_index(self, "choices")
     let string label = item_label(self.items[at])
-    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {label}: a flag has no choices")
+    assert(self.items[at].kind != Kind.Flag, "{self.name}: {label}: a flag has no choices")
     assert(words.len() > 0, "{self.name}: {label}: the list of choices is empty")
     self.items[at].choices := words.clone()
     check_value_rules(self.name, self.items[at])
-    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -559,10 +554,9 @@ Makes the value of the last option or positional a decimal integer in the range 
 :##
 public extend Command integer(nom self) Command:
     let i64 at = last_index(self, "integer")
-    assert(self.items[at].kind != KIND_FLAG, "{self.name}: {item_label(self.items[at])}: a flag has no integer value")
+    assert(self.items[at].kind != Kind.Flag, "{self.name}: {item_label(self.items[at])}: a flag has no integer value")
     self.items[at].integer := true
     check_value_rules(self.name, self.items[at])
-    check_open_positional(self, self.items[at], self.commands.len() > 0)
     return self
 
 ##:
@@ -588,9 +582,9 @@ fn usage_line(Command cmd, string path) string:
     line.push("usage: ")
     line.push(path)
     foreach(item in cmd.items.iter()):
-        if (item.kind != KIND_POSITIONAL):
+        if (item.kind != Kind.Positional):
             let string form = short_label(item)
-            if (item.kind == KIND_OPTION):
+            if (item.kind == Kind.Option):
                 form := "{form} {item.metavar}"
             if (not item.required):
                 form := "[{form}]"
@@ -599,7 +593,7 @@ fn usage_line(Command cmd, string path) string:
             line.push(" ")
             line.push(form)
     foreach(item in cmd.items.iter()):
-        if (item.kind == KIND_POSITIONAL):
+        if (item.kind == Kind.Positional):
             let string form = "<{item.long}>"
             if (item.optional or item.has_default):
                 form := "[{form}]"
@@ -621,7 +615,7 @@ fn option_label(Item item) string:
     let string label = "    --{item.long}"
     if (item.short >= 0):
         label := "{short_label(item)}, --{item.long}"
-    if (item.kind == KIND_OPTION):
+    if (item.kind == Kind.Option):
         label := "{label} {item.metavar}"
     return label
 
@@ -670,16 +664,13 @@ fn help_width(Command cmd) i64:
     let i64 widest = "-h, --help".len()
     foreach(item in cmd.items.iter()):
         let i64 size = item.long.len() + 2
-        if (item.kind != KIND_POSITIONAL):
+        if (item.kind != Kind.Positional):
             size := option_label(item).len()
         if (size > widest):
             widest := size
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (c.name.len() > widest):
-                    widest := c.name.len()
-            Maybe.None() -> widest := widest
+    foreach(c in cmd.commands.iter()):
+        if (c.name.len() > widest):
+            widest := c.name.len()
     return widest + 2
 
 ##:
@@ -699,20 +690,17 @@ fn help_text(Command cmd, string path) string:
     if (positional_count(cmd) > 0):
         text.push("\n\nArguments:")
         foreach(item in cmd.items.iter()):
-            if (item.kind == KIND_POSITIONAL):
+            if (item.kind == Kind.Positional):
                 text.push("\n")
                 text.push(help_row("<{item.long}>", "{item.help}{item_notes(item)}", width))
     if (cmd.commands.len() > 0):
         text.push("\n\nCommands:")
-        foreach(i in 0..cmd.commands.len()):
-            match cmd.commands.get(i):
-                Maybe.Some(c) ->
-                    text.push("\n")
-                    text.push(help_row(c.name, c.about, width))
-                Maybe.None() -> text.push("")
+        foreach(c in cmd.commands.iter()):
+            text.push("\n")
+            text.push(help_row(c.name, c.about, width))
     text.push("\n\nOptions:")
     foreach(item in cmd.items.iter()):
-        if (item.kind != KIND_POSITIONAL):
+        if (item.kind != Kind.Positional):
             text.push("\n")
             text.push(help_row(option_label(item), "{item.help}{item_notes(item)}", width))
     text.push("\n")
@@ -746,7 +734,7 @@ fn group_has_help(Command cmd, string word, i64 first) bool:
         if (code == 104):
             return true
         let i64 at = find_short(cmd.items, code)
-        if (at >= 0 and cmd.items[at].kind != KIND_FLAG):
+        if (at >= 0 and cmd.items[at].kind != Kind.Flag):
             return false
     return false
 
@@ -796,30 +784,12 @@ Builds the line that lists the commands of a level.
 fn command_list(Command cmd) string:
     let StringBuilder line = StringBuilder.new()
     line.push("commands: ")
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (i > 0):
-                    line.push(", ")
-                line.push(c.name)
-            Maybe.None() -> line.push("")
+    let string separator = ""
+    foreach(c in cmd.commands.iter()):
+        line.push(separator)
+        line.push(c.name)
+        separator := ", "
     return line.finish()
-
-##:
-Finds a command of a level by its word.
-
-- Parameter cmd: The level.
-- Parameter word: The word.
-- Returns: The index of the command, or -1.
-:##
-fn find_command(Command cmd, string word) i64:
-    foreach(i in 0..cmd.commands.len()):
-        match cmd.commands.get(i):
-            Maybe.Some(c) ->
-                if (c.name == word):
-                    return i
-            Maybe.None() -> return -1
-    return -1
 
 ##:
 Reads the words of a command line against the table.
@@ -882,6 +852,18 @@ public extend Command parse_or_exit(string[] args) Matches:
                     exit(2)
 
 ##:
+Splits a long option word, `--name` or `--name=value`, at the first `=`.
+
+- Parameter word: The word, with `--` first.
+- Returns: The name, and `Some` of the value when the word holds `=`.
+:##
+fn long_parts(string word) (string, Maybe@(string)):
+    let string body = word[2..]
+    match body.split_once("="):
+        Maybe.Some((name, value)) -> return (name.clone(), Maybe.Some(value.clone()))
+        Maybe.None() -> return (body.clone(), Maybe.None())
+
+##:
 Reads the words of one level, from a start index, and goes down into a command.
 
 - Parameter cmd: The level.
@@ -892,7 +874,7 @@ Reads the words of one level, from a start index, and goes down into a command.
 - Errors: `ArgsError.Usage` for the errors of `parse`, an unknown command, or a missing command.
 :##
 fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | ArgsError:
-    check_positionals(cmd, positional_count(cmd))
+    check_positionals(cmd)
     let i64[] counts = from([0; cmd.items.len()])
     let i64[] given_at = from([])
     let string[] given_text = from([])
@@ -909,32 +891,25 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
         elif (not only_words and word == "--"):
             only_words := true
         elif (not only_words and word.starts_with("--")):
-            let string name = word.get(2, word.len()).realise("")
-            let bool has_value = false
-            let string inline_value = ""
-            match word.find("="):
-                Maybe.Some(eq) ->
-                    name := word.get(2, eq).realise("")
-                    inline_value := word.get(eq + 1, word.len()).realise("")
-                    has_value := true
-                Maybe.None() -> has_value := false
+            let (string name, Maybe@(string) value) = long_parts(word)
             if (name == "help"):
-                if (has_value):
+                if (value.is_some()):
                     return Result.Err(fail(cmd, args, n, path, only_words, "--help takes no value"))
                 return Result.Err(ArgsError.Help(help_text(cmd, path)))
             let i64 at = find_long(cmd.items, name)
             if (at < 0):
                 return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: --{name}"))
-            if (cmd.items[at].kind == KIND_FLAG):
-                if (has_value):
+            if (cmd.items[at].kind == Kind.Flag):
+                if (value.is_some()):
                     return Result.Err(fail(cmd, args, n, path, only_words, "--{name} takes no value"))
                 bump(cmd, poke counts, at)
-            elif (has_value):
-                let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, inline_value)
-                if (problem != ""):
-                    return Result.Err(fail(cmd, args, n, path, only_words, problem))
             else:
-                pending := at
+                match value:
+                    Maybe.Some(text) ->
+                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, text)
+                        if (problem != ""):
+                            return Result.Err(fail(cmd, args, n, path, only_words, problem))
+                    Maybe.None() -> pending := at
         elif (not only_words and word.starts_with("-") and word != "-"):
             let i64 i = 0
             foreach(c in word[1..].chars()):
@@ -946,12 +921,11 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                     if (group_has_help(cmd, word, i + 1)):
                         return Result.Err(ArgsError.Help(help_text(cmd, path)))
                     return Result.Err(fail(cmd, args, n, path, only_words, "unknown option: -{c}"))
-                if (cmd.items[at].kind == KIND_FLAG):
+                if (cmd.items[at].kind == Kind.Flag):
                     bump(cmd, poke counts, at)
                 else:
                     if (i + 1 < word.len()):
-                        let string rest = word.get(i + 1, word.len()).realise("")
-                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, rest)
+                        let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word[i + 1..])
                         if (problem != ""):
                             return Result.Err(fail(cmd, args, n, path, only_words, problem))
                     else:
@@ -962,13 +936,10 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
             if (at < 0):
                 if (cmd.commands.len() == 0 or only_words):
                     return Result.Err(fail(cmd, args, n, path, only_words, "too many arguments: {word}"))
-                let i64 found = find_command(cmd, word)
-                if (found < 0):
-                    return Result.Err(fail(cmd, args, n, path, only_words, "unknown command: {word}\n{command_list(cmd)}"))
-                let string lacking = first_absent(cmd, counts)
-                let List@(Matches) children = List.new()
-                match cmd.commands.get(found):
-                    Maybe.Some(chosen) ->
+                foreach(chosen in cmd.commands.iter()):
+                    if (chosen.name == word):
+                        let string lacking = first_absent(cmd, counts)
+                        let List@(Matches) children = List.new()
                         match parse_level(chosen, args, n + 1, "{path} {word}"):
                             Result.Err(ArgsError.Help(nom text)) -> return Result.Err(ArgsError.Help(text))
                             Result.Err(nom e) ->
@@ -976,10 +947,10 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                                     return Result.Err(usage_error(cmd, path, lacking))
                                 return Result.Err(e)
                             Result.Ok(nom sub) -> children.push(sub)
-                    Maybe.None() -> return Result.Err(usage_error(cmd, path, "{word}: the command is missing"))
-                if (lacking != ""):
-                    return Result.Err(usage_error(cmd, path, lacking))
-                return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+                        if (lacking != ""):
+                            return Result.Err(usage_error(cmd, path, lacking))
+                        return Result.Ok(Matches(cmd.name.clone(), path.clone(), cmd.items.clone(), counts, given_at, given_text, children))
+                return Result.Err(fail(cmd, args, n, path, only_words, "unknown command: {word}\n{command_list(cmd)}"))
             let string problem = take(cmd, poke counts, poke given_at, poke given_text, at, word)
             if (problem != ""):
                 return Result.Err(fail(cmd, args, n, path, only_words, problem))
@@ -1013,7 +984,7 @@ Checks a value against the choices and the integer rule of an item.
 fn value_problem(Item item, string text) string:
     if (item.choices.len() > 0 and not item.choices.contains(text)):
         return "{item_label(item)} must be one of {choice_list(item)}: {text}"
-    if (item.integer and not text.parse_i64(10).is_some()):
+    if (item.integer and text.parse_i64(10).is_none()):
         return "{item_label(item)} needs an integer: {text}"
     return ""
 
@@ -1047,7 +1018,7 @@ fn positional_slot(Item[] items, i64 taken) i64:
     let i64 seen = 0
     let i64 last = -1
     foreach(i in 0..items.len()):
-        if (items[i].kind == KIND_POSITIONAL):
+        if (items[i].kind == Kind.Positional):
             if (seen == taken):
                 return i
             seen := seen + 1
@@ -1065,11 +1036,11 @@ Finds the first required option or required positional that the user did not giv
 :##
 fn first_absent(Command cmd, i64[] counts) string:
     foreach(i in 0..cmd.items.len()):
-        if (cmd.items[i].kind == KIND_OPTION and cmd.items[i].required and counts[i] == 0):
+        if (cmd.items[i].kind == Kind.Option and cmd.items[i].required and counts[i] == 0):
             return "missing option: {item_label(cmd.items[i])}"
     foreach(i in 0..cmd.items.len()):
         let bool can_miss = cmd.items[i].optional or cmd.items[i].has_default
-        if (cmd.items[i].kind == KIND_POSITIONAL and not can_miss and counts[i] == 0):
+        if (cmd.items[i].kind == Kind.Positional and not can_miss and counts[i] == 0):
             return "missing argument: {item_label(cmd.items[i])}"
     return ""
 
@@ -1095,7 +1066,7 @@ Gives the index of a flag, or stops the program when the name is not a flag of t
 fn flag_index(Matches m, string name, string read) i64:
     let i64 at = find_long(m.items, name)
     assert(at >= 0, "{m.path}: {name}: .{read}() reads a name that the level does not declare")
-    assert(m.items[at].kind == KIND_FLAG, "{m.path}: {name}: .{read}() reads a flag, and this is not a flag")
+    assert(m.items[at].kind == Kind.Flag, "{m.path}: {name}: .{read}() reads a flag, and this is not a flag")
     return at
 
 ##:
@@ -1150,7 +1121,7 @@ Gives the index of an option or a positional, or stops the program when the name
 fn value_index(Matches m, string name, string read) i64:
     let i64 at = find_long(m.items, name)
     assert(at >= 0, "{m.path}: {name}: .{read}() reads a name that the level does not declare")
-    assert(m.items[at].kind != KIND_FLAG, "{m.path}: {name}: .{read}() reads a value, and this is a flag")
+    assert(m.items[at].kind != Kind.Flag, "{m.path}: {name}: .{read}() reads a value, and this is a flag")
     return at
 
 ##:

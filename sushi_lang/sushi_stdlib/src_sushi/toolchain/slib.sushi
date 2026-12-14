@@ -103,16 +103,20 @@ public struct SlibLibrary:
     SlibSizes sizes
 
 ##:
-Opens a file to read bytes.
+Turns the error of an open, a read or a seek into the one error of the reader.
 
-- Parameter path: The path of the file.
-- Returns: The open file.
-- Errors: `SlibError.Io` when the open fails.
+- Returns: `SlibError.Io` with the `IoError`.
 :##
-fn open_library(string path) File | SlibError:
-    match open(path, FileMode.ReadB()):
-        Result.Ok(nom f) -> return Result.Ok(f)
-        Result.Err(e) -> return Result.Err(SlibError.Io(e))
+extend IoError as SlibError:
+    return SlibError.Io(self)
+
+##:
+Turns the error of the MessagePack decoder into the one error of the reader.
+
+- Returns: `SlibError.Decode` with the `MpError`.
+:##
+extend MpError as SlibError:
+    return SlibError.Decode(self)
 
 ##:
 Gives the size of an open file, and puts the file back at its start.
@@ -122,13 +126,9 @@ Gives the size of an open file, and puts the file back at its start.
 - Errors: `SlibError.Io` when a seek fails.
 :##
 fn file_size(poke File f) u64 | SlibError:
-    match f.seek(0, SeekFrom.End):
-        Result.Ok(end) ->
-            match f.seek(0, SeekFrom.Start):
-                Result.Ok(_) -> return Result.Ok(end as u64)
-                Result.Err(e) -> return Result.Err(SlibError.Io(e))
-        Result.Err(e) ->
-            return Result.Err(SlibError.Io(e))
+    let i64 end = f.seek(0, SeekFrom.End)??
+    f.seek(0, SeekFrom.Start)??
+    return Result.Ok(end as u64)
 
 ##:
 Reads the bytes of one part of a section, after it makes sure that the file has them.
@@ -144,13 +144,10 @@ Reads the bytes of one part of a section, after it makes sure that the file has 
 fn read_part(poke File f, u64 count, u64 left, SlibSection section) u8[] | SlibError:
     if (count > left):
         return Result.Err(SlibError.Truncated(section, count, left))
-    match f.read_bytes(count as i64):
-        Result.Ok(nom bytes) ->
-            if ((bytes.len() as u64) < count):
-                return Result.Err(SlibError.Truncated(section, count, bytes.len() as u64))
-            return Result.Ok(bytes)
-        Result.Err(e) ->
-            return Result.Err(SlibError.Io(e))
+    let u8[] bytes = f.read_bytes(count as i64)??
+    if ((bytes.len() as u64) < count):
+        return Result.Err(SlibError.Truncated(section, count, bytes.len() as u64))
+    return Result.Ok(bytes)
 
 ##:
 Steps over one part of a section, after it makes sure that the file has it.
@@ -165,9 +162,8 @@ Steps over one part of a section, after it makes sure that the file has it.
 fn skip_part(poke File f, u64 count, u64 left, SlibSection section) ~ | SlibError:
     if (count > left):
         return Result.Err(SlibError.Truncated(section, count, left))
-    match f.seek(count as i64, SeekFrom.Current):
-        Result.Ok(_) -> return Result.Ok(~)
-        Result.Err(e) -> return Result.Err(SlibError.Io(e))
+    f.seek(count as i64, SeekFrom.Current)??
+    return Result.Ok(~)
 
 ##:
 Reads and checks the fixed header, and gives the metadata length.
@@ -211,10 +207,7 @@ Reads and decodes the metadata blob.
 - Errors: `SlibError.Truncated`, `SlibError.Decode` or `SlibError.Io`.
 :##
 fn read_blob(poke File f, u64 mlen, u64 left) MsgValue | SlibError:
-    let u8[] blob = read_part(poke f, mlen, left, SlibSection.Metadata())??
-    match decode(blob):
-        Result.Ok(nom meta) -> return Result.Ok(meta)
-        Result.Err(e) -> return Result.Err(SlibError.Decode(e))
+    return Result.Ok(decode(read_part(poke f, mlen, left, SlibSection.Metadata())??)??)
 
 ##:
 Reads the length of the source section, and steps over the section.
@@ -240,7 +233,7 @@ Reads and decodes the metadata map of a `.slib` file.
 - Errors: A `SlibError` that names the fault.
 :##
 public fn read_metadata(string path) MsgValue | SlibError:
-    let File f = open_library(path)??
+    let File f = open(path, FileMode.ReadB())??
     let u64 total = file_size(poke f)??
     let u64 mlen = read_header(poke f, total)??
     return Result.Ok(read_blob(poke f, mlen, total - HEADER_SIZE)??)
@@ -255,7 +248,7 @@ The metadata blob is stepped over and not decoded.
 - Errors: A `SlibError` that names the fault.
 :##
 public fn sizes(string path) SlibSizes | SlibError:
-    let File f = open_library(path)??
+    let File f = open(path, FileMode.ReadB())??
     let u64 total = file_size(poke f)??
     let u64 mlen = read_header(poke f, total)??
     let u64 left = total - HEADER_SIZE
@@ -434,13 +427,11 @@ Gives the words for a scalar schema type, as a reason says them.
 - Returns: The words.
 :##
 fn type_words(string spec) string:
-    if (spec == "str"):
-        return "a string"
-    if (spec == "bool"):
-        return "a bool"
-    if (spec == "map"):
-        return "a map"
-    return "a list"
+    match spec:
+        "str" -> return "a string"
+        "bool" -> return "a bool"
+        "map" -> return "a map"
+        _ -> return "a list"
 
 ##:
 Finds the first field of a record that does not agree with the rows of its kind.
@@ -531,7 +522,7 @@ fn value_fault(MsgValue v, string spec, string name) Maybe@(string):
         return Maybe.Some("field '{name}' is not a map")
     if (spec.starts_with("@")):
         return record_fault(v, spec[1..], name)
-    let string value_spec = "@{spec.sright(spec.len() - 2)}"
+    let string value_spec = "@{spec[2..]}"
     match v:
         MsgValue.Map(pairs) ->
             foreach((key, value) in pairs.iter()):
@@ -577,7 +568,7 @@ read. The manifest must have the shape of `SLIB_MANIFEST_SCHEMA`.
 - Errors: A `SlibError` that names the fault.
 :##
 public fn read_library(string path) SlibLibrary | SlibError:
-    let File f = open_library(path)??
+    let File f = open(path, FileMode.ReadB())??
     let u64 total = file_size(poke f)??
     let u64 mlen = read_header(poke f, total)??
     let u64 left = total - HEADER_SIZE

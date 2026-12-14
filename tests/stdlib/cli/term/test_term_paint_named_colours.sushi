@@ -1,0 +1,31 @@
+# Each of the 16 named colours gives its SGR code as a foreground (30-37, 90-97) and as a background (40-47, 100-107).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "30;40 31;41 32;42 33;43 34;44 35;45 36;46 37;47 90;100 91;101 92;102 93;103 94;104 95;105 96;106 97;107\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn codes(Term t, Colour c) string:
+    let string p = t.paint(Style.new().fg(c).bg(c), "")
+    return p.replace("\x1b[0m", "").replace("\x1b[", "").replace("m", "")
+
+fn main() i32:
+    let Term t = Term.forced()
+    let string line = ""
+    line := "{line}{codes(t, Colour.Black)} "
+    line := "{line}{codes(t, Colour.Red)} "
+    line := "{line}{codes(t, Colour.Green)} "
+    line := "{line}{codes(t, Colour.Yellow)} "
+    line := "{line}{codes(t, Colour.Blue)} "
+    line := "{line}{codes(t, Colour.Magenta)} "
+    line := "{line}{codes(t, Colour.Cyan)} "
+    line := "{line}{codes(t, Colour.White)} "
+    line := "{line}{codes(t, Colour.BrightBlack)} "
+    line := "{line}{codes(t, Colour.BrightRed)} "
+    line := "{line}{codes(t, Colour.BrightGreen)} "
+    line := "{line}{codes(t, Colour.BrightYellow)} "
+    line := "{line}{codes(t, Colour.BrightBlue)} "
+    line := "{line}{codes(t, Colour.BrightMagenta)} "
+    line := "{line}{codes(t, Colour.BrightCyan)} "
+    line := "{line}{codes(t, Colour.BrightWhite)} "
+    println(line.trim())
+    return 0

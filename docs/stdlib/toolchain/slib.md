@@ -178,6 +178,10 @@ A directory opens, and its first read fails, so it is `Io(IoError.IsDirectory)`.
 with no read permission is `Io(IoError.PermissionDenied)`. `Truncated` is only a file that
 ends too early; a read that fails is never reported as one.
 
+The module declares two conversions into `SlibError`: an `IoError` becomes
+`SlibError.Io`, and an `MpError` becomes `SlibError.Decode`. Thus `??` on an I/O result or
+on a `decode` result passes the error on in a function that answers `| SlibError`.
+
 ## The slib-info tool
 
 `toolchain/src/slib_info.sushi` (in the repository, not in the wheel) renders the same

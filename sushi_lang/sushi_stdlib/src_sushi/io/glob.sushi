@@ -174,7 +174,7 @@ public fn glob(string pattern) string[]:
         if (parts[at] == "**"):
             current := expand_deep(current, is_last(parts, at))
         elif (parts[at] == ""):
-            current := current
+            ~
         elif (is_literal(parts[at])):
             current := expand_literal(current, parts[at])
         else:
@@ -214,7 +214,7 @@ Gives the path to list for a directory path.
 :##
 fn listing_path(string dir) string:
     if (dir == ""):
-        return ".".clone()
+        return "."
     return dir.clone()
 
 ##:

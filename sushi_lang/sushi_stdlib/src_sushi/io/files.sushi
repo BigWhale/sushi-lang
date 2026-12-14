@@ -59,6 +59,18 @@ public fn exists(string path) bool:
     return libc.access(path, F_OK) == 0
 
 ##:
+Gives an error when a C call that answers `0` on success fails.
+
+- Parameter rc: The answer of the C call.
+- Parameter code: The `errno` that the caller read at once after the call.
+- Errors: FileError, from `code`, when `rc` is not `0`.
+:##
+fn check_rc(i32 rc, i32 code) ~ | FileError:
+    if (rc == 0):
+        return Result.Ok(~)
+    return Result.Err(FileError.from_errno(code))
+
+##:
 Removes a file.
 
 The function calls `unlink()`. A directory is an error: use `rmdir` for a directory. A
@@ -78,10 +90,8 @@ symbolic link is removed as the link, and its target stays.
 :##
 public fn remove(string path) i32 | FileError:
     let i32 rc = libc.unlink(path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Removes an empty directory.
@@ -103,10 +113,8 @@ entries first, or use `remove_all` of `<io/fs>`.
 :##
 public fn rmdir(string path) i32 | FileError:
     let i32 rc = libc.rmdir(path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Makes a directory.
@@ -129,10 +137,8 @@ of `<io/fs>` for them. The umask of the process removes bits from `mode`.
 :##
 public fn mkdir(string path, i32 mode) i32 | FileError:
     let i32 rc = libc.mkdir(path, mode)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Renames or moves a file or a directory.
@@ -155,10 +161,8 @@ step.
 :##
 public fn rename(string old_path, string new_path) i32 | FileError:
     let i32 rc = libc.rename(old_path, new_path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Makes a symbolic link.
@@ -180,10 +184,8 @@ does not have to exist.
 :##
 public fn symlink(string target, string link) ~ | FileError:
     let i32 rc = libc.symlink(target, link)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(~)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(~)
 
 ##:
 Reads the target of a symbolic link, as the exact bytes.
@@ -207,7 +209,7 @@ public fn readlink_bytes(string path) u8[] | FileError:
     let u8[] buf = from([0; PATH_MAX])
     let i64 n = libc.readlink(path, poke buf, PATH_MAX as i64)
     let i32 code = errno()
-    if (n < 0 as i64):
+    if (n < 0):
         return Result.Err(FileError.from_errno(code))
     buf.truncate(n)
     return Result.Ok(buf)
@@ -252,10 +254,8 @@ The function calls `chmod()`. It follows a symbolic link, so it changes the targ
 :##
 public fn chmod(string path, i32 mode) ~ | FileError:
     let i32 rc = libc.chmod(path, mode)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(~)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(~)
 
 ##:
 Gives the bytes of a template and one 0 byte, as the C library reads them.
@@ -265,7 +265,7 @@ Gives the bytes of a template and one 0 byte, as the C library reads them.
 :##
 fn template_buffer(string template) u8[]:
     let u8[] buf = template.to_bytes()
-    buf.push(0 as u8)
+    buf.push(0)
     return buf
 
 ##:
@@ -339,13 +339,11 @@ Gives the `open()` flags of an intent of `fd_open`.
 - Returns: The `O_*` flags of this platform.
 :##
 fn open_flags(i32 intent) i32:
-    if (intent == 1):
-        return O_WRONLY | O_CREAT | O_TRUNC
-    if (intent == 2):
-        return O_WRONLY | O_CREAT | O_APPEND
-    if (intent == 3):
-        return O_RDWR | O_CREAT
-    return O_RDONLY
+    match intent:
+        1 -> return O_WRONLY | O_CREAT | O_TRUNC
+        2 -> return O_WRONLY | O_CREAT | O_APPEND
+        3 -> return O_RDWR | O_CREAT
+        _ -> return O_RDONLY
 
 ##:
 Opens a file and gives its descriptor.
@@ -362,12 +360,12 @@ An unknown number opens the file read only.
 
 - Parameter path: The path to open.
 - Parameter intent: What the caller wants, from `0` to `3`.
-- Parameter mode: The permission bits of a new file, for example `420` (`0o644`).
+- Parameter mode: The permission bits of a new file, for example `0o644`.
 - Returns: The new descriptor.
 - Errors: FileError, when the file cannot be opened (for example `FileError.NotFound`).
 - Example:
   ```sushi
-  match fd_open("/no/such/file", 0, 420):
+  match fd_open("/no/such/file", 0, 0o644):
       Result.Ok(_) -> println("opened")
       Result.Err(_) -> println("not opened")
   ```
@@ -424,10 +422,8 @@ The function calls `close()` one time. It does not try again after an interrupt.
 :##
 public fn fd_close(i32 fd) i32 | FileError:
     let i32 rc = libc.close(fd)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
+    return Result.Ok(0)
 
 ##:
 Gives the `lseek()` whence of a whence of `fd_seek`.
@@ -437,11 +433,10 @@ Gives the `lseek()` whence of a whence of `fd_seek`.
 - Returns: The `SEEK_*` value of this platform.
 :##
 fn seek_whence(i32 whence) i32:
-    if (whence == 1):
-        return SEEK_CUR
-    if (whence == 2):
-        return SEEK_END
-    return SEEK_SET
+    match whence:
+        1 -> return SEEK_CUR
+        2 -> return SEEK_END
+        _ -> return SEEK_SET
 
 ##:
 Moves the file position of a descriptor.
@@ -457,7 +452,7 @@ position is `fd_seek(fd, 0, 1)`.
 - Errors: FileError, when the descriptor cannot move its position (for example a pipe).
 - Example:
   ```sushi
-  match fd_seek(-1, 0 as i64, 0):
+  match fd_seek(-1, 0, 0):
       Result.Ok(_) -> println("moved")
       Result.Err(_) -> println("not moved")
   ```
@@ -466,7 +461,7 @@ position is `fd_seek(fd, 0, 1)`.
 public fn fd_seek(i32 fd, i64 offset, i32 whence) i64 | FileError:
     let i64 at = libc.lseek(fd, offset, seek_whence(whence))
     let i32 code = errno()
-    if (at >= 0 as i64):
+    if (at >= 0):
         return Result.Ok(at)
     return Result.Err(FileError.from_errno(code))
 
@@ -499,7 +494,7 @@ is then short. A negative count stops the program with RE2026.
 - Returns: A buffer of zero bytes. Its length is the count to read.
 :##
 fn read_buffer(i64 count) u8[]:
-    assert(count >= 0 as i64, "the count of a read is negative")
+    assert(count >= 0, "the count of a read is negative")
     if (count > READ_MAX):
         return from([0; READ_MAX])
     return from([0; count])
@@ -518,7 +513,7 @@ When a signal stops the call before a byte arrives, the function calls `read()` 
   is not open).
 - Example:
   ```sushi
-  match fd_read(-1, 16 as i64):
+  match fd_read(-1, 16):
       Result.Ok(_) -> println("read")
       Result.Err(_) -> println("not read")
   ```
@@ -528,10 +523,10 @@ public fn fd_read(i32 fd, i64 max) u8[] | FileError:
     let u8[] buf = read_buffer(max)
     let i64 got = libc.read(fd, poke buf, buf.len())
     let i32 code = errno()
-    while (got < 0 as i64 and code == EINTR):
+    while (got < 0 and code == EINTR):
         got := libc.read(fd, poke buf, buf.len())
         code := errno()
-    if (got >= 0 as i64):
+    if (got >= 0):
         buf.truncate(got)
         return Result.Ok(buf)
     return Result.Err(FileError.from_errno(code))
@@ -551,7 +546,7 @@ same time, because it does not use the shared file position.
   negative offset or a pipe).
 - Example:
   ```sushi
-  match fd_pread(-1, 0 as i64, 16 as i64):
+  match fd_pread(-1, 0, 16):
       Result.Ok(_) -> println("read")
       Result.Err(_) -> println("not read")
   ```
@@ -561,7 +556,7 @@ public fn fd_pread(i32 fd, i64 offset, i64 count) u8[] | FileError:
     let u8[] buf = read_buffer(count)
     let i64 got = libc.pread(fd, poke buf, buf.len(), offset)
     let i32 code = errno()
-    if (got >= 0 as i64):
+    if (got >= 0):
         buf.truncate(got)
         return Result.Ok(buf)
     return Result.Err(FileError.from_errno(code))
@@ -587,7 +582,7 @@ Stops the program with RE2026 when the part size of a write is less than 1.
 - Parameter part: The most bytes of one `write()` or `pwrite()` call.
 :##
 fn check_part(i64 part) ~:
-    assert(part >= 1 as i64, "the part size of a write is less than 1")
+    assert(part >= 1, "the part size of a write is less than 1")
 
 ##:
 Writes all the bytes to a descriptor, and moves the file position.
@@ -632,7 +627,7 @@ stops the function with an error.
   is not open).
 - Example:
   ```sushi
-  match fd_write_parts(-1, from([1, 2, 3]), 2 as i64):
+  match fd_write_parts(-1, from([1, 2, 3]), 2):
       Result.Ok(_) -> println("written")
       Result.Err(_) -> println("not written")
   ```
@@ -643,11 +638,11 @@ public fn fd_write_parts(i32 fd, u8[] data, i64 part) i64 | FileError:
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.write(fd, data[done..total], write_part(total - done, part))
+        let i64 wrote = libc.write(fd, data[done..], write_part(total - done, part))
         let i32 code = errno()
-        if (wrote > 0 as i64):
+        if (wrote > 0):
             done := done + wrote
-        elif (wrote == 0 as i64 or code != EINTR):
+        elif (wrote == 0 or code != EINTR):
             return Result.Err(FileError.from_errno(code))
     return Result.Ok(total)
 
@@ -691,7 +686,7 @@ A call that writes zero bytes stops the function with an error.
   gives `Ok(0)`.
 - Example:
   ```sushi
-  match fd_pwrite(-1, 0 as i64, from([1, 2, 3])):
+  match fd_pwrite(-1, 0, from([1, 2, 3])):
       Result.Ok(_) -> println("written")
       Result.Err(_) -> println("not written")
   ```
@@ -721,7 +716,7 @@ are written. The function calls `pwrite()` again after a short write and after `
   gives `Ok(0)`.
 - Example:
   ```sushi
-  match fd_pwrite_parts(-1, 0 as i64, from([1, 2, 3]), 2 as i64):
+  match fd_pwrite_parts(-1, 0, from([1, 2, 3]), 2):
       Result.Ok(_) -> println("written")
       Result.Err(_) -> println("not written")
   ```
@@ -732,11 +727,11 @@ public fn fd_pwrite_parts(i32 fd, i64 offset, u8[] data, i64 part) i64 | FileErr
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.pwrite(fd, data[done..total], write_part(total - done, part), offset + done)
+        let i64 wrote = libc.pwrite(fd, data[done..], write_part(total - done, part), offset + done)
         let i32 code = errno()
-        if (wrote > 0 as i64):
+        if (wrote > 0):
             done := done + wrote
-        elif (wrote == 0 as i64 or code != EINTR):
+        elif (wrote == 0 or code != EINTR):
             return Result.Err(FileError.from_errno(code))
     return Result.Ok(total)
 
@@ -756,20 +751,18 @@ fn readln_by_byte(i32 fd) Maybe@(string) | FileError:
     let u8[] line = from([])
     let u8[] one = from([0])
     while (true):
-        let i64 got = libc.read(fd, poke one, 1 as i64)
+        let i64 got = libc.read(fd, poke one, 1)
         let i32 code = errno()
-        if (got < 0 as i64):
+        if (got < 0):
             return Result.Err(FileError.from_errno(code))
-        if (got == 0 as i64):
+        if (got == 0):
             if (line.len() == 0):
-                let Maybe@(string) ended = Maybe.None()
-                return Result.Ok(ended)
+                return Result.Ok(Maybe.None())
             break
         if (one[0] == a'\n'):
             break
         line.push(one[0])
-    let Maybe@(string) got_line = Maybe.Some(string.from_bytes(nom line)??)
-    return Result.Ok(got_line)
+    return Result.Ok(Maybe.Some(string.from_bytes(nom line)??))
 
 ##:
 Reads one line from a descriptor that can seek, in chunks of `pread()`.
@@ -789,27 +782,24 @@ fn readln_chunked(i32 fd, i64 start) Maybe@(string) | FileError:
     while (true):
         let i64 got = libc.pread(fd, poke chunk, LINE_CHUNK, start + line.len())
         let i32 code = errno()
-        if (got < 0 as i64):
+        if (got < 0):
             return Result.Err(FileError.from_errno(code))
-        if (got == 0 as i64):
+        if (got == 0):
             libc.lseek(fd, start + line.len(), SEEK_SET)
             if (line.len() == 0):
-                let Maybe@(string) ended = Maybe.None()
-                return Result.Ok(ended)
+                return Result.Ok(Maybe.None())
             break
         match chunk[0..got].index_of(a'\n'):
             Maybe.Some(at) ->
                 libc.lseek(fd, start + line.len() + at + 1, SEEK_SET)
                 chunk.truncate(at)
                 if (line.len() == 0):
-                    let Maybe@(string) short = Maybe.Some(string.from_bytes(nom chunk)??)
-                    return Result.Ok(short)
+                    return Result.Ok(Maybe.Some(string.from_bytes(nom chunk)??))
                 line.extend(chunk)
                 break
             Maybe.None ->
                 line.extend(chunk[0..got])
-    let Maybe@(string) got_line = Maybe.Some(string.from_bytes(nom line)??)
-    return Result.Ok(got_line)
+    return Result.Ok(Maybe.Some(string.from_bytes(nom line)??))
 
 ##:
 Reads one line from the file position of a descriptor, and moves the position.
@@ -836,8 +826,8 @@ newline. The function does not call `read()` again after an interrupt.
   This prints `not read`.
 :##
 public fn fd_readln(i32 fd) Maybe@(string) | FileError:
-    let i64 start = libc.lseek(fd, 0 as i64, SEEK_CUR)
-    if (start < 0 as i64):
+    let i64 start = libc.lseek(fd, 0, SEEK_CUR)
+    if (start < 0):
         return Result.Ok(readln_by_byte(fd)??)
     return Result.Ok(readln_chunked(fd, start)??)
 
@@ -854,9 +844,7 @@ Gives the `st_mode` of an open file: the file type bits and the permission bits.
 fn file_mode(i32 fd) i32 | FileError:
     let u8[] buf = from([0; STAT_SIZE])
     let i32 rc = libc.fstat(fd, poke buf)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(stat_mode(buf))
 
 ##:
@@ -876,11 +864,11 @@ fn copy_bytes(i32 from_fd, i32 to_fd) i32 | FileError:
     while (true):
         let i64 got = libc.read(from_fd, poke buf, COPY_CHUNK)
         let i32 code = errno()
-        if (got < 0 as i64):
+        if (got < 0):
             if (code == EINTR):
                 continue
             return Result.Err(FileError.from_errno(code))
-        if (got == 0 as i64):
+        if (got == 0):
             break
         fd_write(to_fd, buf[0..got])??
     return Result.Ok(0)
@@ -923,9 +911,7 @@ Sets the permission bits of the destination, and then copies the bytes to it.
 :##
 fn copy_with_bits(i32 from_fd, i32 to_fd, i32 bits) i32 | FileError:
     let i32 rc = libc.fchmod(to_fd, bits)
-    let i32 code = errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(copy_bytes(from_fd, to_fd)??)
 
 ##:
@@ -976,10 +962,10 @@ This is the one function that reads a field of a `struct stat`.
 fn stat_field(u8[] buf, i32 offset, i32 bytes) i64:
     let i64 at = offset as i64
     if (bytes == 2):
-        return buf.read_u16_le(at).realise(0 as u16) as i64
+        return buf.read_u16_le(at).realise(0) as i64
     if (bytes == 4):
-        return buf.read_u32_le(at).realise(0 as u32) as i64
-    return buf.read_u64_le(at).realise(0 as u64) as i64
+        return buf.read_u32_le(at).realise(0) as i64
+    return buf.read_u64_le(at).realise(0) as i64
 
 ##:
 Gives the `st_mode` of a `struct stat` buffer.
@@ -1002,15 +988,11 @@ Calls `stat()` or `lstat()` on a path, and gives the `struct stat` buffer.
 fn stat_buffer(string path, bool follow) u8[] | FileError:
     let u8[] buf = from([0; STAT_SIZE])
     let i32 rc = 0
-    let i32 code = 0
     if (follow):
         rc := libc.stat(path, poke buf)
-        code := errno()
     else:
         rc := libc.lstat(path, poke buf)
-        code := errno()
-    if (rc != 0):
-        return Result.Err(FileError.from_errno(code))
+    check_rc(rc, errno())??
     return Result.Ok(buf)
 
 ##:
@@ -1205,12 +1187,12 @@ Tells if an entry name is `.` or `..`.
 - Returns: `true` when the name is `.` or `..`.
 :##
 fn is_dot_entry(ptr entry) bool:
-    if (entry.load_u8(DIRENT_NAME_OFFSET) != 46 as u8):
+    if (entry.load_u8(DIRENT_NAME_OFFSET) != a'.'):
         return false
     let u8 second = entry.load_u8(DIRENT_NAME_OFFSET + 1)
-    if (second == 0 as u8):
+    if (second == 0):
         return true
-    return second == 46 as u8 and entry.load_u8(DIRENT_NAME_OFFSET + 2) == 0 as u8
+    return second == a'.' and entry.load_u8(DIRENT_NAME_OFFSET + 2) == 0
 
 ##:
 Copies the name of a directory entry into a string, repaired to valid UTF-8.

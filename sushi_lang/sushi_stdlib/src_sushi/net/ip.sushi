@@ -159,10 +159,10 @@ public extend IpAddr is_private() bool:
             let u32 top = bits >> 24
             if (top == 10):
                 return true
-            if (top == 192 and ((bits >> 16) & 255) == 168):
+            if (top == 192 and ((bits >> 16) & 0xff) == 168):
                 return true
             if (top == 172):
-                let u32 second = (bits >> 16) & 255
+                let u32 second = (bits >> 16) & 0xff
                 return second >= 16 and second <= 31
             return false
         IpAddr.V6(high, _) ->
@@ -177,7 +177,7 @@ public extend IpAddr is_v4_mapped() bool:
     match self:
         IpAddr.V4(_) -> return false
         IpAddr.V6(high, low) ->
-            return high == 0 and (low >> 32) == 65_535
+            return high == 0 and (low >> 32) == 0xffff
 
 ##:
 The IPv4 half of a v4-mapped address, as an address of its own.
@@ -186,7 +186,7 @@ The IPv4 half of a v4-mapped address, as an address of its own.
 - Returns: The IPv4 address the low 32 bits spell.
 :##
 fn mapped_v4(u64 low) IpAddr:
-    return IpAddr.V4((low & 4_294_967_295) as u32)
+    return IpAddr.V4(low as u32)
 
 ##:
 Reads one octet of a dotted quad.
@@ -198,15 +198,13 @@ One to three digits, no leading zero, and a value of 255 at most.
 - Errors: NetError.InvalidAddress, when the text is not an octet.
 :##
 fn parse_octet(string piece) u32 | NetError:
-    let i32 width = piece.len() as i32
+    let i64 width = piece.size()
     if (width == 0 or width > 3):
         return Result.Err(NetError.InvalidAddress)
-    if (width > 1 and piece[0] == '0'):
+    if (width > 1 and piece.as_bytes()[0] == a'0'):
         return Result.Err(NetError.InvalidAddress)
-    let u32 value = piece.parse_u32(10).or_err(nom NetError.InvalidAddress)??
-    if (value > 255):
-        return Result.Err(NetError.InvalidAddress)
-    return Result.Ok(value)
+    let u8 value = piece.parse_u8(10).or_err(nom NetError.InvalidAddress)??
+    return Result.Ok(value as u32)
 
 ##:
 Packs a dotted quad into one u32, most significant octet first.
@@ -236,7 +234,7 @@ Reads one hexadecimal group of an IPv6 address.
 - Errors: NetError.InvalidAddress, when the text is not a group.
 :##
 fn parse_group(string piece) u16 | NetError:
-    let i32 width = piece.len() as i32
+    let i64 width = piece.size()
     if (width == 0 or width > 4):
         return Result.Err(NetError.InvalidAddress)
     return Result.Ok(piece.parse_u16(16).or_err(nom NetError.InvalidAddress)??)
@@ -310,7 +308,7 @@ fn parse_group_run(string run, poke u16[8] groups, i32 start, i32 limit) i32 | N
                 return Result.Err(NetError.InvalidAddress)
             let u32 quad = parse_v4_bits(piece)??
             groups[at] := (quad >> 16) as u16
-            groups[at + 1] := (quad & 65_535) as u16
+            groups[at + 1] := quad as u16
             at := at + 2
         else:
             if (at + 1 > limit):
@@ -326,10 +324,10 @@ Renders a packed u32 as a dotted quad.
 - Returns: The dotted-quad text.
 :##
 fn v4_text(u32 bits) string:
-    let u32 a = (bits >> 24) & 255
-    let u32 b = (bits >> 16) & 255
-    let u32 c = (bits >> 8) & 255
-    let u32 d = bits & 255
+    let u32 a = bits >> 24
+    let u32 b = (bits >> 16) & 0xff
+    let u32 c = (bits >> 8) & 0xff
+    let u32 d = bits & 0xff
     return "{a}.{b}.{c}.{d}"
 
 ##:
@@ -343,11 +341,23 @@ fn v6_groups(u64 high, u64 low) u16[]:
     let u16[] groups = from([])
     foreach(i in 0..4):
         let u64 shift = ((3 - i) * 16) as u64
-        groups.push(((high >> shift) & 65_535) as u16)
+        groups.push((high >> shift) as u16)
     foreach(i in 0..4):
         let u64 shift = ((3 - i) * 16) as u64
-        groups.push(((low >> shift) & 65_535) as u16)
+        groups.push((low >> shift) as u16)
     return groups
+
+##:
+Renders a run of groups as hexadecimal text, separated by colons.
+
+- Parameter groups: The groups.
+- Returns: The text, or an empty text for no groups.
+:##
+fn hex_run(u16[] groups) string:
+    let string[] texts = from([])
+    foreach(g in groups.iter()):
+        texts.push(g.to_hex())
+    return ":".join(texts)
 
 ##:
 Renders a V6 payload as RFC 5952 text.
@@ -385,18 +395,8 @@ fn v6_text(u64 high, u64 low) string:
         best_start := -1
 
     if (best_start < 0):
-        let string[] all = from([])
-        foreach(i in 0..8):
-            all.push(groups[i].to_hex())
-        return ":".join(all)
+        return hex_run(groups)
 
-    let string[] before = from([])
-    foreach(i in 0..best_start):
-        before.push(groups[i].to_hex())
-    let string[] after = from([])
-    foreach(i in (best_start + best_len)..8):
-        after.push(groups[i].to_hex())
-
-    let string head = ":".join(before)
-    let string tail = ":".join(after)
+    let string head = hex_run(groups[0..best_start])
+    let string tail = hex_run(groups[(best_start + best_len)..])
     return "{head}::{tail}"

@@ -1,0 +1,151 @@
+# pow and its twins on i8, i16, u8 and u16, for each base and each exponent from 0 to 64,
+# against a reference that multiplies in i64. Each line is the number of results that are
+# not equal to the reference; 0 is correct. pow is tested only where the result fits. The
+# corpus builds this in the trap mode; test_run_pow_twins_narrow_wrap.sushi builds the same
+# program in the wrap mode.
+# TIMEOUT_SECONDS: 30
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n0\n0\n0\n"
+
+fn ref_pow(i64 b, i64 e, i64 lo, i64 hi) Maybe@(i64):
+    let i64 r = 1
+    let i64 k = 0
+    while (k < e):
+        r := r * b
+        if (r < lo or r > hi):
+            return Maybe.None()
+        k := k + 1
+    return Maybe.Some(r)
+
+fn probe_i8() i64:
+    let i64 bad = 0
+    let i64 first = -128
+    foreach(v in first..=127):
+        let i8 b = v as i8
+        let i8 w = 1
+        let u32 e = 0
+        while (e <= 64):
+            let Maybe@(i64) want = ref_pow(v, e as i64, -128, 127)
+            let Maybe@(i8) checked = b.checked_pow(e)
+            let i8 sat = 0
+            if (want.is_none()):
+                if (not checked.is_none()):
+                    bad := bad + 1
+                if (v < 0 and (e & 1) == 1):
+                    sat := -128
+                else:
+                    sat := 127
+            else:
+                let i8 p = want.realise(0) as i8
+                if (checked.is_none() or checked.realise(0) != p):
+                    bad := bad + 1
+                if (b.pow(e) != p):
+                    bad := bad + 1
+                sat := p
+            if (b.saturating_pow(e) != sat):
+                bad := bad + 1
+            if (b.wrapping_pow(e) != w):
+                bad := bad + 1
+            w := w.wrapping_mul(b)
+            e := e + 1
+    return bad
+
+fn probe_i16() i64:
+    let i64 bad = 0
+    let i64 first = -32768
+    foreach(v in first..=32767):
+        let i16 b = v as i16
+        let i16 w = 1
+        let u32 e = 0
+        while (e <= 64):
+            let Maybe@(i64) want = ref_pow(v, e as i64, -32768, 32767)
+            let Maybe@(i16) checked = b.checked_pow(e)
+            let i16 sat = 0
+            if (want.is_none()):
+                if (not checked.is_none()):
+                    bad := bad + 1
+                if (v < 0 and (e & 1) == 1):
+                    sat := -32768
+                else:
+                    sat := 32767
+            else:
+                let i16 p = want.realise(0) as i16
+                if (checked.is_none() or checked.realise(0) != p):
+                    bad := bad + 1
+                if (b.pow(e) != p):
+                    bad := bad + 1
+                sat := p
+            if (b.saturating_pow(e) != sat):
+                bad := bad + 1
+            if (b.wrapping_pow(e) != w):
+                bad := bad + 1
+            w := w.wrapping_mul(b)
+            e := e + 1
+    return bad
+
+fn probe_u8() i64:
+    let i64 bad = 0
+    let i64 first = 0
+    foreach(v in first..=255):
+        let u8 b = v as u8
+        let u8 w = 1
+        let u32 e = 0
+        while (e <= 64):
+            let Maybe@(i64) want = ref_pow(v, e as i64, 0, 255)
+            let Maybe@(u8) checked = b.checked_pow(e)
+            let u8 sat = 0
+            if (want.is_none()):
+                if (not checked.is_none()):
+                    bad := bad + 1
+                sat := 255
+            else:
+                let u8 p = want.realise(0) as u8
+                if (checked.is_none() or checked.realise(0) != p):
+                    bad := bad + 1
+                if (b.pow(e) != p):
+                    bad := bad + 1
+                sat := p
+            if (b.saturating_pow(e) != sat):
+                bad := bad + 1
+            if (b.wrapping_pow(e) != w):
+                bad := bad + 1
+            w := w.wrapping_mul(b)
+            e := e + 1
+    return bad
+
+fn probe_u16() i64:
+    let i64 bad = 0
+    let i64 first = 0
+    foreach(v in first..=65535):
+        let u16 b = v as u16
+        let u16 w = 1
+        let u32 e = 0
+        while (e <= 64):
+            let Maybe@(i64) want = ref_pow(v, e as i64, 0, 65535)
+            let Maybe@(u16) checked = b.checked_pow(e)
+            let u16 sat = 0
+            if (want.is_none()):
+                if (not checked.is_none()):
+                    bad := bad + 1
+                sat := 65535
+            else:
+                let u16 p = want.realise(0) as u16
+                if (checked.is_none() or checked.realise(0) != p):
+                    bad := bad + 1
+                if (b.pow(e) != p):
+                    bad := bad + 1
+                sat := p
+            if (b.saturating_pow(e) != sat):
+                bad := bad + 1
+            if (b.wrapping_pow(e) != w):
+                bad := bad + 1
+            w := w.wrapping_mul(b)
+            e := e + 1
+    return bad
+
+fn main() i32:
+    println("{probe_i8()}")
+    println("{probe_i16()}")
+    println("{probe_u8()}")
+    println("{probe_u16()}")
+    return 0

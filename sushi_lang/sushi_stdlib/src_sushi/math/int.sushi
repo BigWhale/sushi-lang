@@ -15,6 +15,42 @@ The methods of this module are methods of the built-in integer types, so they ne
 - `a.swap_bytes()`: the bytes in the reverse order. It never fails.
 :##
 
+##: The smallest i8. :##
+const i8 I8_MIN = -128
+
+##: The largest i8. :##
+const i8 I8_MAX = 127
+
+##: The smallest i16. :##
+const i16 I16_MIN = -32_768
+
+##: The largest i16. :##
+const i16 I16_MAX = 32_767
+
+##: The smallest i32. :##
+const i32 I32_MIN = -2_147_483_648
+
+##: The largest i32. :##
+const i32 I32_MAX = 2_147_483_647
+
+##: The smallest i64. :##
+const i64 I64_MIN = -9_223_372_036_854_775_808
+
+##: The largest i64. :##
+const i64 I64_MAX = 9_223_372_036_854_775_807
+
+##: The largest u8. :##
+const u8 U8_MAX = 255
+
+##: The largest u16. :##
+const u16 U16_MAX = 65_535
+
+##: The largest u32. :##
+const u32 U32_MAX = 4_294_967_295
+
+##: The largest u64. :##
+const u64 U64_MAX = 18_446_744_073_709_551_615
+
 unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
     fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
     fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
@@ -110,7 +146,7 @@ The result is u8, the unsigned twin of i8, so that the magnitude of the smallest
   This prints `6`.
 :##
 public extend i8 gcd(i8 b) u8:
-    return gcd_u64(magnitude_i8(self) as u64, magnitude_i8(b) as u64) as u8
+    return magnitude_i8(self).gcd(magnitude_i8(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -130,11 +166,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i8 lcm(i8 b) u8:
-    let u8 x = magnitude_i8(self)
-    let u8 y = magnitude_i8(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i8(self).lcm(magnitude_i8(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -152,11 +184,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i8 checked_lcm(i8 b) Maybe@(u8):
-    let u8 x = magnitude_i8(self)
-    let u8 y = magnitude_i8(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i8(self).checked_lcm(magnitude_i8(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -174,7 +202,7 @@ The result is u16, the unsigned twin of i16, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i16 gcd(i16 b) u16:
-    return gcd_u64(magnitude_i16(self) as u64, magnitude_i16(b) as u64) as u16
+    return magnitude_i16(self).gcd(magnitude_i16(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -194,11 +222,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i16 lcm(i16 b) u16:
-    let u16 x = magnitude_i16(self)
-    let u16 y = magnitude_i16(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i16(self).lcm(magnitude_i16(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -216,11 +240,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i16 checked_lcm(i16 b) Maybe@(u16):
-    let u16 x = magnitude_i16(self)
-    let u16 y = magnitude_i16(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i16(self).checked_lcm(magnitude_i16(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -238,7 +258,7 @@ The result is u32, the unsigned twin of i32, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i32 gcd(i32 b) u32:
-    return gcd_u64(magnitude_i32(self) as u64, magnitude_i32(b) as u64) as u32
+    return magnitude_i32(self).gcd(magnitude_i32(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -258,11 +278,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i32 lcm(i32 b) u32:
-    let u32 x = magnitude_i32(self)
-    let u32 y = magnitude_i32(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i32(self).lcm(magnitude_i32(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -280,11 +296,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i32 checked_lcm(i32 b) Maybe@(u32):
-    let u32 x = magnitude_i32(self)
-    let u32 y = magnitude_i32(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i32(self).checked_lcm(magnitude_i32(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -302,7 +314,7 @@ The result is u64, the unsigned twin of i64, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i64 gcd(i64 b) u64:
-    return gcd_u64(magnitude_i64(self), magnitude_i64(b))
+    return magnitude_i64(self).gcd(magnitude_i64(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -322,11 +334,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i64 lcm(i64 b) u64:
-    let u64 x = magnitude_i64(self)
-    let u64 y = magnitude_i64(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i64(self).lcm(magnitude_i64(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -344,11 +352,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i64 checked_lcm(i64 b) Maybe@(u64):
-    let u64 x = magnitude_i64(self)
-    let u64 y = magnitude_i64(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i64(self).checked_lcm(magnitude_i64(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -386,11 +390,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u8 lcm(u8 b) u8:
-    let u8 x = self
-    let u8 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -408,11 +410,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u8 checked_lcm(u8 b) Maybe@(u8):
-    let u8 x = self
-    let u8 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -450,11 +450,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u16 lcm(u16 b) u16:
-    let u16 x = self
-    let u16 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -472,11 +470,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u16 checked_lcm(u16 b) Maybe@(u16):
-    let u16 x = self
-    let u16 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -514,11 +510,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u32 lcm(u32 b) u32:
-    let u32 x = self
-    let u32 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -536,11 +530,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u32 checked_lcm(u32 b) Maybe@(u32):
-    let u32 x = self
-    let u32 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -578,11 +570,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u64 lcm(u64 b) u64:
-    let u64 x = self
-    let u64 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -600,11 +590,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u64 checked_lcm(u64 b) Maybe@(u64):
-    let u64 x = self
-    let u64 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -651,23 +639,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 checked_pow(u32 e) Maybe@(i8):
-    if (e == 0):
-        return Maybe.Some(1)
-    let i8 base = self
-    let i8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(i8) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(i8) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as i32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p >= (I8_MIN as i32) and p <= (I8_MAX as i32)):
+                return Maybe.Some(p as i8)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit i8, it gives the smallest i8 for a negative value and an odd `e`, else the largest i8.
@@ -684,12 +661,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 saturating_pow(u32 e) i8:
-    let Maybe@(i8) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return -128
-    return 127
+        return I8_MIN
+    return I8_MAX
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i8. It is the
@@ -707,17 +684,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i8 wrapping_pow(u32 e) i8:
-    if (e == 0):
-        return 1
-    let i8 base = self
-    let i8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u8).wrapping_pow(e) as i8
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -764,23 +731,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 checked_pow(u32 e) Maybe@(i16):
-    if (e == 0):
-        return Maybe.Some(1)
-    let i16 base = self
-    let i16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(i16) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(i16) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as i32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p >= (I16_MIN as i32) and p <= (I16_MAX as i32)):
+                return Maybe.Some(p as i16)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit i16, it gives the smallest i16 for a negative value and an odd `e`, else the largest i16.
@@ -797,12 +753,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 saturating_pow(u32 e) i16:
-    let Maybe@(i16) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return -32768
-    return 32767
+        return I16_MIN
+    return I16_MAX
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i16. It is the
@@ -820,17 +776,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i16 wrapping_pow(u32 e) i16:
-    if (e == 0):
-        return 1
-    let i16 base = self
-    let i16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u16).wrapping_pow(e) as i16
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -884,15 +830,13 @@ public extend i32 checked_pow(u32 e) Maybe@(i32):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(i32) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(i32) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -910,12 +854,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i32 saturating_pow(u32 e) i32:
-    let Maybe@(i32) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return -2147483648
-    return 2147483647
+        return I32_MIN
+    return I32_MAX
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i32. It is the
@@ -933,17 +877,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i32 wrapping_pow(u32 e) i32:
-    if (e == 0):
-        return 1
-    let i32 base = self
-    let i32 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u32).wrapping_pow(e) as i32
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -997,15 +931,13 @@ public extend i64 checked_pow(u32 e) Maybe@(i64):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(i64) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(i64) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -1023,12 +955,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i64 saturating_pow(u32 e) i64:
-    let Maybe@(i64) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
+    match self.checked_pow(e):
+        Maybe.Some(p) -> return p
+        Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return -9223372036854775808
-    return 9223372036854775807
+        return I64_MIN
+    return I64_MAX
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i64. It is the
@@ -1046,17 +978,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend i64 wrapping_pow(u32 e) i64:
-    if (e == 0):
-        return 1
-    let i64 base = self
-    let i64 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            result := result.wrapping_mul(base)
-        n := n >> 1
-        base := base.wrapping_mul(base)
-    return result.wrapping_mul(base)
+    return (self as u64).wrapping_pow(e) as i64
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
@@ -1103,23 +1025,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u8 checked_pow(u32 e) Maybe@(u8):
-    if (e == 0):
-        return Maybe.Some(1)
-    let u8 base = self
-    let u8 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(u8) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(u8) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as u32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p <= (U8_MAX as u32)):
+                return Maybe.Some(p as u8)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit u8, it gives the largest u8.
@@ -1136,10 +1047,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u8 saturating_pow(u32 e) u8:
-    let Maybe@(u8) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 255
+    return self.checked_pow(e).realise(U8_MAX)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u8. It is the
@@ -1214,23 +1122,12 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u16 checked_pow(u32 e) Maybe@(u16):
-    if (e == 0):
-        return Maybe.Some(1)
-    let u16 base = self
-    let u16 result = 1
-    let u32 n = e
-    while (n > 1):
-        if ((n & 1) == 1):
-            let Maybe@(u16) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
-        n := n >> 1
-        let Maybe@(u16) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
-    return result.checked_mul(base)
+    match (self as u32).checked_pow(e):
+        Maybe.Some(p) ->
+            if (p <= (U16_MAX as u32)):
+                return Maybe.Some(p as u16)
+        Maybe.None() -> ~
+    return Maybe.None()
 
 ##:
 Gives the value to the power `e`. When the result does not fit u16, it gives the largest u16.
@@ -1247,10 +1144,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u16 saturating_pow(u32 e) u16:
-    let Maybe@(u16) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 65535
+    return self.checked_pow(e).realise(U16_MAX)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u16. It is the
@@ -1332,15 +1226,13 @@ public extend u32 checked_pow(u32 e) Maybe@(u32):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(u32) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(u32) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -1358,10 +1250,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u32 saturating_pow(u32 e) u32:
-    let Maybe@(u32) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 4294967295
+    return self.checked_pow(e).realise(U32_MAX)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u32. It is the
@@ -1443,15 +1332,13 @@ public extend u64 checked_pow(u32 e) Maybe@(u64):
     let u32 n = e
     while (n > 1):
         if ((n & 1) == 1):
-            let Maybe@(u64) product = result.checked_mul(base)
-            if (product.is_none()):
-                return Maybe.None()
-            result := product.realise(0)
+            match result.checked_mul(base):
+                Maybe.Some(p) -> result := p
+                Maybe.None() -> return Maybe.None()
         n := n >> 1
-        let Maybe@(u64) square = base.checked_mul(base)
-        if (square.is_none()):
-            return Maybe.None()
-        base := square.realise(0)
+        match base.checked_mul(base):
+            Maybe.Some(p) -> base := p
+            Maybe.None() -> return Maybe.None()
     return result.checked_mul(base)
 
 ##:
@@ -1469,10 +1356,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u64 saturating_pow(u32 e) u64:
-    let Maybe@(u64) power = self.checked_pow(e)
-    if (not power.is_none()):
-        return power.realise(0)
-    return 18446744073709551615
+    return self.checked_pow(e).realise(U64_MAX)
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u64. It is the
@@ -1503,6 +1387,27 @@ public extend u64 wrapping_pow(u32 e) u64:
     return result.wrapping_mul(base)
 
 ##:
+Keeps a value between two bounds. The bounds are put in order first.
+
+- Parameter x: The value.
+- Parameter a: One bound.
+- Parameter b: The other bound.
+- Returns: The value if it is between the bounds, else the nearer bound.
+:##
+fn clamp_ord@(T: Ord)(nom T x, nom T a, nom T b) T:
+    if (a <= b):
+        if (x < a):
+            return a
+        if (x > b):
+            return b
+        return x
+    if (x < b):
+        return b
+    if (x > a):
+        return a
+    return x
+
+##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
 `x.clamp(10, 0)` gives the same result as `x.clamp(0, 10)`.
 
@@ -1519,7 +1424,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i8 clamp(i8 lo, i8 hi) i8:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1538,7 +1443,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i16 clamp(i16 lo, i16 hi) i16:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1557,7 +1462,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i32 clamp(i32 lo, i32 hi) i32:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1576,7 +1481,7 @@ It never fails.
   This prints `10`.
 :##
 public extend i64 clamp(i64 lo, i64 hi) i64:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1595,7 +1500,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u8 clamp(u8 lo, u8 hi) u8:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1614,7 +1519,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u16 clamp(u16 lo, u16 hi) u16:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1633,7 +1538,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u32 clamp(u32 lo, u32 hi) u32:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Keeps the value between `lo` and `hi`. The bounds are put in order first, so
@@ -1652,7 +1557,7 @@ It never fails.
   This prints `10`.
 :##
 public extend u64 clamp(u64 lo, u64 hi) u64:
-    return self.max(lo.min(hi)).min(lo.max(hi))
+    return clamp_ord(nom self, nom lo, nom hi)
 
 ##:
 Gives the value with its bytes in the reverse order. A one-byte value does not change.

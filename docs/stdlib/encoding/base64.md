@@ -64,9 +64,9 @@ last group has one byte, the text ends with `==`; when it has two bytes, the tex
 use <encoding/base64>
 
 fn main() i32:
-    println(encode("Mostly Harmless".to_bytes()))  # TW9zdGx5IEhhcm1sZXNz
-    println(encode("f".to_bytes()))                # Zg==
-    println(encode("fo".to_bytes()))               # Zm8=
+    println(encode("Mostly Harmless".as_bytes()))  # TW9zdGx5IEhhcm1sZXNz
+    println(encode("f".as_bytes()))                # Zg==
+    println(encode("fo".as_bytes()))               # Zm8=
     return 0
 ```
 

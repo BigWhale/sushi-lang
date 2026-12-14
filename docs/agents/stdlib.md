@@ -58,8 +58,8 @@ keywords. **Positional and shared I/O**: `read_at(offset, count)` and
 answer for concurrent reads of one file. `share()` on a `File` and on a `TcpListener` is
 `dup(2)`: a plain-borrow receiver, and the answer is a second OWNER over a SHARED open
 file description, so the offset is shared and each handle closes on its own drop. It is
-concrete on each handle (HANDLES.md R7, ruled when a perk had no `Self`); `TcpListener` gets it
-and no contract (R9). The socket primitive is `sock_dup`, beside `fd_dup`.
+concrete on each handle (HANDLES.md R7, ruled before a perk had `Self`; both answer
+`IoError`, so a perk is possible now); `TcpListener` gets it and no contract (R9). The socket primitive is `sock_dup`, beside `fd_dup`.
 
 **`<io/buf>` is the buffered layer, and it owns LINE ITERATION.** `BufReader@(R)` over
 any `Reader`, `BufWriter@(W)` over any `Writer`, one system call per WINDOW. Both

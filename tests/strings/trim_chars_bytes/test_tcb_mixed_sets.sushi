@@ -1,0 +1,23 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[b-a] 3\n[ab-a] 4\n[ab-] 3\n[-] 1\n--\n[𝄢x𝄞] 3\n[𝄞x𝄢] 3\n[x] 1\n[𝄞𝄞x] 3\n[x𝄞𝄞] 3\n"
+# EXPECT_NO_LEAKS: true
+# The char trims with a set that mixes ASCII characters and characters of 2, 3 and 4
+# bytes. The first group trims ASCII text. The second group trims text that is not ASCII
+# with a set character that shares its first three bytes with a text character.
+use <collections/strings>
+
+fn show(string s) string:
+    return "[{s}] {s.len()}"
+
+fn main() i32:
+    println(show("aab-a".trim_start_chars("ža日𝄞")))
+    println(show("ab-a".trim_end_chars("日ž𝄞")))
+    println(show("ab-aa".trim_end_chars("𝄞日ža")))
+    println(show("ab-ba".trim_chars("b𝄞a日")))
+    println("--")
+    println(show("𝄞𝄢x𝄞".trim_start_chars("𝄞")))
+    println(show("𝄞x𝄢𝄞".trim_end_chars("𝄞")))
+    println(show("𝄞𝄢x𝄢𝄞".trim_chars("𝄢𝄞")))
+    println(show("𝄞𝄞x𝄢".trim_end_chars("ž𝄢")))
+    println(show("𝄢x𝄞𝄞".trim_start_chars("𝄢日")))
+    return 0

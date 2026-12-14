@@ -1,0 +1,44 @@
+# clamp on i8 and u8, for each value and each pair of bounds, against a reference. Each
+# line is the number of results that are not equal to the reference; 0 is correct.
+# TIMEOUT_SECONDS: 30
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n0\n"
+
+fn ref_clamp(i64 x, i64 a, i64 b) i64:
+    let i64 lo = a
+    let i64 hi = b
+    if (lo > hi):
+        lo := b
+        hi := a
+    if (x < lo):
+        return lo
+    if (x > hi):
+        return hi
+    return x
+
+fn probe_i8() i64:
+    let i64 bad = 0
+    let i64 first = -128
+    foreach(vx in first..=127):
+        foreach(va in first..=127):
+            foreach(vb in first..=127):
+                let i8 x = vx as i8
+                if (x.clamp(va as i8, vb as i8) != ref_clamp(vx, va, vb) as i8):
+                    bad := bad + 1
+    return bad
+
+fn probe_u8() i64:
+    let i64 bad = 0
+    let i64 first = 0
+    foreach(vx in first..=255):
+        foreach(va in first..=255):
+            foreach(vb in first..=255):
+                let u8 x = vx as u8
+                if (x.clamp(va as u8, vb as u8) != ref_clamp(vx, va, vb) as u8):
+                    bad := bad + 1
+    return bad
+
+fn main() i32:
+    println("{probe_i8()}")
+    println("{probe_u8()}")
+    return 0
