@@ -522,11 +522,14 @@ that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borr
 return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
 `self` and the text argument, so a call freezes both while the answer lives. A trim that
 removes nothing returns `self` at once, so the slice does not scan a text that is not
-ASCII. `trim_*_chars` with an ASCII `set` compares the bytes of the receiver with the
-bytes of `set`: a byte of 0x80 or more is never in an ASCII `set`, so the removed
-characters are ASCII and their count is the byte count. With another `set`, it decodes
-the receiver one character at a time and compares each code point with each `char` of
-`set`.
+ASCII. When `set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the
+receiver with the bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte,
+so the removed characters are ASCII and their count is the byte count. Else
+`trim_start_chars` reads the receiver with `chars()` and compares each `char` with each
+`char` of `set`. `trim_end_chars` reads from the end: it finds the first byte of each
+character and searches `set` for the bytes of that character. That search cannot match
+part of a character of `set`, because the first byte of a character gives its byte count.
+So the end trim reads only the characters that it removes, and one more.
 
 ## Update (2026-12-06): `split_once` and `rsplit_once` answer views
 
