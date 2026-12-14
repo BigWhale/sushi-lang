@@ -641,7 +641,7 @@ public fn fd_write_parts(i32 fd, u8[] data, i64 part) i64 | FileError:
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.write(fd, data[done..total], write_part(total - done, part))
+        let i64 wrote = libc.write(fd, data[done..], write_part(total - done, part))
         let i32 code = errno()
         if (wrote > 0):
             done := done + wrote
@@ -730,7 +730,7 @@ public fn fd_pwrite_parts(i32 fd, i64 offset, u8[] data, i64 part) i64 | FileErr
     let i64 total = data.len()
     let i64 done = 0
     while (done < total):
-        let i64 wrote = libc.pwrite(fd, data[done..total], write_part(total - done, part), offset + done)
+        let i64 wrote = libc.pwrite(fd, data[done..], write_part(total - done, part), offset + done)
         let i32 code = errno()
         if (wrote > 0):
             done := done + wrote
