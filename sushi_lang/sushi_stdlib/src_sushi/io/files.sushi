@@ -362,12 +362,12 @@ An unknown number opens the file read only.
 
 - Parameter path: The path to open.
 - Parameter intent: What the caller wants, from `0` to `3`.
-- Parameter mode: The permission bits of a new file, for example `420` (`0o644`).
+- Parameter mode: The permission bits of a new file, for example `0o644`.
 - Returns: The new descriptor.
 - Errors: FileError, when the file cannot be opened (for example `FileError.NotFound`).
 - Example:
   ```sushi
-  match fd_open("/no/such/file", 0, 420):
+  match fd_open("/no/such/file", 0, 0o644):
       Result.Ok(_) -> println("opened")
       Result.Err(_) -> println("not opened")
   ```

@@ -696,12 +696,9 @@ mapping.
 :##
 public extend FileMode intent() i32:
     match self:
-        FileMode.Read -> return 0
-        FileMode.ReadB -> return 0
-        FileMode.Write -> return 1
-        FileMode.WriteB -> return 1
-        FileMode.Append -> return 2
-        FileMode.AppendB -> return 2
+        FileMode.Read | FileMode.ReadB -> return 0
+        FileMode.Write | FileMode.WriteB -> return 1
+        FileMode.Append | FileMode.AppendB -> return 2
 
 ##:
 Opens a file and takes ownership of its descriptor.
@@ -718,7 +715,7 @@ reads it carries ONE channel from end to end.
 - Errors: IoError, when the path could not be opened.
 :##
 public fn open(string path, FileMode mode) File | IoError:
-    let i32 fd = fd_open(path, mode.intent(), 420)??
+    let i32 fd = fd_open(path, mode.intent(), 0o644)??
     return Result.Ok(File(fd: fd, owned: true))
 
 ##:

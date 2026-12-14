@@ -405,7 +405,7 @@ After:
 
 ```sushi
 fn open(string path, FileMode mode) File | IoError:
-    let i32 fd = fd_open(path, mode.intent(), 420)??
+    let i32 fd = fd_open(path, mode.intent(), 0o644)??
     return Result.Ok(File(fd: fd, owned: true))
 ```
 
