@@ -1173,12 +1173,9 @@ gives the last value. When the user gave none, the value is the default of the i
 :##
 public extend Matches value(string name) Maybe@(string):
     let i64 at = value_index(self, name, "value")
-    let i64 found = -1
-    foreach(k in 0..self.given_at.len()):
+    foreach(k in (0..self.given_at.len()).rev()):
         if (self.given_at[k] == at):
-            found := k
-    if (found >= 0):
-        return Maybe.Some(self.given_text[found].clone())
+            return Maybe.Some(self.given_text[k].clone())
     if (self.items[at].has_default):
         return Maybe.Some(self.items[at].default_value.clone())
     return Maybe.None()
