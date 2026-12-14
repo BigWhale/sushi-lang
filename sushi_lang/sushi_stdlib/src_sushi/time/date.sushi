@@ -384,14 +384,17 @@ Moves an instant by whole seconds and nanoseconds. The value saturates at the li
 - Returns: The new instant.
 :##
 fn shift(DateTime base, i64 secs, i64 nanos) DateTime:
-    let i64 sum = (base.nanos as i64) + nanos
-    let i64 ds = secs + sum / NANOS_PER_SEC
-    let i64 dn = sum % NANOS_PER_SEC
-    if (ds > 0 and base.secs > MAX_SECS - ds):
-        return DateTime(MAX_SECS, 999_999_999)
-    if (ds < 0 and base.secs < MIN_SECS - ds):
-        return DateTime(MIN_SECS, 0)
-    return DateTime(base.secs + ds, dn as i32)
+    let i64 ds = secs
+    let i64 dn = (base.nanos as i64) + nanos
+    if (dn >= NANOS_PER_SEC):
+        ds := ds + 1
+        dn := dn - NANOS_PER_SEC
+    match base.secs.checked_add(ds):
+        Maybe.Some(s) -> return DateTime(s, dn as i32)
+        Maybe.None() ->
+            if (ds > 0):
+                return DateTime(MAX_SECS, 999_999_999)
+            return DateTime(MIN_SECS, 0)
 
 ##:
 Moves the instant forward by a duration. The value saturates at the limits.

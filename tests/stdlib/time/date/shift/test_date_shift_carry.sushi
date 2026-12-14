@@ -1,0 +1,39 @@
+# plus and minus move the seconds and the nanoseconds of a DateTime. A nanosecond sum
+# below one second gives no carry. A sum of one second or more carries one second. A
+# negative duration moves the instant back. A move past the largest or the smallest
+# seconds saturates, also when only the carry goes past the limit.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "10 700000000\n11 100000000\n11 0\n11 999999998\n9 900000000\n9 0\n8 999999999\n11 500000000\n9223372036854775807 0\n9223372036854775807 999999999\n9223372036854775807 999999999\n9223372036854775807 999999999\n-9223372036854775808 999999999\n-9223372036854775808 0\n-9223372036854775808 0\n-9223372036854775808 0\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+use <time/date>
+
+fn show(DateTime t) ~:
+    println("{t.unix()} {t.nanosecond()}")
+
+fn main() i32:
+    let DateTime half = DateTime.from_unix(10).plus(Duration.from_nanos(500_000_000))
+    show(half.plus(Duration.from_nanos(200_000_000)))
+    show(half.plus(Duration.from_nanos(600_000_000)))
+    show(half.plus(Duration.from_nanos(500_000_000)))
+    let DateTime full = DateTime.from_unix(10).plus(Duration.from_nanos(999_999_999))
+    show(full.plus(Duration.from_nanos(999_999_999)))
+    show(half.plus(Duration.from_nanos(-600_000_000)))
+    show(half.minus(Duration.from_nanos(1_500_000_000)))
+    show(half.minus(Duration.from_nanos(1_500_000_001)))
+    show(half.minus(Duration.from_secs(-1)))
+    let i64 max = 9_223_372_036_854_775_807
+    let i64 min = -9_223_372_036_854_775_807 - 1
+    let DateTime high = DateTime.from_unix(max - 1).plus(Duration.from_nanos(500_000_000))
+    show(high.plus(Duration.from_nanos(500_000_000)))
+    let DateTime top = DateTime.from_unix(max).plus(Duration.from_nanos(999_999_999))
+    show(top.plus(Duration.from_nanos(1)))
+    show(top.plus(Duration.from_secs(5)))
+    show(DateTime.from_unix(max).plus(Duration.from_nanos(-1).plus(Duration.from_secs(2))))
+    let DateTime low = DateTime.from_unix(min + 1)
+    show(low.minus(Duration.from_nanos(1)))
+    show(low.minus(Duration.from_secs(1)))
+    show(DateTime.from_unix(min).minus(Duration.from_nanos(1)))
+    show(DateTime.from_unix(min).plus(Duration.from_secs(-3)))
+    return 0
