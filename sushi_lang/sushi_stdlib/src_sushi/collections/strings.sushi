@@ -8,6 +8,9 @@ method here is bare and total, so a call gives the value directly, with no `??`.
 :##
 use <collections/strings>
 
+##: The value of each byte as a digit: 0-9 for `0`-`9`, 10-35 for `A`-`Z` and `a`-`z`, else 36. :##
+const u8[256] DIGIT_VAL = [36; 48, 0..=9, 36; 7, 10..=35, 36; 6, 10..=35, 36; 133]
+
 ##:
 Gives the value of one digit byte: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35.
 
@@ -15,13 +18,7 @@ Gives the value of one digit byte: `0`-`9`, then `a`-`z` or `A`-`Z` for 10 to 35
 - Returns: The value of the digit, or 36 when the byte is not a digit.
 :##
 fn strict_digit(u8 c) u64:
-    if (c >= a'0' and c <= a'9'):
-        return (c - a'0') as u64
-    if (c >= a'a' and c <= a'z'):
-        return (c - a'a' + 10) as u64
-    if (c >= a'A' and c <= a'Z'):
-        return (c - a'A' + 10) as u64
-    return 36
+    return DIGIT_VAL[c] as u64
 
 ##:
 Reads the digits of `base` from `start` to the end of the text, with no sign.
