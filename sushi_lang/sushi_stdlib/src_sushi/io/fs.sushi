@@ -185,7 +185,7 @@ public fn read_bytes(string path) u8[] | IoError:
     let File f = open(path, FileMode.Read())??
     let u8[] out = new()
     while (true):
-        let u8[] part = fd_read(f.fd, 65536 as i64)??
+        let u8[] part = fd_read(f.fd, 65536)??
         if (part.len() == 0):
             break
         out.extend(part)
@@ -588,7 +588,7 @@ fn walk_into(string dir, poke string[] acc) ~ | FileError:
     let string[] names = read_dir(dir)??
     foreach(name in names.iter()):
         let string full = join(dir, name)
-        let (_, _, _, i32 md) = path_stat(full, false).realise((0 as i64, 0 as i64, 0 as i64, 0))
+        let (_, _, _, i32 md) = path_stat(full, false).realise((0, 0, 0, 0))
         let i32 kind = md & S_IFMT
         if (kind == S_IFDIR):
             walk_into(full, poke acc)??
@@ -859,7 +859,7 @@ The current file position, in bytes from the start.
 - Errors: IoError, when the descriptor cannot seek.
 :##
 public extend File tell(poke self) i64 | IoError:
-    return Result.Ok(self.seek(0 as i64, SeekFrom.Current)??)
+    return Result.Ok(self.seek(0, SeekFrom.Current)??)
 
 ##:
 Reads bytes at an offset, without moving the file position.
