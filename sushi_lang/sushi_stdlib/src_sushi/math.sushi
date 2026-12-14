@@ -12,6 +12,42 @@ never stop the program. The wrapping methods (`a.wrapping_add(b)`, `a.wrapping_n
 the others) are built-in methods of the compiler, not of this file.
 :##
 
+##: The smallest i8. :##
+const i8 I8_MIN = -128
+
+##: The largest i8. :##
+const i8 I8_MAX = 127
+
+##: The smallest i16. :##
+const i16 I16_MIN = -32_768
+
+##: The largest i16. :##
+const i16 I16_MAX = 32_767
+
+##: The smallest i32. :##
+const i32 I32_MIN = -2_147_483_648
+
+##: The largest i32. :##
+const i32 I32_MAX = 2_147_483_647
+
+##: The smallest i64. :##
+const i64 I64_MIN = -9_223_372_036_854_775_808
+
+##: The largest i64. :##
+const i64 I64_MAX = 9_223_372_036_854_775_807
+
+##: The largest u8. :##
+const u8 U8_MAX = 255
+
+##: The largest u16. :##
+const u16 U16_MAX = 65_535
+
+##: The largest u32. :##
+const u32 U32_MAX = 4_294_967_295
+
+##: The largest u64. :##
+const u64 U64_MAX = 18_446_744_073_709_551_615
+
 unsafe external "C" as llvm because "the LLVM math and saturating intrinsics":
     fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
     fn pow_f64(f64 base, f64 exponent) f64 = "llvm.pow.f64"
@@ -1006,7 +1042,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i8 checked_add(i8 b) Maybe@(i8):
     let i64 sum = (self as i64) + (b as i64)
-    if (sum < -128 or sum > 127):
+    if (sum < (I8_MIN as i64) or sum > (I8_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(sum as i8)
 
@@ -1026,7 +1062,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i8 checked_sub(i8 b) Maybe@(i8):
     let i64 difference = (self as i64) - (b as i64)
-    if (difference < -128 or difference > 127):
+    if (difference < (I8_MIN as i64) or difference > (I8_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(difference as i8)
 
@@ -1046,7 +1082,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i8 checked_mul(i8 b) Maybe@(i8):
     let i64 product = (self as i64) * (b as i64)
-    if (product < -128 or product > 127):
+    if (product < (I8_MIN as i64) or product > (I8_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(product as i8)
 
@@ -1068,7 +1104,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_div(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == -128 and b == -1):
+    if (self == I8_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -1090,7 +1126,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_rem(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == -128 and b == -1):
+    if (self == I8_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -1108,7 +1144,7 @@ It never stops the program, in each overflow mode.
   This prints `7`.
 :##
 public extend i8 checked_neg() Maybe@(i8):
-    if (self == -128):
+    if (self == I8_MIN):
         return Maybe.None()
     return Maybe.Some(0 - self)
 
@@ -1128,7 +1164,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i16 checked_add(i16 b) Maybe@(i16):
     let i64 sum = (self as i64) + (b as i64)
-    if (sum < -32768 or sum > 32767):
+    if (sum < (I16_MIN as i64) or sum > (I16_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(sum as i16)
 
@@ -1148,7 +1184,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i16 checked_sub(i16 b) Maybe@(i16):
     let i64 difference = (self as i64) - (b as i64)
-    if (difference < -32768 or difference > 32767):
+    if (difference < (I16_MIN as i64) or difference > (I16_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(difference as i16)
 
@@ -1168,7 +1204,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i16 checked_mul(i16 b) Maybe@(i16):
     let i64 product = (self as i64) * (b as i64)
-    if (product < -32768 or product > 32767):
+    if (product < (I16_MIN as i64) or product > (I16_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(product as i16)
 
@@ -1190,7 +1226,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_div(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == -32768 and b == -1):
+    if (self == I16_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -1212,7 +1248,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_rem(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == -32768 and b == -1):
+    if (self == I16_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -1230,7 +1266,7 @@ It never stops the program, in each overflow mode.
   This prints `7`.
 :##
 public extend i16 checked_neg() Maybe@(i16):
-    if (self == -32768):
+    if (self == I16_MIN):
         return Maybe.None()
     return Maybe.Some(0 - self)
 
@@ -1250,7 +1286,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i32 checked_add(i32 b) Maybe@(i32):
     let i64 sum = (self as i64) + (b as i64)
-    if (sum < -2147483648 or sum > 2147483647):
+    if (sum < (I32_MIN as i64) or sum > (I32_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(sum as i32)
 
@@ -1270,7 +1306,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i32 checked_sub(i32 b) Maybe@(i32):
     let i64 difference = (self as i64) - (b as i64)
-    if (difference < -2147483648 or difference > 2147483647):
+    if (difference < (I32_MIN as i64) or difference > (I32_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(difference as i32)
 
@@ -1290,7 +1326,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend i32 checked_mul(i32 b) Maybe@(i32):
     let i64 product = (self as i64) * (b as i64)
-    if (product < -2147483648 or product > 2147483647):
+    if (product < (I32_MIN as i64) or product > (I32_MAX as i64)):
         return Maybe.None()
     return Maybe.Some(product as i32)
 
@@ -1312,7 +1348,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_div(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == -2147483648 and b == -1):
+    if (self == I32_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -1334,7 +1370,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_rem(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == -2147483648 and b == -1):
+    if (self == I32_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -1352,7 +1388,7 @@ It never stops the program, in each overflow mode.
   This prints `7`.
 :##
 public extend i32 checked_neg() Maybe@(i32):
-    if (self == -2147483648):
+    if (self == I32_MIN):
         return Maybe.None()
     return Maybe.Some(0 - self)
 
@@ -1371,9 +1407,9 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend i64 checked_add(i64 b) Maybe@(i64):
-    if (b > 0 and self > 9223372036854775807 - b):
+    if (b > 0 and self > I64_MAX - b):
         return Maybe.None()
-    if (b < 0 and self < -9223372036854775808 - b):
+    if (b < 0 and self < I64_MIN - b):
         return Maybe.None()
     return Maybe.Some(self + b)
 
@@ -1392,9 +1428,9 @@ It never stops the program, in each overflow mode.
   This prints `73`.
 :##
 public extend i64 checked_sub(i64 b) Maybe@(i64):
-    if (b < 0 and self > 9223372036854775807 + b):
+    if (b < 0 and self > I64_MAX + b):
         return Maybe.None()
-    if (b > 0 and self < -9223372036854775808 + b):
+    if (b > 0 and self < I64_MIN + b):
         return Maybe.None()
     return Maybe.Some(self - b)
 
@@ -1416,14 +1452,14 @@ public extend i64 checked_mul(i64 b) Maybe@(i64):
     if (self == 0 or b == 0):
         return Maybe.Some(0)
     if (self > 0):
-        if (b > 0 and self > 9223372036854775807 / b):
+        if (b > 0 and self > I64_MAX / b):
             return Maybe.None()
-        if (b < 0 and b < -9223372036854775808 / self):
+        if (b < 0 and b < I64_MIN / self):
             return Maybe.None()
     else:
-        if (b > 0 and self < -9223372036854775808 / b):
+        if (b > 0 and self < I64_MIN / b):
             return Maybe.None()
-        if (b < 0 and b < 9223372036854775807 / self):
+        if (b < 0 and b < I64_MAX / self):
             return Maybe.None()
     return Maybe.Some(self * b)
 
@@ -1445,7 +1481,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_div(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == -9223372036854775808 and b == -1):
+    if (self == I64_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -1467,7 +1503,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_rem(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == -9223372036854775808 and b == -1):
+    if (self == I64_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -1485,7 +1521,7 @@ It never stops the program, in each overflow mode.
   This prints `7`.
 :##
 public extend i64 checked_neg() Maybe@(i64):
-    if (self == -9223372036854775808):
+    if (self == I64_MIN):
         return Maybe.None()
     return Maybe.Some(0 - self)
 
@@ -1504,7 +1540,7 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend u8 checked_add(u8 b) Maybe@(u8):
-    if (self > 255 - b):
+    if (self > U8_MAX - b):
         return Maybe.None()
     return Maybe.Some(self + b)
 
@@ -1543,7 +1579,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend u8 checked_mul(u8 b) Maybe@(u8):
     let u64 product = (self as u64) * (b as u64)
-    if (product > 255):
+    if (product > (U8_MAX as u64)):
         return Maybe.None()
     return Maybe.Some(product as u8)
 
@@ -1621,7 +1657,7 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend u16 checked_add(u16 b) Maybe@(u16):
-    if (self > 65535 - b):
+    if (self > U16_MAX - b):
         return Maybe.None()
     return Maybe.Some(self + b)
 
@@ -1660,7 +1696,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend u16 checked_mul(u16 b) Maybe@(u16):
     let u64 product = (self as u64) * (b as u64)
-    if (product > 65535):
+    if (product > (U16_MAX as u64)):
         return Maybe.None()
     return Maybe.Some(product as u16)
 
@@ -1738,7 +1774,7 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend u32 checked_add(u32 b) Maybe@(u32):
-    if (self > 4294967295 - b):
+    if (self > U32_MAX - b):
         return Maybe.None()
     return Maybe.Some(self + b)
 
@@ -1777,7 +1813,7 @@ It never stops the program, in each overflow mode.
 :##
 public extend u32 checked_mul(u32 b) Maybe@(u32):
     let u64 product = (self as u64) * (b as u64)
-    if (product > 4294967295):
+    if (product > (U32_MAX as u64)):
         return Maybe.None()
     return Maybe.Some(product as u32)
 
@@ -1855,7 +1891,7 @@ It never stops the program, in each overflow mode.
   This prints `127`.
 :##
 public extend u64 checked_add(u64 b) Maybe@(u64):
-    if (self > 18446744073709551615 - b):
+    if (self > U64_MAX - b):
         return Maybe.None()
     return Maybe.Some(self + b)
 
@@ -1893,7 +1929,7 @@ It never stops the program, in each overflow mode.
   This prints `120`.
 :##
 public extend u64 checked_mul(u64 b) Maybe@(u64):
-    if (b != 0 and self > 18446744073709551615 / b):
+    if (b != 0 and self > U64_MAX / b):
         return Maybe.None()
     return Maybe.Some(self * b)
 
