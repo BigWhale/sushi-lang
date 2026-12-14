@@ -1,0 +1,29 @@
+# The weekday of each day around 1970-01-01 (a Thursday), before and after it, and the days
+# of each month in a leap year and in a common year.
+# EXPECT_STDOUT_EXACT: "Weekday.Wednesday Weekday.Thursday Weekday.Friday Weekday.Saturday Weekday.Sunday Weekday.Monday Weekday.Tuesday Weekday.Wednesday Weekday.Thursday Weekday.Friday Weekday.Saturday Weekday.Sunday Weekday.Monday Weekday.Tuesday Weekday.Wednesday Weekday.Thursday\n31 29 31 30 31 30 31 31 30 31 30 31\n31 28 31 30 31 30 31 31 30 31 30 31\n"
+use <time/date>
+
+fn last_day(i64 year, i32 month) i32:
+    let i32 day = 31
+    while (DateTime.from_civil(year, month, day, 0, 0, 0, 0).is_err()):
+        day := day - 1
+    return day
+
+fn main() i32:
+    let string days = ""
+    foreach(d in -8..8):
+        let string sep = " "
+        if (d == -8):
+            sep := ""
+        days := "{days}{sep}{DateTime.from_unix((d as i64) * 86_400).weekday()}"
+    println(days)
+    let i64[2] years = [2000, 1900]
+    foreach(year in years.iter()):
+        let string months = ""
+        foreach(m in 1..=12):
+            let string sep = " "
+            if (m == 1):
+                sep := ""
+            months := "{months}{sep}{last_day(year, m)}"
+        println(months)
+    return 0

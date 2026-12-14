@@ -59,6 +59,9 @@ public enum Weekday:
     ##: Sunday. :##
     Sunday
 
+##: The days of the week, from Sunday. The day 0 (1970-01-01) is index 4. :##
+const Weekday[7] FROM_SUNDAY = [Weekday.Sunday, Weekday.Monday, Weekday.Tuesday, Weekday.Wednesday, Weekday.Thursday, Weekday.Friday, Weekday.Saturday]
+
 ##:
 An instant in UTC: the unix seconds and the nanoseconds of the second.
 
@@ -101,13 +104,13 @@ Gives the number of days of a month.
 - Returns: The number of days.
 :##
 fn days_in_month(i64 year, i32 month) i32:
-    if (month == 2):
-        if (is_leap(year)):
-            return 29
-        return 28
-    if (month == 4 or month == 6 or month == 9 or month == 11):
-        return 30
-    return 31
+    match month:
+        2 ->
+            if (is_leap(year)):
+                return 29
+            return 28
+        4 | 6 | 9 | 11 -> return 30
+        _ -> return 31
 
 ##:
 Gives the days since 1970-01-01 of a civil date (H. Hinnant, days_from_civil).
@@ -348,20 +351,7 @@ Gives the day of the week.
   This prints `Weekday.Thursday`.
 :##
 public extend DateTime weekday() Weekday:
-    let i64 w = floor_divmod(floor_divmod(self.secs, SECS_PER_DAY).0 + 4, 7).1
-    if (w == 0):
-        return Weekday.Sunday
-    if (w == 1):
-        return Weekday.Monday
-    if (w == 2):
-        return Weekday.Tuesday
-    if (w == 3):
-        return Weekday.Wednesday
-    if (w == 4):
-        return Weekday.Thursday
-    if (w == 5):
-        return Weekday.Friday
-    return Weekday.Saturday
+    return FROM_SUNDAY[floor_divmod(floor_divmod(self.secs, SECS_PER_DAY).0 + 4, 7).1]
 
 ##:
 Moves an instant by whole seconds and nanoseconds. The value saturates at the limits.
