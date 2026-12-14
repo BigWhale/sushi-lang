@@ -1,0 +1,156 @@
+# gcd, lcm and checked_lcm on i8, u8, i16 and u16, against a reference in i64. i8 and u8
+# test each pair; i16 and u16 test each value against each 257th value. Each line is the
+# number of results that are not equal to the reference; 0 is correct. lcm is tested only
+# where the result fits. The corpus builds this in the trap mode;
+# test_run_gcd_lcm_narrow_wrap.sushi builds the same program in the wrap mode.
+# TIMEOUT_SECONDS: 30
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n0\n0\n0\n"
+
+fn ref_gcd(i64 a, i64 b) i64:
+    let i64 x = a
+    let i64 y = b
+    if (x < 0):
+        x := -x
+    if (y < 0):
+        y := -y
+    while (y != 0):
+        let i64 t = x % y
+        x := y
+        y := t
+    return x
+
+fn probe_i8() i64:
+    let i64 bad = 0
+    let i64 first = -128
+    foreach(va in first..=127):
+        let i64 vb = -128
+        while (vb <= 127):
+            let i8 a = va as i8
+            let i8 b = vb as i8
+            let i64 g = ref_gcd(va, vb)
+            let i64 m = 0
+            if (g != 0):
+                let i64 ma = va
+                let i64 mb = vb
+                if (ma < 0):
+                    ma := -ma
+                if (mb < 0):
+                    mb := -mb
+                m := ma / g * mb
+            if (a.gcd(b) != g as u8):
+                bad := bad + 1
+            let Maybe@(u8) checked = a.checked_lcm(b)
+            if (m > 255):
+                if (not checked.is_none()):
+                    bad := bad + 1
+            else:
+                if (checked.is_none() or checked.realise(0) != m as u8):
+                    bad := bad + 1
+                if (a.lcm(b) != m as u8):
+                    bad := bad + 1
+            vb := vb + 1
+    return bad
+
+fn probe_u8() i64:
+    let i64 bad = 0
+    let i64 first = 0
+    foreach(va in first..=255):
+        let i64 vb = 0
+        while (vb <= 255):
+            let u8 a = va as u8
+            let u8 b = vb as u8
+            let i64 g = ref_gcd(va, vb)
+            let i64 m = 0
+            if (g != 0):
+                let i64 ma = va
+                let i64 mb = vb
+                if (ma < 0):
+                    ma := -ma
+                if (mb < 0):
+                    mb := -mb
+                m := ma / g * mb
+            if (a.gcd(b) != g as u8):
+                bad := bad + 1
+            let Maybe@(u8) checked = a.checked_lcm(b)
+            if (m > 255):
+                if (not checked.is_none()):
+                    bad := bad + 1
+            else:
+                if (checked.is_none() or checked.realise(0) != m as u8):
+                    bad := bad + 1
+                if (a.lcm(b) != m as u8):
+                    bad := bad + 1
+            vb := vb + 1
+    return bad
+
+fn probe_i16() i64:
+    let i64 bad = 0
+    let i64 first = -32768
+    foreach(va in first..=32767):
+        let i64 vb = -32768
+        while (vb <= 32767):
+            let i16 a = va as i16
+            let i16 b = vb as i16
+            let i64 g = ref_gcd(va, vb)
+            let i64 m = 0
+            if (g != 0):
+                let i64 ma = va
+                let i64 mb = vb
+                if (ma < 0):
+                    ma := -ma
+                if (mb < 0):
+                    mb := -mb
+                m := ma / g * mb
+            if (a.gcd(b) != g as u16):
+                bad := bad + 1
+            let Maybe@(u16) checked = a.checked_lcm(b)
+            if (m > 65535):
+                if (not checked.is_none()):
+                    bad := bad + 1
+            else:
+                if (checked.is_none() or checked.realise(0) != m as u16):
+                    bad := bad + 1
+                if (a.lcm(b) != m as u16):
+                    bad := bad + 1
+            vb := vb + 257
+    return bad
+
+fn probe_u16() i64:
+    let i64 bad = 0
+    let i64 first = 0
+    foreach(va in first..=65535):
+        let i64 vb = 0
+        while (vb <= 65535):
+            let u16 a = va as u16
+            let u16 b = vb as u16
+            let i64 g = ref_gcd(va, vb)
+            let i64 m = 0
+            if (g != 0):
+                let i64 ma = va
+                let i64 mb = vb
+                if (ma < 0):
+                    ma := -ma
+                if (mb < 0):
+                    mb := -mb
+                m := ma / g * mb
+            if (a.gcd(b) != g as u16):
+                bad := bad + 1
+            let Maybe@(u16) checked = a.checked_lcm(b)
+            if (m > 65535):
+                if (not checked.is_none()):
+                    bad := bad + 1
+            else:
+                if (checked.is_none() or checked.realise(0) != m as u16):
+                    bad := bad + 1
+                if (a.lcm(b) != m as u16):
+                    bad := bad + 1
+            vb := vb + 257
+    return bad
+
+fn main() i32:
+    println("{probe_i8()}")
+    println("{probe_u8()}")
+    println("{probe_i16()}")
+    println("{probe_u16()}")
+    return 0

@@ -110,7 +110,7 @@ The result is u8, the unsigned twin of i8, so that the magnitude of the smallest
   This prints `6`.
 :##
 public extend i8 gcd(i8 b) u8:
-    return gcd_u64(magnitude_i8(self) as u64, magnitude_i8(b) as u64) as u8
+    return magnitude_i8(self).gcd(magnitude_i8(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -130,11 +130,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i8 lcm(i8 b) u8:
-    let u8 x = magnitude_i8(self)
-    let u8 y = magnitude_i8(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i8(self).lcm(magnitude_i8(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -152,11 +148,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i8 checked_lcm(i8 b) Maybe@(u8):
-    let u8 x = magnitude_i8(self)
-    let u8 y = magnitude_i8(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i8(self).checked_lcm(magnitude_i8(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -174,7 +166,7 @@ The result is u16, the unsigned twin of i16, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i16 gcd(i16 b) u16:
-    return gcd_u64(magnitude_i16(self) as u64, magnitude_i16(b) as u64) as u16
+    return magnitude_i16(self).gcd(magnitude_i16(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -194,11 +186,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i16 lcm(i16 b) u16:
-    let u16 x = magnitude_i16(self)
-    let u16 y = magnitude_i16(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i16(self).lcm(magnitude_i16(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -216,11 +204,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i16 checked_lcm(i16 b) Maybe@(u16):
-    let u16 x = magnitude_i16(self)
-    let u16 y = magnitude_i16(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i16(self).checked_lcm(magnitude_i16(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -238,7 +222,7 @@ The result is u32, the unsigned twin of i32, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i32 gcd(i32 b) u32:
-    return gcd_u64(magnitude_i32(self) as u64, magnitude_i32(b) as u64) as u32
+    return magnitude_i32(self).gcd(magnitude_i32(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -258,11 +242,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i32 lcm(i32 b) u32:
-    let u32 x = magnitude_i32(self)
-    let u32 y = magnitude_i32(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i32(self).lcm(magnitude_i32(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -280,11 +260,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i32 checked_lcm(i32 b) Maybe@(u32):
-    let u32 x = magnitude_i32(self)
-    let u32 y = magnitude_i32(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i32(self).checked_lcm(magnitude_i32(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -302,7 +278,7 @@ The result is u64, the unsigned twin of i64, so that the magnitude of the smalle
   This prints `6`.
 :##
 public extend i64 gcd(i64 b) u64:
-    return gcd_u64(magnitude_i64(self), magnitude_i64(b))
+    return magnitude_i64(self).gcd(magnitude_i64(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`. It is 0 when one
@@ -322,11 +298,7 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend i64 lcm(i64 b) u64:
-    let u64 x = magnitude_i64(self)
-    let u64 y = magnitude_i64(b)
-    if (x == 0 or y == 0):
-        return 0
-    return x / self.gcd(b) * y
+    return magnitude_i64(self).lcm(magnitude_i64(b))
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -344,11 +316,7 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend i64 checked_lcm(i64 b) Maybe@(u64):
-    let u64 x = magnitude_i64(self)
-    let u64 y = magnitude_i64(b)
-    if (x == 0 or y == 0):
-        return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return magnitude_i64(self).checked_lcm(magnitude_i64(b))
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -386,11 +354,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u8 lcm(u8 b) u8:
-    let u8 x = self
-    let u8 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -408,11 +374,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u8 checked_lcm(u8 b) Maybe@(u8):
-    let u8 x = self
-    let u8 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -450,11 +414,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u16 lcm(u16 b) u16:
-    let u16 x = self
-    let u16 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -472,11 +434,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u16 checked_lcm(u16 b) Maybe@(u16):
-    let u16 x = self
-    let u16 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -514,11 +474,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u32 lcm(u32 b) u32:
-    let u32 x = self
-    let u32 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -536,11 +494,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u32 checked_lcm(u32 b) Maybe@(u32):
-    let u32 x = self
-    let u32 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the greatest common divisor of the magnitudes of the value and `b`. `x.gcd(0)` is
@@ -578,11 +534,9 @@ of the build, as `*` does: it wraps by default, and it stops the program with RE
   This prints `12`.
 :##
 public extend u64 lcm(u64 b) u64:
-    let u64 x = self
-    let u64 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return 0
-    return x / self.gcd(b) * y
+    return self / self.gcd(b) * b
 
 ##:
 Gives the least common multiple of the magnitudes of the value and `b`, or `Maybe.None()`
@@ -600,11 +554,9 @@ It never fails, in each overflow mode.
   This prints `20`.
 :##
 public extend u64 checked_lcm(u64 b) Maybe@(u64):
-    let u64 x = self
-    let u64 y = b
-    if (x == 0 or y == 0):
+    if (self == 0 or b == 0):
         return Maybe.Some(0)
-    return (x / self.gcd(b)).checked_mul(y)
+    return (self / self.gcd(b)).checked_mul(b)
 
 ##:
 Gives the value to the power `e`. `x.pow(0)` is 1, also for `0.pow(0)`.
