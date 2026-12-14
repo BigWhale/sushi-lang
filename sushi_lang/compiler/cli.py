@@ -185,10 +185,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                          help="Print the generated LLVM IR; with no -o, write no binary")
     inspect.add_argument("--dump-shir", metavar="PATH",
                          help="Write the SHIR of each body to PATH ('-' for the terminal); "
-                              "the compile goes on as usual")
+                              "with no -o, write no binary")
     inspect.add_argument("--dump-slir", metavar="PATH",
                          help="Write the SLIR of each body to PATH ('-' for the terminal); "
-                              "the compile goes on as usual")
+                              "with no -o, write no binary")
     inspect.add_argument(
         "--traceback",
         action="store_true",

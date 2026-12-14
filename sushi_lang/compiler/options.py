@@ -17,9 +17,12 @@ DEFAULT_OPT_LEVEL = "mem2reg"
 
 
 def prints_only(args: argparse.Namespace) -> bool:
-    """A run with a dump flag that prints (`--dump-parse`, `--dump-ast`, `--dump-ll`) and no
-    `-o`: it checks and compiles the program, and writes no binary and no object file."""
-    return bool(args.dump_parse or args.dump_ast or args.dump_ll) and not args.out
+    """A run with a dump flag (`--dump-parse`, `--dump-ast`, `--dump-shir`, `--dump-slir`,
+    `--dump-ll`) and no `-o`: it checks and compiles the program, and writes no binary and
+    no object file."""
+    dumps = (args.dump_parse or args.dump_ast or args.dump_ll
+             or args.dump_shir is not None or args.dump_slir is not None)
+    return dumps and not args.out
 
 
 @dataclass(frozen=True)

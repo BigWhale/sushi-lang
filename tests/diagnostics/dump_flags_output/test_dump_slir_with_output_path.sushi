@@ -1,0 +1,11 @@
+# --dump-slir writes the SLIR of each body. With an explicit -o (the runner always gives one),
+# the build also writes the binary at that path. With no -o, --dump-slir writes no binary;
+# the runner cannot state that case, because it always passes -o.
+# EXPECT_DUMP_SLIR: dump_with_output.slir
+# OUTPUT_PATH: prog
+# EXPECT_PATH_EXISTS: prog
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

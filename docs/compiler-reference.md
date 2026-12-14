@@ -65,8 +65,8 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--dump-parse`      | Print the raw Lark parse tree; with no `-o`, write no binary |
 | `--dump-ast`        | Print abstract syntax tree; with no `-o`, write no binary |
 | `--dump-ll`         | Print LLVM IR to terminal; with no `-o`, write no binary |
-| `--dump-shir PATH`  | Write the SHIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
-| `--dump-slir PATH`  | Write the SLIR of each body to `PATH` (`-` prints it); the compile goes on as usual |
+| `--dump-shir PATH`  | Write the SHIR of each body to `PATH` (`-` prints it); with no `-o`, write no binary |
+| `--dump-slir PATH`  | Write the SLIR of each body to `PATH` (`-` prints it); with no `-o`, write no binary |
 | `--write-ll`        | Write LLVM IR to `<output>.ll` file                |
 | `--no-incremental`  | Force full rebuild, ignoring cached object files   |
 | `--clean-cache`     | Remove `__sushi_cache__/` directory and exit       |
@@ -616,8 +616,9 @@ Show complete Python stack trace on compiler errors:
 
 ### The Print Flags and the Binary
 
-`--dump-parse`, `--dump-ast` and `--dump-ll` print to the terminal. The rule for the three
-flags is the same:
+`--dump-parse`, `--dump-ast` and `--dump-ll` print to the terminal. `--dump-shir` and
+`--dump-slir` write to a path, or to the terminal with `-`. The rule for the five flags is
+the same:
 
 - With no `-o`, the compiler checks and compiles the program, and reports each error as a
   build does. It writes no binary and no object file. `--keep-object` and `-L` then have
@@ -625,8 +626,6 @@ flags is the same:
 - With `-o`, the compiler also writes the binary at that path:
   `./sushic --dump-ast program.sushi -o program`
 - `--write-ll` still writes `<output>.ll`
-
-`--dump-shir` and `--dump-slir` write to a path, and the build goes on as usual.
 
 ### Dump the Parse Tree
 
@@ -679,6 +678,7 @@ Write the SHIR (the Sushi High-level IR, `docs/design/ir.md`) of each body to a 
 - An instance is a body of the unit that declares its template, with the name of the instance (`keep__i32`, `Box@(i32).show`, `i32.pick@(string)`). An `expand` in an instance is unrolled: the instance holds one copy of the body for each element of the pack
 - The bodies that the source writes come first: the constants, the functions, the extension methods, then the perk methods, each kind in the source order. The instances come after them, in the order of their names
 - The dump is written when the semantic analysis ends, before the compile stops (see the next paragraph). A dump that cannot be written is the warning [CW0005](error-catalog.md#cw0005)
+- The binary follows the rule of [the print flags](#the-print-flags-and-the-binary)
 - With `--lib-info` the flag has no effect ([CW0003](error-catalog.md#cw0003))
 
 **The new pipeline on every compile:** the compiler lowers each body to SHIR on every compile, also with no `--dump-shir`, the typecheck pass walks the SHIR body of each declaration, the lift pass walks each body that the typecheck pass finished with no error, the borrow pass walks each body that the lift pass finished, and the SLIR lowering lowers each body that the borrow pass finished and that is not a template check or the initializer of a constant or a `var` (see [Dump SLIR](#dump-slir)). The backend emits each function from its SLIR. A construct that a stage does not handle is an internal error ([CE0000](error-catalog.md#ce0000)), and no output is written. The dumps are written when the analysis ends.
@@ -711,6 +711,7 @@ Write the SLIR (the Sushi Low-level IR, `docs/design/ir.md` section 8) of each b
 - The text is the same on every run and under every `PYTHONHASHSEED`, so a test can compare it with a golden file (`EXPECT_DUMP_SLIR`, `tests/TEST_METADATA_GUIDE.md`)
 - The units and the functions are those of the SHIR dump, in the same order. A template check, the initializer of a constant or a `var`, and a body that has an error, do not reach the SLIR lowering and do not print. The global of a constant or a `var` takes the value of the constant evaluator
 - The dump is written when the semantic analysis ends, before the backend runs or the compile stops. A dump that cannot be written is the warning [CW0005](error-catalog.md#cw0005)
+- The binary follows the rule of [the print flags](#the-print-flags-and-the-binary)
 - With `--lib-info` the flag has no effect ([CW0003](error-catalog.md#cw0003))
 
 ### Print LLVM IR
