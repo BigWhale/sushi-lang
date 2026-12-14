@@ -1,0 +1,12 @@
+# With no extra argument, `args_bytes()` gives one item: the bytes of `args[0]`.
+# EXPECT_STDOUT_EXACT: "1\ntrue\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/env>
+
+fn main(string[] args) i32:
+    let List@(u8[]) raw = args_bytes()
+    println("{raw.len()}")
+    let u8[] name = raw.get(0).realise(from([]))
+    println("{name}" == "{args[0].to_bytes()}")
+    return 0
