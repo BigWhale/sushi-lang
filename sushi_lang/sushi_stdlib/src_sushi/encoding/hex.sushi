@@ -29,7 +29,7 @@ let u8[] data = from([0xde, 0xad, 0x01])
 println(encode(data))
 ```
 :##
-public fn encode(u8[] data) string:
+public fn encode(u8[] data) string dont_panic because "i < data.len() holds 2 * i + 1 < out.len(); each DIGITS index has 4 bits":
     let u8[] out = from([0; data.len() * 2])
     foreach(i in 0..data.len()):
         let u8 b = data[i]
@@ -51,7 +51,7 @@ match decode("DEad01"):
     Result.Err(_) -> println("not hex")
 ```
 :##
-public fn decode(string text) u8[] | HexError:
+public fn decode(string text) u8[] | HexError dont_panic because "n is even, so i < n / 2 holds 2 * i + 1 < n and i < out.len(); a u8 indexes HEXVAL of 256":
     let i64 n = text.size()
     if (n % 2 != 0):
         return Result.Err(HexError.OddLength)
