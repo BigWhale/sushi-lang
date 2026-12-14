@@ -237,6 +237,8 @@ public extend string trim_start_matches(string t) peek string:
     if (m > 0):
         while (bytes_match_at(self, t, k * m)):
             k := k + 1
+    if (k == 0):
+        return self
     return self[k * t.len()..]
 
 ##:
@@ -257,6 +259,8 @@ public extend string trim_end_matches(string t) peek string:
     if (m > 0):
         while (bytes_match_at(self, t, self.size() - (k + 1) * m)):
             k := k + 1
+    if (k == 0):
+        return self
     return self[0..self.len() - k * t.len()]
 
 ##:
@@ -342,6 +346,22 @@ fn holds_code_point(string set, u32 v) bool:
     return false
 
 ##:
+Tests if the bytes of an ASCII text hold a byte.
+
+A byte of 0x80 or more is never in an ASCII text, so the answer for it is false.
+
+- Parameter set: The ASCII text to search.
+- Parameter b: The byte to find.
+- Returns: True when one byte of `set` is `b`.
+:##
+fn holds_byte(string set, u8 b) bool:
+    let u8[] bytes = set.as_bytes()
+    foreach(i in 0..set.size()):
+        if (bytes[i] == b):
+            return true
+    return false
+
+##:
 Removes the characters of `set` at the start of the text.
 
 The text is read one character at a time. A character is removed when `set` holds it,
@@ -356,15 +376,24 @@ gives the text unchanged.
   ```
 :##
 public extend string trim_start_chars(string set) peek string:
+    if (set.is_empty()):
+        return self
     let i64 size = self.size()
-    let i64 at = 0
     let i64 k = 0
-    while (at < size):
-        let i64 w = char_width_at(self, at)
-        if (not holds_code_point(set, code_point_at(self, at, w))):
-            break
-        at := at + w
-        k := k + 1
+    if (set.is_ascii()):
+        let u8[] bytes = self.as_bytes()
+        while (k < size and holds_byte(set, bytes[k])):
+            k := k + 1
+    else:
+        let i64 at = 0
+        while (at < size):
+            let i64 w = char_width_at(self, at)
+            if (not holds_code_point(set, code_point_at(self, at, w))):
+                break
+            at := at + w
+            k := k + 1
+    if (k == 0):
+        return self
     return self[k..]
 
 ##:
@@ -382,14 +411,24 @@ holds it, and the removal stops at the first character that `set` does not hold.
   ```
 :##
 public extend string trim_end_chars(string set) peek string:
+    if (set.is_empty()):
+        return self
     let i64 end = self.size()
     let i64 k = 0
-    while (end > 0):
-        let i64 at = char_start_before(self, end)
-        if (not holds_code_point(set, code_point_at(self, at, end - at))):
-            break
-        end := at
-        k := k + 1
+    if (set.is_ascii()):
+        let u8[] bytes = self.as_bytes()
+        while (end > 0 and holds_byte(set, bytes[end - 1])):
+            end := end - 1
+            k := k + 1
+    else:
+        while (end > 0):
+            let i64 at = char_start_before(self, end)
+            if (not holds_code_point(set, code_point_at(self, at, end - at))):
+                break
+            end := at
+            k := k + 1
+    if (k == 0):
+        return self
     return self[0..self.len() - k]
 
 ##:

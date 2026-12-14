@@ -518,11 +518,15 @@ of the views of `split_once` below apply to them.
 
 The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
 `trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
-that answer `peek string`: each returns the slice `self[a..b]` (a borrowed return,
-[borrow-model.md](borrow-model.md) section 10h). The source set of each holds `self` and
-the text argument, so a call freezes both while the answer lives. `trim_*_chars` reads
-the receiver one `char` at a time (`self[i]`, the one decode) and compares it with each
-`char` of `set`.
+that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borrowed
+return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
+`self` and the text argument, so a call freezes both while the answer lives. A trim that
+removes nothing returns `self` at once, so the slice does not scan a text that is not
+ASCII. `trim_*_chars` with an ASCII `set` compares the bytes of the receiver with the
+bytes of `set`: a byte of 0x80 or more is never in an ASCII `set`, so the removed
+characters are ASCII and their count is the byte count. With another `set`, it decodes
+the receiver one character at a time and compares each code point with each `char` of
+`set`.
 
 ## Update (2026-12-06): `split_once` and `rsplit_once` answer views
 
