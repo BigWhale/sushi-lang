@@ -1,0 +1,40 @@
+# `update` with pieces that cross the block boundary in odd ways gives the known digest.
+# The pieces are of 1, 63, 64, 65, 127, 128 and 129 bytes, mixes of small and large pieces,
+# and empty pieces. The expected digests come from Python hashlib. The message byte i is
+# (7 * i + 3) mod 256.
+# EXPECT_STDOUT_EXACT: "a: 8fc3be99d329b08a43e72ab2f1f166ae18686d05572dc72dfbc91252c10e1152\na: 9301186dc07a52f16c5cbcddc692cb9e6598c6b6c30b43a09f0333b8a85522b1294b793baa423d17e91cdaef8dee945721de147730098366164d212d98f29889\nb: 2f3e5130dfe8b2ba2cf4d1ca37d895dbf18567eff0e5c2c7b9028abe57c9da96\nb: 0d75293233b4229b71b8ee7d52f15028781e59696159b297ac7501d2f787124f6c14f0060d99d707b746ed9c251cdeecedb4371b7e5df1ca779f2b8ccfe52370\nc: 93b22d6ad4cee7e445d1a86c499ee7ebede7cd81d11f56ea484d70bd10f07cca\nc: 9523bf129c622ac653fe8b082fc0955c627d6641f9f7c1f0151665d2732c4604558f53fa7cd262ae09b7355087ed1fad8bcbf597248c2a329d78c9ba613fee44\nd: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nd: cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/sha2>
+use <encoding/hex>
+
+fn digest256(u8[] data, i64[] sizes) string:
+    let Sha256 h = Sha256.new()
+    let i64 at = 0
+    foreach(k in 0..sizes.len()):
+        h.update(data[at..at + sizes[k]])
+        at := at + sizes[k]
+    return encode(h.finish())
+
+fn digest512(u8[] data, i64[] sizes) string:
+    let Sha512 h = Sha512.new()
+    let i64 at = 0
+    foreach(k in 0..sizes.len()):
+        h.update(data[at..at + sizes[k]])
+        at := at + sizes[k]
+    return encode(h.finish())
+
+fn show(u8[] data, string name, i64[] sizes) ~:
+    println("{name}: {digest256(data, sizes)}")
+    println("{name}: {digest512(data, sizes)}")
+    return ~
+
+fn main() i32:
+    let u8[] data = from([0; 1000])
+    foreach(i in 0..1000):
+        data[i] := ((7 * i + 3) & 0xff) as u8
+    show(data, "a", from([1, 63, 64, 65, 127, 128, 129, 0, 1]))
+    show(data, "b", from([129, 128, 127, 65, 64, 63, 1]))
+    show(data, "c", from([3, 0, 200, 5, 1, 300, 2]))
+    show(data, "d", from([0]))
+    return 0

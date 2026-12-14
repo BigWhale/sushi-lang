@@ -1,0 +1,16 @@
+# `encode` and `decode` carry `dont_panic`: their IR has no bounds check. The build
+# passes no `--dont-panic`, because a bundled stdlib unit needs no flag.
+# EXPECT_IR_LACKS: encode _bounds_fail
+# EXPECT_IR_LACKS: decode _bounds_fail
+# EXPECT_STDOUT_EXACT: "de00ff\n3\n"
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/hex>
+
+fn main() i32:
+    let u8[] data = from([0xde, 0x00, 0xff])
+    let string text = encode(data)
+    println(text)
+    match decode(text):
+        Result.Ok(bytes) -> println(bytes.len())
+        Result.Err(_) -> println("not hex")
+    return 0

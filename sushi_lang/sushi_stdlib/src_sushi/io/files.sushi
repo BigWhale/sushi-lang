@@ -209,7 +209,8 @@ public fn readlink_bytes(string path) u8[] | FileError:
     let i32 code = errno()
     if (n < 0 as i64):
         return Result.Err(FileError.from_errno(code))
-    return Result.Ok(buf[0..n as i32].clone())
+    buf.truncate(n)
+    return Result.Ok(buf)
 
 ##:
 Reads the target of a symbolic link, as a string.
@@ -273,9 +274,9 @@ Gives the path that the C library wrote into a template buffer.
 - Parameter buf: The buffer, with the 0 byte at the end.
 - Returns: The path, repaired.
 :##
-fn template_path(u8[] buf) string:
-    let u8[] raw = buf[0..buf.len() - 1].clone()
-    return __sushi_string_repaired(nom raw)
+fn template_path(nom u8[] buf) string:
+    buf.truncate(buf.len() - 1)
+    return __sushi_string_repaired(nom buf)
 
 ##:
 Makes a new file with a unique name, and opens it.
@@ -301,7 +302,7 @@ public fn fd_mkstemp(string template) (i32, string) | FileError:
     let i32 code = errno()
     if (fd < 0):
         return Result.Err(FileError.from_errno(code))
-    return Result.Ok((fd, template_path(buf)))
+    return Result.Ok((fd, template_path(nom buf)))
 
 ##:
 Makes a new directory with a unique name.
@@ -327,7 +328,7 @@ public fn mkdtemp(string template) string | FileError:
     let Maybe@(ptr) made = libc.mkdtemp(poke buf)
     let i32 code = errno()
     match made:
-        Maybe.Some(_) -> return Result.Ok(template_path(buf))
+        Maybe.Some(_) -> return Result.Ok(template_path(nom buf))
         Maybe.None -> return Result.Err(FileError.from_errno(code))
 
 ##:
@@ -784,8 +785,8 @@ end of the file, the position moves to the end of the bytes that the function re
 :##
 fn readln_chunked(i32 fd, i64 start) Maybe@(string) | FileError:
     let u8[] line = from([])
+    let u8[] chunk = from([0; LINE_CHUNK])
     while (true):
-        let u8[] chunk = from([0; LINE_CHUNK])
         let i64 got = libc.pread(fd, poke chunk, LINE_CHUNK, start + line.len())
         let i32 code = errno()
         if (got < 0 as i64):
@@ -796,18 +797,17 @@ fn readln_chunked(i32 fd, i64 start) Maybe@(string) | FileError:
                 let Maybe@(string) ended = Maybe.None()
                 return Result.Ok(ended)
             break
-        chunk.truncate(got)
-        let i64 at = 0
-        while (at < chunk.len()):
-            if (chunk[at] == a'\n'):
+        match chunk[0..got].index_of(a'\n'):
+            Maybe.Some(at) ->
+                libc.lseek(fd, start + line.len() + at + 1, SEEK_SET)
+                chunk.truncate(at)
+                if (line.len() == 0):
+                    let Maybe@(string) short = Maybe.Some(string.from_bytes(nom chunk)??)
+                    return Result.Ok(short)
+                line.extend(chunk)
                 break
-            at := at + 1
-        if (at < chunk.len()):
-            libc.lseek(fd, start + line.len() + at + 1, SEEK_SET)
-            chunk.truncate(at)
-            line.extend(chunk)
-            break
-        line.extend(chunk)
+            Maybe.None ->
+                line.extend(chunk[0..got])
     let Maybe@(string) got_line = Maybe.Some(string.from_bytes(nom line)??)
     return Result.Ok(got_line)
 

@@ -1,0 +1,58 @@
+# remove_all takes down a nested tree with files, empty directories and three links: a
+# link to a file, a link to a directory outside the tree, and a dangling link. Each link
+# is removed as the link; the directory it points to and the files in it stay. A link
+# to a directory given as the path is removed as the link too. A missing path is Ok.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "tree: Ok\ntree gone: true\nkeep kept: true\nkeep/k.txt kept: true\ntop link: Ok\ntop link gone: true\nkeep still kept: true\nmissing: Ok\n"
+use <io/files>
+use <io/fs>
+
+fn touch(string path) i32:
+    match open(path, FileMode.Write()):
+        Result.Ok(nom f) ->
+            f.write("x")
+            f.close()
+            return 0
+        Result.Err(_) -> return 1
+
+fn setup() ~ | FileError:
+    mkdir_all("tree/sub/deeper", 0o755)??
+    mkdir_all("tree/empty_a/empty_b", 0o755)??
+    mkdir_all("keep/inner", 0o755)??
+    symlink("a.txt", "tree/file_link")??
+    symlink("../../keep", "tree/sub/dir_link")??
+    symlink("missing", "tree/dangling")??
+    symlink("keep", "top_link")??
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 failed = 0
+    if (setup().is_err()):
+        failed := 1
+    failed := failed + touch("tree/a.txt")
+    failed := failed + touch("tree/sub/b.txt")
+    failed := failed + touch("tree/sub/deeper/c.txt")
+    failed := failed + touch("keep/k.txt")
+    if (failed != 0):
+        println("setup failed")
+        return 1
+
+    match remove_all("tree"):
+        Result.Ok(_) -> println("tree: Ok")
+        Result.Err(_) -> println("tree: Err")
+    println("tree gone: {not exists("tree")}")
+    println("keep kept: {is_dir("keep")}")
+    println("keep/k.txt kept: {is_file("keep/k.txt")}")
+
+    match remove_all("top_link"):
+        Result.Ok(_) -> println("top link: Ok")
+        Result.Err(_) -> println("top link: Err")
+    let bool link_gone = is_symlink("top_link").realise(false) == false and not exists("top_link")
+    println("top link gone: {link_gone}")
+    println("keep still kept: {is_file("keep/k.txt") and is_dir("keep/inner")}")
+
+    match remove_all("missing"):
+        Result.Ok(_) -> println("missing: Ok")
+        Result.Err(_) -> println("missing: Err")
+    return 0

@@ -73,13 +73,22 @@ A SHA-256 computation in progress. The struct is opaque: use `new`, `update` and
 :##
 public opaque struct Sha256:
     ##: The eight words of the state. :##
-    u32[] state
-    ##: The bytes of a block that is not full yet. :##
-    u8[] block
+    u32[8] state
+    ##: The bytes of a block that is not full yet. Only the first `used` bytes are set. :##
+    u8[64] block
     ##: The count of bytes in `block`. :##
     i64 used
     ##: The count of bytes taken so far. :##
     u64 total
+
+##:
+The state fields are fixed arrays, so a `Sha256` holds no resource. This destructor makes the
+type move-only: `finish` consumes the hasher, and a later use of it is an error.
+:##
+extend Sha256 with Drop:
+    ##: Does nothing. :##
+    fn drop(poke self) ~:
+        return ~
 
 ##:
 Rotates a word to the right.
@@ -96,13 +105,22 @@ A SHA-512 computation in progress. The struct is opaque: use `new`, `update` and
 :##
 public opaque struct Sha512:
     ##: The eight words of the state. :##
-    u64[] state
-    ##: The bytes of a block that is not full yet. :##
-    u8[] block
+    u64[8] state
+    ##: The bytes of a block that is not full yet. Only the first `used` bytes are set. :##
+    u8[128] block
     ##: The count of bytes in `block`. :##
     i64 used
     ##: The count of bytes taken so far. :##
     u64 total
+
+##:
+The state fields are fixed arrays, so a `Sha512` holds no resource. This destructor makes the
+type move-only: `finish` consumes the hasher, and a later use of it is an error.
+:##
+extend Sha512 with Drop:
+    ##: Does nothing. :##
+    fn drop(poke self) ~:
+        return ~
 
 ##:
 Rotates a 64-bit word to the right.
@@ -113,23 +131,6 @@ Rotates a 64-bit word to the right.
 :##
 fn rotr64(u64 x, u64 n) u64:
     return (x >> n) | (x << (64 - n))
-
-##:
-Copies bytes from `data` into the free part of a block buffer.
-
-- Parameter block: The block buffer.
-- Parameter used: The count of bytes in the buffer.
-- Parameter data: The source bytes.
-- Parameter at: The offset of the first source byte to copy.
-- Returns: The count of bytes copied: the smaller of the free space and the bytes left.
-:##
-fn fill(poke u8[] block, i64 used, u8[] data, i64 at) i64:
-    let i64 take = (block.len() as i64) - used
-    if ((data.len() as i64) - at < take):
-        take := (data.len() as i64) - at
-    foreach(i in 0..take):
-        block[used + i] := data[at + i]
-    return take
 
 ##:
 Writes a 64-bit word as 8 big-endian bytes.
@@ -171,8 +172,8 @@ Runs the SHA-256 compression function on one block.
 - Parameter state: The eight words of the state. The function changes them.
 - Parameter block: The 64 bytes of the block.
 :##
-fn compress256(poke u32[] state, u8[] block) ~:
-    let u32[] w = from([0; 64])
+fn compress256(poke u32[8] state, u8[] block) ~:
+    let u32[64] w = [0; 64]
     foreach(t in 0..16):
         w[t] := ((block[4 * t] as u32) << 24) | ((block[4 * t + 1] as u32) << 16) | ((block[4 * t + 2] as u32) << 8) | (block[4 * t + 3] as u32)
     foreach(t in 16..64):
@@ -224,10 +225,7 @@ Starts a SHA-256 computation.
   ```
 :##
 public extend Sha256 static new() Sha256:
-    let u32[] state = from([0; 8])
-    foreach(i in 0..8):
-        state[i] := H256[i]
-    return Sha256(state, from([0; 64]), 0, 0)
+    return Sha256(H256, [0; 64], 0, 0)
 
 ##:
 Takes more bytes into the computation.
@@ -243,13 +241,25 @@ Takes more bytes into the computation.
 public extend Sha256 update(poke self, u8[] data) ~:
     self.total := self.total + (data.len() as u64)
     let i64 at = 0
-    while (at < data.len()):
-        let i64 took = fill(poke self.block, self.used, data, at)
-        self.used := self.used + took
-        at := at + took
-        if (self.used == 64):
-            compress256(poke self.state, self.block)
-            self.used := 0
+    if (self.used > 0):
+        let i64 used = self.used
+        at := 64 - used
+        if (at > data.len()):
+            at := data.len()
+        foreach(i in 0..at):
+            self.block[used + i] := data[i]
+        self.used := used + at
+        if (self.used < 64):
+            return ~
+        compress256(poke self.state, self.block[0..64])
+        self.used := 0
+    while (at + 64 <= data.len()):
+        compress256(poke self.state, data[at..at + 64])
+        at := at + 64
+    let u8[] rest = data[at..]
+    foreach(i in 0..rest.len()):
+        self.block[i] := rest[i]
+    self.used := rest.len()
 
 ##:
 Ends the computation and gives the digest. The `Sha256` is consumed: it cannot take more
@@ -295,8 +305,8 @@ Runs the SHA-512 compression function on one block.
 - Parameter state: The eight words of the state. The function changes them.
 - Parameter block: The 128 bytes of the block.
 :##
-fn compress512(poke u64[] state, u8[] block) ~:
-    let u64[] w = from([0; 80])
+fn compress512(poke u64[8] state, u8[] block) ~:
+    let u64[80] w = [0; 80]
     foreach(t in 0..16):
         let u64 word = 0
         foreach(j in 0..8):
@@ -351,10 +361,7 @@ Starts a SHA-512 computation.
   ```
 :##
 public extend Sha512 static new() Sha512:
-    let u64[] state = from([0; 8])
-    foreach(i in 0..8):
-        state[i] := H512[i]
-    return Sha512(state, from([0; 128]), 0, 0)
+    return Sha512(H512, [0; 128], 0, 0)
 
 ##:
 Takes more bytes into the computation.
@@ -370,13 +377,25 @@ Takes more bytes into the computation.
 public extend Sha512 update(poke self, u8[] data) ~:
     self.total := self.total + (data.len() as u64)
     let i64 at = 0
-    while (at < data.len()):
-        let i64 took = fill(poke self.block, self.used, data, at)
-        self.used := self.used + took
-        at := at + took
-        if (self.used == 128):
-            compress512(poke self.state, self.block)
-            self.used := 0
+    if (self.used > 0):
+        let i64 used = self.used
+        at := 128 - used
+        if (at > data.len()):
+            at := data.len()
+        foreach(i in 0..at):
+            self.block[used + i] := data[i]
+        self.used := used + at
+        if (self.used < 128):
+            return ~
+        compress512(poke self.state, self.block[0..128])
+        self.used := 0
+    while (at + 128 <= data.len()):
+        compress512(poke self.state, data[at..at + 128])
+        at := at + 128
+    let u8[] rest = data[at..]
+    foreach(i in 0..rest.len()):
+        self.block[i] := rest[i]
+    self.used := rest.len()
 
 ##:
 Ends the computation and gives the digest. The `Sha512` is consumed: it cannot take more

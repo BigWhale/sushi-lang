@@ -6,7 +6,10 @@ The alphabet is the standard one of RFC 4648 section 4 (`A`-`Z`, `a`-`z`, `0`-`9
 :##
 
 ##: The alphabet of RFC 4648 section 4, in the order of the values. :##
-const string ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+const u8[64] ALPHABET = [a'A'..=a'Z', a'a'..=a'z', a'0'..=a'9', a'+', a'/']
+
+##: The value of each byte in the alphabet, from 0 to 63, or -1 for a byte outside it. :##
+const i8[256] SEXTET = [-1; 43, 62, -1; 3, 63, 52..=61, -1; 7, 0..=25, -1; 6, 26..=51, -1; 133]
 
 ##: Why a text did not decode. :##
 public error Base64Error:
@@ -28,35 +31,34 @@ use <collections/strings>
 println(encode("Mostly Harmless".to_bytes()))
 ```
 :##
-public fn encode(u8[] data) string:
+public fn encode(u8[] data) string dont_panic because "g < n / 3 holds 3 * g + 2 < n and 4 * g + 3 < out.len(); the tail reads n - rest to n - 1 and writes at to at + 3 < out.len(); each ALPHABET index has 6 bits":
     let i64 n = data.len()
     let u8[] out = from([0; (n + 2) / 3 * 4])
-    let u8[] alphabet = ALPHABET.as_bytes()
     let i64 full = n / 3
     foreach(g in 0..full):
         let u8 b0 = data[3 * g]
         let u8 b1 = data[3 * g + 1]
         let u8 b2 = data[3 * g + 2]
-        out[4 * g] := alphabet[(b0 >> 2) as i32]
-        out[4 * g + 1] := alphabet[(((b0 & 0x03) << 4) | (b1 >> 4)) as i32]
-        out[4 * g + 2] := alphabet[(((b1 & 0x0f) << 2) | (b2 >> 6)) as i32]
-        out[4 * g + 3] := alphabet[(b2 & 0x3f) as i32]
+        out[4 * g] := ALPHABET[b0 >> 2]
+        out[4 * g + 1] := ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)]
+        out[4 * g + 2] := ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)]
+        out[4 * g + 3] := ALPHABET[b2 & 0x3f]
     let i64 rest = n - 3 * full
     let i64 at = 4 * full
     if (rest == 1):
         let u8 b0 = data[n - 1]
-        out[at] := alphabet[(b0 >> 2) as i32]
-        out[at + 1] := alphabet[((b0 & 0x03) << 4) as i32]
+        out[at] := ALPHABET[b0 >> 2]
+        out[at + 1] := ALPHABET[(b0 & 0x03) << 4]
         out[at + 2] := a'='
         out[at + 3] := a'='
     if (rest == 2):
         let u8 b0 = data[n - 2]
         let u8 b1 = data[n - 1]
-        out[at] := alphabet[(b0 >> 2) as i32]
-        out[at + 1] := alphabet[(((b0 & 0x03) << 4) | (b1 >> 4)) as i32]
-        out[at + 2] := alphabet[((b1 & 0x0f) << 2) as i32]
+        out[at] := ALPHABET[b0 >> 2]
+        out[at + 1] := ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)]
+        out[at + 2] := ALPHABET[(b1 & 0x0f) << 2]
         out[at + 3] := a'='
-    return string.from_bytes(nom out).realise("")
+    return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:
 Reads Base64 text as bytes.
@@ -73,7 +75,7 @@ match decode("TW9zdGx5IEhhcm1sZXNz"):
     Result.Err(_) -> println("not base64")
 ```
 :##
-public fn decode(string text) u8[] | Base64Error:
+public fn decode(string text) u8[] | Base64Error dont_panic because "n % 4 == 0, and the pad reads n - 2 only when n >= 4; g < full holds 4 * g + 3 < n and 3 * g + 2 < out.len(); the tail reads at + 2 < n and writes 3 * full + 2 - pad < out.len(); a u8 indexes SEXTET of 256":
     let i64 n = text.size()
     if (n % 4 != 0):
         return Result.Err(Base64Error.BadLength)
@@ -83,44 +85,46 @@ public fn decode(string text) u8[] | Base64Error:
         pad := 1
         if (bytes[n - 2] == a'='):
             pad := 2
-    let u8[] values = from([0; n])
-    foreach(i in 0..n - pad):
-        let u8 b = bytes[i]
-        let i32 v = sextet(b)
-        if (v < 0):
-            if (b == a'='):
-                return Result.Err(Base64Error.BadPadding)
-            return Result.Err(Base64Error.BadChar(i))
-        values[i] := v as u8
     let u8[] out = from([0; n / 4 * 3 - pad])
-    foreach(i in 0..out.len()):
-        let i64 g = i / 3
-        let i64 k = i % 3
-        let u8 first = values[4 * g + k]
-        let u8 second = values[4 * g + k + 1]
-        if (k == 0):
-            out[i] := (first << 2) | (second >> 4)
-        elif (k == 1):
-            out[i] := (first << 4) | (second >> 2)
-        else:
-            out[i] := (first << 6) | second
+    let i64 full = n / 4
+    if (pad > 0):
+        full := full - 1
+    foreach(g in 0..full):
+        let i8 a = SEXTET[bytes[4 * g]]
+        let i8 b = SEXTET[bytes[4 * g + 1]]
+        let i8 c = SEXTET[bytes[4 * g + 2]]
+        let i8 d = SEXTET[bytes[4 * g + 3]]
+        if ((a | b | c | d) < 0):
+            return Result.Err(first_error(bytes, 4 * g, 4))
+        out[3 * g] := ((a as u8) << 2) | ((b as u8) >> 4)
+        out[3 * g + 1] := ((b as u8) << 4) | ((c as u8) >> 2)
+        out[3 * g + 2] := ((c as u8) << 6) | (d as u8)
+    if (pad > 0):
+        let i64 at = 4 * full
+        let i8 a = SEXTET[bytes[at]]
+        let i8 b = SEXTET[bytes[at + 1]]
+        let i8 c = 0
+        if (pad == 1):
+            c := SEXTET[bytes[at + 2]]
+        if ((a | b | c) < 0):
+            return Result.Err(first_error(bytes, at, 4 - pad))
+        out[3 * full] := ((a as u8) << 2) | ((b as u8) >> 4)
+        if (pad == 1):
+            out[3 * full + 1] := ((b as u8) << 4) | ((c as u8) >> 2)
     return Result.Ok(out)
 
 ##:
-Gives the value of one byte of the alphabet.
+Gives the error of the first wrong byte in a group of the text.
 
-- Parameter b: The byte.
-- Returns: The value from 0 to 63, or -1 when the byte is not in the alphabet.
+- Parameter bytes: The bytes of the text.
+- Parameter at: The offset of the group.
+- Parameter count: The number of bytes in the group to examine. One of them is wrong.
+- Returns: `Base64Error.BadPadding` for a `=`, else `Base64Error.BadChar` with the offset.
 :##
-fn sextet(u8 b) i32:
-    if (b >= a'A' and b <= a'Z'):
-        return (b - a'A') as i32
-    if (b >= a'a' and b <= a'z'):
-        return (b - a'a' + 26) as i32
-    if (b >= a'0' and b <= a'9'):
-        return (b - a'0' + 52) as i32
-    if (b == a'+'):
-        return 62
-    if (b == a'/'):
-        return 63
-    return -1
+fn first_error(u8[] bytes, i64 at, i64 count) Base64Error:
+    let i64 i = at
+    while (i < at + count - 1 and SEXTET[bytes[i]] >= 0):
+        i := i + 1
+    if (bytes[i] == a'='):
+        return Base64Error.BadPadding
+    return Base64Error.BadChar(i)

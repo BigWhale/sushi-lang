@@ -1,0 +1,61 @@
+# matches() and glob() split at `/`: a leading `/`, `//`, a trailing `/`, `**` and non-ASCII names.
+# EXPECT_STDOUT_EXACT: "[/a/b] [/a/b] -> true\n[/a/b] [a/b] -> false\n[a/b] [/a/b] -> false\n[/**/b] [/x/y/b] -> true\n[a//b] [a//b] -> true\n[a//b] [a/b] -> false\n[a/*/b] [a//b] -> true\n[a/] [a/] -> true\n[a/] [a] -> false\n[a/*] [a/] -> true\n[**] [a/b/] -> true\n[**/] [a/b/] -> true\n[/] [/] -> true\n[//] [//] -> true\n[**] [/] -> true\n[ž/č?/*.ß] [ž/čx/日本.ß] -> true\n[ž/**/日本] [ž/č/š/日本] -> true\n[ž/*/日本] [ž/č/š/日本] -> false\n[g//a.txt] -> [g/a.txt]\n[g/ž/] -> [g/ž]\n[g/*/] -> [g/a.txt g/ž]\n[g/**/*.txt] -> [g/a.txt g/ž/č/日本.txt]\n[g//**//日本.txt] -> [g/ž/č/日本.txt]\n[g/ž/č/*] -> [g/ž/č/日本.txt]\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <io/glob>
+
+fn show(string pattern, string path) ~:
+    println("[{pattern}] [{path}] -> {matches(pattern, path)}")
+
+fn joined(string[] items) string:
+    let string line = ""
+    foreach(item in items.iter()):
+        if (line != ""):
+            line := line.concat(" ")
+        line := line.concat(item)
+    return line
+
+fn list(string pattern) ~:
+    println("[{pattern}] -> [{joined(glob(pattern))}]")
+
+fn touch(string path) ~ | FileError:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return Result.Ok(~)
+        Result.Err(_) -> return Result.Err(FileError.Other)
+
+fn body() i32 | FileError:
+    show("/a/b", "/a/b")
+    show("/a/b", "a/b")
+    show("a/b", "/a/b")
+    show("/**/b", "/x/y/b")
+    show("a//b", "a//b")
+    show("a//b", "a/b")
+    show("a/*/b", "a//b")
+    show("a/", "a/")
+    show("a/", "a")
+    show("a/*", "a/")
+    show("**", "a/b/")
+    show("**/", "a/b/")
+    show("/", "/")
+    show("//", "//")
+    show("**", "/")
+    show("ž/č?/*.ß", "ž/čx/日本.ß")
+    show("ž/**/日本", "ž/č/š/日本")
+    show("ž/*/日本", "ž/č/š/日本")
+    mkdir_all("g/ž/č", 0o755)??
+    touch("g/ž/č/日本.txt")??
+    touch("g/a.txt")??
+    list("g//a.txt")
+    list("g/ž/")
+    list("g/*/")
+    list("g/**/*.txt")
+    list("g//**//日本.txt")
+    list("g/ž/č/*")
+    remove_all("g")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

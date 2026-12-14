@@ -27,7 +27,7 @@ public fn join(string base, string child) string:
         return child.clone()
     if (base.ends_with("/")):
         return base.concat(child)
-    return base.concat("/").concat(child)
+    return "{base}/{child}"
 
 ##:
 Returns the part after the last separator.
@@ -51,12 +51,7 @@ of separators only. A path with no separator has an empty dirname.
 :##
 public fn dirname(string path) string:
     match path.find_last("/"):
-        Maybe.Some(i) ->
-            let string head = path[0..i + 1]
-            let string trimmed = head.trim_end_matches("/")
-            if (trimmed.is_empty()):
-                return head.clone()
-            return trimmed.clone()
+        Maybe.Some(i) -> return dir_part(path[0..i + 1])
         Maybe.None() -> return ""
 
 ##:
@@ -92,7 +87,9 @@ The answer is `(dirname(path), basename(path))` for every path.
   ```
 :##
 public fn split(string path) (string, string):
-    return (dirname(path), basename(path))
+    match path.find_last("/"):
+        Maybe.Some(i) -> return (dir_part(path[0..i + 1]), path[i + 1..].clone())
+        Maybe.None() -> return ("", path.clone())
 
 ##:
 Splits a path into its stem and its extension.
@@ -170,6 +167,20 @@ fn last_component(string path) peek string:
     match path.find_last("/"):
         Maybe.Some(i) -> return path[i + 1..]
         Maybe.None() -> return path
+
+##:
+The directory part of a path, from the head up to and including its last
+separator. Trailing separators are stripped, unless the head is made of
+separators only.
+
+- Parameter head: The path up to and including its last separator.
+- Returns: The directory part.
+:##
+fn dir_part(string head) string:
+    let string trimmed = head.trim_end_matches("/")
+    if (trimmed.is_empty()):
+        return head.clone()
+    return trimmed.clone()
 
 ##:
 True when every character before index `d` is a dot, which makes `d` part of

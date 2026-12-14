@@ -64,7 +64,7 @@ from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscoun
 from sushi_lang.semantics.generics.opaque import explain_unpromised
 from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.generics.primitives import (
-    PRIMITIVE_METHOD_PARAMS, primitive_method_return_type)
+    primitive_method_params, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.maybe import (
@@ -592,7 +592,7 @@ def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Ty
     type is CE2006 at the argument. The call still yields that type."""
     if not reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                    f"{display_type(receiver)}.{name}", family.arity):
-        params = PRIMITIVE_METHOD_PARAMS.get(name, ())
+        params = primitive_method_params(receiver, name)
         if params:
             _check_builtin_arguments(validator, node, name, family, params, er.ERR.CE2006,
                                      callee_name=f"{display_type(receiver)}.{name}")

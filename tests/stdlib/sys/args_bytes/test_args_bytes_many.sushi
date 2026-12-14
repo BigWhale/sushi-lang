@@ -1,0 +1,18 @@
+# `args_bytes()` gives each argument in order, also when there are more arguments than
+# a small list holds. A non-ASCII argument keeps its exact bytes.
+# CMD_ARGS: a bb ccc d e f g h i j k l m n o p q r s t u v w x y z m\xc3\xa9
+# EXPECT_STDOUT_EXACT: "28\na bb ccc d e f g h i j k l m n o p q r s t u v w x y z mé \n[109, 195, 169]\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/env>
+
+fn main() i32:
+    let List@(u8[]) raw = args_bytes()
+    println("{raw.len()}")
+    foreach(i in 1..raw.len()):
+        let u8[] b = raw.get(i).realise(from([]))
+        let string t = string.from_bytes(nom b).realise("")
+        print("{t} ")
+    println("")
+    println("{raw.get(27).realise(from([]))}")
+    return 0

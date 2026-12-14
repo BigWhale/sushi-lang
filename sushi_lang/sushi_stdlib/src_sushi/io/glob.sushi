@@ -68,14 +68,9 @@ Splits a string at `/` into its components.
 - Returns: The components, in order.
 :##
 fn components(string text) string[]:
-    let List@(string) parts = List.new()
+    let string[] out = from([])
     foreach(part in text.split("/")):
-        parts.push(part.clone())
-    let string[] out = from([""; parts.len()])
-    let i64 at = 0
-    foreach(part in parts.iter()):
-        out[at] := part.clone()
-        at := at + 1
+        out.push(part.clone())
     return out
 
 ##:
@@ -185,7 +180,7 @@ public fn glob(string pattern) string[]:
         else:
             current := expand_wild(current, parts[at])
         at := at + 1
-    return unique_sorted(current)
+    return unique_sorted(nom current)
 
 ##:
 Tests whether no component after a position is more than an empty one.
@@ -305,14 +300,17 @@ fn is_real_dir(string path) bool:
 ##:
 Sorts a list of paths and removes the equal neighbours and the empty path.
 
-- Parameter paths: The paths to sort.
+- Parameter paths: The paths to sort. The function sorts them in place.
 - Returns: The sorted list with no duplicate.
 :##
-fn unique_sorted(string[] paths) string[]:
-    let string[] sorted = paths.clone()
-    sorted.sort()
-    let string[] out = from([])
-    foreach(p in sorted.iter()):
-        if (p != "" and (out.len() == 0 or out[out.len() - 1] != p)):
-            out.push(p.clone())
-    return out
+fn unique_sorted(nom string[] paths) string[]:
+    paths.sort()
+    let i64 kept = 0
+    let i64 at = 0
+    while (at < paths.len()):
+        if (paths[at] != "" and (kept == 0 or paths[kept - 1] != paths[at])):
+            paths.swap(kept, at)
+            kept := kept + 1
+        at := at + 1
+    paths.truncate(kept)
+    return paths

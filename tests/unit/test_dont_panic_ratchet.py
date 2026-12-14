@@ -20,7 +20,32 @@ from test_metadata import corpus_files, corpus_text  # noqa: E402
 STDLIB_SOURCES = ROOT / "sushi_lang" / "sushi_stdlib" / "src_sushi"
 
 #: (path under src_sushi/, function name, reason, benchmark)
-MARKED: tuple[tuple[str, str, str, str], ...] = ()
+MARKED: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "encoding/base64.sushi",
+        "encode",
+        "g < n / 3 holds 3 * g + 2 < n and 4 * g + 3 < out.len(); the tail reads n - rest to n - 1 and writes at to at + 3 < out.len(); each ALPHABET index has 6 bits",
+        "16 MiB, --opt=O2, best of 25: 5.33 ms to 3.85 ms",
+    ),
+    (
+        "encoding/base64.sushi",
+        "decode",
+        "n % 4 == 0, and the pad reads n - 2 only when n >= 4; g < full holds 4 * g + 3 < n and 3 * g + 2 < out.len(); the tail reads at + 2 < n and writes 3 * full + 2 - pad < out.len(); a u8 indexes SEXTET of 256",
+        "16 MiB, --opt=O2, best of 25: 6.28 ms to 4.21 ms",
+    ),
+    (
+        "encoding/hex.sushi",
+        "encode",
+        "i < data.len() holds 2 * i + 1 < out.len(); each DIGITS index has 4 bits",
+        "16 MiB, --opt=O2, best of 25: 6.47 ms to 5.40 ms",
+    ),
+    (
+        "encoding/hex.sushi",
+        "decode",
+        "n is even, so i < n / 2 holds 2 * i + 1 < n and i < out.len(); a u8 indexes HEXVAL of 256",
+        "16 MiB, --opt=O2, best of 25: 7.95 ms to 5.83 ms",
+    ),
+)
 
 _MARKER = re.compile(r'\s+dont_panic\s+because\s+"(?:[^"\\]|\\.)*"\s*:?\s*$')
 _WORD = re.compile(r"\bdont_panic\b")

@@ -218,6 +218,7 @@ Render a value on one line, deterministically:
 | `Map` | `{"k":42,"other":[1]}` |
 
 Floats render through `.to_bits()` so the output never depends on float formatting.
+`show` writes all the text into one buffer, so its cost is linear in the length of the text.
 
 ## Error handling
 

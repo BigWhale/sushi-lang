@@ -103,7 +103,7 @@ public struct FileStat:
 
 ### `stat(string path) FileStat | FileError`
 
-Read the metadata of a path into one `FileStat`. The call costs two system calls: one `stat`, which follows a symbolic link and gives the size, the times and the mode, and one `lstat`, which gives `is_symlink`.
+Read the metadata of a path into one `FileStat`. The call makes one `lstat`. For a path that is not a symbolic link, that call gives all the fields. For a symbolic link, the call makes one more `stat`, which follows the link and gives the size, the times and the mode of the target; `is_symlink` is then `true`. A symbolic link with no target gives an error.
 
 ```sushi
 use <io/fs>

@@ -10,9 +10,9 @@ recursive forms of mkdir() and remove()/rmdir().
 File implements Reader, Writer and Seek here. A File gets read_all() and read_text() from
 the default methods of Reader.
 
-Limitations: stat() costs two system calls, one stat and one lstat. walk() lists regular
-files only and does not follow a directory symlink, so a linked tree stays
-unvisited and a loop cannot form.
+Limitations: stat() costs one lstat, and one more stat for a symbolic link. walk()
+lists regular files only and does not follow a directory symlink, so a linked tree
+stays unvisited and a loop cannot form.
 :##
 
 public use <io/contracts>
@@ -42,17 +42,21 @@ public struct FileStat:
 ##:
 Reads the metadata of a path into one FileStat.
 
-The function makes two system calls: one stat, which follows a symbolic link and gives
-the size, the times and the mode, and one lstat, which gives is_symlink.
+The function makes one lstat. For a path that is not a symbolic link, that call gives
+all the fields. For a symbolic link, the function makes one more call, a stat, which
+follows the link and gives the size, the times and the mode of the target; is_symlink is
+then true.
 
 - Parameter path: The path to inspect.
 - Returns: The composed FileStat.
-- Errors: FileError, when the path cannot be read.
+- Errors: FileError, when the path cannot be read, or when a symbolic link has no target.
 :##
 public fn stat(string path) FileStat | FileError:
-    let (i64 size, i64 mt, i64 ct, i32 md) = path_stat(path, true)??
-    let bool link = is_symlink(path)??
-    return Result.Ok(FileStat(size, mt, ct, md, link))
+    let (i64 size, i64 mt, i64 ct, i32 md) = path_stat(path, false)??
+    if ((md & S_IFMT) != S_IFLNK):
+        return Result.Ok(FileStat(size, mt, ct, md, false))
+    let (i64 tsize, i64 tmt, i64 tct, i32 tmd) = path_stat(path, true)??
+    return Result.Ok(FileStat(tsize, tmt, tct, tmd, true))
 
 ##:
 Walks a directory tree and collects the regular files.
@@ -80,24 +84,16 @@ another process counts as success.
 - Errors: FileError, when a level cannot be created.
 :##
 public fn mkdir_all(string path, i32 dir_mode) ~ | FileError:
-    let bool rooted = path.starts_with("/")
-    let string prefix = ""
-    foreach(part in path.split("/")):
-        if (part.is_empty()):
-            continue
-        if (prefix.is_empty()):
-            if (rooted):
-                prefix := "/".concat(part)
-            else:
-                prefix := part.clone()
-        else:
-            prefix := prefix.concat("/").concat(part)
-        if (exists(prefix)):
-            continue
-        match mkdir(prefix, dir_mode):
-            Result.Ok(_) -> ~
-            Result.Err(FileError.AlreadyExists) -> ~
-            Result.Err(e) -> return Result.Err(e)
+    let i64 n = path.len()
+    let i64 start = 0
+    while (start < n):
+        let i64 end = path.find_from("/", start).realise(n)
+        if (end > start and not exists(path[0..end])):
+            match mkdir(path[0..end], dir_mode):
+                Result.Ok(_) -> ~
+                Result.Err(FileError.AlreadyExists) -> ~
+                Result.Err(e) -> return Result.Err(e)
+        start := end + 1
     return Result.Ok(~)
 
 ##:
@@ -114,19 +110,18 @@ target stays.
   when a prefix of the path is a regular file.
 :##
 public fn remove_all(string path) ~ | FileError:
-    let bool link = false
-    match is_symlink(path):
-        Result.Ok(l) -> link := l
+    let i32 md = 0
+    match path_stat(path, false):
+        Result.Ok((_, _, _, m)) -> md := m
         Result.Err(FileError.NotFound) -> return Result.Ok(~)
         Result.Err(e) -> return Result.Err(e)
-    if (not link):
-        if (is_dir(path)):
-            let string[] names = read_dir(path)??
-            foreach(name in names.iter()):
-                let string full = join(path, name)
-                remove_all(full)??
-            rmdir(path)??
-            return Result.Ok(~)
+    if ((md & S_IFMT) == S_IFDIR):
+        let string[] names = read_dir(path)??
+        foreach(name in names.iter()):
+            let string full = join(path, name)
+            remove_all(full)??
+        rmdir(path)??
+        return Result.Ok(~)
     remove(path)??
     return Result.Ok(~)
 
@@ -365,7 +360,7 @@ a program cannot make one over a path of its own, so a TempDir cannot remove a d
 that it did not make.
 :##
 public opaque struct TempDir:
-    ##: The path of the directory, or an empty string after `remove()`. :##
+    ##: The path of the directory. :##
     string path
 
 ##:
@@ -402,7 +397,7 @@ public fn create_temp_dir(string prefix) TempDir | FileError:
 ##:
 Gives the path of the directory.
 
-- Returns: A copy of the path. It is empty after `remove()`.
+- Returns: A copy of the path.
 :##
 public extend TempDir path() string:
     return self.path.clone()
@@ -416,10 +411,7 @@ The call consumes the handle, so a failed removal cannot be tried again with the
 - Errors: FileError, when an entry cannot be removed.
 :##
 public extend TempDir remove(nom self) ~ | FileError:
-    let string target = self.path.clone()
-    self.path := ""
-    if (target.is_empty()):
-        return Result.Ok(~)
+    let string target = nom self.path
     remove_all(target)??
     return Result.Ok(~)
 
@@ -546,11 +538,8 @@ fn canonical(string path) string | FileError:
     match found:
         Maybe.None -> return Result.Err(FileError.from_errno(code))
         Maybe.Some(_) ->
-            let i32 n = 0
-            while (buf[n] != 0 as u8):
-                n := n + 1
-            let u8[] raw = buf[0..n].clone()
-            match string.from_bytes(nom raw):
+            buf.truncate(buf.index_of(0 as u8).realise(buf.len()))
+            match string.from_bytes(nom buf):
                 Result.Ok(nom text) -> return Result.Ok(text)
                 Result.Err(_) -> return Result.Err(FileError.InvalidPath)
 

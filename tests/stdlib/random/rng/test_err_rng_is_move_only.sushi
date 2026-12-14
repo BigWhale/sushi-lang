@@ -1,0 +1,11 @@
+# An `Rng` moves: a plain `let` moves it, and a later use of the old name is an error. The
+# state is a fixed array, so only the `Drop` of `Rng` keeps it move-only.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+use <random>
+
+fn main() i32:
+    let Rng a = Rng.from_seed(1)
+    let Rng b = a
+    println(a.next_u64())
+    println(b.next_u64())
+    return 0

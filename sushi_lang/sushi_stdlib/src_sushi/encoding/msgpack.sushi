@@ -8,6 +8,8 @@ length prefix with the bytes that are left when it reads the prefix. Thus a leng
 the input cannot supply, `0xffffffff` included, is `Truncated` at the header.
 :##
 
+use <collections/strings>
+
 ##:
 One decoded MessagePack value.
 
@@ -455,40 +457,77 @@ A string shows between double quotes, with no escapes.
 - Returns: The text.
 :##
 public fn show(MsgValue v) string:
+    let StringBuilder sb = StringBuilder.new()
+    show_into(v, poke sb)
+    return sb.finish()
+
+##: The text of each decimal digit, at the index of its value. :##
+const string[10] DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+##:
+Writes the decimal text of a byte, with no allocation.
+
+- Parameter sb: The builder that gets the text.
+- Parameter b: The byte to write.
+:##
+fn push_byte(poke StringBuilder sb, u8 b) ~:
+    if (b >= 100):
+        sb.push(DIGITS[b / 100])
+    if (b >= 10):
+        sb.push(DIGITS[(b / 10) % 10])
+    sb.push(DIGITS[b % 10])
+
+##:
+Writes the text of `show` for a value. A nested value goes into the same builder.
+
+- Parameter v: The value to write.
+- Parameter sb: The builder that gets the text.
+:##
+fn show_into(MsgValue v, poke StringBuilder sb) ~:
     match v:
         MsgValue.Nil() ->
-            return "nil"
+            sb.push("nil")
         MsgValue.Bool(b) ->
             if (b):
-                return "true"
-            return "false"
+                sb.push("true")
+            else:
+                sb.push("false")
         MsgValue.Int(n) ->
-            return "{n}"
+            sb.push("{n}")
         MsgValue.UInt(n) ->
-            return "{n}u"
+            sb.push("{n}u")
         MsgValue.Float(x) ->
-            return "f64({x.to_bits()})"
+            sb.push("f64({x.to_bits()})")
         MsgValue.Str(s) ->
-            return "\"{s}\""
+            sb.push_char('"')
+            sb.push(s)
+            sb.push_char('"')
         MsgValue.Bin(bytes) ->
-            let string[] bin_parts = from([])
-            foreach(b in bytes.iter()):
-                bin_parts.push("{b}")
-            let string bin_body = ",".join(bin_parts)
-            return "bin({bin_body})"
+            sb.push("bin(")
+            let i64 i = 0
+            while (i < bytes.len()):
+                if (i > 0):
+                    sb.push_char(',')
+                push_byte(poke sb, bytes[i])
+                i := i + 1
+            sb.push_char(')')
         MsgValue.Arr(items) ->
-            let string[] arr_parts = from([])
-            foreach(item in items.iter()):
-                arr_parts.push(show(item))
-            let string arr_body = ",".join(arr_parts)
-            return "[{arr_body}]"
+            sb.push_char('[')
+            let i64 i = 0
+            while (i < items.len()):
+                if (i > 0):
+                    sb.push_char(',')
+                show_into(items[i], poke sb)
+                i := i + 1
+            sb.push_char(']')
         MsgValue.Map(pairs) ->
-            let string open_brace = "\{"
-            let string close_brace = "\}"
-            let string[] map_parts = from([])
-            foreach((k, v) in pairs.iter()):
-                let string ks = show(k)
-                let string vs = show(v)
-                map_parts.push("{ks}:{vs}")
-            let string map_body = ",".join(map_parts)
-            return "{open_brace}{map_body}{close_brace}"
+            sb.push_char('\{')
+            let i64 i = 0
+            while (i < pairs.len()):
+                if (i > 0):
+                    sb.push_char(',')
+                show_into(pairs[i].0, poke sb)
+                sb.push_char(':')
+                show_into(pairs[i].1, poke sb)
+                i := i + 1
+            sb.push_char('\}')

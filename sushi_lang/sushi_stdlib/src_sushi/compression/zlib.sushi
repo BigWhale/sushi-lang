@@ -194,7 +194,7 @@ fn huff_fill(peek i32[] lengths, i32 n) ZHuff:
         left := left - count[len]
 
     # the first symbol slot for each code length
-    let i32[] offs = from([0; 16])
+    let i32[16] offs = [0; 16]
     foreach(len in 1..15):
         offs[len + 1] := offs[len] + count[len]
 
@@ -210,6 +210,11 @@ fn huff_fill(peek i32[] lengths, i32 n) ZHuff:
 ##:
 Decodes one symbol, one bit at a time.
 
+The function reads the bits in place, not through `bits_get`. Because `cnt` is less
+than 8, the cursor holds no bit or it holds a part of one byte. Thus the function reads
+the next byte only when `cnt` is 0. The cursor gets the same state and the same errors
+as a read of one bit at a time through `bits_get`.
+
 - Parameter src: The compressed input.
 - Parameter s: The bit cursor. The read moves it.
 - Parameter h: The code to decode with.
@@ -217,17 +222,37 @@ Decodes one symbol, one bit at a time.
 - Errors: `ZError.Truncated`, or `ZError.BadCode` when no code of 15 bits or fewer matches.
 :##
 fn huff_decode(peek u8[] src, poke ZBits s, peek ZHuff h) i32 | ZError:
+    let u32 acc = s.acc
+    let i32 cnt = s.cnt
+    let i64 pos = s.pos
     let i32 code = 0
     let i32 first = 0
     let i32 index = 0
     foreach(len in 1..16):
-        code := code | (bits_get(peek src, poke s, 1)?? as i32)
+        if (cnt == 0):
+            if (pos >= src.len()):
+                s.acc := acc
+                s.cnt := cnt
+                s.pos := pos
+                return Result.Err(ZError.Truncated(pos))
+            acc := src[pos] as u32
+            pos := pos + 1
+            cnt := 8
+        code := code | ((acc & 1) as i32)
+        acc := acc >> 1
+        cnt := cnt - 1
         let i32 count = h.count[len]
         if ((code - count) < first):
+            s.acc := acc
+            s.cnt := cnt
+            s.pos := pos
             return Result.Ok(h.symbol[index + (code - first)])
         index := index + count
         first := (first + count) * 2
         code := code * 2
+    s.acc := acc
+    s.cnt := cnt
+    s.pos := pos
     return Result.Err(ZError.BadCode())
 
 ##:
@@ -338,10 +363,10 @@ The lengths of this code come in the order of `ZLIB_CLEN_ORDER`.
 - Errors: `ZError.Truncated` or `ZError.BadCode`.
 :##
 fn inflate_clen(peek u8[] src, poke ZBits s, i32 ncode) ZHuff | ZError:
-    let i32[] clen = from([0; 19])
+    let i32[19] clen = [0; 19]
     foreach(i in 0..ncode):
         clen[ZLIB_CLEN_ORDER[i]] := bits_get(peek src, poke s, 3)?? as i32
-    return Result.Ok(huff_build(peek clen, 19)??)
+    return Result.Ok(huff_build(peek clen[0..19], 19)??)
 
 ##:
 Reads the literal, length and distance code lengths with the code-length code.
@@ -672,10 +697,56 @@ public fn adler32(u8[] data) u32:
     let u32 base = 65521
     let u32 a = 1
     let u32 b = 0
-    foreach(byte in data.iter()):
-        a := (a + (byte as u32)) % base
-        b := (b + a) % base
+    let i64 n = data.len()
+    let i64 at = 0
+    while (at < n):
+        # 5552 is the zlib NMAX: the longest run of 0xFF bytes for which b stays below 2^32.
+        let i64 end = at + 5552
+        if (end > n):
+            end := n
+        foreach(byte in data[at..end].iter()):
+            a := a + (byte as u32)
+            b := b + a
+        a := a % base
+        b := b % base
+        at := end
     return (b << 16) | a
+
+##:
+Checks that a compression level is 0 to 9.
+
+- Parameter level: The level.
+- Errors: `ZError.BadLevel` when the level is not 0 to 9.
+:##
+fn check_level(i32 level) ~ | ZError:
+    if (level < 0):
+        return Result.Err(ZError.BadLevel(level))
+    if (level > 9):
+        return Result.Err(ZError.BadLevel(level))
+    return Result.Ok(~)
+
+##:
+Adds a raw DEFLATE stream for the input to the end of `out`.
+
+When the coded block is larger than stored blocks, the function removes the coded block
+from `out` and writes stored blocks in its place.
+
+- Parameter src: The bytes to compress.
+- Parameter level: The level, 0 to 9. The caller checks it.
+- Parameter out: The output. The function adds the stream to it.
+:##
+fn deflate_into(peek u8[] src, i32 level, poke u8[] out) ~:
+    if (level == 0):
+        deflate_stored(peek src, poke out)
+        return ~
+    let i64 start = out.len()
+    deflate_fixed(peek src, poke out, level)
+    # A fixed literal costs eight or nine bits, so incompressible input grows.
+    let i64 blocks = 1 + (src.len() / 65535)
+    let i64 stored_size = src.len() + (5 * blocks)
+    if ((out.len() - start) > stored_size):
+        out.truncate(start)
+        deflate_stored(peek src, poke out)
 
 ##:
 Compresses into a raw DEFLATE stream (RFC 1951), with no header and no checksum.
@@ -691,24 +762,10 @@ and five bytes for each 65535.
 - Errors: `ZError.BadLevel` when the level is not 0 to 9.
 :##
 public fn deflate_raw(u8[] src, i32 level) u8[] | ZError:
-    if (level < 0):
-        return Result.Err(ZError.BadLevel(level))
-    if (level > 9):
-        return Result.Err(ZError.BadLevel(level))
+    check_level(level)??
     let u8[] out = from([])
-    if (level == 0):
-        deflate_stored(peek src, poke out)
-        return Result.Ok(out)
-
-    deflate_fixed(peek src, poke out, level)
-    # A fixed literal costs eight or nine bits, so incompressible input grows.
-    let i64 blocks = 1 + (src.len() / 65535)
-    let i64 stored_size = src.len() + (5 * blocks)
-    if (out.len() <= stored_size):
-        return Result.Ok(out)
-    let u8[] plain = from([])
-    deflate_stored(peek src, poke plain)
-    return Result.Ok(plain)
+    deflate_into(peek src, level, poke out)
+    return Result.Ok(out)
 
 ##:
 Gives the second byte of the zlib header (FLG).
@@ -739,13 +796,12 @@ the input.
 - Errors: `ZError.BadLevel` when the level is not 0 to 9.
 :##
 public fn zlib_compress(u8[] src, i32 level) u8[] | ZError:
+    check_level(level)??
     let u8[] out = from([])
     # CMF: method 8 with a 32 KiB window
     out.push(120)
     out.push(header_flg(level) as u8)
-
-    let u8[] body = deflate_raw(src, level)??
-    out.extend(body)
+    deflate_into(peek src, level, poke out)
 
     let u32 sum = adler32(src)
     out.push_u32_be(sum)

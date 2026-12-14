@@ -1,0 +1,19 @@
+# `encode` and `decode` carry `dont_panic`: their IR has no bounds check. The helper
+# `first_error` has no marker and keeps its check. The build passes no `--dont-panic`,
+# because a bundled stdlib unit needs no flag.
+# EXPECT_IR_LACKS: encode _bounds_fail
+# EXPECT_IR_LACKS: decode _bounds_fail
+# EXPECT_IR_HOLDS: first_error _bounds_fail
+# EXPECT_STDOUT_EXACT: "TW9zdGx5IEhhcm1sZXNz\nMostly Harmless\nTQ==\nTWE=\n"
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/base64>
+
+fn main() i32:
+    let string text = encode("Mostly Harmless".to_bytes())
+    println(text)
+    match decode(text):
+        Result.Ok(nom bytes) -> println(string.from_bytes(nom bytes).realise(""))
+        Result.Err(_) -> println("not base64")
+    println(encode("M".to_bytes()))
+    println(encode("Ma".to_bytes()))
+    return 0

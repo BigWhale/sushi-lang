@@ -57,8 +57,10 @@ At the end of file the position moves to just after what was consumed, so the ne
 ### The two helpers
 
 Each path is a private function of `files.sushi`: `readln_by_byte` and `readln_chunked`.
-The chunked path reads each chunk into a new array of 128 bytes, cuts the array to the
-bytes that arrived, and finds the newline with one counter under the length of the array.
+The chunked path makes one array of 128 bytes and reads each chunk into it. It finds the
+newline with `index_of` on the slice of the bytes that arrived. When the line is shorter
+than the first chunk, the chunk itself becomes the string, with no copy. A longer line
+collects its chunks in a second array.
 The function does not call `read()` or `pread()` again after `EINTR`.
 
 `fd_readln` is under `File.readln()`, the UNBUFFERED read. To read a whole file line by

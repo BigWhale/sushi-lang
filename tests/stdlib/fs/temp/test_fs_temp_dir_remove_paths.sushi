@@ -1,0 +1,51 @@
+# A TempDir whose directory was removed outside: the drop is silent and remove() is Ok.
+# A remove() that fails consumes the handle, and its drop does not run.
+# TEST_ENV: TMPDIR=.
+# EXPECT_STDOUT_EXACT: "outside drop: gone true\noutside remove: Ok\nfailed remove: done\nleft over: clean true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_NO_OVERREAD: true
+
+use <io/fs>
+use <io/files>
+
+fn outside_drop() string | FileError:
+    let TempDir d = create_temp_dir("mh_")??
+    remove_all(d.path())??
+    return Result.Ok(d.path())
+
+fn outside_remove() string | FileError:
+    let TempDir d = create_temp_dir("mh_")??
+    remove_all(d.path())??
+    match d.remove():
+        Result.Ok(_) -> return Result.Ok("Ok")
+        Result.Err(_) -> return Result.Ok("Err")
+
+fn failed_remove() string | FileError:
+    let TempDir d = create_temp_dir("mh_")??
+    let string p = d.path()
+    let string locked = "{p}/locked"
+    mkdir_all(locked, 0o755)??
+    match write_string("{locked}/b.txt", "x"):
+        Result.Ok(_) -> ~
+        Result.Err(_) -> return Result.Err(FileError.Other)
+    chmod(locked, 0o500)??
+    match d.remove():
+        Result.Ok(_) -> ~
+        Result.Err(_) -> ~
+    return Result.Ok(p)
+
+fn body() i32 | FileError:
+    let string gone = outside_drop()??
+    println("outside drop: gone {not exists(gone)}")
+    println("outside remove: {outside_remove()??}")
+    let string p = failed_remove()??
+    println("failed remove: done")
+    if (exists("{p}/locked")):
+        chmod("{p}/locked", 0o755)??
+    remove_all(p)??
+    println("left over: clean {not exists(p)}")
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

@@ -21,6 +21,13 @@ _CLONE_PRIMITIVES = _ALL_PRIMITIVES - {BuiltinType.STRING}
 # The bit methods are on the unsigned integers alone (STDFIRST D7): a signed value goes
 # through its unsigned twin, `(x as u32).leading_zeros()`.
 _UNSIGNED = (BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64)
+_INTEGERS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64) + _UNSIGNED
+
+#: The wrapping methods whose answer is one LLVM add, sub or mul with no flag, in each
+#: overflow mode. The call site emits the instruction, so no call crosses a unit.
+#: `wrapping_neg` takes no argument; the others take one of the receiver type.
+WRAPPING_BINARY_METHODS = ("wrapping_add", "wrapping_sub", "wrapping_mul")
+WRAPPING_METHODS = WRAPPING_BINARY_METHODS + ("wrapping_neg",)
 
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
@@ -36,6 +43,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "reverse_bits": {t: t for t in _UNSIGNED},
     "leading_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     "trailing_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
+    **{name: {t: t for t in _INTEGERS} for name in WRAPPING_METHODS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
@@ -46,10 +54,14 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "utf8_len": {BuiltinType.CHAR: BuiltinType.I64},
 }
 
+#: A parameter whose type is the type of the receiver.
+SELF_PARAM = "Self"
+
 #: The parameter types of a primitive method that takes an argument; every other method
-#: takes none.
-PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType, ...]] = {
+#: takes none. `SELF_PARAM` stands for the type of the receiver.
+PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     "is_digit": (BuiltinType.I32,),
+    **{name: (SELF_PARAM,) for name in WRAPPING_BINARY_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.
@@ -72,3 +84,9 @@ def has_primitive_method(target_type: Type, method_name: str) -> bool:
 def primitive_method_return_type(target_type: Type, method_name: str) -> Type | None:
     """Return type of a builtin primitive method call, or None if this pair has none."""
     return PRIMITIVE_METHOD_RETURNS.get(method_name, {}).get(target_type)
+
+
+def primitive_method_params(target_type: Type, method_name: str) -> tuple[Type, ...]:
+    """The parameter types of a primitive method on `target_type`."""
+    return tuple(target_type if param == SELF_PARAM else param
+                 for param in PRIMITIVE_METHOD_PARAMS.get(method_name, ()))

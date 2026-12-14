@@ -1,0 +1,22 @@
+# A `Sha256` and a `Sha512` move: `finish` consumes the hasher, and a plain `let` moves it.
+# A later use of the old name is an error. The state fields are fixed arrays, so only the
+# `Drop` of each type keeps it move-only.
+# EXPECT_ERROR_CODES_EXACT: CE2435, CE2435, CE2405, CE2405
+use <crypto/sha2>
+
+fn main() i32:
+    let Sha256 h = Sha256.new()
+    println(h.finish().len())
+    h.update("d".as_bytes())
+    let Sha512 g = Sha512.new()
+    println(g.finish().len())
+    g.update("d".as_bytes())
+    let Sha256 a = Sha256.new()
+    let Sha256 b = a
+    a.update("d".as_bytes())
+    println(b.finish().len())
+    let Sha512 c = Sha512.new()
+    let Sha512 e = c
+    c.update("d".as_bytes())
+    println(e.finish().len())
+    return 0

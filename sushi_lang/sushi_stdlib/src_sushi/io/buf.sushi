@@ -328,49 +328,55 @@ extend@(W) BufWriter@(W) with Writer:
     ##:
     Sends everything waiting, then flushes the handle under it.
 
-    This is the repeatable checked drain: it may be called as often as a caller likes and
-    answers Ok when the buffer is already empty.
+    This is the repeatable checked drain: it may be called as often as a caller likes. It
+    flushes the handle also when the buffer is empty, because a large write goes to the
+    handle past the buffer.
 
     - Returns: Nothing.
     - Errors: IoError, when the write or the handle's own flush failed.
     :##
     fn flush(poke self) ~ | IoError:
-        if (self.buf.len() == 0):
-            return Result.Ok(~)
-        self.sink.write_bytes(self.buf)??
-        self.buf.clear()
+        self.send_buffered()??
         self.sink.flush()??
         return Result.Ok(~)
 
     ##:
     Writes bytes into the buffer.
 
+    Bytes that fill the buffer or more do not go into it: the bytes that wait go first,
+    then these bytes go to the handle in one write, and the handle is not flushed. The
+    order of the bytes stays the same.
+
     Nothing is promised to have reached the handle when this returns. flush() or finish()
     is what promises that.
 
     - Parameter data: The bytes to write. The buffer stays the caller's.
     - Returns: Nothing.
-    - Errors: IoError, when a drain failed.
+    - Errors: IoError, when a drain or the direct write failed.
     :##
     fn write_bytes(poke self, u8[] data) ~ | IoError:
+        if (data.len() >= self.cap):
+            self.send_buffered()??
+            self.sink.write_bytes(data)??
+            return Result.Ok(~)
         self.buf.extend(data)
         self.drain_if_full()??
         return Result.Ok(~)
 
     ##:
-    Writes text into the buffer.
+    Writes text into the buffer, by the same rule as write_bytes().
 
     - Parameter data: The text to write.
     - Returns: Nothing.
-    - Errors: IoError, when a drain failed.
+    - Errors: IoError, when a drain or the direct write failed.
     :##
     fn write(poke self, string data) ~ | IoError:
-        self.buf.extend_str(data)
-        self.drain_if_full()??
+        self.write_bytes(data.as_bytes())??
         return Result.Ok(~)
 
 ##:
-Drains the buffer if it has reached its size. Every write goes through this one call.
+Drains the buffer if it has reached its size. Every write that goes into the buffer
+goes through this one call.
 
 - Returns: Nothing.
 - Errors: IoError, when the drain failed.
@@ -378,6 +384,19 @@ Drains the buffer if it has reached its size. Every write goes through this one 
 public extend@(W) BufWriter@(W) drain_if_full(poke self) ~ | IoError:
     if (self.buf.len() >= self.cap):
         self.flush()??
+    return Result.Ok(~)
+
+##:
+Sends the bytes that wait to the handle and empties the buffer. The handle is not flushed.
+
+- Returns: Nothing.
+- Errors: IoError, when the write failed.
+:##
+extend@(W) BufWriter@(W) send_buffered(poke self) ~ | IoError:
+    if (self.buf.len() == 0):
+        return Result.Ok(~)
+    self.sink.write_bytes(self.buf)??
+    self.buf.clear()
     return Result.Ok(~)
 
 ##:
@@ -433,8 +452,10 @@ A destructor has nowhere to put a Result, so a failure here is LOST. finish() is
 checked path and exists for that reason.
 :##
 extend@(W) BufWriter@(W) with Drop:
-    ##: Drains the buffer, ignoring a failure. :##
+    ##: Drains the buffer when bytes wait, ignoring a failure. :##
     fn drop(poke self) ~:
+        if (self.buf.len() == 0):
+            return ~
         match self.flush():
             Result.Ok(_) -> return ~
             Result.Err(_) -> return ~

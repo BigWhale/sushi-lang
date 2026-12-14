@@ -1,0 +1,29 @@
+# copy_tree resolves a non-ASCII source and a path with "." and "..": it refuses a destination inside the source, and copies to a destination outside it.
+# EXPECT_STDOUT_EXACT: "inside: InvalidPath false\ndots: InvalidPath false\nsibling: Ok true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+
+fn name_unit(Result@(~, FileError) r) string:
+    match r:
+        Result.Ok(_) -> return "Ok"
+        Result.Err(FileError.InvalidPath) -> return "InvalidPath"
+        Result.Err(_) -> return "other"
+
+fn body() i32 | FileError:
+    mkdir("suši_ž", 0o755)??
+    let string a = name_unit(copy_tree("suši_ž", "suši_ž/čaj"))
+    println("inside: {a} {exists("suši_ž/čaj")}")
+    let string b = name_unit(copy_tree("./suši_ž/.", "suši_ž/../suši_ž/čaj"))
+    println("dots: {b} {exists("suši_ž/čaj")}")
+    let string c = name_unit(copy_tree("suši_ž", "đ_copy"))
+    println("sibling: {c} {exists("đ_copy")}")
+    remove_all("suši_ž")??
+    remove_all("đ_copy")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)

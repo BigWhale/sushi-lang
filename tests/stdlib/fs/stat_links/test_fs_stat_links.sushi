@@ -1,0 +1,71 @@
+# stat() on a file, a directory, a link to a file, a link to a directory, a dangling link,
+# a missing path and a path through a file. For a link, size, mtime, ctime and mode come
+# from the target and is_symlink is true. For a path that is not a link, the fields come
+# from the path itself. A dangling link, a missing path and a path through a file give an
+# error.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "f.txt: file size 3 same true link false\nd: dir size - same true link false\nfile_link: file size 3 same true link true\ndir_link: dir size - same true link true\ndangling: Err NotFound\nmissing: Err NotFound\nf.txt/x: Err InvalidPath\n"
+use <io/files>
+use <io/fs>
+use <sys/platform>
+
+fn kind(i32 mode) string:
+    let i32 t = mode & S_IFMT
+    if (t == S_IFREG):
+        return "file"
+    if (t == S_IFDIR):
+        return "dir"
+    if (t == S_IFLNK):
+        return "link"
+    return "other"
+
+fn variant(FileError e) string:
+    match e:
+        FileError.NotFound -> return "NotFound"
+        FileError.PermissionDenied -> return "PermissionDenied"
+        FileError.InvalidPath -> return "InvalidPath"
+        FileError.IOError -> return "IOError"
+        FileError.Other -> return "Other"
+        _ -> return "else"
+
+fn show(string path, string target) ~:
+    match stat(path):
+        Result.Ok(st) ->
+            let (i64 size, i64 mt, i64 ct, i32 md) = path_stat(target, true).realise((-1 as i64, -1 as i64, -1 as i64, -1))
+            let bool same = st.size == size and st.mtime == mt and st.ctime == ct and st.mode == md
+            let string k = kind(st.mode)
+            let string sz = "-"
+            if (k == "file"):
+                sz := "{st.size}"
+            println("{path}: {k} size {sz} same {same} link {st.is_symlink}")
+        Result.Err(e) ->
+            println("{path}: Err {variant(e)}")
+    return ~
+
+fn setup() ~ | FileError:
+    mkdir_all("d", 0o755)??
+    symlink("f.txt", "file_link")??
+    symlink("d", "dir_link")??
+    symlink("gone", "dangling")??
+    return Result.Ok(~)
+
+fn main() i32:
+    match open("f.txt", FileMode.Write()):
+        Result.Ok(nom f) ->
+            f.write("abc")
+            f.close()
+        Result.Err(_) ->
+            println("setup failed")
+            return 1
+    if (setup().is_err()):
+        println("setup failed")
+        return 1
+    show("f.txt", "f.txt")
+    show("d", "d")
+    show("file_link", "f.txt")
+    show("dir_link", "d")
+    show("dangling", "dangling")
+    show("missing", "missing")
+    show("f.txt/x", "f.txt/x")
+    return 0

@@ -12,16 +12,15 @@ To check a tag, use `tags_equal`. Never compare two tags with `==`.
 use <crypto/sha2>
 
 ##:
-Computes the HMAC of a message with one digest function. The steps of RFC 2104 are here one
-time, for both digests.
+Gives the key of RFC 2104 as one block: a key longer than the block is hashed first, and zero
+bytes fill the block.
 
 - Parameter digest: The one-shot digest function.
 - Parameter block: The block size of the digest in bytes.
-- Parameter key: The key. A key longer than the block is hashed first.
-- Parameter message: The message.
-- Returns: The tag, as long as the digest.
+- Parameter key: The key.
+- Returns: The key block, `block` bytes.
 :##
-fn hmac(fn(u8[]) -> u8[] digest, i64 block, u8[] key, u8[] message) u8[]:
+fn key_block(fn(u8[]) -> u8[] digest, i64 block, u8[] key) u8[]:
     let u8[] k = from([0; block])
     if (key.len() > block):
         let u8[] hashed = digest(key)
@@ -30,17 +29,7 @@ fn hmac(fn(u8[]) -> u8[] digest, i64 block, u8[] key, u8[] message) u8[]:
     else:
         foreach(i in 0..key.len()):
             k[i] := key[i]
-    let u8[] inner = from([0; block])
-    let u8[] outer = from([0; block])
-    foreach(i in 0..block):
-        inner[i] := k[i] ^ 0x36
-        outer[i] := k[i] ^ 0x5c
-    foreach(i in 0..message.len()):
-        inner.push(message[i])
-    let u8[] inner_digest = digest(inner)
-    foreach(i in 0..inner_digest.len()):
-        outer.push(inner_digest[i])
-    return digest(outer)
+    return k
 
 ##:
 Computes the HMAC-SHA-256 tag of a message.
@@ -55,7 +44,20 @@ Computes the HMAC-SHA-256 tag of a message.
   ```
 :##
 public fn hmac_sha256(u8[] key, u8[] message) u8[]:
-    return hmac(sha256, 64, key, message)
+    let u8[] k = key_block(sha256, 64, key)
+    let u8[64] pad = [0; 64]
+    foreach(i in 0..64):
+        pad[i] := k[i] ^ 0x36
+    let Sha256 inner = Sha256.new()
+    inner.update(pad[0..64])
+    inner.update(message)
+    let u8[] inner_digest = inner.finish()
+    foreach(i in 0..64):
+        pad[i] := k[i] ^ 0x5c
+    let Sha256 outer = Sha256.new()
+    outer.update(pad[0..64])
+    outer.update(inner_digest)
+    return outer.finish()
 
 ##:
 Computes the HMAC-SHA-512 tag of a message.
@@ -70,7 +72,20 @@ Computes the HMAC-SHA-512 tag of a message.
   ```
 :##
 public fn hmac_sha512(u8[] key, u8[] message) u8[]:
-    return hmac(sha512, 128, key, message)
+    let u8[] k = key_block(sha512, 128, key)
+    let u8[128] pad = [0; 128]
+    foreach(i in 0..128):
+        pad[i] := k[i] ^ 0x36
+    let Sha512 inner = Sha512.new()
+    inner.update(pad[0..128])
+    inner.update(message)
+    let u8[] inner_digest = inner.finish()
+    foreach(i in 0..128):
+        pad[i] := k[i] ^ 0x5c
+    let Sha512 outer = Sha512.new()
+    outer.update(pad[0..128])
+    outer.update(inner_digest)
+    return outer.finish()
 
 ##:
 Checks if two tags are equal. When the lengths are equal, the time depends only on the length:
