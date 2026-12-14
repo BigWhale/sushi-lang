@@ -1,0 +1,47 @@
+# mkdir_all on an absolute path, a relative path, a path with `//`, a trailing `/`, `.`
+# and `..` parts, a prefix that is a file, a path that exists, an empty path, the root
+# and a non-ASCII path. Each line gives the result and the directories that exist after.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "abs: ok true\nrel: ok true\ndouble: ok true true\ntrail: ok true\ndots: ok true true\n./lead: ok true\nfile: Err InvalidPath false\nexisting: ok true\nempty: ok\nroot: ok\nutf8: ok true true\n"
+use <io/files>
+use <io/fs>
+use <sys/process>
+
+fn variant(FileError e) string:
+    match e:
+        FileError.NotFound -> return "NotFound"
+        FileError.PermissionDenied -> return "PermissionDenied"
+        FileError.AlreadyExists -> return "AlreadyExists"
+        FileError.InvalidPath -> return "InvalidPath"
+        FileError.IOError -> return "IOError"
+        FileError.Other -> return "Other"
+        _ -> return "else"
+
+fn attempt(string path) string:
+    match mkdir_all(path, 0o755):
+        Result.Ok(_) -> return "ok"
+        Result.Err(e) -> return "Err {variant(e)}"
+
+fn main() i32:
+    match open("f.txt", FileMode.Write()):
+        Result.Ok(nom f) ->
+            f.write("abc")
+            f.close()
+        Result.Err(_) ->
+            println("setup failed")
+            return 1
+    let string cwd = getcwd().realise("")
+    let string abs = "{cwd}/abs/a/b"
+    println("abs: {attempt(abs)} {is_dir(abs)}")
+    println("rel: {attempt("rel/a/b")} {is_dir("rel/a/b")}")
+    println("double: {attempt("dbl//a///b")} {is_dir("dbl/a")} {is_dir("dbl/a/b")}")
+    println("trail: {attempt("trail/a/b/")} {is_dir("trail/a/b")}")
+    println("dots: {attempt("dot/./a/../b")} {is_dir("dot/a")} {is_dir("dot/b")}")
+    println("./lead: {attempt("./lead/a")} {is_dir("lead/a")}")
+    println("file: {attempt("f.txt/x/y")} {is_dir("f.txt/x")}")
+    println("existing: {attempt("rel/a/b")} {is_dir("rel/a/b")}")
+    println("empty: {attempt("")}")
+    println("root: {attempt("/")}")
+    println("utf8: {attempt("čaj/ŝi/日本")} {is_dir("čaj/ŝi")} {is_dir("čaj/ŝi/日本")}")
+    return 0

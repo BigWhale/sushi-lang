@@ -84,24 +84,16 @@ another process counts as success.
 - Errors: FileError, when a level cannot be created.
 :##
 public fn mkdir_all(string path, i32 dir_mode) ~ | FileError:
-    let bool rooted = path.starts_with("/")
-    let string prefix = ""
-    foreach(part in path.split("/")):
-        if (part.is_empty()):
-            continue
-        if (prefix.is_empty()):
-            if (rooted):
-                prefix := "/".concat(part)
-            else:
-                prefix := part.clone()
-        else:
-            prefix := prefix.concat("/").concat(part)
-        if (exists(prefix)):
-            continue
-        match mkdir(prefix, dir_mode):
-            Result.Ok(_) -> ~
-            Result.Err(FileError.AlreadyExists) -> ~
-            Result.Err(e) -> return Result.Err(e)
+    let i64 n = path.len()
+    let i64 start = 0
+    while (start < n):
+        let i64 end = path.find_from("/", start).realise(n)
+        if (end > start and not exists(path[0..end])):
+            match mkdir(path[0..end], dir_mode):
+                Result.Ok(_) -> ~
+                Result.Err(FileError.AlreadyExists) -> ~
+                Result.Err(e) -> return Result.Err(e)
+        start := end + 1
     return Result.Ok(~)
 
 ##:
