@@ -863,9 +863,7 @@ is a positional. Options and positionals can mix. An option that is given twice,
   This prints `4`.
 :##
 public extend Command parse(string[] args) Matches | ArgsError:
-    match parse_level(self, args, 1, self.name):
-        Result.Ok(m) -> return Result.Ok(m.clone())
-        Result.Err(e) -> return Result.Err(e.clone())
+    return Result.Ok(parse_level(self, args, 1, self.name)??)
 
 ##:
 Reads the words like `parse`, and stops the program when the user asks for help or makes a
@@ -885,7 +883,7 @@ stderr and the program stops with 2. The text is written before the program stop
 :##
 public extend Command parse_or_exit(string[] args) Matches:
     match self.parse(args):
-        Result.Ok(m) -> return m.clone()
+        Result.Ok(nom m) -> return m
         Result.Err(e) ->
             let string text = e.text()
             match e:
@@ -986,12 +984,12 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
                 match cmd.commands.get(found):
                     Maybe.Some(chosen) ->
                         match parse_level(chosen, args, n + 1, "{path} {word}"):
-                            Result.Err(ArgsError.Help(text)) -> return Result.Err(ArgsError.Help(text.clone()))
-                            Result.Err(e) ->
+                            Result.Err(ArgsError.Help(nom text)) -> return Result.Err(ArgsError.Help(text))
+                            Result.Err(nom e) ->
                                 if (lacking != ""):
                                     return Result.Err(usage_error(cmd, path, lacking))
-                                return Result.Err(e.clone())
-                            Result.Ok(sub) -> children.push(sub.clone())
+                                return Result.Err(e)
+                            Result.Ok(nom sub) -> children.push(sub)
                     Maybe.None() -> return Result.Err(usage_error(cmd, path, "{word}: the command is missing"))
                 if (lacking != ""):
                     return Result.Err(usage_error(cmd, path, lacking))
