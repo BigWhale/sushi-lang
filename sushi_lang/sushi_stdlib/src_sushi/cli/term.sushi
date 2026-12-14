@@ -333,6 +333,8 @@ struct Graphemes:
     string text
     ##: The offset of the first byte of the next cluster. :##
     i64 at
+    ##: True when every byte of the text is ASCII. :##
+    bool ascii
 
 ##:
 Gives the next grapheme cluster of the text.
@@ -346,7 +348,7 @@ extend Graphemes next(poke self) Maybe@(string):
     let i64 end = cluster_end(b, self.at)
     let u8[] out = b.s(self.at, end)
     self.at := end
-    return Maybe.Some(string.from_bytes(nom out).realise(""))
+    return Maybe.Some(__sushi_string_from_valid_bytes(nom out, self.ascii))
 
 ##:
 Gives the extended grapheme clusters of a text, in order (UAX #29). A cluster is what a
@@ -367,7 +369,7 @@ flag, or `\r\n`.
   This prints two lines: the letter `e` with its accent, then `x`.
 :##
 public fn graphemes(string text) Iterator@(string):
-    return Iterator.new(nom Graphemes(text.clone(), 0))
+    return Iterator.new(nom Graphemes(text.clone(), 0, text.is_ascii()))
 
 ##:
 Gives the columns that a text takes on a terminal. It is the sum of the widths of the
