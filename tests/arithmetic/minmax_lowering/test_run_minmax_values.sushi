@@ -1,0 +1,21 @@
+# The values of `min` and `max`: a signed compare for a signed type, an unsigned compare
+# for an unsigned type, and for a float a NaN on one side gives the other value.
+# EXPECT_STDOUT_EXACT: "-8 -2\n0 255\n0 18446744073709551615\n5 5\n1 1\n1 1\n-0.5 2.5\n"
+
+fn main(string[] args) i32:
+    let i32 neg = -8
+    println("{neg.min(-2)} {neg.max(-2)}")
+    let u8 top = 255
+    println("{top.min(0)} {top.max(0)}")
+    let u64 zero = 0
+    println("{zero.min(18446744073709551615)} {zero.max(18446744073709551615)}")
+    let i64 five = 5
+    println("{five.min(5)} {five.max(5)}")
+    let f64 zero_f = (args.len() as f64) - 1.0
+    let f64 nan = zero_f / zero_f
+    let f64 one = 1.0
+    println("{nan.min(1.0)} {one.max(nan)}")
+    println("{nan.max(1.0)} {one.min(nan)}")
+    let f64 half = -0.5
+    println("{half.min(2.5)} {half.max(2.5)}")
+    return 0

@@ -29,6 +29,15 @@ _INTEGERS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64) 
 WRAPPING_BINARY_METHODS = ("wrapping_add", "wrapping_sub", "wrapping_mul")
 WRAPPING_METHODS = WRAPPING_BINARY_METHODS + ("wrapping_neg",)
 
+#: The order methods of the numbers: one `llvm.smin`, `umin`, `minnum` (and the `max`
+#: twins) at the call. A float NaN on one side gives the other value.
+MINMAX_METHODS = ("min", "max")
+_NUMBERS = _INTEGERS + (BuiltinType.F32, BuiltinType.F64)
+
+#: The saturating methods of the integers: one `llvm.*.sat` intrinsic at the call, the same
+#: answer in each overflow mode.
+SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
+
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
 # the whole point. Sole authority for both questions; PRIMITIVE_METHOD_TYPES is a derived
@@ -44,6 +53,10 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "leading_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     "trailing_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     **{name: {t: t for t in _INTEGERS} for name in WRAPPING_METHODS},
+    **{name: {t: t for t in _NUMBERS} for name in MINMAX_METHODS},
+    "clamp": {t: t for t in _INTEGERS},
+    "swap_bytes": {t: t for t in _INTEGERS},
+    **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
@@ -62,6 +75,9 @@ SELF_PARAM = "Self"
 PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     "is_digit": (BuiltinType.I32,),
     **{name: (SELF_PARAM,) for name in WRAPPING_BINARY_METHODS},
+    **{name: (SELF_PARAM,) for name in MINMAX_METHODS},
+    "clamp": (SELF_PARAM, SELF_PARAM),
+    **{name: (SELF_PARAM,) for name in SATURATING_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.

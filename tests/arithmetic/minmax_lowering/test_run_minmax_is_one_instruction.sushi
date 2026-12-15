@@ -1,0 +1,44 @@
+# A `min` or a `max` of a number is one LLVM intrinsic at the call. The call goes to no
+# function of <math>.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: min_i32 @"math$
+# EXPECT_IR_HOLDS: min_i32 @llvm.smin.i32
+# EXPECT_IR_LACKS: max_i8 @"math$
+# EXPECT_IR_HOLDS: max_i8 @llvm.smax.i8
+# EXPECT_IR_LACKS: max_u64 @"math$
+# EXPECT_IR_HOLDS: max_u64 @llvm.umax.i64
+# EXPECT_IR_LACKS: min_u16 @"math$
+# EXPECT_IR_HOLDS: min_u16 @llvm.umin.i16
+# EXPECT_IR_LACKS: min_f64 @"math$
+# EXPECT_IR_HOLDS: min_f64 @llvm.minnum.f64
+# EXPECT_IR_LACKS: max_f32 @"math$
+# EXPECT_IR_HOLDS: max_f32 @llvm.maxnum.f32
+# EXPECT_STDOUT_EXACT: "-3 4 18446744073709551615 2 1.5 2.5\n"
+
+fn min_i32(i32 a, i32 b) i32:
+    return a.min(b)
+
+fn max_i8(i8 a, i8 b) i8:
+    return a.max(b)
+
+fn max_u64(u64 a, u64 b) u64:
+    return a.max(b)
+
+fn min_u16(u16 a, u16 b) u16:
+    return a.min(b)
+
+fn min_f64(f64 a, f64 b) f64:
+    return a.min(b)
+
+fn max_f32(f32 a, f32 b) f32:
+    return a.max(b)
+
+fn main() i32:
+    let i32 r1 = min_i32(-3, 7)
+    let i8 r2 = max_i8(-9, 4)
+    let u64 r3 = max_u64(18446744073709551615, 1)
+    let u16 r4 = min_u16(2, 65535)
+    let f64 r5 = min_f64(1.5, 3.0)
+    let f32 r6 = max_f32(2.5, -1.0)
+    println("{r1} {r2} {r3} {r4} {r5} {r6}")
+    return 0

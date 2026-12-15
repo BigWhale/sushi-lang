@@ -10,11 +10,6 @@ Each function answers `Result@(T, NetError)`. A failed C call gives the variant 
 use <net/error>
 use <sys/platform>
 
-unsafe external "C" as llvm because "the LLVM byte swap intrinsics":
-    fn bswap_u16(u16 x) u16 = "llvm.bswap.i16"
-    fn bswap_u32(u32 x) u32 = "llvm.bswap.i32"
-    fn bswap_u64(u64 x) u64 = "llvm.bswap.i64"
-
 unsafe external "C" as libc because "the socket descriptor calls of the C library":
     fn malloc(i64 n) ptr = "malloc"
     fn free(ptr p) ~ = "free"
@@ -177,7 +172,7 @@ the same in the two directions.
 :##
 fn network_u16(u16 x) u16:
     if (HOST_IS_LITTLE_ENDIAN):
-        return llvm.bswap_u16(x)
+        return x.swap_bytes()
     return x
 
 ##:
@@ -188,7 +183,7 @@ Changes a 32-bit number between network byte order and host byte order.
 :##
 fn network_u32(u32 x) u32:
     if (HOST_IS_LITTLE_ENDIAN):
-        return llvm.bswap_u32(x)
+        return x.swap_bytes()
     return x
 
 ##:
@@ -199,7 +194,7 @@ Changes a 64-bit number between network byte order and host byte order.
 :##
 fn network_u64(u64 x) u64:
     if (HOST_IS_LITTLE_ENDIAN):
-        return llvm.bswap_u64(x)
+        return x.swap_bytes()
     return x
 
 ##:

@@ -1,0 +1,14 @@
+# A program that calls `min` and `max` loads no stdlib module: the build reports the two
+# units of the program and no other unit.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "6 14\n"
+# EXPECT_REBUILT: test_run_minmax_loads_no_unit, helpers/twice
+
+use "helpers/twice"
+
+fn main() i32:
+    let i32 a = 3
+    println("{twice(a.min(7))} {twice(a.max(7))}")
+    return 0

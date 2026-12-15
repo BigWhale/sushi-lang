@@ -1,0 +1,20 @@
+# A `clamp` of an integer is four min and max intrinsics at the call, with no branch and
+# no call of <math/int>.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: clamp_i32 @"math$
+# EXPECT_IR_HOLDS: clamp_i32 @llvm.smin.i32
+# EXPECT_IR_HOLDS: clamp_i32 @llvm.smax.i32
+# EXPECT_IR_LACKS: clamp_i32 br i1
+# EXPECT_IR_LACKS: clamp_u16 @"math$
+# EXPECT_IR_HOLDS: clamp_u16 @llvm.umin.i16
+# EXPECT_STDOUT_EXACT: "7 9\n"
+
+fn clamp_i32(i32 x, i32 lo, i32 hi) i32:
+    return x.clamp(lo, hi)
+
+fn clamp_u16(u16 x, u16 lo, u16 hi) u16:
+    return x.clamp(lo, hi)
+
+fn main() i32:
+    println("{clamp_i32(7, 0, 10)} {clamp_u16(12, 9, 3)}")
+    return 0

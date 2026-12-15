@@ -1,0 +1,15 @@
+# The edges of the saturating methods: a result out of the range of the type gives the
+# nearest bound, and a result in the range is the exact one.
+# EXPECT_STDOUT_EXACT: "9223372036854775807 255 0 -128\n12 -6 127 -128\n"
+
+fn main() i32:
+    let i64 smallest = -9_223_372_036_854_775_808
+    let u8 top = 255
+    let u8 zero = 0
+    let i8 low = -100
+    println("{smallest.saturating_mul(-1)} {top.saturating_add(1)} {zero.saturating_sub(1)} {low.saturating_sub(100)}")
+    let u32 three = 3
+    let i16 two = 2
+    let i8 big = 100
+    println("{three.saturating_mul(4)} {two.saturating_mul(-3)} {big.saturating_add(100)} {low.saturating_mul(2)}")
+    return 0

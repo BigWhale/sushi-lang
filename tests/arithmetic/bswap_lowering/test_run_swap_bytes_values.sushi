@@ -1,0 +1,11 @@
+# The values of `swap_bytes`: a one-byte value does not change.
+# EXPECT_STDOUT_EXACT: "171 13330 -1 72057594037927936 -32768\n"
+
+fn main() i32:
+    let u8 byte = 0xab
+    let u16 half = 0x1234
+    let i32 all = -1
+    let u64 one = 1
+    let i16 low = 0x0080
+    println("{byte.swap_bytes()} {half.swap_bytes()} {all.swap_bytes()} {one.swap_bytes()} {low.swap_bytes()}")
+    return 0
