@@ -240,9 +240,7 @@ public extend Rng fill(poke self, poke u8[] buf) ~:
     let i64 at = 0
     while (at < total):
         let u64 word = self.next_u64()
-        let i64 take = total - at
-        if (take > 8):
-            take := 8
+        let i64 take = (total - at).min(8)
         foreach(i in 0..take):
             buf[at + i] := word as u8
             word := word >> 8

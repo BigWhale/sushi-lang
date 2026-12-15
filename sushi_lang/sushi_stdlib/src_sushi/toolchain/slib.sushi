@@ -179,9 +179,7 @@ size limit, then the header length, then the version.
   `SlibError.BadVersion` or `SlibError.Io`.
 :##
 fn read_header(poke File f, u64 total) u64 | SlibError:
-    let u64 first = MAGIC_SIZE
-    if (total < MAGIC_SIZE):
-        first := total
+    let u64 first = MAGIC_SIZE.min(total)
     let u8[] header = read_part(poke f, first, total, SlibSection.Metadata())??
     if (not SLIB_MAGIC.starts_with(header)):
         return Result.Err(SlibError.BadMagic())

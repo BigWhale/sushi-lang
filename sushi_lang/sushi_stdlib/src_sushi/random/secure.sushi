@@ -35,9 +35,7 @@ public fn fill_secure(poke u8[] buf) ~ | StdError:
     let u8[] chunk = from([0; 256])
     let i64 done = 0
     while (done < total):
-        let i64 take = total - done
-        if (take > 256):
-            take := 256
+        let i64 take = (total - done).min(256)
         if (libc.getentropy(poke chunk, take) != 0):
             return Result.Err(StdError.Error)
         foreach(i in 0..take):

@@ -127,12 +127,8 @@ fn stable_order@(T)(T[] xs, fn(T, T) -> i32 cmp) i64[]:
     while (width < n):
         let i64 lo = 0
         while (lo < n):
-            let i64 mid = n
-            if (width < n - lo):
-                mid := lo + width
-            let i64 hi = n
-            if (width < n - mid):
-                hi := mid + width
+            let i64 mid = lo + width.min(n - lo)
+            let i64 hi = mid + width.min(n - mid)
             let i64 i = lo
             let i64 j = mid
             foreach(k in lo..hi):
