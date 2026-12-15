@@ -365,7 +365,7 @@ The compiler keeps two caches:
 | Cache | Location | Holds |
 |---|---|---|
 | Project cache | `__sushi_cache__/` in the working directory, or `--cache-dir PATH` | The object file of each unit of the program, and of each stdlib module that holds a template copy for the program |
-| Per-user cache | `~/.sushi/cache/compiler/` | The grammar tables (`grammar/`), and the stdlib objects (`stdlib/`) |
+| Per-user cache | `~/.sushi/cache/compiler/` | The grammar tables (`grammar/`), the parsed stdlib modules (`ast/`), and the stdlib objects (`stdlib/`) |
 
 The per-user cache is in the same `~/.sushi` tree as the Nori packages. Set
 `SUSHI_HOME=DIR` (an absolute path) to move the full tree, for example in a test or in
@@ -386,7 +386,8 @@ instances that the body of the module calls.
 When both files are there, the next build does not check the bodies of that module again:
 it reads only its declarations, and it asks again for each instance in the record. The
 code-generation report shows the module as `[cached]`, and a line
-`Front end: N stdlib units reused, L library units reused, M checked again` follows it. A
+`Front end: N stdlib units reused, L library units reused, M checked again, A stdlib modules
+read from the AST cache` follows it (`A` is in the [Stdlib AST Cache](#stdlib-ast-cache)). A
 module that gets a template copy during the build is checked again (`M`), and its object
 goes to the project cache. A build with `--dump-shir`, `--dump-slir`, `--lib`,
 `--no-incremental` or `--dump-ll` checks every module.
@@ -417,6 +418,8 @@ The old entries stay. `--purge-old-cache` deletes them:
   `stdlib/`.
 - It keeps the grammar file of the current grammar, and deletes the other `.lark` files of
   `grammar/`.
+- It keeps each file of `ast/` that has the key of the current source of its stdlib
+  module, and deletes the other files of `ast/`.
 - It deletes nothing outside `~/.sushi/cache/compiler/`. It does not read a directory that
   is not yours alone, and it does not delete an entry that is not yours alone.
 
@@ -441,6 +444,23 @@ is built again. The compiler reads the file only when it is a regular file of th
 in a directory of the user that no other user can write, because the file is a Python
 pickle. When the directory cannot be made or used, the compiler builds the tables in
 the process and gives no message.
+
+### Stdlib AST Cache
+
+The compiler keeps the parsed tree (the AST) of each bundled stdlib module that is written
+in Sushi in `~/.sushi/cache/compiler/ast/`, one file for each module
+(`<module with "/" as "__">.ast`, for example `net__tcp.ast`). The first compile that
+loads a module parses it and writes the file. Each later compile reads the file and does
+not parse the module again. The `Front end:` line gives the count of the modules that it
+read from this cache.
+
+The cache never changes a result. The first line of the file is a key: a hash of the
+compiler sources, the Python version, the module path and the source of the module. A file
+with another key, or a file that cannot be read, is a miss: the compiler parses the module
+and writes the file again. The `--opt` and `--overflow` values are not in the key, because
+the parse does not read them. The trust rule is the rule of the grammar cache: the
+compiler reads the file only when it is a regular file of the user in a directory of the
+user that no other user can write, because the file is a Python pickle.
 
 ## Optimization Levels
 

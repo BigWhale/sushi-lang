@@ -156,9 +156,11 @@ def purge_old_user_cache() -> list[Path]:
     `--opt` value and one `--overflow` value. A concurrent build writes only into such a
     directory. A grammar file stays when it is the file of the current grammar. Nothing
     outside `~/.sushi/cache/compiler/` is deleted, and an entry that is not the user's
-    alone stays.
+    alone stays. An AST file stays when its key is the key of the current source of its
+    module (`compiler/ast_cache.py`).
     """
     from sushi_lang.compiler.options import OPT_LEVELS
+    from sushi_lang.compiler.ast_cache import AST_DIR, current_ast_file
     from sushi_lang.internals.parser import GRAMMAR_DIR, grammar_cache_file_name
 
     root = compiler_cache_root()
@@ -170,6 +172,8 @@ def purge_old_user_cache() -> list[Path]:
     removed = _purge(root / STDLIB_DIR, stat.S_ISDIR, lambda entry: entry.name not in keys)
     removed += _purge(root / GRAMMAR_DIR, stat.S_ISREG,
                       lambda entry: entry.suffix == ".lark" and entry.name != grammar_file)
+    removed += _purge(root / AST_DIR, stat.S_ISREG,
+                      lambda entry: not current_ast_file(entry))
     return removed
 
 

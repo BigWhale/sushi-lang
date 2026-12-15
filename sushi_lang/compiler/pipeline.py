@@ -101,8 +101,11 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         resolve_source_stdlib_path, stdlib_imports,
     )
 
+    from sushi_lang.compiler.ast_cache import load_stdlib_ast, store_stdlib_ast
+
     texts: dict[str, str] = {}
     sources: dict[str, tuple[Path, str, Program]] = {}
+    cached: set[str] = set()
     named: dict[str, frozenset[str]] = {}
 
     def _imported(units) -> set:
@@ -126,11 +129,17 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         if module_path not in sources:
             src_path = SOURCE_STDLIB_MODULES[module_path]
             module_src = _text(module_path)
-            try:
-                module_ast, _ = parse_to_ast(module_src, dump_parse=False)
-            except SushiError as e:
-                e.filename = e.filename or str(src_path)
-                raise
+            module_ast = load_stdlib_ast(module_path, module_src)
+            if module_ast is not None:
+                cached.add(module_path)
+            else:
+                try:
+                    module_ast, _ = parse_to_ast(module_src, dump_parse=False)
+                except SushiError as e:
+                    e.filename = e.filename or str(src_path)
+                    raise
+                # Before `keep_builtin_type_methods` changes the tree.
+                store_stdlib_ast(module_path, module_src, module_ast)
             sources[module_path] = (src_path, module_src, module_ast)
         return sources[module_path]
 
@@ -160,6 +169,7 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         unit_manager.units[module_path] = Unit(
             name=module_path, file_path=src_path, ast=module_ast,
             dependencies=[], public_symbols={}, source=module_src,
+            from_ast_cache=module_path in cached,
             provenance=(f"'{module_path}' is a bundled stdlib module written in "
                         f"Sushi, compiled here {reason}"),
         )
@@ -941,11 +951,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
 
     total_units = len(compilation_order)
     stdlib_count = len(stdlib_units)
+    from_ast_cache = sum(unit.from_ast_cache for unit in compilation_order)
     if reuse is not None and (reuse.reused_count(False) or reuse.reused_count(True)
-                              or reuse.fell_back):
+                              or reuse.fell_back or from_ast_cache):
         print(f"\nFront end: {reuse.reused_count(False)} stdlib units reused, "
               f"{reuse.reused_count(True)} library units reused, "
-              f"{len(reuse.fell_back)} checked again")
+              f"{len(reuse.fell_back)} checked again, "
+              f"{from_ast_cache} stdlib modules read from the AST cache")
     print(f"\nCodegen: {total_units} units ({len(cached)} cached, {len(rebuilt)} rebuilt) in {codegen_time:.2f}s")
     link_desc = f"{total_units} units"
     if stdlib_count:

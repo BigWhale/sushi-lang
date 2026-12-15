@@ -58,6 +58,9 @@ class Unit:
     source: Optional[str] = None
     # The digest of the `.slib` file of a source library unit, which its object key holds.
     library_digest: Optional[str] = None
+    # True for a bundled stdlib module whose AST came from the per-user AST cache
+    # (`compiler/ast_cache.py`), with no parse.
+    from_ast_cache: bool = False
 
     def __post_init__(self):
         """Initialize computed fields after dataclass creation."""

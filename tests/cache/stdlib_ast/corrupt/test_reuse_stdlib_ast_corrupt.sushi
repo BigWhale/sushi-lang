@@ -1,0 +1,13 @@
+# An AST cache file with a key of another compiler and garbage after it is not read: the
+# first build parses the module and writes the file again, and the second build reads the
+# new file.
+# FIXTURE_SUSHI_HOME: home
+# SECOND_BUILD_IN: elsewhere
+# EXPECT_STDOUT_EXACT: "(3, 2)\n"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "1 stdlib modules read from the AST cache"
+
+fn main() i32:
+    let i32 a = 17
+    let (i32, i32) qr = a.divmod(5)
+    println("({qr.0}, {qr.1})")
+    return 0

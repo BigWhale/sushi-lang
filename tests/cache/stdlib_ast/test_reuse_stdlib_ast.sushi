@@ -1,0 +1,13 @@
+# The compiler keeps the parsed AST of each bundled stdlib module in the per-user cache.
+# A second build, from another directory with the same home, reads each stdlib module
+# from that cache and does not parse it again.
+# FIXTURE_SUSHI_HOME: home
+# SECOND_BUILD_IN: elsewhere
+# EXPECT_STDOUT_EXACT: "ok\n"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "10 stdlib modules read from the AST cache"
+# EXPECT_PATH_EXISTS: home/cache/compiler/ast/net__tcp.ast
+use <net/tcp>
+
+fn main() i32:
+    println("ok")
+    return 0
