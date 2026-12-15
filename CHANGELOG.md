@@ -11,6 +11,21 @@ All notable changes to Sushi Lang will be documented in this file.
   directory whose key no `--opt` and `--overflow` value of this compiler gives, and each
   grammar file of another grammar. It prints each deleted path. With no source file, it
   exits after the purge.
+- **`EXPECT_BINARY_SYMBOL` and `EXPECT_BINARY_NO_SYMBOL`.** Two runner directives that read
+  the symbols that the linked binary defines.
+
+### Changed
+
+- **The link removes the code that no call reaches.** The link adds `-Wl,-dead_strip` on
+  macOS and `-Wl,--gc-sections` on Linux. On Linux each function and each constant gets a
+  section of its own. A program that imports a module for one function gets that function
+  alone in its binary: the binaries of the stdlib fixtures are 27 % to 73 % smaller.
+- **`min`, `max`, `clamp`, `swap_bytes` and the saturating methods are built-in methods.**
+  Each call is one LLVM intrinsic at the call, and a program that calls only these methods
+  loads no stdlib module. `min` and `max` are on the eight integer types, `f32` and `f64`;
+  `clamp`, `swap_bytes` and `saturating_add`/`_sub`/`_mul` are on the eight integer types.
+  Their results do not change. A program that imports `<net/tcp>`, `<encoding/binary>` or
+  another module that used them no longer loads `<math>` or `<math/int>`.
 
 ## [0.19.1] - 2026-12-12
 

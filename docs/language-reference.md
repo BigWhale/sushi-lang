@@ -1051,7 +1051,8 @@ mode, and no method stops the program. They need no import
 | wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
 
 `checked_div` and `checked_rem` give `Maybe.None()` for a divisor of 0, and on a signed type
-for the smallest value over `-1`.
+for the smallest value over `-1`. The saturating and the wrapping methods are built-in
+methods: each call is one LLVM instruction or intrinsic, and loads no module.
 
 ```sushi
 fn main() i32:
