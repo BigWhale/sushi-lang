@@ -329,6 +329,11 @@ Multi-unit projects (those with `use` statements to other `.sushi` files) automa
 - Publishing an object is atomic (write to a temp file, then `os.replace`), so a
   concurrent build sharing the same cache directory never links a truncated object
 - All `.o` files are linked together at the end
+- The link removes each function and each constant that no code of the program reaches
+  (`-Wl,-dead_strip` on macOS, `-Wl,--gc-sections` on Linux). So a module that the
+  program imports adds to the binary only the code that the program calls. On Linux the
+  compiler puts each function and each constant in a section of its own, because the
+  ELF linker removes a section, not a symbol
 
 Because invalidation is structural, `--clean-cache` is never needed for
 correctness — it only prunes entries for settings/versions you no longer use.

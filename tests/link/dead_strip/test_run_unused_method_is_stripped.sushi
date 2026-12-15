@@ -1,0 +1,12 @@
+# The link removes the code that no call reaches. The program calls `gcd` of `<math/int>`
+# and no other method of the module, so `lcm` and the functions of `<math>` are not in the
+# binary.
+# EXPECT_STDOUT_EXACT: "4\n"
+# EXPECT_BINARY_SYMBOL: i32_gcd
+# EXPECT_BINARY_NO_SYMBOL: i32_lcm
+# EXPECT_BINARY_NO_SYMBOL: hypot
+
+fn main() i32:
+    let i32 a = 12
+    println("{a.gcd(8)}")
+    return 0

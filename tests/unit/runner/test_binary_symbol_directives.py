@@ -49,7 +49,6 @@ def test_the_directive_decides_the_verdict(tmp_path, header, passes):
     assert result.total_success is passes, detail(result)
 
 
-@pytest.mark.xfail(strict=True, reason="the link does not strip yet")
 def test_an_unused_method_is_not_in_the_binary(tmp_path):
     result = _run(tmp_path, "# EXPECT_BINARY_NO_SYMBOL: i32_lcm\n")
     assert result.total_success, detail(result)
