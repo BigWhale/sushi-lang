@@ -951,13 +951,14 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
 
     total_units = len(compilation_order)
     stdlib_count = len(stdlib_units)
-    from_ast_cache = sum(unit.from_ast_cache for unit in compilation_order)
     if reuse is not None and (reuse.reused_count(False) or reuse.reused_count(True)
-                              or reuse.fell_back or from_ast_cache):
+                              or reuse.fell_back):
         print(f"\nFront end: {reuse.reused_count(False)} stdlib units reused, "
               f"{reuse.reused_count(True)} library units reused, "
-              f"{len(reuse.fell_back)} checked again, "
-              f"{from_ast_cache} stdlib modules read from the AST cache")
+              f"{len(reuse.fell_back)} checked again")
+    if options.cache_report:
+        from_ast_cache = sum(unit.from_ast_cache for unit in compilation_order)
+        print(f"\nAST cache: {from_ast_cache} stdlib modules read")
     print(f"\nCodegen: {total_units} units ({len(cached)} cached, {len(rebuilt)} rebuilt) in {codegen_time:.2f}s")
     link_desc = f"{total_units} units"
     if stdlib_count:

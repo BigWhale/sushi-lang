@@ -71,6 +71,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--no-incremental`  | Force full rebuild, ignoring cached object files   |
 | `--clean-cache`     | Remove `__sushi_cache__/` directory and exit       |
 | `--purge-old-cache` | Remove the per-user cache entries that this compiler cannot use; with no source file, exit |
+| `--cache-report`    | Print the count of the stdlib modules read from the [AST cache](#stdlib-ast-cache) |
 | `--cache-dir PATH`  | Custom cache directory location                    |
 
 ### Documentation Completeness
@@ -386,8 +387,7 @@ instances that the body of the module calls.
 When both files are there, the next build does not check the bodies of that module again:
 it reads only its declarations, and it asks again for each instance in the record. The
 code-generation report shows the module as `[cached]`, and a line
-`Front end: N stdlib units reused, L library units reused, M checked again, A stdlib modules
-read from the AST cache` follows it (`A` is in the [Stdlib AST Cache](#stdlib-ast-cache)). A
+`Front end: N stdlib units reused, L library units reused, M checked again` follows it. A
 module that gets a template copy during the build is checked again (`M`), and its object
 goes to the project cache. A build with `--dump-shir`, `--dump-slir`, `--lib`,
 `--no-incremental` or `--dump-ll` checks every module.
@@ -451,8 +451,10 @@ The compiler keeps the parsed tree (the AST) of each bundled stdlib module that 
 in Sushi in `~/.sushi/cache/compiler/ast/`, one file for each module
 (`<module with "/" as "__">.ast`, for example `net__tcp.ast`). The first compile that
 loads a module parses it and writes the file. Each later compile reads the file and does
-not parse the module again. The `Front end:` line gives the count of the modules that it
-read from this cache.
+not parse the module again. With `--cache-report`, the build prints the line
+`AST cache: A stdlib modules read`, where `A` is the count of the modules that it read from
+this cache. The line is not in the default output, because the count changes with the
+builds that ran before (and the builds that run at the same time) with the same home.
 
 The cache never changes a result. The first line of the file is a key: a hash of the
 compiler sources, the Python version, the module path and the source of the module. A file

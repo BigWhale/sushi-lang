@@ -210,6 +210,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Remove the per-user cache entries that this compiler cannot use",
     )
     cache.add_argument(
+        "--cache-report",
+        action="store_true",
+        help="Print the count of the stdlib modules read from the AST cache",
+    )
+    cache.add_argument(
         "--cache-dir",
         metavar="PATH",
         help="Custom cache directory location (default: __sushi_cache__/)",

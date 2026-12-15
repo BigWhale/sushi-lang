@@ -4,7 +4,8 @@
 # FIXTURE_SUSHI_HOME: home
 # SECOND_BUILD_IN: elsewhere
 # EXPECT_STDOUT_EXACT: "(3, 2)\n"
-# EXPECT_COMPILER_STDOUT_CONTAINS: "1 stdlib modules read from the AST cache"
+# COMPILER_FLAGS: --cache-report
+# EXPECT_COMPILER_STDOUT_CONTAINS: "AST cache: 1 stdlib modules read"
 
 fn main() i32:
     let i32 a = 17

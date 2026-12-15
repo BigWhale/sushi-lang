@@ -4,7 +4,8 @@
 # FIXTURE_SUSHI_HOME: home
 # SECOND_BUILD_IN: elsewhere
 # EXPECT_STDOUT_EXACT: "ok\n"
-# EXPECT_COMPILER_STDOUT_CONTAINS: "10 stdlib modules read from the AST cache"
+# COMPILER_FLAGS: --cache-report
+# EXPECT_COMPILER_STDOUT_CONTAINS: "AST cache: 10 stdlib modules read"
 # EXPECT_PATH_EXISTS: home/cache/compiler/ast/net__tcp.ast
 use <net/tcp>
 

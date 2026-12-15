@@ -44,6 +44,7 @@ class BuildOptions:
     dump_slir: Optional[str]
     no_incremental: bool
     cache_dir: Optional[str]
+    cache_report: bool
     dont_panic: bool
     # False for a run of `prints_only`: the program is checked and compiled, not linked.
     links: bool = True
@@ -70,6 +71,7 @@ class BuildOptions:
             dump_slir=args.dump_slir,
             no_incremental=args.no_incremental,
             cache_dir=args.cache_dir,
+            cache_report=args.cache_report,
             dont_panic=args.dont_panic,
             links=not prints_only(args),
             link_dirs=tuple(Path(d).resolve() for d in args.link_dirs or ()),

@@ -75,7 +75,7 @@ when you add or change a flag, change the driver, compare IR, or build a library
 ## Other flags
 
 `--opt {none,mem2reg,O1,O2,O3}`, `--no-verify`, `--keep-object`, `--no-incremental`,
-`--clean-cache`, `--purge-old-cache`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
+`--clean-cache`, `--purge-old-cache`, `--cache-report`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
 unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
 
 ## The per-user cache root

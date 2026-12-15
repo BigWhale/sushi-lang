@@ -13,6 +13,8 @@ All notable changes to Sushi Lang will be documented in this file.
   exits after the purge.
 - **`EXPECT_BINARY_SYMBOL` and `EXPECT_BINARY_NO_SYMBOL`.** Two runner directives that read
   the symbols that the linked binary defines.
+- **`sushic --cache-report`.** The flag prints the count of the stdlib modules that the
+  build read from the stdlib AST cache.
 
 ### Changed
 
@@ -26,6 +28,11 @@ All notable changes to Sushi Lang will be documented in this file.
   `clamp`, `swap_bytes` and `saturating_add`/`_sub`/`_mul` are on the eight integer types.
   Their results do not change. A program that imports `<net/tcp>`, `<encoding/binary>` or
   another module that used them no longer loads `<math>` or `<math/int>`.
+- **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
+  first build that loads a stdlib module written in Sushi parses it and writes the tree to
+  `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the
+  module again: a warm build of a program that imports `<net/tcp>` takes about 15 % less
+  time. `--purge-old-cache` deletes the trees of another compiler.
 
 ## [0.19.1] - 2026-12-12
 
