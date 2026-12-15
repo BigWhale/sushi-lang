@@ -135,6 +135,9 @@ class TestMetadata:
     ir_function_expectations: Optional[List[Tuple[str, bool]]] = None
     # Which globals the emitted IR must define or must not define, as for the functions.
     ir_global_expectations: Optional[List[Tuple[str, bool]]] = None
+    # Which symbols the linked binary must define or must not define, as for the
+    # functions of the IR.
+    binary_symbol_expectations: Optional[List[Tuple[str, bool]]] = None
     # The golden file of each dump the fixture compares: kind ("shir", "slir") -> the
     # name of a file beside the fixture. The runner asks the compiler for each dump.
     golden_dumps: Optional[Dict[str, str]] = None
@@ -187,6 +190,8 @@ class TestMetadata:
             self.ir_function_expectations = []
         if self.ir_global_expectations is None:
             self.ir_global_expectations = []
+        if self.binary_symbol_expectations is None:
+            self.binary_symbol_expectations = []
         if self.golden_dumps is None:
             self.golden_dumps = {}
         if self.directive_errors is None:
@@ -232,7 +237,8 @@ class TestMetadata:
             return False
         return bool(self.ir_expectations
                     or any(defined for _, defined in self.ir_function_expectations)
-                    or any(defined for _, defined in self.ir_global_expectations))
+                    or any(defined for _, defined in self.ir_global_expectations)
+                    or any(defined for _, defined in self.binary_symbol_expectations))
 
     @property
     def declares_a_rebuild(self) -> bool:
@@ -699,8 +705,9 @@ _SYMBOL_PATTERN = re.compile(r"[A-Za-z0-9_.$*?]+")
 
 
 def _ir_symbol(directive: str, field_name: str, defined: bool):
-    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`, and
-    `EXPECT_IR_GLOBAL: <pattern>` / `EXPECT_IR_NO_GLOBAL: <pattern>`."""
+    """`EXPECT_IR_FUNCTION: <pattern>` / `EXPECT_IR_NO_FUNCTION: <pattern>`,
+    `EXPECT_IR_GLOBAL: <pattern>` / `EXPECT_IR_NO_GLOBAL: <pattern>`, and
+    `EXPECT_BINARY_SYMBOL: <pattern>` / `EXPECT_BINARY_NO_SYMBOL: <pattern>`."""
     def handle(metadata: TestMetadata, value: str, test_file: Path) -> None:
         pattern = _unquote(value).strip()
         if not _SYMBOL_PATTERN.fullmatch(pattern):
@@ -792,6 +799,10 @@ VALUED_DIRECTIVES = {
                                         False),
     'EXPECT_IR_GLOBAL': _ir_symbol('EXPECT_IR_GLOBAL', 'ir_global_expectations', True),
     'EXPECT_IR_NO_GLOBAL': _ir_symbol('EXPECT_IR_NO_GLOBAL', 'ir_global_expectations', False),
+    'EXPECT_BINARY_SYMBOL': _ir_symbol('EXPECT_BINARY_SYMBOL', 'binary_symbol_expectations',
+                                       True),
+    'EXPECT_BINARY_NO_SYMBOL': _ir_symbol('EXPECT_BINARY_NO_SYMBOL',
+                                          'binary_symbol_expectations', False),
     **{dump.directive: _golden_dump(dump) for dump in GOLDEN_DUMPS},
 }
 

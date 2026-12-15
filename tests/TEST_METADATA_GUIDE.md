@@ -381,6 +381,26 @@ that a `const` gets no global of its own.
 - The runner adds `--write-ll --no-incremental`, as for `EXPECT_IR_HOLDS`. The directive
   may be repeated
 
+#### EXPECT_BINARY_SYMBOL / EXPECT_BINARY_NO_SYMBOL
+
+Asserts that the linked binary defines a symbol, or defines no symbol, that matches a
+pattern. Use it for a rule about the link, for example that the link removes a method
+that no call reaches.
+
+```sushi
+# EXPECT_BINARY_SYMBOL: i32_gcd
+# EXPECT_BINARY_NO_SYMBOL: i32_lcm
+```
+
+- The pattern is read as for `EXPECT_IR_FUNCTION`: one glob, the STEM of a symbol when it
+  has no `$`, the full symbol when it has one
+- The runner reads the defined symbols of the binary with `nm -U` (macOS) or
+  `nm --defined-only` (Linux), after a successful build and before the run. On macOS it
+  removes the one leading `_` of each symbol
+- `EXPECT_BINARY_SYMBOL` asks for at least one match, `EXPECT_BINARY_NO_SYMBOL` for none.
+  Put a twin `EXPECT_BINARY_SYMBOL` beside an absence where you can
+- The directive may be repeated
+
 #### EXPECT_DUMP_SHIR / EXPECT_DUMP_SLIR
 
 Compares a dump of the program with a golden file beside the fixture:
@@ -599,11 +619,12 @@ build spell `--opt` (`COMPILER_FLAGS`, `REBUILD_FLAGS`, `LIB_FLAGS`). A fixture'
 `--opt` always wins.
 
 At a level other than the compiler default, a fixture with `EXPECT_IR_HOLDS`,
-`EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION` or `EXPECT_IR_GLOBAL` is NOT APPLICABLE: the runner
+`EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`, `EXPECT_IR_GLOBAL` or `EXPECT_BINARY_SYMBOL` is
+NOT APPLICABLE: the runner
 does not compile it, and the summary gives the reason. These directives read the IR of a
 named function or global at the level of the fixture, and the optimizer can remove it. A
 fixture that spells `--opt` in `COMPILER_FLAGS`, or has `NO_OPT_FLAG`, still runs.
-`EXPECT_IR_NO_FUNCTION` and `EXPECT_IR_NO_GLOBAL` always run.
+`EXPECT_IR_NO_FUNCTION`, `EXPECT_IR_NO_GLOBAL` and `EXPECT_BINARY_NO_SYMBOL` always run.
 
 `NO_OPT_FLAG` is the one way to build with no `--opt` flag in such a run, so that the
 fixture stays at the compiler default:

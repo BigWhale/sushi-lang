@@ -55,10 +55,11 @@ edit the docs. The full text of each `# EXPECT_*` directive is in
   the second build of a rebuild fixture, each library build) whose flags do not spell
   `--opt`. A fixture that spells `--opt` keeps its level, and `NO_OPT_FLAG` keeps the
   compiler default. At a level other than the compiler default (`mem2reg`), a fixture with
-  `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION` or `EXPECT_IR_GLOBAL` is NOT
-  APPLICABLE, unless it spells `--opt` in `COMPILER_FLAGS` or has `NO_OPT_FLAG`: the
+  `EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`, `EXPECT_IR_GLOBAL` or
+  `EXPECT_BINARY_SYMBOL` is NOT APPLICABLE, unless it spells `--opt` in `COMPILER_FLAGS` or has `NO_OPT_FLAG`: the
   optimizer can remove the function or the global that the directive names.
-  `EXPECT_IR_NO_FUNCTION` and `EXPECT_IR_NO_GLOBAL` still run. The nightly
+  `EXPECT_IR_NO_FUNCTION`, `EXPECT_IR_NO_GLOBAL` and `EXPECT_BINARY_NO_SYMBOL` still
+  run. The nightly
   workflow `.github/workflows/nightly-o2.yml` runs `python tests/run_tests.py --opt O2` on
   Linux.
 
@@ -111,7 +112,9 @@ Each step has a runner test under `tests/unit/runner/`.
   `EXPECT_IR_FUNCTION` / `EXPECT_IR_NO_FUNCTION` (a glob over the symbols the IR defines;
   with no `$` it reads the stem after the unit: `Box__string_tag`), `EXPECT_IR_GLOBAL` /
   `EXPECT_IR_NO_GLOBAL` (the same glob over the globals the IR defines; a declaration with
-  no initializer is no definition), `COMPILER_FLAGS` (extra
+  no initializer is no definition), `EXPECT_BINARY_SYMBOL` / `EXPECT_BINARY_NO_SYMBOL`
+  (the same glob over the symbols that the linked binary defines, read with `nm`),
+  `COMPILER_FLAGS` (extra
   `sushic` flags; a flag the runner owns is refused). The IR directives describe the IR at
   the level of the fixture (`mem2reg` unless `COMPILER_FLAGS` sets `--opt`). At `O2` and
   `O3` the inliner can remove the function that a directive names.
