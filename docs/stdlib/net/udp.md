@@ -52,6 +52,27 @@ Bind a datagram socket. Port 0 asks the kernel to choose; `s.local_port()` reads
 
 Send one datagram. The destination is resolved on every call, so a tight loop to one peer resolves that peer each time round. Each answer of the lookup is tried in turn until one send works, so a socket of one family can send to a name that also has addresses of the other family.
 
+### `s.send_to_ip(u8[] data, IpAddr addr, i32 port) i64 | NetError`
+
+Send one datagram to an [`IpAddr`](ip.md), with no name lookup. Use it in a loop to one peer, and to answer a datagram: give `dg.peer()` and `dg.peer_port`. An `IpAddr` has no zone, so a v6 address goes with no zone. An address of the other family than the socket (a v6 address on a socket bound to a v4 address, or the reverse) gives the `NetError` that the system gives; the program does not stop.
+
+```sushi
+use <net/udp>
+
+fn echo_one(UdpSocket s) ~ | NetError:
+    let Datagram dg = s.recv_from(64)??
+    s.send_to_ip(dg.data, dg.peer()??, dg.peer_port)??
+    return Result.Ok(~)
+
+fn main() i32:
+    let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket(-1))
+    let u8[] data = from([1, 2, 3])
+    println(s.send_to_ip(data, V4_LOOPBACK, s.local_port().realise(0)).is_ok())
+    if (echo_one(s).is_err()):
+        return 1
+    return 0
+```
+
 ### `s.recv_from(i64 max) Datagram | NetError`
 
 Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above the largest length of an array is capped to that length. A sender whose address cannot be rendered leaves `peer_ip` empty rather than failing the receive: the bytes did arrive.

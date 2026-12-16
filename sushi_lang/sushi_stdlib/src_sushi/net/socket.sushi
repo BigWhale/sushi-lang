@@ -1001,6 +1001,71 @@ public fn sock_udp_send_to(i32 fd, u8[] data, string host, i32 port) i64 | NetEr
     return Result.Err(last)
 
 ##:
+Writes the family of a `sockaddr_in` or a `sockaddr_in6`. On a system where the family
+has one byte, the byte before it holds the length of the address, and the function writes
+the length too.
+
+- Parameter sa: The address.
+- Parameter family: `AF_INET` or `AF_INET6`.
+- Parameter salen: The length of the address.
+:##
+fn put_family(ptr sa, i32 family, i32 salen) ~:
+    if (SOCKADDR_FAMILY_BYTES == 1):
+        sa.store_u8(SOCKADDR_FAMILY_OFFSET - 1, salen as u8)
+        sa.store_u8(SOCKADDR_FAMILY_OFFSET, family as u8)
+    else:
+        sa.store_u16(SOCKADDR_FAMILY_OFFSET, family as u16)
+
+##:
+Sends one datagram to an IP address and a port, with no name lookup.
+
+The address is in the shape of `sock_tcp_accept`: the version (4 or 6), then the high and
+the low 64 bits, in host byte order. A v4 address is the low 32 bits of `low`. The function
+makes a `sockaddr_in` or a `sockaddr_in6` from the numbers and calls `sendto()` one time.
+A v6 address has no zone. An address of a family that the socket does not take gives the
+NetError of the system. The send carries the flags of `sock_send`, so a send does not give
+SIGPIPE.
+
+- Parameter fd: The datagram socket.
+- Parameter data: The bytes to send. The array stays the caller's.
+- Parameter version: 4 or 6.
+- Parameter high: The high 64 bits of a v6 address, or 0.
+- Parameter low: The low 64 bits of a v6 address, or the v4 address.
+- Parameter port: The port of the destination.
+- Returns: The number of bytes sent.
+- Errors: NetError.InvalidAddress when the version is not 4 or 6. NetError, when
+  `sendto()` fails (for example `NetError.Closed` for a descriptor that is not open).
+- Example:
+  ```sushi
+  match sock_udp_send_to_ip(-1, from([1, 2, 3]), 4, 0, 0x7f00_0001, 9):
+      Result.Ok(_) -> println("sent")
+      Result.Err(_) -> println("not sent")
+  ```
+  This prints `not sent`.
+:##
+public fn sock_udp_send_to_ip(i32 fd, u8[] data, i32 version, u64 high, u64 low, i32 port) i64 | NetError:
+    let ptr sa = libc.calloc(1, SOCKADDR_IN6_SIZE as i64)
+    let i32 salen = SOCKADDR_IN_SIZE
+    if (version == 4):
+        put_family(sa, AF_INET, salen)
+        sa.store_u32(SOCKADDR_IN_ADDR_OFFSET, network_u32(low as u32))
+    elif (version == 6):
+        salen := SOCKADDR_IN6_SIZE
+        put_family(sa, AF_INET6, salen)
+        sa.store_u64(SOCKADDR_IN6_ADDR_OFFSET, network_u64(high))
+        sa.store_u64(SOCKADDR_IN6_ADDR_OFFSET + 8, network_u64(low))
+    else:
+        libc.free(sa)
+        return Result.Err(NetError.InvalidAddress)
+    put_port(sa, port)
+    let i64 sent = libc.sendto(fd, data, data.len(), send_flags(), sa, salen as u32)
+    let i32 code = errno()
+    libc.free(sa)
+    if (sent < 0):
+        return Result.Err(NetError.from_errno(code))
+    return Result.Ok(sent)
+
+##:
 Waits for one datagram and gives it with its sender.
 
 The function calls `recvfrom()` one time. A datagram longer than `max` is cut to `max`

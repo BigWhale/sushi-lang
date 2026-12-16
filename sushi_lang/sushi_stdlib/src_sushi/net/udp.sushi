@@ -20,9 +20,8 @@ destructor cannot answer a Result. It consumes the handle, so the descriptor
 is released exactly once and a use after the close is refused (CE2435).
 
 Limitations: blocking sockets only. A datagram longer than the maximum asked
-for is truncated and the rest is lost, which is how the protocol works. Every
-send resolves its destination, so a tight loop to one peer resolves it each
-time round.
+for is truncated and the rest is lost, which is how the protocol works.
+send_to() resolves its destination on each send; send_to_ip() does not.
 :##
 
 use <net/socket>
@@ -83,6 +82,30 @@ resolves that peer each time round.
 :##
 public extend UdpSocket send_to(u8[] data, string host, i32 port) i64 | NetError:
     return Result.Ok(sock_udp_send_to(self.fd, data, host, port)??)
+
+##:
+Sends one datagram to an IP address, with no name lookup.
+
+To answer a datagram, give `dg.peer()` and `dg.peer_port`. An IpAddr has no
+zone, so a v6 address goes with no zone. An address of the other family than
+the socket gives the NetError of the system.
+
+- Parameter data: The bytes to send. The buffer stays the caller's.
+- Parameter addr: The destination address.
+- Parameter port: The destination port.
+- Returns: How many bytes were sent.
+- Errors: NetError, when the send failed.
+- Example:
+```sushi
+let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket(-1))
+let u8[] data = from([1, 2, 3])
+println(s.send_to_ip(data, V4_LOOPBACK, 9).is_ok())
+```
+:##
+public extend UdpSocket send_to_ip(u8[] data, IpAddr addr, i32 port) i64 | NetError:
+    match addr:
+        IpAddr.V4(bits) -> return Result.Ok(sock_udp_send_to_ip(self.fd, data, 4, 0, bits as u64, port)??)
+        IpAddr.V6(high, low) -> return Result.Ok(sock_udp_send_to_ip(self.fd, data, 6, high, low, port)??)
 
 ##:
 Waits for one datagram, and answers it with its sender.

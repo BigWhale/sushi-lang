@@ -128,6 +128,10 @@ Bind a datagram socket. `SO_REUSEADDR` is deliberately **not** set here: on a da
 
 Send one datagram. The destination is resolved on every call, and each answer of the lookup is tried in turn until one `sendto` works; the error of the last answer wins. So a socket of one family can send to a name that also has addresses of the other family (for example a v4 socket to `localhost` when `::1` is the first answer).
 
+### `sock_udp_send_to_ip(i32 fd, u8[] data, i32 version, u64 high, u64 low, i32 port) i64 | NetError`
+
+Send one datagram to an IP address, with no name lookup. The address is in the shape of `sock_tcp_accept`: the version (4 or 6), then the high and the low 64 bits in host byte order; a v4 address is the low 32 bits of `low`. A v6 address has no zone. Another version gives `NetError.InvalidAddress`, and an address of a family that the socket does not take gives the `NetError` of the system. `UdpSocket.send_to_ip` of [`<net/udp>`](udp.md) calls it.
+
 ### `sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError`
 
 Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above the largest length of an array is capped. `Datagram` is a predefined struct:
