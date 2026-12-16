@@ -106,6 +106,7 @@ This prints `1969-12-31 23:59:59`, `999999999`, `DateError.OutOfRange` and `true
 | `year() -> i64` | The year |
 | `month() -> i32` | The month, from 1 to 12 |
 | `day() -> i32` | The day of the month, from 1 to 31 |
+| `civil_date() -> (i64, i32, i32)` | The year, the month and the day in one call; the same answers as `year()`, `month()` and `day()` |
 | `hour() -> i32` | The hour, from 0 to 23 |
 | `minute() -> i32` | The minute, from 0 to 59 |
 | `second() -> i32` | The second, from 0 to 59 |

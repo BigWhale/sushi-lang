@@ -1,0 +1,37 @@
+# DateTime.civil_date() gives the year, the month and the day in one call, and the parts
+# are the same as year(), month() and day(): before 1970, on leap days, at the unix epoch
+# and at the limits of the i64 seconds and of the years that from_civil accepts.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1970-1-1 same\n1969-12-31 same\n2000-2-29 same\n1900-3-1 same\n1600-2-29 same\n0-2-29 same\n-1-12-31 same\n-4-2-29 same\n2024-2-29 same\n2023-3-1 same\n292277026596-12-4 same\n-292277022657-1-27 same\n999999999-12-31 same\n-999999999-1-1 same\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn show(DateTime t) ~:
+    let (i64 y, i32 m, i32 d) = t.civil_date()
+    let string verdict = "differs"
+    if (y == t.year() and m == t.month() and d == t.day()):
+        verdict := "same"
+    println("{y}-{m}-{d} {verdict}")
+
+fn civil(i64 year, i32 month, i32 day, i32 hour) ~:
+    match DateTime.from_civil(year, month, day, hour, 59, 59, 999_999_999):
+        Result.Ok(t) -> show(t)
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    show(DateTime.from_unix(0))
+    show(DateTime.from_unix_nanos(-1))
+    civil(2000, 2, 29, 23)
+    civil(1900, 3, 1, 0)
+    civil(1600, 2, 29, 12)
+    civil(0, 2, 29, 23)
+    civil(-1, 12, 31, 23)
+    civil(-4, 2, 29, 0)
+    civil(2024, 2, 29, 23)
+    civil(2023, 3, 1, 0)
+    show(DateTime.from_unix(9_223_372_036_854_775_807))
+    show(DateTime.from_unix(-9_223_372_036_854_775_807 - 1))
+    civil(999_999_999, 12, 31, 23)
+    civil(-999_999_999, 1, 1, 0)
+    return 0

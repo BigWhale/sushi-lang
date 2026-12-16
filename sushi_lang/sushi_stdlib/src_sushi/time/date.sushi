@@ -261,6 +261,22 @@ public extend DateTime nanosecond() i32:
     return self.nanos
 
 ##:
+Gives the year, the month and the day in one call. The answer is the same as `year()`,
+`month()` and `day()`, but the date is calculated one time.
+
+- Returns: The year, the month from 1 to 12 and the day from 1 to 31. The year 0 is the year
+  before the year 1.
+- Example:
+  ```sushi
+  let (i64 y, i32 m, i32 d) = DateTime.from_unix(-1).civil_date()
+  println("{y}-{m}-{d}")
+  ```
+  This prints `1969-12-31`.
+:##
+public extend DateTime civil_date() (i64, i32, i32):
+    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0)
+
+##:
 Gives the year.
 
 - Returns: The year. The year 0 is the year before the year 1. The year can be outside the
@@ -273,7 +289,7 @@ Gives the year.
   This prints `1970`.
 :##
 public extend DateTime year() i64:
-    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).0
+    return self.civil_date().0
 
 ##:
 Gives the month.
@@ -286,7 +302,7 @@ Gives the month.
   This prints `12`.
 :##
 public extend DateTime month() i32:
-    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).1
+    return self.civil_date().1
 
 ##:
 Gives the day of the month.
@@ -299,7 +315,7 @@ Gives the day of the month.
   This prints `31`.
 :##
 public extend DateTime day() i32:
-    return civil_from_days(floor_divmod(self.secs, SECS_PER_DAY).0).2
+    return self.civil_date().2
 
 ##:
 Gives the hour.
