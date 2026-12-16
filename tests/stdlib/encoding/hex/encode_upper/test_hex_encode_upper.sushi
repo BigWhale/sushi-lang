@@ -1,0 +1,34 @@
+# encode_upper writes two upper-case digits for each byte, the high half first.
+# The cases are an empty array, the byte limits 0 and 255, each digit value, and a round trip
+# through decode.
+# EXPECT_STDOUT_EXACT: "[]\n[00]\n[FF]\n[0123456789ABCDEF]\n[DEADBEEF]\n[666F6F626172]\nround trip: true\nlower: deadbeef\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/hex>
+
+fn main() i32:
+    let u8[] empty = from([])
+    println("[{encode_upper(empty)}]")
+    let u8[] zero = from([0x00])
+    println("[{encode_upper(zero)}]")
+    let u8[] top = from([0xff])
+    println("[{encode_upper(top)}]")
+    let u8[] digits = from([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef])
+    println("[{encode_upper(digits)}]")
+    let u8[] dead = from([0xde, 0xad, 0xbe, 0xef])
+    println("[{encode_upper(dead)}]")
+    println("[{encode_upper("foobar".as_bytes())}]")
+    let u8[] all = from([0; 256])
+    foreach(i in 0..256):
+        all[i] := i as u8
+    let bool same = false
+    match decode(encode_upper(all)):
+        Result.Ok(back) ->
+            same := back.len() == 256
+            foreach(i in 0..back.len()):
+                if (back[i] != all[i]):
+                    same := false
+        Result.Err(_) -> same := false
+    println("round trip: {same}")
+    println("lower: {encode(dead)}")
+    return 0

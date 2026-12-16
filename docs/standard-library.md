@@ -442,6 +442,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 ### Encoding (`use <encoding/hex>`, `use <encoding/base64>`)
 
 - `encode(u8[] data)` - Write bytes as text (two lower-case hex digits per byte, or padded Base64)
+- `encode_upper(u8[] data)` - Write bytes as two upper-case hex digits per byte (`<encoding/hex>` only)
 - `decode(string text)` - Read the text back as bytes; a `HexError` or a `Base64Error` when it does not decode
 - Each module has `encode` and `decode`: import two of them with `as` (`use <encoding/base64> as b64`)
 
