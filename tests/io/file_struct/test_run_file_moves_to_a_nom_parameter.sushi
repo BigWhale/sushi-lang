@@ -21,5 +21,5 @@ fn main() i32:
                 Result.Ok(_) -> println("done")
                 Result.Err(_) -> println("callee failed")
         Result.Err(_) -> println("open failed")
-    remove("file_struct_move.txt").realise(0)
+    remove("file_struct_move.txt")
     return 0

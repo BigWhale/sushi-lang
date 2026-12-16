@@ -10,7 +10,9 @@ use <io/fs>
 fn main() i32:
     let string root = "/tmp"
     let string dir = "{root}/sushi_leak_mutate_dir"
-    let i32 md = mkdir(dir, 0o755).realise(-1)
+    let i32 md = -1
+    if (mkdir(dir, 0o755).is_ok()):
+        md := 0
 
     match open("/tmp/sushi_leak_mutate_a.txt", FileMode.Write()):
         Result.Ok(nom f) ->
@@ -19,8 +21,14 @@ fn main() i32:
         Result.Err(_) ->
             return 1
 
-    let i32 rn = rename("/tmp/sushi_leak_mutate_a.txt", "/tmp/sushi_leak_mutate_b.txt").realise(-1)
-    let i32 rm = remove("/tmp/sushi_leak_mutate_b.txt").realise(-1)
-    let i32 rd = rmdir(dir).realise(-1)
+    let i32 rn = -1
+    if (rename("/tmp/sushi_leak_mutate_a.txt", "/tmp/sushi_leak_mutate_b.txt").is_ok()):
+        rn := 0
+    let i32 rm = -1
+    if (remove("/tmp/sushi_leak_mutate_b.txt").is_ok()):
+        rm := 0
+    let i32 rd = -1
+    if (rmdir(dir).is_ok()):
+        rd := 0
     println("md={md} rn={rn} rm={rm} rd={rd}")
     return 0

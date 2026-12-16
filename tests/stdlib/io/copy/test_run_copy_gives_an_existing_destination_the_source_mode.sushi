@@ -10,7 +10,7 @@ unsafe external "C" as libc because "to set the mode of the two files":
 fn make(string path, u8[] data, i32 bits) i32:
     let i32 fd = fd_open(path, 1, 420).realise(-1)
     fd_write(fd, data).realise(0 as i64)
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return libc.chmod(path, bits)
 
 fn main() i32:
@@ -21,6 +21,6 @@ fn main() i32:
     copy(src, dst).realise(-1)
     println((mode(dst).realise(0) & 0o777) == 0o755)
     println(file_size(dst).realise(0 as i64))
-    remove(src).realise(-1)
-    remove(dst).realise(-1)
+    remove(src)
+    remove(dst)
     return 0

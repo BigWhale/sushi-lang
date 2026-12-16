@@ -32,5 +32,5 @@ fn main() i32:
             println("whole file: {all.len()}")
         Result.Err(_) -> println("reopen failed")
 
-    remove("contract_chunk_probe.txt").realise(0)
+    remove("contract_chunk_probe.txt")
     return 0

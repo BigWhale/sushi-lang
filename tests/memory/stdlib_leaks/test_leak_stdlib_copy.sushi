@@ -22,6 +22,6 @@ fn main() i32:
     let i32 err = copy("/tmp/sushi_leak_copy_absent.txt", "/tmp/sushi_leak_copy_out.txt").realise(-1)
     println("ok={ok} err={err}")
 
-    remove("/tmp/sushi_leak_copy_src.txt").realise(-1)
-    remove("/tmp/sushi_leak_copy_dst.txt").realise(-1)
+    remove("/tmp/sushi_leak_copy_src.txt")
+    remove("/tmp/sushi_leak_copy_dst.txt")
     return 0

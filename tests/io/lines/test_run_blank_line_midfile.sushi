@@ -30,5 +30,5 @@ fn main() i32:
             return 1
 
     println("{dump("lines_blank_midfile.txt").realise(-1)}")
-    remove("lines_blank_midfile.txt").realise(0)
+    remove("lines_blank_midfile.txt")
     return 0

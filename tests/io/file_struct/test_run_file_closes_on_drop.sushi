@@ -28,5 +28,5 @@ fn main() i32:
     match read_it():
         Result.Ok(line) -> println("read {line}")
         Result.Err(_) -> println("read failed")
-    remove("file_struct_drop.txt").realise(0)
+    remove("file_struct_drop.txt")
     return 0

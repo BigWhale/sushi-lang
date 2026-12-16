@@ -21,5 +21,5 @@ fn main() i32:
     println("wrote {fd_pwrite_parts(fd, 2 as i64, data, 3 as i64).realise(-1 as i64)}")
     println("position {fd_seek(fd, 0 as i64, 1).realise(-1 as i64)}")
     show("file", fd_pread(fd, 0 as i64, 64 as i64).realise(from([])))
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

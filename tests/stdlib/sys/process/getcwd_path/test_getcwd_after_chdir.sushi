@@ -11,11 +11,11 @@ fn here() string | FileError:
     return Result.Ok(path)
 
 fn main() i32:
-    chdir("/").realise(-1)
+    chdir("/")
     match here():
         Result.Ok(path) -> println("root: {path}")
         Result.Err(_) -> println("root: Err")
-    chdir("/tmp").realise(-1)
+    chdir("/tmp")
     match here():
         Result.Ok(path) ->
             if (path.ends_with("/tmp")):

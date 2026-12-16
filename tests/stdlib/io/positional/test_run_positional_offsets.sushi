@@ -31,5 +31,5 @@ fn main() i32:
     let u8[] tail = fd_pread(fd, 3 as i64, 8).realise(empty3)
     println("at 3: {tail.get(0).realise(0)} {tail.get(1).realise(0)}")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

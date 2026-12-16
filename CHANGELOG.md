@@ -52,6 +52,11 @@ All notable changes to Sushi Lang will be documented in this file.
 - **Breaking: `char.is_ascii_alphabetic()` is now `char.is_ascii_alpha()`.** The `char`
   method has the name of the `u8` method. The old name is an unknown method (CE2008). There
   is no alias: change each call to `is_ascii_alpha()`.
+- **Breaking: `remove`, `rmdir`, `mkdir`, `rename` and `fd_close` of `<io/files>` and
+  `chdir` of `<sys/process>` answer `~ | FileError`.** Each function answered
+  `i32 | FileError`, and its Ok was always `0`. Now the Ok is `Result.Ok(~)`. A call that
+  binds the value (`let i32 rc = chdir(p)??`) or gives a default (`remove(p).realise(-1)`)
+  does not compile: write `chdir(p)??`, test the answer with `.is_ok()`, or `match` it.
 - **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
   first build that loads a stdlib module written in Sushi parses it and writes the tree to
   `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the

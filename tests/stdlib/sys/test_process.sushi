@@ -47,22 +47,18 @@ fn main() i32:
 
     # Test 4: chdir() to /tmp (should succeed on Unix-like systems)
     println("Test 4: chdir() to /tmp")
-    let Result@(i32, FileError) chdir_result = chdir("/tmp")
+    let Result@(~, FileError) chdir_result = chdir("/tmp")
     match chdir_result:
-        Result.Ok(code) ->
-            if (code == 0):
-                println("  ✓ chdir() to /tmp succeeded")
+        Result.Ok(_) ->
+            println("  ✓ chdir() to /tmp succeeded")
 
-                # Verify with getcwd()
-                let Result@(string, FileError) new_cwd = getcwd()
-                match new_cwd:
-                    Result.Ok(path) ->
-                        println("  New directory: {path}")
-                    Result.Err(_) ->
-                        println("  ✗ getcwd() failed after chdir")
-            else:
-                println("  ✗ chdir() failed with code {code}")
-                return 1
+            # Verify with getcwd()
+            let Result@(string, FileError) new_cwd = getcwd()
+            match new_cwd:
+                Result.Ok(path) ->
+                    println("  New directory: {path}")
+                Result.Err(_) ->
+                    println("  ✗ getcwd() failed after chdir")
         Result.Err(_) ->
             println("  ✗ chdir() returned error")
             return 1
@@ -70,10 +66,10 @@ fn main() i32:
 
     # Test 5: chdir() to non-existent directory (should fail)
     println("Test 5: chdir() to non-existent directory")
-    let Result@(i32, FileError) bad_chdir = chdir("/this/path/does/not/exist/hopefully")
+    let Result@(~, FileError) bad_chdir = chdir("/this/path/does/not/exist/hopefully")
     match bad_chdir:
-        Result.Ok(code) ->
-            println("  ✗ chdir() unexpectedly succeeded with code {code}")
+        Result.Ok(_) ->
+            println("  ✗ chdir() unexpectedly succeeded")
             return 1
         Result.Err(FileError.NotFound) ->
             println("  ✓ chdir() correctly failed with FileError.NotFound")
@@ -85,20 +81,16 @@ fn main() i32:
     # Test 6: Change back to original directory
     println("Test 6: Restore original directory")
     let string original_cwd = cwd_result.realise("")
-    let Result@(i32, FileError) restore_result = chdir(original_cwd)
+    let Result@(~, FileError) restore_result = chdir(original_cwd)
     match restore_result:
-        Result.Ok(code) ->
-            if (code == 0):
-                println("  ✓ Restored to original directory")
-                let Result@(string, FileError) final_cwd = getcwd()
-                match final_cwd:
-                    Result.Ok(path) ->
-                        println("  Restored path: {path}")
-                    Result.Err(_) ->
-                        println("  ✗ getcwd() failed after restore")
-            else:
-                println("  ✗ Failed to restore directory")
-                return 1
+        Result.Ok(_) ->
+            println("  ✓ Restored to original directory")
+            let Result@(string, FileError) final_cwd = getcwd()
+            match final_cwd:
+                Result.Ok(path) ->
+                    println("  Restored path: {path}")
+                Result.Err(_) ->
+                    println("  ✗ getcwd() failed after restore")
         Result.Err(_) ->
             println("  ✗ chdir() returned error")
             return 1

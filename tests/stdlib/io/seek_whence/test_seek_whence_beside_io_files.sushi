@@ -17,5 +17,5 @@ fn main() i32:
     fd_write_str(fd, "0123456789").realise(-1)
     println("end {fd_seek(fd, 0 as i64, from_end().whence()).realise(-1 as i64)}")
     println("start {fd_seek(fd, 0 as i64, from_start().whence()).realise(-1 as i64)}")
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

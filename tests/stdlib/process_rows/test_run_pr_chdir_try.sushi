@@ -5,8 +5,8 @@
 use <sys/process>
 
 fn go(string path) i32 | FileError:
-    let i32 rc = chdir(path)??
-    return Result.Ok(rc)
+    chdir(path)??
+    return Result.Ok(0)
 
 fn main() i32:
     let string base = "/"

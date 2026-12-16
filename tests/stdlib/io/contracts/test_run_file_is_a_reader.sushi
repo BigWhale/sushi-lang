@@ -26,5 +26,5 @@ fn main() i32:
             println("read open failed")
             return 1
 
-    remove("contract_reader_probe.txt").realise(0)
+    remove("contract_reader_probe.txt")
     return 0

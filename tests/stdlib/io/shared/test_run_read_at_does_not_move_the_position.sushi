@@ -33,5 +33,5 @@ fn main() i32:
         Result.Ok(_) -> ~
         Result.Err(_) -> println("probe failed")
 
-    remove("read_at_probe.txt").realise(0)
+    remove("read_at_probe.txt")
     return 0

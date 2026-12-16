@@ -17,6 +17,6 @@ fn main() i32:
     match write_and_close("close_then_exit.txt"):
         Result.Ok(_) -> println("closed")
         Result.Err(_) -> println("close failed")
-    remove("close_then_exit.txt").realise(0)
+    remove("close_then_exit.txt")
     println("done")
     return 0

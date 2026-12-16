@@ -23,9 +23,9 @@ fn main() i32:
     println("wrote {fd_write_parts(fd, second, 1 as i64).realise(-1 as i64)}")
     let u8[] third = from([15 as u8, 16])
     println("wrote {fd_write_parts(fd, third, 64 as i64).realise(-1 as i64)}")
-    fd_close(fd).realise(-1)
+    fd_close(fd)
 
     let i32 rfd = fd_open("parts.bin", 0, 420).realise(-1)
     show("file", fd_read(rfd, 64 as i64).realise(from([])))
-    fd_close(rfd).realise(-1)
+    fd_close(rfd)
     return 0

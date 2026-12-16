@@ -26,7 +26,7 @@ fn main() i32:
     let string path = "/nowhere-{who}"
 
     # Every one of these takes its argument as a borrow. None of them may move it.
-    if (chdir(path).realise(-1) == 0):
+    if (chdir(path).is_ok()):
         println("unreachable")
     if (setenv(path, path).realise(-1) == 99):
         println("unreachable")

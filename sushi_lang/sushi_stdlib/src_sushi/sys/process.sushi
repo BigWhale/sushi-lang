@@ -124,7 +124,6 @@ public fn getuid() i32:
 Changes the working directory of the program.
 
 - Parameter path: The new working directory.
-- Returns: 0.
 - Errors: The `FileError` variant of the errno: `FileError.NotFound` when the path does
   not exist, `FileError.InvalidPath` when a part of the path is not a directory,
   `FileError.PermissionDenied` when the program cannot search the directory.
@@ -136,12 +135,10 @@ Changes the working directory of the program.
   ```
   This prints `not changed`.
 :##
-public fn chdir(string path) i32 | FileError:
-    let i32 rc = libc.chdir(path)
-    let i32 code = errno()
-    if (rc == 0):
-        return Result.Ok(0)
-    return Result.Err(FileError.from_errno(code))
+public fn chdir(string path) ~ | FileError:
+    if (libc.chdir(path) != 0):
+        return Result.Err(FileError.from_errno(errno()))
+    return Result.Ok(~)
 
 ##:
 Gives the working directory of the program.
