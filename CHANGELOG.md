@@ -11,6 +11,52 @@ All notable changes to Sushi Lang will be documented in this file.
   directory whose key no `--opt` and `--overflow` value of this compiler gives, and each
   grammar file of another grammar. It prints each deleted path. With no source file, it
   exits after the purge.
+- **`EXPECT_BINARY_SYMBOL` and `EXPECT_BINARY_NO_SYMBOL`.** Two runner directives that read
+  the symbols that the linked binary defines.
+- **`sushic --cache-report`.** The flag prints the count of the stdlib modules that the
+  build read from the stdlib AST cache.
+- **`sushic --lto`.** The flag asks for the optimizer to see the whole program as one
+  module. It is valid only with `--opt O1`, `O2` or `O3` (CE3027), and not with `--lib`
+  (CE3028). The build caches the bitcode of each unit, links it with the bitcode of the
+  standard library into one module, makes every definition but `main` internal, runs the
+  optimizer over the whole program, and links one object.
+- **`<collections/string_builder>`.** `StringBuilder` and its six methods have their own
+  module, which imports no I/O module. `use <collections/strings>` still gives
+  `StringBuilder`: the module re-exports the new one with `public use`.
+
+### Changed
+
+- **The link removes the code that no call reaches.** The link adds `-Wl,-dead_strip` on
+  macOS and `-Wl,--gc-sections` on Linux. On Linux each function and each constant gets a
+  section of its own. A program that imports a module for one function gets that function
+  alone in its binary: the binaries of the stdlib fixtures are 27 % to 73 % smaller.
+- **`min`, `max`, `clamp`, `swap_bytes` and the saturating methods are built-in methods.**
+  Each call is one LLVM intrinsic at the call, and a program that calls only these methods
+  loads no stdlib module. `min` and `max` are on the eight integer types, `f32` and `f64`;
+  `clamp`, `swap_bytes` and `saturating_add`/`_sub`/`_mul` are on the eight integer types.
+  Their results do not change. A program that imports `<net/tcp>`, `<encoding/binary>` or
+  another module that used them no longer loads `<math>` or `<math/int>`.
+- **`checked_add`, `checked_sub`, `checked_mul`, `checked_neg` and `abs` are built-in
+  methods.** Each checked call is one LLVM `with.overflow` intrinsic at the call, on the
+  eight integer types, and `checked_mul` does not divide. `abs` of a signed integer is the
+  negation of the unary minus and a select, so the smallest value follows `--overflow` the
+  same as `-x`; `abs` of a float is one `llvm.fabs`. Their results do not change.
+  `checked_div`, `checked_rem` and `divmod` stay in `<math>`. A program that calls `abs`,
+  `checked_lcm` or a checked `pow` of `<math/int>` no longer loads `<math>`.
+- **The ten ASCII methods of `u8` are built-in methods.** `is_ascii_digit`,
+  `is_ascii_upper`, `is_ascii_lower`, `is_ascii_alpha`, `is_ascii_alnum`, `is_ascii_hex`,
+  `is_ascii_space`, `to_ascii_lower`, `to_ascii_upper` and `hex_value` are a few integer
+  instructions at the call, with no branch. Their results do not change. A call loads no
+  unit: `<text/ascii>` declares nothing now, and a program that imports `<net/url>` or
+  calls `ieq` no longer loads it.
+- **Breaking: `char.is_ascii_alphabetic()` is now `char.is_ascii_alpha()`.** The `char`
+  method has the name of the `u8` method. The old name is an unknown method (CE2008). There
+  is no alias: change each call to `is_ascii_alpha()`.
+- **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
+  first build that loads a stdlib module written in Sushi parses it and writes the tree to
+  `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the
+  module again: a warm build of a program that imports `<net/tcp>` takes about 15 % less
+  time. `--purge-old-cache` deletes the trees of another compiler.
 
 ## [0.19.1] - 2026-12-12
 

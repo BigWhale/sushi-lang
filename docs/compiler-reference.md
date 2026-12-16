@@ -47,6 +47,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--version`         | Print the version banner and exit                  |
 | `-o NAME`           | Specify output executable name                     |
 | `--opt LEVEL`       | Set optimization level (none, mem2reg, O1, O2, O3) |
+| `--lto`             | Optimize the program as one module, over the boundaries of its units; needs `--opt O1`, `O2` or `O3`, and not with `--lib` (see [Link-Time Optimization](#link-time-optimization-lto)) |
 | `--overflow MODE`   | What an integer overflow does at run time: `wrap` (the default) or `trap` (see [Integer Overflow](#integer-overflow)) |
 | `--no-verify`       | Do not verify the LLVM IR before and after optimization |
 | `-L DIR`            | Add `DIR` to the directories where the linker looks for the library of a `link` clause; repeatable ([FFI](ffi.md#linking-an-external-library)) |
@@ -71,6 +72,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--no-incremental`  | Force full rebuild, ignoring cached object files   |
 | `--clean-cache`     | Remove `__sushi_cache__/` directory and exit       |
 | `--purge-old-cache` | Remove the per-user cache entries that this compiler cannot use; with no source file, exit |
+| `--cache-report`    | Print the count of the stdlib modules read from the [AST cache](#stdlib-ast-cache) |
 | `--cache-dir PATH`  | Custom cache directory location                    |
 
 ### Documentation Completeness
@@ -329,6 +331,11 @@ Multi-unit projects (those with `use` statements to other `.sushi` files) automa
 - Publishing an object is atomic (write to a temp file, then `os.replace`), so a
   concurrent build sharing the same cache directory never links a truncated object
 - All `.o` files are linked together at the end
+- The link removes each function and each constant that no code of the program reaches
+  (`-Wl,-dead_strip` on macOS, `-Wl,--gc-sections` on Linux). So a module that the
+  program imports adds to the binary only the code that the program calls. On Linux the
+  compiler puts each function and each constant in a section of its own, because the
+  ELF linker removes a section, not a symbol
 
 Because invalidation is structural, `--clean-cache` is never needed for
 correctness — it only prunes entries for settings/versions you no longer use.
@@ -360,7 +367,7 @@ The compiler keeps two caches:
 | Cache | Location | Holds |
 |---|---|---|
 | Project cache | `__sushi_cache__/` in the working directory, or `--cache-dir PATH` | The object file of each unit of the program, and of each stdlib module that holds a template copy for the program |
-| Per-user cache | `~/.sushi/cache/compiler/` | The grammar tables (`grammar/`), and the stdlib objects (`stdlib/`) |
+| Per-user cache | `~/.sushi/cache/compiler/` | The grammar tables (`grammar/`), the parsed stdlib modules (`ast/`), and the stdlib objects (`stdlib/`) |
 
 The per-user cache is in the same `~/.sushi` tree as the Nori packages. Set
 `SUSHI_HOME=DIR` (an absolute path) to move the full tree, for example in a test or in
@@ -412,6 +419,8 @@ The old entries stay. `--purge-old-cache` deletes them:
   `stdlib/`.
 - It keeps the grammar file of the current grammar, and deletes the other `.lark` files of
   `grammar/`.
+- It keeps each file of `ast/` that has the key of the current source of its stdlib
+  module, and deletes the other files of `ast/`.
 - It deletes nothing outside `~/.sushi/cache/compiler/`. It does not read a directory that
   is not yours alone, and it does not delete an entry that is not yours alone.
 
@@ -436,6 +445,25 @@ is built again. The compiler reads the file only when it is a regular file of th
 in a directory of the user that no other user can write, because the file is a Python
 pickle. When the directory cannot be made or used, the compiler builds the tables in
 the process and gives no message.
+
+### Stdlib AST Cache
+
+The compiler keeps the parsed tree (the AST) of each bundled stdlib module that is written
+in Sushi in `~/.sushi/cache/compiler/ast/`, one file for each module
+(`<module with "/" as "__">.ast`, for example `net__tcp.ast`). The first compile that
+loads a module parses it and writes the file. Each later compile reads the file and does
+not parse the module again. With `--cache-report`, the build prints the line
+`AST cache: A stdlib modules read`, where `A` is the count of the modules that it read from
+this cache. The line is not in the default output, because the count changes with the
+builds that ran before (and the builds that run at the same time) with the same home.
+
+The cache never changes a result. The first line of the file is a key: a hash of the
+compiler sources, the Python version, the module path and the source of the module. A file
+with another key, or a file that cannot be read, is a miss: the compiler parses the module
+and writes the file again. The `--opt` and `--overflow` values are not in the key, because
+the parse does not read them. The trust rule is the rule of the grammar cache: the
+compiler reads the file only when it is a regular file of the user in a directory of the
+user that no other user can write, because the file is a Python pickle.
 
 ## Optimization Levels
 
@@ -565,6 +593,39 @@ cat program.ll
 # Print IR to terminal
 ./sushic --opt O3 --dump-ll program.sushi
 ```
+
+### Link-Time Optimization (`--lto`)
+
+```bash
+./sushic --opt O2 --lto program.sushi -o app
+```
+
+`--lto` asks for a build that links the bitcode of all the units of the program into one
+module, and optimizes that module as a whole. Then the optimizer can inline a call to a
+function of another unit, or of the standard library. The flag is valid only with
+`--opt O1`, `O2` or `O3`: a lower level runs no full optimizer, so the build refuses the
+command line with [CE3027](error-catalog.md#ce3027). The default level is `mem2reg`, so
+`--lto` always needs `--opt`. A `--lib` build writes source and links nothing, so `--lto`
+with `--lib` is [CE3028](error-catalog.md#ce3028). With `--lib-info`, the flag has no
+effect ([CW0003](error-catalog.md#cw0003)).
+
+What the LTO build does:
+
+- Each unit of the program is compiled to LLVM bitcode, before optimization. The build
+  links the bitcode of all the units, and the bitcode of the standard library modules that
+  the program uses, into one module.
+- Only `main` stays an external symbol. Each other function and global of the program
+  becomes internal, so the optimizer can inline it into its callers and remove it when no
+  code uses it. Sushi has no reverse FFI, so no C library names a Sushi symbol. A function
+  of C (an `unsafe external` block, a `link` library) is not changed.
+- The optimizer runs the pipeline of the `--opt` level one time over the whole module. The
+  build emits one object, and links it as usual: dead stripping stays on, and the `link`
+  clauses and `-L` apply.
+- The incremental cache holds the bitcode of each unit (a `.bc` file) in place of its
+  object. An edit of one unit makes the bitcode of that unit again; the link and the
+  optimization of the whole program run on each build. The cache keys of an LTO build are
+  not the keys of a build without `--lto`, so the two builds do not share entries.
+- The build report says `Linking (LTO):`.
 
 ### Recommendations
 

@@ -1,0 +1,17 @@
+# A program that calls `swap_bytes` and `checked_lcm` loads <math/int> and not <math>:
+# `swap_bytes` and the `checked_mul` in the body of `checked_lcm` are built-in methods.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "37 16777217\n"
+# EXPECT_REBUILT: test_run_swap_bytes_and_lcm_load_no_math, helpers/plus_one
+# EXPECT_CACHED: math/int
+
+use "helpers/plus_one"
+
+fn main() i32:
+    let u32 a = 12
+    let u32 b = 18
+    let u32 one = 1
+    println("{plus_one(a.checked_lcm(b).realise(0))} {plus_one(one.swap_bytes())}")
+    return 0

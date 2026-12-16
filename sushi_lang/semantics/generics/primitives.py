@@ -21,13 +21,40 @@ _CLONE_PRIMITIVES = _ALL_PRIMITIVES - {BuiltinType.STRING}
 # The bit methods are on the unsigned integers alone (STDFIRST D7): a signed value goes
 # through its unsigned twin, `(x as u32).leading_zeros()`.
 _UNSIGNED = (BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64)
-_INTEGERS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64) + _UNSIGNED
+_SIGNED = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64)
+_INTEGERS = _SIGNED + _UNSIGNED
 
 #: The wrapping methods whose answer is one LLVM add, sub or mul with no flag, in each
 #: overflow mode. The call site emits the instruction, so no call crosses a unit.
 #: `wrapping_neg` takes no argument; the others take one of the receiver type.
 WRAPPING_BINARY_METHODS = ("wrapping_add", "wrapping_sub", "wrapping_mul")
 WRAPPING_METHODS = WRAPPING_BINARY_METHODS + ("wrapping_neg",)
+
+#: The order methods of the numbers: one `llvm.smin`, `umin`, `minnum` (and the `max`
+#: twins) at the call. A float NaN on one side gives the other value.
+MINMAX_METHODS = ("min", "max")
+_NUMBERS = _INTEGERS + (BuiltinType.F32, BuiltinType.F64)
+
+#: The saturating methods of the integers: one `llvm.*.sat` intrinsic at the call, the same
+#: answer in each overflow mode.
+SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
+
+#: The checked methods of the integers: one `llvm.*.with.overflow` intrinsic at the call.
+#: A result out of the range of the type gives `Maybe.None()`, in each overflow mode.
+CHECKED_BINARY_METHODS = ("checked_add", "checked_sub", "checked_mul")
+CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
+
+#: `abs` of the signed integers and the floats: `0 - x` for a negative integer, through the
+#: overflow rule of the unary minus, and one `llvm.fabs` for a float.
+_SIGNED_NUMBERS = _SIGNED + (BuiltinType.F32, BuiltinType.F64)
+
+#: The ASCII class tests of `u8`. Each one reads the byte value alone: a byte from 128 to
+#: 255 is in no class.
+ASCII_BYTE_CLASSES = ("is_ascii_digit", "is_ascii_upper", "is_ascii_lower", "is_ascii_alnum",
+                      "is_ascii_hex", "is_ascii_space")
+
+#: The methods whose call answers `Maybe@(R)`, where R is the type of the row.
+PRIMITIVE_METHOD_MAYBE = frozenset(CHECKED_METHODS + ("hex_value",))
 
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
@@ -44,14 +71,23 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "leading_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     "trailing_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     **{name: {t: t for t in _INTEGERS} for name in WRAPPING_METHODS},
+    **{name: {t: t for t in _NUMBERS} for name in MINMAX_METHODS},
+    "clamp": {t: t for t in _INTEGERS},
+    "swap_bytes": {t: t for t in _INTEGERS},
+    **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
+    **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
+    "abs": {t: t for t in _SIGNED_NUMBERS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_digit": {BuiltinType.CHAR: BuiltinType.BOOL},
-    "is_ascii_alphabetic": {BuiltinType.CHAR: BuiltinType.BOOL},
-    "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR},
-    "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR},
     "utf8_len": {BuiltinType.CHAR: BuiltinType.I64},
+    # The ASCII methods of `u8` and `char` (docs/stdlib/text/ascii.md).
+    **{name: {BuiltinType.U8: BuiltinType.BOOL} for name in ASCII_BYTE_CLASSES},
+    "is_ascii_alpha": dict.fromkeys((BuiltinType.CHAR, BuiltinType.U8), BuiltinType.BOOL),
+    "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR, BuiltinType.U8: BuiltinType.U8},
+    "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR, BuiltinType.U8: BuiltinType.U8},
+    "hex_value": {BuiltinType.U8: BuiltinType.U8},
 }
 
 #: A parameter whose type is the type of the receiver.
@@ -62,6 +98,10 @@ SELF_PARAM = "Self"
 PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     "is_digit": (BuiltinType.I32,),
     **{name: (SELF_PARAM,) for name in WRAPPING_BINARY_METHODS},
+    **{name: (SELF_PARAM,) for name in MINMAX_METHODS},
+    "clamp": (SELF_PARAM, SELF_PARAM),
+    **{name: (SELF_PARAM,) for name in SATURATING_METHODS},
+    **{name: (SELF_PARAM,) for name in CHECKED_BINARY_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.
@@ -82,7 +122,9 @@ def has_primitive_method(target_type: Type, method_name: str) -> bool:
 
 
 def primitive_method_return_type(target_type: Type, method_name: str) -> Type | None:
-    """Return type of a builtin primitive method call, or None if this pair has none."""
+    """Return type of a builtin primitive method call, or None if this pair has none. For a
+    name in `PRIMITIVE_METHOD_MAYBE` it is the payload type of the `Maybe` that the call
+    answers."""
     return PRIMITIVE_METHOD_RETURNS.get(method_name, {}).get(target_type)
 
 

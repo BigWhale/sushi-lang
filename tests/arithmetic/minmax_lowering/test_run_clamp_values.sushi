@@ -1,0 +1,15 @@
+# The values of `clamp(lo, hi)`. The bounds in the wrong order give the same result as the
+# bounds in the right order.
+# EXPECT_STDOUT_EXACT: "5 0 10\n5 10\n100\n-1\n"
+
+fn main() i32:
+    let i32 five = 5
+    let i32 low = -3
+    let i32 high = 99
+    println("{five.clamp(0, 10)} {low.clamp(0, 10)} {high.clamp(0, 10)}")
+    println("{five.clamp(10, 0)} {high.clamp(10, 0)}")
+    let u8 byte = 200
+    println("{byte.clamp(10, 100)}")
+    let i64 smallest = -9_223_372_036_854_775_808
+    println("{smallest.clamp(-1, 1)}")
+    return 0

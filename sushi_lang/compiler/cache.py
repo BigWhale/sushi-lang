@@ -52,9 +52,12 @@ class CacheManager:
 
     def __init__(self, project_root: Path, opt_level: str = "mem2reg",
                  cache_dir: Optional[Path] = None,
-                 overflow: OverflowMode = OverflowMode.DEFAULT) -> None:
+                 overflow: OverflowMode = OverflowMode.DEFAULT, lto: bool = False) -> None:
         self.opt_level = opt_level
         self.overflow = overflow
+        self.lto = lto
+        # An LTO build caches the bitcode of each unit before optimization (U8).
+        self.artifact_suffix = ".bc" if lto else ".o"
         self.cache_path = cache_dir or (project_root / CACHE_DIR_NAME)
         self.units_path = self.cache_path / UNITS_DIR
         self.libsrc_path = self.cache_path / LIBSRC_DIR
@@ -66,7 +69,7 @@ class CacheManager:
         against the user's directory, else `__sushi_cache__/` in `project_root`."""
         cache_dir = Path(options.cache_dir).resolve() if options.cache_dir else None
         return cls(project_root, opt_level=options.opt, cache_dir=cache_dir,
-                   overflow=options.overflow)
+                   overflow=options.overflow, lto=options.lto)
 
     @property
     def global_key(self) -> str:
@@ -74,6 +77,7 @@ class CacheManager:
         from sushi_lang.compiler.fingerprint import compute_compiler_source_fingerprint
         material = (
             f"{compiler_version}|{self._target_triple}|{self.opt_level}|{self.overflow.value}"
+            f"|lto={self.lto}"
             f"|{compute_compiler_source_fingerprint()}"
         )
         return hashlib.sha1(material.encode("utf-8")).hexdigest()[:_KEY_LEN]
@@ -123,7 +127,7 @@ class CacheManager:
         name = stdlib_unit.replace("/", "_")
         if self.user_stdlib_path is None:
             return self._object_path(self.stdlib_path, name, fingerprint)
-        return self.user_stdlib_path / f"{name}.{fingerprint[:_KEY_LEN]}.o"
+        return self.user_stdlib_path / f"{name}.{fingerprint[:_KEY_LEN]}{self.artifact_suffix}"
 
     def library_source_dir(self, lib_name: str) -> Path:
         """Directory holding one source library's materialized units."""
@@ -142,7 +146,8 @@ class CacheManager:
         return self._store(self.stdlib_object_path(stdlib_unit, fingerprint), obj_bytes)
 
     def _object_path(self, section: Path, name: str, fingerprint: str) -> Path:
-        return section / f"{name}.{self.global_key}.{fingerprint[:_KEY_LEN]}.o"
+        return (section
+                / f"{name}.{self.global_key}.{fingerprint[:_KEY_LEN]}{self.artifact_suffix}")
 
     def _store(self, obj_path: Path, obj_bytes: bytes) -> Path:
         return publish_atomically(obj_path, obj_bytes)
@@ -153,23 +158,28 @@ def purge_old_user_cache() -> list[Path]:
     compiler cannot make, and give their paths.
 
     A `stdlib/<key>/` directory stays when its key is the key of this compiler for one
-    `--opt` value and one `--overflow` value. A concurrent build writes only into such a
+    `--opt` value, one `--overflow` value and `--lto` on or off. A concurrent build writes only into such a
     directory. A grammar file stays when it is the file of the current grammar. Nothing
     outside `~/.sushi/cache/compiler/` is deleted, and an entry that is not the user's
-    alone stays.
+    alone stays. An AST file stays when its key is the key of the current source of its
+    module (`compiler/ast_cache.py`).
     """
-    from sushi_lang.compiler.options import OPT_LEVELS
+    from sushi_lang.compiler.options import LTO_OPT_LEVELS, OPT_LEVELS
+    from sushi_lang.compiler.ast_cache import AST_DIR, current_ast_file
     from sushi_lang.internals.parser import GRAMMAR_DIR, grammar_cache_file_name
 
     root = compiler_cache_root()
     if root is None or not hasattr(os, "geteuid"):
         return []
-    keys = {CacheManager(root, opt_level=opt, overflow=mode).global_key
-            for opt in OPT_LEVELS for mode in OverflowMode}
+    keys = {CacheManager(root, opt_level=opt, overflow=mode, lto=lto).global_key
+            for opt in OPT_LEVELS for mode in OverflowMode
+            for lto in ((False, True) if opt in LTO_OPT_LEVELS else (False,))}
     grammar_file = grammar_cache_file_name()
     removed = _purge(root / STDLIB_DIR, stat.S_ISDIR, lambda entry: entry.name not in keys)
     removed += _purge(root / GRAMMAR_DIR, stat.S_ISREG,
                       lambda entry: entry.suffix == ".lark" and entry.name != grammar_file)
+    removed += _purge(root / AST_DIR, stat.S_ISREG,
+                      lambda entry: not current_ast_file(entry))
     return removed
 
 

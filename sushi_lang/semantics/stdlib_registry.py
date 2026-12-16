@@ -42,6 +42,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "cli/unicode_tables": _SRC_SUSHI_ROOT / "cli" / "unicode_tables.sushi",
     "collections/iter": _SRC_SUSHI_ROOT / "collections" / "iter.sushi",
     "collections/sort": _SRC_SUSHI_ROOT / "collections" / "sort.sushi",
+    "collections/string_builder": _SRC_SUSHI_ROOT / "collections" / "string_builder.sushi",
     "collections/strings": _SRC_SUSHI_ROOT / "collections" / "strings.sushi",
     "compression/zlib": _SRC_SUSHI_ROOT / "compression" / "zlib.sushi",
     "crypto/hmac": _SRC_SUSHI_ROOT / "crypto" / "hmac.sushi",
@@ -93,7 +94,7 @@ SOURCE_STDLIB_MODULES.update({
 # (R2): a name of the module still needs the import.
 BUILTIN_TYPE_METHOD_MODULES = frozenset({
     "collections/iter", "collections/sort", "collections/strings", "encoding/binary",
-    "math", "math/int", "text/ascii",
+    "math", "math/int",
 })
 
 

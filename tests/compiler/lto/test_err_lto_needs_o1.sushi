@@ -1,0 +1,9 @@
+# `--lto` runs the optimizer over the whole program, so it needs a level that has one:
+# `O1`, `O2` or `O3`. A lower level is refused on the command line (U8).
+# COMPILER_FLAGS: --lto --opt mem2reg
+# EXPECT_ERROR_CODES_EXACT: CE3027
+# EXPECT_STDERR_CONTAINS: "'--lto' needs '--opt O1', 'O2' or 'O3', and the level is 'mem2reg'"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -1,0 +1,7 @@
+# A unit with a public variable, which the program of the dead-strip fixture reads and
+# writes from another unit.
+
+public var i32 count = 40
+
+public fn bump() ~:
+    count := count + 1

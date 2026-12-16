@@ -2911,6 +2911,22 @@ The struct is marked `opaque` in its unit, so its fields are sealed: another uni
 
 A type parameter of a generic function, a generic struct, a generic enum, a generic extension, a generic perk implementation or a method, or a type pack (`fn f@(...Ts: Display)` beside `use ... as Ts`), has the name of a `use ... as` alias of its unit. In the body, `T.x()`, `T.Spot(1)`, `T.LIMIT` and `let T.Spot s` could then name the type parameter or the namespace, so the compiler refuses the collision and does not choose (#1494). The caret is at the type parameter and the note points at the alias. An alias of another unit is no collision: an alias binds a name only in the unit that wrote it. A collision of an alias with a declaration of the unit is [CE3013](#ce3013). CE3026 stops the analysis before the generic passes, as [CE4023](#ce4023) does, so the other faults of the program show only after the rename. Rename the type parameter or the alias.
 
+### CE3027 {#ce3027}
+
+**Error** · unit
+
+**Message:** `'--lto' needs '--opt O1', 'O2' or 'O3', and the level is '{opt}'`
+
+`--lto` links the bitcode of all the units of a program into one module, and runs the optimizer over that module, so that a call to a function of another unit can be inlined (ruling U8). The optimizer runs only at `O1`, `O2` and `O3`: `--opt none` runs no pass, and `--opt mem2reg` runs only the pass that puts locals in registers. So a lower level with `--lto` would link the program in one module and optimize nothing. The command line is refused before the source is read, and not changed in silence to a level the user did not ask for. The default level is `mem2reg`, so `--lto` always needs `--opt` with it. Add `--opt O1`, `--opt O2` or `--opt O3`, or remove `--lto`.
+
+### CE3028 {#ce3028}
+
+**Error** · unit
+
+**Message:** `'--lto' cannot be used with '--lib'`
+
+A `--lib` build writes a source library, a `.slib`. Each program that uses the library compiles its source again in its own build, so the library build links nothing and has no program to optimize as one module (ruling U8). The optimizer of the consumer's build reaches the library code: a consumer that builds with `--lto` links the units of the library with its own units. The command line is refused before the source is read. Remove `--lto` from the library build.
+
 ## CE35xx: Library errors {#ce35xx}
 
 These errors are about libraries and the `.slib` format.
@@ -3865,7 +3881,7 @@ A program's own declaration takes priority over a name that a library or a bundl
 
 **Message:** `'{alias}' binds an empty namespace`
 
-The import brought no name that a qualified form could reach, so the `as` clause does nothing. For example, `<text/ascii>` declares only methods on `u8`, so `use <text/ascii> as ascii` binds an empty namespace, and the methods need no import at all ([R1 and R2](design/extension-visibility.md#3-the-rules)). A unit of the program that is nothing but `extend` blocks exports methods rather than names: an import of it still brings its public extensions on types that it does not declare, with or without `as`, because a method cannot stand behind a namespace dot (R6). So the import can still do its work. Drop the `as`.
+The import brought no name that a qualified form could reach, so the `as` clause does nothing. For example, `<text/ascii>` declares nothing (its methods are built-in methods of `u8`), so `use <text/ascii> as ascii` binds an empty namespace, and the methods need no import at all ([R1 and R2](design/extension-visibility.md#3-the-rules)). A unit of the program that is nothing but `extend` blocks exports methods rather than names: an import of it still brings its public extensions on types that it does not declare, with or without `as`, because a method cannot stand behind a namespace dot (R6). So the import can still do its work. Drop the `as`.
 
 ### CW3005 {#cw3005}
 

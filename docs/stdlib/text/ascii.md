@@ -6,15 +6,15 @@ ASCII character classes and case maps, as methods on `u8`.
 
 ## Import
 
-None. The methods are on `u8`, a built-in type, so they are available in every unit with
-no import ([Extension visibility](../../design/extension-visibility.md), R1). The module
-declares no name of its own, so `use <text/ascii>` brings nothing.
+None. The methods are built-in methods of `u8`, so they are available in every unit with no
+import. The module `<text/ascii>` stays as the home of this page, but it declares nothing,
+so `use <text/ascii>` brings nothing.
 
 ## Overview
 
-`text/ascii` is a **Sushi-source** standard-library module: it ships as bundled `.sushi`
-source, and the program loads it as a compilation unit when a unit calls one of its
-methods. It adds ten extension methods to `u8`.
+The ten methods are **built in**: the compiler emits each one at the call as a few integer
+instructions, with no branch. A call loads no unit, so a program that tests a byte does not
+load `<text/ascii>` or any other module.
 
 Each method tests the byte VALUE alone. No character set and no locale is read. A byte from
 128 to 255 is never a digit, a letter, a hex digit or a space, and the two case maps return
@@ -28,9 +28,11 @@ A byte literal (`a'x'`) is a `u8` by default, so `a'7'.is_ascii_digit()` needs n
 string byte `s.as_bytes()[i]` is a `u8` too. `s[i]` is a `char`, not a byte.
 
 A program that declares its own `extend u8 is_ascii_digit()` (or any other name of this
-module) gets [CE2097](../../error-catalog.md#ce2097), with a note at the method of this
-module: a stdlib method on a built-in type is visible in every unit, so an extension of
-its name could never be called. This holds with or without an import.
+page) gets [CE2097](../../error-catalog.md#ce2097): a built-in method is visible in every
+unit, so an extension of its name could never be called.
+
+`char` has `is_ascii_alpha()`, `to_ascii_lower()` and `to_ascii_upper()` with the same
+names and the same ASCII rule ([Chars](../../language-reference.md#chars)).
 
 ## Methods
 

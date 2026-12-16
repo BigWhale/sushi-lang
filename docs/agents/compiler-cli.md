@@ -72,10 +72,26 @@ when you add or change a flag, change the driver, compare IR, or build a library
   of the program. The stdlib generators are prebuilt and do not follow it.
 - With `--lib-info` the flag warns CW0003.
 
+## Link-time optimization
+
+- `--lto` is `BuildOptions.lto`. `cli.py:_validate_args` refuses it with an `--opt` below
+  `O1` (CE3027; `LTO_OPT_LEVELS` in `options.py`) and with `--lib` (CE3028), before the
+  source is read; with `--lib-info` it warns CW0003. The default level is `mem2reg`, so a
+  fixture with `--lto` spells `--opt` too.
+- The incremental path (`pipeline.py:_compile_incremental`) stores the bitcode of each
+  unit before optimization (`LLVMDriver.unit_bitcode`; `.bc`, `CacheManager.artifact_suffix`,
+  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode and
+  the stdlib bitcode (`link_stdlib_modules`) into one module. The monolithic path
+  (`compile_multi_unit`) already has one module. Both call `backend/lto.py:internalize`
+  before the optimizer: every definition but `main` becomes internal. The link goes
+  through `LinkPlan`, as each link does.
+- A fixture that reads the IR (`EXPECT_IR_*`) sees the module of the whole program after
+  inlining: a function of the program is often gone.
+
 ## Other flags
 
 `--opt {none,mem2reg,O1,O2,O3}`, `--no-verify`, `--keep-object`, `--no-incremental`,
-`--clean-cache`, `--purge-old-cache`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
+`--clean-cache`, `--purge-old-cache`, `--cache-report`, `--cache-dir PATH`, `--build-stdlib`. The cache key makes `--clean-cache`
 unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
 
 ## The per-user cache root

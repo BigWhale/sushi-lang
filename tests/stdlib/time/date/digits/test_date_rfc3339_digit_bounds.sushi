@@ -1,0 +1,22 @@
+# parse_rfc3339 takes only the bytes 0 to 9 where the form has a digit. The bytes next to
+# them in ASCII (`/` and `:`), a letter and a full-width digit give Syntax at their offset.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2026-12-31T23:59:59Z\n2009-10-19T00:09:09Z\nDateError.Syntax(0)\nDateError.Syntax(3)\nDateError.Syntax(5)\nDateError.Syntax(17)\nDateError.Syntax(11)\n"
+# EXPECT_NO_LEAKS: true
+
+use <time/date>
+
+fn check(string text) ~:
+    match DateTime.parse_rfc3339(text):
+        Result.Ok(t) -> println("{t}")
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    check("2026-12-31T23:59:59Z")
+    check("2009-10-19T00:09:09Z")
+    check("/026-12-31T23:59:59Z")
+    check("202:-12-31T23:59:59Z")
+    check("2026-a2-31T23:59:59Z")
+    check("2026-12-31T23:59:/9Z")
+    check("2026-12-31T２3:59:59Z")
+    return 0

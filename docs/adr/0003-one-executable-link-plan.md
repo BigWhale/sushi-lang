@@ -23,6 +23,19 @@ LLVM lowers a float `%` (`frem`) to a call of `fmod`, and glibc keeps `fmod` in 
 program that never names libm still needs it on Linux. The constant replaces the `-lm` of
 the driver, and the plan writes it in the same way as each other library.
 
+The plan also writes the flag that makes the linker remove the code and the data that
+nothing reaches: `-Wl,-dead_strip` on macOS, `-Wl,--gc-sections` on Linux. A module that a
+program imports for one method then adds that method alone to the binary. The Mach-O
+object of LLVM can be split at each symbol (`SUBSECTIONS_VIA_SYMBOLS`), so `ld64` needs
+nothing more. The ELF linker removes a whole section, so on Linux the backend gives each
+defined function the section `.text.<name>` and each defined constant the section
+`.rodata.<name>` (`.data.rel.ro.<name>` when it holds an address), as `-ffunction-sections`
+and `-fdata-sections` of a C compiler do (`backend/object_sections.py`). The stdlib bitcode
+gets its sections when it is built. A string literal stays in the merged string section,
+and a `var` stays in `.data`. The entry point and each symbol that an object refers to stay,
+so an `extern` function, a public `var` of another unit and a function of a `link` library
+link as before.
+
 ## Considered Options
 
 - **A separate linker executable.** Rejected: two commands to learn and to keep in step,
@@ -31,6 +44,8 @@ the driver, and the plan writes it in the same way as each other library.
 - **The library on the command line only (`sushic -lz`).** Rejected: the build of each
   program must then repeat what its source already knows, and a library could not record
   what it needs.
+- **Link-time optimization to remove the unreached code.** Rejected for this step: it
+  removes more, but it changes each build. The dead-strip flag changes the link alone.
 - **Record each use of a float `%` in the backend, and add libm only then.** Rejected: a
   second source of libraries, and the object cache would have to keep the fact.
 

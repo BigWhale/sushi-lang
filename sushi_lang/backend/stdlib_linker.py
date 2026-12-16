@@ -99,6 +99,7 @@ class StdlibLinker:
         "collections/hashmap",
         "collections/iter",
         "collections/sort",
+        "collections/string_builder",
         "compression/zlib",
         "crypto/hmac",
         "crypto/sha2",

@@ -1,0 +1,21 @@
+# The link removes the code that no call reaches, and keeps each symbol that a program
+# reaches through C: a function of libc, a public variable of another unit, and a
+# function of a library that a `link` clause names.
+# EXPECT_STDOUT_EXACT: "15\n42\n3413997946\n"
+# EXPECT_BINARY_SYMBOL: helpers$counter$count
+
+use "helpers/counter"
+
+unsafe external "C" as libc because "the length of a C string":
+    fn strlen(string s) i64 = "strlen"
+
+unsafe external "C" link "z" as zlib because "CRC-32 from zlib":
+    fn crc32(u64 crc, string buf, u32 len) u64 = "crc32"
+
+fn main() i32:
+    println(libc.strlen("Mostly Harmless"))
+    bump()
+    count := count + 1
+    println(count)
+    println(zlib.crc32(0, "Mostly Harmless", 15))
+    return 0

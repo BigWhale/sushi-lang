@@ -135,9 +135,7 @@ Counts the bytes that the last character of a chunk does not have yet.
 :##
 fn missing_bytes(u8[] bytes) i64:
     let i64 n = bytes.len()
-    let i64 floor = n - 3
-    if (floor < 0):
-        floor := 0
+    let i64 floor = (n - 3).max(0)
     let i64 i = n - 1
     while (i >= floor):
         let u8 b = bytes[i]

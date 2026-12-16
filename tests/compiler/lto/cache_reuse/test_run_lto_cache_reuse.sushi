@@ -1,0 +1,16 @@
+# An LTO build caches the bitcode of each unit before optimization. After an edit of the
+# body of one unit, the second build makes the bitcode of that unit again, takes the
+# other two from the cache, and links all of them with LTO (U8).
+# COMPILER_FLAGS: --opt O2 --lto
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "41\n"
+# EXPECT_STDOUT_EXACT: "42\n"
+# EXPECT_REBUILT: edited
+# EXPECT_CACHED: kept, test_run_lto_cache_reuse
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking (LTO): 3 units"
+
+use "kept"
+use "edited"
+
+fn main() i32:
+    println(kept() + edited())
+    return 0

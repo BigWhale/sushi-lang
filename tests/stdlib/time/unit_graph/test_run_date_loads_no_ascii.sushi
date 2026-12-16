@@ -1,0 +1,15 @@
+# A program that imports <time/date> does not load <text/ascii>: the parse tests a digit
+# byte with the built-in method `u8.is_ascii_digit`.
+# <io/contracts> is rebuilt on each build today: a late template copy in it stops its
+# reuse.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_REBUILT: test_run_date_loads_no_ascii
+# EXPECT_CACHED: sys/platform, time, time/date, math
+
+use <time/date>
+
+fn main() i32:
+    return 0

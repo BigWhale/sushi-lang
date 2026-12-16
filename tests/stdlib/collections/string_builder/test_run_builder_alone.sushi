@@ -1,0 +1,18 @@
+# <collections/string_builder> gives `StringBuilder` with no other stdlib unit: the build
+# reports the program and the module, and no I/O module.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "Mostly Harmless!\n"
+# EXPECT_REBUILT: test_run_builder_alone
+# EXPECT_CACHED: collections/string_builder
+
+use <collections/string_builder>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    sb.push("Mostly ")
+    sb.push("Harmless")
+    sb.push_char('!')
+    println(sb.finish())
+    return 0

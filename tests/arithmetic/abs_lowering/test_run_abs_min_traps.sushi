@@ -1,0 +1,12 @@
+# The smallest i32 has no size that an i32 holds: under `--overflow=trap`, `abs` stops the
+# program with the overflow error of the unary minus.
+# COMPILER_FLAGS: --overflow=trap
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2032"
+# EXPECT_STDERR_CONTAINS: "integer overflow: '-' on i32"
+
+fn main(string[] args) i32:
+    let i32 m = (args.len() as i32) - 2147483647 - 2
+    println("{m.abs()}")
+    return 0

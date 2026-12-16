@@ -120,6 +120,19 @@ def declarations(units: Iterable[Unit], tables: SymbolTables, shir: LoweredProgr
     return table
 
 
+def declared_symbols(program: Program, unit_name: str) -> frozenset[str]:
+    """The symbol of each function, method and global that the module of the unit
+    `unit_name` holds, by the derivations of the declaration round. The table is not made:
+    no initializer is folded."""
+    symbols = {function_symbol(fn.name, declaring_unit(fn, unit_name))
+               for fn in _module_order(program.functions)}
+    symbols.update(extension_decl_symbol(ext, unit_name) for ext in program.extensions)
+    symbols.update(method_symbol(impl.target_type, method.name, None)
+                   for impl in program.perk_impls for method in impl.methods)
+    symbols.update(global_symbol(const, unit_name) for const in program.constants)
+    return frozenset(symbols)
+
+
 def _reject_receivers(table: DeclTable) -> None:
     """No declaration of the table names the `Self` of a perk contract."""
     from sushi_lang.semantics.receiver import reject_receiver_in_signature

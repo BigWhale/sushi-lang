@@ -580,9 +580,7 @@ Counts the bytes that agree at `a` and at `b`.
 - Returns: The count, 258 or less, and not past the end of the input.
 :##
 fn match_len(peek u8[] src, i64 a, i64 b, i64 n) i32:
-    let i64 max_l = n - b
-    if (max_l > 258):
-        max_l := 258
+    let i64 max_l = (n - b).min(258)
     foreach(l in 0..max_l):
         if (src[a + l] != src[b + l]):
             return l as i32
@@ -601,9 +599,7 @@ fn deflate_stored(peek u8[] src, poke u8[] out) ~:
     let i64 n = src.len()
     let i64 pos = 0
     while (true):
-        let i64 chunk = n - pos
-        if (chunk > 65535):
-            chunk := 65535
+        let i64 chunk = (n - pos).min(65535)
         let bool last = (pos + chunk) >= n
         # BFINAL in bit 0, BTYPE 00 in bits 1 and 2, the rest padding
         if (last):

@@ -243,9 +243,7 @@ public extend Sha256 update(poke self, u8[] data) ~:
     let i64 at = 0
     if (self.used > 0):
         let i64 used = self.used
-        at := 64 - used
-        if (at > data.len()):
-            at := data.len()
+        at := (64 - used).min(data.len())
         foreach(i in 0..at):
             self.block[used + i] := data[i]
         self.used := used + at
@@ -377,9 +375,7 @@ public extend Sha512 update(poke self, u8[] data) ~:
     let i64 at = 0
     if (self.used > 0):
         let i64 used = self.used
-        at := 128 - used
-        if (at > data.len()):
-            at := data.len()
+        at := (128 - used).min(data.len())
         foreach(i in 0..at):
             self.block[used + i] := data[i]
         self.used := used + at

@@ -1,0 +1,18 @@
+# `--purge-old-cache` deletes an AST cache file whose key this compiler does not give: the
+# file of a module with a key of another compiler, and the file of a module that this
+# compiler does not have. The file that the build writes has the current key, and it
+# stays.
+# FIXTURE_SUSHI_HOME: home
+# COMPILER_FLAGS: --purge-old-cache
+# SECOND_BUILD_IN: elsewhere
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "No old cache found."
+# EXPECT_PATH_ABSENT: home/cache/compiler/ast/text__ascii.ast
+# EXPECT_PATH_ABSENT: home/cache/compiler/ast/no__such__module.ast
+# EXPECT_PATH_EXISTS: home/cache/compiler/ast/sys__process.ast
+use <sys/process>
+
+fn main() i32:
+    if (getuid() >= 0):
+        println("Mostly Harmless")
+    return 0

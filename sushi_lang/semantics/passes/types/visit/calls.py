@@ -64,11 +64,12 @@ from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscoun
 from sushi_lang.semantics.generics.opaque import explain_unpromised
 from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.generics.primitives import (
-    primitive_method_params, primitive_method_return_type)
+    PRIMITIVE_METHOD_MAYBE, primitive_method_params, primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.maybe import (
-    MAYBE_METHOD_SIGNATURES, WrapperMethodRow, maybe_method_row, maybe_payload)
+    MAYBE_METHOD_SIGNATURES, WrapperMethodRow, ensure_maybe_type_in_table, maybe_method_row,
+    maybe_payload)
 from sushi_lang.semantics.generics.results import RESULT_METHOD_SIGNATURES, result_method_row
 from sushi_lang.semantics.method_effects import (
     ARRAY_FAMILY, CLONE_FAMILY, CONTRACT_FAMILIES, FUNCTION_FAMILY, HASHMAP_FAMILY, ITERATOR_FAMILY,
@@ -588,15 +589,20 @@ def check_method_arguments(validator: TypeValidator, node: e.Call, owner: Type, 
 def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Type,
                             name: str, family: MethodFamily) -> Optional[Type]:
     """A primitive method takes the arguments of its row (most take none) and yields the
-    type of its row. A wrong count is CE2009 and skips the argument types; a wrong argument
-    type is CE2006 at the argument. The call still yields that type."""
+    type of its row, or the `Maybe` of it for a name in `PRIMITIVE_METHOD_MAYBE`. A wrong
+    count is CE2009 and skips the argument types; a wrong argument type is CE2006 at the
+    argument. The call still yields that type."""
     if not reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                    f"{display_type(receiver)}.{name}", family.arity):
         params = primitive_method_params(receiver, name)
         if params:
             _check_builtin_arguments(validator, node, name, family, params, er.ERR.CE2006,
                                      callee_name=f"{display_type(receiver)}.{name}")
-    return primitive_method_return_type(receiver, name)
+    returns = primitive_method_return_type(receiver, name)
+    if returns is None or name not in PRIMITIVE_METHOD_MAYBE:
+        return returns
+    return ensure_maybe_type_in_table(validator.enum_table, returns,
+                                      struct_table=validator.struct_table.by_name)
 
 
 def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Type,

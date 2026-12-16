@@ -15,8 +15,14 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
+`abs`, `min`, `max`, `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`,
+`checked_neg`, the saturating methods and the wrapping methods are **built-in methods** of
+the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
+integer is a negation and a select), and a program that calls only these methods loads no
+stdlib module.
+
 The integer helpers (`gcd`, `lcm`, `checked_lcm`, `pow` and its checked, saturating and
-wrapping forms, `clamp`, `swap_bytes`) are in the module `<math/int>`
+wrapping forms) are in the module `<math/int>`
 (`sushi_lang/sushi_stdlib/src_sushi/math/int.sushi`). They are methods of the integer
 types too, so they need no import. A program loads `<math/int>` only when it calls one of
 them.
@@ -29,6 +35,7 @@ Two groups exist:
 
 - `abs`, `min`, `max` and `divmod` are **methods** of the number types: `x.abs()`,
   `a.min(b)`, `a.max(b)`, `a.divmod(b)`. There are no free functions `abs`, `min` and `max`.
+  `abs`, `min` and `max` are built-in methods; `divmod` is in `<math>`.
 - The checked, saturating and wrapping methods are **methods** of the integer types:
   `a.checked_add(b)`, `a.saturating_mul(b)`, `a.wrapping_sub(b)` and the others.
 - The free functions (`sqrt`, `pow`, the trigonometric, hyperbolic, logarithmic, and
@@ -76,12 +83,21 @@ fn main() i32:
 - `a.max(T b) -> T` — the larger of two values. Same rules as `min`.
 
 `abs` of the smallest signed value (for example `i32` -2147483648) does not fit `T`. It
-follows `--overflow`: in the default mode `wrap` the value stays the same, and with
-`--overflow=trap` it stops the program with the runtime error
+follows `--overflow`, the same as the unary minus: in the default mode `wrap` the value
+stays the same, and with `--overflow=trap` it stops the program with the runtime error
 [RE2032](../../error-catalog.md#re2032).
 
 A float `min` or `max` ignores a NaN on one side: the other value comes back, as C `fmin`
 and `fmax` do.
+
+`abs` is a built-in method. On an integer, the compiler emits the negation `0 - x` of the
+unary minus and a `select` on `x < 0` at the call. On a float, it emits one `llvm.fabs`, so
+`-0.0` gives `0` and a NaN stays NaN.
+
+`min` and `max` are built-in methods. The compiler emits each call as one LLVM intrinsic at
+the call: `llvm.smin` and `llvm.smax` on a signed integer, `llvm.umin` and `llvm.umax` on an
+unsigned integer, `llvm.minnum` and `llvm.maxnum` on a float. The sign of a float zero
+follows `llvm.minnum`: `(-0.0).min(0.0)` can give either zero.
 
 ## Integer Division: divmod
 
@@ -168,12 +184,21 @@ fn main() i32:
 
 `wrapping_add`, `wrapping_sub`, `wrapping_mul` and `wrapping_neg` are built-in methods.
 The compiler emits each call as one LLVM `add`, `sub` or `mul` with no `nsw` or `nuw` flag
-(`wrapping_neg` is `sub 0, a`), at the call, so no call goes to a function in another unit. `saturating_add` and
+(`wrapping_neg` is `sub 0, a`), at the call, so no call goes to a function in another unit.
+The saturating methods are built-in methods too. `saturating_add` and
 `saturating_sub` compile to the LLVM intrinsics `llvm.sadd.sat` and `llvm.ssub.sat`
 (`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). `saturating_mul` compiles to
 `llvm.smul.fix.sat` (`llvm.umul.fix.sat` on an unsigned type) with the scale `0`, so it
-does not divide. The other methods are Sushi source. A method on a type narrower than 64
-bits computes the result in a 64-bit type and then casts it with `as`.
+does not divide. Each is one intrinsic at the call.
+
+`checked_add`, `checked_sub`, `checked_mul` and `checked_neg` are built-in methods too.
+`checked_add`, `checked_sub` and `checked_mul` compile to the LLVM intrinsics
+`llvm.sadd.with.overflow`, `llvm.ssub.with.overflow` and `llvm.smul.with.overflow`
+(`llvm.uadd.with.overflow` and the others on an unsigned type), at the call. The overflow
+bit of the intrinsic selects `Maybe.None()` or `Maybe.Some`, so `checked_mul` does not
+divide. On a signed type, `checked_neg` is `llvm.ssub.with.overflow` of `0` and the value.
+On an unsigned type, it compares the value with `0`. `checked_div` and `checked_rem` are
+Sushi source in `<math>`.
 
 ## Integer Helpers
 
@@ -191,8 +216,8 @@ magnitude of the smallest signed value (for example 2147483648 for `i32`) does n
 | `a.checked_pow(u32 e)` | `Maybe@(T)` | The power, or `Maybe.None()` when it does not fit `T`. It never fails |
 | `a.saturating_pow(u32 e)` | `T` | The power, or the limit of `T` nearer to it: the smallest `T` for a negative value and an odd `e`, else the largest. It never fails |
 | `a.wrapping_pow(u32 e)` | `T` | The power modulo 2 to the power of the width of `T`; the result of `pow` in the wrap mode. It never fails |
-| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails |
-| `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails |
+| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails. A built-in method |
+| `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails. A built-in method |
 
 ```sushi
 fn main() i32:
@@ -214,7 +239,10 @@ fn main() i32:
     return 0
 ```
 
-`swap_bytes` compiles to the LLVM intrinsic `llvm.bswap`. The `pow` methods multiply by
+`clamp` and `swap_bytes` are built-in methods: they are in this table for their rules, and a
+call of them loads no module. `clamp` compiles to four `min` and `max` intrinsics with no
+branch: `x.max(lo.min(hi)).min(lo.max(hi))`. `swap_bytes` compiles to the LLVM intrinsic
+`llvm.bswap`. The `pow` methods multiply by
 squaring, so a large exponent takes at most 32 steps. They do not square the base after the
 last bit of the exponent, so `2.pow(30)` on an `i32` does not stop the program in the trap
 mode. The exponent is a `u32`, so a negative exponent is a compile error (CE2073 for a

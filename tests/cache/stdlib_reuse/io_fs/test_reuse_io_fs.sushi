@@ -6,7 +6,7 @@
 # THEN_CLEAN_CACHE: source
 # EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
 # EXPECT_REBUILT: test_reuse_io_fs, io/contracts
-# EXPECT_CACHED: io/fs, io/error, io/path, net/error, sys/platform, text/ascii
+# EXPECT_CACHED: io/fs, io/error, io/path, net/error, sys/platform
 # EXPECT_CACHED: collections/strings, io/files, encoding/binary, sys/env
 use <io/fs>
 

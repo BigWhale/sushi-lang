@@ -16,7 +16,8 @@ Complete reference for Sushi's standard library modules and types.
 - [List@(T)](stdlib/collections/list.md) - Dynamic growable array
 - [HashMap@(K, V)](stdlib/collections/hashmap.md) - Hash table with open addressing
 - [Arrays](stdlib/collections/arrays.md) - Fixed and dynamic array methods
-- [Strings](stdlib/collections/strings.md) - String manipulation methods, the number formatters and `StringBuilder`
+- [Strings](stdlib/collections/strings.md) - String manipulation methods and the number formatters
+- [StringBuilder](stdlib/collections/string_builder.md) - Collects text and makes one string at the end (`use <collections/string_builder>`)
 - [Sorting](stdlib/collections/sort.md) - `sort`, `sort_by` and `binary_search` as methods on `T[]`
 - [Iter combinators](stdlib/collections/iter.md) - `map`/`filter`/`fold` as methods on `List@(T)` and `T[]`, the free functions, `compose`, and the tuple combinators `enumerate`/`zip`/`partition`/`unzip`
 
@@ -87,7 +88,8 @@ them with no import. The design record is
 ```sushi
 use <cli/args>            # Command-line parser: commands, flags, options, help
 use <cli/term>            # Colour, window size, text width, truncation and padding
-use <collections/strings>  # StringBuilder
+use <collections/strings>  # StringBuilder, through a public use
+use <collections/string_builder>  # StringBuilder, with no other module
 use <collections/hashmap>  # HashMap@(K, V)
 use <collections/iter>     # The free combinators (map/filter/fold/compose/enumerate/zip)
 use <compression/zlib>     # DEFLATE and the zlib container
@@ -285,7 +287,8 @@ fn greet() ~ | IoError:
 - Inspection, slicing, transformation, padding, stripping
 - Splitting/joining (`split_once`, `rsplit_once` answer a `Maybe` of a pair), case conversion, parsing
 - UTF-8 aware where needed
-- `use <collections/strings>` brings the `StringBuilder` type, not the methods
+- `use <collections/strings>` brings the `StringBuilder` type, not the methods. The home of
+  the type is `<collections/string_builder>`, which imports no I/O module
 
 **Iter combinators** - higher-order functions (the free functions need `use <collections/iter>`):
 - Methods on `List@(T)` and on `T[]`, with no import: `xs.map(f)`, `xs.filter(pred)`, `xs.fold(init, f)`.
@@ -482,7 +485,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `<io/contracts>` - The perks `Reader`, `Writer` and `Seek`. See
   [I/O contracts](stdlib/io/contracts.md)
 
-### Text (`<text/ascii>`: methods on `u8`, no import)
+### Text (built-in methods on `u8`, no import)
 
 - `is_ascii_digit()`, `is_ascii_upper()`, `is_ascii_lower()`, `is_ascii_alpha()`,
   `is_ascii_alnum()`, `is_ascii_hex()`, `is_ascii_space()` - Byte classes on `u8`

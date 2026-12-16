@@ -11,7 +11,7 @@ module is in `docs/stdlib/**`. The import tiers of methods (R1-R10) are in
 
 Import syntax: `use <io/fs>`, `use <time>`. Available modules: `<default>`, `<time>`, `<time/date>`, `<math>`,
 `<random>`, `<random/secure>`, `<sys/env>`, `<sys/process>`, `<io/buf>`, `<io/contracts>`, `<io/error>`,
-`<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/hashmap>`, `<collections/iter>`,
+`<io/files>`, `<io/fs>`, `<io/glob>`, `<io/path>`, `<collections/strings>`, `<collections/string_builder>`, `<collections/hashmap>`, `<collections/iter>`,
 `<cli/args>`, `<cli/term>`, `<compression/zlib>`, `<crypto/hmac>`, `<crypto/sha2>`, `<encoding/base64>`, `<encoding/binary>`, `<encoding/crc32>`, `<encoding/hex>`, `<encoding/msgpack>`, `<net/tcp>`, `<net/udp>`, `<net/dns>`,
 `<net/ip>`, `<net/url>`, `<net/error>`, `<net/handle>`, `<text/ascii>`, `<toolchain/slib>`, `<toolchain/unicode>`. API details: `docs/stdlib/**`.
 An import brings a module's NAMES; a method of a built-in type needs NO import (`s.len()`,
@@ -197,9 +197,14 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
 - **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
   holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, the
-  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`, `StringBuilder`). A new string method
+  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`). A new string method
   goes in the Sushi half; `TWO_HALF_MODULES` in `tests/unit/test_stdlib_build_is_one_table.py`
   names it. `to_fixed` calls libc `snprintf` through a private `unsafe external` block.
+  It re-exports `<collections/string_builder>` with `public use`.
+- **`<collections/string_builder>` is Sushi source**: `src_sushi/collections/string_builder.sushi`
+  (a `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `public opaque struct
+  StringBuilder` and its six methods. It imports no I/O module and no other stdlib module.
+  A stdlib module that needs only the builder imports this module, not `<collections/strings>`.
 - Sushi-source modules go in `src_sushi/` + one `SOURCE_STDLIB_MODULES` entry + one
   `_virtual_units` entry; they are injected as ordinary units and need `public fn` on
   concrete exports and `public extend` on API methods. A module that declares methods on a

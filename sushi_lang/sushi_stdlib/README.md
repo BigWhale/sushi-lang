@@ -69,9 +69,12 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `collections/strings` (`src_sushi/collections/strings.sushi`) — the Sushi
   half of the string module, a module with TWO halves: its built-in
   methods are the `.bc` unit of the same name, and this file adds the methods
-  that are written in Sushi (the strict parses, the number formatters,
-  `StringBuilder`). One `use <collections/strings>` loads both. It is not in
-  `_virtual_units`, because it has a `.bc`.
+  that are written in Sushi (the strict parses, the number formatters). One
+  `use <collections/strings>` loads both. It is not in `_virtual_units`, because
+  it has a `.bc`. It re-exports `collections/string_builder` with `public use`.
+- `collections/string_builder` (`src_sushi/collections/string_builder.sushi`) —
+  `StringBuilder`. It imports no I/O module and no other stdlib module, so a
+  module that needs only the builder loads only this unit.
 - `math` (`src_sushi/math.sushi`) — all of `<math>`: the `f64` functions (each
   one calls an LLVM intrinsic or the C library through an `unsafe external`
   block), the constants `PI`, `E` and `TAU`, and the methods `abs`, `min`, `max`
@@ -137,9 +140,9 @@ compiled like user code instead of precompiled to bitcode. Among them:
   library through an `unsafe external` block and reads platform values from
   `<sys/platform>`. `fd_write_str` writes the string's bytes through `as_bytes()` with no
   copy (#1359). It has no `.bc`, so it is in `_virtual_units`.
-- `text/ascii` (`src_sushi/text/ascii.sushi`) — ASCII byte classes and case
-  maps, as extension methods on `u8`. The first source module that exports
-  methods on a primitive type and no free function.
+- `text/ascii` (`src_sushi/text/ascii.sushi`) — the home of the page of the
+  ASCII methods of `u8`. The methods are built in
+  (`backend/types/primitives/chars.py`), so the module declares nothing.
 
 A bundled module must compile WARNING-FREE: its diagnostics surface in every
 program that imports it, and there is no per-unit suppression. CW2409 was

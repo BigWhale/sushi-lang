@@ -456,6 +456,30 @@ class SemanticAnalyzer:
             found |= self.reuse.char_scan_units()
         return frozenset(found)
 
+    def unit_references(self, units: list[Unit]) -> dict[str, frozenset[str]]:
+        """Each unit of `units`, and the other units of `units` that its object refers to:
+        a call, a function value, a `var` or the `next` of an iterator (`slir/references.py`).
+        The SLIR of each function answers, and the record of each reused unit, whose
+        functions have no SLIR."""
+        from sushi_lang.semantics.decl_table import declared_symbols
+        from sushi_lang.semantics.slir.references import referenced_symbols
+
+        owner = {symbol: unit.name for unit in units if unit.ast is not None
+                 for symbol in declared_symbols(unit.ast, unit.name)}
+        functions = self.slir.functions()
+        owner.update((function.symbol, function.unit) for function in functions)
+        references: dict[str, set[str]] = {unit.name: set() for unit in units}
+        for function in functions:
+            found = references.get(function.unit)
+            if found is not None:
+                found.update(owner[symbol] for symbol in referenced_symbols(function)
+                             if symbol in owner)
+        if self.reuse is not None:
+            for name, reached in self.reuse.referenced_units().items():
+                if name in references:
+                    references[name].update(reached)
+        return {name: frozenset(found - {name}) for name, found in references.items()}
+
     def check_error_holes(self) -> None:
         """CE0000 at the first error hole whose codes no error offered (ir.md 7.4), for an
         analysis that reported no error."""

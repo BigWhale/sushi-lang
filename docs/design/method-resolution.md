@@ -42,7 +42,7 @@ extension method whose name collides with one is *compiled and then never called
 lower-priority; it is unreachable.
 
 A public method that a Sushi-source stdlib module declares on a built-in type (`s.ieq(t)`,
-`xs.map(f)`, `b.is_ascii_digit()`) is in row 1 for this rule: it is visible in every unit
+`xs.map(f)`, `n.checked_div(d)`) is in row 1 for this rule: it is visible in every unit
 (R1 of `extension-visibility.md`), so an extension of its name is [`CE2097`](../error-catalog.md#ce2097) too.
 
 **Which extensions a call can reach depends on the unit of the call**
@@ -105,8 +105,16 @@ family that yields to one. So the seam and the pass read one list:
 
 - **arrays** (fixed and dynamic) -- `len`, `get`, `push`, `pop`, `iter`, `clone`, `hash`, ...
 - **string** -- the stdlib string methods, plus the primitive `to_str`/`hash`
-- **primitives** -- `to_str`, `hash`, `clone`, the float-only `to_bits`, and the
-  unsigned-only `reverse_bits`, `leading_zeros` and `trailing_zeros`
+- **primitives** -- `to_str`, `hash`, `clone`, the float-only `to_bits`, the
+  unsigned-only `reverse_bits`, `leading_zeros` and `trailing_zeros`, `min` and `max` on
+  the numbers, and on the integers `clamp`, `swap_bytes`, the wrapping and saturating
+  methods, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`; `abs` on the
+  signed integers and the floats; the ten ASCII methods of `u8` (`is_ascii_digit`, ...,
+  `hex_value`) and the methods of `char`. Each of these is one instruction or intrinsic, or
+  a few integer instructions, at the call (`abs` of an integer is the negation of the
+  unary minus and a select), and loads no unit. A checked method and `u8.hex_value` answer
+  `Maybe@(T)`: the typecheck pass makes the `Maybe` of the type of its row
+  (`PRIMITIVE_METHOD_MAYBE` in `semantics/generics/primitives.py`)
 - **containers** -- `Result`, `Maybe`, `Own`, `List`, `HashMap`
 - **function values** -- `clone`
 - **the compiler-derived pair** -- `hash()` and `clone()`, auto-derived in the derive pass for every

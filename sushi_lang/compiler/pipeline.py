@@ -101,8 +101,11 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         resolve_source_stdlib_path, stdlib_imports,
     )
 
+    from sushi_lang.compiler.ast_cache import load_stdlib_ast, store_stdlib_ast
+
     texts: dict[str, str] = {}
     sources: dict[str, tuple[Path, str, Program]] = {}
+    cached: set[str] = set()
     named: dict[str, frozenset[str]] = {}
 
     def _imported(units) -> set:
@@ -126,11 +129,17 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         if module_path not in sources:
             src_path = SOURCE_STDLIB_MODULES[module_path]
             module_src = _text(module_path)
-            try:
-                module_ast, _ = parse_to_ast(module_src, dump_parse=False)
-            except SushiError as e:
-                e.filename = e.filename or str(src_path)
-                raise
+            module_ast = load_stdlib_ast(module_path, module_src)
+            if module_ast is not None:
+                cached.add(module_path)
+            else:
+                try:
+                    module_ast, _ = parse_to_ast(module_src, dump_parse=False)
+                except SushiError as e:
+                    e.filename = e.filename or str(src_path)
+                    raise
+                # Before `keep_builtin_type_methods` changes the tree.
+                store_stdlib_ast(module_path, module_src, module_ast)
             sources[module_path] = (src_path, module_src, module_ast)
         return sources[module_path]
 
@@ -160,6 +169,7 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         unit_manager.units[module_path] = Unit(
             name=module_path, file_path=src_path, ast=module_ast,
             dependencies=[], public_symbols={}, source=module_src,
+            from_ast_cache=module_path in cached, for_methods=for_methods,
             provenance=(f"'{module_path}' is a bundled stdlib module written in "
                         f"Sushi, compiled here {reason}"),
         )
@@ -186,6 +196,27 @@ def _inject_source_stdlib_units(unit_manager: UnitManager, reporter: Reporter) -
         for_methods.update(todo)
         if not all(_inject(module_path, True) for module_path in sorted(todo)):
             return False
+
+
+def drop_unreached_method_units(units: list[Unit],
+                                references: dict[str, frozenset[str]]) -> list[Unit]:
+    """`units` without each unit that the build loaded only for its methods
+    (`Unit.for_methods`) and that no kept unit refers to.
+
+    The load reads the method names alone (R1), so a call of a user method with the name
+    of a stdlib method loads the stdlib module. After the analysis, the SLIR answers which
+    unit each call reached: a unit that is not loaded for its methods is kept, and so is
+    each unit that a kept unit refers to, transitively. `references` gives, for each unit,
+    the units that its object refers to (`SemanticAnalyzer.unit_references`).
+    """
+    kept = {unit.name for unit in units if not unit.for_methods}
+    todo = list(kept)
+    while todo:
+        for name in references.get(todo.pop(), ()):
+            if name not in kept:
+                kept.add(name)
+                todo.append(name)
+    return [unit for unit in units if unit.name in kept]
 
 
 _Origin = tuple[str, Optional[Span], Optional[str]]
@@ -597,7 +628,8 @@ def _unit_reuse(options: BuildOptions, cache: CacheManager, incremental: bool,
 
     def key_of(unit: Unit, copies: list, drops: frozenset) -> str:
         return compute_unit_fingerprint(unit, unit_manager, copies, drop_types=drops)
-    return UnitReuse(cache.user_stdlib_path, cache.library_reuse_path, key_of)
+    return UnitReuse(cache.user_stdlib_path, cache.library_reuse_path, key_of,
+                     suffix=cache.artifact_suffix)
 
 
 def _analyse(unit_manager: UnitManager, compilation_order: list[Unit],
@@ -707,6 +739,8 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if reporter.has_errors:
         return 2
     analyzer.check_error_holes()
+    references = analyzer.unit_references(compilation_order)
+    compilation_order = drop_unreached_method_units(compilation_order, references)
     char_scans = analyzer.char_scan_units()
     stdlib_units = _stdlib_units(compilation_order, reporter, char_scans=bool(char_scans))
     if stdlib_units is None:
@@ -716,7 +750,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if use_incremental:
         return _compile_incremental(
             compilation_order, analyzer, out_path, reporter, options,
-            stdlib_units, unit_manager, cache, char_scans,
+            stdlib_units, unit_manager, cache, char_scans, references,
         )
     return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options,
                                char_scans)
@@ -751,12 +785,15 @@ def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
     return cg
 
 
-def _link_inputs(analyzer: SemanticAnalyzer, options: BuildOptions) -> 'LinkInputs':
-    """What the link of the program is asked for: the `link` clause of each unit with an
-    AST (a unit from the cache included: the analysis reads every AST)."""
+def _link_inputs(analyzer: SemanticAnalyzer, options: BuildOptions,
+                 units: list[Unit]) -> 'LinkInputs':
+    """What the link of the program is asked for: the `link` clause of each unit of
+    `units` with an AST (a unit from the cache included: the analysis reads every AST)."""
     from sushi_lang.backend.link_plan import LinkInputs
 
-    return LinkInputs(requests=tuple(analyzer.link_requests),
+    names = {unit.name for unit in units}
+    return LinkInputs(requests=tuple(request for request in analyzer.link_requests
+                                     if request.unit is None or request.unit in names),
                       search_dirs=options.link_dirs)
 
 
@@ -812,7 +849,8 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
                                   verify=not options.no_verify,
                                   keep_object=options.keep_object,
                                   main_expects_args=analyzer.main_expects_args,
-                                  link=_link_inputs(analyzer, options))
+                                  link=_link_inputs(analyzer, options, compilation_order),
+                                  lto=options.lto)
         if links:
             written = "native binary"
 
@@ -826,8 +864,10 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
 
 def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: Reporter,
                          options: BuildOptions, stdlib_units, unit_manager,
-                         cache: CacheManager, char_scans: frozenset[str]) -> int:
-    """Incremental compilation path: per-unit .o caching.
+                         cache: CacheManager, char_scans: frozenset[str],
+                         references: dict[str, frozenset[str]]) -> int:
+    """Incremental compilation path: per-unit .o caching. An LTO build caches the bitcode
+    of each unit before optimization (`.bc`) and links it all in one module (U8).
 
     The module of every unit that the cache does not hold is built before the first
     object is written, so an internal error of the emitter leaves no output behind.
@@ -900,9 +940,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             cached.append(unit.name)
             print(f"  {unit.name:<30s} [cached]")
         else:
-            obj_bytes = driver.compile_single_unit_to_object(
-                module, unit.name, opt=options.opt, verify=not options.no_verify,
-            )
+            if options.lto:
+                obj_bytes = driver.unit_bitcode(module, unit.name,
+                                                verify=not options.no_verify)
+            else:
+                obj_bytes = driver.compile_single_unit_to_object(
+                    module, unit.name, opt=options.opt, verify=not options.no_verify,
+                )
             if stored.get(unit.name) is not None:
                 publish_atomically(obj_path, obj_bytes)
             else:
@@ -912,12 +956,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             print(f"  {unit.name:<30s} [rebuilt]")
         obj_paths.append(obj_path)
         key = stored.get(unit.name)
-        record = (reuse.record_text(unit, unit.name in char_scans) if key is not None
-                  else None)
+        record = (reuse.record_text(unit, unit.name in char_scans, references[unit.name])
+                  if key is not None else None)
         if record is not None and not reuse.record_path(unit, key).is_file():
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
 
-    for stdlib_unit in sorted(stdlib_units):
+    # An LTO link takes the stdlib bitcode itself (`LLVMDriver.link_lto`).
+    for stdlib_unit in [] if options.lto else sorted(stdlib_units):
         bc_paths = cg.stdlib._resolve_stdlib_unit(stdlib_unit)
         if not bc_paths:
             # Virtual/source stdlib unit (e.g. collections/hashmap, collections/iter):
@@ -935,8 +980,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     codegen_time = time.monotonic() - t0
 
     t1 = time.monotonic()
-    driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
-                             link=_link_inputs(analyzer, options))
+    link = _link_inputs(analyzer, options, compilation_order)
+    if options.lto:
+        driver.link_lto(obj_paths, out_path, opt=options.opt, cc="cc", debug=options.dump_ll,
+                        verify=not options.no_verify, link=link)
+    else:
+        driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
+                                 link=link)
     link_time = time.monotonic() - t1
 
     total_units = len(compilation_order)
@@ -946,11 +996,14 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
         print(f"\nFront end: {reuse.reused_count(False)} stdlib units reused, "
               f"{reuse.reused_count(True)} library units reused, "
               f"{len(reuse.fell_back)} checked again")
+    if options.cache_report:
+        from_ast_cache = sum(unit.from_ast_cache for unit in unit_manager.units.values())
+        print(f"\nAST cache: {from_ast_cache} stdlib modules read")
     print(f"\nCodegen: {total_units} units ({len(cached)} cached, {len(rebuilt)} rebuilt) in {codegen_time:.2f}s")
     link_desc = f"{total_units} units"
     if stdlib_count:
         link_desc += f" + {stdlib_count} stdlib"
-    print(f"Linking: {link_desc} in {link_time:.2f}s")
+    print(f"Linking{' (LTO)' if options.lto else ''}: {link_desc} in {link_time:.2f}s")
 
     from sushi_lang.compiler.cli import COMMAND_LINE
     from sushi_lang.internals import errors as er

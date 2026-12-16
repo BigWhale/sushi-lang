@@ -561,17 +561,6 @@ fn cut(u8[] b, i64 cols, string tail, bool ascii) string:
     return __sushi_string_from_valid_bytes(nom out, ascii)
 
 ##:
-Gives a number of columns that is 0 or more.
-
-- Parameter cols: The columns.
-- Returns: `cols`, or 0 when `cols` is less than 0.
-:##
-fn at_least_zero(i64 cols) i64:
-    if (cols < 0):
-        return 0
-    return cols
-
-##:
 Gives the columns that a text takes on a terminal, without its escape sequences. The rules
 are the rules of `width`. An escape sequence takes 0 columns: a CSI (`ESC [` to a byte from
 0x40 to 0x7E), an OSC (`ESC ]` to BEL or `ESC \`), and any other form: ESC, zero or more
@@ -613,7 +602,7 @@ the result, also those after the cut, so a reset at the end of a painted text st
   This prints `[a]`.
 :##
 public fn truncate(string text, i64 cols) string:
-    return cut(text.as_bytes(), at_least_zero(cols), "", text.is_ascii())
+    return cut(text.as_bytes(), cols.max(0), "", text.is_ascii())
 
 ##:
 Gives the longest start of a text that fits in a number of columns, with a tail at the cut.
@@ -638,7 +627,7 @@ the columns, the result is the start of the tail that fits.
   This prints `abc…`.
 :##
 public fn truncate_with(string text, i64 cols, string tail) string:
-    let i64 limit = at_least_zero(cols)
+    let i64 limit = cols.max(0)
     let u8[] b = text.as_bytes()
     if (visible_columns(b) <= limit):
         return text.clone()

@@ -112,9 +112,7 @@ extend@(R) BufReader@(R) with Reader:
             if (not self.fill()??):
                 return Result.Ok(from([]))
         let i64 avail = self.window.len() - self.pos
-        let i64 take = max
-        if (take > avail):
-            take := avail
+        let i64 take = max.min(avail)
         let u8[] out = self.window.ss(self.pos, take)
         self.pos := self.pos + take
         return Result.Ok(out)

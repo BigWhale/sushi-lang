@@ -1,0 +1,32 @@
+# A saturating add, sub or mul is one LLVM intrinsic at the call, also in the trap mode.
+# The call goes to no function of <math>.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: add_i32 @"math$
+# EXPECT_IR_HOLDS: add_i32 @llvm.sadd.sat.i32
+# EXPECT_IR_LACKS: sub_u8 @"math$
+# EXPECT_IR_HOLDS: sub_u8 @llvm.usub.sat.i8
+# EXPECT_IR_LACKS: mul_i64 @"math$
+# EXPECT_IR_HOLDS: mul_i64 @llvm.smul.fix.sat.i64
+# EXPECT_IR_LACKS: mul_u16 @"math$
+# EXPECT_IR_HOLDS: mul_u16 @llvm.umul.fix.sat.i16
+# EXPECT_STDOUT_EXACT: "2147483647 0 9223372036854775807 65535\n"
+
+fn add_i32(i32 a, i32 b) i32:
+    return a.saturating_add(b)
+
+fn sub_u8(u8 a, u8 b) u8:
+    return a.saturating_sub(b)
+
+fn mul_i64(i64 a, i64 b) i64:
+    return a.saturating_mul(b)
+
+fn mul_u16(u16 a, u16 b) u16:
+    return a.saturating_mul(b)
+
+fn main() i32:
+    let i32 r1 = add_i32(2147483647, 1)
+    let u8 r2 = sub_u8(0, 1)
+    let i64 r3 = mul_i64(-9_223_372_036_854_775_808, -1)
+    let u16 r4 = mul_u16(300, 300)
+    println("{r1} {r2} {r3} {r4}")
+    return 0

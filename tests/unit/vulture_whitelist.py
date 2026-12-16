@@ -29,8 +29,6 @@ WHITELIST: tuple[tuple[str, str, str], ...] = (
      "the Lark Indenter protocol reads these class attributes"),
     ("sushi_lang/internals/indenter.py", "*_types",
      "the Lark Indenter protocol reads these class attributes"),
-    ("sushi_lang/*", "global_constant", _LLVMLITE),
-    ("sushi_lang/*", "unnamed_addr", _LLVMLITE),
     ("sushi_lang/backend/llvm_optimization.py", "data_layout", _LLVMLITE),
     ("sushi_lang/compiler/cli.py", "__cause__",
      "Python reads the cause of an exception when it chains it"),
@@ -83,6 +81,8 @@ TEST_WHITELIST: tuple[tuple[str, str, str], ...] = (
     # -- the pytest protocol ---------------------------------------------------------
     ("tests/unit/*", "pytest_*", "pytest calls a hook by its name"),
     ("tests/unit/*", "pytestmark", "pytest reads the module-level mark"),
+    ("tests/unit/test_object_sections.py", "global_constant", _READ_BY_CODE),
+    ("tests/unit/test_object_sections.py", "unnamed_addr", _READ_BY_CODE),
     ("tests/unit/compiler_stage_gate.py", "longrepr", "pytest prints the longrepr of a report"),
     ("tests/unit/compiler_stage_gate.py", "exitstatus", "pytest exits with the session exitstatus"),
     ("tests/unit/runner/test_a_skipped_leak_check_is_not_a_pass.py", "no_interposer", _FIXTURE),

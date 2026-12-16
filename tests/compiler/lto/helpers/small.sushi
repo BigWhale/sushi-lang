@@ -1,0 +1,4 @@
+# A unit with one small public function, which the LTO fixture calls from another unit.
+
+public fn small(i32 a) i32:
+    return a + 1

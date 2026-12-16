@@ -1,0 +1,24 @@
+# The edges of the checked methods: a result out of the range of the type gives None, and
+# a result in the range gives Some of the exact value. The answer is the same in each
+# overflow mode (the twin is test_run_checked_values_trap).
+# COMPILER_FLAGS: --overflow=wrap
+# EXPECT_STDOUT_EXACT: "None None None None Some(0)\nSome(-9223372036854775807) Some(9223372036854775807) Some(255) Some(0) Some(-7)\nNone None Some(-128) Some(-1)\n"
+
+fn show@(T: Display)(Maybe@(T) m) string:
+    match m:
+        Maybe.Some(v) -> return "Some({v})"
+        Maybe.None() -> return "None"
+
+fn main() i32:
+    let i64 smallest = -9_223_372_036_854_775_808
+    let i64 largest = 9_223_372_036_854_775_807
+    let u8 top = 255
+    let u32 five = 5
+    let u32 zero = 0
+    println("{show(smallest.checked_mul(-1))} {show(smallest.checked_neg())} {show(top.checked_add(1))} {show(five.checked_neg())} {show(zero.checked_neg())}")
+    let u8 low = 0
+    let i8 seven = 7
+    println("{show(largest.checked_neg())} {show(largest.checked_mul(1))} {show(top.checked_sub(0))} {show(low.checked_mul(top))} {show(seven.checked_neg())}")
+    let i8 bottom = -128
+    println("{show(bottom.checked_sub(1))} {show(seven.checked_mul(20))} {show(bottom.checked_mul(1))} {show(bottom.checked_add(127))}")
+    return 0

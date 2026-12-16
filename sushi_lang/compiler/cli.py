@@ -10,7 +10,12 @@ from sushi_lang.internals.diagnostics import InternalCompilerError, SushiError
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals.styling import COLOUR_CHOICES, set_colour_override
 from sushi_lang.internals.version import print_banner
-from sushi_lang.compiler.options import DEFAULT_OPT_LEVEL, OPT_LEVELS, prints_only
+from sushi_lang.compiler.options import (
+    DEFAULT_OPT_LEVEL,
+    LTO_OPT_LEVELS,
+    OPT_LEVELS,
+    prints_only,
+)
 from sushi_lang.semantics.overflow_mode import OverflowMode
 
 
@@ -98,6 +103,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         choices=OPT_LEVELS,
         default=DEFAULT_OPT_LEVEL,
         help="Optimization level. 'mem2reg' promotes locals to SSA without a full pipeline.",
+    )
+    build.add_argument(
+        "--lto",
+        action="store_true",
+        help="Optimize the program as one module, over the boundaries of its units. "
+             "Needs --opt O1, O2 or O3 (CE3027); not with --lib (CE3028)",
     )
     build.add_argument(
         "--overflow",
@@ -210,6 +221,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Remove the per-user cache entries that this compiler cannot use",
     )
     cache.add_argument(
+        "--cache-report",
+        action="store_true",
+        help="Print the count of the stdlib modules read from the AST cache",
+    )
+    cache.add_argument(
         "--cache-dir",
         metavar="PATH",
         help="Custom cache directory location (default: __sushi_cache__/)",
@@ -223,6 +239,8 @@ COMMAND_LINE = "<command line>"
 _NO_EFFECT: tuple[tuple[str, str, Callable[[argparse.Namespace], bool], str], ...] = (
     ("docs", "--docs", lambda a: not a.lib_info, "without --lib-info"),
     ("dont_panic", "--dont-panic", lambda a: a.lib_info,
+     "with --lib-info: a report compiles no function"),
+    ("lto", "--lto", lambda a: a.lib_info,
      "with --lib-info: a report compiles no function"),
     ("overflow", "--overflow", lambda a: a.lib_info,
      "with --lib-info: a report compiles no function"),
@@ -243,13 +261,18 @@ _NO_EFFECT: tuple[tuple[str, str, Callable[[argparse.Namespace], bool], str], ..
 
 
 def _validate_args(args: argparse.Namespace, reporter: Reporter) -> None:
-    """Every flag-combination rule, read once after parsing (CW0003)."""
+    """Every flag-combination rule, read once after parsing (CW0003, CE3027, CE3028)."""
     from sushi_lang.internals import errors as er
 
     for attr, flag, ignored, reason in _NO_EFFECT:
         if getattr(args, attr) and ignored(args):
             er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE,
                     flag=flag, reason=reason)
+    lto = args.lto and not args.lib_info
+    if lto and args.opt not in LTO_OPT_LEVELS:
+        er.emit(reporter, er.ERR.CE3027, None, filename=COMMAND_LINE, opt=args.opt)
+    if lto and args.lib:
+        er.emit(reporter, er.ERR.CE3028, None, filename=COMMAND_LINE)
     if args.overflow is None:
         args.overflow = OverflowMode.DEFAULT.value
 
@@ -438,6 +461,9 @@ def _main(argv: list[str] | None) -> int:
         # The library is named on the command line, and every diagnostic names its path.
         session.reporter.filename = COMMAND_LINE
     _validate_args(args, session.reporter)
+    if session.reporter.has_errors:
+        _flush(session)
+        return 2
 
     try:
         if args.lib_info:

@@ -1,0 +1,34 @@
+# The stdlib modules write a bound with the built-in `min` and `max`, which is one LLVM
+# intrinsic and loads no module.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_HOLDS: stable_order__i32 @llvm.smin.i64
+# EXPECT_IR_HOLDS: truncate @llvm.smax.i64
+# EXPECT_IR_HOLDS: truncate_with @llvm.smax.i64
+# EXPECT_IR_HOLDS: match_len @llvm.smin.i64
+# EXPECT_IR_HOLDS: deflate_stored @llvm.smin.i64
+# EXPECT_IR_HOLDS: Sha256_update @llvm.smin.i64
+# EXPECT_IR_HOLDS: Sha512_update @llvm.smin.i64
+# EXPECT_IR_HOLDS: Rng_fill @llvm.smin.i64
+# EXPECT_IR_HOLDS: fill_secure @llvm.smin.i64
+# EXPECT_IR_HOLDS: fd_write_parts @llvm.smin.i64
+# EXPECT_IR_HOLDS: fd_pwrite_parts @llvm.smin.i64
+# EXPECT_IR_HOLDS: read_header @llvm.umin.i64
+# EXPECT_STDOUT_EXACT: "1 2 3\n"
+
+use <cli/term>
+use <compression/zlib>
+use <crypto/sha2>
+use <random>
+use <random/secure>
+use <io/files>
+use <collections/sort>
+use <toolchain/slib>
+
+fn by_value(i32 a, i32 b) i32:
+    return a - b
+
+fn main() i32:
+    let i32[] xs = from([3, 1, 2])
+    xs.sort_by(by_value)
+    println("{xs[0]} {xs[1]} {xs[2]}")
+    return 0

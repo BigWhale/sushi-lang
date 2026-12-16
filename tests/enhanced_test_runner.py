@@ -400,19 +400,49 @@ def check_ir(ll_path: Path, metadata: TestMetadata, message: str) -> Tuple[bool,
     return True, message
 
 
+def binary_symbols(listing: str, macos: bool) -> List[str]:
+    """The defined symbols of an `nm` listing. On macOS each symbol carries one leading
+    `_`, which the runner removes, so a pattern reads as for the IR."""
+    symbols = []
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) < 3 or parts[-2] == "U":
+            continue
+        symbol = parts[-1]
+        symbols.append(symbol[1:] if macos and symbol.startswith("_") else symbol)
+    return symbols
+
+
+def check_binary_symbols(binary_path: Path, metadata: TestMetadata,
+                         message: str) -> Tuple[bool, str]:
+    """The EXPECT_BINARY_ directives, against the symbols the linked binary defines."""
+    if not binary_path.is_file():
+        return False, f"✗ Compilation: the compiler wrote no binary at {binary_path}"
+    macos = sys.platform == "darwin"
+    flag = "-U" if macos else "--defined-only"
+    listing = subprocess.run(["nm", flag, str(binary_path)], capture_output=True,
+                             text=True, check=True).stdout
+    problems = _symbol_problems(binary_symbols(listing, macos),
+                                metadata.binary_symbol_expectations, "symbol", "the binary")
+    if problems:
+        return False, ("✗ Compilation: the binary symbols differ\n  "
+                       + "\n  ".join(problems))
+    return True, message
+
+
 def _symbol_problems(symbols: Iterable[str], expectations: List[Tuple[str, bool]],
-                     kind: str) -> List[str]:
+                     kind: str, where: str = "the IR") -> List[str]:
     """Each expectation `(pattern, defined)` that the defined `symbols` of one `kind` break."""
     problems = []
     for pattern, defined in expectations or []:
         matched = ir_symbols_matching(symbols, pattern)
         if defined and not matched:
-            problems.append(f"{pattern}: expected the IR to define a {kind} that the "
+            problems.append(f"{pattern}: expected {where} to define a {kind} that the "
                             f"pattern matches, and it defines none")
         elif not defined and matched:
             shown = ", ".join(matched[:IR_SYMBOLS_SHOWN])
             more = len(matched) - IR_SYMBOLS_SHOWN
-            problems.append(f"{pattern}: expected the IR to define no {kind} that the "
+            problems.append(f"{pattern}: expected {where} to define no {kind} that the "
                             f"pattern matches, and it defines {shown}"
                             + (f", and {more} more" if more > 0 else ""))
     return problems
@@ -1303,6 +1333,9 @@ class TestRunner:
 
             if success and metadata.reads_the_ir:
                 success, message = check_ir(binary_path.with_suffix(".ll"), metadata, message)
+
+            if success and metadata.binary_symbol_expectations:
+                success, message = check_binary_symbols(binary_path, metadata, message)
 
             # Each golden dump that the compile wrote is compared also when a check above
             # failed: the fixture keeps its fault, and a dump that differs is reported

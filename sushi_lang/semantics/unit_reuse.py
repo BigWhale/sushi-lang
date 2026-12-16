@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 4
+RECORD_FORMAT = 5
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -201,19 +201,22 @@ class _Decision:
     defaults: list = field(default_factory=list)
     record: Optional[BodyRecord] = None
     char_scans: bool = False
+    method_units: tuple[str, ...] = ()
 
 
 class UnitReuse:
     """The reuse decisions of one build."""
 
     def __init__(self, stdlib_directory: Optional[Path], library_directory: Path,
-                 key_of: KeyOf) -> None:
+                 key_of: KeyOf, suffix: str = ".o") -> None:
         # `~/.sushi/cache/compiler/stdlib/<global key>/`, or None when the per-user cache
         # is not the user's alone: no stdlib unit is reused then.
         self.stdlib_directory = stdlib_directory
         # `__sushi_cache__/reuse/<global key>/`: the source library units.
         self.library_directory = library_directory
         self.key_of = key_of
+        # `.o`, or `.bc` for the bitcode of an LTO build.
+        self.suffix = suffix
         self._decisions: dict[str, _Decision] = {}
         self.fell_back: list[str] = []
 
@@ -221,7 +224,7 @@ class UnitReuse:
         return self.library_directory if unit.from_library else self.stdlib_directory
 
     def object_path(self, unit: "Unit", key: str) -> Path:
-        return self._directory(unit) / f"{unit.name}.{key[:12]}.o"
+        return self._directory(unit) / f"{unit.name}.{key[:12]}{self.suffix}"
 
     def record_path(self, unit: "Unit", key: str) -> Path:
         return self._directory(unit) / f"{unit.name}.{key[:12]}.json"
@@ -236,16 +239,18 @@ class UnitReuse:
             key = self.key_of(unit, copies, drops)
             replay = self._read_record(unit, key)
             if replay is not None and self.object_path(unit, key).is_file():
-                instances, defaults, char_scans = replay
+                instances, defaults, char_scans, method_units = replay
                 self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
-                                                       defaults, char_scans=char_scans)
+                                                       defaults, char_scans=char_scans,
+                                                       method_units=method_units)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
                                                        record=BodyRecord())
 
-    def _read_record(self, unit: "Unit", key: str) -> Optional[tuple[list, list, bool]]:
-        """The instances and the default questions of the record, and whether the object
-        calls a UTF-8 scan."""
+    def _read_record(self, unit: "Unit",
+                     key: str) -> Optional[tuple[list, list, bool, tuple[str, ...]]]:
+        """The instances and the default questions of the record, whether the object
+        calls a UTF-8 scan, and the other units that the object refers to."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -253,11 +258,12 @@ class UnitReuse:
         if not isinstance(data, dict) or data.get("format") != RECORD_FORMAT:
             return None
         instances, char_scans = data.get("instances"), data.get("char_scans")
-        defaults = data.get("defaults")
+        defaults, method_units = data.get("defaults"), data.get("method_units")
         if (not isinstance(instances, list) or not isinstance(defaults, list)
-                or not isinstance(char_scans, bool)):
+                or not isinstance(char_scans, bool) or not isinstance(method_units, list)
+                or not all(isinstance(name, str) for name in method_units)):
             return None
-        return instances, defaults, char_scans
+        return instances, defaults, char_scans, tuple(method_units)
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -320,23 +326,33 @@ class UnitReuse:
             return None
         return decision.base_key
 
-    def record_text(self, unit: "Unit", char_scans: bool) -> Optional[str]:
+    def record_text(self, unit: "Unit", char_scans: bool,
+                    method_units: Iterable[str]) -> Optional[str]:
         """The record of a unit whose body passes ran, as the text of its file, or None
         when the body asked a question that no record holds. `char_scans` says that the
-        object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`)."""
+        object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`). `method_units`
+        names each other unit that the object refers to: a reused unit keeps each
+        method unit that its body calls (`pipeline.drop_unreached_method_units`)."""
         decision = self._decisions.get(unit.name)
         record = None if decision is None else decision.record
         if record is None or record.refusal is not None:
             return None
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
                            "instances": record.instances, "defaults": record.defaults,
-                           "char_scans": char_scans},
+                           "char_scans": char_scans,
+                           "method_units": sorted(method_units)},
                           indent=1) + "\n"
 
     def char_scan_units(self) -> frozenset[str]:
         """Each reused unit whose cached object calls a UTF-8 scan, from its record."""
         return frozenset(name for name, decision in self._decisions.items()
                          if decision.reused and decision.char_scans)
+
+    def referenced_units(self) -> dict[str, frozenset[str]]:
+        """Each reused unit, and the other units that its cached object refers to, from its
+        record."""
+        return {name: frozenset(decision.method_units)
+                for name, decision in self._decisions.items() if decision.reused}
 
     def reused_count(self, library: bool) -> int:
         """The reused stdlib units, or with `library` the reused source library units."""

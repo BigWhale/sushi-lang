@@ -1,6 +1,6 @@
 """The link step: one plan, and one function that makes the `cc` command from it.
 
-This is the ONE place that writes `-l` and `-L` (gate:
+This is the ONE place that writes `-l`, `-L` and the dead-strip flag (gate:
 `tests/unit/test_link_flags_are_written_by_the_link_plan.py`). Both link paths of the
 driver come here. The rules are in `docs/design/libraries.md` and
 `docs/adr/0003-one-executable-link-plan.md`.
@@ -58,14 +58,23 @@ class LinkPlan:
                         requests=inputs.requests)
 
 
+def dead_strip_flag() -> str:
+    """The flag that makes the linker drop the code and the data that nothing reaches.
+    On Linux it drops a section, so each definition has its own
+    (`backend/object_sections.py`)."""
+    from sushi_lang.backend.platform_detect import get_current_platform
+    return "-Wl,--gc-sections" if get_current_platform().is_linux else "-Wl,-dead_strip"
+
+
 def link_command(cc: str, plan: LinkPlan) -> list[str]:
-    """The `cc` command line of `plan`: the objects, `-L` for each search directory, then
-    `-l` for each library. The order of the libraries matters to GNU ld for a static
-    library."""
+    """The `cc` command line of `plan`: the objects, the dead-strip flag, `-L` for each
+    search directory, then `-l` for each library. The order of the libraries matters to
+    GNU ld for a static library."""
     cmd = [cc]
     if plan.debug:
         cmd.append("-g")
     cmd += [str(p) for p in plan.objects]
+    cmd.append(dead_strip_flag())
     cmd += ["-o", str(plan.out)]
     cmd += [f"-L{directory}" for directory in plan.search_dirs]
     cmd += [f"-l{name}" for name in plan.libraries]

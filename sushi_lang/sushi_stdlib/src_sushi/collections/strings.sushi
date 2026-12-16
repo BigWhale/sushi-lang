@@ -2,11 +2,13 @@
 collections/strings -- the Sushi half of the string module, opt in with `use <collections/strings>`.
 
 The module has two halves. The built-in string methods (`len`, `split`, `trim` and the
-others) are compiled into the stdlib bitcode; the methods of this file, the number
-formatters and `StringBuilder` ship as Sushi source. One import gives both halves. Every
-method here is bare and total, so a call gives the value directly, with no `??`.
+others) are compiled into the stdlib bitcode; the methods of this file and the number
+formatters ship as Sushi source. One import gives both halves. Every method here is bare
+and total, so a call gives the value directly, with no `??`. The import also gives
+`StringBuilder` of `<collections/string_builder>`, through a `public use`.
 :##
 use <collections/strings>
+public use <collections/string_builder>
 
 ##: The value of each byte as a digit: 0-9 for `0`-`9`, 10-35 for `A`-`Z` and `a`-`z`, else 36. :##
 const u8[256] DIGIT_VAL = [36; 48, 0..=9, 36; 7, 10..=35, 36; 6, 10..=35, 36; 133]
@@ -433,7 +435,7 @@ public extend string find_from(string needle, i64 start) Maybe@(i64):
 Compares two texts with the ASCII letters folded to lower case.
 
 This is the case-insensitive twin of `eq`. Each byte from 65 to 90 (`A` to `Z`) compares as its lower-case letter, through
-`to_ascii_lower` of `<text/ascii>`. Every other byte compares as it is, so a non-ASCII
+`u8.to_ascii_lower`, a built-in method. Every other byte compares as it is, so a non-ASCII
 letter is not folded, which is the rule of `lower()`. Two texts of different byte length
 are not equal, and no byte is read for them.
 
@@ -1002,124 +1004,3 @@ The value is rounded as C `printf("%.*f")` rounds it. A `p` below 0 is 0.
 :##
 public extend f32 to_fixed(i32 p) string:
     return fixed_digits(self as f64, p)
-
-##:
-Collects text, and makes one string at the end.
-
-Each `push` copies its piece one time, into one buffer; `finish` takes the buffer with no
-copy and no scan. The builder takes only text (a `string` or a `char`), so its bytes are
-always valid UTF-8, and it knows if every byte is ASCII. The struct is opaque: outside this
-module it cannot be constructed with its fields, and its fields cannot be read or written.
-Use `new` and the methods.
-:##
-public opaque struct StringBuilder:
-    ##: The bytes collected so far. :##
-    u8[] bytes
-    ##: True when every byte collected so far is below 0x80. :##
-    bool is_ascii
-
-##:
-Makes an empty builder.
-
-- Returns: A builder that holds no byte.
-- Example:
-  ```sushi
-  let StringBuilder sb = StringBuilder.new()
-  println(sb.is_empty())
-  ```
-:##
-public extend StringBuilder static new() StringBuilder:
-    return StringBuilder(from([]), true)
-
-##:
-Appends the bytes of a string.
-
-- Parameter s: The text to append.
-- Example:
-  ```sushi
-  let StringBuilder sb = StringBuilder.new()
-  sb.push("Mostly Harmless")
-  println(sb.finish())
-  ```
-:##
-public extend StringBuilder push(poke self, string s) ~:
-    self.bytes.extend_str(s)
-    self.is_ascii := self.is_ascii and s.is_ascii()
-
-##:
-Appends one character, as its 1 to 4 UTF-8 bytes.
-
-- Parameter c: The character to append.
-- Example:
-  ```sushi
-  let StringBuilder sb = StringBuilder.new()
-  sb.push_char('!')
-  println(sb.finish())
-  ```
-:##
-public extend StringBuilder push_char(poke self, char c) ~:
-    # The twin of `emit_char_utf8` (backend/string_chars.py); the fixture
-    # tests/strings/char_utf8_sweep holds the two equal.
-    let u32 v = c as u32
-    if (v < 0x80):
-        self.bytes.push(v as u8)
-    elif (v < 0x800):
-        self.bytes.push((0xC0 | (v >> 6)) as u8)
-        self.bytes.push((0x80 | (v & 0x3F)) as u8)
-        self.is_ascii := false
-    elif (v < 0x10000):
-        self.bytes.push((0xE0 | (v >> 12)) as u8)
-        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
-        self.bytes.push((0x80 | (v & 0x3F)) as u8)
-        self.is_ascii := false
-    else:
-        self.bytes.push((0xF0 | (v >> 18)) as u8)
-        self.bytes.push((0x80 | ((v >> 12) & 0x3F)) as u8)
-        self.bytes.push((0x80 | ((v >> 6) & 0x3F)) as u8)
-        self.bytes.push((0x80 | (v & 0x3F)) as u8)
-        self.is_ascii := false
-
-##:
-Counts the bytes collected so far.
-
-- Returns: The byte count.
-- Example:
-  ```sushi
-  let StringBuilder sb = StringBuilder.new()
-  sb.push("42")
-  println(sb.size())
-  ```
-:##
-public extend StringBuilder size() i64:
-    return self.bytes.len()
-
-##:
-Tests if the builder holds no byte.
-
-- Returns: True when nothing was appended.
-- Example:
-  ```sushi
-  println(StringBuilder.new().is_empty())
-  ```
-:##
-public extend StringBuilder is_empty() bool:
-    return self.bytes.len() == 0
-
-##:
-Makes the string, and spends the builder.
-
-The string takes the buffer: no byte is copied and no byte is scanned. The builder knows
-that its bytes are valid UTF-8, and if they are all ASCII.
-
-- Returns: The collected text.
-- Example:
-  ```sushi
-  let StringBuilder sb = StringBuilder.new()
-  sb.push("Mostly ")
-  sb.push("Harmless")
-  println(sb.finish())
-  ```
-:##
-public extend StringBuilder finish(nom self) string:
-    let bool is_ascii = self.is_ascii
-    return __sushi_string_from_valid_bytes(nom self.bytes, is_ascii)

@@ -10,6 +10,7 @@ import llvmlite.binding as llvm
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from sushi_lang.backend.object_sections import assign_elf_sections
 from sushi_lang.backend.platform_detect import get_current_platform
 
 
@@ -28,6 +29,7 @@ def compile_module_to_bc(module: ir.Module, output_path: Path, quiet: bool = Fal
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    assign_elf_sections(module)
     mod = llvm.parse_assembly(str(module))
 
     with open(output_path, 'wb') as f:

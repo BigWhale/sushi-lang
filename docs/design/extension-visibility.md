@@ -57,7 +57,7 @@ The built-in types are the types whose name needs no import: `i8`, `i16`, `i32`,
 The stdlib is the home of these types. Every stdlib method on a built-in type is available
 in every unit with no import. This includes the methods that the backend emits, the
 generator methods, and the `public` extensions that a Sushi-source stdlib module declares
-on a built-in type (`<collections/strings>`, `<collections/iter>`, `<text/ascii>`,
+on a built-in type (`<collections/strings>`, `<collections/iter>`, `<math>`,
 `<collections/sort>`). It does not include a method of a perk implementation (R8):
 `i32.default()` needs `use <default>`.
 
@@ -257,8 +257,12 @@ These are implementation questions, not language rules:
 
 - **Loading.** A stdlib method is available with no import (R1), so the compiler must link
   the body even when no unit imports the module: the `.bc` of `<collections/strings>` and
-  the Sushi-source modules that declare methods on built-in types. First measure the cost
-  of loading them always. If that cost is too high, load a module when a scan of the
-  program finds a method name that the module declares.
+  the Sushi-source modules that declare methods on built-in types. The compiler loads a
+  module when a scan of the program finds a method name that the module declares. The
+  scan reads names only, so a user method of the same name on a user type also loads the
+  module. After the semantic check, the build drops each module that it loaded only for
+  its methods and that no call of a kept unit reached (`drop_unreached_method_units`,
+  `compiler/pipeline.py`). The object, the link and the `.slib` manifest do not name a
+  dropped module.
 - **Symbol identity.** Two private extensions of one name on one type in two units (C5)
   need two symbols. The extension symbol carries the declaring unit.

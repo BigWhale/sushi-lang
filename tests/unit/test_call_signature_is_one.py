@@ -32,6 +32,9 @@ ALLOWED = {
     ("functions/signature.py", "call_signature"): "the seam itself",
     ("expressions/operators.py", "_emit_trapping"): "a with.overflow intrinsic has the "
                                                     "fixed signature of LLVM",
+    ("types/primitives/intrinsics.py", "llvm_intrinsic"): "an intrinsic of a built-in "
+                                                          "primitive method has the fixed "
+                                                          "signature of LLVM",
     ("destructors.py", "emit_function_value_destructor_from_value"): "the drop glue of a "
                                                                     "function value takes "
                                                                     "the environment only",

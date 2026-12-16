@@ -65,6 +65,8 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "walks the bodies of one block of the unit",
     # Walks of the declaration lists of ONE unit (its AST), not of the table.
     ("semantics/decl_table.py", "_Builder.unit", "methods"): "reads the declaration lists of one unit",
+    ("semantics/decl_table.py", "declared_symbols", "methods"):
+        "reads the declaration lists of one unit",
     ("semantics/ast_walk.py", "bodied_with_owner", "methods"): "walks the declarations of one unit",
     ("semantics/ast_walk.py", "signature_types", "methods"): "walks the signatures of one block",
     ("semantics/unused.py", "_methods_of", "methods"): "reads the declarations of one unit",

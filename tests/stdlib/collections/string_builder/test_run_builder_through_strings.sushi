@@ -1,0 +1,15 @@
+# `use <collections/strings>` still gives `StringBuilder` and its methods, with no
+# qualifier.
+# EXPECT_STDOUT_EXACT: "true\n16\nMostly Harmless!\n"
+
+use <collections/strings>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    println(sb.is_empty())
+    sb.push("Mostly ")
+    sb.push("Harmless")
+    sb.push_char('!')
+    println(sb.size())
+    println(sb.finish())
+    return 0

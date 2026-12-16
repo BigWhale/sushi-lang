@@ -25,6 +25,7 @@ from sushi_lang.backend.runtime.strings import literal_fat_pointer
 from sushi_lang.backend.functions import LLVMFunctionManager
 from sushi_lang.semantics.unit_symbols import UnitKeyedSymbols
 from sushi_lang.backend.llvm_optimization import LLVMOptimizer
+from sushi_lang.backend.object_sections import assign_elf_sections
 from sushi_lang.backend.string_constants import StringConstantManager, text_global
 from sushi_lang.backend.string_layout import string_constant
 from sushi_lang.backend.stdlib_linker import StdlibLinker
@@ -157,6 +158,7 @@ class LLVMCodegen:
         self.runtime.declare_externs()
         self.declare_user_externs()
         self._emit_multi_unit_program(units)
+        assign_elf_sections(self.module)
         return self.module
 
     def build_module_single_unit(self, target_unit: Unit, all_units: list[Unit]) -> ir.Module:
@@ -220,6 +222,7 @@ class LLVMCodegen:
             emit_constants=emit_constants)
 
         _set_weak_odr_on_inline_runtime(self.module)
+        assign_elf_sections(self.module)
 
         result_module = self.module
 

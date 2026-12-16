@@ -1,0 +1,16 @@
+# The ten ASCII methods of `u8` on a byte of each class, on each edge of a class and on the
+# bytes from 128 to 255. Each row: the byte, the seven class bits (digit, upper, lower,
+# alpha, alnum, hex, space), to_ascii_lower, to_ascii_upper and hex_value (255 for None).
+# EXPECT_STDOUT_EXACT: "48 1000110 48 48 0\n55 1000110 55 55 7\n57 1000110 57 57 9\n65 0101110 97 65 10\n70 0101110 102 70 15\n71 0101100 103 71 255\n81 0101100 113 81 255\n90 0101100 122 90 255\n97 0011110 97 65 10\n99 0011110 99 67 12\n102 0011110 102 70 15\n103 0011100 103 71 255\n113 0011100 113 81 255\n122 0011100 122 90 255\n32 0000001 32 32 255\n9 0000001 9 9 255\n11 0000001 11 11 255\n13 0000001 13 13 255\n14 0000000 14 14 255\n8 0000000 8 8 255\n95 0000000 95 95 255\n64 0000000 64 64 255\n91 0000000 91 91 255\n96 0000000 96 96 255\n123 0000000 123 123 255\n47 0000000 47 47 255\n58 0000000 58 58 255\n200 0000000 200 200 255\n193 0000000 193 193 255\n225 0000000 225 225 255\n"
+
+fn bit(bool b) string:
+    if (b):
+        return "1"
+    return "0"
+
+fn main() i32:
+    let u8[30] bytes = [48, 55, 57, 65, 70, 71, 81, 90, 97, 99, 102, 103, 113, 122, 32, 9, 11, 13, 14, 8, 95, 64, 91, 96, 123, 47, 58, 200, 193, 225]
+    foreach(b in bytes.iter()):
+        let string classes = "{bit(b.is_ascii_digit())}{bit(b.is_ascii_upper())}{bit(b.is_ascii_lower())}{bit(b.is_ascii_alpha())}{bit(b.is_ascii_alnum())}{bit(b.is_ascii_hex())}{bit(b.is_ascii_space())}"
+        println("{b} {classes} {b.to_ascii_lower()} {b.to_ascii_upper()} {b.hex_value().realise(255)}")
+    return 0
