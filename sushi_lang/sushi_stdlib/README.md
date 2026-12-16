@@ -137,9 +137,9 @@ compiled like user code instead of precompiled to bitcode. Among them:
   library through an `unsafe external` block and reads platform values from
   `<sys/platform>`. `fd_write_str` writes the string's bytes through `as_bytes()` with no
   copy (#1359). It has no `.bc`, so it is in `_virtual_units`.
-- `text/ascii` (`src_sushi/text/ascii.sushi`) — ASCII byte classes and case
-  maps, as extension methods on `u8`. The first source module that exports
-  methods on a primitive type and no free function.
+- `text/ascii` (`src_sushi/text/ascii.sushi`) — the home of the page of the
+  ASCII methods of `u8`. The methods are built in
+  (`backend/types/primitives/chars.py`), so the module declares nothing.
 
 A bundled module must compile WARNING-FREE: its diagnostics surface in every
 program that imports it, and there is no per-unit suppression. CW2409 was

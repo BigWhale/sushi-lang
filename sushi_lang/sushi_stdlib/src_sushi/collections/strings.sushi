@@ -433,7 +433,7 @@ public extend string find_from(string needle, i64 start) Maybe@(i64):
 Compares two texts with the ASCII letters folded to lower case.
 
 This is the case-insensitive twin of `eq`. Each byte from 65 to 90 (`A` to `Z`) compares as its lower-case letter, through
-`to_ascii_lower` of `<text/ascii>`. Every other byte compares as it is, so a non-ASCII
+`u8.to_ascii_lower`, a built-in method. Every other byte compares as it is, so a non-ASCII
 letter is not folded, which is the rule of `lower()`. Two texts of different byte length
 are not equal, and no byte is read for them.
 

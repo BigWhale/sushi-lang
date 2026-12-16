@@ -57,7 +57,7 @@ The built-in types are the types whose name needs no import: `i8`, `i16`, `i32`,
 The stdlib is the home of these types. Every stdlib method on a built-in type is available
 in every unit with no import. This includes the methods that the backend emits, the
 generator methods, and the `public` extensions that a Sushi-source stdlib module declares
-on a built-in type (`<collections/strings>`, `<collections/iter>`, `<text/ascii>`,
+on a built-in type (`<collections/strings>`, `<collections/iter>`, `<math>`,
 `<collections/sort>`). It does not include a method of a perk implementation (R8):
 `i32.default()` needs `use <default>`.
 

@@ -5,7 +5,7 @@
 # SECOND_BUILD_IN: elsewhere
 # EXPECT_STDOUT_EXACT: "ok\n"
 # COMPILER_FLAGS: --cache-report
-# EXPECT_COMPILER_STDOUT_CONTAINS: "AST cache: 10 stdlib modules read"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "AST cache: 9 stdlib modules read"
 # EXPECT_PATH_EXISTS: home/cache/compiler/ast/net__tcp.ast
 use <net/tcp>
 

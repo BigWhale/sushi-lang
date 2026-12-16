@@ -1,0 +1,13 @@
+# A program that calls the ASCII methods of `u8` and of `char` loads no stdlib module: the
+# build reports the two units of the program and no other unit.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "a 1\n"
+# EXPECT_REBUILT: test_run_u8_ascii_loads_no_unit, helpers/shout
+
+use "helpers/shout"
+
+fn main() i32:
+    println("{'A'.to_ascii_lower()} {shout(a'7'.is_ascii_digit())}")
+    return 0

@@ -48,8 +48,13 @@ CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
 #: overflow rule of the unary minus, and one `llvm.fabs` for a float.
 _SIGNED_NUMBERS = _SIGNED + (BuiltinType.F32, BuiltinType.F64)
 
+#: The ASCII class tests of `u8`. Each one reads the byte value alone: a byte from 128 to
+#: 255 is in no class.
+ASCII_BYTE_CLASSES = ("is_ascii_digit", "is_ascii_upper", "is_ascii_lower", "is_ascii_alnum",
+                      "is_ascii_hex", "is_ascii_space")
+
 #: The methods whose call answers `Maybe@(R)`, where R is the type of the row.
-PRIMITIVE_METHOD_MAYBE = frozenset(CHECKED_METHODS)
+PRIMITIVE_METHOD_MAYBE = frozenset(CHECKED_METHODS + ("hex_value",))
 
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
@@ -76,10 +81,13 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_digit": {BuiltinType.CHAR: BuiltinType.BOOL},
-    "is_ascii_alphabetic": {BuiltinType.CHAR: BuiltinType.BOOL},
-    "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR},
-    "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR},
     "utf8_len": {BuiltinType.CHAR: BuiltinType.I64},
+    # The ASCII methods of `u8` and `char` (docs/stdlib/text/ascii.md).
+    **{name: {BuiltinType.U8: BuiltinType.BOOL} for name in ASCII_BYTE_CLASSES},
+    "is_ascii_alpha": dict.fromkeys((BuiltinType.CHAR, BuiltinType.U8), BuiltinType.BOOL),
+    "to_ascii_lower": {BuiltinType.CHAR: BuiltinType.CHAR, BuiltinType.U8: BuiltinType.U8},
+    "to_ascii_upper": {BuiltinType.CHAR: BuiltinType.CHAR, BuiltinType.U8: BuiltinType.U8},
+    "hex_value": {BuiltinType.U8: BuiltinType.U8},
 }
 
 #: A parameter whose type is the type of the receiver.

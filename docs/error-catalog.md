@@ -3865,7 +3865,7 @@ A program's own declaration takes priority over a name that a library or a bundl
 
 **Message:** `'{alias}' binds an empty namespace`
 
-The import brought no name that a qualified form could reach, so the `as` clause does nothing. For example, `<text/ascii>` declares only methods on `u8`, so `use <text/ascii> as ascii` binds an empty namespace, and the methods need no import at all ([R1 and R2](design/extension-visibility.md#3-the-rules)). A unit of the program that is nothing but `extend` blocks exports methods rather than names: an import of it still brings its public extensions on types that it does not declare, with or without `as`, because a method cannot stand behind a namespace dot (R6). So the import can still do its work. Drop the `as`.
+The import brought no name that a qualified form could reach, so the `as` clause does nothing. For example, `<text/ascii>` declares nothing (its methods are built-in methods of `u8`), so `use <text/ascii> as ascii` binds an empty namespace, and the methods need no import at all ([R1 and R2](design/extension-visibility.md#3-the-rules)). A unit of the program that is nothing but `extend` blocks exports methods rather than names: an import of it still brings its public extensions on types that it does not declare, with or without `as`, because a method cannot stand behind a namespace dot (R6). So the import can still do its work. Drop the `as`.
 
 ### CW3005 {#cw3005}
 

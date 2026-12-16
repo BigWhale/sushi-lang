@@ -1,0 +1,7 @@
+# The ASCII letter test of `char` is `is_ascii_alpha`, the name of the `u8` method. The old
+# name `is_ascii_alphabetic` is an unknown method of `char`.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+
+fn main() i32:
+    println('A'.is_ascii_alphabetic())
+    return 0

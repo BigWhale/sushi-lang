@@ -482,7 +482,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `<io/contracts>` - The perks `Reader`, `Writer` and `Seek`. See
   [I/O contracts](stdlib/io/contracts.md)
 
-### Text (`<text/ascii>`: methods on `u8`, no import)
+### Text (built-in methods on `u8`, no import)
 
 - `is_ascii_digit()`, `is_ascii_upper()`, `is_ascii_lower()`, `is_ascii_alpha()`,
   `is_ascii_alnum()`, `is_ascii_hex()`, `is_ascii_space()` - Byte classes on `u8`

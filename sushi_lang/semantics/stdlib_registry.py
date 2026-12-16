@@ -93,7 +93,7 @@ SOURCE_STDLIB_MODULES.update({
 # (R2): a name of the module still needs the import.
 BUILTIN_TYPE_METHOD_MODULES = frozenset({
     "collections/iter", "collections/sort", "collections/strings", "encoding/binary",
-    "math", "math/int", "text/ascii",
+    "math", "math/int",
 })
 
 

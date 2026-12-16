@@ -1,0 +1,6 @@
+# A second unit, so the build reports each unit that it compiles.
+
+public fn shout(bool x) i32:
+    if (x):
+        return 1
+    return 0

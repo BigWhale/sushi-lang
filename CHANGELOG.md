@@ -35,6 +35,15 @@ All notable changes to Sushi Lang will be documented in this file.
   same as `-x`; `abs` of a float is one `llvm.fabs`. Their results do not change.
   `checked_div`, `checked_rem` and `divmod` stay in `<math>`. A program that calls `abs`,
   `checked_lcm` or a checked `pow` of `<math/int>` no longer loads `<math>`.
+- **The ten ASCII methods of `u8` are built-in methods.** `is_ascii_digit`,
+  `is_ascii_upper`, `is_ascii_lower`, `is_ascii_alpha`, `is_ascii_alnum`, `is_ascii_hex`,
+  `is_ascii_space`, `to_ascii_lower`, `to_ascii_upper` and `hex_value` are a few integer
+  instructions at the call, with no branch. Their results do not change. A call loads no
+  unit: `<text/ascii>` declares nothing now, and a program that imports `<net/url>` or
+  calls `ieq` no longer loads it.
+- **Breaking: `char.is_ascii_alphabetic()` is now `char.is_ascii_alpha()`.** The `char`
+  method has the name of the `u8` method. The old name is an unknown method (CE2008). There
+  is no alias: change each call to `is_ascii_alpha()`.
 - **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
   first build that loads a stdlib module written in Sushi parses it and writes the tree to
   `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the
