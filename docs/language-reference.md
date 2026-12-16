@@ -1261,6 +1261,23 @@ fn main() i32:
     return 0
 ```
 
+**Rotates.** Each integer type, signed and unsigned, has `rotate_left(u32 n) T` and
+`rotate_right(u32 n) T`. A rotate moves the bits `n` places, and the bits that leave at one
+end come in at the other end. The count is taken modulo the width `W`, so a count of `W`
+gives the value unchanged, and no count stops the program, in each overflow mode. A signed
+value rotates as its unsigned twin does. Each call is one LLVM funnel shift (`llvm.fshl`,
+`llvm.fshr`), and no call needs an import.
+
+```sushi
+fn main() i32:
+    let u8 b = 0b1000_0001
+    println("{b.rotate_left(1)} {b.rotate_right(1)}")             # 3 192
+    println("{b.rotate_left(8)} {b.rotate_left(9)}")              # 129 3
+    let u32 w = 0x1234_5678
+    println("{w.rotate_right(8) == 0x7812_3456}")                 # true
+    return 0
+```
+
 ### String
 
 There is no `+` concatenation operator for strings. Build strings with

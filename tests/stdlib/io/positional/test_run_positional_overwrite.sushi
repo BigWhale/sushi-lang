@@ -27,5 +27,5 @@ fn main() i32:
     let u8[] over = fd_pread(fd, 0 as i64, 64).realise(over_fallback)
     println("short read {over.len()}")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

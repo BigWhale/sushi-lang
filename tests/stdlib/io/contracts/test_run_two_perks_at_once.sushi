@@ -36,6 +36,6 @@ fn main() i32:
             println("{back}")
         Result.Err(_) -> println("read b failed")
 
-    remove("contract_two_probe_a.txt").realise(0)
-    remove("contract_two_probe_b.txt").realise(0)
+    remove("contract_two_probe_a.txt")
+    remove("contract_two_probe_b.txt")
     return 0

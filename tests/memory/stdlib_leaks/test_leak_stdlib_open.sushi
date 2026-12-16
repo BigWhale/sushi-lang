@@ -23,5 +23,5 @@ fn main() i32:
         Result.Err(_) ->
             return 1
 
-    remove("/tmp/sushi_leak_open.txt").realise(-1)
+    remove("/tmp/sushi_leak_open.txt")
     return 0

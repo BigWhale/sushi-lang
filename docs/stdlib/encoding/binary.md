@@ -15,8 +15,9 @@ declares no name of its own, so `use <encoding/binary>` brings nothing.
 
 `encoding/binary` is a **Sushi-source** standard-library module: it ships as bundled
 `.sushi` source, and the program loads it as a compilation unit when a unit calls one of
-its methods. It adds twelve extension methods to `u8[]`: six reads and six writes, for
-`u16`, `u32` and `u64`.
+its methods. It adds eighteen extension methods to `u8[]`: six reads, six pushes and six
+puts, for `u16`, `u32` and `u64`. A push appends a value; a put writes a value in place, at
+an offset.
 
 Each method name gives the width and the byte order. `le` (little-endian) puts the least
 significant byte first. `be` (big-endian) puts the most significant byte first. A value
@@ -25,7 +26,8 @@ method, because `buf[at]` and `buf.push(b)` already read and write one byte.
 
 Every method is **bare**: it has no error channel, and a call gives its answer directly. Do
 not write `??` on a call. Every method is total, and nothing traps. A read that does not
-fit in the array gives `Maybe.None()`.
+fit in the array gives `Maybe.None()`, and a put that does not fit gives `false` and writes
+nothing.
 
 A signed integer or a float goes through its unsigned bits:
 
@@ -170,5 +172,52 @@ fn main() i32:
     println(out.len())                              # 16
     println("{out[0]} {out[7]}")                    # 0 1
     println("{out[14]} {out[15]}")                  # 240 63
+    return 0
+```
+
+## Puts
+
+A put writes the W bytes of a value into the array at the offset `at`, in place. The bytes
+at `at` to `at + W - 1` change; the length of the array and all other bytes do not change.
+W is 2 for a `u16`, 4 for a `u32` and 8 for a `u64`. The byte order is the same as for a
+push: `le` puts the least significant byte first, `be` the most significant byte first.
+
+Every put is **bare** and total. It gives `true` when it writes the bytes. It gives `false`
+when the bytes do not fit: `at` is negative, or `at + W` is past the end of the array. Then
+it writes nothing. A put never grows the array: to add bytes at the end, use a push.
+
+Use a put to fill a field that you know only later, for example a length in a header:
+push a placeholder, write the body, then put the length at its offset.
+
+A put writes its receiver, so the receiver must be a value that you can write, as for a
+push: a local, a field of a local or a `poke` parameter. A `peek` parameter gives
+[CE2408](../../error-catalog.md#ce2408).
+
+### `put_u16_le(poke self, i64 at, u16 v) bool` and `put_u16_be(poke self, i64 at, u16 v) bool`
+
+Writes the 2 bytes of `v` at `at`.
+
+### `put_u32_le(poke self, i64 at, u32 v) bool` and `put_u32_be(poke self, i64 at, u32 v) bool`
+
+Writes the 4 bytes of `v` at `at`.
+
+### `put_u64_le(poke self, i64 at, u64 v) bool` and `put_u64_be(poke self, i64 at, u64 v) bool`
+
+Writes the 8 bytes of `v` at `at`.
+
+The example pushes a `u32` placeholder for the length, pushes the body, and then puts the
+length of the body at offset 0. The last put does not fit, so it gives `false`.
+
+```sushi
+fn main() i32:
+    let u8[] msg = from([])
+    msg.push_u32_be(0)
+    msg.push_u16_le(0x0102)
+    msg.push_u16_le(0x0304)
+    let bool done = msg.put_u32_be(0, (msg.len() - 4) as u32)
+    println("{done} {msg.len()}")                   # true 8
+    println("{msg[0]} {msg[3]} {msg[4]}")           # 0 4 2
+    println(msg.put_u64_le(4, 1))                   # false
+    println(msg[4])                                 # 2
     return 0
 ```

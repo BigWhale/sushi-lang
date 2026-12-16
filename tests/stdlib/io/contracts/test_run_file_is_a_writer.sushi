@@ -27,5 +27,5 @@ fn main() i32:
             println("{back}")
         Result.Err(_) -> println("reopen failed")
 
-    remove("contract_writer_probe.txt").realise(0)
+    remove("contract_writer_probe.txt")
     return 0

@@ -1,12 +1,15 @@
 ##:
 encoding/hex -- hexadecimal text of bytes and back, opt in with `use <encoding/hex>`.
 
-`encode` writes two lower-case digits for each byte. `decode` reads upper and lower case
-digits, two for each byte.
+`encode` writes two lower-case digits for each byte, `encode_upper` two upper-case digits.
+`decode` reads upper and lower case digits, two for each byte.
 :##
 
 ##: The digits of `encode`, in the order of their values. :##
 const u8[16] DIGITS = [a'0'..=a'9', a'a'..=a'f']
+
+##: The digits of `encode_upper`, in the order of their values. :##
+const u8[16] UPPER_DIGITS = [a'0'..=a'9', a'A'..=a'F']
 
 ##: The value of each byte as a hex digit, from 0 to 15, or -1 for a byte that is not a digit. :##
 const i8[256] HEXVAL = [-1; 48, 0..=9, -1; 7, 10..=15, -1; 26, 10..=15, -1; 153]
@@ -35,6 +38,25 @@ public fn encode(u8[] data) string dont_panic because "i < data.len() holds 2 * 
         let u8 b = data[i]
         out[2 * i] := DIGITS[b >> 4]
         out[2 * i + 1] := DIGITS[b & 0x0f]
+    return __sushi_string_from_valid_bytes(nom out, true)
+
+##:
+Writes each byte as two upper-case hex digits.
+
+- Parameter data: The bytes.
+- Returns: The hex text, two digits for each byte.
+- Example:
+```sushi
+let u8[] data = from([0xde, 0xad, 0x01])
+println(encode_upper(data))
+```
+:##
+public fn encode_upper(u8[] data) string:
+    let u8[] out = from([0; data.len() * 2])
+    foreach(i in 0..data.len()):
+        let u8 b = data[i]
+        out[2 * i] := UPPER_DIGITS[b >> 4]
+        out[2 * i + 1] := UPPER_DIGITS[b & 0x0f]
     return __sushi_string_from_valid_bytes(nom out, true)
 
 ##:

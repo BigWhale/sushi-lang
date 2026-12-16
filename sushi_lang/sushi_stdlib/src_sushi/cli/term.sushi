@@ -1083,14 +1083,13 @@ public extend Term colour() bool:
     return self.on
 
 ##:
-Reads one `u16` field of the size of the window, with `ioctl(TIOCGWINSZ)`.
+Reads the size of the window with one `ioctl(TIOCGWINSZ)`.
 
 - Parameter fd: The descriptor of the stream, or -1.
-- Parameter offset: 0 for the rows, 2 for the columns.
-- Returns: The value, or `None` when the stream is not a terminal, the call fails or the
-  value is 0.
+- Returns: The columns and the rows, as the terminal gives them (a value can be 0), or `None`
+  when the stream is not a terminal or the call fails.
 :##
-fn window_field(i32 fd, i64 offset) Maybe@(i64):
+fn window_size(i32 fd) Maybe@((i64, i64)):
     if (fd < 0 or not fd_isatty(fd)):
         return Maybe.None()
     let ptr ws = libc.malloc(8)
@@ -1098,8 +1097,18 @@ fn window_field(i32 fd, i64 offset) Maybe@(i64):
     if (rc != 0):
         libc.free(ws)
         return Maybe.None()
-    let i64 value = ws.load_u16(offset) as i64
+    let i64 rows = ws.load_u16(0) as i64
+    let i64 cols = ws.load_u16(2) as i64
     libc.free(ws)
+    return Maybe.Some((cols, rows))
+
+##:
+Keeps a size of the window that is not 0.
+
+- Parameter value: The columns or the rows.
+- Returns: The value, or `None` when it is 0.
+:##
+fn not_zero(i64 value) Maybe@(i64):
     if (value == 0):
         return Maybe.None()
     return Maybe.Some(value)
@@ -1121,7 +1130,9 @@ it is correct also after the user changes the window. `COLUMNS` is not read.
   This prints `80`.
 :##
 public extend Term width() Maybe@(i64):
-    return window_field(self.fd, 2)
+    match window_size(self.fd):
+        Maybe.Some(s) -> return not_zero(s.0)
+        Maybe.None() -> return Maybe.None()
 
 ##:
 Gives the height of the terminal window now, in rows. The size is read at each call. `LINES`
@@ -1140,7 +1151,35 @@ is not read.
   This prints `24`.
 :##
 public extend Term height() Maybe@(i64):
-    return window_field(self.fd, 0)
+    match window_size(self.fd):
+        Maybe.Some(s) -> return not_zero(s.1)
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the size of the terminal window now, with one read. The size is read at each call.
+`COLUMNS` and `LINES` are not read.
+
+- Returns: The width and the height, in this order: `(columns, rows)`. `None` when the stream
+  is not a terminal, the call fails or the terminal gives 0 for one of the two values, and
+  for `Term.plain()` and `Term.forced()`.
+- Example:
+  ```sushi
+  use <cli/term>
+
+  fn main() i32:
+      let (i64 w, i64 h) = Term.plain().size().realise((80, 24))
+      println("{w}x{h}")
+      return 0
+  ```
+  This prints `80x24`.
+:##
+public extend Term size() Maybe@((i64, i64)):
+    match window_size(self.fd):
+        Maybe.Some(s) ->
+            if (s.0 == 0 or s.1 == 0):
+                return Maybe.None()
+            return Maybe.Some(s)
+        Maybe.None() -> return Maybe.None()
 
 ##:
 Puts the codes of a style around a text when colour is on. The result is `ESC [`, the

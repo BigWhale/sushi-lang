@@ -15,9 +15,9 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
-`abs`, `min`, `max`, `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`,
-`checked_neg`, the saturating methods and the wrapping methods are **built-in methods** of
-the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
+`abs`, `min`, `max`, `clamp`, `swap_bytes`, `rotate_left`, `rotate_right`, `checked_add`,
+`checked_sub`, `checked_mul`, `checked_neg`, the saturating methods and the wrapping
+methods are **built-in methods** of the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
 integer is a negation and a select), and a program that calls only these methods loads no
 stdlib module.
 
@@ -218,6 +218,8 @@ magnitude of the smallest signed value (for example 2147483648 for `i32`) does n
 | `a.wrapping_pow(u32 e)` | `T` | The power modulo 2 to the power of the width of `T`; the result of `pow` in the wrap mode. It never fails |
 | `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails. A built-in method |
 | `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails. A built-in method |
+| `a.rotate_left(u32 n)` | `T` | The bits moved `n` places to the left; the bits that leave at the top come in at the bottom. The count is taken modulo the width of `T`. It never fails. A built-in method |
+| `a.rotate_right(u32 n)` | `T` | The bits moved `n` places to the right; the bits that leave at the bottom come in at the top. The count is taken modulo the width of `T`. It never fails. A built-in method |
 
 ```sushi
 fn main() i32:
@@ -236,13 +238,19 @@ fn main() i32:
     println("{n.clamp(0, 10)}")          # 10
     println("{n.clamp(100, 50)}")        # 50
     println("{word.swap_bytes()}")       # 13330 (0x3412)
+    println("{word.rotate_left(4)}")     # 9025 (0x2341)
+    println("{word.rotate_right(20)}")   # 16675 (0x4123): 20 modulo 16 is 4
     return 0
 ```
 
-`clamp` and `swap_bytes` are built-in methods: they are in this table for their rules, and a
-call of them loads no module. `clamp` compiles to four `min` and `max` intrinsics with no
-branch: `x.max(lo.min(hi)).min(lo.max(hi))`. `swap_bytes` compiles to the LLVM intrinsic
-`llvm.bswap`. The `pow` methods multiply by
+`clamp`, `swap_bytes`, `rotate_left` and `rotate_right` are built-in methods: they are in
+this table for their rules, and a call of them loads no module. `clamp` compiles to four
+`min` and `max` intrinsics with no branch: `x.max(lo.min(hi)).min(lo.max(hi))`.
+`swap_bytes` compiles to the LLVM intrinsic `llvm.bswap`. `rotate_left` and `rotate_right`
+compile to the funnel shifts `llvm.fshl` and `llvm.fshr`, with the value as both operands.
+A funnel shift takes its count modulo the width, so a count of the width or more never
+stops the program, in each overflow mode: `x.rotate_left(32)` on a `u32` is `x`. A rotate
+of a signed value moves its bits as the rotate of its unsigned twin does. The `pow` methods multiply by
 squaring, so a large exponent takes at most 32 steps. They do not square the base after the
 last bit of the exponent, so `2.pow(30)` on an `i32` does not stop the program in the trap
 mode. The exponent is a `u32`, so a negative exponent is a compile error (CE2073 for a

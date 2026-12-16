@@ -33,5 +33,5 @@ fn main() i32:
     let u8[] nothing = fd_read(fd, 16).realise(empty2)
     println("at eof {nothing.len()}")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

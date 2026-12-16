@@ -22,9 +22,12 @@ fn link(string target, string path) i32:
 
 fn main() i32:
     let i32 failed = 0
-    failed := failed + mkdir("tree", 0o755).realise(1)
-    failed := failed + mkdir("tree/sub", 0o755).realise(1)
-    failed := failed + mkdir("tree/sub/deeper", 0o755).realise(1)
+    if (mkdir("tree", 0o755).is_err()):
+        failed := failed + 1
+    if (mkdir("tree/sub", 0o755).is_err()):
+        failed := failed + 1
+    if (mkdir("tree/sub/deeper", 0o755).is_err()):
+        failed := failed + 1
     failed := failed + touch("tree/a.txt")
     failed := failed + touch("tree/sub/b.txt")
     failed := failed + touch("tree/sub/deeper/c.txt")

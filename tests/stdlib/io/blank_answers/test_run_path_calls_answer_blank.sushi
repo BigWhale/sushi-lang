@@ -1,0 +1,41 @@
+# remove, rmdir, mkdir, rename, fd_close and chdir answer `~ | FileError`: the success
+# carries no value, so each answer binds as Result@(~, FileError).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "mkdir Ok\nchdir Ok\nfd_close Ok\nrename Ok\nremove Ok\nchdir Ok\nrmdir Ok\nremove Err\n"
+use <io/files>
+use <sys/process>
+
+fn name(Result@(~, FileError) r) string:
+    match r:
+        Result.Ok(_) -> return "Ok"
+        Result.Err(_) -> return "Err"
+
+fn main() i32:
+    let string dir = "/tmp/sushi_blank_answers_dir"
+    let Result@(~, FileError) made = mkdir(dir, 0o755)
+    println("mkdir {name(made)}")
+
+    let Result@(~, FileError) moved_in = chdir(dir)
+    println("chdir {name(moved_in)}")
+
+    let i32 fd = fd_open("/tmp/sushi_blank_answers_dir/a.txt", 1, 420).realise(-1)
+    let Result@(~, FileError) closed = fd_close(fd)
+    println("fd_close {name(closed)}")
+
+    let Result@(~, FileError) renamed = rename("/tmp/sushi_blank_answers_dir/a.txt", "/tmp/sushi_blank_answers_dir/b.txt")
+    println("rename {name(renamed)}")
+
+    let Result@(~, FileError) removed = remove("/tmp/sushi_blank_answers_dir/b.txt")
+    println("remove {name(removed)}")
+
+    let Result@(~, FileError) moved_out = chdir("/tmp")
+    println("chdir {name(moved_out)}")
+
+    let Result@(~, FileError) unmade = rmdir(dir)
+    println("rmdir {name(unmade)}")
+
+    let Result@(~, FileError) missing = remove("/tmp/sushi_blank_answers_dir/b.txt")
+    println("remove {name(missing)}")
+    return 0

@@ -15,15 +15,45 @@ BufReader@(R) implements Reader and BufWriter@(W) implements Writer (ruling on #
 console handles are unit variables (`var`, docs/design/unit-storage.md), which is what
 gives `stdout.write(...)` an address to reach. A generic written `@(R: Reader)` therefore
 takes a File, a TcpStream or a BufReader@(File) alike, and a BufReader gets read_all() and
-read_text() from the defaults of Reader. The extra verbs only a buffer can offer --
-read_line(), lines(), fill() -- stay concrete methods; a contract for that direction
-(Rust's BufRead) is a separate, later question.
+read_text() from the defaults of Reader. BufReader@(R) also implements BufRead, the contract of a reader that holds a buffer:
+read_line() and fill(). BufRead is a subperk of Reader, so a generic written
+`@(B: BufRead)` can call read(), read_bytes() and the defaults of Reader too. lines() stays
+a concrete method, because it takes the reader and its answer is a type of this module.
 
 fill() and drain_if_full() are public, so a caller can refill or drain a buffer at a
 time that it chooses.
 :##
 
 public use <io/contracts>
+
+##:
+A reader that holds a buffer: it reads a line at a time, and it refills its buffer when a
+caller asks.
+
+BufRead is a subperk of Reader, so a type that implements BufRead must implement Reader
+too, and a generic written `@(B: BufRead)` can call the methods of both. BufReader@(R)
+implements it. The perk is in this module and not in <io/contracts>, so a program that does
+not use <io/buf> does not read it.
+:##
+public perk BufRead: Reader:
+    ##:
+    Reads the next buffer from the source, in the place of the one held.
+
+    - Returns: Whether any byte arrived. False means end of input, and it stays false.
+    - Errors: IoError, when the read failed.
+    :##
+    fn fill(poke self) bool | IoError
+
+    ##:
+    Reads one line, without its newline.
+
+    A blank line is Some("") and the end of input is None. A last line with no newline after
+    it is still a line.
+
+    - Returns: The line, or None at end of input.
+    - Errors: IoError, when a read failed. IoError.InvalidUtf8 when the line is not UTF-8.
+    :##
+    fn read_line(poke self) Maybe@(string) | IoError
 
 ##:
 A reader that holds the last refill whole and hands lines and chunks out of it.
@@ -59,32 +89,6 @@ public extend@(R) BufReader@(R) static new(nom R src, i64 cap) BufReader@(R):
     if (size < 1):
         size := 8192
     return BufReader(src, from([]), 0, size, false)
-
-##:
-Reads the next window from the handle, replacing the one held.
-
-Every read here goes through this one call, so end of input is decided in one place and
-stays decided. A caller rarely needs it; the reads below do.
-
-A refill costs ONE allocation and no copy: the read primitive allocates its answer, and
-the window takes that answer whole. The primitive also fills the new buffer with zeros
-(issue #1357): from the page cache, an 8 KiB refill is about 10 percent slower than with
-no fill. A fill-into form could not remove the allocation: a u8[] crosses to the primitive by value, so the primitive cannot set the caller's
-length.
-
-- Returns: Whether any byte arrived. False means end of input.
-- Errors: IoError, when the underlying read failed.
-:##
-public extend@(R) BufReader@(R) fill(poke self) bool | IoError:
-    if (self.at_end):
-        return Result.Ok(false)
-    let u8[] chunk = self.inner.read_bytes(self.cap)??
-    let bool got = chunk.len() > 0
-    self.window := chunk
-    self.pos := 0
-    if (not got):
-        self.at_end := true
-    return Result.Ok(got)
 
 ##:
 A BufReader is a Reader: the two contract methods answer from the window.
@@ -129,36 +133,66 @@ extend@(R) BufReader@(R) with Reader:
         return Result.Ok(self.read_text(max)??)
 
 ##:
-Reads one line, without its newline.
-
-A blank line is Some("") and the end of input is None, so the two are never the same
-answer. A last line with no newline after it is still a line, and the None arrives on
-the call after it. The line is copied out of the window in bulk, never a byte at a time,
-and a line longer than the window spans as many refills as it needs.
-
-- Returns: The line, or None at end of input.
-- Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the line is not UTF-8.
+A BufReader is a BufRead: it reads lines out of its window and refills the window.
 :##
-public extend@(R) BufReader@(R) read_line(poke self) Maybe@(string) | IoError:
-    let u8[] line = from([])
-    let bool saw_any = false
-    while (true):
-        if (self.pos >= self.window.len()):
-            if (not self.fill()??):
+extend@(R) BufReader@(R) with BufRead:
+    ##:
+    Reads the next window from the handle, replacing the one held.
+
+    Every read here goes through this one call, so end of input is decided in one place and
+    stays decided. A caller rarely needs it; the reads below do.
+
+    A refill costs ONE allocation and no copy: the read primitive allocates its answer, and
+    the window takes that answer whole. The primitive also fills the new buffer with zeros
+    (issue #1357): from the page cache, an 8 KiB refill is about 10 percent slower than with
+    no fill. A fill-into form could not remove the allocation: a u8[] crosses to the
+    primitive by value, so the primitive cannot set the caller's length.
+
+    - Returns: Whether any byte arrived. False means end of input.
+    - Errors: IoError, when the underlying read failed.
+    :##
+    fn fill(poke self) bool | IoError:
+        if (self.at_end):
+            return Result.Ok(false)
+        let u8[] chunk = self.inner.read_bytes(self.cap)??
+        let bool got = chunk.len() > 0
+        self.window := chunk
+        self.pos := 0
+        if (not got):
+            self.at_end := true
+        return Result.Ok(got)
+
+    ##:
+    Reads one line, without its newline.
+
+    A blank line is Some("") and the end of input is None, so the two are never the same
+    answer. A last line with no newline after it is still a line, and the None arrives on
+    the call after it. The line is copied out of the window in bulk, never a byte at a time,
+    and a line longer than the window spans as many refills as it needs.
+
+    - Returns: The line, or None at end of input.
+    - Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the line is not UTF-8.
+    :##
+    fn read_line(poke self) Maybe@(string) | IoError:
+        let u8[] line = from([])
+        let bool saw_any = false
+        while (true):
+            if (self.pos >= self.window.len()):
+                if (not self.fill()??):
+                    break
+            let i64 stop = self.window.len()
+            let i64 at = self.window.index_of_from(a'\n', self.pos).realise(-1)
+            saw_any := true
+            if (at < 0):
+                line.extend_range(self.window, self.pos, stop - self.pos)
+                self.pos := stop
+            else:
+                line.extend_range(self.window, self.pos, at - self.pos)
+                self.pos := at + 1
                 break
-        let i64 stop = self.window.len()
-        let i64 at = self.window.index_of_from(a'\n', self.pos).realise(-1)
-        saw_any := true
-        if (at < 0):
-            line.extend_range(self.window, self.pos, stop - self.pos)
-            self.pos := stop
-        else:
-            line.extend_range(self.window, self.pos, at - self.pos)
-            self.pos := at + 1
-            break
-    if (not saw_any):
-        return Result.Ok(Maybe.None())
-    return Result.Ok(Maybe.Some(string.from_bytes(nom line)??))
+        if (not saw_any):
+            return Result.Ok(Maybe.None())
+        return Result.Ok(Maybe.Some(string.from_bytes(nom line)??))
 
 ##:
 Hands the handle back and ends the reader.

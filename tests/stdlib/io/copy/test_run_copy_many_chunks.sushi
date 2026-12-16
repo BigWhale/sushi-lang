@@ -25,7 +25,7 @@ fn main() i32:
         i := i + 1
     let i32 out = fd_open(src, 1, 420).realise(-1)
     fd_write(out, data).realise(0 as i64)
-    fd_close(out).realise(-1)
+    fd_close(out)
     println(copy(src, dst).realise(-1))
     let i32 back = fd_open(dst, 0, 420).realise(-1)
     let u8[] got = fd_read(back, 20000 as i64).realise(from([]))
@@ -33,9 +33,9 @@ fn main() i32:
     while (rest.len() > 0):
         got.extend(rest)
         rest := fd_read(back, 20000 as i64).realise(from([]))
-    fd_close(back).realise(-1)
+    fd_close(back)
     println(got.len())
     println(same(got, data))
-    remove(src).realise(-1)
-    remove(dst).realise(-1)
+    remove(src)
+    remove(dst)
     return 0

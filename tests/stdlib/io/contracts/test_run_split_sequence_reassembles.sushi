@@ -36,5 +36,5 @@ fn main() i32:
                 Result.Ok(text) -> println("text: {text}")
                 Result.Err(_) -> println("read failed")
         Result.Err(_) -> println("open failed")
-    remove("split_sequence_probe.txt").realise(0)
+    remove("split_sequence_probe.txt")
     return 0

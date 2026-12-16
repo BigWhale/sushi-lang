@@ -6,9 +6,13 @@
 use <sys/process>
 
 fn main() i32:
-    let i32 a = chdir("/tmp").realise(-1)
+    let i32 a = -1
+    if (chdir("/tmp").is_ok()):
+        a := 0
     let string base = "/"
     let string path = "{base}tmp"
-    let i32 b = chdir(path).realise(-1)
+    let i32 b = -1
+    if (chdir(path).is_ok()):
+        b := 0
     println("rc={a} rc={b}")
     return 0

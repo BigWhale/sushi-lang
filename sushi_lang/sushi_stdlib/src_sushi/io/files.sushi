@@ -77,7 +77,6 @@ The function calls `unlink()`. A directory is an error: use `rmdir` for a direct
 symbolic link is removed as the link, and its target stays.
 
 - Parameter path: The path of the file to remove.
-- Returns: `0` when the file is removed.
 - Errors: FileError, when the file cannot be removed (for example
   `FileError.NotFound` or `FileError.PermissionDenied`).
 - Example:
@@ -88,10 +87,10 @@ symbolic link is removed as the link, and its target stays.
   ```
   This prints `not removed`.
 :##
-public fn remove(string path) i32 | FileError:
+public fn remove(string path) ~ | FileError:
     let i32 rc = libc.unlink(path)
     check_rc(rc, errno())??
-    return Result.Ok(0)
+    return Result.Ok(~)
 
 ##:
 Removes an empty directory.
@@ -100,7 +99,6 @@ The function calls `rmdir()`. A directory that is not empty is an error: remove 
 entries first, or use `remove_all` of `<io/fs>`.
 
 - Parameter path: The path of the directory to remove.
-- Returns: `0` when the directory is removed.
 - Errors: FileError, when the directory cannot be removed (for example
   `FileError.NotFound` or `FileError.InvalidPath`).
 - Example:
@@ -111,10 +109,10 @@ entries first, or use `remove_all` of `<io/fs>`.
   ```
   This prints `not removed`.
 :##
-public fn rmdir(string path) i32 | FileError:
+public fn rmdir(string path) ~ | FileError:
     let i32 rc = libc.rmdir(path)
     check_rc(rc, errno())??
-    return Result.Ok(0)
+    return Result.Ok(~)
 
 ##:
 Makes a directory.
@@ -124,7 +122,6 @@ of `<io/fs>` for them. The umask of the process removes bits from `mode`.
 
 - Parameter path: The path of the new directory.
 - Parameter mode: The permission bits, for example `0o755`.
-- Returns: `0` when the directory is made.
 - Errors: FileError, when the directory cannot be made (for example
   `FileError.AlreadyExists` or `FileError.NotFound`).
 - Example:
@@ -135,10 +132,10 @@ of `<io/fs>` for them. The umask of the process removes bits from `mode`.
   ```
   This prints `not made`.
 :##
-public fn mkdir(string path, i32 mode) i32 | FileError:
+public fn mkdir(string path, i32 mode) ~ | FileError:
     let i32 rc = libc.mkdir(path, mode)
     check_rc(rc, errno())??
-    return Result.Ok(0)
+    return Result.Ok(~)
 
 ##:
 Renames or moves a file or a directory.
@@ -148,7 +145,6 @@ step.
 
 - Parameter old_path: The path to rename.
 - Parameter new_path: The new path.
-- Returns: `0` when the path is renamed.
 - Errors: FileError, when the path cannot be renamed (for example `FileError.NotFound`
   or `FileError.PermissionDenied`).
 - Example:
@@ -159,10 +155,10 @@ step.
   ```
   This prints `not renamed`.
 :##
-public fn rename(string old_path, string new_path) i32 | FileError:
+public fn rename(string old_path, string new_path) ~ | FileError:
     let i32 rc = libc.rename(old_path, new_path)
     check_rc(rc, errno())??
-    return Result.Ok(0)
+    return Result.Ok(~)
 
 ##:
 Makes a symbolic link.
@@ -409,7 +405,6 @@ Closes a descriptor.
 The function calls `close()` one time. It does not try again after an interrupt.
 
 - Parameter fd: The descriptor to close.
-- Returns: `0` when the descriptor is closed.
 - Errors: FileError, when the descriptor cannot be closed (for example a descriptor that
   is not open).
 - Example:
@@ -420,10 +415,10 @@ The function calls `close()` one time. It does not try again after an interrupt.
   ```
   This prints `not closed`.
 :##
-public fn fd_close(i32 fd) i32 | FileError:
+public fn fd_close(i32 fd) ~ | FileError:
     let i32 rc = libc.close(fd)
     check_rc(rc, errno())??
-    return Result.Ok(0)
+    return Result.Ok(~)
 
 ##:
 Gives the `lseek()` whence of a whence of `fd_seek`.

@@ -290,6 +290,27 @@ is negative, or that `getentropy()` failed.
 
 Gives a random `u64` with 64 random bits. `StdError.Error` means that `getentropy()` failed.
 
+### secure_range(i64 min, i64 max) -> i64 | StdError
+
+Gives a random `i64` in the range [min, max), the same range as `Rng.range`. Each value in
+the range has the same probability: the function rejects the random values that would give
+a bias, and asks the operating system again. The range can be as wide as the full `i64`
+range. `StdError.Error` means that `min` is not less than `max` (the range is empty), or that
+`getentropy()` failed. An empty range does not stop the program, as it does for `range`.
+
+```sushi
+use <random/secure>
+
+fn main() i32:
+    match secure_range(1, 7):
+        Result.Ok(die) -> println("{die >= 1 and die < 7}")   # true
+        Result.Err(_) -> println("no entropy")
+    match secure_range(5, 5):
+        Result.Ok(_) -> println("value")
+        Result.Err(_) -> println("empty range")               # empty range
+    return 0
+```
+
 The example makes a token of 32 bytes and prints it as hex text.
 
 ```sushi

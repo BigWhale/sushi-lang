@@ -30,6 +30,6 @@ fn main() i32:
     let string seq_text = string.from_bytes(nom seq).realise("")
     println("read {seq_text}")
 
-    fd_close(fd).realise(-1)
-    remove("i64_descriptor_counts.txt").realise(0)
+    fd_close(fd)
+    remove("i64_descriptor_counts.txt")
     return 0

@@ -1,0 +1,47 @@
+# The values of rotate_left and rotate_right on each integer type: the count 0, 1, the
+# width and the width + 3. The count is taken modulo the width, so the count of the width
+# gives the value unchanged. On a signed type the bits move as they do on its unsigned twin.
+# EXPECT_STDOUT_EXACT: "129 129 3 192 129 129 12 48\n32769 32769 3 49152 32769 32769 12 12288\n2147483649 2147483649 3 3221225472 2147483649 2147483649 12 805306368\n9223372036854775809 9223372036854775809 3 13835058055282163712 9223372036854775809 9223372036854775809 12 3458764513820540928\n-127 -127 3 -64 -127 -127 12 48\n-32767 -32767 3 -16384 -32767 -32767 12 12288\n-2147483647 -2147483647 3 -1073741824 -2147483647 -2147483647 12 805306368\n-9223372036854775807 -9223372036854775807 3 -4611686018427387904 -9223372036854775807 -9223372036854775807 12 3458764513820540928\n"
+
+fn show_u8(u8 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_u16(u16 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_u32(u32 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_u64(u64 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_i8(i8 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_i16(i16 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_i32(i32 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn show_i64(i64 x, u32 w) ~:
+    println("{x.rotate_left(0)} {x.rotate_right(0)} {x.rotate_left(1)} {x.rotate_right(1)} {x.rotate_left(w)} {x.rotate_right(w)} {x.rotate_left(w + 3)} {x.rotate_right(w + 3)}")
+    return ~
+
+fn main() i32:
+    show_u8(0x81, 8)
+    show_u16(0x8001, 16)
+    show_u32(0x8000_0001, 32)
+    show_u64(0x8000_0000_0000_0001, 64)
+    show_i8(0x81 as u8 as i8, 8)
+    show_i16(0x8001 as u16 as i16, 16)
+    show_i32(0x8000_0001 as u32 as i32, 32)
+    show_i64(0x8000_0000_0000_0001 as u64 as i64, 64)
+    return 0

@@ -29,5 +29,5 @@ fn main() i32:
         Result.Ok(_) -> ~
         Result.Err(_) -> println("probe failed")
 
-    remove("share_offset_probe.txt").realise(0)
+    remove("share_offset_probe.txt")
     return 0

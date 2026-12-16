@@ -12,12 +12,12 @@ fn copied_mode(i32 bits) i32:
     let string dst = "/tmp/sushi_copy_mode_dst.txt"
     let i32 fd = fd_open(src, 1, 420).realise(-1)
     fd_write(fd, from([1, 2, 3])).realise(0 as i64)
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     libc.chmod(src, bits)
     copy(src, dst).realise(-1)
     let i32 got = mode(dst).realise(0) & 0o777
-    remove(src).realise(-1)
-    remove(dst).realise(-1)
+    remove(src)
+    remove(dst)
     return got
 
 fn main() i32:

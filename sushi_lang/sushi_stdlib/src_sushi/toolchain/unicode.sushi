@@ -199,9 +199,8 @@ it is the third field. Every record is checked, also a record whose value is not
 :##
 public fn parse_property_file(string text, string[] values) List@(Range) | UcdError:
     let List@(Range) out = List.new()
-    let i64 number = 0
-    foreach(line in text.lines()):
-        number := number + 1
+    foreach((i, line) in text.lines().enumerate()):
+        let i64 number = i + 1
         let string record = record_of(line)
         if (record.is_empty()):
             continue
@@ -230,9 +229,8 @@ Checks that each record of a class property has a known class as its value.
   record whose value is not in `known`. `UcdError.Syntax` when a record has no value field.
 :##
 fn check_classes(string text, string file, string[] known, bool incb_only) ~ | UcdError:
-    let i64 number = 0
-    foreach(line in text.lines()):
-        number := number + 1
+    foreach((i, line) in text.lines().enumerate()):
+        let i64 number = i + 1
         let string record = record_of(line)
         if (record.is_empty()):
             continue
@@ -345,10 +343,8 @@ line `# Version: <version>` in the comment block at its start.
 public fn input_version(string text, string path) string | UcdError:
     let (_, name) = path.rsplit_once("/").realise(("", path.clone()))
     let string head = "# {name.strip_suffix(".txt")}-"
-    let i64 number = 0
-    foreach(line in text.lines()):
-        number := number + 1
-        if (number == 1):
+    foreach((i, line) in text.lines().enumerate()):
+        if (i == 0):
             if (line.starts_with(head) and line.ends_with(".txt") and line.len() > head.len() + 4):
                 return Result.Ok(line[head.len()..line.len() - 4].clone())
             if (line != "# {name}"):
@@ -440,8 +436,7 @@ Writes one `const` array of the generated unit, with its doc block.
 :##
 fn write_array(poke StringBuilder out, string doc, string decl, List@(string) values) ~:
     out.push("##: {doc} :##\npublic const {decl} = [")
-    let i64 i = 0
-    foreach(v in values.iter()):
+    foreach((i, v) in values.iter().enumerate()):
         if (i > 0):
             out.push(",")
         if (i % VALUES_PER_LINE == 0):
@@ -449,7 +444,6 @@ fn write_array(poke StringBuilder out, string doc, string decl, List@(string) va
         else:
             out.push(" ")
         out.push(v)
-        i := i + 1
     out.push("]\n\n")
 
 ##:
@@ -664,9 +658,8 @@ public fn render_conformance(string test_text) string | UcdError:
     let string version = input_version(test_text, GRAPHEME_TEST_INPUT)??
     let List@(string) calls = List.new()
     let i64 skipped = 0
-    let i64 number = 0
-    foreach(line in test_text.lines()):
-        number := number + 1
+    foreach((i, line) in test_text.lines().enumerate()):
+        let i64 number = i + 1
         let string record = record_of(line)
         if (record.is_empty()):
             continue
@@ -728,16 +721,14 @@ public fn render_conformance(string test_text) string | UcdError:
     out.push("    println(\"line \{line\}: expected \{show(expected)\}, got \{show(got)\}\")\n")
     out.push("    return 0\n")
     let i64 parts = 0
-    let i64 i = 0
-    foreach(call in calls.iter()):
+    foreach((i, call) in calls.iter().enumerate()):
         if (i % CASES_PER_PART == 0):
             if (i > 0):
                 out.push("    return total\n")
             out.push("\nfn part_{parts}() i64:\n    let i64 total = 0\n")
             parts := parts + 1
         out.push("    total := total + {call}\n")
-        i := i + 1
-    if (i > 0):
+    if (calls.len() > 0):
         out.push("    return total\n")
     out.push("\nfn main() i32:\n    let i64 total = 0\n")
     foreach(p in 0..parts):

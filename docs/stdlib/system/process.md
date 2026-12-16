@@ -79,14 +79,14 @@ fn main() i32:
 Change the current working directory.
 
 ```text
-chdir(string path) Result@(i32, FileError)
+chdir(string path) Result@(~, FileError)
 ```
 
 **Parameters:**
 - `path` - Absolute or relative path to the new directory
 
 **Returns:**
-- `Result.Ok(0)` when the working directory changed
+- `Result.Ok(~)` when the working directory changed
 - `Result.Err(e)` when it did not change. The variant comes from `errno`
   (`FileError.from_errno` of `<io/error>`): `FileError.NotFound` when the path does not
   exist (ENOENT), `FileError.InvalidPath` when a part of the path is not a directory
@@ -558,12 +558,12 @@ Always validate paths to prevent directory traversal attacks:
 ```sushi
 use <sys/process>
 
-fn safe_chdir(string path) i32 | FileError:
+fn safe_chdir(string path) ~ | FileError:
     # Validate path doesn't contain ../ components
     # Add your validation logic here
 
-    let i32 code = chdir(path)??
-    return Result.Ok(code)
+    chdir(path)??
+    return Result.Ok(~)
 
 fn main() i32:
     # Bad: User-controlled path without validation

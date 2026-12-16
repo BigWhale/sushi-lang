@@ -1,0 +1,7 @@
+# Crc32 is opaque: a program cannot construct it with its fields.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <encoding/crc32>
+
+fn main() i32:
+    let Crc32 h = Crc32(0)
+    return h.finish() as i32

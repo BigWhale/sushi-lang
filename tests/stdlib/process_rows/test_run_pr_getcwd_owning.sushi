@@ -8,8 +8,7 @@ fn keep(nom string s) ~:
     println("kept {s}")
 
 fn main() i32:
-    let i32 rc = chdir("/tmp").realise(-1)
-    if (rc != 0):
+    if (chdir("/tmp").is_err()):
         return 1
     let string here = getcwd().realise("?")
     println("bound {here.sright(4)}")

@@ -1,0 +1,66 @@
+# `BufReader@(R)` implements `BufRead`. A generic written `@(B: BufRead)` reads lines with
+# read_line(), refills with fill() (a refill drops what the window still holds), and calls
+# read() of the parent perk `Reader`. The window is 4 bytes, so a line spans refills; a
+# blank line is Some(""), and the end of input is None.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "[Mostly]\n[]\n[Harmless]\n3 lines\nfirst: Mo\nrest: 12, fill at end: false\nempty: 0 lines\nok\n"
+
+use <io/fs>
+use <io/buf>
+
+const string PATH = "/tmp/sushi_bufread_generic_lines.txt"
+const string EMPTY = "/tmp/sushi_bufread_generic_empty.txt"
+
+fn count_lines@(B: BufRead)(poke B src, bool show) i64 | IoError:
+    let i64 count = 0
+    let bool done = false
+    while (not done):
+        match src.read_line()??:
+            Maybe.Some(line) ->
+                if (show):
+                    println("[{line}]")
+                count := count + 1
+            Maybe.None ->
+                done := true
+    return Result.Ok(count)
+
+fn first_then_fill@(B: BufRead)(poke B src) ~ | IoError:
+    let string head = src.read(2)??
+    println("first: {head}")
+    let i64 rest = 0
+    while (src.fill()??):
+        rest := rest + src.read_bytes(64)??.len()
+    println("rest: {rest}, fill at end: {src.fill()??}")
+    return Result.Ok(~)
+
+fn write_file(string path, string text) ~ | IoError:
+    let File w = open(path, FileMode.Write())??
+    w.write(text)??
+    w.close()??
+    return Result.Ok(~)
+
+fn run() ~ | IoError:
+    write_file(PATH, "Mostly\n\nHarmless")??
+    write_file(EMPTY, "")??
+    let BufReader@(File) r = BufReader.new(nom open(PATH, FileMode.Read())??, 4)
+    let i64 n = count_lines(poke r, true)??
+    println("{n} lines")
+    let BufReader@(File) again = BufReader.new(nom open(PATH, FileMode.Read())??, 4)
+    first_then_fill(poke again)??
+    let BufReader@(File) none = BufReader.new(nom open(EMPTY, FileMode.Read())??, 4)
+    let i64 zero = count_lines(poke none, false)??
+    println("empty: {zero} lines")
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) ->
+            println("ok")
+        Result.Err(_) ->
+            code := 1
+    remove_all(PATH)
+    remove_all(EMPTY)
+    return code

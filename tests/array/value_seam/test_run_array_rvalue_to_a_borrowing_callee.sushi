@@ -29,5 +29,5 @@ fn main() i32:
     let i32 parts = "a,b,c".split(",").clone_each().collect().len() as i32
     println("parts {parts}")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

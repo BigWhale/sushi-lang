@@ -1,0 +1,16 @@
+# secure_range of an empty range (min == max, or min > max) gives Err and does not trap.
+# EXPECT_STDOUT_EXACT: "equal: Err\nreversed: Err\nlimits: Err\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn show(i64 min, i64 max) string:
+    match secure_range(min, max):
+        Result.Ok(_) -> return "Ok"
+        Result.Err(_) -> return "Err"
+
+fn main() i32:
+    println("equal: {show(3, 3)}")
+    println("reversed: {show(7, 1)}")
+    println("limits: {show(9223372036854775807, -9223372036854775807 - 1)}")
+    return 0

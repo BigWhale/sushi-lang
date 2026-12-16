@@ -1,0 +1,14 @@
+# C2 against a method that a Sushi-source stdlib module declares on a built-in type
+# (`string.parse_u8` in <collections/strings>). That method is visible everywhere (R1),
+# so an extension of its name is refused at its declaration, private or public, with no
+# import of the module.
+# EXPECT_ERROR_CODES_EXACT: CE2097, CE2097
+extend string parse_u8() Maybe@(u8):
+    return Maybe.None()
+
+public extend string parse_u16() Maybe@(u16):
+    return Maybe.None()
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -643,14 +643,14 @@ fn main() i32:
 Delete a file from the filesystem.
 
 ```sushi
-fn remove(string path) i32 | FileError
+fn remove(string path) ~ | FileError
 ```
 
 **Parameters:**
 - `path` - Path to the file to delete
 
 **Returns:**
-- `Result.Ok(0)` - File successfully deleted
+- `Result.Ok(~)` - File successfully deleted
 - `Result.Err(e)` - Failed to delete file (doesn't exist, permission denied, etc.)
 
 **Example:**
@@ -676,7 +676,7 @@ fn main() i32:
 Rename or move a file or directory.
 
 ```sushi
-fn rename(string old_path, string new_path) i32 | FileError
+fn rename(string old_path, string new_path) ~ | FileError
 ```
 
 **Parameters:**
@@ -684,7 +684,7 @@ fn rename(string old_path, string new_path) i32 | FileError
 - `new_path` - New path
 
 **Returns:**
-- `Result.Ok(0)` - Successfully renamed/moved
+- `Result.Ok(~)` - Successfully renamed/moved
 - `Result.Err(e)` - Failed (source doesn't exist, permission denied, etc.)
 
 **Example:**
@@ -960,7 +960,7 @@ fn main() i32:
 Create a new directory with specified permissions.
 
 ```sushi
-fn mkdir(string path, i32 mode) i32 | FileError
+fn mkdir(string path, i32 mode) ~ | FileError
 ```
 
 **Parameters:**
@@ -968,7 +968,7 @@ fn mkdir(string path, i32 mode) i32 | FileError
 - `mode` - Permissions in octal format (e.g., 0o755, 0o700)
 
 **Returns:**
-- `Result.Ok(0)` - Directory created successfully
+- `Result.Ok(~)` - Directory created successfully
 - `Result.Err(e)` - Failed (already exists, permission denied, parent doesn't exist)
 
 **Example:**
@@ -998,14 +998,14 @@ fn main() i32:
 Remove an empty directory.
 
 ```sushi
-fn rmdir(string path) i32 | FileError
+fn rmdir(string path) ~ | FileError
 ```
 
 **Parameters:**
 - `path` - Directory path to remove
 
 **Returns:**
-- `Result.Ok(0)` - Directory removed successfully
+- `Result.Ok(~)` - Directory removed successfully
 - `Result.Err(e)` - Failed (doesn't exist, not empty, permission denied)
 
 **Example:**
@@ -1268,7 +1268,7 @@ A **second descriptor over the same open file description**. The offset is share
 this is for the shared-listener pattern and not for concurrent reads of one file —
 `fd_pread` and `fd_pwrite` are that. `File.share()` is written on it.
 
-### `fd_close(i32 fd) i32 | FileError`
+### `fd_close(i32 fd) ~ | FileError`
 
 Close one descriptor. The function calls `close(2)` one time, and does not call it again
 after `EINTR`.

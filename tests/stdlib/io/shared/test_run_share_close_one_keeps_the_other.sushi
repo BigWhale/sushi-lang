@@ -32,5 +32,5 @@ fn main() i32:
     let string b = close_the_original("share_close_probe.txt").realise("failed")
     println("original closed, copy reads: {b}")
 
-    remove("share_close_probe.txt").realise(0)
+    remove("share_close_probe.txt")
     return 0

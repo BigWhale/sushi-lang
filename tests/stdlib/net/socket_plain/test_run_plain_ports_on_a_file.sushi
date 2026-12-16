@@ -23,5 +23,5 @@ fn main() i32:
     let i32 fd = fd_open("/dev/null", 0, 0).realise(-1)
     show("local_port", sock_local_port(fd))
     show("peer_port", sock_peer_port(fd))
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

@@ -16,5 +16,5 @@ fn main() i32:
     println("file {fd_isatty(fd)}")
     println("captured stdout {fd_isatty(1)}")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     return 0

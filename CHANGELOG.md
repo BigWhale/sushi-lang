@@ -23,6 +23,27 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`<collections/string_builder>`.** `StringBuilder` and its six methods have their own
   module, which imports no I/O module. `use <collections/strings>` still gives
   `StringBuilder`: the module re-exports the new one with `public use`.
+- **`rotate_left(u32 n)` and `rotate_right(u32 n)` are built-in methods** on each integer
+  type. Each call is one `llvm.fshl` or `llvm.fshr`, and the count is taken modulo the
+  width. `crypto/sha2` and `random` use them in place of their own rotate helpers.
+- **`<io/buf>`: the `BufRead` perk.** `public perk BufRead: Reader` has `fill()` and
+  `read_line()`, and `BufReader@(R)` implements it. A generic written `@(B: BufRead)` can
+  read lines from any buffered reader.
+- **`<encoding/hex>`: `encode_upper`.** It writes two upper-case hex digits for each byte.
+- **`<encoding/binary>`: `put_u16_le`, `put_u16_be`, `put_u32_le`, `put_u32_be`,
+  `put_u64_le` and `put_u64_be` on `u8[]`.** Each one writes a value in place at an offset.
+  It gives `false` and writes nothing when the value does not fit.
+- **`<encoding/crc32>`: the opaque `Crc32` hasher** (`new`, `update`, `finish`). `finish`
+  does not consume the hasher.
+- **`<random/secure>`: `secure_range(min, max)`.** It gives a random `i64` in [min, max)
+  from the operating system, with no modulo bias. An empty range gives `StdError.Error`.
+- **`Duration.is_zero()` and `Duration.abs()`.** `abs` saturates: the most negative
+  duration gives the most positive one.
+- **`DateTime.civil_date()`.** It gives the year, the month and the day with one
+  calculation. Its answers are the same as `year()`, `month()` and `day()`.
+- **`Term.size()`.** It gives `(columns, rows)` of the terminal with one `ioctl`. It gives
+  `None` in the cases where `width()` or `height()` gives `None`, and also when one of the
+  two values is 0.
 
 ### Changed
 
@@ -52,6 +73,11 @@ All notable changes to Sushi Lang will be documented in this file.
 - **Breaking: `char.is_ascii_alphabetic()` is now `char.is_ascii_alpha()`.** The `char`
   method has the name of the `u8` method. The old name is an unknown method (CE2008). There
   is no alias: change each call to `is_ascii_alpha()`.
+- **Breaking: `remove`, `rmdir`, `mkdir`, `rename` and `fd_close` of `<io/files>` and
+  `chdir` of `<sys/process>` answer `~ | FileError`.** Each function answered
+  `i32 | FileError`, and its Ok was always `0`. Now the Ok is `Result.Ok(~)`. A call that
+  binds the value (`let i32 rc = chdir(p)??`) or gives a default (`remove(p).realise(-1)`)
+  does not compile: write `chdir(p)??`, test the answer with `.is_ok()`, or `match` it.
 - **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
   first build that loads a stdlib module written in Sushi parses it and writes the tree to
   `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the

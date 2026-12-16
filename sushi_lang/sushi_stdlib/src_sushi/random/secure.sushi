@@ -84,3 +84,31 @@ public fn secure_u64() u64 | StdError:
     foreach(i in 0..8):
         value := (value << 8) | (bytes[i] as u64)
     return Result.Ok(value)
+
+##:
+Gives a random i64 in the range [min, max) from the operating system. Each value in the
+range has the same probability: the function rejects the values that would give a bias, and
+asks again. The range can be as wide as the full `i64` range, and the function never
+overflows.
+
+- Parameter min: The lowest value that the function can give.
+- Parameter max: The value after the highest value that the function can give.
+- Returns: A value that is not less than `min` and is less than `max`.
+- Errors: `StdError.Error` when `min` is not less than `max` (the range is empty), or when
+  `getentropy()` fails.
+- Example:
+  ```sushi
+  let i64 die = secure_range(1, 7)??
+  println("{die >= 1 and die < 7}")
+  ```
+  This prints `true`.
+:##
+public fn secure_range(i64 min, i64 max) i64 | StdError:
+    if (min >= max):
+        return Result.Err(StdError.Error)
+    let u64 span = (max as u64).wrapping_sub(min as u64)
+    let u64 threshold = span.wrapping_neg() % span
+    let u64 x = secure_u64()??
+    while (x < threshold):
+        x := secure_u64()??
+    return Result.Ok(((min as u64).wrapping_add(x % span)) as i64)

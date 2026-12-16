@@ -12,5 +12,5 @@ fn main() i32:
         Result.Err(FileError.IsDirectory) -> println("IsDirectory")
         Result.Err(_) -> println("Other")
     println(exists(dst))
-    remove(dst).realise(-1)
+    remove(dst)
     return 0

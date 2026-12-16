@@ -357,7 +357,8 @@ type-suffixed variants):
 - Integer helpers (`<math/int>`, no import): `a.gcd(b)`, `a.lcm(b)` and `a.checked_lcm(b)`
   (the result is the unsigned twin), `a.pow(e)` with `checked_pow`, `saturating_pow`
   and `wrapping_pow` (`e` is a `u32`), `a.clamp(lo, hi)` (the bounds are put in
-  order first) and `a.swap_bytes()` on each integer type
+  order first), `a.swap_bytes()`, and `a.rotate_left(n)` and `a.rotate_right(n)` (`n` is
+  a `u32`, taken modulo the width) on each integer type
 
 ### Time (`use <time>`)
 
@@ -430,6 +431,7 @@ The module is Sushi source (`src_sushi/random/secure.sushi`). The bytes come fro
 - `fill_secure(poke u8[] buf)` - Fill the buffer with random bytes; `StdError.Error` when `getentropy()` fails
 - `secure_bytes(i64 n)` - An array of `n` random bytes; `StdError.Error` when `n` is negative or `getentropy()` fails
 - `secure_u64()` - A random `u64` with 64 random bits; `StdError.Error` when `getentropy()` fails
+- `secure_range(i64 min, i64 max)` - A random `i64` in [min, max) with no bias; `StdError.Error` when the range is empty or `getentropy()` fails
 
 ### Environment (`use <sys/env>`)
 
@@ -442,6 +444,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 ### Encoding (`use <encoding/hex>`, `use <encoding/base64>`)
 
 - `encode(u8[] data)` - Write bytes as text (two lower-case hex digits per byte, or padded Base64)
+- `encode_upper(u8[] data)` - Write bytes as two upper-case hex digits per byte (`<encoding/hex>` only)
 - `decode(string text)` - Read the text back as bytes; a `HexError` or a `Base64Error` when it does not decode
 - Each module has `encode` and `decode`: import two of them with `as` (`use <encoding/base64> as b64`)
 
@@ -449,6 +452,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `read_u16_le(i64 at)` ... `read_u64_be(i64 at)` - Read a fixed-width unsigned integer from a `u8[]` at an offset, in either byte order; `Maybe.None()` when it does not fit
 - `push_u16_le(v)` ... `push_u64_be(v)` - Append the bytes of a fixed-width unsigned integer to a `u8[]`, in either byte order
+- `put_u16_le(i64 at, v)` ... `put_u64_be(i64 at, v)` - Write the bytes of a fixed-width unsigned integer into a `u8[]` at an offset, in place; `false` and no write when it does not fit
 
 ### Cryptography (`use <crypto/hmac>`)
 
@@ -467,6 +471,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `crc32(u8[] data)` - The CRC-32 of the bytes (gzip, zip and PNG), as a `u32`
 - `crc32_update(u32 crc, u8[] data)` - Continue a CRC-32 over more bytes; start with 0
+- `Crc32`: `new()`, `update(u8[] data)`, `finish()` - The same CRC, in pieces; `finish` does not consume the value
 - A CRC finds accidental changes. It is not a digest.
 
 ### Encoding (`use <encoding/msgpack>`)

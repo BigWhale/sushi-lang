@@ -26,5 +26,5 @@ fn main() i32:
     let string state = read_then_close("contract_close_probe.txt").realise("failed")
     println("{state}")
 
-    remove("contract_close_probe.txt").realise(0)
+    remove("contract_close_probe.txt")
     return 0

@@ -7,7 +7,6 @@ formatters ship as Sushi source. One import gives both halves. Every method here
 and total, so a call gives the value directly, with no `??`. The import also gives
 `StringBuilder` of `<collections/string_builder>`, through a `public use`.
 :##
-use <collections/strings>
 public use <collections/string_builder>
 
 ##: The value of each byte as a digit: 0-9 for `0`-`9`, 10-35 for `A`-`Z` and `a`-`z`, else 36. :##

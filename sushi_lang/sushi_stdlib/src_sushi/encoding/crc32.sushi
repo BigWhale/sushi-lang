@@ -5,6 +5,9 @@ This is the CRC of gzip, zip and PNG: reflected, polynomial `0xEDB88320`, with t
 and the end value of all bits set. It is the same value as `crc32` of zlib. A CRC finds
 accidental changes in data. It is not a digest and it gives no protection against an
 attacker.
+
+`crc32` gives the CRC of one array. `crc32_update` and the `Crc32` hasher continue a CRC
+over more arrays.
 :##
 
 ##:
@@ -430,3 +433,54 @@ public fn crc32_update(u32 crc, u8[] data) u32:
         state := CRC32_TABLE[(state ^ (data[i] as u32)) & 0xff] ^ (state >> 8)
         i := i + 1
     return state ^ 0xFFFFFFFF
+
+##:
+A CRC-32 computation in progress. The struct is opaque: use `new`, `update` and `finish`.
+:##
+public opaque struct Crc32:
+    ##: The CRC-32 of the bytes so far. :##
+    u32 crc
+
+##:
+Starts a CRC-32 computation.
+
+- Returns: A `Crc32` with no bytes taken. Its value is 0.
+- Example:
+```sushi
+let Crc32 h = Crc32.new()
+h.update("123456789".as_bytes())
+println(h.finish())
+```
+:##
+public extend Crc32 static new() Crc32:
+    return Crc32(0)
+
+##:
+Takes more bytes into the computation.
+
+- Parameter data: The next bytes. An empty array changes nothing.
+- Example:
+```sushi
+let Crc32 h = Crc32.new()
+h.update("1234".as_bytes())
+h.update("56789".as_bytes())
+println(h.finish())
+```
+:##
+public extend Crc32 update(poke self, u8[] data) ~:
+    self.crc := crc32_update(self.crc, data)
+
+##:
+Gives the CRC-32 of the bytes so far. The computation does not end: a later `update`
+continues the same CRC.
+
+- Returns: The CRC-32 value. With no bytes, 0.
+- Example:
+```sushi
+let Crc32 h = Crc32.new()
+h.update("123456789".as_bytes())
+println(h.finish())
+```
+:##
+public extend Crc32 finish() u32:
+    return self.crc

@@ -22,7 +22,8 @@ the default methods of `Reader` come with it; a program that buffers a `File` im
 satisfies `Writer`. A `File` and a `TcpStream` are buffered by the same code. Both
 buffered types satisfy the contract they wrap: a `BufReader@(File)` is a `Reader` and a
 `BufWriter@(File)` is a `Writer`, so a generic written over the contract takes the
-buffered handle and the plain one alike.
+buffered handle and the plain one alike. A `BufReader@(R)` is also a `BufRead`
+([below](#the-bufread-contract)).
 
 | type | constructor | reads / writes | ends with |
 |---|---|---|---|
@@ -295,9 +296,47 @@ fn main() i32:
         Result.Err(_) -> return 1
 ```
 
-The extra verbs only a buffer can offer -- `read_line`, `lines`, `fill`,
-`write_line` -- stay concrete methods of the buffered type. A contract for that direction
-(Rust's `BufRead`) does not exist.
+## The `BufRead` contract
+
+`<io/buf>` declares one more perk, `BufRead`, the contract of a reader that holds a buffer.
+It has two methods, `fill()` and `read_line()`, with the rules of the two sections above.
+`BufReader@(R)` implements it. `BufRead` is a subperk of `Reader` (`perk BufRead: Reader`),
+so a type that implements `BufRead` must implement `Reader` too
+([CE4022](../../error-catalog.md#ce4022)), and a generic written `@(B: BufRead)` can call
+`read`, `read_bytes`, `read_text` and `read_all` as well. A plain `File` is a `Reader`
+and not a `BufRead`, so it is refused at such a call
+([CE4006](../../error-catalog.md#ce4006)).
+
+```sushi
+use <io/fs>
+use <io/buf>
+
+fn count_lines@(B: BufRead)(poke B src) i64 | IoError:
+    let i64 count = 0
+    let bool done = false
+    while (not done):
+        match src.read_line()??:
+            Maybe.Some(_) ->
+                count := count + 1
+            Maybe.None ->
+                done := true
+    return Result.Ok(count)
+
+fn run(string path) i64 | IoError:
+    let BufReader@(File) r = BufReader.new(nom open(path, FileMode.Read())??, 8192)
+    return Result.Ok(count_lines(poke r)??)
+
+fn main() i32:
+    match run("data.txt"):
+        Result.Ok(n) ->
+            println("{n} lines")
+            return 0
+        Result.Err(_) -> return 1
+```
+
+The perk is in `<io/buf>` and not in `<io/contracts>`, so a program that does not use
+`<io/buf>` does not read it. `lines()` and `write_line()` stay concrete methods of the
+buffered types: `lines()` takes the reader, and its answer is a type of this module.
 
 ## Cost
 

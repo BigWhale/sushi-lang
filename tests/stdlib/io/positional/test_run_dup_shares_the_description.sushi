@@ -18,14 +18,14 @@ fn main() i32:
     let i32 copy = fd_dup(fd).realise(-1)
     if (copy < 0 or copy == fd):
         println("dup failed")
-        fd_close(fd).realise(-1)
+        fd_close(fd)
         return 1
     println("two descriptors")
 
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     let u8[] empty = from([0])
     let u8[] got = fd_pread(copy, 0 as i64, 1).realise(empty)
     println("still readable {got.get(0).realise(0)}")
 
-    fd_close(copy).realise(-1)
+    fd_close(copy)
     return 0

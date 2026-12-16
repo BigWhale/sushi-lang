@@ -31,5 +31,5 @@ fn main() i32:
             println("{text}")
         Result.Err(_) -> println("reopen failed")
 
-    remove("write_at_probe.txt").realise(0)
+    remove("write_at_probe.txt")
     return 0

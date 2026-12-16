@@ -16,10 +16,10 @@ fn main() i32:
     let string src = "/tmp/sushi_copy_errors_src.txt"
     let string dst = "/tmp/sushi_copy_errors_dst.txt"
     let i32 fd = fd_open(src, 1, 420).realise(-1)
-    fd_close(fd).realise(-1)
+    fd_close(fd)
     println(name(copy("/tmp/sushi_copy_errors_absent.txt", dst)))
     println(name(copy(src, "/tmp/sushi_copy_errors_no_dir/dst.txt")))
     println(name(copy("/tmp", dst)))
-    remove(src).realise(-1)
-    remove(dst).realise(-1)
+    remove(src)
+    remove(dst)
     return 0

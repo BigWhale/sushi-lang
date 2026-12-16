@@ -19,12 +19,12 @@ fn main() i32:
     let i32 fd = fd_open("/dev/null", 0, 0).realise(-1)
     let i32 copy = sock_dup(fd).realise(-1)
     println("file copied {copy >= 0 and copy != fd}")
-    fd_close(copy).realise(-1)
-    fd_close(fd).realise(-1)
+    fd_close(copy)
+    fd_close(fd)
 
     match sock_dup(fd):
         Result.Ok(v) ->
             println("closed wrong: Ok({v})")
-            fd_close(v).realise(-1)
+            fd_close(v)
         Result.Err(e) -> println("closed {name(e)}")
     return 0
