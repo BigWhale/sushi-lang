@@ -208,13 +208,15 @@ class UnitReuse:
     """The reuse decisions of one build."""
 
     def __init__(self, stdlib_directory: Optional[Path], library_directory: Path,
-                 key_of: KeyOf) -> None:
+                 key_of: KeyOf, suffix: str = ".o") -> None:
         # `~/.sushi/cache/compiler/stdlib/<global key>/`, or None when the per-user cache
         # is not the user's alone: no stdlib unit is reused then.
         self.stdlib_directory = stdlib_directory
         # `__sushi_cache__/reuse/<global key>/`: the source library units.
         self.library_directory = library_directory
         self.key_of = key_of
+        # `.o`, or `.bc` for the bitcode of an LTO build.
+        self.suffix = suffix
         self._decisions: dict[str, _Decision] = {}
         self.fell_back: list[str] = []
 
@@ -222,7 +224,7 @@ class UnitReuse:
         return self.library_directory if unit.from_library else self.stdlib_directory
 
     def object_path(self, unit: "Unit", key: str) -> Path:
-        return self._directory(unit) / f"{unit.name}.{key[:12]}.o"
+        return self._directory(unit) / f"{unit.name}.{key[:12]}{self.suffix}"
 
     def record_path(self, unit: "Unit", key: str) -> Path:
         return self._directory(unit) / f"{unit.name}.{key[:12]}.json"

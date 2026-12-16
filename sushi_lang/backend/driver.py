@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Iterator, Optional
 from llvmlite import ir, binding as llvm
 
 from sushi_lang.backend.link_plan import NO_LINK_INPUTS, LinkInputs, LinkPlan, run_link
+from sushi_lang.backend.lto import internalize
+from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.semantics.units import Unit
 
 if TYPE_CHECKING:
@@ -45,10 +47,14 @@ class LLVMDriver:
         self.codegen = codegen
 
     def _verify_and_optimize(self, llmod: llvm.ModuleRef, opt: str, verify: bool,
-                             label: str = "") -> None:
+                             label: str = "", lto: bool = False) -> None:
+        """Verify and optimize `llmod`. With `lto`, the module holds the whole program, and
+        its definitions become internal before the optimizer runs (`backend/lto.py`)."""
         optimizer = self.codegen.optimizer
         if verify:
             optimizer.verify(llmod, f"pre-optimization{label}")
+        if lto:
+            internalize(llmod)
         if opt != "none":
             optimizer.optimize(llmod, opt)
         if verify:
@@ -65,6 +71,7 @@ class LLVMDriver:
         keep_object: bool = False,
         main_expects_args: bool = False,
         link: LinkInputs = NO_LINK_INPUTS,
+        lto: bool = False,
     ) -> Optional[Path]:
         """Compile every unit into one module, and link it to the native executable `out`.
         With no `out`, the module is verified and optimized, and nothing is written."""
@@ -81,7 +88,7 @@ class LLVMDriver:
         cg.stdlib.link_stdlib_modules(llmod, cg.declaration_table())
 
         tm = cg.optimizer.ensure_target(llmod, opt)
-        self._verify_and_optimize(llmod, opt, verify)
+        self._verify_and_optimize(llmod, opt, verify, lto=lto)
 
         cg.module = llvm.parse_assembly(str(llmod))
 
@@ -131,6 +138,32 @@ class LLVMDriver:
         tm = self.codegen.optimizer.ensure_target(llmod, opt)
         self._verify_and_optimize(llmod, opt, verify, f" ({unit_name})")
         return tm.emit_object(llmod)
+
+    def unit_bitcode(self, mod_ir: ir.Module, unit_name: str, verify: bool = True) -> bytes:
+        """The bitcode of the module of one unit (`build_module_single_unit`), before
+        optimization: the cache entry of the unit in an LTO build."""
+        llmod = llvm.parse_assembly(str(mod_ir))
+        self.codegen.optimizer.ensure_target(llmod)
+        if verify:
+            self.codegen.optimizer.verify(llmod, f"pre-optimization ({unit_name})")
+        return llmod.as_bitcode()
+
+    def link_lto(self, bitcode_paths: list[Path], out: Path, opt: str, cc: str = "cc",
+                 debug: bool = False, verify: bool = True,
+                 link: LinkInputs = NO_LINK_INPUTS) -> Path:
+        """Link the bitcode of each unit and of the stdlib into one module, optimize the
+        whole program, and link its one object to the native executable `out`."""
+        if not bitcode_paths:
+            raise_internal_error("CE0000", detail="an LTO link with no unit bitcode")
+        cg = self.codegen
+        llmod = llvm.parse_bitcode(bitcode_paths[0].read_bytes())
+        for path in bitcode_paths[1:]:
+            llmod.link_in(llvm.parse_bitcode(path.read_bytes()))
+        cg.stdlib.link_stdlib_modules(llmod, cg.declaration_table())
+
+        tm = cg.optimizer.ensure_target(llmod, opt)
+        self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=True)
+        return self.link_executable(llmod, out, cc, debug, tm=tm, link=link)
 
     def compile_stdlib_to_object(self, stdlib_unit: str, opt: str = "mem2reg") -> bytes:
         """Compile stdlib bitcode files to a single object file."""

@@ -78,8 +78,15 @@ when you add or change a flag, change the driver, compare IR, or build a library
   `O1` (CE3027; `LTO_OPT_LEVELS` in `options.py`) and with `--lib` (CE3028), before the
   source is read; with `--lib-info` it warns CW0003. The default level is `mem2reg`, so a
   fixture with `--lto` spells `--opt` too.
-- Today no stage reads `BuildOptions.lto`: a valid `--lto` build is the same as a build
-  without it (ruling U8 of the unit-graph work adds the LTO link).
+- The incremental path (`pipeline.py:_compile_incremental`) stores the bitcode of each
+  unit before optimization (`LLVMDriver.unit_bitcode`; `.bc`, `CacheManager.artifact_suffix`,
+  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode and
+  the stdlib bitcode (`link_stdlib_modules`) into one module. The monolithic path
+  (`compile_multi_unit`) already has one module. Both call `backend/lto.py:internalize`
+  before the optimizer: every definition but `main` becomes internal. The link goes
+  through `LinkPlan`, as each link does.
+- A fixture that reads the IR (`EXPECT_IR_*`) sees the module of the whole program after
+  inlining: a function of the program is often gone.
 
 ## Other flags
 

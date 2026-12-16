@@ -17,7 +17,9 @@ All notable changes to Sushi Lang will be documented in this file.
   build read from the stdlib AST cache.
 - **`sushic --lto`.** The flag asks for the optimizer to see the whole program as one
   module. It is valid only with `--opt O1`, `O2` or `O3` (CE3027), and not with `--lib`
-  (CE3028). In this version the build is the same as without the flag.
+  (CE3028). The build caches the bitcode of each unit, links it with the bitcode of the
+  standard library into one module, makes every definition but `main` internal, runs the
+  optimizer over the whole program, and links one object.
 - **`<collections/string_builder>`.** `StringBuilder` and its six methods have their own
   module, which imports no I/O module. `use <collections/strings>` still gives
   `StringBuilder`: the module re-exports the new one with `public use`.

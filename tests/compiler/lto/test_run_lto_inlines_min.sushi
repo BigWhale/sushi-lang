@@ -1,0 +1,18 @@
+# With `--lto`, the optimizer sees the whole program: it inlines a small public function
+# of another unit into the loop of `main`, and the function is internal, so no symbol of
+# it stays in the binary (U8).
+# COMPILER_FLAGS: --opt O2 --lto
+# EXPECT_STDOUT_EXACT: "55\n"
+# EXPECT_BINARY_SYMBOL: main
+# EXPECT_BINARY_NO_SYMBOL: small
+
+use "helpers/small"
+
+fn main() i32:
+    let i32 total = 0
+    let i32 i = 0
+    while (i < 10):
+        total := total + small(i)
+        i := i + 1
+    println(total)
+    return 0

@@ -1,0 +1,24 @@
+# The FFI fixture of the dead-strip link, built with `--lto`: a function of libc, a public
+# variable of another unit, and a function of a library that a `link` clause names all
+# still link and run. The Sushi function of the other unit becomes internal, and the
+# optimizer inlines it (U8).
+# COMPILER_FLAGS: --opt O2 --lto
+# EXPECT_STDOUT_EXACT: "15\n42\n3413997946\n"
+# EXPECT_BINARY_SYMBOL: main
+# EXPECT_BINARY_NO_SYMBOL: helpers$lto_counter$bump
+
+use "helpers/lto_counter"
+
+unsafe external "C" as libc because "the length of a C string":
+    fn strlen(string s) i64 = "strlen"
+
+unsafe external "C" link "z" as zlib because "CRC-32 from zlib":
+    fn crc32(u64 crc, string buf, u32 len) u64 = "crc32"
+
+fn main() i32:
+    println(libc.strlen("Mostly Harmless"))
+    bump()
+    count := count + 1
+    println(count)
+    println(zlib.crc32(0, "Mostly Harmless", 15))
+    return 0

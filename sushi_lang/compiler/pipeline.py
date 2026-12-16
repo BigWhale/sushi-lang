@@ -628,7 +628,8 @@ def _unit_reuse(options: BuildOptions, cache: CacheManager, incremental: bool,
 
     def key_of(unit: Unit, copies: list, drops: frozenset) -> str:
         return compute_unit_fingerprint(unit, unit_manager, copies, drop_types=drops)
-    return UnitReuse(cache.user_stdlib_path, cache.library_reuse_path, key_of)
+    return UnitReuse(cache.user_stdlib_path, cache.library_reuse_path, key_of,
+                     suffix=cache.artifact_suffix)
 
 
 def _analyse(unit_manager: UnitManager, compilation_order: list[Unit],
@@ -848,7 +849,8 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
                                   verify=not options.no_verify,
                                   keep_object=options.keep_object,
                                   main_expects_args=analyzer.main_expects_args,
-                                  link=_link_inputs(analyzer, options, compilation_order))
+                                  link=_link_inputs(analyzer, options, compilation_order),
+                                  lto=options.lto)
         if links:
             written = "native binary"
 
@@ -864,7 +866,8 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
                          options: BuildOptions, stdlib_units, unit_manager,
                          cache: CacheManager, char_scans: frozenset[str],
                          references: dict[str, frozenset[str]]) -> int:
-    """Incremental compilation path: per-unit .o caching.
+    """Incremental compilation path: per-unit .o caching. An LTO build caches the bitcode
+    of each unit before optimization (`.bc`) and links it all in one module (U8).
 
     The module of every unit that the cache does not hold is built before the first
     object is written, so an internal error of the emitter leaves no output behind.
@@ -937,9 +940,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             cached.append(unit.name)
             print(f"  {unit.name:<30s} [cached]")
         else:
-            obj_bytes = driver.compile_single_unit_to_object(
-                module, unit.name, opt=options.opt, verify=not options.no_verify,
-            )
+            if options.lto:
+                obj_bytes = driver.unit_bitcode(module, unit.name,
+                                                verify=not options.no_verify)
+            else:
+                obj_bytes = driver.compile_single_unit_to_object(
+                    module, unit.name, opt=options.opt, verify=not options.no_verify,
+                )
             if stored.get(unit.name) is not None:
                 publish_atomically(obj_path, obj_bytes)
             else:
@@ -954,7 +961,8 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
         if record is not None and not reuse.record_path(unit, key).is_file():
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
 
-    for stdlib_unit in sorted(stdlib_units):
+    # An LTO link takes the stdlib bitcode itself (`LLVMDriver.link_lto`).
+    for stdlib_unit in [] if options.lto else sorted(stdlib_units):
         bc_paths = cg.stdlib._resolve_stdlib_unit(stdlib_unit)
         if not bc_paths:
             # Virtual/source stdlib unit (e.g. collections/hashmap, collections/iter):
@@ -972,8 +980,13 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     codegen_time = time.monotonic() - t0
 
     t1 = time.monotonic()
-    driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
-                             link=_link_inputs(analyzer, options, compilation_order))
+    link = _link_inputs(analyzer, options, compilation_order)
+    if options.lto:
+        driver.link_lto(obj_paths, out_path, opt=options.opt, cc="cc", debug=options.dump_ll,
+                        verify=not options.no_verify, link=link)
+    else:
+        driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
+                                 link=link)
     link_time = time.monotonic() - t1
 
     total_units = len(compilation_order)
@@ -990,7 +1003,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     link_desc = f"{total_units} units"
     if stdlib_count:
         link_desc += f" + {stdlib_count} stdlib"
-    print(f"Linking: {link_desc} in {link_time:.2f}s")
+    print(f"Linking{' (LTO)' if options.lto else ''}: {link_desc} in {link_time:.2f}s")
 
     from sushi_lang.compiler.cli import COMMAND_LINE
     from sushi_lang.internals import errors as er

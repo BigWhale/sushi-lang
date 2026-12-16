@@ -609,7 +609,23 @@ command line with [CE3027](error-catalog.md#ce3027). The default level is `mem2r
 with `--lib` is [CE3028](error-catalog.md#ce3028). With `--lib-info`, the flag has no
 effect ([CW0003](error-catalog.md#cw0003)).
 
-In this version the compiler checks the flag, and the build is the same as without it.
+What the LTO build does:
+
+- Each unit of the program is compiled to LLVM bitcode, before optimization. The build
+  links the bitcode of all the units, and the bitcode of the standard library modules that
+  the program uses, into one module.
+- Only `main` stays an external symbol. Each other function and global of the program
+  becomes internal, so the optimizer can inline it into its callers and remove it when no
+  code uses it. Sushi has no reverse FFI, so no C library names a Sushi symbol. A function
+  of C (an `unsafe external` block, a `link` library) is not changed.
+- The optimizer runs the pipeline of the `--opt` level one time over the whole module. The
+  build emits one object, and links it as usual: dead stripping stays on, and the `link`
+  clauses and `-L` apply.
+- The incremental cache holds the bitcode of each unit (a `.bc` file) in place of its
+  object. An edit of one unit makes the bitcode of that unit again; the link and the
+  optimization of the whole program run on each build. The cache keys of an LTO build are
+  not the keys of a build without `--lto`, so the two builds do not share entries.
+- The build report says `Linking (LTO):`.
 
 ### Recommendations
 
