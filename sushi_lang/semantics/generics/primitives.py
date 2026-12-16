@@ -38,6 +38,14 @@ _NUMBERS = _INTEGERS + (BuiltinType.F32, BuiltinType.F64)
 #: answer in each overflow mode.
 SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
 
+#: The checked methods of the integers: one `llvm.*.with.overflow` intrinsic at the call.
+#: A result out of the range of the type gives `Maybe.None()`, in each overflow mode.
+CHECKED_BINARY_METHODS = ("checked_add", "checked_sub", "checked_mul")
+CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
+
+#: The methods whose call answers `Maybe@(R)`, where R is the type of the row.
+PRIMITIVE_METHOD_MAYBE = frozenset(CHECKED_METHODS)
+
 # method name -> {receiver type: return type}. Keyed per (method, RECEIVER) because
 # to_bits() is receiver-dependent -- f32 yields u32, f64 yields u64 -- and the width is
 # the whole point. Sole authority for both questions; PRIMITIVE_METHOD_TYPES is a derived
@@ -57,6 +65,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "clamp": {t: t for t in _INTEGERS},
     "swap_bytes": {t: t for t in _INTEGERS},
     **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
+    **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},
@@ -78,6 +87,7 @@ PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     **{name: (SELF_PARAM,) for name in MINMAX_METHODS},
     "clamp": (SELF_PARAM, SELF_PARAM),
     **{name: (SELF_PARAM,) for name in SATURATING_METHODS},
+    **{name: (SELF_PARAM,) for name in CHECKED_BINARY_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.
@@ -98,7 +108,9 @@ def has_primitive_method(target_type: Type, method_name: str) -> bool:
 
 
 def primitive_method_return_type(target_type: Type, method_name: str) -> Type | None:
-    """Return type of a builtin primitive method call, or None if this pair has none."""
+    """Return type of a builtin primitive method call, or None if this pair has none. For a
+    name in `PRIMITIVE_METHOD_MAYBE` it is the payload type of the `Maybe` that the call
+    answers."""
     return PRIMITIVE_METHOD_RETURNS.get(method_name, {}).get(target_type)
 
 

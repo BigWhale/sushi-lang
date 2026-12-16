@@ -1,0 +1,4 @@
+# A second unit, so the build reports each unit that it compiles.
+
+public fn plus_one(u32 x) u32:
+    return x + 1

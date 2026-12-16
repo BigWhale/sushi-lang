@@ -15,8 +15,9 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
-`min`, `max`, `clamp`, `swap_bytes`, the saturating methods and the wrapping methods are
-**built-in methods** of the compiler. Each call is one LLVM instruction or intrinsic at the
+`min`, `max`, `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`,
+`checked_neg`, the saturating methods and the wrapping methods are **built-in methods** of
+the compiler. Each call is one LLVM instruction or intrinsic at the
 call, and a program that calls only these methods loads no stdlib module.
 
 The integer helpers (`gcd`, `lcm`, `checked_lcm`, `pow` and its checked, saturating and
@@ -183,8 +184,16 @@ The saturating methods are built-in methods too. `saturating_add` and
 `saturating_sub` compile to the LLVM intrinsics `llvm.sadd.sat` and `llvm.ssub.sat`
 (`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). `saturating_mul` compiles to
 `llvm.smul.fix.sat` (`llvm.umul.fix.sat` on an unsigned type) with the scale `0`, so it
-does not divide. Each is one intrinsic at the call. The checked methods are Sushi source. A method on a type narrower than 64
-bits computes the result in a 64-bit type and then casts it with `as`.
+does not divide. Each is one intrinsic at the call.
+
+`checked_add`, `checked_sub`, `checked_mul` and `checked_neg` are built-in methods too.
+`checked_add`, `checked_sub` and `checked_mul` compile to the LLVM intrinsics
+`llvm.sadd.with.overflow`, `llvm.ssub.with.overflow` and `llvm.smul.with.overflow`
+(`llvm.uadd.with.overflow` and the others on an unsigned type), at the call. The overflow
+bit of the intrinsic selects `Maybe.None()` or `Maybe.Some`, so `checked_mul` does not
+divide. On a signed type, `checked_neg` is `llvm.ssub.with.overflow` of `0` and the value.
+On an unsigned type, it compares the value with `0`. `checked_div` and `checked_rem` are
+Sushi source in `<math>`.
 
 ## Integer Helpers
 

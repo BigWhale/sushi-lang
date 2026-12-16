@@ -5,48 +5,25 @@ The free functions (`sqrt`, `pow`, `sin` and the others) and the constants `PI`,
 `TAU` need `use <math>`. The methods of this file on the number types (`x.abs()`,
 `a.divmod(b)`) need no import, because a method of a built-in type needs none.
 
-The checked methods of the integer types (`a.checked_add(b)` and the others) give the same
-result in each overflow mode, and they never stop the program. The methods `min`, `max`,
-`clamp`, `swap_bytes`, the saturating methods (`a.saturating_mul(b)` and the others) and
-the wrapping methods (`a.wrapping_add(b)` and the others) are built-in methods of the
-compiler, not of this file.
+The methods `checked_div` and `checked_rem` of the integer types give the same result in
+each overflow mode, and they never stop the program. The methods `min`, `max`, `clamp`,
+`swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`, `checked_neg`, the saturating
+methods (`a.saturating_mul(b)` and the others) and the wrapping methods
+(`a.wrapping_add(b)` and the others) are built-in methods of the compiler, not of this
+file.
 :##
 
 ##: The smallest i8. :##
 const i8 I8_MIN = -128
 
-##: The largest i8. :##
-const i8 I8_MAX = 127
-
 ##: The smallest i16. :##
 const i16 I16_MIN = -32_768
-
-##: The largest i16. :##
-const i16 I16_MAX = 32_767
 
 ##: The smallest i32. :##
 const i32 I32_MIN = -2_147_483_648
 
-##: The largest i32. :##
-const i32 I32_MAX = 2_147_483_647
-
 ##: The smallest i64. :##
 const i64 I64_MIN = -9_223_372_036_854_775_808
-
-##: The largest i64. :##
-const i64 I64_MAX = 9_223_372_036_854_775_807
-
-##: The largest u8. :##
-const u8 U8_MAX = 255
-
-##: The largest u16. :##
-const u16 U16_MAX = 65_535
-
-##: The largest u32. :##
-const u32 U32_MAX = 4_294_967_295
-
-##: The largest u64. :##
-const u64 U64_MAX = 18_446_744_073_709_551_615
 
 unsafe external "C" as llvm because "the LLVM math intrinsics":
     fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
@@ -643,66 +620,6 @@ public extend u64 divmod(u64 b) (u64, u64):
     return (self / b, self % b)
 
 ##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i8 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend i8 checked_add(i8 b) Maybe@(i8):
-    let i64 sum = (self as i64) + (b as i64)
-    if (sum < (I8_MIN as i64) or sum > (I8_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(sum as i8)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i8 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend i8 checked_sub(i8 b) Maybe@(i8):
-    let i64 difference = (self as i64) - (b as i64)
-    if (difference < (I8_MIN as i64) or difference > (I8_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(difference as i8)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i8 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend i8 checked_mul(i8 b) Maybe@(i8):
-    let i64 product = (self as i64) * (b as i64)
-    if (product < (I8_MIN as i64) or product > (I8_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(product as i8)
-
-##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i8 and `b` is -1.
 The quotient goes toward zero, the same as `/`.
 
@@ -745,84 +662,6 @@ public extend i8 checked_rem(i8 b) Maybe@(i8):
     if (self == I8_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
-
-##:
-Gives the negated value. Gives `Maybe.None()` when the value is the smallest i8.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i8 n = -7
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `7`.
-:##
-public extend i8 checked_neg() Maybe@(i8):
-    if (self == I8_MIN):
-        return Maybe.None()
-    return Maybe.Some(0 - self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i16 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend i16 checked_add(i16 b) Maybe@(i16):
-    let i64 sum = (self as i64) + (b as i64)
-    if (sum < (I16_MIN as i64) or sum > (I16_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(sum as i16)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i16 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend i16 checked_sub(i16 b) Maybe@(i16):
-    let i64 difference = (self as i64) - (b as i64)
-    if (difference < (I16_MIN as i64) or difference > (I16_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(difference as i16)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i16 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend i16 checked_mul(i16 b) Maybe@(i16):
-    let i64 product = (self as i64) * (b as i64)
-    if (product < (I16_MIN as i64) or product > (I16_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(product as i16)
 
 ##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
@@ -869,84 +708,6 @@ public extend i16 checked_rem(i16 b) Maybe@(i16):
     return Maybe.Some(self % b)
 
 ##:
-Gives the negated value. Gives `Maybe.None()` when the value is the smallest i16.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i16 n = -7
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `7`.
-:##
-public extend i16 checked_neg() Maybe@(i16):
-    if (self == I16_MIN):
-        return Maybe.None()
-    return Maybe.Some(0 - self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i32 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend i32 checked_add(i32 b) Maybe@(i32):
-    let i64 sum = (self as i64) + (b as i64)
-    if (sum < (I32_MIN as i64) or sum > (I32_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(sum as i32)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i32 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend i32 checked_sub(i32 b) Maybe@(i32):
-    let i64 difference = (self as i64) - (b as i64)
-    if (difference < (I32_MIN as i64) or difference > (I32_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(difference as i32)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i32 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend i32 checked_mul(i32 b) Maybe@(i32):
-    let i64 product = (self as i64) * (b as i64)
-    if (product < (I32_MIN as i64) or product > (I32_MAX as i64)):
-        return Maybe.None()
-    return Maybe.Some(product as i32)
-
-##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
 The quotient goes toward zero, the same as `/`.
 
@@ -989,95 +750,6 @@ public extend i32 checked_rem(i32 b) Maybe@(i32):
     if (self == I32_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
-
-##:
-Gives the negated value. Gives `Maybe.None()` when the value is the smallest i32.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i32 n = -7
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `7`.
-:##
-public extend i32 checked_neg() Maybe@(i32):
-    if (self == I32_MIN):
-        return Maybe.None()
-    return Maybe.Some(0 - self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of i64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i64 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend i64 checked_add(i64 b) Maybe@(i64):
-    if (b > 0 and self > I64_MAX - b):
-        return Maybe.None()
-    if (b < 0 and self < I64_MIN - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of i64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i64 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend i64 checked_sub(i64 b) Maybe@(i64):
-    if (b < 0 and self > I64_MAX + b):
-        return Maybe.None()
-    if (b > 0 and self < I64_MIN + b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of i64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i64 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend i64 checked_mul(i64 b) Maybe@(i64):
-    if (self == 0 or b == 0):
-        return Maybe.Some(0)
-    if (self > 0):
-        if (b > 0 and self > I64_MAX / b):
-            return Maybe.None()
-        if (b < 0 and b < I64_MIN / self):
-            return Maybe.None()
-    else:
-        if (b > 0 and self < I64_MIN / b):
-            return Maybe.None()
-        if (b < 0 and b < I64_MAX / self):
-            return Maybe.None()
-    return Maybe.Some(self * b)
 
 ##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
@@ -1124,82 +796,6 @@ public extend i64 checked_rem(i64 b) Maybe@(i64):
     return Maybe.Some(self % b)
 
 ##:
-Gives the negated value. Gives `Maybe.None()` when the value is the smallest i64.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some` with the negated value, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let i64 n = -7
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `7`.
-:##
-public extend i64 checked_neg() Maybe@(i64):
-    if (self == I64_MIN):
-        return Maybe.None()
-    return Maybe.Some(0 - self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u8 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend u8 checked_add(u8 b) Maybe@(u8):
-    if (self > U8_MAX - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u8 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend u8 checked_sub(u8 b) Maybe@(u8):
-    if (self < b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u8.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u8 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend u8 checked_mul(u8 b) Maybe@(u8):
-    let u64 product = (self as u64) * (b as u64)
-    if (product > (U8_MAX as u64)):
-        return Maybe.None()
-    return Maybe.Some(product as u8)
-
-##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -1238,83 +834,6 @@ public extend u8 checked_rem(u8 b) Maybe@(u8):
     if (b == 0):
         return Maybe.None()
     return Maybe.Some(self % b)
-
-##:
-Gives the negated value. Only 0 has a negated value that a u8 holds,
-so each other value gives `Maybe.None()`.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
-- Example:
-  ```sushi
-  let u8 n = 0
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `0`.
-:##
-public extend u8 checked_neg() Maybe@(u8):
-    if (self != 0):
-        return Maybe.None()
-    return Maybe.Some(self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u16 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend u16 checked_add(u16 b) Maybe@(u16):
-    if (self > U16_MAX - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u16 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend u16 checked_sub(u16 b) Maybe@(u16):
-    if (self < b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u16.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u16 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend u16 checked_mul(u16 b) Maybe@(u16):
-    let u64 product = (self as u64) * (b as u64)
-    if (product > (U16_MAX as u64)):
-        return Maybe.None()
-    return Maybe.Some(product as u16)
 
 ##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
@@ -1357,83 +876,6 @@ public extend u16 checked_rem(u16 b) Maybe@(u16):
     return Maybe.Some(self % b)
 
 ##:
-Gives the negated value. Only 0 has a negated value that a u16 holds,
-so each other value gives `Maybe.None()`.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
-- Example:
-  ```sushi
-  let u16 n = 0
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `0`.
-:##
-public extend u16 checked_neg() Maybe@(u16):
-    if (self != 0):
-        return Maybe.None()
-    return Maybe.Some(self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u32 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend u32 checked_add(u32 b) Maybe@(u32):
-    if (self > U32_MAX - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u32 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend u32 checked_sub(u32 b) Maybe@(u32):
-    if (self < b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u32.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u32 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend u32 checked_mul(u32 b) Maybe@(u32):
-    let u64 product = (self as u64) * (b as u64)
-    if (product > (U32_MAX as u64)):
-        return Maybe.None()
-    return Maybe.Some(product as u32)
-
-##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -1474,82 +916,6 @@ public extend u32 checked_rem(u32 b) Maybe@(u32):
     return Maybe.Some(self % b)
 
 ##:
-Gives the negated value. Only 0 has a negated value that a u32 holds,
-so each other value gives `Maybe.None()`.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
-- Example:
-  ```sushi
-  let u32 n = 0
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `0`.
-:##
-public extend u32 checked_neg() Maybe@(u32):
-    if (self != 0):
-        return Maybe.None()
-    return Maybe.Some(self)
-
-##:
-Adds `b` to the value. Gives `Maybe.None()` when the sum is out of the range of u64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the sum, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u64 n = 100
-  println("{n.checked_add(27).realise(0)}")
-  ```
-  This prints `127`.
-:##
-public extend u64 checked_add(u64 b) Maybe@(u64):
-    if (self > U64_MAX - b):
-        return Maybe.None()
-    return Maybe.Some(self + b)
-
-##:
-Subtracts `b` from the value. Gives `Maybe.None()` when the difference is out of the range of u64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the difference, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u64 n = 100
-  println("{n.checked_sub(27).realise(0)}")
-  ```
-  This prints `73`.
-:##
-public extend u64 checked_sub(u64 b) Maybe@(u64):
-    if (self < b):
-        return Maybe.None()
-    return Maybe.Some(self - b)
-
-##:
-Multiplies the value by `b`. Gives `Maybe.None()` when the product is out of the range of u64.
-
-It never stops the program, in each overflow mode.
-
-- Parameter b: The other value.
-- Returns: `Maybe.Some` with the product, or `Maybe.None()`.
-- Example:
-  ```sushi
-  let u64 n = 10
-  println("{n.checked_mul(12).realise(0)}")
-  ```
-  This prints `120`.
-:##
-public extend u64 checked_mul(u64 b) Maybe@(u64):
-    if (b != 0 and self > U64_MAX / b):
-        return Maybe.None()
-    return Maybe.Some(self * b)
-
-##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -1588,22 +954,3 @@ public extend u64 checked_rem(u64 b) Maybe@(u64):
     if (b == 0):
         return Maybe.None()
     return Maybe.Some(self % b)
-
-##:
-Gives the negated value. Only 0 has a negated value that a u64 holds,
-so each other value gives `Maybe.None()`.
-
-It never stops the program, in each overflow mode.
-
-- Returns: `Maybe.Some(0)` for 0, else `Maybe.None()`.
-- Example:
-  ```sushi
-  let u64 n = 0
-  println("{n.checked_neg().realise(0)}")
-  ```
-  This prints `0`.
-:##
-public extend u64 checked_neg() Maybe@(u64):
-    if (self != 0):
-        return Maybe.None()
-    return Maybe.Some(self)

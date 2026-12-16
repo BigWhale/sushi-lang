@@ -9,5 +9,6 @@ import sushi_lang.backend.types.primitives.bit_ops  # noqa: F401
 import sushi_lang.backend.types.primitives.wrapping  # noqa: F401
 import sushi_lang.backend.types.primitives.minmax  # noqa: F401
 import sushi_lang.backend.types.primitives.saturating  # noqa: F401
+import sushi_lang.backend.types.primitives.checked  # noqa: F401
 import sushi_lang.backend.types.primitives.cloning  # noqa: F401
 import sushi_lang.backend.types.primitives.chars  # noqa: F401

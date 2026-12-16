@@ -1,0 +1,45 @@
+# A checked add, sub, mul or neg is one LLVM overflow intrinsic at the call, also in the
+# trap mode. The call goes to no function of <math>, and it divides nothing.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: add_i32 @"math$
+# EXPECT_IR_HOLDS: add_i32 @llvm.sadd.with.overflow.i32
+# EXPECT_IR_LACKS: sub_u8 @"math$
+# EXPECT_IR_HOLDS: sub_u8 @llvm.usub.with.overflow.i8
+# EXPECT_IR_LACKS: mul_i64 @"math$
+# EXPECT_IR_LACKS: mul_i64 sdiv
+# EXPECT_IR_HOLDS: mul_i64 @llvm.smul.with.overflow.i64
+# EXPECT_IR_LACKS: mul_u16 @"math$
+# EXPECT_IR_HOLDS: mul_u16 @llvm.umul.with.overflow.i16
+# EXPECT_IR_LACKS: neg_i16 @"math$
+# EXPECT_IR_HOLDS: neg_i16 @llvm.ssub.with.overflow.i16
+# EXPECT_STDOUT_EXACT: "-1 0 -1 -1 -1\n9 3 42 60000 -5\n"
+
+fn add_i32(i32 a, i32 b) Maybe@(i32):
+    return a.checked_add(b)
+
+fn sub_u8(u8 a, u8 b) Maybe@(u8):
+    return a.checked_sub(b)
+
+fn mul_i64(i64 a, i64 b) Maybe@(i64):
+    return a.checked_mul(b)
+
+fn mul_u16(u16 a, u16 b) Maybe@(u16):
+    return a.checked_mul(b)
+
+fn neg_i16(i16 a) Maybe@(i16):
+    return a.checked_neg()
+
+fn main() i32:
+    let i32 r1 = add_i32(2147483647, 1).realise(-1)
+    let u8 r2 = sub_u8(0, 1).realise(0)
+    let i64 r3 = mul_i64(-9_223_372_036_854_775_808, -1).realise(-1)
+    let i32 r4 = (mul_u16(300, 300).realise(0) as i32) - 1
+    let i16 r5 = neg_i16(-32768).realise(-1)
+    println("{r1} {r2} {r3} {r4} {r5}")
+    let i32 s1 = add_i32(4, 5).realise(-1)
+    let u8 s2 = sub_u8(5, 2).realise(0)
+    let i64 s3 = mul_i64(6, 7).realise(-1)
+    let u16 s4 = mul_u16(200, 300).realise(0)
+    let i16 s5 = neg_i16(5).realise(0)
+    println("{s1} {s2} {s3} {s4} {s5}")
+    return 0
