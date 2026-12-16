@@ -1,0 +1,28 @@
+# Term.size() reads the columns and the rows in one call. plain and forced have no size,
+# and a stream that is not a terminal has no size. size() agrees with width() and height().
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "none agree\nnone agree\nnone agree\nnone agree\n"
+# EXPECT_NO_LEAKS: true
+use <cli/term>
+
+fn check(Term t) ~:
+    let i64 w = t.width().realise(-1)
+    let i64 h = t.height().realise(-1)
+    match t.size():
+        Maybe.Some(s) ->
+            if (s.0 == w and s.1 == h):
+                println("{s.0}x{s.1} agree")
+            else:
+                println("{s.0}x{s.1} differ {w}x{h}")
+        Maybe.None() ->
+            if (w == -1 and h == -1):
+                println("none agree")
+            else:
+                println("none differ {w}x{h}")
+
+fn main() i32:
+    check(Term.plain())
+    check(Term.forced())
+    check(Term.stdout("auto"))
+    check(Term.stderr("never"))
+    return 0

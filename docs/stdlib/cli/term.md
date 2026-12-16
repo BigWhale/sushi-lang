@@ -49,6 +49,7 @@ second line prints `日本  |`: each of the two characters takes two columns.
 | `Term.forced()` | `Term` | Colour is on. It reads no environment. The size is `None`. |
 | `t.colour()` | `bool` | The colour decision. |
 | `t.width()`, `t.height()` | `Maybe@(i64)` | The size of the terminal now, in columns and rows. |
+| `t.size()` | `Maybe@((i64, i64))` | The width and the height with one read, in this order: `(columns, rows)`. |
 | `t.paint(Style s, string text)` | `string` | `text` with the codes of `s` when colour is on; `text` when it is off. |
 
 `Term` is opaque. Use `Term.plain()` for output that must never have codes, and
@@ -78,6 +79,19 @@ also after the user changes the window. They give `None` when the stream is not 
 when the call fails, when the terminal gives 0, and for `Term.plain()` and `Term.forced()`.
 `COLUMNS` and `LINES` are not read: they are often stale or not exported. The program
 chooses the fallback: `t.width().realise(80)`.
+
+`size()` gives the two values with one `ioctl`, in this order: `(columns, rows)`. It gives
+`None` in the same cases, and also when the terminal gives 0 for only one of the two values.
+Use it when you need the two values: the two values then come from the same read.
+
+```sushi
+use <cli/term>
+
+fn main() i32:
+    let (i64 cols, i64 rows) = Term.stdout("auto").size().realise((80, 24))
+    println("{cols}x{rows}")
+    return 0
+```
 
 ## `Style` and `Colour`
 
