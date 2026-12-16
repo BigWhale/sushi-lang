@@ -1,0 +1,51 @@
+# secure_range gives a value in [min, max). The cases are a range of one value, a small
+# range that each value must hit, negative bounds, and the full i64 range.
+# EXPECT_STDOUT_EXACT: "one: 5\nsmall: true\nhit: true\nnegative: true\nfull: true\nedge: true\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <random/secure>
+
+fn main() i32:
+    println("one: {secure_range(5, 6).realise(-1)}")
+
+    let bool[] seen = from([false; 6])
+    let bool small = true
+    foreach(_ in 0..2000):
+        let i64 v = secure_range(1, 7).realise(-1)
+        if (v < 1 or v >= 7):
+            small := false
+        else:
+            seen[v - 1] := true
+    println("small: {small}")
+    let bool hit = true
+    foreach(i in 0..6):
+        if (not seen[i]):
+            hit := false
+    println("hit: {hit}")
+
+    let bool negative = true
+    foreach(_ in 0..500):
+        let i64 v = secure_range(-10, -3).realise(0)
+        if (v < -10 or v >= -3):
+            negative := false
+    println("negative: {negative}")
+
+    let i64 lo = -9223372036854775807 - 1
+    let i64 hi = 9223372036854775807
+    let bool full = true
+    foreach(_ in 0..100):
+        match secure_range(lo, hi):
+            Result.Ok(v) ->
+                if (v == hi):
+                    full := false
+            Result.Err(_) -> full := false
+    println("full: {full}")
+
+    let bool edge = true
+    foreach(_ in 0..100):
+        if (secure_range(hi - 1, hi).realise(0) != hi - 1):
+            edge := false
+        if (secure_range(lo, lo + 1).realise(0) != lo):
+            edge := false
+    println("edge: {edge}")
+    return 0

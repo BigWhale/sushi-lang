@@ -430,6 +430,7 @@ The module is Sushi source (`src_sushi/random/secure.sushi`). The bytes come fro
 - `fill_secure(poke u8[] buf)` - Fill the buffer with random bytes; `StdError.Error` when `getentropy()` fails
 - `secure_bytes(i64 n)` - An array of `n` random bytes; `StdError.Error` when `n` is negative or `getentropy()` fails
 - `secure_u64()` - A random `u64` with 64 random bits; `StdError.Error` when `getentropy()` fails
+- `secure_range(i64 min, i64 max)` - A random `i64` in [min, max) with no bias; `StdError.Error` when the range is empty or `getentropy()` fails
 
 ### Environment (`use <sys/env>`)
 
