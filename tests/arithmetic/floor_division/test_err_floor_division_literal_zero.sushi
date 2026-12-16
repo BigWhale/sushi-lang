@@ -1,0 +1,7 @@
+# A divisor of div_floor that the compiler can read and that is zero is CE0112, as for `/`.
+# EXPECT_ERROR_CODE: CE0112
+
+fn main() i32:
+    let i64 x = 7
+    println("{x.div_floor(0)}")
+    return 0

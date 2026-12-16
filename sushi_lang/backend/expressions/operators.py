@@ -132,7 +132,7 @@ def emit_arithmetic(codegen: 'LLVMCodegen', op: str, left: ir.Value, right: ir.V
         if _follows(codegen, checked, OverflowMode.TRAP) and op in EXACT_OPS:
             return _emit_trapping(codegen, op, left, right, left_type)
         if _follows(codegen, checked, OverflowMode.WRAP) and op in DIVISION_OPS and not unsigned:
-            return _emit_wrapping_division(codegen, op, left, right)
+            return emit_wrapping_division(codegen, op, left, right)
         int_ops = {
             "+": codegen.builder.add,
             "-": codegen.builder.sub,
@@ -180,8 +180,8 @@ def _emit_trapping(codegen: 'LLVMCodegen', op: str, left: ir.Value, right: ir.Va
     return builder.extract_value(pair, 0)
 
 
-def _emit_wrapping_division(codegen: 'LLVMCodegen', op: str, left: ir.Value,
-                            right: ir.Value) -> ir.Value:
+def emit_wrapping_division(codegen: 'LLVMCodegen', op: str, left: ir.Value,
+                           right: ir.Value) -> ir.Value:
     """A signed `/` or `%` in `wrap` mode. A divisor of -1 gives `0 - left` or 0 with no
     `sdiv`, because the machine instruction has no answer for the smallest value over -1."""
     builder = codegen.builder

@@ -1,0 +1,10 @@
+# A literal receiver is an i32. The identity x == d * q + r holds for each sign combination.
+# EXPECT_STDOUT_EXACT: "-4 -1 -4 1\ntrue true true true\n"
+
+fn identity(i32 x, i32 d) bool:
+    return x == d * x.div_floor(d) + x.rem_floor(d)
+
+fn main() i32:
+    println("{7.div_floor(-2)} {7.rem_floor(-2)} {(-7).div_floor(2)} {(-7).rem_floor(2)}")
+    println("{identity(7, 2)} {identity(-7, 2)} {identity(7, -2)} {identity(-7, -2)}")
+    return 0

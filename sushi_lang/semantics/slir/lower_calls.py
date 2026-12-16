@@ -3,9 +3,10 @@
 A call is ONE `Call` of its callee: the receiver of a method first, then each argument with
 the convention of its typecheck row. `clone`, and `expect`, `realise` and `err` of a
 `Result` or a `Maybe`, are no call (`lower_copies.py`), and `string.get` is no call either
-(`lower_arrays.string_get`). A get-out whose answer owns (`answers_view`) answers a
-view of its receiver, and a call with a `peek` return whose answer owns answers a view of its
-source arguments (`lower_views.py`). Each arm is a free function that takes the `Lowering`
+(`lower_arrays.string_get`). `div_floor` and `rem_floor` of an integer have the checks
+of `/` and `%` before the call (`lower_division.py`). A get-out whose answer owns
+(`answers_view`) answers a view of its receiver, and a call with a `peek` return whose
+answer owns answers a view of its source arguments (`lower_views.py`). Each arm is a free function that takes the `Lowering`
 of `lower.py` first; the tables of `lower.py` name them. This module reads `lower.py` for
 its types only.
 """
@@ -17,10 +18,12 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.name_mangling import method_symbol
+from sushi_lang.semantics.generics.primitives import FLOOR_DIVISION_METHODS
 from sushi_lang.semantics.generics.iterators import (
     ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
-    CONTRACT_FAMILIES, ITERATOR_FAMILY, answers_view, is_string_get, receiver_convention)
+    CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, is_string_get,
+    receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
@@ -32,6 +35,7 @@ from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_closures as closures
 from sushi_lang.semantics.slir import lower_copies as copies
+from sushi_lang.semantics.slir import lower_division as division
 from sushi_lang.semantics.slir import lower_iterators as iters
 from sushi_lang.semantics.slir import lower_variadic as variadic
 from sushi_lang.semantics.slir import lower_views as views
@@ -73,6 +77,9 @@ def call(low: Lowering, node: e.Call) -> Value:
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
     value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved))
+    if isinstance(resolved.callee, Builtin) and divides(resolved.callee):
+        division.check_division(low, value.args[0][0], value.args[1][0], low.type_of(node),
+                                node.loc)
     if (isinstance(resolved.callee, Builtin) and answers_view(resolved.callee.method)
             and low.owns(low.type_of(node))):
         return views.view_of(low, value, value.args[0][0])
@@ -84,6 +91,13 @@ def call(low: Lowering, node: e.Call) -> Value:
             and not answers_an_iterator(low.type_of(node))):
         return views.view_of_sources(value, sources, isinstance(resolved.callee, Method))
     return value
+
+
+def divides(callee: Builtin) -> bool:
+    """Whether `callee` is `div_floor` or `rem_floor` of an integer: the checks of `/` and
+    `%` come before the call."""
+    return (callee.method.family == PRIMITIVE_FAMILY
+            and callee.method.name in FLOOR_DIVISION_METHODS)
 
 
 def reads_an_item(callee: Builtin) -> bool:

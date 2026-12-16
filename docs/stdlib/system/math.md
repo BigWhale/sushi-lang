@@ -15,7 +15,8 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
-`abs`, `min`, `max`, `clamp`, `swap_bytes`, `rotate_left`, `rotate_right`, `checked_add`,
+`abs`, `min`, `max`, `clamp`, `swap_bytes`, `rotate_left`, `rotate_right`, `div_floor`,
+`rem_floor`, `checked_add`,
 `checked_sub`, `checked_mul`, `checked_neg`, the saturating methods and the wrapping
 methods are **built-in methods** of the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
 integer is a negation and a select), and a program that calls only these methods loads no
@@ -125,6 +126,40 @@ fn main() i32:
     println("{nq} {nr}")                                 # -3 -2
     let u8 b = 200
     println("{b.divmod(7)}")                             # (28, 4)
+    return 0
+```
+
+## Floor Division: div_floor and rem_floor
+
+### `a.div_floor(T b) -> T`, `a.rem_floor(T b) -> T`
+
+`div_floor` gives the quotient rounded toward negative infinity. `rem_floor` gives the
+remainder that goes with it, and it has the sign of `b` (or it is 0). For each `a` and each
+`b` that is not 0, `a == b * a.div_floor(b) + a.rem_floor(b)`. On an unsigned type they are
+equal to `a / b` and `a % b`. On a signed type they are different from `/` and `%` only when
+the remainder is not 0 and the signs of `a` and `b` are different: `-7 / 2` is -3, and
+`(-7).div_floor(2)` is -4.
+
+The two methods are built-in methods of each **integer** type (`i8` to `i64`, `u8` to
+`u64`); a float has none ([CE2008](../../error-catalog.md#ce2008)). The divisor `b` has the
+type of `a` ([CE2006](../../error-catalog.md#ce2006)). They need no import, and each call
+is instructions at the call, with no function call.
+
+A divisor of 0 follows the rule of `/`: a divisor that the compiler can read is the compile
+error [CE0112](../../error-catalog.md#ce0112), and any other divisor of 0 stops the program
+with [RE2030](../../error-catalog.md#re2030), in each overflow mode. A signed
+`MIN.div_floor(-1)` and `MIN.rem_floor(-1)` follow the overflow mode, the same as `/` and
+`%`: the default mode `wrap` gives `MIN` and 0, and `--overflow=trap` stops the program with
+[RE2031](../../error-catalog.md#re2031).
+
+```sushi
+fn main() i32:
+    let i64 secs = -1
+    println("{secs.div_floor(86400)} {secs.rem_floor(86400)}")    # -1 86399
+    println("{7.div_floor(-2)} {7.rem_floor(-2)}")                # -4 -1
+    println("{(-7).div_floor(2)} {(-7).rem_floor(2)}")            # -4 1
+    let u8 b = 200
+    println("{b.div_floor(7)} {b.rem_floor(7)}")                  # 28 4
     return 0
 ```
 

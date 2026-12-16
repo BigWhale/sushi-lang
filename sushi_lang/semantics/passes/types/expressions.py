@@ -367,10 +367,10 @@ def reject_non_numeric_arithmetic(validator: 'TypeValidator', op: str,
     return False
 
 
-def reject_zero_divisor(validator: 'TypeValidator', node: 'Binary',
+def reject_zero_divisor(validator: 'TypeValidator', divisor_expr: 'ShirExpr',
                         left_type: 'Optional[Type]') -> bool:
-    """CE0112 when the compiler can read the divisor of '/' or '%' and it is zero. Answers
-    True when it reported.
+    """CE0112 when the compiler can read the divisor of '/' or '%' (or the argument of
+    `div_floor` or `rem_floor`) and it is zero. Answers True when it reported.
 
     The same code the constant evaluator emits, because it is the same rule: one
     compile-time arithmetic, and a body cannot disagree with a constant. The fold reads
@@ -386,11 +386,11 @@ def reject_zero_divisor(validator: 'TypeValidator', node: 'Binary',
     if left_type is None or not is_numeric_type(left_type):
         return False
 
-    divisor = validator.body_folder().scalar(node.rhs, left_type)
+    divisor = validator.body_folder().scalar(divisor_expr, left_type)
     if divisor is None or not is_numeric_constant(divisor) or divisor.value != 0:
         return False
 
-    er.emit(validator.reporter, er.ERR.CE0112, node.rhs.loc)
+    er.emit(validator.reporter, er.ERR.CE0112, divisor_expr.loc)
     return True
 
 

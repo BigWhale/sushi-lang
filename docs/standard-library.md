@@ -359,6 +359,9 @@ type-suffixed variants):
   and `wrapping_pow` (`e` is a `u32`), `a.clamp(lo, hi)` (the bounds are put in
   order first), `a.swap_bytes()`, and `a.rotate_left(n)` and `a.rotate_right(n)` (`n` is
   a `u32`, taken modulo the width) on each integer type
+- Floor division (built-in, no import): `a.div_floor(b)` rounds the quotient toward
+  negative infinity, and `a.rem_floor(b)` has the sign of `b`, on each integer type; a
+  divisor of 0 stops the program, the same as `/`
 
 ### Time (`use <time>`)
 
