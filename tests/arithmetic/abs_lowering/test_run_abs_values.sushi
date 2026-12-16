@@ -1,0 +1,34 @@
+# `abs` on the signed integers and the floats: -5, 0 and 5 on each type, -0.0 gives 0, and
+# a NaN stays NaN. The call goes to no function of <math>.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: abs_i32 @"math$
+# EXPECT_IR_LACKS: abs_f64 @"math$
+# EXPECT_IR_HOLDS: abs_f64 @llvm.fabs.f64
+# EXPECT_STDOUT_EXACT: "5 0 5\n5 0 5\n5 0 5\n5 0 5\n2.5 0 2.5\n2.5 0 2.5\n-0 0\ntrue\n"
+
+fn abs_i32(i32 a) i32:
+    return a.abs()
+
+fn abs_f64(f64 a) f64:
+    return a.abs()
+
+fn main(string[] args) i32:
+    let i8 o8 = args.len() as i8
+    println("{(o8 - 6).abs()} {(o8 - 1).abs()} {(o8 + 4).abs()}")
+    let i16 o16 = args.len() as i16
+    println("{(o16 - 6).abs()} {(o16 - 1).abs()} {(o16 + 4).abs()}")
+    println("{abs_i32(-5)} {abs_i32(0)} {abs_i32(5)}")
+    let i64 o64 = args.len() as i64
+    println("{(o64 - 6).abs()} {(o64 - 1).abs()} {(o64 + 4).abs()}")
+    let f32 a = -2.5
+    let f32 b = 0.0
+    let f32 c = 2.5
+    println("{a.abs()} {b.abs()} {c.abs()}")
+    println("{abs_f64(-2.5)} {abs_f64(0.0)} {abs_f64(2.5)}")
+    let f64 negative_zero = -0.0
+    println("{negative_zero} {abs_f64(negative_zero)}")
+    let f64 zero = (args.len() as f64) - 1.0
+    let f64 nan = zero / zero
+    let f64 size = abs_f64(nan)
+    println("{size != size}")
+    return 0

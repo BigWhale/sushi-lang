@@ -2,13 +2,13 @@
 math -- the math module.
 
 The free functions (`sqrt`, `pow`, `sin` and the others) and the constants `PI`, `E` and
-`TAU` need `use <math>`. The methods of this file on the number types (`x.abs()`,
-`a.divmod(b)`) need no import, because a method of a built-in type needs none.
+`TAU` need `use <math>`. The methods of this file on the number types (`a.divmod(b)`,
+`a.checked_div(b)`) need no import, because a method of a built-in type needs none.
 
 The methods `checked_div` and `checked_rem` of the integer types give the same result in
-each overflow mode, and they never stop the program. The methods `min`, `max`, `clamp`,
-`swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`, `checked_neg`, the saturating
-methods (`a.saturating_mul(b)` and the others) and the wrapping methods
+each overflow mode, and they never stop the program. The methods `abs`, `min`, `max`,
+`clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`, `checked_neg`, the
+saturating methods (`a.saturating_mul(b)` and the others) and the wrapping methods
 (`a.wrapping_add(b)` and the others) are built-in methods of the compiler, not of this
 file.
 :##
@@ -39,8 +39,6 @@ unsafe external "C" as llvm because "the LLVM math intrinsics":
     fn log10(f64 x) f64 = "llvm.log10.f64"
     fn exp(f64 x) f64 = "llvm.exp.f64"
     fn exp2(f64 x) f64 = "llvm.exp2.f64"
-    fn fabs_f32(f32 a) f32 = "llvm.fabs.f32"
-    fn fabs_f64(f64 a) f64 = "llvm.fabs.f64"
 
 unsafe external "C" link "m" as libc because "the C library math functions":
     fn tan(f64 x) f64 = "tan"
@@ -378,110 +376,6 @@ Gives the length of the hypotenuse, `sqrt(x * x + y * y)`, without an overflow.
 :##
 public fn hypot(f64 x, f64 y) f64:
     return libc.hypot(x, y)
-
-##:
-Gives the size of the value: the value without its sign.
-
-The smallest i8 has no size that an i8 holds. Under `--overflow=trap` the program stops with a runtime error; under `--overflow=wrap` the value stays the same.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let i8 n = -7
-  println("{n.abs()}")
-  ```
-  This prints `7`.
-:##
-public extend i8 abs() i8:
-    if (self < 0):
-        return 0 - self
-    return self
-
-##:
-Gives the size of the value: the value without its sign.
-
-The smallest i16 has no size that an i16 holds. Under `--overflow=trap` the program stops with a runtime error; under `--overflow=wrap` the value stays the same.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let i16 n = -7
-  println("{n.abs()}")
-  ```
-  This prints `7`.
-:##
-public extend i16 abs() i16:
-    if (self < 0):
-        return 0 - self
-    return self
-
-##:
-Gives the size of the value: the value without its sign.
-
-The smallest i32 has no size that an i32 holds. Under `--overflow=trap` the program stops with a runtime error; under `--overflow=wrap` the value stays the same.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let i32 n = -7
-  println("{n.abs()}")
-  ```
-  This prints `7`.
-:##
-public extend i32 abs() i32:
-    if (self < 0):
-        return 0 - self
-    return self
-
-##:
-Gives the size of the value: the value without its sign.
-
-The smallest i64 has no size that an i64 holds. Under `--overflow=trap` the program stops with a runtime error; under `--overflow=wrap` the value stays the same.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let i64 n = -7
-  println("{n.abs()}")
-  ```
-  This prints `7`.
-:##
-public extend i64 abs() i64:
-    if (self < 0):
-        return 0 - self
-    return self
-
-##:
-Gives the size of the value: the value without its sign.
-
-A NaN stays NaN, and -0.0 gives 0.0.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let f32 n = -2.5
-  println("{n.abs()}")
-  ```
-  This prints `2.5`.
-:##
-public extend f32 abs() f32:
-    return llvm.fabs_f32(self)
-
-##:
-Gives the size of the value: the value without its sign.
-
-A NaN stays NaN, and -0.0 gives 0.0.
-
-- Returns: The value if it is not negative, else the negated value.
-- Example:
-  ```sushi
-  let f64 n = -2.5
-  println("{n.abs()}")
-  ```
-  This prints `2.5`.
-:##
-public extend f64 abs() f64:
-    return llvm.fabs_f64(self)
 
 ##:
 Divides the value by `b` and gives the quotient and the remainder, the same as `/` and `%`.

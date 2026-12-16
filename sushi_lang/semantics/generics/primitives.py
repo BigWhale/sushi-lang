@@ -21,7 +21,8 @@ _CLONE_PRIMITIVES = _ALL_PRIMITIVES - {BuiltinType.STRING}
 # The bit methods are on the unsigned integers alone (STDFIRST D7): a signed value goes
 # through its unsigned twin, `(x as u32).leading_zeros()`.
 _UNSIGNED = (BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64)
-_INTEGERS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64) + _UNSIGNED
+_SIGNED = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64)
+_INTEGERS = _SIGNED + _UNSIGNED
 
 #: The wrapping methods whose answer is one LLVM add, sub or mul with no flag, in each
 #: overflow mode. The call site emits the instruction, so no call crosses a unit.
@@ -42,6 +43,10 @@ SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
 #: A result out of the range of the type gives `Maybe.None()`, in each overflow mode.
 CHECKED_BINARY_METHODS = ("checked_add", "checked_sub", "checked_mul")
 CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
+
+#: `abs` of the signed integers and the floats: `0 - x` for a negative integer, through the
+#: overflow rule of the unary minus, and one `llvm.fabs` for a float.
+_SIGNED_NUMBERS = _SIGNED + (BuiltinType.F32, BuiltinType.F64)
 
 #: The methods whose call answers `Maybe@(R)`, where R is the type of the row.
 PRIMITIVE_METHOD_MAYBE = frozenset(CHECKED_METHODS)
@@ -66,6 +71,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "swap_bytes": {t: t for t in _INTEGERS},
     **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
+    "abs": {t: t for t in _SIGNED_NUMBERS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
     "is_whitespace": {BuiltinType.CHAR: BuiltinType.BOOL},

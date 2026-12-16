@@ -108,9 +108,10 @@ family that yields to one. So the seam and the pass read one list:
 - **primitives** -- `to_str`, `hash`, `clone`, the float-only `to_bits`, the
   unsigned-only `reverse_bits`, `leading_zeros` and `trailing_zeros`, `min` and `max` on
   the numbers, and on the integers `clamp`, `swap_bytes`, the wrapping and saturating
-  methods, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`. Each of
-  these is one instruction or intrinsic at the call, and loads no unit. A checked method
-  answers `Maybe@(T)`: the typecheck pass makes the `Maybe` of the type of its row
+  methods, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`; `abs` on the
+  signed integers and the floats. Each of these is one instruction or intrinsic at the
+  call (`abs` of an integer is the negation of the unary minus and a select), and loads no
+  unit. A checked method answers `Maybe@(T)`: the typecheck pass makes the `Maybe` of the type of its row
   (`PRIMITIVE_METHOD_MAYBE` in `semantics/generics/primitives.py`)
 - **containers** -- `Result`, `Maybe`, `Own`, `List`, `HashMap`
 - **function values** -- `clone`

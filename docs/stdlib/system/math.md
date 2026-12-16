@@ -15,10 +15,11 @@ functions and the constants need `use <math>`. The methods on the number types (
 `min`, `max`, `divmod`, and the checked, saturating and wrapping methods) need no import,
 because a method of a built-in type needs none.
 
-`min`, `max`, `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`,
+`abs`, `min`, `max`, `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`,
 `checked_neg`, the saturating methods and the wrapping methods are **built-in methods** of
-the compiler. Each call is one LLVM instruction or intrinsic at the
-call, and a program that calls only these methods loads no stdlib module.
+the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
+integer is a negation and a select), and a program that calls only these methods loads no
+stdlib module.
 
 The integer helpers (`gcd`, `lcm`, `checked_lcm`, `pow` and its checked, saturating and
 wrapping forms) are in the module `<math/int>`
@@ -34,7 +35,7 @@ Two groups exist:
 
 - `abs`, `min`, `max` and `divmod` are **methods** of the number types: `x.abs()`,
   `a.min(b)`, `a.max(b)`, `a.divmod(b)`. There are no free functions `abs`, `min` and `max`.
-  `min` and `max` are built-in methods; `abs` and `divmod` are in `<math>`.
+  `abs`, `min` and `max` are built-in methods; `divmod` is in `<math>`.
 - The checked, saturating and wrapping methods are **methods** of the integer types:
   `a.checked_add(b)`, `a.saturating_mul(b)`, `a.wrapping_sub(b)` and the others.
 - The free functions (`sqrt`, `pow`, the trigonometric, hyperbolic, logarithmic, and
@@ -82,12 +83,16 @@ fn main() i32:
 - `a.max(T b) -> T` — the larger of two values. Same rules as `min`.
 
 `abs` of the smallest signed value (for example `i32` -2147483648) does not fit `T`. It
-follows `--overflow`: in the default mode `wrap` the value stays the same, and with
-`--overflow=trap` it stops the program with the runtime error
+follows `--overflow`, the same as the unary minus: in the default mode `wrap` the value
+stays the same, and with `--overflow=trap` it stops the program with the runtime error
 [RE2032](../../error-catalog.md#re2032).
 
 A float `min` or `max` ignores a NaN on one side: the other value comes back, as C `fmin`
 and `fmax` do.
+
+`abs` is a built-in method. On an integer, the compiler emits the negation `0 - x` of the
+unary minus and a `select` on `x < 0` at the call. On a float, it emits one `llvm.fabs`, so
+`-0.0` gives `0` and a NaN stays NaN.
 
 `min` and `max` are built-in methods. The compiler emits each call as one LLVM intrinsic at
 the call: `llvm.smin` and `llvm.smax` on a signed integer, `llvm.umin` and `llvm.umax` on an

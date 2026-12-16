@@ -28,11 +28,13 @@ All notable changes to Sushi Lang will be documented in this file.
   `clamp`, `swap_bytes` and `saturating_add`/`_sub`/`_mul` are on the eight integer types.
   Their results do not change. A program that imports `<net/tcp>`, `<encoding/binary>` or
   another module that used them no longer loads `<math>` or `<math/int>`.
-- **`checked_add`, `checked_sub`, `checked_mul` and `checked_neg` are built-in methods.**
-  Each call is one LLVM `with.overflow` intrinsic at the call, on the eight integer types,
-  and `checked_mul` does not divide. Their results do not change. `checked_div` and
-  `checked_rem` stay in `<math>`. A program that calls `checked_lcm` or a checked `pow` of
-  `<math/int>` no longer loads `<math>`.
+- **`checked_add`, `checked_sub`, `checked_mul`, `checked_neg` and `abs` are built-in
+  methods.** Each checked call is one LLVM `with.overflow` intrinsic at the call, on the
+  eight integer types, and `checked_mul` does not divide. `abs` of a signed integer is the
+  negation of the unary minus and a select, so the smallest value follows `--overflow` the
+  same as `-x`; `abs` of a float is one `llvm.fabs`. Their results do not change.
+  `checked_div`, `checked_rem` and `divmod` stay in `<math>`. A program that calls `abs`,
+  `checked_lcm` or a checked `pow` of `<math/int>` no longer loads `<math>`.
 - **The compiler keeps the parsed tree of each stdlib module in the per-user cache.** The
   first build that loads a stdlib module written in Sushi parses it and writes the tree to
   `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the

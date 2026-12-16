@@ -1,5 +1,5 @@
 # A program that calls no method of <math/int> does not load that module: the build
-# reports only the program and <math>, which holds abs.
+# reports only the program and <math>, which holds checked_div.
 # RUN_IN_FIXTURE_DIR
 # FIXTURE_SUSHI_HOME: home
 # THEN_CLEAN_CACHE: source
@@ -9,5 +9,5 @@
 
 fn main(string[] args) i32:
     let i32 x = (args.len() as i32) - 5
-    println("{x.abs()}")
+    println("{x.checked_div(-1).realise(0)}")
     return 0
