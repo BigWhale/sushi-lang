@@ -1,0 +1,48 @@
+# A put that does not fit answers false and writes nothing: a negative offset, an offset
+# where the value goes past the end, an offset past the end, the largest offset, and an
+# empty array. Each line prints the six results (u16 le, u16 be, u32 le, u32 be, u64 le,
+# u64 be), then the bytes, which must stay 7.
+# EXPECT_STDOUT_EXACT: "neg: false false false false false false | 7 7 7 7 7 7 7\nend: false false false false false false | 7 7 7 7 7 7 7\npast: false false false false false false | 7 7 7 7 7 7 7\nmax: false false false false false false | 7 7 7 7 7 7 7\nmin: false false false false false false | 7 7 7 7 7 7 7\nempty: false false false false false false | 0\nshort: false false false false false false | 7\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/binary>
+
+fn all(poke u8[] b, i64 at) string:
+    let bool a = b.put_u16_le(at, 0xAAAA)
+    let bool c = b.put_u16_be(at, 0xAAAA)
+    let bool d = b.put_u32_le(at, 0xAAAAAAAA)
+    let bool e = b.put_u32_be(at, 0xAAAAAAAA)
+    let bool f = b.put_u64_le(at, 0xAAAAAAAAAAAAAAAA)
+    let bool g = b.put_u64_be(at, 0xAAAAAAAAAAAAAAAA)
+    let string s = "{a} {c} {d} {e} {f} {g} |"
+    if (b.len() == 0):
+        return "{s} 0"
+    foreach(i in 0..b.len()):
+        s := "{s} {b[i]}"
+    return s
+
+fn main() i32:
+    let u8[] buf = from([7; 7])
+    println("neg: {all(poke buf, -1)}")
+    let u8[] e2 = from([7; 7])
+    let bool a = e2.put_u16_le(6, 1)
+    let bool b = e2.put_u16_be(6, 1)
+    let bool c = e2.put_u32_le(4, 1)
+    let bool d = e2.put_u32_be(4, 1)
+    let bool f = e2.put_u64_le(0, 1)
+    let bool g = e2.put_u64_be(0, 1)
+    let string s = "{a} {b} {c} {d} {f} {g} |"
+    foreach(i in 0..e2.len()):
+        s := "{s} {e2[i]}"
+    println("end: {s}")
+    let u8[] past = from([7; 7])
+    println("past: {all(poke past, 7)}")
+    let u8[] big = from([7; 7])
+    println("max: {all(poke big, 9223372036854775807)}")
+    let u8[] small = from([7; 7])
+    println("min: {all(poke small, -9223372036854775807 - 1)}")
+    let u8[] empty = from([])
+    println("empty: {all(poke empty, 0)}")
+    let u8[] one = from([7])
+    println("short: {all(poke one, 0)}")
+    return 0

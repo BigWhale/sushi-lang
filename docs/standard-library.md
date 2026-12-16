@@ -450,6 +450,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `read_u16_le(i64 at)` ... `read_u64_be(i64 at)` - Read a fixed-width unsigned integer from a `u8[]` at an offset, in either byte order; `Maybe.None()` when it does not fit
 - `push_u16_le(v)` ... `push_u64_be(v)` - Append the bytes of a fixed-width unsigned integer to a `u8[]`, in either byte order
+- `put_u16_le(i64 at, v)` ... `put_u64_be(i64 at, v)` - Write the bytes of a fixed-width unsigned integer into a `u8[]` at an offset, in place; `false` and no write when it does not fit
 
 ### Cryptography (`use <crypto/hmac>`)
 

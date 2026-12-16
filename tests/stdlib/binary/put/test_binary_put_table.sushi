@@ -1,0 +1,58 @@
+# put_u16/u32/u64 in le and be order write the bytes of a value at an offset, in place.
+# The length does not change, and the bytes before and after the value stay. The values
+# are 0, the maximum and a mixed pattern; the offsets are the start and the last offset
+# that fits. Each line prints the result, the length, then each byte by index.
+# EXPECT_STDOUT_EXACT: "u16 le: true 4: 2 1 9 9\nu16 be: true 4: 9 9 1 2\nu16 max: true 4: 9 255 255 9\nu32 le: true 6: 9 4 3 2 1 9\nu32 be: true 6: 9 1 2 3 4 9\nu32 zero: true 6: 0 0 0 0 9 9\nu64 le: true 10: 9 8 7 6 5 4 3 2 1 9\nu64 be: true 10: 9 1 2 3 4 5 6 7 8 9\nu64 max: true 10: 9 9 255 255 255 255 255 255 255 255\nexact: true 8: 128 0 0 0 0 0 0 1\nround: true\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/binary>
+
+fn show(bool ok, u8[] b) string:
+    let string s = "{ok} {b.len()}:"
+    foreach(i in 0..b.len()):
+        s := "{s} {b[i]}"
+    return s
+
+fn main() i32:
+    let u8[] a = from([9; 4])
+    let bool a_ok = a.put_u16_le(0, 0x0102)
+    println("u16 le: {show(a_ok, a)}")
+    let u8[] b = from([9; 4])
+    let bool b_ok = b.put_u16_be(2, 0x0102)
+    println("u16 be: {show(b_ok, b)}")
+    let u8[] c = from([9; 4])
+    let bool c_ok = c.put_u16_be(1, 0xFFFF)
+    println("u16 max: {show(c_ok, c)}")
+
+    let u8[] d = from([9; 6])
+    let bool d_ok = d.put_u32_le(1, 0x01020304)
+    println("u32 le: {show(d_ok, d)}")
+    let u8[] e = from([9; 6])
+    let bool e_ok = e.put_u32_be(1, 0x01020304)
+    println("u32 be: {show(e_ok, e)}")
+    let u8[] f = from([9; 6])
+    let bool f_ok = f.put_u32_le(0, 0)
+    println("u32 zero: {show(f_ok, f)}")
+
+    let u8[] g = from([9; 10])
+    let bool g_ok = g.put_u64_le(1, 0x0102030405060708)
+    println("u64 le: {show(g_ok, g)}")
+    let u8[] h = from([9; 10])
+    let bool h_ok = h.put_u64_be(1, 0x0102030405060708)
+    println("u64 be: {show(h_ok, h)}")
+    let u8[] k = from([9; 10])
+    let bool k_ok = k.put_u64_le(2, 0xFFFFFFFFFFFFFFFF)
+    println("u64 max: {show(k_ok, k)}")
+    let u8[] m = from([0; 8])
+    let bool m_ok = m.put_u64_be(0, 0x8000000000000001)
+    println("exact: {show(m_ok, m)}")
+
+    let u8[] r = from([0; 14])
+    r.put_u16_le(0, 0xBEEF)
+    r.put_u32_be(2, 0xDEADBEEF)
+    r.put_u64_le(6, 0x1122334455667788)
+    let bool round = (r.read_u16_le(0).realise(0) == 0xBEEF
+        and r.read_u32_be(2).realise(0) == 0xDEADBEEF
+        and r.read_u64_le(6).realise(0) == 0x1122334455667788)
+    println("round: {round}")
+    return 0

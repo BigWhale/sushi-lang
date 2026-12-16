@@ -1,0 +1,13 @@
+# A put writes its receiver. A peek parameter is a read-only reference,
+# so a put through it is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2408
+use <encoding/binary>
+
+fn put(peek u8[] b) bool:
+    return b.put_u32_le(0, 1)
+
+fn main() i32:
+    let u8[] buf = from([0; 4])
+    if (put(peek buf)):
+        return 1
+    return 0
