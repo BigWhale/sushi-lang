@@ -1,0 +1,17 @@
+# A call of `checked_lcm` on a u32 keeps <math/int>, and the kept body calls `checked_mul`,
+# so <math> stays too: the program links and prints the right value.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "37\n"
+# EXPECT_REBUILT: test_run_kept_body_keeps_its_unit, helpers/bonus
+# EXPECT_CACHED: math, math/int
+
+use "helpers/bonus"
+
+fn main() i32:
+    let u32 a = 12
+    let u32 b = 18
+    let u32 c = a.checked_lcm(b).realise(0)
+    println("{bonus(c as i32)}")
+    return 0

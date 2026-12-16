@@ -61,6 +61,10 @@ class Unit:
     # True for a bundled stdlib module whose AST came from the per-user AST cache
     # (`compiler/ast_cache.py`), with no parse.
     from_ast_cache: bool = False
+    # True for a bundled stdlib module that the build loads only for the methods that it
+    # declares on the built-in types (R1). It leaves the build after the analysis when no
+    # call of a kept unit reaches it (`pipeline.drop_unreached_method_units`).
+    for_methods: bool = False
 
     def __post_init__(self):
         """Initialize computed fields after dataclass creation."""

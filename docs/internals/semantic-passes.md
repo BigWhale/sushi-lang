@@ -196,6 +196,19 @@ A source library's units and a bundled Sushi-source stdlib module are injected a
 compilation units, and `build_dependency_graph` records the edge that an import of one
 creates. That is why a library unit comes first without being told to.
 
+A stdlib module that declares methods on the built-in types is also loaded when no unit
+imports it: a unit calls or declares a method of that name (R1 of
+`docs/design/extension-visibility.md`, `_inject_source_stdlib_units` in
+`compiler/pipeline.py`). The load reads the names only, so a user method `gcd` on a user
+struct loads `<math/int>`. Such a unit has `Unit.for_methods`. Every pass reads it as an
+ordinary unit. After the analysis, `drop_unreached_method_units` removes each such unit
+that no kept unit refers to, before the stdlib link set, the code generation, the link and
+the `.slib` manifest. A unit with no `for_methods` is kept, and so is each unit that a kept
+unit refers to, transitively: a kept `checked_lcm` of `<math/int>` calls `checked_mul`, so
+`<math>` stays. The references come from the SLIR (`SemanticAnalyzer.unit_references`,
+`slir/references.py`: a direct call, a function value, a `var`, the `next` of an
+iterator), and from the record of each reused unit.
+
 The order also serves the two rules that read the perk table when an implementation is
 collected -- the perk exists ([`CE4003`](../error-catalog.md#ce4003)), and its marker lets this unit implement it
 ([`CE4011`](../error-catalog.md#ce4011)). A perk declared next door is in the table when the implementing unit is reached.
@@ -1148,6 +1161,10 @@ diagnostic to show.
   unit that asks does not change when the copy is cut. The record also says whether the
   object calls a UTF-8 scan (`char_scans`, the `needs_char_scans` rule over the SLIR of the
   unit), so a build that reuses the unit still links `<collections/strings>` for it.
+  It names each other unit that the object refers to (`method_units`), so a build that
+  reuses the unit keeps each method unit that its body calls
+  (`drop_unreached_method_units`). The list depends only on the source of the unit and
+  on the compiler, and both are in the key.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).

@@ -1,0 +1,4 @@
+# A second unit, so the build reports each unit that it compiles.
+
+public fn bonus(i32 x) i32:
+    return x + 1

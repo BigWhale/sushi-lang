@@ -1,0 +1,24 @@
+# A call of a user extension `gcd` on a user struct loads no `math/int` unit: the build
+# reports the two units of the program and no other unit.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "5\n"
+# EXPECT_REBUILT: test_run_user_gcd_loads_no_math_int, helpers/bonus
+
+use "helpers/bonus"
+
+struct Score:
+    i32 points
+
+extend Score gcd(Score other) Score:
+    if (self.points < other.points):
+        return Score(points: self.points)
+    return Score(points: other.points)
+
+fn main() i32:
+    let Score a = Score(points: 4)
+    let Score b = Score(points: 9)
+    let Score c = a.gcd(b)
+    println("{bonus(c.points)}")
+    return 0
