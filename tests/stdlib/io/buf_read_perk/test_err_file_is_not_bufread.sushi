@@ -1,0 +1,17 @@
+# A plain `File` is a `Reader`, but not a `BufRead`: it has no window to refill.
+# EXPECT_ERROR_CODE: CE4006
+
+use <io/fs>
+use <io/buf>
+
+fn one_line@(B: BufRead)(poke B src) Maybe@(string) | IoError:
+    return Result.Ok(src.read_line()??)
+
+fn run() ~ | IoError:
+    let File f = open("/tmp/sushi_bufread_not_a_file.txt", FileMode.Read())??
+    let Maybe@(string) _line = one_line(poke f)??
+    return Result.Ok(~)
+
+fn main() i32:
+    let bool _failed = run().is_err()
+    return 0

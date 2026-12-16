@@ -30,6 +30,7 @@ names into a unit, `use <io/contracts> as io` puts them behind the dot
 | `Reader` | `read`, `read_bytes`; the defaults `read_text`, `read_all` | `File`, `TcpStream`, `BufReader@(R)` |
 | `Writer` | `write`, `write_bytes`, `flush` | `File`, `TcpStream`, `BufWriter@(W)` |
 | `Seek` | `seek` | `File` |
+| `BufRead: Reader` (in `<io/buf>`) | `fill`, `read_line` | `BufReader@(R)` |
 
 A `TcpListener` implements none of them: a listener only accepts, and a stream has no
 position to move.
