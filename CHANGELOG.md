@@ -6,6 +6,16 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`div_floor(T d)` and `rem_floor(T d)` are built-in methods** on the eight integer
+  types. The quotient rounds toward negative infinity, and the remainder has the sign of the
+  divisor. A divisor of 0 and the smallest value over -1 follow the rules of `/` and `%`.
+  `<time/date>` uses them, and its private `floor_divmod` is removed.
+- **`<net/udp>`: `UdpSocket.send_to_ip(data, addr, port)`.** It sends a datagram to an
+  `IpAddr` with no name lookup. A v6 address goes with no zone. An address of the other
+  family than the socket gives a `NetError`. The primitive under it is
+  `sock_udp_send_to_ip` in `<net/socket>`.
+- **`<encoding/hex>`: `encode_upper` has the `dont_panic` mark**, as `encode` has. It has no
+  bounds checks, and it is as fast as `encode` (16 MiB: 6.45 ms to 5.35 ms).
 - **`sushic --purge-old-cache` (#1336).** The flag deletes the entries of the per-user
   cache (`~/.sushi/cache/compiler/`) that this compiler cannot use: each `stdlib/<key>/`
   directory whose key no `--opt` and `--overflow` value of this compiler gives, and each
