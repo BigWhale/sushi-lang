@@ -107,7 +107,8 @@ family that yields to one. So the seam and the pass read one list:
 - **string** -- the stdlib string methods, plus the primitive `to_str`/`hash`
 - **primitives** -- `to_str`, `hash`, `clone`, the float-only `to_bits`, the
   unsigned-only `reverse_bits`, `leading_zeros` and `trailing_zeros`, `min` and `max` on
-  the numbers, and on the integers `clamp`, `swap_bytes`, the wrapping and saturating
+  the numbers, and on the integers `clamp`, `swap_bytes`, `rotate_left`, `rotate_right`,
+  the wrapping and saturating
   methods, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`; `abs` on the
   signed integers and the floats; the ten ASCII methods of `u8` (`is_ascii_digit`, ...,
   `hex_value`) and the methods of `char`. Each of these is one instruction or intrinsic, or

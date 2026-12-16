@@ -357,7 +357,8 @@ type-suffixed variants):
 - Integer helpers (`<math/int>`, no import): `a.gcd(b)`, `a.lcm(b)` and `a.checked_lcm(b)`
   (the result is the unsigned twin), `a.pow(e)` with `checked_pow`, `saturating_pow`
   and `wrapping_pow` (`e` is a `u32`), `a.clamp(lo, hi)` (the bounds are put in
-  order first) and `a.swap_bytes()` on each integer type
+  order first), `a.swap_bytes()`, and `a.rotate_left(n)` and `a.rotate_right(n)` (`n` is
+  a `u32`, taken modulo the width) on each integer type
 
 ### Time (`use <time>`)
 

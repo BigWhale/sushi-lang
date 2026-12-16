@@ -44,6 +44,10 @@ SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
 CHECKED_BINARY_METHODS = ("checked_add", "checked_sub", "checked_mul")
 CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
 
+#: The rotate methods of the integers: one funnel shift (`llvm.fshl`, `llvm.fshr`) at the
+#: call, with the value as both operands. The count is a `u32`, taken modulo the width.
+ROTATE_METHODS = ("rotate_left", "rotate_right")
+
 #: `abs` of the signed integers and the floats: `0 - x` for a negative integer, through the
 #: overflow rule of the unary minus, and one `llvm.fabs` for a float.
 _SIGNED_NUMBERS = _SIGNED + (BuiltinType.F32, BuiltinType.F64)
@@ -76,6 +80,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "swap_bytes": {t: t for t in _INTEGERS},
     **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
+    **{name: {t: t for t in _INTEGERS} for name in ROTATE_METHODS},
     "abs": {t: t for t in _SIGNED_NUMBERS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
@@ -102,6 +107,7 @@ PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     "clamp": (SELF_PARAM, SELF_PARAM),
     **{name: (SELF_PARAM,) for name in SATURATING_METHODS},
     **{name: (SELF_PARAM,) for name in CHECKED_BINARY_METHODS},
+    **{name: (BuiltinType.U32,) for name in ROTATE_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.

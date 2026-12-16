@@ -1,0 +1,11 @@
+# The largest u32 count is taken modulo the width too: 4294967295 is 7 on a u8 and 63 on a
+# u64. A literal receiver is i32, so it rotates over 32 bits.
+# EXPECT_STDOUT_EXACT: "192 3 9223372036854775808 2\n-2147483648 1\n"
+
+fn main() i32:
+    let u8 byte = 0x81
+    let u64 one = 1
+    let u32 most = 4_294_967_295
+    println("{byte.rotate_left(most)} {byte.rotate_right(most)} {one.rotate_left(most)} {one.rotate_right(most)}")
+    println("{1.rotate_right(1)} {(0x8000_0000 as u32 as i32).rotate_left(1)}")
+    return 0

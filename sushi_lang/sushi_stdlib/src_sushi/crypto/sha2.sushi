@@ -91,16 +91,6 @@ extend Sha256 with Drop:
         return ~
 
 ##:
-Rotates a word to the right.
-
-- Parameter x: The word.
-- Parameter n: The count of bits, from 1 to 31.
-- Returns: The rotated word.
-:##
-fn rotr(u32 x, u32 n) u32:
-    return (x >> n) | (x << (32 - n))
-
-##:
 A SHA-512 computation in progress. The struct is opaque: use `new`, `update` and `finish`.
 :##
 public opaque struct Sha512:
@@ -121,16 +111,6 @@ extend Sha512 with Drop:
     ##: Does nothing. :##
     fn drop(poke self) ~:
         return ~
-
-##:
-Rotates a 64-bit word to the right.
-
-- Parameter x: The word.
-- Parameter n: The count of bits, from 1 to 63.
-- Returns: The rotated word.
-:##
-fn rotr64(u64 x, u64 n) u64:
-    return (x >> n) | (x << (64 - n))
 
 ##:
 Makes the padding of a message: one `0x80` byte, zero bytes, and the length of the message
@@ -165,8 +145,8 @@ fn compress256(poke u32[8] state, u8[] block) ~:
     foreach(t in 0..16):
         w[t] := block.read_u32_be(4 * (t as i64)).realise(0)
     foreach(t in 16..64):
-        let u32 s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >> 3)
-        let u32 s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >> 10)
+        let u32 s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3)
+        let u32 s1 = w[t - 2].rotate_right(17) ^ w[t - 2].rotate_right(19) ^ (w[t - 2] >> 10)
         w[t] := w[t - 16].wrapping_add(s0).wrapping_add(w[t - 7]).wrapping_add(s1)
     let u32 a = state[0]
     let u32 b = state[1]
@@ -177,10 +157,10 @@ fn compress256(poke u32[8] state, u8[] block) ~:
     let u32 g = state[6]
     let u32 h = state[7]
     foreach(t in 0..64):
-        let u32 big1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
+        let u32 big1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)
         let u32 ch = (e & f) ^ (~e & g)
         let u32 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K256[t]).wrapping_add(w[t])
-        let u32 big0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
+        let u32 big0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)
         let u32 maj = (a & b) ^ (a & c) ^ (b & c)
         let u32 t2 = big0.wrapping_add(maj)
         h := g
@@ -295,8 +275,8 @@ fn compress512(poke u64[8] state, u8[] block) ~:
     foreach(t in 0..16):
         w[t] := block.read_u64_be(8 * (t as i64)).realise(0)
     foreach(t in 16..80):
-        let u64 s0 = rotr64(w[t - 15], 1) ^ rotr64(w[t - 15], 8) ^ (w[t - 15] >> 7)
-        let u64 s1 = rotr64(w[t - 2], 19) ^ rotr64(w[t - 2], 61) ^ (w[t - 2] >> 6)
+        let u64 s0 = w[t - 15].rotate_right(1) ^ w[t - 15].rotate_right(8) ^ (w[t - 15] >> 7)
+        let u64 s1 = w[t - 2].rotate_right(19) ^ w[t - 2].rotate_right(61) ^ (w[t - 2] >> 6)
         w[t] := w[t - 16].wrapping_add(s0).wrapping_add(w[t - 7]).wrapping_add(s1)
     let u64 a = state[0]
     let u64 b = state[1]
@@ -307,10 +287,10 @@ fn compress512(poke u64[8] state, u8[] block) ~:
     let u64 g = state[6]
     let u64 h = state[7]
     foreach(t in 0..80):
-        let u64 big1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41)
+        let u64 big1 = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41)
         let u64 ch = (e & f) ^ (~e & g)
         let u64 t1 = h.wrapping_add(big1).wrapping_add(ch).wrapping_add(K512[t]).wrapping_add(w[t])
-        let u64 big0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39)
+        let u64 big0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39)
         let u64 maj = (a & b) ^ (a & c) ^ (b & c)
         let u64 t2 = big0.wrapping_add(maj)
         h := g

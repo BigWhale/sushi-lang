@@ -1,0 +1,8 @@
+# The count of rotate_right is a u32: an i64 count is CE2006.
+# EXPECT_ERROR_CODE: CE2006
+
+fn main() i32:
+    let u32 x = 1
+    let i64 n = 1
+    println("{x.rotate_right(n)}")
+    return 0
