@@ -47,6 +47,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--version`         | Print the version banner and exit                  |
 | `-o NAME`           | Specify output executable name                     |
 | `--opt LEVEL`       | Set optimization level (none, mem2reg, O1, O2, O3) |
+| `--lto`             | Optimize the program as one module, over the boundaries of its units; needs `--opt O1`, `O2` or `O3`, and not with `--lib` (see [Link-Time Optimization](#link-time-optimization-lto)) |
 | `--overflow MODE`   | What an integer overflow does at run time: `wrap` (the default) or `trap` (see [Integer Overflow](#integer-overflow)) |
 | `--no-verify`       | Do not verify the LLVM IR before and after optimization |
 | `-L DIR`            | Add `DIR` to the directories where the linker looks for the library of a `link` clause; repeatable ([FFI](ffi.md#linking-an-external-library)) |
@@ -592,6 +593,23 @@ cat program.ll
 # Print IR to terminal
 ./sushic --opt O3 --dump-ll program.sushi
 ```
+
+### Link-Time Optimization (`--lto`)
+
+```bash
+./sushic --opt O2 --lto program.sushi -o app
+```
+
+`--lto` asks for a build that links the bitcode of all the units of the program into one
+module, and optimizes that module as a whole. Then the optimizer can inline a call to a
+function of another unit, or of the standard library. The flag is valid only with
+`--opt O1`, `O2` or `O3`: a lower level runs no full optimizer, so the build refuses the
+command line with [CE3027](error-catalog.md#ce3027). The default level is `mem2reg`, so
+`--lto` always needs `--opt`. A `--lib` build writes source and links nothing, so `--lto`
+with `--lib` is [CE3028](error-catalog.md#ce3028). With `--lib-info`, the flag has no
+effect ([CW0003](error-catalog.md#cw0003)).
+
+In this version the compiler checks the flag, and the build is the same as without it.
 
 ### Recommendations
 

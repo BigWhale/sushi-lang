@@ -72,6 +72,15 @@ when you add or change a flag, change the driver, compare IR, or build a library
   of the program. The stdlib generators are prebuilt and do not follow it.
 - With `--lib-info` the flag warns CW0003.
 
+## Link-time optimization
+
+- `--lto` is `BuildOptions.lto`. `cli.py:_validate_args` refuses it with an `--opt` below
+  `O1` (CE3027; `LTO_OPT_LEVELS` in `options.py`) and with `--lib` (CE3028), before the
+  source is read; with `--lib-info` it warns CW0003. The default level is `mem2reg`, so a
+  fixture with `--lto` spells `--opt` too.
+- Today no stage reads `BuildOptions.lto`: a valid `--lto` build is the same as a build
+  without it (ruling U8 of the unit-graph work adds the LTO link).
+
 ## Other flags
 
 `--opt {none,mem2reg,O1,O2,O3}`, `--no-verify`, `--keep-object`, `--no-incremental`,

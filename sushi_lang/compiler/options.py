@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 # The values of `--opt`, and the level of a build that does not spell it.
 OPT_LEVELS = ("none", "mem2reg", "O1", "O2", "O3")
 DEFAULT_OPT_LEVEL = "mem2reg"
+# The levels that run the optimizer, the only ones that `--lto` accepts (U8).
+LTO_OPT_LEVELS = ("O1", "O2", "O3")
 
 
 def prints_only(args: argparse.Namespace) -> bool:
@@ -46,6 +48,7 @@ class BuildOptions:
     cache_dir: Optional[str]
     cache_report: bool
     dont_panic: bool
+    lto: bool
     # False for a run of `prints_only`: the program is checked and compiled, not linked.
     links: bool = True
     # `-L`: the search directories of the link, each resolved against the user's
@@ -73,6 +76,7 @@ class BuildOptions:
             cache_dir=args.cache_dir,
             cache_report=args.cache_report,
             dont_panic=args.dont_panic,
+            lto=args.lto,
             links=not prints_only(args),
             link_dirs=tuple(Path(d).resolve() for d in args.link_dirs or ()),
         )

@@ -1,0 +1,7 @@
+# `--lto` with `--opt O2` is a valid command line, and the program builds and runs.
+# COMPILER_FLAGS: --lto --opt O2
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -15,6 +15,9 @@ All notable changes to Sushi Lang will be documented in this file.
   the symbols that the linked binary defines.
 - **`sushic --cache-report`.** The flag prints the count of the stdlib modules that the
   build read from the stdlib AST cache.
+- **`sushic --lto`.** The flag asks for the optimizer to see the whole program as one
+  module. It is valid only with `--opt O1`, `O2` or `O3` (CE3027), and not with `--lib`
+  (CE3028). In this version the build is the same as without the flag.
 - **`<collections/string_builder>`.** `StringBuilder` and its six methods have their own
   module, which imports no I/O module. `use <collections/strings>` still gives
   `StringBuilder`: the module re-exports the new one with `public use`.

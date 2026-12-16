@@ -1,0 +1,9 @@
+# A `.slib` is source, and each consumer compiles it in its own build, so a `--lib`
+# build has no link to optimize. `--lto` is refused with `--lib` (U8).
+# OUTPUT_PATH: lto.slib
+# COMPILER_FLAGS: --lib --lib-version 1.0.0 --lto --opt O2
+# EXPECT_ERROR_CODES_EXACT: CE3028
+# EXPECT_STDERR_CONTAINS: "'--lto' cannot be used with '--lib'"
+
+public fn answer() i32:
+    return 42

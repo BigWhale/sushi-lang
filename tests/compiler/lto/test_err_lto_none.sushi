@@ -1,0 +1,8 @@
+# `--opt none` runs no optimizer, so `--lto` is refused with it too (U8).
+# COMPILER_FLAGS: --lto --opt none
+# EXPECT_ERROR_CODES_EXACT: CE3027
+# EXPECT_STDERR_CONTAINS: "and the level is 'none'"
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0
