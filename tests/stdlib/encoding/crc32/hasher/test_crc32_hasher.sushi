@@ -1,0 +1,48 @@
+# The Crc32 hasher gives the value of crc32 for the same bytes: with no update, with an empty
+# update, in one piece, and in pieces of 1, 7 and 20 bytes. finish does not end the hasher:
+# more updates after finish continue the same CRC.
+# EXPECT_STDOUT_EXACT: "none: 0\nempty: 0\ncheck: 3421780262\npieces: ok\ncontinue: true\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <encoding/crc32>
+
+fn by_pieces(u8[] data, i64 size) u32:
+    let Crc32 h = Crc32.new()
+    let i64 at = 0
+    while (at < data.len()):
+        let i64 end = (at + size).min(data.len())
+        h.update(data[at..end])
+        at := end
+    return h.finish()
+
+fn main() i32:
+    let Crc32 none = Crc32.new()
+    println("none: {none.finish()}")
+
+    let Crc32 empty = Crc32.new()
+    let u8[] nothing = from([])
+    empty.update(nothing)
+    println("empty: {empty.finish()}")
+
+    let Crc32 check = Crc32.new()
+    check.update("123456789".as_bytes())
+    println("check: {check.finish()}")
+
+    let u8[] data = "The quick brown fox jumps over the lazy dog".as_bytes()
+    let u32 whole = crc32(data)
+    let bool pieces = true
+    let i64[] sizes = from([1, 7, 20, 43, 100])
+    foreach(k in 0..sizes.len()):
+        if (by_pieces(data, sizes[k]) != whole):
+            pieces := false
+    if (pieces):
+        println("pieces: ok")
+    else:
+        println("pieces: fail")
+
+    let Crc32 h = Crc32.new()
+    h.update("1234".as_bytes())
+    let u32 part = h.finish()
+    h.update("56789".as_bytes())
+    println("continue: {part == crc32("1234".as_bytes()) and h.finish() == 3421780262}")
+    return 0

@@ -22,7 +22,7 @@ The check value of the text `123456789` is `3421780262` (`0xCBF43926`).
 A CRC finds accidental changes in data, for example a damaged file. It is **not** a
 digest. An attacker can make data with a chosen CRC, so do not use it for security.
 
-Both functions are bare: they cannot fail.
+The functions and the methods of `Crc32` are bare: they cannot fail.
 
 ## Functions
 
@@ -50,5 +50,30 @@ fn main() i32:
     let u32 crc = crc32_update(0, "1234".as_bytes())
     crc := crc32_update(crc, "56789".as_bytes())
     println(crc)   # 3421780262
+    return 0
+```
+
+## Types
+
+### `Crc32`
+
+A CRC-32 computation in progress. The struct is opaque: use `new` and the methods. It is the
+same computation as `crc32_update`, with the CRC kept in the value.
+
+- `Crc32.new() -> Crc32` starts a computation. Its value is `0`.
+- `update(poke self, u8[] data)` takes more bytes. An empty array changes nothing.
+- `finish() -> u32` gives the CRC-32 of the bytes so far. It does not end the computation:
+  a later `update` continues the same CRC, and `finish` can be called again.
+
+Pieces of any size give the same value as `crc32` of the whole.
+
+```sushi
+use <encoding/crc32>
+
+fn main() i32:
+    let Crc32 h = Crc32.new()
+    h.update("1234".as_bytes())
+    h.update("56789".as_bytes())
+    println(h.finish())   # 3421780262
     return 0
 ```

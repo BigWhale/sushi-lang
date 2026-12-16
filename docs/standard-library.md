@@ -470,6 +470,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `crc32(u8[] data)` - The CRC-32 of the bytes (gzip, zip and PNG), as a `u32`
 - `crc32_update(u32 crc, u8[] data)` - Continue a CRC-32 over more bytes; start with 0
+- `Crc32`: `new()`, `update(u8[] data)`, `finish()` - The same CRC, in pieces; `finish` does not consume the value
 - A CRC finds accidental changes. It is not a digest.
 
 ### Encoding (`use <encoding/msgpack>`)
