@@ -354,9 +354,7 @@ Renders a run of groups as hexadecimal text, separated by colons.
 - Returns: The text, or an empty text for no groups.
 :##
 fn hex_run(u16[] groups) string:
-    let string[] texts = from([])
-    foreach(g in groups.iter()):
-        texts.push(g.to_hex())
+    let List@(string) texts = groups.iter().map(nom |u16 g| g.to_hex()).collect()
     return ":".join(texts)
 
 ##:
