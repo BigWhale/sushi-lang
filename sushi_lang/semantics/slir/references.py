@@ -7,7 +7,6 @@ lowering cut from its lambdas. It does not go into a type or a span.
 from __future__ import annotations
 
 from dataclasses import fields
-from functools import lru_cache
 
 from sushi_lang.semantics.slir.constants import FnRef
 from sushi_lang.semantics.slir.function import SlirFunction
@@ -22,13 +21,19 @@ _PACKAGE = "sushi_lang.semantics.slir."
 _NO_SYMBOL = frozenset({"locals", "span", "loc", "ty", "params", "entry", "environment"})
 
 
-@lru_cache(maxsize=None)
+_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
 def _node_fields(cls: type) -> tuple[str, ...]:
     """The fields of a SLIR node class that can hold a symbol, or none for a class outside
     SLIR."""
-    if not cls.__module__.startswith(_PACKAGE) or not hasattr(cls, "__dataclass_fields__"):
-        return ()
-    return tuple(f.name for f in fields(cls) if f.name not in _NO_SYMBOL)
+    known = _FIELDS.get(cls)
+    if known is None:
+        known = ()
+        if cls.__module__.startswith(_PACKAGE) and hasattr(cls, "__dataclass_fields__"):
+            known = tuple(f.name for f in fields(cls) if f.name not in _NO_SYMBOL)
+        _FIELDS[cls] = known
+    return known
 
 
 def referenced_symbols(function: SlirFunction) -> frozenset[str]:
