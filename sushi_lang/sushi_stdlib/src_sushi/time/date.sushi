@@ -526,7 +526,7 @@ Tells if a byte fits one byte of a form. In the form, `d` is a decimal digit and
 :##
 fn fits(u8 b, u8 form) bool:
     if (form == a'd'):
-        return b >= a'0' and b <= a'9'
+        return b.is_ascii_digit()
     if (form == a'T'):
         return b == a'T' or b == a't'
     return b == form
