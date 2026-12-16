@@ -23,6 +23,27 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`<collections/string_builder>`.** `StringBuilder` and its six methods have their own
   module, which imports no I/O module. `use <collections/strings>` still gives
   `StringBuilder`: the module re-exports the new one with `public use`.
+- **`rotate_left(u32 n)` and `rotate_right(u32 n)` are built-in methods** on each integer
+  type. Each call is one `llvm.fshl` or `llvm.fshr`, and the count is taken modulo the
+  width. `crypto/sha2` and `random` use them in place of their own rotate helpers.
+- **`<io/buf>`: the `BufRead` perk.** `public perk BufRead: Reader` has `fill()` and
+  `read_line()`, and `BufReader@(R)` implements it. A generic written `@(B: BufRead)` can
+  read lines from any buffered reader.
+- **`<encoding/hex>`: `encode_upper`.** It writes two upper-case hex digits for each byte.
+- **`<encoding/binary>`: `put_u16_le`, `put_u16_be`, `put_u32_le`, `put_u32_be`,
+  `put_u64_le` and `put_u64_be` on `u8[]`.** Each one writes a value in place at an offset.
+  It gives `false` and writes nothing when the value does not fit.
+- **`<encoding/crc32>`: the opaque `Crc32` hasher** (`new`, `update`, `finish`). `finish`
+  does not consume the hasher.
+- **`<random/secure>`: `secure_range(min, max)`.** It gives a random `i64` in [min, max)
+  from the operating system, with no modulo bias. An empty range gives `StdError.Error`.
+- **`Duration.is_zero()` and `Duration.abs()`.** `abs` saturates: the most negative
+  duration gives the most positive one.
+- **`DateTime.civil_date()`.** It gives the year, the month and the day with one
+  calculation. Its answers are the same as `year()`, `month()` and `day()`.
+- **`Term.size()`.** It gives `(columns, rows)` of the terminal with one `ioctl`. It gives
+  `None` in the cases where `width()` or `height()` gives `None`, and also when one of the
+  two values is 0.
 
 ### Changed
 
