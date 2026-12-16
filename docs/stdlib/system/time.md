@@ -132,8 +132,8 @@ write the field. Use the statics and the methods.
 
 - **Construction is through statics only.** `Duration.zero()`, `Duration.from_secs(i64)`,
   `Duration.from_millis(i64)`, `Duration.from_micros(i64)` and `Duration.from_nanos(i64)`.
-- **The arithmetic saturates.** `from_secs`, `from_millis`, `from_micros`, `plus`, `minus`
-  and `times` give the smallest or the largest value when the result is out of the range
+- **The arithmetic saturates.** `from_secs`, `from_millis`, `from_micros`, `plus`, `minus`,
+  `times` and `abs` give the smallest or the largest value when the result is out of the range
   of `i64` nanoseconds. They never wrap, and they never stop the program, in each
   `--overflow` mode.
 - **The accessors truncate toward zero.** `Duration.from_millis(-1500).as_secs()` is `-1`,
@@ -178,6 +178,8 @@ This prints `2.001s`, `2001` and `true`.
 | `subsec_nanos() -> i32` | The nanoseconds that are not a whole second, with the sign of the duration |
 | `as_secs_f64() -> f64` | The seconds, with the fraction |
 | `is_negative() -> bool` | `true` when the duration is less than zero |
+| `is_zero() -> bool` | `true` when the duration is zero |
+| `abs() -> Duration` | The size of the duration, with no sign; the most negative duration gives the most positive one |
 | `plus(Duration other) -> Duration` | The sum, saturated |
 | `minus(Duration other) -> Duration` | The difference, saturated |
 | `times(i64 factor) -> Duration` | The product, saturated |

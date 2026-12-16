@@ -293,6 +293,35 @@ public extend Duration is_negative() bool:
     return self.nanos < 0
 
 ##:
+Tells if the duration is zero.
+
+- Returns: True when the duration is zero.
+- Example:
+  ```sushi
+  println(Duration.from_secs(1).minus(Duration.from_millis(1000)).is_zero())
+  ```
+  This prints `true`.
+:##
+public extend Duration is_zero() bool:
+    return self.nanos == 0
+
+##:
+Gives the size of the duration, with no sign. The value saturates: the most negative
+duration gives the most positive duration. The method does not stop the program.
+
+- Returns: The duration, zero or more than zero.
+- Example:
+  ```sushi
+  println("{Duration.from_millis(-1500).abs()}")
+  ```
+  This prints `1.5s`.
+:##
+public extend Duration abs() Duration:
+    if (self.nanos < 0):
+        return Duration((0 as i64).saturating_sub(self.nanos))
+    return Duration(self.nanos)
+
+##:
 Adds two durations. The sum saturates at the limits.
 
 - Parameter other: The duration to add.

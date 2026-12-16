@@ -1,0 +1,24 @@
+# Duration.abs() gives the size of a span and saturates: the most negative duration gives
+# the most positive one and does not trap. Duration.is_zero() is true only for zero.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1.5s\n1.5s\n0s\n9223372036854775807\n9223372036854775807\n9223372036854775807\n1\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <time>
+
+fn main() i32:
+    println("{Duration.from_millis(-1500).abs()}")
+    println("{Duration.from_millis(1500).abs()}")
+    println("{Duration.zero().abs()}")
+    println(Duration.from_nanos(-9_223_372_036_854_775_807 - 1).abs().as_nanos())
+    println(Duration.from_nanos(-9_223_372_036_854_775_807).abs().as_nanos())
+    println(Duration.from_nanos(9_223_372_036_854_775_807).abs().as_nanos())
+    println(Duration.from_nanos(-1).abs().as_nanos())
+    println(Duration.zero().is_zero())
+    println(Duration.from_secs(0).is_zero())
+    println(Duration.from_nanos(1).is_zero())
+    println(Duration.from_nanos(-1).is_zero())
+    println(Duration.from_nanos(-9_223_372_036_854_775_807 - 1).is_zero())
+    println(Duration.from_secs(1).minus(Duration.from_millis(999)).is_zero())
+    println(Duration.from_secs(1).minus(Duration.from_millis(1000)).is_zero())
+    return 0
