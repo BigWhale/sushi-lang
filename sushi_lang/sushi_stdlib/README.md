@@ -69,9 +69,12 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `collections/strings` (`src_sushi/collections/strings.sushi`) — the Sushi
   half of the string module, a module with TWO halves: its built-in
   methods are the `.bc` unit of the same name, and this file adds the methods
-  that are written in Sushi (the strict parses, the number formatters,
-  `StringBuilder`). One `use <collections/strings>` loads both. It is not in
-  `_virtual_units`, because it has a `.bc`.
+  that are written in Sushi (the strict parses, the number formatters). One
+  `use <collections/strings>` loads both. It is not in `_virtual_units`, because
+  it has a `.bc`. It re-exports `collections/string_builder` with `public use`.
+- `collections/string_builder` (`src_sushi/collections/string_builder.sushi`) —
+  `StringBuilder`. It imports no I/O module and no other stdlib module, so a
+  module that needs only the builder loads only this unit.
 - `math` (`src_sushi/math.sushi`) — all of `<math>`: the `f64` functions (each
   one calls an LLVM intrinsic or the C library through an `unsafe external`
   block), the constants `PI`, `E` and `TAU`, and the methods `abs`, `min`, `max`

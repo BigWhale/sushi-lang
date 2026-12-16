@@ -19,8 +19,9 @@ The gate holds these facts:
 - only `src_sushi/io/files.sushi` (directory names) calls `__sushi_string_repaired`, and no
   stdlib Sushi source declares `strstr` (the old trick that reached the repair through a C
   answer);
-- only `src_sushi/collections/strings.sushi` (`StringBuilder.finish`, whose bytes are valid
-  UTF-8 by construction), `src_sushi/encoding/base64.sushi`, `src_sushi/encoding/hex.sushi`,
+- only `src_sushi/collections/string_builder.sushi` (`StringBuilder.finish`, whose bytes are
+  valid UTF-8 by construction), `src_sushi/collections/strings.sushi` (`radix_digits`, ASCII
+  digits), `src_sushi/encoding/base64.sushi`, `src_sushi/encoding/hex.sushi`,
   `src_sushi/cli/term.sushi` (`Graphemes.next`, a cluster of a valid text, and `cut`,
   whole pieces of a valid text) and `src_sushi/time/date.sushi` (`to_rfc3339`, ASCII digits
   and separators) call `__sushi_string_from_valid_bytes`;
@@ -55,6 +56,7 @@ REPAIR_INTRINSIC_CALLERS = {STDLIB_SUSHI / "io" / "files.sushi"}
 VALID_BYTES_INTRINSIC = "__sushi_string_from_valid_bytes"
 VALID_BYTES_INTRINSIC_CALLERS = {
     STDLIB_SUSHI / "cli" / "term.sushi",
+    STDLIB_SUSHI / "collections" / "string_builder.sushi",
     STDLIB_SUSHI / "collections" / "strings.sushi",
     STDLIB_SUSHI / "encoding" / "base64.sushi",
     STDLIB_SUSHI / "encoding" / "hex.sushi",
