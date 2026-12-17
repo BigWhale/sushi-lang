@@ -1,6 +1,6 @@
 # Design 3.8: behind an alias, the declaration spells the qualified name of the source.
 # A `??` and an `as` both find the conversion by the pair of types.
-# EXPECT_STDOUT_EXACT: "ok 5\nerr AppError.File(FileError.NotFound)\nAppError.File(FileError.PermissionDenied)\n"
+# EXPECT_STDOUT_EXACT: "ok 5\nerr AppError.File(not found)\nAppError.File(permission denied)\n"
 use <io/error> as ie
 
 error AppError:

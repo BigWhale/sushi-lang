@@ -7,8 +7,10 @@ when imported (`use <io/fs>`). It builds on the <io/files> primitives and the
 walk() recurses over read_dir(), and mkdir_all()/remove_all() are the
 recursive forms of mkdir() and remove()/rmdir().
 
-File implements Reader, Writer and Seek here. A File gets read_all() and read_text() from
-the default methods of Reader.
+File implements Reader, Writer and Seek here. It writes only the primitive methods
+read_bytes(), write_bytes() and seek(), and read_all_bytes(), which makes one buffer. The
+other methods (read(), readch(), read_all(), write(), writeln(), flush(), tell()) are the
+default methods of the perks.
 
 Limitations: stat() costs one lstat, and one more stat for a symbolic link. walk()
 lists regular files only and does not follow a directory symlink, so a linked tree
@@ -714,23 +716,12 @@ public fn open(string path, FileMode mode) File | IoError:
     return Result.Ok(File(fd: fd, owned: true))
 
 ##:
-Reads bytes from the file, as one read and as one write.
+Reads bytes from the file.
 
-A File satisfies the contract for both directions, so a generic that asks for Reader takes
-a file exactly as it takes a socket.
+A generic that asks for Reader takes a file exactly as it takes a socket. The file gets
+read(), read_text(), readch() and read_all() from the defaults of Reader.
 :##
 extend File with Reader:
-    ##:
-    Reads what one read gives, as text, through read_text(): a character is never cut, so
-    the text can be up to 3 bytes longer than `max`.
-
-    - Parameter max: The most bytes to take in this one read.
-    - Returns: The text that arrived, empty at end of file.
-    - Errors: IoError, when the read failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
-    :##
-    fn read(poke self, i64 max) string | IoError:
-        return Result.Ok(self.read_text(max)??)
-
     ##:
     Reads what one read gives, as bytes.
 
@@ -744,23 +735,23 @@ extend File with Reader:
     fn read_bytes(poke self, i64 max) u8[] | IoError:
         return Result.Ok(fd_read(self.fd, max)??)
 
+    ##:
+    Reads everything from the file position to the end of the file, as bytes.
+
+    This method replaces the default of Reader because it is faster: for a regular file it
+    makes one buffer of the size of the rest, through `fd_read_all`, and does not join
+    chunks of 64 KiB. read_all() calls it too.
+
+    - Returns: The bytes from the file position to the end of the file.
+    - Errors: IoError, when a read failed.
+    :##
+    fn read_all_bytes(poke self) u8[] | IoError:
+        return Result.Ok(fd_read_all(self.fd)??)
+
 ##:
-Writes to the file, and flushes what a descriptor has no need to flush.
+Writes to the file. The file gets write(), writeln() and flush() from the defaults of Writer.
 :##
 extend File with Writer:
-    ##:
-    Writes text, and does not stop until every byte has gone.
-
-    The string's own bytes go to the kernel with no to_bytes() copy in front of them.
-
-    - Parameter data: The text to write.
-    - Returns: Nothing.
-    - Errors: IoError, when the write failed.
-    :##
-    fn write(poke self, string data) ~ | IoError:
-        fd_write_str(self.fd, data)??
-        return Result.Ok(~)
-
     ##:
     Writes bytes, and does not stop until every one has gone.
 
@@ -772,25 +763,9 @@ extend File with Writer:
         fd_write(self.fd, data)??
         return Result.Ok(~)
 
-    ##:
-    Does nothing, successfully.
-
-    A descriptor is not buffered: a write has already reached the kernel by the time write()
-    returns, so there is nothing here to flush. The method is on the contract because a
-    contract carries ONE signature: a function written against Writer must keep compiling
-    when the handle it is handed is swapped for a BufWriter, where the call drains a real
-    buffer. Getting bytes onto the DISK is fsync(), a much stronger promise, and not what
-    flush() ever meant.
-
-    - Returns: Nothing.
-    - Errors: IoError, never in practice.
-    :##
-    fn flush(poke self) ~ | IoError:
-        return Result.Ok(~)
-
 ##:
-Moves the file position. A socket does not implement this perk, because a stream has no
-position to move.
+Moves the file position. The file gets tell() from the default of Seek. A socket does not
+implement this perk, because a stream has no position to move.
 :##
 extend File with Seek:
     ##:
@@ -819,39 +794,6 @@ by line wants BufReader from <io/buf>.
 :##
 public extend File readln(poke self) Maybe@(string) | IoError:
     return Result.Ok(fd_readln(self.fd)??)
-
-##:
-Reads one character, as text.
-
-- Returns: One character, or an empty string at end of file.
-- Errors: IoError, when the read failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
-:##
-public extend File readch(poke self) string | IoError:
-    return Result.Ok(self.read_text(1)??)
-
-##:
-Writes text and a newline.
-
-Two writes rather than one: joining them would allocate a copy of the line on every call,
-and a file descriptor takes the second write for nothing.
-
-- Parameter data: The text to write.
-- Returns: Nothing.
-- Errors: IoError, when a write failed.
-:##
-public extend File writeln(poke self, string data) ~ | IoError:
-    self.write(data)??
-    self.write("\n")??
-    return Result.Ok(~)
-
-##:
-The current file position, in bytes from the start.
-
-- Returns: The position.
-- Errors: IoError, when the descriptor cannot seek.
-:##
-public extend File tell(poke self) i64 | IoError:
-    return Result.Ok(self.seek(0, SeekFrom.Current)??)
 
 ##:
 Reads bytes at an offset, without moving the file position.

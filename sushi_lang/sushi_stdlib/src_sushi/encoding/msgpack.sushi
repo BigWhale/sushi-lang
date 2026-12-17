@@ -9,6 +9,7 @@ the input cannot supply, `0xffffffff` included, is `Truncated` at the header.
 :##
 
 use <collections/string_builder>
+use <default>
 
 ##:
 One decoded MessagePack value.
@@ -36,6 +37,16 @@ public enum MsgValue:
     ##: A map: the (key, value) pairs, in wire order. :##
     Map((MsgValue, MsgValue)[])
 
+##: The default of `MsgValue` is `MsgValue.Nil()`, the `nil` value. :##
+extend MsgValue with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `MsgValue.Nil()`.
+    :##
+    static fn default() MsgValue:
+        return MsgValue.Nil()
+
 ##: Why a buffer did not decode. :##
 public error MpError:
     ##: The input ended. The payload is the offset of the read that could not complete. :##
@@ -60,6 +71,18 @@ public extend MpError text() string:
         MpError.Unsupported(_) -> return "unsupported tag"
         MpError.BadUtf8(_) -> return "string is not UTF-8"
         MpError.Trailing(_) -> return "bytes after the root value"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend MpError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
 
 ##: The read position of the decoder in its buffer. :##
 struct MpCursor:
@@ -282,7 +305,7 @@ Decodes one whole buffer as exactly one value.
 ```sushi
 let u8[] buf = from([0x82, 0xa1, 0x61, 0x01, 0xa1, 0x62, 0x91, 0x02])
 match decode(buf):
-    Result.Ok(v) -> println(show(v))
+    Result.Ok(v) -> println(v.text())
     Result.Err(_) -> println("decode error")
 ```
 :##
@@ -307,7 +330,7 @@ next value starts at the count.
 ```sushi
 let u8[] buf = from([0x01, 0xa2, 0x68, 0x69])
 match decode_prefix(buf):
-    Result.Ok((v, used)) -> println("{show(v)} took {used} bytes")
+    Result.Ok((v, used)) -> println("{v.text()} took {used} bytes")
     Result.Err(_) -> println("decode error")
 ```
 :##
@@ -346,7 +369,7 @@ let MsgValue m = decode(buf).realise(MsgValue.Nil())
 match map_index(m, "b"):
     Maybe.Some(i) ->
         match m:
-            MsgValue.Map(pairs) -> println(show(pairs[i].1))
+            MsgValue.Map(pairs) -> println(pairs[i].1.text())
             _ -> println("not a map")
     Maybe.None() -> println("no key b")
 ```
@@ -434,13 +457,24 @@ Writes a value on one line. The output is the same on each run.
 A float shows its raw IEEE-754 bits, so the output does not depend on float formatting.
 A string shows between double quotes, with no escapes.
 
-- Parameter v: The value to show.
 - Returns: The text.
 :##
-public fn show(MsgValue v) string:
+public extend MsgValue text() string:
     let StringBuilder sb = StringBuilder.new()
-    show_into(v, poke sb)
+    show_into(self, poke sb)
     return sb.finish()
+
+##:
+Writes the value on one line, the same text as `text()`.
+:##
+extend MsgValue with Display:
+    ##:
+    Gives the text of the value.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
 
 ##: The text of each decimal digit, at the index of its value. :##
 const string[10] DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
@@ -459,7 +493,7 @@ fn push_byte(poke StringBuilder sb, u8 b) ~:
     sb.push(DIGITS[b % 10])
 
 ##:
-Writes the text of `show` for a value. A nested value goes into the same builder.
+Writes the text of `text()` for a value. A nested value goes into the same builder.
 
 - Parameter v: The value to write.
 - Parameter sb: The builder that gets the text.

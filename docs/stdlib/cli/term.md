@@ -109,7 +109,8 @@ fn main() i32:
     return 0
 ```
 
-- `Style.new()` is the empty style. The modifiers are `.fg(Colour)`, `.bg(Colour)`,
+- `Style.new()` is the empty style. With `use <default>`, `Style.default()` gives the
+  same empty style. The modifiers are `.fg(Colour)`, `.bg(Colour)`,
   `.bold()`, `.dim()`, `.italic()`, `.underline()` and `.inverse()`. Each gives the style
   back, so they chain. A second `.fg` replaces the first, and so does a second `.bg`.
 - `Colour` is an enum: the 16 named colours `Black`, `Red`, `Green`, `Yellow`, `Blue`,

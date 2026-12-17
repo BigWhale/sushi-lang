@@ -768,6 +768,22 @@ Get allocated capacity.
 println("Capacity: {arr.capacity()}")
 ```
 
+### `.reserve(i64 additional) -> ~`
+
+Make room for `additional` more elements, as `List@(T).reserve` does. After the call the
+capacity is at least `len() + additional`. When the capacity is less, it becomes exactly
+`len() + additional`, with one realloc. The length and the elements do not change. A
+negative `additional` counts as zero. An `additional` whose memory the system cannot give
+stops the program with RE2021. A fixed array cannot grow, so a `T[N]` receiver is
+**[CE2023](../../error-catalog.md#ce2023)**. The method writes its receiver, as `.push()`
+does: a `peek` receiver is **[CE2408](../../error-catalog.md#ce2408)**.
+
+```sushi
+let u8[] buf = from([])
+buf.reserve(4096)              # one allocation for the next 4096 pushes
+println(buf.capacity() >= 4096)
+```
+
 ### `.free() -> ~`
 
 Clear and reset to zero capacity (still usable).

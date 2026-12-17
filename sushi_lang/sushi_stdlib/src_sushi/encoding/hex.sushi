@@ -22,6 +22,30 @@ public error HexError:
     BadDigit(i64)
 
 ##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it.
+
+- Returns: The text.
+:##
+public extend HexError text() string:
+    match self:
+        HexError.OddLength -> return "odd count of digits"
+        HexError.BadDigit(_) -> return "byte is not a hex digit"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend HexError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Writes each byte as two lower-case hex digits.
 
 - Parameter data: The bytes.

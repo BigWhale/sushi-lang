@@ -1,0 +1,47 @@
+# writeln() is a default method of Writer: a File, a BufWriter@(File) and a TcpStream
+# have it. On a BufWriter the text and the newline go into the buffer.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "[Mostly\nHarmless\n\nend\n]\nserver read: Mostly Harmless\n\n"
+use <io/fs>
+use <io/buf>
+use <net/tcp>
+
+const string PATH = "/tmp/sushi_writeln_on_each_writer.txt"
+
+fn file_and_buffer() ~ | IoError:
+    let File f = open(PATH, FileMode.Write())??
+    f.writeln("Mostly")??
+    let BufWriter@(File) w = BufWriter.new(nom f, 4)
+    w.writeln("Harmless")??
+    w.writeln("")??
+    w.writeln("end")??
+    w.finish()??
+    let File r = open(PATH, FileMode.Read())??
+    println("[{r.read_all()??}]")
+    return Result.Ok(~)
+
+fn stream() ~ | IoError:
+    let TcpListener server = listen("127.0.0.1", 0, 1).realise(TcpListener(-1))
+    let i32 port = server.local_port().realise(0)
+    match connect("127.0.0.1", port):
+        Result.Ok(nom client) ->
+            client.writeln("Mostly Harmless")??
+            client.close()??
+            match server.accept():
+                Result.Ok((nom session, _)) ->
+                    println("server read: {session.read_all()??}")
+                Result.Err(_) -> println("accept failed")
+        Result.Err(_) -> println("connect failed")
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match file_and_buffer():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    match stream():
+        Result.Ok(_) -> return code
+        Result.Err(_) -> return 1

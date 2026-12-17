@@ -18,7 +18,7 @@ fn over_file(string path) ~ | IoError:
     rb.close()??
     let File wf = open(path, FileMode.Write())??
     let BufWriter@(File) w = BufWriter.new(nom wf, 64)
-    w.write_line("x")??
+    w.writeln("x")??
     w.finish()??
     return Result.Ok(~)
 
@@ -36,7 +36,7 @@ fn over_socket(string host) ~ | IoError:
     match connect(host, 9):
         Result.Ok(nom s2) ->
             let BufWriter@(TcpStream) w = BufWriter.new(nom s2, 64)
-            w.write_line("y")??
+            w.writeln("y")??
             w.finish()??
         Result.Err(_) ->
             println("no socket")

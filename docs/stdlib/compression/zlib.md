@@ -179,6 +179,8 @@ fn main() i32:
 One stable line for any error. The text does not include the payload values, so it is safe
 to compare against.
 
+`ZError` implements `Display`: `"{e}"` and `println(e)` give the same text as `e.text()`.
+
 ## Error handling
 
 ```sushi

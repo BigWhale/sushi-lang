@@ -1,0 +1,18 @@
+# `Crc32.default()` is a fresh state: its value is 0, and it gives the check value of
+# "123456789".
+# EXPECT_STDOUT_EXACT: "0\n3421780262\n0\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <encoding/crc32>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Crc32 h = Crc32.default()
+    println(h.finish())
+    h.update("123456789".as_bytes())
+    println(h.finish())
+    let Crc32 g = make@(Crc32)()
+    println(g.finish())
+    return 0

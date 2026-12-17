@@ -1,0 +1,18 @@
+# `MsgValue.default()` is `MsgValue.Nil()`.
+# EXPECT_STDOUT_EXACT: "nil\nnil\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <encoding/msgpack>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn kind(MsgValue v) string:
+    match v:
+        MsgValue.Nil() -> return "nil"
+        _ -> return "other"
+
+fn main() i32:
+    println(kind(MsgValue.default()))
+    println(kind(make@(MsgValue)()))
+    return 0

@@ -37,11 +37,25 @@ public perk Default:
 | `Maybe@(T)` | `Maybe.None()` |
 | `List@(T)` | an empty list |
 | `HashMap@(K, V)` | an empty map |
+| `StringBuilder` | an empty builder, the same as `StringBuilder.new()` |
 
 The generic implementations put no bound on their type parameters: `Maybe@(Socket)` has a
 default when `Socket` has none.
 
 A `char` has no empty value, so its default is the lowest code point, as for a number.
+
+`<default>` imports `<collections/string_builder>` for the `StringBuilder` row. Some
+modules of the standard library implement `Default` for their own types. Each of these
+modules imports `<default>`, so the type gets its default when you import the module and
+`<default>`:
+
+| Type | Module | `default()` gives |
+|---|---|---|
+| `Duration` | [`<time>`](../system/time.md) | the duration of zero, the same as `Duration.zero()` |
+| `Style` | [`<cli/term>`](../cli/term.md) | the empty style, the same as `Style.new()` |
+| `Sha256`, `Sha512` | [`<crypto/sha2>`](../crypto/sha2.md) | a new computation, the same as `new()` |
+| `MsgValue` | [`<encoding/msgpack>`](../encoding/msgpack.md) | `MsgValue.Nil()` |
+| `Crc32` | [`<encoding/crc32>`](../encoding/crc32.md) | a new computation, the same as `Crc32.new()` |
 
 ## The call forms
 

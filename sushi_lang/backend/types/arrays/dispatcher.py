@@ -54,6 +54,12 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             return core.emit_dynamic_array_capacity(codegen, _descriptor(receiver, array_type,
                                                                          name))
 
+        case "reserve":
+            core.emit_dynamic_array_reserve(codegen, _descriptor(receiver, array_type, name),
+                                            codegen.types.ll_type(element),
+                                            codegen.utils.count_as_length(args[0][0]))
+            return ir.Constant(codegen.types.i32, 0)
+
         case "get":
             data, count = state()
             return emit_array_get_maybe(codegen, data, count, _index(codegen, args[0]),

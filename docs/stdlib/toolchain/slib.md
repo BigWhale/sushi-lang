@@ -75,7 +75,7 @@ fn library_name(string path) string | StdError:
             let Maybe@(MsgValue) found = map_get(meta, "library_name")
             match found:
                 Maybe.Some(v) ->
-                    return Result.Ok(show(v))
+                    return Result.Ok(v.text())
                 Maybe.None() ->
                     return Result.Ok("missing")
         Result.Err(_) ->

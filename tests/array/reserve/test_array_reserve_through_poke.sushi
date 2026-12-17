@@ -1,0 +1,14 @@
+# `reserve` writes its receiver, as `push` does: a `poke` parameter takes it, and the
+# caller sees the new capacity.
+# EXPECT_STDOUT_EXACT: "true\n1\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn grow(poke i32[] xs) ~:
+    xs.reserve(64)
+
+fn main() i32:
+    let i32[] xs = from([9])
+    grow(poke xs)
+    println(xs.capacity() >= 65)
+    println(xs.len())
+    return 0

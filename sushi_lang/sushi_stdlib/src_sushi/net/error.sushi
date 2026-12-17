@@ -55,6 +55,41 @@ public error NetError:
     Other
 
 ##:
+Gives one stable line of text for an error.
+
+- Returns: The text.
+:##
+public extend NetError text() string:
+    match self:
+        NetError.ConnectionRefused -> return "connection refused"
+        NetError.ConnectionReset -> return "connection reset"
+        NetError.TimedOut -> return "timed out"
+        NetError.Closed -> return "socket closed"
+        NetError.AddressInUse -> return "address in use"
+        NetError.AddressNotAvailable -> return "address not available"
+        NetError.NetworkUnreachable -> return "network unreachable"
+        NetError.HostUnreachable -> return "host unreachable"
+        NetError.ResolveFailed -> return "name lookup failed"
+        NetError.PermissionDenied -> return "permission denied"
+        NetError.TooManyOpen -> return "too many open files"
+        NetError.InvalidAddress -> return "invalid address"
+        NetError.Interrupted -> return "interrupted"
+        NetError.MessageTooLarge -> return "message too large"
+        NetError.Other -> return "other error"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend NetError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Gives the NetError variant for an errno number of a failed socket call.
 
 The numbers come from `<sys/platform>`, so the map is right on each host. `EAGAIN` gives

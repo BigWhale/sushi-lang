@@ -2,7 +2,7 @@
 # refuses a NULL host with a NULL service, so sock_tcp_listen, sock_tcp_connect and
 # sock_udp_bind with an empty host give NetError.ResolveFailed. The connect goes to the
 # port of a live listener, so only the empty host can make it fail.
-# EXPECT_STDOUT_EXACT: "listen NetError.ResolveFailed\nconnect NetError.ResolveFailed\nudp NetError.ResolveFailed\n"
+# EXPECT_STDOUT_EXACT: "listen name lookup failed\nconnect name lookup failed\nudp name lookup failed\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS: true
 # TIMEOUT_SECONDS: 20

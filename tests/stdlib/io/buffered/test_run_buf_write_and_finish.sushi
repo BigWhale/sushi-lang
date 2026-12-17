@@ -10,8 +10,8 @@ use <io/buf>
 fn run(string path) ~ | IoError:
     let File wf = open(path, FileMode.Write())??
     let BufWriter@(File) w = BufWriter.new(nom wf, 4)
-    w.write_line("alpha")??
-    w.write_line("")??
+    w.writeln("alpha")??
+    w.writeln("")??
     w.write("gamma")??
     w.finish()??
     let File f = open(path, FileMode.Read())??

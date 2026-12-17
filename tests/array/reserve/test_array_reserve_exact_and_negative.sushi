@@ -1,0 +1,18 @@
+# The capacity becomes exactly `len + n`, as `List.reserve` does. A negative count, or a
+# count that already fits, does not change the array.
+# EXPECT_STDOUT_EXACT: "7\n7\n7\n0\n0\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn main() i32:
+    let u8[] bytes = from([1 as u8, 2 as u8])
+    bytes.reserve(5)
+    println(bytes.capacity())
+    bytes.reserve(-3)
+    println(bytes.capacity())
+    bytes.reserve(0)
+    println(bytes.capacity())
+    let i32[] empty = from([])
+    empty.reserve(-1)
+    println(empty.capacity())
+    println(empty.len())
+    return 0

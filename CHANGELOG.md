@@ -6,6 +6,23 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`Sha256`, `Sha512`, `Crc32` and `StringBuilder` implement `Writer`.** A generic over
+  `Writer` can hash, check or collect what it writes. Each type writes only `write_bytes`:
+  the hashers give the bytes to `update`, and every write gives `Ok`. The builder refuses
+  bytes that are not UTF-8 with `IoError.InvalidUtf8`, and its `write` appends text with no
+  check. `<crypto/sha2>` and `<encoding/crc32>` import `<io/contracts>` for this.
+  `<io/contracts>` declares the builder's implementation and imports
+  `<collections/string_builder>`, so each program that loads `<io/contracts>` also loads
+  the builder module.
+- **`reserve(i64 additional)` is a built-in method on `T[]`**, for every element type. It
+  has the meaning of `List@(T).reserve`: the capacity becomes at least `len() + additional`,
+  and the length and the elements do not change. A negative count counts as zero. A fixed
+  array `T[N]` cannot take it (CE2023). `List@(T).reserve` and `T[].reserve` have one
+  emitter.
+- **`<collections/string_builder>`: `StringBuilder.with_capacity(i64)`.** It makes an empty
+  builder with room for a count of bytes, so a builder of known size grows one time.
+- **New `text()` methods** on `Base64Error`, `HexError`, `FileError`, `NetError`,
+  `EnvError` and `ProcessError`. Each gives one stable line for each variant.
 - **`clamp(lo, hi)` on `f32` and `f64`** is a built-in method. The bounds are put in order
   first, as on the integers. A NaN value or a NaN bound gives NaN; the program does not
   stop.
@@ -69,9 +86,50 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`Term.size()`.** It gives `(columns, rows)` of the terminal with one `ioctl`. It gives
   `None` in the cases where `width()` or `height()` gives `None`, and also when one of the
   two values is 0.
+- **`Default` for `Duration`, `Style`, `StringBuilder`, `Sha256`, `Sha512`, `MsgValue` and
+  `Crc32`.** Each default is the empty value: a zero duration, the empty style, an empty
+  builder, a new computation, and `MsgValue.Nil()`. The implementation of `StringBuilder` is in `<default>`, which now
+  imports `<collections/string_builder>`. Each other implementation is in the module of its
+  type, which now imports `<default>`.
 
 ### Changed
 
+- **BREAKING: `Display` gives the `text()` form for the stdlib error and value types.** An
+  interpolation hole, `print` and `println` give the same text as `text()` for `IpAddr`,
+  `Url`, `UrlError`, `MpError`, `MsgValue`, `ZError`, `Base64Error`, `HexError`,
+  `FileError`, `NetError`, `EnvError` and `ProcessError`. Before, they gave the derived
+  form: `IpAddr.V4(2130706433)` is now `127.0.0.1`, `Url(scheme: "http", ...)` is now
+  `http://example.com/`, `MsgValue.Int(1)` is now `1`, `FileError.NotFound` is now
+  `not found` and `NetError.ResolveFailed` is now `name lookup failed`. The text of an
+  error has no payload: `FileError.InvalidUtf8(3)` is now `not UTF-8`. A struct or an enum
+  that holds one of these types prints it in the new form too. To get the variant, use a
+  `match`.
+- **BREAKING: `<encoding/msgpack>`: the free function `show(MsgValue v)` is now the method
+  `MsgValue.text()`, with no alias.** Replace `show(v)` with `v.text()`; the text does not
+  change.
+- **BREAKING: `BufWriter.write_line` is removed, with no alias.** `writeln` is the one name:
+  it is a default method of `Writer` now, so a `File`, a `TcpStream`, a `BufWriter` and a
+  user type that implements `Writer` all have it. Replace `w.write_line(s)` with
+  `w.writeln(s)`; the bytes do not change.
+- **BREAKING: the I/O contracts give default methods.** Each perk has ONE method that an
+  implementation must write: `read_bytes` for `Reader`, `write_bytes` for `Writer` and
+  `seek` for `Seek`. The other methods are default methods: `read`, `read_text`, `readch`,
+  `read_all` and `read_all_bytes` of `Reader`; `write`, `writeln` and `flush` of `Writer`;
+  `tell` of `Seek`. `readch` and `read_all_bytes` are new on each reader, `writeln` is new on
+  `TcpStream`, and `tell` comes from the perk. The extensions `File.readch`, `File.writeln`
+  and `File.tell` are removed: the defaults give the same methods. `File`, `TcpStream`,
+  `BufReader` and `BufWriter` write only the primitive methods, with two exceptions: `File`
+  writes its own `read_all_bytes` (see below), and `BufWriter` writes its own `flush`, which
+  drains the buffer. A program that has an extension method of one of these names on a type
+  that implements the perk now gets CE4007 (for example `extend File tell(...)`, or a user
+  `writeln` beside its own `Writer`). A second perk of the type that declares one of the
+  names gets CE4015. Write the method in the implementation, where it overrides the default,
+  or rename it.
+- **`File.read_all_bytes()` reads a file into one buffer** through `fd_read_all`, and the
+  default `read_all()` calls it, so `File.read_all()` gets the one buffer too. A 10 MiB file,
+  against the chunked default: the peak memory is 14.2 to 12.0 MB and the count of
+  instructions is 25.5 to 21.2 million; the time does not change (about 11 ms, from the
+  page cache).
 - **An integer is written as text without `sprintf`.** A hole, `print`, `println`,
   `to_str()` and `debug()` write the eight integer types with one digit loop
   (`backend/int_text.py`): two digits for each step from a table of the pairs "00" to "99".

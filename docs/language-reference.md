@@ -1731,7 +1731,7 @@ See [Standard Library](standard-library.md) for complete array API.
 **An index position takes any integer type** (the Go rule; see
 [ADR 0001](adr/0001-index-width-i64.md)). An index position is `arr[i]`, `s[i]`, a slice bound,
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
-`remove`, `truncate`, `swap`, `resize`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
+`remove`, `truncate`, `swap`, `resize`, `reserve`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
 `remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
 `sright`, `get`, `repeat`, `pad_left`, `pad_right` on a string. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
@@ -1954,8 +1954,8 @@ let bool placed = xs.insert(1, 2).is_ok()   # [1, 2, 3]
 let i32 gone = xs.remove(0).realise(-1)     # 1; xs is [2, 3]
 ```
 
-The other methods (`first`, `last`, `contains`, `index_of`, `clear`, `truncate`, `fill`,
-`reverse`, `extend`, `extend_range`, `s`, `ss`) and their rules are in
+The other methods (`first`, `last`, `contains`, `index_of`, `clear`, `truncate`, `reserve`,
+`fill`, `reverse`, `extend`, `extend_range`, `s`, `ss`) and their rules are in
 [Arrays](stdlib/collections/arrays.md).
 
 `new()` is a value, not only a declaration form. It takes its element type from the position

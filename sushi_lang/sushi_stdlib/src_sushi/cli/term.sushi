@@ -19,6 +19,7 @@ Unicode Character Database.
 
 use <cli/unicode_tables>
 use <collections/iter>
+use <default>
 use <io/files>
 use <sys/env>
 use <sys/platform>
@@ -794,6 +795,16 @@ text with no codes.
 :##
 public extend Style static new() Style:
     return Style(false, false, false, false, false, "", "")
+
+##: The default of `Style` is the empty style, the same as `Style.new()`. :##
+extend Style with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: The empty style.
+    :##
+    static fn default() Style:
+        return Style.new()
 
 ##:
 Sets the foreground colour. A second call replaces the colour of the first.

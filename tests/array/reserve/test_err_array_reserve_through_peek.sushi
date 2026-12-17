@@ -1,0 +1,9 @@
+# A `peek` receiver is read-only, so `reserve` through one is refused, as `push` is.
+# EXPECT_ERROR_CODE: CE2408
+fn look(peek i32[] xs) ~:
+    xs.reserve(8)
+
+fn main() i32:
+    let i32[] xs = from([1])
+    look(peek xs)
+    return 0

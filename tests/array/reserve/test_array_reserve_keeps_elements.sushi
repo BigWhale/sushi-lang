@@ -1,0 +1,16 @@
+# `reserve(n)` makes room for `n` more elements. The length and the elements do not change.
+# EXPECT_STDOUT_EXACT: "[1, 2, 3]\n3\ntrue\ntrue\n[1, 2, 3, 4]\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    xs.reserve(50)
+    println("{xs}")
+    println(xs.len())
+    println(xs.capacity() >= 53)
+    let i64 cap = xs.capacity()
+    xs.reserve(10)
+    println(xs.capacity() == cap)
+    xs.push(4)
+    println("{xs}")
+    return 0

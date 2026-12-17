@@ -52,6 +52,14 @@ public error Base64Error:
     BadPadding      # a `=` that is not part of the padding at the end
 ```
 
+`e.text()` gives one stable line for a `Base64Error`. The text does not include the payload, so a caller can compare it. `Base64Error` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `BadLength` | `length is not a multiple of 4` |
+| `BadChar(_)` | `byte is not in the alphabet` |
+| `BadPadding` | `padding is not at the end` |
+
 ## Functions
 
 ### `encode(u8[] data) -> string`

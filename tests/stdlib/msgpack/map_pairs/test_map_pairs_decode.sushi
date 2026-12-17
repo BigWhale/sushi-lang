@@ -10,19 +10,19 @@ fn walk(MsgValue m) ~:
         MsgValue.Map(pairs) ->
             println("pairs {pairs.len()}")
             foreach((k, v) in pairs.iter()):
-                println("{show(k)} -> {show(v)}")
+                println("{k.text()} -> {v.text()}")
         _ ->
             println("not a map")
 
 fn run_test() ~ | MpError:
     let u8[] flat = from([0x82, 0xa1, 0x61, 0x01, 0xa1, 0x62, 0x91, 0x02])
     let MsgValue m = decode(flat)??
-    println(show(m))
+    println(m.text())
     walk(m)
 
     let u8[] nested = from([0x81, 0xa1, 0x6f, 0x81, 0xa1, 0x78, 0xc3])
     let MsgValue n = decode(nested)??
-    println(show(n))
+    println(n.text())
     match map_get(n, "o"):
         Maybe.Some(inner) ->
             let bool x = map_get_bool(inner, "x").realise(false)
@@ -31,16 +31,16 @@ fn run_test() ~ | MpError:
 
     let u8[] empty = from([0x80])
     let MsgValue e = decode(empty)??
-    println(show(e))
+    println(e.text())
     walk(e)
 
     let u8[] wide = from([0xde, 0x00, 0x01, 0xa1, 0x6b, 0x07])
     let MsgValue w = decode(wide)??
-    println(show(w))
+    println(w.text())
     match map_index(w, "k"):
         Maybe.Some(at) ->
             match w:
-                MsgValue.Map(pairs) -> println("k is {show(pairs[at].1)}")
+                MsgValue.Map(pairs) -> println("k is {pairs[at].1.text()}")
                 _ -> println("not a map")
         Maybe.None() -> println("no k")
     return Result.Ok(~)

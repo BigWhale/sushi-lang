@@ -16,6 +16,27 @@ def emit_dynamic_array_capacity(codegen: 'LLVMCodegen', array_value: ir.Value) -
     return gep_utils.load_cap(codegen, array_value, "array_capacity")
 
 
+def emit_dynamic_array_reserve(codegen: 'LLVMCodegen', array_value: ir.Value,
+                               element_llvm_type: ir.Type, additional: ir.Value) -> None:
+    """`reserve(additional)` on the `T[]` or `List@(T)` descriptor at `array_value`: the
+    capacity fits the length and `additional` more elements, exactly. A negative
+    `additional` counts as zero. The length and the elements do not change."""
+    from sushi_lang.backend.expressions import memory
+
+    b = codegen.builder
+    zero = ir.Constant(additional.type, 0)
+    count = b.select(b.icmp_signed("<", additional, zero, name="reserve_negative"), zero,
+                     additional, name="reserve_count")
+    data_ptr_ptr = gep_utils.gep_dynamic_array_data(codegen, array_value)
+    memory.emit_grow_to_fit(
+        codegen, data_ptr=b.load(data_ptr_ptr, name="reserve_data"),
+        data_ptr_ptr=data_ptr_ptr, header=array_value,
+        current_cap=gep_utils.load_cap(codegen, array_value, "reserve_cap", builder=b),
+        count=b.add(gep_utils.load_len(codegen, array_value, "reserve_len", builder=b), count,
+                    name="reserve_need"),
+        element_llvm_type=element_llvm_type, policy=memory.GrowPolicy.EXACT)
+
+
 def emit_dynamic_array_extend(codegen: 'LLVMCodegen', array_value: ir.Value,
                               array_type: ir.LiteralStructType, source_data: ir.Value,
                               source_len: ir.Value, start: ir.Value, extent: ir.Value,

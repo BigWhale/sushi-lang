@@ -1,0 +1,23 @@
+# A user perk that declares writeln() gives the name a second home on a type that also
+# implements Writer, because Writer gives writeln() as a default: CE4015, also when the type
+# writes neither method.
+# EXPECT_ERROR_CODES_EXACT: CE4015
+use <io/contracts>
+
+perk Lined:
+    fn writeln(poke self, string data) ~ | IoError:
+        println(data)
+        return Result.Ok(~)
+
+struct Sink:
+    u8[] got
+
+extend Sink with Writer:
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        self.got.extend(data)
+        return Result.Ok(~)
+
+extend Sink with Lined
+
+fn main() i32:
+    return 0

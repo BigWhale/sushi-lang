@@ -1,0 +1,33 @@
+# `StringBuilder` satisfies `Writer`, declared in `<io/contracts>`. Text goes in through
+# `write`, `writeln`, `write_bytes` and a generic. Bytes that are not UTF-8 give
+# `IoError.InvalidUtf8` with the offset, and the builder keeps none of them.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n42 é!\ninvalid at 1\nsize 12\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/string_builder>
+use <io/contracts>
+
+fn emit@(W: Writer)(poke W dst) ~ | IoError:
+    dst.writeln("Mostly Harmless")??
+    dst.write("42 ")??
+    dst.write_bytes(from([0xc3 as u8, 0xa9]))??
+    dst.flush()??
+    return Result.Ok(~)
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    if (emit(poke sb).is_err()):
+        return 1
+    sb.push_char('!')
+    println(sb.finish())
+
+    let StringBuilder bad = StringBuilder.new()
+    bad.push("Ford")
+    if (bad.writeln("Prefect").is_err()):
+        return 1
+    match bad.write_bytes(from([0x41 as u8, 0xff])):
+        Result.Ok(_) -> println("no error")
+        Result.Err(IoError.InvalidUtf8(at)) -> println("invalid at {at}")
+        Result.Err(_) -> println("other error")
+    println("size {bad.size()}")
+    return 0

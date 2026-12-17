@@ -240,7 +240,7 @@ use <io/buf>
 
 fn greet() ~ | IoError:
     let BufWriter@(File) out = BufWriter.new(nom stdout.share()??, 8192)
-    out.write_line("Mostly Harmless")??
+    out.writeln("Mostly Harmless")??
     out.finish()??
     return Result.Ok(~)
 ```
@@ -322,8 +322,9 @@ fn greet() ~ | IoError:
 
 **File I/O:**
 - `open()` - Open files with Read/Write/Append modes
-- One read: `read(max)` / `read_bytes(max)`; the whole file: `read_all()`; one line:
-  `readln()`; writing: `write()` / `write_bytes()` / `writeln()`
+- One read: `read(max)` / `read_bytes(max)`; one character: `readch()`; the whole file:
+  `read_all()` / `read_all_bytes()`; one line: `readln()`; writing: `write()` /
+  `write_bytes()` / `writeln()`; the position: `seek()` / `tell()`
 - `close()` CONSUMES the handle, and is only needed where the failure has to be SEEN --
   a `File` closes itself when its owner leaves scope
 - Every read, write, seek, `open()` and `close()` answers `IoError`; the path utilities
@@ -489,7 +490,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `decode_prefix(u8[] buf)` - Decode one value from the start, and answer the count of bytes it used
 - A `MsgValue.Map` holds `(key, value)` pairs
 - `map_get()`, `map_index()`, `map_get_str()`, `map_get_bool()` - Read a map entry
-- `show()` - Render a `MsgValue` as text
+- `MsgValue.text()` - Render a `MsgValue` as text; `Display` gives the same text
 
 ### I/O paths and contracts
 

@@ -10,6 +10,9 @@ attacker.
 over more arrays.
 :##
 
+use <default>
+use <io/contracts>
+
 ##:
 The CRC of each byte value, one table row for each value of the low byte. `CRC32_TABLE_k`
 is the same CRC moved over k more zero bytes. Together they let `crc32_update` use 8
@@ -455,6 +458,16 @@ println(h.finish())
 public extend Crc32 static new() Crc32:
     return Crc32(0)
 
+##: The default of `Crc32` is a new computation, the same as `Crc32.new()`. :##
+extend Crc32 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: A `Crc32` with no bytes taken. Its value is 0.
+    :##
+    static fn default() Crc32:
+        return Crc32(0)
+
 ##:
 Takes more bytes into the computation.
 
@@ -484,3 +497,19 @@ println(h.finish())
 :##
 public extend Crc32 finish() u32:
     return self.crc
+
+##:
+A Crc32 is a Writer: write_bytes() gives the bytes to update(). So a generic over Writer
+can give the CRC of what it writes. A write cannot fail.
+:##
+extend Crc32 with Writer:
+    ##:
+    Gives the bytes to update().
+
+    - Parameter data: The bytes to take. The buffer stays the caller's.
+    - Returns: Nothing.
+    - Errors: None. The arm is there because the contract has it, and it always gives Ok.
+    :##
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        self.update(data)
+        return Result.Ok(~)

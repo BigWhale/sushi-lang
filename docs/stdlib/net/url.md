@@ -82,6 +82,8 @@ Rebuild the URL as canonical text. The `//` and the authority are written when `
 
 One stable line per `UrlError` refusal.
 
+`Url` and `UrlError` implement `Display`: `"{u}"` and `println(u)` give the same text as `u.text()`, and `"{e}"` the same text as `e.text()`.
+
 ## Limitations
 
 An absolute URL only: a relative reference is refused, because there is no base to resolve it against. No percent decoding and no IDNA. A port is read as written and is not checked against the scheme. The characters of the userinfo, the host, the path, the query and the fragment are not checked against the RFC 3986 alphabet.

@@ -336,6 +336,14 @@ call, and the caller keeps it.
 `ProcessError` has these three variants and no other. A non-zero exit is not an error, so
 there is no variant for it.
 
+`e.text()` gives one stable line for a `ProcessError`. The text does not include the payload, so a caller can compare it. `ProcessError` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `SpawnFailed` | `program did not start` |
+| `SignalReceived` | `stopped by a signal` |
+| `InvalidUtf8(_)` | `output is not UTF-8` |
+
 **How it works:** `run` starts the program with `posix_spawnp` and gives it the environment
 of the current process. Two `tmpfile()` streams hold the standard output and the standard
 error of the child, so a program with much output cannot block. `waitpid` waits for the

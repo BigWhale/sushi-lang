@@ -269,7 +269,7 @@ println("Capacity: {list.capacity()}")  # Unchanged
 
 ## Capacity Management
 
-### `.reserve(i32 additional) -> ~`
+### `.reserve(i64 additional) -> ~`
 
 Ensure capacity is at least `len() + additional` — i.e. reserve room for `additional` more
 elements on top of what the list already holds. Only grows, never shrinks; a no-op if the
