@@ -18,7 +18,7 @@ unsafe external "C" as libc because "the exit, the ids, the working directory an
     fn exit(i32 code) ! = "exit"
     fn malloc(i64 n) ptr = "malloc"
     fn free(ptr p) ~ = "free"
-    fn strdup(string s) ptr = "strdup"
+    fn memcpy(ptr dst, u8[] src, i64 n) ptr = "memcpy"
     fn getpid() i32 = "getpid"
     fn getuid() i32 = "getuid"
     fn chdir(string path) i32 = "chdir"
@@ -187,33 +187,44 @@ fn read_capture(ptr stream) string | ProcessError:
     return Result.Ok(string.from_bytes(nom buf)??)
 
 ##:
-Makes the C argument vector: the command, each argument, and a NULL at the end.
+Copies one argument into the block of `make_argv`: the pointer in slot `slot`, the bytes
+and a NUL at byte offset `at`.
+
+- Parameter argv: The block.
+- Parameter slot: The index of the pointer in the array.
+- Parameter at: The byte offset of the copy.
+- Parameter s: The argument.
+- Returns: The byte offset after the NUL.
+:##
+fn put_arg(ptr argv, i64 slot, i64 at, string s) i64:
+    let i64 n = s.size()
+    let ptr dst = argv.offset(at)
+    argv.store_ptr(slot * 8, dst)
+    if (n > 0):
+        libc.memcpy(dst, s.as_bytes(), n)
+    argv.store_u8(at + n, 0)
+    return at + n + 1
+
+##:
+Makes the C argument vector in one block: the array of pointers (the command, each
+argument, and a NULL at the end), then the NUL-terminated bytes of each string.
 
 - Parameter cmd: The command, element 0.
 - Parameter args: The arguments.
-- Returns: A C array of `args.len() + 2` pointers. Free it with `free_argv`.
+- Returns: A block that starts with `args.len() + 2` pointers. Free it with `free`.
 :##
 fn make_argv(string cmd, string[] args) ptr:
     let i64 count = args.len() + 1
-    let ptr argv = libc.malloc((count + 1) * 8)
-    argv.store_ptr(0, libc.strdup(cmd))
+    let i64 table = (count + 1) * 8
+    let i64 total = table + cmd.size() + 1
     foreach(i in 0..args.len()):
-        argv.store_ptr((i + 1) * 8, libc.strdup(args[i]))
+        total := total + args[i].size() + 1
+    let ptr argv = libc.malloc(total)
+    let i64 at = put_arg(argv, 0, table, cmd)
+    foreach(i in 0..args.len()):
+        at := put_arg(argv, i + 1, at, args[i])
     argv.store_i64(count * 8, 0)
     return argv
-
-##:
-Frees a C argument vector that `make_argv` made.
-
-- Parameter argv: The argument vector.
-- Parameter count: The count of the strings in it, without the NULL.
-:##
-fn free_argv(ptr argv, i64 count) ~:
-    foreach(i in 0..count):
-        match argv.load_ptr(i * 8):
-            Maybe.Some(p) -> libc.free(p)
-            Maybe.None -> ~
-    libc.free(argv)
 
 ##:
 Waits for a child process. A wait that a signal stops is done again.
@@ -263,7 +274,6 @@ public fn run(string cmd, ...string args) ProcessOutput | ProcessError:
             libc.fclose(out)
             return Result.Err(ProcessError.SpawnFailed)
         Maybe.Some(err) ->
-            let i64 count = args.len() + 1
             let ptr argv = make_argv(cmd, args)
             let ptr actions = libc.malloc(FILE_ACTIONS_BYTES)
             let ptr pid = libc.malloc(4)
@@ -273,7 +283,7 @@ public fn run(string cmd, ...string args) ProcessOutput | ProcessError:
             let i32 rc = libc.posix_spawnp(pid, cmd, actions, Maybe.None, argv, libc.environ)
             libc.posix_spawn_file_actions_destroy(actions)
             libc.free(actions)
-            free_argv(argv, count)
+            libc.free(argv)
             let i32 child = pid.load_i32(0)
             libc.free(pid)
             if (rc != 0):

@@ -68,6 +68,23 @@ const i32[256] ZLIB_DIST_BIG = [
     22;8, 23;8, 24;16, 25;16, 26;32, 27;32, 28;64, 29;64
 ]
 
+##:
+The number of fixed literal and length codes of each bit length, RFC 1951 section 3.2.6.
+
+The decoder reads this table and `FIXED_LIT_SYMBOL` in place, so a fixed block builds no code.
+:##
+const i32[16] FIXED_LIT_COUNT = [0;7, 24, 152, 112, 0;6]
+##: The fixed literal and length symbols, sorted by code length and then by symbol. :##
+const i32[288] FIXED_LIT_SYMBOL = [256..280, 0..144, 280..288, 144..256]
+##: The number of fixed distance codes of each bit length: thirty codes of five bits. :##
+const i32[16] FIXED_DIST_COUNT = [0;5, 30, 0;10]
+##:
+The fixed distance symbols, sorted by code length.
+
+The code is incomplete on purpose. The two spare patterns decode to nothing.
+:##
+const i32[30] FIXED_DIST_SYMBOL = [0..30]
+
 ##: The order of the code-length code lengths in a dynamic block, RFC 1951 section 3.2.7. :##
 const i32[19] ZLIB_CLEN_ORDER = [
     16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
@@ -212,11 +229,12 @@ as a read of one bit at a time through `bits_get`.
 
 - Parameter src: The compressed input.
 - Parameter s: The bit cursor. The read moves it.
-- Parameter h: The code to decode with.
+- Parameter count: The number of codes of each bit length, as `ZHuff.count`.
+- Parameter symbol: The symbols, sorted by code length, as `ZHuff.symbol`.
 - Returns: The symbol.
 - Errors: `ZError.Truncated`, or `ZError.BadCode` when no code of 15 bits or fewer matches.
 :##
-fn huff_decode(peek u8[] src, poke ZBits s, peek ZHuff h) i32 | ZError:
+fn huff_decode(peek u8[] src, poke ZBits s, peek i32[] count, peek i32[] symbol) i32 | ZError:
     let u32 acc = s.acc
     let i32 cnt = s.cnt
     let i64 pos = s.pos
@@ -236,39 +254,19 @@ fn huff_decode(peek u8[] src, poke ZBits s, peek ZHuff h) i32 | ZError:
         code := code | ((acc & 1) as i32)
         acc := acc >> 1
         cnt := cnt - 1
-        let i32 count = h.count[len]
-        if ((code - count) < first):
+        let i32 n = count[len]
+        if ((code - n) < first):
             s.acc := acc
             s.cnt := cnt
             s.pos := pos
-            return Result.Ok(h.symbol[index + (code - first)])
-        index := index + count
-        first := (first + count) * 2
+            return Result.Ok(symbol[index + (code - first)])
+        index := index + n
+        first := (first + n) * 2
         code := code * 2
     s.acc := acc
     s.cnt := cnt
     s.pos := pos
     return Result.Err(ZError.BadCode())
-
-##:
-Builds the fixed literal and length code of RFC 1951 section 3.2.6.
-
-- Returns: The code.
-:##
-fn fixed_lit() ZHuff:
-    let i32[] lengths = from([8;144, 9;112, 7;24, 8;8])
-    return huff_fill(peek lengths, 288)
-
-##:
-Builds the fixed distance code: thirty codes of five bits.
-
-The code is incomplete on purpose. The two spare patterns decode to nothing.
-
-- Returns: The code.
-:##
-fn fixed_dist() ZHuff:
-    let i32[] lengths = from([5; 30])
-    return huff_fill(peek lengths, 30)
 
 ##:
 Decodes a stored block (BTYPE 00).
@@ -304,14 +302,17 @@ output. The copy can overlap the bytes that it writes.
 - Parameter src: The compressed input.
 - Parameter s: The bit cursor. The read moves it.
 - Parameter out: The output. The block adds its bytes to it.
-- Parameter lencode: The literal and length code.
-- Parameter distcode: The distance code.
+- Parameter lencount: The counts of the literal and length code.
+- Parameter lensym: The symbols of the literal and length code.
+- Parameter distcount: The counts of the distance code.
+- Parameter distsym: The symbols of the distance code.
 - Errors: `ZError.Truncated`, `ZError.BadCode`, `ZError.BadSymbol` or `ZError.BadDistance`.
 :##
 fn inflate_codes(peek u8[] src, poke ZBits s, poke u8[] out,
-                  peek ZHuff lencode, peek ZHuff distcode) ~ | ZError:
+                  peek i32[] lencount, peek i32[] lensym,
+                  peek i32[] distcount, peek i32[] distsym) ~ | ZError:
     while (true):
-        let i32 sym = huff_decode(peek src, poke s, peek lencode)??
+        let i32 sym = huff_decode(peek src, poke s, peek lencount, peek lensym)??
         if (sym < 256):
             out.push(sym as u8)
         elif (sym == 256):
@@ -322,7 +323,7 @@ fn inflate_codes(peek u8[] src, poke ZBits s, poke u8[] out,
                 return Result.Err(ZError.BadSymbol(sym))
             let i32 lx = bits_get(peek src, poke s, ZLIB_LEN_EXTRA[li])?? as i32
             let i32 length = ZLIB_LEN_BASE[li] + lx
-            let i32 dsym = huff_decode(peek src, poke s, peek distcode)??
+            let i32 dsym = huff_decode(peek src, poke s, peek distcount, peek distsym)??
             if (dsym >= 30):
                 return Result.Err(ZError.BadSymbol(dsym))
             let i32 dx = bits_get(peek src, poke s, ZLIB_DIST_EXTRA[dsym])?? as i32
@@ -333,7 +334,7 @@ fn inflate_codes(peek u8[] src, poke ZBits s, poke u8[] out,
     return Result.Ok(~)
 
 ##:
-Decodes a fixed-Huffman block (BTYPE 01) with the two fixed codes.
+Decodes a fixed-Huffman block (BTYPE 01) with the two fixed codes, read in place.
 
 - Parameter src: The compressed input.
 - Parameter s: The bit cursor. The read moves it.
@@ -341,9 +342,8 @@ Decodes a fixed-Huffman block (BTYPE 01) with the two fixed codes.
 - Errors: The errors of `inflate_codes`.
 :##
 fn inflate_fixed(peek u8[] src, poke ZBits s, poke u8[] out) ~ | ZError:
-    let ZHuff lencode = fixed_lit()
-    let ZHuff distcode = fixed_dist()
-    inflate_codes(peek src, poke s, poke out, peek lencode, peek distcode)??
+    inflate_codes(peek src, poke s, poke out, peek FIXED_LIT_COUNT[0..], peek FIXED_LIT_SYMBOL[0..],
+                  peek FIXED_DIST_COUNT[0..], peek FIXED_DIST_SYMBOL[0..])??
     return Result.Ok(~)
 
 ##:
@@ -379,7 +379,7 @@ fn inflate_lengths(peek u8[] src, poke ZBits s, peek ZHuff clencode,
                     i64 total) i32[] | ZError:
     let i32[] lengths = from([])
     while (lengths.len() < total):
-        let i32 sym = huff_decode(peek src, poke s, peek clencode)??
+        let i32 sym = huff_decode(peek src, poke s, peek clencode.count, peek clencode.symbol)??
         if (sym < 16):
             lengths.push(sym)
         else:
@@ -436,7 +436,8 @@ fn inflate_dynamic(peek u8[] src, poke ZBits s, poke u8[] out) ~ | ZError:
         if (ndist != (distcode.count[0] + distcode.count[1])):
             return Result.Err(ZError.BadCode())
 
-    inflate_codes(peek src, poke s, poke out, peek lencode, peek distcode)??
+    inflate_codes(peek src, poke s, poke out, peek lencode.count, peek lencode.symbol,
+                  peek distcode.count, peek distcode.symbol)??
     return Result.Ok(~)
 
 ##:
@@ -629,8 +630,13 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
     put_bits(poke out, poke w, 1, 2)
 
     let i64 n = src.len()
-    let i64[] head = from([-1; 32768])
-    let i64[] prev = from([-1; n])
+    # prev holds one window: the slot of a position in reach is not written again until
+    # the position is 32768 bytes back, the farthest distance
+    let i64 slots = 0
+    if (n >= 3):
+        slots := 32768
+    let i64[] head = from([-1; slots])
+    let i64[] prev = from([-1; slots])
 
     let i32 max_chain = level * 8
     let i64 pos = 0
@@ -640,7 +646,7 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
         if ((pos + 3) <= n):
             let i32 h = hash3(peek src, pos)
             let i64 cand = head[h]
-            prev[pos] := cand
+            prev[pos & 32767] := cand
             head[h] := pos
             let i32 tries = 0
             while (cand >= 0):
@@ -649,13 +655,21 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
                 let i64 dist = pos - cand
                 if (dist > 32768):
                     break
-                let i32 l = match_len(peek src, cand, pos, n)
-                if (l > best_len):
-                    best_len := l
-                    best_dist := dist as i32
-                if (best_len >= 258):
+                let i64 bl = best_len as i64
+                # a longer match also agrees at bl, and no match goes past the input
+                if ((pos + bl) >= n):
                     break
-                cand := prev[cand]
+                if (src[cand + bl] == src[pos + bl]):
+                    let i32 l = match_len(peek src, cand, pos, n)
+                    if (l > best_len):
+                        best_len := l
+                        best_dist := dist as i32
+                    if (best_len >= 258):
+                        break
+                # the slot of a candidate 32768 bytes back now holds the link of pos
+                if (dist == 32768):
+                    break
+                cand := prev[cand & 32767]
                 tries := tries + 1
         if (best_len >= 3):
             emit_match(poke out, poke w, best_len, best_dist)
@@ -664,7 +678,7 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
                 let i64 p = pos + (k as i64)
                 if ((p + 3) <= n):
                     let i32 hh = hash3(peek src, p)
-                    prev[p] := head[hh]
+                    prev[p & 32767] := head[hh]
                     head[hh] := p
             pos := pos + (best_len as i64)
         else:

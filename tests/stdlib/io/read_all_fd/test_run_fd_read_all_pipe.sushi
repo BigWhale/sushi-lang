@@ -1,0 +1,14 @@
+# A pipe has no size, so fd_read_all reads it in parts until a read gives no bytes.
+# Descriptor 0 is a pipe when the runner feeds STDIN_INPUT.
+# STDIN_INPUT: "first\nsecond\nthird\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "19 bytes\nfirst\nsecond\nthird\n"
+use <io/files>
+
+fn main() i32:
+    let u8[] empty = from([])
+    let u8[] all = fd_read_all(0).realise(empty)
+    println("{all.len()} bytes")
+    print(string.from_bytes(nom all).realise(""))
+    return 0
