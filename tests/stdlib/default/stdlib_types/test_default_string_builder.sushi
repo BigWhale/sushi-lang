@@ -1,0 +1,18 @@
+# `StringBuilder.default()` is an empty builder, and it can grow after its default.
+# EXPECT_STDOUT_EXACT: "true 0\nMostly Harmless\ntrue\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <collections/string_builder>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.default()
+    println("{sb.is_empty()} {sb.size()}")
+    sb.push("Mostly ")
+    sb.push("Harmless")
+    println(sb.finish())
+    let StringBuilder g = make@(StringBuilder)()
+    println(g.is_empty())
+    return 0

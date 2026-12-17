@@ -22,7 +22,8 @@ The check value of the text `123456789` is `3421780262` (`0xCBF43926`).
 A CRC finds accidental changes in data, for example a damaged file. It is **not** a
 digest. An attacker can make data with a chosen CRC, so do not use it for security.
 
-The functions and the methods of `Crc32` are bare: they cannot fail.
+The functions and the methods of `Crc32` are bare: they cannot fail. The `Writer` methods
+have the error arm of the contract, and they always give `Ok`.
 
 ## Functions
 
@@ -60,7 +61,8 @@ fn main() i32:
 A CRC-32 computation in progress. The struct is opaque: use `new` and the methods. It is the
 same computation as `crc32_update`, with the CRC kept in the value.
 
-- `Crc32.new() -> Crc32` starts a computation. Its value is `0`.
+- `Crc32.new() -> Crc32` starts a computation. Its value is `0`. With `use <default>`,
+  `Crc32.default()` gives the same new computation.
 - `update(poke self, u8[] data)` takes more bytes. An empty array changes nothing.
 - `finish() -> u32` gives the CRC-32 of the bytes so far. It does not end the computation:
   a later `update` continues the same CRC, and `finish` can be called again.
@@ -77,3 +79,25 @@ fn main() i32:
     println(h.finish())   # 3421780262
     return 0
 ```
+
+### `Crc32` is a `Writer`
+
+`Crc32` implements [`Writer`](../io/contracts.md). `write_bytes` gives the bytes to
+`update`, and `write`, `writeln` and `flush` are the defaults of the contract. So a generic
+over `Writer` can give the CRC of what it writes. The contract has the error arm
+`| IoError`, but a write to a `Crc32` always gives `Ok`.
+
+```sushi
+use <encoding/crc32>
+
+fn main() i32:
+    let Crc32 h = Crc32.new()
+    if (h.write("123456789").is_err()):
+        return 1
+    println(h.finish())   # 3421780262
+    return 0
+```
+
+`<encoding/crc32>` imports `<io/contracts>` for this. That adds the units `<io/contracts>`,
+`<io/error>`, `<net/error>`, `<sys/platform>` and `<collections/string_builder>` to a
+program that uses the CRC.

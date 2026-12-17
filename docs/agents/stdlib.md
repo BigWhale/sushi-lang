@@ -141,8 +141,11 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
 - **`<default>` is Sushi source**: `src_sushi/default.sushi` (a `SOURCE_STDLIB_MODULES` row
   and a `_virtual_units` row) declares `public perk Default: static fn default() Self` and
   implements it for the ten number types (0), `bool` (`false`), `char` (`'\0'`), `string`
-  (`""`), `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` (empty). The generic
-  implementations have no bound. The module imports `<collections/hashmap>`. There is no
+  (`""`), `T[]`, `Maybe@(T)` (`None`), `List@(T)` and `HashMap@(K, V)` (empty), and `StringBuilder` (empty). The generic
+  implementations have no bound. The module imports `<collections/hashmap>` and
+  `<collections/string_builder>`. `<cli/term>`, `<crypto/sha2>`, `<encoding/msgpack>` and
+  `<encoding/crc32>` import `<default>` and implement it for their own types; never put
+  `use <default>` in `<collections/string_builder>`. There is no
   derive, and `Default` is not a predefined perk. Without `use <default>`, `i32.default()`
   is CE2102, or CE3022 when another unit of the build imports `<default>`: a perk method
   on a concrete type needs the implementing unit in reach (R8, #1522).

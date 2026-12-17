@@ -34,6 +34,8 @@ and cannot read, write or destructure a field
 | Method | Signature | What it does |
 |---|---|---|
 | `new` | `extend StringBuilder static new() StringBuilder` | Makes an empty builder. |
+| `default` | `static fn default() StringBuilder` | Makes an empty builder, the same as `new`. It is the perk `Default`: it needs `use <default>`. |
+| `with_capacity` | `extend StringBuilder static with_capacity(i64 capacity) StringBuilder` | Makes an empty builder with room for `capacity` bytes. The pushes that fit in this room do not grow the buffer. A count of zero or less gives the same builder as `new`. |
 | `push` | `extend StringBuilder push(poke self, string s) ~` | Appends the bytes of `s`. The string is a borrow: it stays yours. |
 | `push_char` | `extend StringBuilder push_char(poke self, char c) ~` | Appends the UTF-8 bytes of `c`: 1 to 4 bytes. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
@@ -75,3 +77,42 @@ When one local string grows in one loop, `s := s.concat(x)` is enough: the compi
 to the buffer of `s` in place (see [`.concat`](strings.md#concatstring-other---string)). Use a
 `StringBuilder` when the pieces come from more than one function or from a struct
 field, when you append single characters, or when the form is not exactly `s := s.concat(x)`.
+
+## A `StringBuilder` is a `Writer`
+
+`<io/contracts>` declares `extend StringBuilder with Writer:`, so a generic over
+[`Writer`](../io/contracts.md) can write into a builder. This module does not import an I/O
+module; a program that uses the builder as a `Writer` imports `<io/contracts>` (or a module
+that re-exports it, such as `<io/fs>`).
+
+- `write(s)` appends the text, as `push` does. It always gives `Ok`.
+- `writeln(s)` appends the text and a newline. It always gives `Ok`.
+- `write_bytes(data)` checks that the bytes are UTF-8, and then appends them. Bytes that are
+  not UTF-8 give `IoError.InvalidUtf8` with the byte offset of the first bad byte, and the
+  builder does not change. A character that is cut between two calls is refused. The bytes
+  are copied two times: one time to check them and one time into the builder.
+- `flush()` does nothing, and gives `Ok`.
+
+```sushi
+use <collections/string_builder>
+use <io/contracts>
+
+fn emit@(W: Writer)(poke W dst) ~ | IoError:
+    dst.writeln("Mostly Harmless")??
+    dst.write("42")??
+    return Result.Ok(~)
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    if (emit(poke sb).is_err()):
+        return 1
+    println(sb.finish())
+    return 0
+```
+
+Output:
+
+```text
+Mostly Harmless
+42
+```

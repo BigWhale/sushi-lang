@@ -1,0 +1,14 @@
+# `Style.default()` is the empty style: `paint` gives the text with no codes.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nx\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <cli/term>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Term t = Term.forced()
+    println(t.paint(Style.default(), "Mostly Harmless"))
+    println(t.paint(make@(Style)(), "x"))
+    return 0

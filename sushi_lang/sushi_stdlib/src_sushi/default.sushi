@@ -2,8 +2,8 @@
 default -- the Default perk: a type that has a default value.
 
 The module declares one perk, `Default`, with one static method, `default()`. It implements
-the perk for the ten number types, `bool`, `char`, `string`, `T[]`, `Maybe@(T)`, `List@(T)`
-and `HashMap@(K, V)`. There is no derive: a user type writes its own
+the perk for the ten number types, `bool`, `char`, `string`, `T[]`, `Maybe@(T)`, `List@(T)`,
+`HashMap@(K, V)` and `StringBuilder`. There is no derive: a user type writes its own
 `extend Point with Default`.
 
 A generic function asks for the bound and calls the static on its type parameter.
@@ -25,6 +25,7 @@ A generic function asks for the bound and calls the static on its type parameter
 :##
 
 use <collections/hashmap>
+use <collections/string_builder>
 
 ##:
 A type that has a default value.
@@ -216,3 +217,13 @@ extend@(K, V) HashMap@(K, V) with Default:
     :##
     static fn default() HashMap@(K, V):
         return HashMap.new()
+
+##: The default of `StringBuilder` is an empty builder, the same as `StringBuilder.new()`. :##
+extend StringBuilder with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: An empty builder.
+    :##
+    static fn default() StringBuilder:
+        return StringBuilder.new()

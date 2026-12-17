@@ -6,6 +6,21 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`Sha256`, `Sha512`, `Crc32` and `StringBuilder` implement `Writer`.** A generic over
+  `Writer` can hash, check or collect what it writes. Each type writes only `write_bytes`:
+  the hashers give the bytes to `update`, and every write gives `Ok`. The builder refuses
+  bytes that are not UTF-8 with `IoError.InvalidUtf8`, and its `write` appends text with no
+  check. `<crypto/sha2>` and `<encoding/crc32>` import `<io/contracts>` for this.
+  `<io/contracts>` declares the builder's implementation and imports
+  `<collections/string_builder>`, so each program that loads `<io/contracts>` also loads
+  the builder module.
+- **`reserve(i64 additional)` is a built-in method on `T[]`**, for every element type. It
+  has the meaning of `List@(T).reserve`: the capacity becomes at least `len() + additional`,
+  and the length and the elements do not change. A negative count counts as zero. A fixed
+  array `T[N]` cannot take it (CE2023). `List@(T).reserve` and `T[].reserve` have one
+  emitter.
+- **`<collections/string_builder>`: `StringBuilder.with_capacity(i64)`.** It makes an empty
+  builder with room for a count of bytes, so a builder of known size grows one time.
 - **`clamp(lo, hi)` on `f32` and `f64`** is a built-in method. The bounds are put in order
   first, as on the integers. A NaN value or a NaN bound gives NaN; the program does not
   stop.
@@ -69,6 +84,11 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`Term.size()`.** It gives `(columns, rows)` of the terminal with one `ioctl`. It gives
   `None` in the cases where `width()` or `height()` gives `None`, and also when one of the
   two values is 0.
+- **`Default` for `Duration`, `Style`, `StringBuilder`, `Sha256`, `Sha512`, `MsgValue` and
+  `Crc32`.** Each default is the empty value: a zero duration, the empty style, an empty
+  builder, a new computation, and `MsgValue.Nil()`. The implementation of `StringBuilder` is in `<default>`, which now
+  imports `<collections/string_builder>`. Each other implementation is in the module of its
+  type, which now imports `<default>`.
 
 ### Changed
 

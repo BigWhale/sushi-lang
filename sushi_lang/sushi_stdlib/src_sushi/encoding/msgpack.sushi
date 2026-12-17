@@ -9,6 +9,7 @@ the input cannot supply, `0xffffffff` included, is `Truncated` at the header.
 :##
 
 use <collections/string_builder>
+use <default>
 
 ##:
 One decoded MessagePack value.
@@ -35,6 +36,16 @@ public enum MsgValue:
     Arr(MsgValue[])
     ##: A map: the (key, value) pairs, in wire order. :##
     Map((MsgValue, MsgValue)[])
+
+##: The default of `MsgValue` is `MsgValue.Nil()`, the `nil` value. :##
+extend MsgValue with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `MsgValue.Nil()`.
+    :##
+    static fn default() MsgValue:
+        return MsgValue.Nil()
 
 ##: Why a buffer did not decode. :##
 public error MpError:

@@ -30,12 +30,24 @@ names into a unit, `use <io/contracts> as io` puts them behind the dot
 | perk | methods | who implements it |
 |---|---|---|
 | `Reader` | `read_bytes`; the defaults `read`, `read_text`, `readch`, `read_all`, `read_all_bytes` | `File`, `TcpStream`, `BufReader@(R)` |
-| `Writer` | `write_bytes`; the defaults `write`, `writeln`, `flush` | `File`, `TcpStream`, `BufWriter@(W)` |
+| `Writer` | `write_bytes`; the defaults `write`, `writeln`, `flush` | `File`, `TcpStream`, `BufWriter@(W)`, `StringBuilder`, `Sha256`, `Sha512`, `Crc32` |
 | `Seek` | `seek`; the default `tell` | `File` |
 | `BufRead: Reader` (in `<io/buf>`) | `fill`, `read_line` | `BufReader@(R)` |
 
 A `TcpListener` implements none of them: a listener only accepts, and a stream has no
 position to move.
+
+Four types that are not handles implement `Writer`, so a generic over `Writer` can write
+into them. A write to them cannot fail for an I/O reason; the error arm `| IoError` is
+there because the contract has ONE signature.
+
+- `StringBuilder`: the implementation is in this module, which imports
+  `<collections/string_builder>` for it (the builder module imports no I/O module).
+  `write_bytes` refuses bytes that are not UTF-8 with `IoError.InvalidUtf8`, because the
+  builder keeps valid UTF-8 only. The other writes always give `Ok`.
+- `Sha256`, `Sha512` (`<crypto/sha2>`) and `Crc32` (`<encoding/crc32>`): the
+  implementation is in the module of the type, which imports this module. `write_bytes`
+  gives the bytes to `update`, and every write gives `Ok`.
 
 ```sushi
 public perk Reader:
@@ -63,6 +75,7 @@ The stdlib types write only the primitive methods, with these exceptions:
 |---|---|---|
 | `File` | `read_all_bytes` | it is faster: one buffer of the size of the rest of a regular file, through `fd_read_all` |
 | `BufWriter@(W)` | `flush` | it has a different meaning: it sends the buffer, then flushes the handle |
+| `StringBuilder` | `write` | it is faster: a `string` is always UTF-8, so `write` appends the text with no check; `write_bytes` must check the bytes |
 
 ## Every contract method takes `poke self`
 

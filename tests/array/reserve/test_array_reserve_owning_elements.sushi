@@ -1,0 +1,24 @@
+# `reserve` on an array of an owning element type moves the elements with the buffer: no
+# element is copied, freed or lost.
+# EXPECT_STDOUT_EXACT: "["a1", "b2"]\ntrue\n["a1", "b2", "c3"]\nMostly 42\n2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+struct Entry:
+    string name
+    i32[] values
+
+fn main() i32:
+    let string[] words = from(["a{1}", "b{2}"])
+    words.reserve(100)
+    println("{words}")
+    println(words.capacity() >= 102)
+    words.push("c{3}")
+    println("{words}")
+
+    let Entry[] entries = from([])
+    entries.push(Entry("Mostly {4}", from([1, 2])))
+    entries.reserve(16)
+    entries.push(Entry("{2}", from([3])))
+    println("{entries[0].name}{entries[1].name}")
+    println(entries[0].values.len())
+    return 0

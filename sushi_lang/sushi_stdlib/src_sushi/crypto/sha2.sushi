@@ -9,6 +9,9 @@ A digest is not a password hash: it is fast, and it has no salt. To compare a di
 tag with a secret value, use `tags_equal` of `<crypto/hmac>`, never `==`.
 :##
 
+use <default>
+use <io/contracts>
+
 ##: The round constant of each of the 64 rounds of SHA-256. :##
 const u32[64] K256 = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
@@ -195,6 +198,16 @@ Starts a SHA-256 computation.
 public extend Sha256 static new() Sha256:
     return Sha256(H256, [0; 64], 0, 0)
 
+##: The default of `Sha256` is a new computation, the same as `Sha256.new()`. :##
+extend Sha256 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: A `Sha256` with no bytes taken.
+    :##
+    static fn default() Sha256:
+        return Sha256.new()
+
 ##:
 Takes more bytes into the computation.
 
@@ -325,6 +338,16 @@ Starts a SHA-512 computation.
 public extend Sha512 static new() Sha512:
     return Sha512(H512, [0; 128], 0, 0)
 
+##: The default of `Sha512` is a new computation, the same as `Sha512.new()`. :##
+extend Sha512 with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: A `Sha512` with no bytes taken.
+    :##
+    static fn default() Sha512:
+        return Sha512.new()
+
 ##:
 Takes more bytes into the computation.
 
@@ -393,3 +416,35 @@ public fn sha512(u8[] data) u8[]:
     let Sha512 h = Sha512.new()
     h.update(data)
     return h.finish()
+
+##:
+A Sha256 is a Writer: write_bytes() gives the bytes to update(). So a generic over Writer
+can hash what it writes. A write cannot fail.
+:##
+extend Sha256 with Writer:
+    ##:
+    Gives the bytes to update().
+
+    - Parameter data: The bytes to take. The buffer stays the caller's.
+    - Returns: Nothing.
+    - Errors: None. The arm is there because the contract has it, and it always gives Ok.
+    :##
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        self.update(data)
+        return Result.Ok(~)
+
+##:
+A Sha512 is a Writer: write_bytes() gives the bytes to update(). So a generic over Writer
+can hash what it writes. A write cannot fail.
+:##
+extend Sha512 with Writer:
+    ##:
+    Gives the bytes to update().
+
+    - Parameter data: The bytes to take. The buffer stays the caller's.
+    - Returns: Nothing.
+    - Errors: None. The arm is there because the contract has it, and it always gives Ok.
+    :##
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        self.update(data)
+        return Result.Ok(~)

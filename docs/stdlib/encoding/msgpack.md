@@ -75,6 +75,9 @@ fn main() i32:
     return 0
 ```
 
+`MsgValue` implements the perk `Default` of [`<default>`](../core/default.md):
+`MsgValue.default()` gives `MsgValue.Nil()`.
+
 ## Functions
 
 ### `decode(u8[] buf) -> MsgValue | MpError`

@@ -1,0 +1,17 @@
+# `StringBuilder.with_capacity(n)` gives an empty builder with room for `n` bytes; `push`
+# then gives the same text as with `new()`.
+# EXPECT_STDOUT_EXACT: "true\nMostly Harmless!\n\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <collections/string_builder>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.with_capacity(64)
+    println(sb.is_empty())
+    sb.push("Mostly ")
+    sb.push("Harmless")
+    sb.push_char('!')
+    println(sb.finish())
+    let StringBuilder none = StringBuilder.with_capacity(-5)
+    println(none.finish())
+    return 0

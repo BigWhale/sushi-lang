@@ -1,0 +1,6 @@
+# `reserve` takes one count.
+# EXPECT_ERROR_CODE: CE2009
+fn main() i32:
+    let i32[] xs = from([1])
+    xs.reserve()
+    return 0

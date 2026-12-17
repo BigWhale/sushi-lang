@@ -34,6 +34,26 @@ public extend StringBuilder static new() StringBuilder:
     return StringBuilder(from([]), true)
 
 ##:
+Makes an empty builder with room for a count of bytes.
+
+The pushes that fit in this room do not grow the buffer. A count of zero or less gives the
+same builder as `new`.
+
+- Parameter capacity: The count of bytes to make room for.
+- Returns: A builder that holds no byte.
+- Example:
+  ```sushi
+  let StringBuilder sb = StringBuilder.with_capacity(64)
+  sb.push("Mostly Harmless")
+  println(sb.finish())
+  ```
+:##
+public extend StringBuilder static with_capacity(i64 capacity) StringBuilder:
+    let u8[] bytes = from([])
+    bytes.reserve(capacity)
+    return StringBuilder(bytes, true)
+
+##:
 Appends the bytes of a string.
 
 - Parameter s: The text to append.
