@@ -1,0 +1,30 @@
+# `run` gives each argument to the program exactly: an empty argument, a long argument,
+# many arguments, and an argument with a NUL byte (a C string ends at the first NUL).
+# EXPECT_STDOUT_EXACT: "[a][][b]\n10000\n300 1090\n[ab][c]\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+
+use <sys/process>
+
+fn main() i32:
+    let ProcessOutput blank = ProcessOutput(9, "", "")
+    println(run("printf", "[%s]", "a", "", "b").realise(blank).stdout_text)
+
+    let string long = ""
+    foreach(_ in 0..1000):
+        long := "{long}xxxxxxxxxx"
+    println(run("printf", "%s", long).realise(blank).stdout_text.size())
+
+    let string[] many = from(["%s,"])
+    foreach(i in 0..300):
+        many.push("{i}")
+    let string text = run("printf", many...).realise(blank).stdout_text
+    let i32 commas = 0
+    let u8[] bytes = text.as_bytes()
+    foreach(i in 0..bytes.len()):
+        if (bytes[i] == a','):
+            commas := commas + 1
+    println("{commas} {text.size()}")
+
+    println(run("printf", "[%s]", "ab\x00cd", "c").realise(blank).stdout_text)
+    return 0
