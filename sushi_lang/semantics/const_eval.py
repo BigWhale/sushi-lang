@@ -27,7 +27,7 @@ from sushi_lang.semantics import integer_ops
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, FunctionType, StructType, EnumType, UnknownType)
 from sushi_lang.semantics.unit_symbols import emitted_symbol
-from sushi_lang.semantics.statics import integer_bound
+from sushi_lang.semantics.statics import INTEGER_BOUNDS
 from sushi_lang.semantics.type_predicates import is_error_type, is_float_type, is_integer_type
 from sushi_lang.semantics import array_runs
 from sushi_lang.semantics.namespaces import NamespaceRef, NamespaceTable, UnitScope
@@ -436,7 +436,7 @@ class ConstantEvaluator:
             ty = BuiltinType(expr.receiver.id)
         except ValueError:
             return None
-        value = integer_bound(ty, expr.method)
+        value = INTEGER_BOUNDS.get((ty, expr.method))
         return None if value is None else ScalarConstant(value, ty)
 
     def _qualified(self, node: Union[DotCall, MemberAccess],

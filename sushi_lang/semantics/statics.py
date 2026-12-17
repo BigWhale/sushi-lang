@@ -52,12 +52,12 @@ def names_a_type(name: str, *,
 INTEGER_BOUND_STATICS = ("min_value", "max_value")
 
 
-def integer_bound(ty: BuiltinType, name: str) -> Optional[int]:
-    """The value of `ty.name()` for a bound static, None for any other pair."""
-    bounds = integer_range(ty)
-    if bounds is None or name not in INTEGER_BOUND_STATICS:
-        return None
-    return bounds[INTEGER_BOUND_STATICS.index(name)]
+#: The value of each bound static, keyed on the type and the static name.
+INTEGER_BOUNDS: dict[tuple[BuiltinType, str], int] = {
+    (ty, name): value
+    for ty in sorted(BUILTIN_INTEGER_TYPES, key=str)
+    for name, value in zip(INTEGER_BOUND_STATICS, integer_range(ty) or (), strict=True)
+}
 
 BUILTIN_STATICS: dict[str, frozenset[str]] = {
     "List": frozenset({"new", "with_capacity"}),
