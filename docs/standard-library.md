@@ -361,7 +361,8 @@ type-suffixed variants):
   a `u32`, taken modulo the width) on each integer type
 - Floor division (built-in, no import): `a.div_floor(b)` rounds the quotient toward
   negative infinity, and `a.rem_floor(b)` has the sign of `b`, on each integer type; a
-  divisor of 0 stops the program, the same as `/`
+  divisor of 0 stops the program, the same as `/`; `a.checked_div_floor(b)` and
+  `a.checked_rem_floor(b)` give `Maybe.None()` there
 
 ### Time (`use <time>`)
 

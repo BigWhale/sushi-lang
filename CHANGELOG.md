@@ -13,6 +13,9 @@ All notable changes to Sushi Lang will be documented in this file.
   types. The quotient rounds toward negative infinity, and the remainder has the sign of the
   divisor. A divisor of 0 and the smallest value over -1 follow the rules of `/` and `%`.
   `<time/date>` uses them, and its private `floor_divmod` is removed.
+- **`checked_div_floor(T d)` and `checked_rem_floor(T d)`** on the eight integer types. They
+  give the result of `div_floor` and `rem_floor` in `Maybe.Some`, and `Maybe.None()` for a
+  divisor of 0 and for the smallest signed value over -1. They never stop the program.
 - **`<net/udp>`: `UdpSocket.send_to_ip(data, addr, port)`.** It sends a datagram to an
   `IpAddr` with no name lookup. A v6 address goes with no zone. An address of the other
   family than the socket gives a `NetError`. The primitive under it is
