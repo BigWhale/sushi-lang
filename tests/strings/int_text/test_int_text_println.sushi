@@ -1,0 +1,56 @@
+# A `println` and a `print` of an integer write its decimal text: zero, the digit-count
+# edges, and the minimum and the maximum of each integer type.
+# EXPECT_STDOUT_EXACT: "0\n1\n-1\n9\n10\n99\n100\n-100\n-128\n127\n-32768\n32767\n-2147483648\n2147483647\n-9223372036854775808\n9223372036854775807\n0\n255\n65535\n4294967295\n18446744073709551615\n42|-7|\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32 zero = 0
+    println(zero)
+    let i32 one = 1
+    println(one)
+    let i32 minus_one = -1
+    println(minus_one)
+    let i32 nine = 9
+    println(nine)
+    let i32 ten = 10
+    println(ten)
+    let i32 ninety_nine = 99
+    println(ninety_nine)
+    let i32 hundred = 100
+    println(hundred)
+    let i64 n100 = -100
+    println(n100)
+    let i8 a_lo = -128
+    println(a_lo)
+    let i8 a_hi = 127
+    println(a_hi)
+    let i16 b_lo = -32768
+    println(b_lo)
+    let i16 b_hi = 32767
+    println(b_hi)
+    let i32 c_lo = -2147483647 - 1
+    println(c_lo)
+    let i32 c_hi = 2147483647
+    println(c_hi)
+    let i64 d_lo = -9223372036854775807 - 1
+    println(d_lo)
+    let i64 d_hi = 9223372036854775807
+    println(d_hi)
+    let u8 e_lo = 0
+    println(e_lo)
+    let u8 e_hi = 255
+    println(e_hi)
+    let u16 f_hi = 65535
+    println(f_hi)
+    let u32 g_hi = 4294967295
+    println(g_hi)
+    let u64 h_hi = 18446744073709551615
+    println(h_hi)
+    let i32 p = 42
+    print(p)
+    print("|")
+    let i16 q = -7
+    print(q)
+    println("|")
+    return 0

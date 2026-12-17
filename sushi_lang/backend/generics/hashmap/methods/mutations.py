@@ -11,13 +11,15 @@ from sushi_lang.backend.constants import (
     ENTRY_STATE_INDICES,
 )
 from sushi_lang.semantics.generics.hashmap import parse_hashmap_types
-from ..probe import emit_find_key, emit_lookup_maybe, emit_probe_loop, lookup_key, ProbeSlot
-from sushi_lang.backend.types.contracts import emit_value_eq
+from ..probe import (
+    emit_find_key, emit_key_match, emit_lookup_maybe, emit_probe_loop, lookup_key, ProbeSlot,
+)
 from ..utils import (
     emit_insert_entry,
     emit_destroy_all_entries,
     emit_init_buckets_empty,
     emit_entry_state_check,
+    emit_entry_hash,
 )
 from sushi_lang.backend.generics.container_table import blank
 from sushi_lang.backend.generics.container_walk import emit_container_walk
@@ -44,8 +46,6 @@ def emit_hashmap_insert(
     builder = codegen.builder
 
     key_type, value_type = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
-
-    entry_type = get_entry_type(codegen, key_type, value_type)
 
     i64 = codegen.types.i64
     one = ir.Constant(i64, 1)
@@ -104,12 +104,9 @@ def emit_hashmap_insert(
     builder.store(no_tombstone, first_tombstone_idx)
 
     def on_occupied(slot: ProbeSlot) -> None:
-        entry_key_ptr = builder.gep(slot.entry_ptr, ENTRY_KEY_INDICES, name="entry_key_ptr")
-        entry_key = builder.load(entry_key_ptr, name="entry_key")
-        keys_equal = emit_value_eq(codegen, key_value, entry_key, key_type)
-
         update_value_bb = builder.append_basic_block(name="update_value")
-        builder.cbranch(keys_equal, update_value_bb, slot.continue_bb)
+        entry_key_ptr = emit_key_match(codegen, slot, key_type, key_value, key_hash,
+                                       update_value_bb)
 
         builder.position_at_end(update_value_bb)
         # An update REPLACES two owned values, not one. Both arguments were consumed
@@ -147,13 +144,14 @@ def emit_hashmap_insert(
 
         builder.position_at_end(use_tombstone_bb)
         tombstone_entry_ptr = builder.gep(buckets_data, [first_tombstone], name="tombstone_entry_ptr")
-        emit_insert_entry(codegen, tombstone_entry_ptr, key_value, value_value, entry_type)
+        emit_insert_entry(codegen, tombstone_entry_ptr, key_value, value_value, key_type,
+                          key_hash)
         builder.store(builder.add(size, one, name="new_size"), size_ptr)
         builder.store(builder.sub(tombstones, one, name="new_tombstones"), tombstones_ptr)
         builder.branch(insert_done_bb)
 
         builder.position_at_end(use_empty_bb)
-        emit_insert_entry(codegen, slot.entry_ptr, key_value, value_value, entry_type)
+        emit_insert_entry(codegen, slot.entry_ptr, key_value, value_value, key_type, key_hash)
         builder.store(builder.add(size, one, name="new_size"), size_ptr)
         builder.branch(insert_done_bb)
 
@@ -263,7 +261,7 @@ def emit_hashmap_resize_to_capacity(
         old_value_ptr = builder.gep(old_entry_ptr, ENTRY_VALUE_INDICES, name="old_value_ptr")
         old_value = builder.load(old_value_ptr, name="old_value")
 
-        key_hash = emit_key_hash(codegen, key_type, old_key)
+        key_hash = emit_entry_hash(codegen, old_entry_ptr, key_type)
         inserted_bb = builder.append_basic_block(name="rehash_inserted")
         no_slot_bb = builder.append_basic_block(name="rehash_no_slot")
 
@@ -271,7 +269,7 @@ def emit_hashmap_resize_to_capacity(
         # with an equal key (the old table had none) and the new table has no
         # tombstones, so only the empty case does anything.
         def on_empty(slot: ProbeSlot) -> None:
-            emit_insert_entry(codegen, slot.entry_ptr, old_key, old_value, entry_type)
+            emit_insert_entry(codegen, slot.entry_ptr, old_key, old_value, key_type, key_hash)
             builder.branch(inserted_bb)
 
         emit_probe_loop(

@@ -3,12 +3,16 @@
 from typing import Any
 from sushi_lang.semantics.typesys import Type
 import llvmlite.ir as ir
-from .types import ENTRY_OCCUPIED
-from sushi_lang.backend.constants import ENTRY_KEY_INDICES, ENTRY_VALUE_INDICES, ENTRY_STATE_INDICES
+from .types import ENTRY_OCCUPIED, emit_key_hash, entry_keeps_hash
+from sushi_lang.backend.constants import (
+    ENTRY_KEY_INDICES, ENTRY_VALUE_INDICES, ENTRY_STATE_INDICES, ENTRY_HASH_INDICES,
+)
 
 
-def emit_insert_entry(codegen: Any, entry_ptr: ir.Value, key: ir.Value, value: ir.Value, entry_type: ir.Type) -> None:
-    """Emit LLVM IR to insert a key-value pair into an entry slot."""
+def emit_insert_entry(codegen: Any, entry_ptr: ir.Value, key: ir.Value, value: ir.Value,
+                      key_type: Type, key_hash: ir.Value) -> None:
+    """Emit LLVM IR to insert a key-value pair, and the hash of the key if the entry keeps
+    it, into an entry slot."""
     builder = codegen.builder
 
     key_ptr = builder.gep(entry_ptr, ENTRY_KEY_INDICES, name="entry_key_ptr")
@@ -17,8 +21,22 @@ def emit_insert_entry(codegen: Any, entry_ptr: ir.Value, key: ir.Value, value: i
     value_ptr = builder.gep(entry_ptr, ENTRY_VALUE_INDICES, name="entry_value_ptr")
     builder.store(value, value_ptr)
 
+    if entry_keeps_hash(key_type):
+        hash_ptr = builder.gep(entry_ptr, ENTRY_HASH_INDICES, name="entry_hash_ptr")
+        builder.store(key_hash, hash_ptr)
+
     state_ptr = builder.gep(entry_ptr, ENTRY_STATE_INDICES, name="entry_state_ptr")
     builder.store(ir.Constant(codegen.types.i8, ENTRY_OCCUPIED), state_ptr)
+
+
+def emit_entry_hash(codegen: Any, entry_ptr: ir.Value, key_type: Type) -> ir.Value:
+    """The hash of the key of an OCCUPIED entry: the kept hash, or the hash of the key."""
+    builder = codegen.builder
+    if entry_keeps_hash(key_type):
+        hash_ptr = builder.gep(entry_ptr, ENTRY_HASH_INDICES, name="entry_hash_ptr")
+        return builder.load(hash_ptr, name="entry_hash")
+    key_ptr = builder.gep(entry_ptr, ENTRY_KEY_INDICES, name="entry_key_ptr")
+    return emit_key_hash(codegen, key_type, builder.load(key_ptr, name="entry_key"))
 
 
 def emit_entry_state_check(codegen: Any, entry_ptr: ir.Value, state: int, name: str) -> ir.Value:

@@ -39,9 +39,12 @@ HASHMAP_CAPACITY_INDICES = [ZERO_I32, TWO_I32]              # HashMap.capacity (
 HASHMAP_TOMBSTONES_INDICES = [ZERO_I32, make_i32_const(3)]  # HashMap.tombstones (index 3)
 BUCKETS_DATA_INDICES = [ZERO_I32, TWO_I32]                  # buckets.data (index 2)
 
-# For the INTERNAL Entry<K, V>: {key, value, state}.
+# For the INTERNAL Entry<K, V>: {key, value, state, hash}. The hash is the whole 64-bit
+# hash of the key. Only an entry whose key is not a scalar built-in type has it
+# (`entry_keeps_hash` in generics/hashmap/types.py).
 # Do NOT use ENTRY_STATE_INDICES on the user-facing Entry<K, V> returned by
 # .entries() -- that one has only {key, value}, and index 2 is out of bounds.
 ENTRY_KEY_INDICES = [ZERO_I32, ZERO_I32]    # Entry.key (index 0)
 ENTRY_VALUE_INDICES = [ZERO_I32, ONE_I32]   # Entry.value (index 1)
 ENTRY_STATE_INDICES = [ZERO_I32, TWO_I32]   # Entry.state (index 2, internal only)
+ENTRY_HASH_INDICES = [ZERO_I32, make_i32_const(3)]  # Entry.hash (index 3, internal only)

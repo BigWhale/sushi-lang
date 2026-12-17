@@ -1,0 +1,58 @@
+# A map that grows from 16 slots through many resizes still finds each key, finds no key
+# that it does not hold, and walks each entry one time. Each entry keeps the hash of its
+# key, and a resize places the entry from the kept hash.
+# EXPECT_STDOUT_EXACT: "ints 5000 found 5000 missing 0 sum 12497500 walked 5000 keysum 87482500\nstrings 3000 found 3000 missing 0 sum 4498500 walked 3000\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn ints() ~:
+    let HashMap@(i32, i32) m = HashMap.new()
+    foreach(i in 0..5000):
+        m.insert(i * 7, i)
+    let i32 found = 0
+    let i64 sum = 0
+    foreach(i in 0..5000):
+        match m.get(i * 7):
+            Maybe.Some(v) ->
+                found := found + 1
+                sum := sum + (v as i64)
+            Maybe.None() -> found := found + 0
+    let i32 missing = 0
+    foreach(i in 0..5000):
+        if (m.contains_key(i * 7 + 3)):
+            missing := missing + 1
+    let i32 walked = 0
+    let i64 keysum = 0
+    foreach(k in m.keys()):
+        walked := walked + 1
+        keysum := keysum + (k as i64)
+    println("ints {m.len()} found {found} missing {missing} sum {sum} walked {walked} keysum {keysum}")
+    m.free()
+
+fn strings() ~:
+    let HashMap@(string, i32) m = HashMap.new()
+    foreach(i in 0..3000):
+        m.insert("key{i}", i)
+    let i32 found = 0
+    let i64 sum = 0
+    foreach(i in 0..3000):
+        match m.get("key{i}"):
+            Maybe.Some(v) ->
+                found := found + 1
+                sum := sum + (v as i64)
+            Maybe.None() -> found := found + 0
+    let i32 missing = 0
+    foreach(i in 0..3000):
+        if (m.contains_key("nokey{i}")):
+            missing := missing + 1
+    let i32 walked = 0
+    foreach(e in m.entries()):
+        if (e.key == "key{e.value}"):
+            walked := walked + 1
+    println("strings {m.len()} found {found} missing {missing} sum {sum} walked {walked}")
+    m.free()
+
+fn main() i32:
+    ints()
+    strings()
+    return 0
