@@ -21,7 +21,7 @@ import llvmlite.ir as ir
 from sushi_lang.semantics.typesys import BuiltinType, Type
 
 from sushi_lang.backend.constants.llvm_values import ZERO_I32
-from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.int_text import emit_int_text_slot
 from sushi_lang.backend.string_constants import content_digest, text_global
 
 
@@ -34,17 +34,9 @@ def emit_debug_string(codegen: Any, builder: Any, text: str) -> None:
 
 
 def emit_debug_int(codegen: Any, builder: Any, value: ir.Value) -> None:
-    """Write one i32 or i64 to the console, formatted into a frame buffer first."""
-    wide = value.type.width == 64
-    fmt = builder.gep(text_global(codegen.builder.module,
-                                  ".fmt_i64_debug" if wide else ".fmt_i32_debug",
-                                  "%lld" if wide else "%d"),
-                      [ZERO_I32, ZERO_I32], name="fmt_ptr")
-    slot = entry_alloca(builder, ir.ArrayType(codegen.i8, 24), name="debug_buf")
-    buf = builder.bitcast(slot, codegen.i8.as_pointer(), name="debug_buf_ptr")
-    written = builder.call(codegen.runtime.libc_strings.sprintf, [buf, fmt, value],
-                           name="debug_len")
-    codegen.runtime.formatting.emit_console_write(buf, written, builder=builder)
+    """Write one signed integer to the console, as its decimal text (`emit_int_text_slot`)."""
+    data, count, _ = emit_int_text_slot(codegen, value, True, builder=builder)
+    codegen.runtime.formatting.emit_console_write(data, count, builder=builder)
 
 
 # What a container element may print as. Everything else -- a struct, an enum, a

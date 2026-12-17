@@ -14,8 +14,9 @@ payload.
 A composite type gets one out-of-line `linkonce_odr` function that appends its form to
 a buffer (`runtime/string_builder.py`), so a nested value is never copied twice and a
 type that reaches itself prints by a call of the function it is in. The function writes
-numbers with `sprintf` into a stack slot: a conversion helper that allocates registers
-its buffer with the print frame of the CALL SITE, which is another function.
+an integer with `backend/int_text.py` and a float with `sprintf`, into a stack slot: a
+conversion helper that allocates registers its buffer with the print frame of the CALL
+SITE, which is another function.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from sushi_lang.backend import enum_utils
 from sushi_lang.backend.expressions.memory import emit_byte_size_sum
 from sushi_lang.backend.generics.container_walk import emit_container_walk
 from sushi_lang.backend.generics.list.types import get_list_data_ptr
+from sushi_lang.backend.int_text import emit_int_text_slot
 from sushi_lang.backend.lifecycle import lifecycle_symbol
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.runtime import string_builder as sb
@@ -46,13 +48,13 @@ if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 
-_NUMBER_FORMATS = {
-    BuiltinType.I8: "i32", BuiltinType.I16: "i32", BuiltinType.I32: "i32",
-    BuiltinType.I64: "i64", BuiltinType.U8: "u32", BuiltinType.U16: "u32",
-    BuiltinType.U32: "u32", BuiltinType.U64: "u64", BuiltinType.F32: "f32",
-    BuiltinType.F64: "f64",
+_INTEGER_SIGNED = {
+    BuiltinType.I8: True, BuiltinType.I16: True, BuiltinType.I32: True,
+    BuiltinType.I64: True, BuiltinType.U8: False, BuiltinType.U16: False,
+    BuiltinType.U32: False, BuiltinType.U64: False,
 }
-_NUMBER_SLOT = 64
+_FLOAT_FORMATS = {BuiltinType.F32: "f32", BuiltinType.F64: "f64"}
+_FLOAT_SLOT = 64
 
 
 def emit_value_to_str(codegen: 'LLVMCodegen', value: ir.Value, ty: Type) -> ir.Value:
@@ -115,7 +117,8 @@ def _through_display(codegen: 'LLVMCodegen', ty: Type) -> bool:
         return False
     if not isinstance(ty, BuiltinType) or contract_override(codegen, ty, DISPLAY) is not None:
         return True
-    return ty != BuiltinType.BOOL and ty not in _NUMBER_FORMATS
+    return (ty != BuiltinType.BOOL and ty not in _INTEGER_SIGNED
+            and ty not in _FLOAT_FORMATS)
 
 
 def _hole_text(codegen: 'LLVMCodegen', value: ir.Value,
@@ -188,19 +191,19 @@ def _primitive_fmt(codegen: 'LLVMCodegen', value: ir.Value, ty: BuiltinType,
 
 def _number_text(codegen: 'LLVMCodegen', value: ir.Value,
                  ty: BuiltinType) -> tuple[ir.Value, ir.Value]:
-    """The `sprintf` text of a number in a stack slot of `_NUMBER_SLOT` bytes: the address
-    and the size, an i64. The text is ASCII."""
+    """The text of a number in a stack slot: the address and the size, an i64. The text
+    is ASCII. An integer goes through `emit_int_text_slot`, a float through `sprintf`."""
     builder = codegen.builder
-    name = _NUMBER_FORMATS.get(ty)
+    signed = _INTEGER_SIGNED.get(ty)
+    if signed is not None:
+        data, size, _ = emit_int_text_slot(codegen, value, signed, name="number_size")
+        return data, size
+    name = _FLOAT_FORMATS.get(ty)
     if name is None:
         raise_internal_error("CE0022", type=str(ty))
     if ty == BuiltinType.F32:
         value = builder.fpext(value, codegen.types.f64)
-    elif ty in (BuiltinType.I8, BuiltinType.I16):
-        value = builder.sext(value, codegen.types.i32)
-    elif ty in (BuiltinType.U8, BuiltinType.U16):
-        value = builder.zext(value, codegen.types.i32)
-    slot = entry_alloca(builder, ir.ArrayType(codegen.types.i8, _NUMBER_SLOT),
+    slot = entry_alloca(builder, ir.ArrayType(codegen.types.i8, _FLOAT_SLOT),
                         name="number_text")
     zero = ir.Constant(codegen.types.i32, 0)
     text = builder.gep(slot, [zero, zero], name="number_text_ptr")

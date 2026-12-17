@@ -1,0 +1,28 @@
+# `to_str()` of an integer and an integer HELD in a composite value write the same
+# decimal text as a hole: the minimum and the maximum of the wide types, and zero.
+# EXPECT_STDOUT_EXACT: "-9223372036854775808 20\n18446744073709551615 20\n0 1\n-128 4\nPair(lo: -2147483648, hi: 4294967295)\n[0, -1, 99, -100, 9223372036854775807]\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    i32 lo
+    u32 hi
+
+fn main() i32:
+    let i64 d_lo = -9223372036854775807 - 1
+    let string s1 = d_lo.to_str()
+    println("{s1} {s1.size()}")
+    let u64 h_hi = 18446744073709551615
+    let string s2 = h_hi.to_str()
+    println("{s2} {s2.size()}")
+    let u8 z = 0
+    let string s3 = z.to_str()
+    println("{s3} {s3.size()}")
+    let i8 m = -128
+    let string s4 = m.to_str()
+    println("{s4} {s4.size()}")
+    let Pair p = Pair(lo: -2147483647 - 1, hi: 4294967295)
+    println("{p}")
+    let i64[] xs = from([0, -1, 99, -100, 9223372036854775807])
+    println("{xs}")
+    return 0

@@ -9,6 +9,8 @@ from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.semantics.typesys import BuiltinType
 
 from sushi_lang.backend.constants.llvm_values import make_i64_const
+from sushi_lang.backend.expressions.memory import emit_memmove_bytes
+from sushi_lang.backend.int_text import INT_TEXT_MAX, emit_int_text, emit_int_text_slot
 from sushi_lang.backend.memory.heap import emit_malloc
 from sushi_lang.backend.runtime.constants import FORMAT_STRINGS, STDOUT_FD
 from sushi_lang.backend.string_constants import text_global
@@ -183,23 +185,12 @@ class FormattingOperations:
             return
 
         if not isinstance(v.type, ir.IntType):
-            fmt_ptr = self._get_format_string("i32")
-            self._emit_formatted_write(fmt_ptr, self.codegen.utils.as_i32(v), is_line)
-            return
-
-        if width < 32:
-            value = builder.sext(v, self.codegen.i32) if is_signed \
-                else builder.zext(v, self.codegen.i32)
-            name = "i32" if is_signed else "u32"
-        elif width == 32:
-            value = v
-            name = "i32" if is_signed else "u32"
-        else:
-            value = v
-            name = "i64" if is_signed else "u64"
-
-        fmt_ptr = self._get_format_string(name)
-        self._emit_formatted_write(fmt_ptr, value, is_line)
+            v = self.codegen.utils.as_i32(v)
+        data, written, end = emit_int_text_slot(self.codegen, v, is_signed, spare=1)
+        if is_line:
+            builder.store(ir.Constant(self.codegen.i8, ord("\n")), end)
+            written = builder.add(written, ir.Constant(written.type, 1))
+        self.emit_console_write(data, written)
 
     def _emit_print_bool(self, v: ir.Value, is_line: bool = False) -> None:
         """Print a bool as the word it is: true or false, never 1 or 0 (#523).
@@ -211,28 +202,15 @@ class FormattingOperations:
         self.emit_print_value(self.emit_bool_to_string(v), is_line=is_line)
 
     def emit_integer_to_string(self, int_value: ir.Value, is_signed: bool, bit_width: int) -> ir.Value:
-        """Generate integer to string conversion using sprintf."""
+        """The decimal text of an integer as a fresh owned string (`emit_int_text`)."""
         if self.codegen.builder is None:
             raise_internal_error("CE0009")
-        if self.codegen.runtime.libc_strings.sprintf is None:
-            raise_internal_error("CE0013", name="sprintf")
-        if bit_width <= 32:
-            if is_signed:
-                fmt_str = self._get_format_string("i32")
-            else:
-                fmt_str = self._get_format_string("u32")
-        else:  # 64-bit
-            if is_signed:
-                fmt_str = self._get_format_string("i64")
-            else:
-                fmt_str = self._get_format_string("u64")
-
-        buffer = self._allocate_conversion_buffer(32)
-
-        converted_value = self._prepare_integer_for_sprintf(int_value, is_signed, bit_width)
-
-        self.codegen.builder.call(self.codegen.runtime.libc_strings.sprintf, [buffer, fmt_str, converted_value])
-
+        builder = self.codegen.builder
+        buffer = self._allocate_conversion_buffer(INT_TEXT_MAX + 1)
+        end = builder.gep(buffer, [ir.Constant(self.codegen.i32, INT_TEXT_MAX)], name="int_end")
+        count = emit_int_text(self.codegen, int_value, is_signed, end)
+        emit_memmove_bytes(self.codegen, buffer, builder.gep(end, [builder.neg(count)]), count)
+        builder.store(ir.Constant(self.codegen.i8, 0), builder.gep(buffer, [count]))
         return self.codegen.runtime.strings.emit_cstr_to_fat_pointer(buffer, owned=1, ascii=True)
 
     def emit_float_to_string(self, float_value: ir.Value, is_double: bool) -> ir.Value:
@@ -287,15 +265,3 @@ class FormattingOperations:
         """
         buffer_size = make_i64_const(size)
         return emit_malloc(self.codegen, self.codegen.builder, buffer_size)
-
-    def _prepare_integer_for_sprintf(
-        self, int_value: ir.Value, is_signed: bool, bit_width: int
-    ) -> ir.Value:
-        """Prepare integer value for sprintf by converting to appropriate type."""
-        if bit_width < 32:
-            if is_signed:
-                return self.codegen.builder.sext(int_value, self.codegen.i32)
-            else:
-                return self.codegen.builder.zext(int_value, self.codegen.i32)
-        else:
-            return int_value

@@ -1,0 +1,52 @@
+# An integer hole writes its decimal text: zero, the digit-count edges, and the minimum
+# and the maximum of each integer type.
+# EXPECT_STDOUT_EXACT: "0 1 -1 9 10 99 100 -9 -10 -99 -100 999 1000\ni8 -128 127\ni16 -32768 32767\ni32 -2147483648 2147483647\ni64 -9223372036854775808 9223372036854775807\nu8 0 255\nu16 0 65535\nu32 0 4294967295\nu64 0 18446744073709551615\n12345678901234567 -1000000000000000000 10000000000000000000\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32 zero = 0
+    let i32 one = 1
+    let i32 minus_one = -1
+    let i32 nine = 9
+    let i32 ten = 10
+    let i32 ninety_nine = 99
+    let i32 hundred = 100
+    let i32 n9 = -9
+    let i32 n10 = -10
+    let i32 n99 = -99
+    let i32 n100 = -100
+    let i64 k999 = 999
+    let i64 k1000 = 1000
+    println("{zero} {one} {minus_one} {nine} {ten} {ninety_nine} {hundred} {n9} {n10} {n99} {n100} {k999} {k1000}")
+
+    let i8 a_lo = -128
+    let i8 a_hi = 127
+    println("i8 {a_lo} {a_hi}")
+    let i16 b_lo = -32768
+    let i16 b_hi = 32767
+    println("i16 {b_lo} {b_hi}")
+    let i32 c_lo = -2147483647 - 1
+    let i32 c_hi = 2147483647
+    println("i32 {c_lo} {c_hi}")
+    let i64 d_lo = -9223372036854775807 - 1
+    let i64 d_hi = 9223372036854775807
+    println("i64 {d_lo} {d_hi}")
+    let u8 e_lo = 0
+    let u8 e_hi = 255
+    println("u8 {e_lo} {e_hi}")
+    let u16 f_lo = 0
+    let u16 f_hi = 65535
+    println("u16 {f_lo} {f_hi}")
+    let u32 g_lo = 0
+    let u32 g_hi = 4294967295
+    println("u32 {g_lo} {g_hi}")
+    let u64 h_lo = 0
+    let u64 h_hi = 18446744073709551615
+    println("u64 {h_lo} {h_hi}")
+
+    let i64 odd = 12345678901234567
+    let i64 big_neg = -1000000000000000000
+    let u64 big = 10000000000000000000
+    println("{odd} {big_neg} {big}")
+    return 0
