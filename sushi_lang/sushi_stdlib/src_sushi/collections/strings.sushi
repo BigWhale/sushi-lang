@@ -455,7 +455,7 @@ public extend string ieq(string other) bool:
             return false
     return true
 
-unsafe external "C" as libc because "printf rounding for to_fixed":
+unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
 
 ##: The digits of `radix_digits`, in the order of their values. :##
@@ -507,6 +507,34 @@ fn fixed_digits(f64 v, i32 p) string:
         got := libc.snprintf(poke buf, size, "%.*f", places, v)
     buf.truncate(got)
     return string.from_bytes(nom buf).realise("")
+
+##:
+Writes a value with a count of significant digits, as C `printf("%.*g")` writes it.
+
+The longest text, `-1.7976931348623157e+308` with 17 digits, has 24 bytes, so the buffer of
+32 bytes is sufficient.
+
+- Parameter v: The value.
+- Parameter p: The count of significant digits, from 1 to 17.
+- Returns: The text as a new string.
+:##
+fn general_digits(f64 v, i32 p) string:
+    let u8[] buf = from([0; 32])
+    let i32 got = libc.snprintf(poke buf, 32, "%.*g", p, v)
+    buf.truncate(got)
+    return string.from_bytes(nom buf).realise("")
+
+##:
+Tells if a text reads back through `to_f64` to the given bits.
+
+- Parameter text: The text to read.
+- Parameter bits: The bits of the value that the text must give.
+- Returns: True when `to_f64` gives a value with the same bits.
+:##
+fn reads_to(string text, u64 bits) bool:
+    match text.to_f64():
+        Maybe.Some(y) -> return y.to_bits() == bits
+        Maybe.None() -> return false
 
 ##:
 Writes the value in base 16, lower case, with no leading zero (`0` gives `"0"`).
@@ -1003,3 +1031,37 @@ The value is rounded as C `printf("%.*f")` rounds it. A `p` below 0 is 0.
 :##
 public extend f32 to_fixed(i32 p) string:
     return fixed_digits(self as f64, p)
+
+##:
+Writes the value as a text that reads back to the same value.
+
+The method tries 15, 16 and 17 significant digits, as C `printf("%.*g")` writes them, in
+that sequence. It gives the first text that `to_f64` reads back to the same bits. 17 digits
+are always sufficient for an `f64`. Thus `0.1` gives `"0.1"` and `0.1 + 0.2` gives
+`"0.30000000000000004"`.
+
+- A large or a small value has an exponent: `1e20` gives `"1e+20"`.
+- An infinity gives `"inf"` or `"-inf"`. A NaN gives `"nan"`, for each sign and payload.
+- `-0.0` gives `"-0"`, so the sign stays.
+
+The float hole (`"{x}"`) writes 6 significant digits, and that text does not always read
+back. Use this method when the text must give the same value again.
+
+- Returns: The text as a new string.
+- Example:
+  ```sushi
+  let f64 x = 0.1 + 0.2
+  println(x.to_str_exact())
+  ```
+:##
+public extend f64 to_str_exact() string:
+    if (self != self):
+        return "nan"
+    let u64 bits = self.to_bits()
+    let string short = general_digits(self, 15)
+    if (reads_to(short, bits)):
+        return short
+    let string middle = general_digits(self, 16)
+    if (reads_to(middle, bits)):
+        return middle
+    return general_digits(self, 17)
