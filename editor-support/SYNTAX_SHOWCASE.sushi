@@ -1,372 +1,207 @@
-# Sushi Syntax Highlighting Showcase
-# This file demonstrates all syntax highlighting features
+##:
+syntax_showcase -- demonstrates current Sushi syntax for editor highlighting.
+:##
 
-# ============================================================================
-# 1. COMMENTS
-# ============================================================================
-# Single-line comments start with #
+use <default>
+use <collections/hashmap>
+use <io/error> as io_err
 
-# ============================================================================
-# 2. IMPORTS AND MODULE SYSTEM
-# ============================================================================
-use "other_module"  # Example: import from another module
-
-# ============================================================================
-# 3. CONSTANTS
-# ============================================================================
-const i32 MAX_SIZE = 100
-const string APP_NAME = "Sushi"
-const bool DEBUG = true
+# Constants and unit variables
+const i32 MAX_SIZE = 1_000_000
+const u32 HEX_MASK = 0xDEAD_BEEF
+const u8 BIN_FLAGS = 0b1010_0101
+const i32 OCT_MODE = 0o755
+const f64 PI = 3.141_592
+const f64 BIG = 1e10
 const u8 SEPARATOR = a'/'
+const char UNICODE_CHAR = 'A'
+const string APP_NAME = "Mostly Harmless"
 
-# ============================================================================
-# 4. ENUMS WITH PATTERN MATCHING
-# ============================================================================
+var i64 call_count = 0
+
+# Structs, enums, and error types
+public struct Counter:
+    i64 value
+
+struct Pair@(T, U):
+    T first
+    U second
+
 enum Status:
-    Success(i32)
-    Failure(string)
-    Pending
+    Active
+    Inactive
+    Failed(string)
 
-enum Color:
-    Red
-    Green
-    Blue
+error ParseError:
+    Empty
+    BadByte(u8)
 
-# ============================================================================
-# 5. STRUCTS
-# ============================================================================
-struct Point:
-    i32 x
-    i32 y
+error AppError:
+    Parse(ParseError)
+    Io(io_err.IoError)
 
-struct Person:
-    string name
-    i32 age
-    bool active
+extend ParseError as AppError:
+    return AppError.Parse(self)
 
-struct Container:
-    i32[] data
-    string label
+extend io_err.IoError as AppError:
+    return AppError.Io(self)
 
-# ============================================================================
-# 6. FUNCTION DECLARATIONS
-# ============================================================================
+# Perks: Self, superperks, static methods, default bodies, and bundles
+perk Named:
+    fn name() string
 
-# Function with multiple parameters and return type
-fn calculate(i32 a, i32 b, string operation) i32 | StdError:
-    if (operation == "add"):
-        return Ok(a + b)
-    elif (operation == "subtract"):
-        return Ok(a - b)
-    else:
-        return Ok(0)
+perk Tagged: Named:
+    static fn prefix() string
+    fn label() string:
+        return "{Self.prefix()}:{self.name()}"
 
-# Blank type function (side effects only)
-fn print_header(string title) ~ | StdError:
-    println("==================================================")
-    println(title)
-    println("==================================================")
-    return Ok(~)
+perk Key: Hashable + Eq
 
-# Public function
-public fn api_function(string input) string | StdError:
-    return Ok("Processed: {input}")
+struct Item:
+    string title
 
-# ============================================================================
-# 7. EXTENSION METHODS (UFCS)
-# ============================================================================
+extend Item with Named:
+    fn name() string:
+        return self.title.clone()
 
-# Extend i32 with a custom method
+extend Item with Tagged:
+    static fn prefix() string:
+        return "item"
+
+extend Item with Key
+
+# Extension methods, static methods, and generic targets
+extend Counter static create(i64 initial) Counter:
+    return Counter(initial)
+
+extend Counter bump(poke self) ~:
+    self.value := self.value + 1
+
+extend Counter current() i64:
+    return self.value
+
 extend i32 squared() i32:
-    return Ok(self * self)
+    return self * self
 
-# Extension method example (string methods not fully implemented)
-# extend string repeat_n(i32 times) string:
-#     let string result = ""
-#     let i32 i = 0
-#     while (i < times):
-#         result := result + self
-#         i := i + 1
-#     return Ok(result)
+extend@(T: Clone) T[] first_copy() Maybe@(T):
+    if (self.len() == 0):
+        return Maybe.None
+    return Maybe.Some(self[0].clone())
 
-# ============================================================================
-# 8. TYPE ANNOTATIONS
-# ============================================================================
+# Functions: bare, error channel, generics, parameter modes, variadics, dont_panic
+##:
+Parses a single ASCII digit byte.
 
-fn type_showcase() ~ | StdError:
-    # Signed integers
-    let i8 tiny = 127 as i8
-    let i16 small = 32767 as i16
-    let i32 medium = 2147483647
-    let i64 large = 9223372036854775807 as i64
+- Parameter b: The byte to inspect.
+- Returns: The numeric digit from 0 to 9.
+- Errors: `ParseError.BadByte` when `b` is not an ASCII digit.
+:##
+fn parse_digit(u8 b) i32 | ParseError:
+    match b:
+        a'0'..=a'9' -> return Result.Ok((b - a'0') as i32)
+        _ -> return Result.Err(ParseError.BadByte(b))
 
-    # Unsigned integers
-    let u8 ubyte = 255 as u8
-    let u16 ushort = 65535 as u16
-    let u32 uint = 4294967295 as u32
-    let u64 ulong = 18446744073709551615 as u64
+fn run_parse(u8 b) i32 | AppError:
+    let i32 digit = parse_digit(b)??
+    return Result.Ok(digit)
 
-    # Floating point
-    let f32 single = 3.14 as f32
-    let f64 double = 3.141592653589793
+fn identity@(T)(nom T value) T:
+    return value
 
-    # Boolean
-    let bool flag = true
-    let bool disabled = false
+fn sum_all(i32 base, ...i32 values) i32:
+    let i32 total = base
+    let i64 i = 0
+    while (i < values.len()):
+        total := total + values[i]
+        i := i + 1
+    return total
 
-    # String
-    let string text = "Hello, World!"
-    let string interpolated = "Value: {medium}"
+fn fail_loop(string message) !:
+    println(message)
+    while (true):
+        continue
 
-    # Blank type (~ can only be used as function return type)
+fn demo_features() ~:
+    call_count := call_count + 1
 
-    # Fixed arrays
-    let i32[5] fixed_arr = [1, 2, 3, 4, 5]
-    let string[3] names = ["Alice", "Bob", "Charlie"]
+    # Primitives, literals, strings, escapes, and interpolation
+    let char ch = '\n'
+    let u32 code = ch as u32
+    let string escaped = "Braces: \{x\}, app: {APP_NAME}, code: {code}"
+    assert(escaped.len() > 0)
 
-    # Dynamic arrays
-    let i32[] dynamic = new()
-    let string[] items = from(["one", "two", "three"])
+    # Tuples and destructuring
+    let (i32, string) pair = (42, "answer")
+    let ((i32, i32), i32) nested = ((1, 2), 3)
+    assert(pair.0 == 42)
+    assert(nested.0.1 == 2)
+    let (i32 first, string second) = pair
+    assert(first == 42 and second == "answer")
 
-    # User-defined types
-    let Point p = Point(10, 20)
-    let Person person = Person("Alice", 30, true)
+    # Arrays, repeats, slices, and method calls named extend/new
+    let i32[4] zeros = [0; 4]
+    let i32[] nums = from([1, 2, 3])
+    let i32[] more = from([4, 5])
+    nums.extend(more)
+    let i32[] middle = nums[1..4]
+    let i32[] tail = nums[2..]
+    assert(zeros[0] == 0 and middle.len() == 3 and tail.len() == 3)
 
-    return Ok(~)
+    # Bloom forwarding into variadic parameter
+    let i32 total = sum_all(10, nums...)
+    assert(total == 25)
 
-# ============================================================================
-# 9. OPERATORS
-# ============================================================================
+    # Closures and lambdas
+    let fn(i32) -> i32 add_one = |i32 x| x + 1
+    let fn() -> i32 constant = |~| 42
+    assert(add_one(41) == constant())
 
-fn operators_demo(i32 x, i32 y) ~ | StdError:
-    # Arithmetic operators
-    let i32 sum = x + y
-    let i32 diff = x - y
-    let i32 product = x * y
-    let i32 quotient = x / y
-    let i32 remainder = x % y
+    # Operators: logical, bitwise, comparison, ranges
+    let bool cond = (true && !false) || (true xor false)
+    let u32 bits = (~HEX_MASK & 0xFF) | (1 << 2) ^ (8 >> 1)
+    assert(cond and bits >= 0)
 
-    # Comparison operators
-    let bool eq = x == y
-    let bool neq = x != y
-    let bool lt = x < y
-    let bool gt = x > y
-    let bool lte = x <= y
-    let bool gte = x >= y
+    # Control flow: foreach, ranges, rev, discard binder, match alternatives
+    let i32 acc = 0
+    foreach(i in 0..5):
+        acc := acc + i
+    foreach(_ in (0..3).rev()):
+        acc := acc + 1
+    assert(acc == 13)
 
-    # Logical operators
-    let bool and_result = (x > 0) and (y > 0)
-    let bool or_result = (x > 0) or (y > 0)
-    let bool not_result = not (x == 0)
+    let Status st = Status.Active
+    match st:
+        Status.Active | Status.Inactive -> println("ok")
+        Status.Failed(msg) -> println("failed: {msg}")
 
-    # Bitwise operators
-    let i32 bitwise_and = x & y
-    let i32 bitwise_or = x | y
-    let i32 bitwise_xor = x ^ y
-    let i32 left_shift = x << 2
-    let i32 right_shift = x >> 2
+    # Static methods, perks, defaults, and HashMap
+    let Counter ctr = Counter.create(0)
+    ctr.bump()
+    assert(ctr.current() == 1)
+    assert(i32.default() == 0)
+    assert(5.squared() == 25)
 
-    # Assignment and rebind
-    let i32 value = 10
-    value := 20  # Rebind operator
+    let Item item = Item("guide")
+    assert(item.label() == "item:guide")
 
-    # Type casting
-    let f32 float_val = x as f32
-    let u32 unsigned = y as u32
+    let HashMap@(string, i32) scores = HashMap.new()
+    scores.insert("sushi", 100)
+    assert(scores.len() == 1)
+    scores.free()
 
-    return Ok(~)
+    # Generics and error channel handling
+    let Pair@(i32, string) p = Pair(first: 1, second: "one")
+    let i32 same = identity@(i32)(nom p.first)
+    assert(same == 1)
 
-# ============================================================================
-# 10. CONTROL FLOW
-# ============================================================================
-
-fn control_flow_demo(i32 value) ~ | StdError:
-    # If-elif-else
-    if (value > 0):
-        println("Positive")
-    elif (value < 0):
-        println("Negative")
-    else:
-        println("Zero")
-
-    # While loop
-    let i32 counter = 0
-    while (counter < 10):
-        println("Count: {counter}")
-        counter := counter + 1
-        if (counter == 5):
-            break
-        if (counter == 3):
-            continue
-
-    # Foreach loop
-    let i32[] numbers = from([1, 2, 3, 4, 5])
-    foreach (num in numbers.iter()):
-        println("Number: {num}")
-
-    return Ok(~)
-
-# ============================================================================
-# 11. ARRAYS AND METHODS
-# ============================================================================
-
-fn array_methods_demo() ~ | StdError:
-    # Dynamic array operations
-    let i32[] arr = new()
-    arr.push(10)
-    arr.push(20)
-    arr.push(30)
-
-    println("Length: {arr.len()}")
-    println("First: {arr.get(0)}")
-
-    let i32 popped = arr.pop()
-    println("Popped: {popped}")
-
-    # Byte arrays
-    let u8[] bytes = from([72 as u8, 101 as u8, 108 as u8, 108 as u8, 111 as u8])
-    let string text = bytes.to_string()
-    println("Text: {text}")
-
-    # Byte literals: the ASCII code of one character
-    let bool slash = bytes[1] == a'/'
-    match bytes[0]:
-        a'\n' -> println("Newline")
-        _ -> println("Other")
-
-    # Multi-line arrays
-    let string[] multiline = from([
-        "First",
-        "Second",
-        "Third"
-    ])
-
-    return Ok(~)
-
-# ============================================================================
-# 12. I/O OPERATIONS
-# ============================================================================
-
-fn io_demo() ~ | StdError:
-    # Print statements
-    print("Hello")
-    println("World")
-
-    # String interpolation
-    let i32 value = 42
-    println("The answer is {value}")
-
-    # I/O streams (stdin, stdout, stderr) - examples
-    # let string line = stdin.readln()
-    # stdout.write("Output text\n")
-    # stderr.write("Error message\n")
-
-    # Binary I/O with byte arrays
-    let u8[] data = new()
-    data.push(72 as u8)
-    stdout.write_bytes(data)
-
-    return Ok(~)
-
-# ============================================================================
-# 13. RESULT TYPE AND ERROR HANDLING
-# ============================================================================
-
-fn divide(i32 a, i32 b) i32 | StdError:
-    if (b == 0):
-        return Err()
-    return Ok(a / b)
-
-fn result_handling_demo() ~ | StdError:
-    let i32 result = divide(10, 2)
-    println("Result: {result}")
-
-    let i32 error_case = divide(10, 0)
-    println("Error case: {error_case}")
-
-    return Ok(~)
-
-# ============================================================================
-# 14. STRUCT CONSTRUCTORS AND METHODS
-# ============================================================================
-
-fn struct_demo() ~ | StdError:
-    # Struct constructor
-    let Point p1 = Point(5, 10)
-
-    # Accessing fields
-    println("X: {p1.x}, Y: {p1.y}")
-
-    # Multi-line constructor
-    let Person person = Person(
-        "Alice",
-        30,
-        true
-    )
-
-    # Struct with array field
-    let Container c = Container(
-        from([1, 2, 3]),
-        "My Container"
-    )
-
-    return Ok(~)
-
-# ============================================================================
-# 15. ENUM VARIANTS
-# ============================================================================
-
-fn enum_demo() ~ | StdError:
-    let Status success = Status.Success(100)
-    let Status failure = Status.Failure("Error message")
-    let Status pending = Status.Pending
-
-    let Color red = Color.Red
-    let Color green = Color.Green
-    let Color blue = Color.Blue
-
-    return Ok(~)
-
-# ============================================================================
-# 16. FUNCTION CALLS AND METHOD CHAINING
-# ============================================================================
-
-fn chaining_demo() ~ | StdError:
-    # Function calls
-    let i32 result = calculate(10, 20, "add")
-    print_header("Results")
-
-    # Method calls
-    let i32 value = 5
-    let i32 squared = value.squared()
-
-    # Method chaining
-    let string text = "Hello"
-    # let string repeated = text.repeat_n(3)  # Example of extension methods
-
-    # Multi-line function call
-    let i32 multi_result = calculate(
-        100,
-        50,
-        "subtract"
-    )
-
-    return Ok(~)
-
-# ============================================================================
-# MAIN FUNCTION
-# ============================================================================
+    let i32 parsed = run_parse(a'7').realise(0)
+    assert(parsed == 7)
+    assert(OCT_MODE > 0 and BIN_FLAGS > 0 and PI > 3.0 and BIG > 1.0)
+    assert(SEPARATOR == a'/' and UNICODE_CHAR == 'A')
+    assert(MAX_SIZE == 1_000_000)
 
 fn main() i32:
-    println("Sushi Syntax Showcase")
-    println("All features demonstrated!")
-
-    type_showcase()
-    operators_demo(10, 5)
-    control_flow_demo(42)
-    array_methods_demo()
-    struct_demo()
-    enum_demo()
-    chaining_demo()
-
-    return Ok(0)
+    demo_features()
+    if (false):
+        fail_loop("unreachable")
+    return 0

@@ -47,6 +47,7 @@ SCAN_ROOTS = ("docs", "editor-support", "site", "sushi_lang", "tests", "toolchai
 #                                        not delimiters.
 #   docs/examples/mathlib.sushi       -- the library example; a library documents its
 #                                        public functions with doc blocks.
+#   editor-support/SYNTAX_SHOWCASE.sushi -- demonstrates doc-block highlighting for editors.
 DOC_SOURCES = (
     "tests/docs",
     "tests/libs/helpers/doc_lib.sushi",
@@ -54,6 +55,7 @@ DOC_SOURCES = (
     "toolchain/src/",
     "tests/diagnostics/doc_delimiter_in_hole/",
     "docs/examples/mathlib.sushi",
+    "editor-support/SYNTAX_SHOWCASE.sushi",
 )
 
 

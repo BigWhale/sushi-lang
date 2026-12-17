@@ -4,7 +4,31 @@
   "scopeName": "source.sushi",
   "patterns": [
     {
+      "include": "#doc-blocks"
+    },
+    {
       "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#imports"
+    },
+    {
+      "include": "#external-block"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#method-call"
+    },
+    {
+      "include": "#enum-variant"
     },
     {
       "include": "#keywords"
@@ -16,182 +40,89 @@
       "include": "#constants"
     },
     {
-      "include": "#strings"
-    },
-    {
-      "include": "#numbers"
+      "include": "#io-streams"
     },
     {
       "include": "#operators"
     },
     {
-      "include": "#function-declaration"
-    },
-    {
       "include": "#function-call"
-    },
-    {
-      "include": "#method-call"
-    },
-    {
-      "include": "#struct-declaration"
-    },
-    {
-      "include": "#enum-declaration"
     },
     {
       "include": "#struct-constructor"
     },
     {
-      "include": "#enum-variant"
+      "include": "#constant-identifiers"
     },
     {
       "include": "#user-types"
-    },
-    {
-      "include": "#array-types"
-    },
-    {
-      "include": "#io-streams"
     },
     {
       "include": "#punctuation"
     }
   ],
   "repository": {
+    "doc-blocks": {
+      "patterns": [
+        {
+          "name": "comment.block.documentation.sushi",
+          "begin": "##:",
+          "end": ":##",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.documentation.begin.sushi"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.documentation.end.sushi"
+            }
+          },
+          "patterns": [
+            {
+              "match": "^([ \\t]*)(-)([ \\t]+)(Parameter)([ \\t]+)([a-zA-Z_][a-zA-Z0-9_]*)(:)",
+              "captures": {
+                "2": {
+                  "name": "punctuation.definition.list.markdown.sushi"
+                },
+                "4": {
+                  "name": "keyword.other.documentation.sushi"
+                },
+                "6": {
+                  "name": "variable.parameter.documentation.sushi"
+                },
+                "7": {
+                  "name": "punctuation.separator.colon.sushi"
+                }
+              }
+            },
+            {
+              "match": "^([ \\t]*)(-)([ \\t]+)(Returns|Errors|Example)(:)",
+              "captures": {
+                "2": {
+                  "name": "punctuation.definition.list.markdown.sushi"
+                },
+                "4": {
+                  "name": "keyword.other.documentation.sushi"
+                },
+                "5": {
+                  "name": "punctuation.separator.colon.sushi"
+                }
+              }
+            },
+            {
+              "name": "markup.inline.raw.string.sushi",
+              "match": "`[^`\\n]+`"
+            }
+          ]
+        }
+      ]
+    },
     "comments": {
       "patterns": [
         {
           "name": "comment.line.number-sign.sushi",
           "match": "#.*$"
-        }
-      ]
-    },
-    "keywords": {
-      "patterns": [
-        {
-          "name": "keyword.control.flow.sushi",
-          "match": "\\b(if|elif|else|while|break|continue|return)\\b"
-        },
-        {
-          "name": "keyword.control.loop.sushi",
-          "match": "\\b(foreach|in)\\b"
-        },
-        {
-          "name": "keyword.control.match.sushi",
-          "match": "\\b(match)\\b"
-        },
-        {
-          "name": "keyword.declaration.function.sushi",
-          "match": "\\b(fn|extend)\\b"
-        },
-        {
-          "name": "keyword.declaration.sushi",
-          "match": "\\b(let|const|struct|enum|use)\\b"
-        },
-        {
-          "name": "keyword.declaration.sushi",
-          "match": "(?<![/<])\\b(error)\\b"
-        },
-        {
-          "name": "keyword.modifier.sushi",
-          "match": "\\b(public)\\b"
-        },
-        {
-          "name": "keyword.operator.cast.sushi",
-          "match": "\\b(as)\\b"
-        },
-        {
-          "name": "keyword.operator.logical.sushi",
-          "match": "\\b(and|or|not)\\b"
-        },
-        {
-          "name": "keyword.function.builtin.sushi",
-          "match": "\\b(print|println)\\b"
-        },
-        {
-          "name": "keyword.function.array.sushi",
-          "match": "\\b(new|from)\\b"
-        },
-        {
-          "name": "support.type.result.sushi",
-          "match": "\\b(Ok|Err|Result)\\b"
-        }
-      ]
-    },
-    "types": {
-      "patterns": [
-        {
-          "name": "storage.type.numeric.signed.sushi",
-          "match": "\\b(i8|i16|i32|i64)\\b"
-        },
-        {
-          "name": "storage.type.numeric.unsigned.sushi",
-          "match": "\\b(u8|u16|u32|u64)\\b"
-        },
-        {
-          "name": "storage.type.numeric.float.sushi",
-          "match": "\\b(f32|f64)\\b"
-        },
-        {
-          "name": "storage.type.boolean.sushi",
-          "match": "\\b(bool)\\b"
-        },
-        {
-          "name": "storage.type.string.sushi",
-          "match": "\\b(string)\\b"
-        },
-        {
-          "name": "storage.type.blank.sushi",
-          "match": "\\b(~)\\b"
-        },
-        {
-          "name": "support.type.iterator.sushi",
-          "match": "\\b(Iterator)\\b"
-        }
-      ]
-    },
-    "array-types": {
-      "patterns": [
-        {
-          "name": "storage.type.array.sushi",
-          "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(\\[\\s*\\d*\\s*\\])",
-          "captures": {
-            "1": {
-              "name": "storage.type.sushi"
-            },
-            "2": {
-              "name": "punctuation.definition.array.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "user-types": {
-      "patterns": [
-        {
-          "name": "entity.name.type.sushi",
-          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
-        }
-      ]
-    },
-    "constants": {
-      "patterns": [
-        {
-          "name": "constant.language.boolean.sushi",
-          "match": "\\b(true|false)\\b"
-        },
-        {
-          "name": "constant.language.underscore.sushi",
-          "match": "\\b(_)\\b"
-        }
-      ]
-    },
-    "io-streams": {
-      "patterns": [
-        {
-          "name": "support.variable.io.sushi",
-          "match": "\\b(stdin|stdout|stderr)\\b"
         }
       ]
     },
@@ -209,13 +140,24 @@
           ]
         },
         {
+          "name": "constant.character.sushi",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.sushi",
+              "match": "\\\\([ntr0\\\\'\"{}]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})"
+            }
+          ]
+        },
+        {
           "name": "string.quoted.double.sushi",
           "begin": "\"",
           "end": "\"",
           "patterns": [
             {
               "name": "constant.character.escape.sushi",
-              "match": "\\\\([\"\\\\/bfnrt]|u[0-9a-fA-F]{4})"
+              "match": "\\\\([ntr0\\\\'\"{}]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})"
             },
             {
               "name": "meta.embedded.expression.sushi",
@@ -241,48 +183,457 @@
         }
       ]
     },
+    "imports": {
+      "patterns": [
+        {
+          "match": "(?:^|(?<=\\s))(?:(public)\\s+)?(use)\\s+(<)((?:lib/)?[a-zA-Z_][a-zA-Z0-9_]*(?:/[a-zA-Z_][a-zA-Z0-9_]*)*)(>)(?:\\s+(as)\\s+([a-zA-Z_][a-zA-Z0-9_]*))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.sushi"
+            },
+            "2": {
+              "name": "keyword.control.import.sushi"
+            },
+            "3": {
+              "name": "punctuation.definition.import.begin.sushi"
+            },
+            "4": {
+              "name": "string.unquoted.import.sushi"
+            },
+            "5": {
+              "name": "punctuation.definition.import.end.sushi"
+            },
+            "6": {
+              "name": "keyword.operator.cast.sushi"
+            },
+            "7": {
+              "name": "entity.name.namespace.sushi"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=\\s))(?:(public)\\s+)?(use)\\s+(\"[^\"\\n]*\")(?:\\s+(as)\\s+([a-zA-Z_][a-zA-Z0-9_]*))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.sushi"
+            },
+            "2": {
+              "name": "keyword.control.import.sushi"
+            },
+            "3": {
+              "name": "string.quoted.double.sushi"
+            },
+            "4": {
+              "name": "keyword.operator.cast.sushi"
+            },
+            "5": {
+              "name": "entity.name.namespace.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "external-block": {
+      "patterns": [
+        {
+          "match": "\\b(unsafe)\\s+(external)\\s+(\"[^\"\\n]*\")(?:\\s+(link)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.unsafe.sushi"
+            },
+            "2": {
+              "name": "keyword.declaration.external.sushi"
+            },
+            "3": {
+              "name": "string.quoted.double.sushi"
+            },
+            "4": {
+              "name": "keyword.modifier.link.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(public)\\s+(opaque)\\s+(struct)\\s+([A-Z][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.sushi"
+            },
+            "2": {
+              "name": "keyword.modifier.sushi"
+            },
+            "3": {
+              "name": "keyword.declaration.struct.sushi"
+            },
+            "4": {
+              "name": "entity.name.type.struct.sushi"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct)\\s+([A-Z][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.struct.sushi"
+            },
+            "2": {
+              "name": "entity.name.type.struct.sushi"
+            }
+          }
+        },
+        {
+          "match": "(?<![/<])\\b(enum|error)\\s+([A-Z][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.enum.sushi"
+            },
+            "2": {
+              "name": "entity.name.type.enum.sushi"
+            }
+          }
+        },
+        {
+          "match": "\\b(perk)\\s+([A-Z][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.perk.sushi"
+            },
+            "2": {
+              "name": "entity.name.type.interface.sushi"
+            }
+          }
+        },
+        {
+          "match": "(?<!\\.)\\b(?:(static)\\s+)?(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s*(?:@\\s*\\(|\\())",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.sushi"
+            },
+            "2": {
+              "name": "keyword.declaration.function.sushi"
+            },
+            "3": {
+              "name": "entity.name.function.declaration.sushi"
+            }
+          }
+        },
+        {
+          "match": "(?<!\\.)\\b(static)\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s*(?:@\\s*\\(|\\())",
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.sushi"
+            },
+            "2": {
+              "name": "entity.name.function.declaration.sushi"
+            }
+          }
+        }
+      ]
+    },
     "numbers": {
       "patterns": [
         {
+          "name": "constant.numeric.hex.sushi",
+          "match": "\\b0[xX][0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.sushi",
+          "match": "\\b0[bB][01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.octal.sushi",
+          "match": "\\b0[oO][0-7_]+\\b"
+        },
+        {
           "name": "constant.numeric.float.sushi",
-          "match": "\\b\\d+\\.\\d+([eE][+-]?\\d+)?\\b"
+          "match": "(?<!\\.)\\b(\\d[\\d_]*\\.[\\d_]+([eE][+-]?[\\d_]+)?|\\d[\\d_]*[eE][+-]?[\\d_]+)\\b"
         },
         {
           "name": "constant.numeric.integer.sushi",
-          "match": "\\b\\d+\\b"
+          "match": "(?<!\\.)\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "method-call": {
+      "patterns": [
+        {
+          "match": "(\\.)\\s*([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.sushi"
+            },
+            "2": {
+              "name": "entity.name.function.method.sushi"
+            }
+          }
+        },
+        {
+          "match": "(\\.)(\\d+)\\b",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.sushi"
+            },
+            "2": {
+              "name": "constant.numeric.integer.sushi"
+            }
+          }
+        },
+        {
+          "match": "(\\.)\\s*([a-z_][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.sushi"
+            },
+            "2": {
+              "name": "variable.other.property.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.flow.sushi",
+          "match": "\\b(if|elif|else|while|break|continue|return)\\b"
+        },
+        {
+          "name": "keyword.control.loop.sushi",
+          "match": "\\b(foreach|expand|in)\\b"
+        },
+        {
+          "name": "keyword.control.match.sushi",
+          "match": "\\b(match)\\b"
+        },
+        {
+          "name": "keyword.declaration.function.sushi",
+          "match": "\\b(fn|extend)\\b"
+        },
+        {
+          "name": "keyword.declaration.sushi",
+          "match": "\\b(let|const|var|struct|enum|perk|with|use)\\b"
+        },
+        {
+          "name": "keyword.declaration.sushi",
+          "match": "(?<![/<])\\b(error)\\b"
+        },
+        {
+          "name": "keyword.modifier.sushi",
+          "match": "\\b(public|static|unsafe|external|because|dont_panic)\\b"
+        },
+        {
+          "name": "storage.modifier.ownership.sushi",
+          "match": "\\b(peek|poke|nom)\\b"
+        },
+        {
+          "name": "keyword.operator.cast.sushi",
+          "match": "\\b(as)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.sushi",
+          "match": "\\b(and|or|xor|not)\\b"
+        },
+        {
+          "name": "keyword.function.builtin.sushi",
+          "match": "\\b(print|println|assert)\\b"
+        },
+        {
+          "name": "keyword.function.array.sushi",
+          "match": "\\b(new|from)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.numeric.signed.sushi",
+          "match": "\\b(i8|i16|i32|i64)\\b"
+        },
+        {
+          "name": "storage.type.numeric.unsigned.sushi",
+          "match": "\\b(u8|u16|u32|u64)\\b"
+        },
+        {
+          "name": "storage.type.numeric.float.sushi",
+          "match": "\\b(f32|f64)\\b"
+        },
+        {
+          "name": "storage.type.boolean.sushi",
+          "match": "\\b(bool)\\b"
+        },
+        {
+          "name": "storage.type.char.sushi",
+          "match": "\\b(char)\\b"
+        },
+        {
+          "name": "storage.type.string.sushi",
+          "match": "\\b(string)\\b"
+        },
+        {
+          "name": "storage.type.pointer.sushi",
+          "match": "\\b(ptr)\\b"
+        },
+        {
+          "name": "storage.type.self.sushi",
+          "match": "\\b(Self)\\b"
+        },
+        {
+          "name": "storage.type.blank.sushi",
+          "match": "(?<=[(\\s,|])~(?=[)\\s,|:]|$)"
+        },
+        {
+          "name": "storage.type.never.sushi",
+          "match": "(?<=\\s)!(?=\\s*[:=])"
+        },
+        {
+          "name": "support.type.builtin.sushi",
+          "match": "\\b(Result|Maybe|Own|List|HashMap|Iterator)\\b"
+        },
+        {
+          "name": "support.type.perk.sushi",
+          "match": "\\b(Drop|Clone|Hashable|Eq|Ord|Display)\\b"
+        },
+        {
+          "name": "support.type.error.sushi",
+          "match": "\\b(StdError|IoError|FileError|NetError|EnvError|ProcessError|Utf8Error)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.sushi",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "variable.language.self.sushi",
+          "match": "\\b(self)\\b"
+        },
+        {
+          "name": "constant.language.underscore.sushi",
+          "match": "\\b(_)\\b"
+        }
+      ]
+    },
+    "io-streams": {
+      "patterns": [
+        {
+          "name": "support.variable.io.sushi",
+          "match": "\\b(stdin|stdout|stderr)\\b"
         }
       ]
     },
     "operators": {
       "patterns": [
         {
+          "name": "keyword.operator.try.sushi",
+          "match": "\\?\\?"
+        },
+        {
           "name": "keyword.operator.assignment.rebind.sushi",
           "match": ":="
+        },
+        {
+          "name": "keyword.operator.arrow.sushi",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.spread.sushi",
+          "match": "\\.\\.\\."
+        },
+        {
+          "name": "keyword.operator.range.sushi",
+          "match": "\\.\\.=|\\.\\."
+        },
+        {
+          "name": "keyword.operator.comparison.sushi",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.sushi",
+          "match": "&&|\\|\\||\\^\\^|!"
+        },
+        {
+          "name": "keyword.operator.bitwise.sushi",
+          "match": "<<|>>|&|\\||\\^|~"
         },
         {
           "name": "keyword.operator.assignment.sushi",
           "match": "="
         },
         {
-          "name": "keyword.operator.comparison.sushi",
-          "match": "(==|!=|<=|>=|<|>)"
-        },
-        {
-          "name": "keyword.operator.bitwise.sushi",
-          "match": "(<<|>>|&|\\||\\^)"
-        },
-        {
           "name": "keyword.operator.arithmetic.sushi",
-          "match": "(\\+|-|\\*|/|%)"
-        },
+          "match": "\\+|-|\\*|/|%"
+        }
+      ]
+    },
+    "enum-variant": {
+      "patterns": [
         {
-          "name": "keyword.operator.arrow.sushi",
-          "match": "->"
+          "match": "\\b([A-Z][a-zA-Z0-9_]*)(\\.)([A-Z][a-zA-Z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.enum.sushi"
+            },
+            "2": {
+              "name": "punctuation.accessor.sushi"
+            },
+            "3": {
+              "name": "entity.name.tag.variant.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "function-call": {
+      "patterns": [
+        {
+          "match": "\\b([a-z_][a-zA-Z0-9_]*)(?=\\s*(?:@\\s*\\(|\\())",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.call.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "struct-constructor": {
+      "patterns": [
+        {
+          "match": "\\b([A-Z][a-zA-Z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.constructor.sushi"
+            }
+          }
+        }
+      ]
+    },
+    "constant-identifiers": {
+      "patterns": [
+        {
+          "name": "constant.other.caps.sushi",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
+        }
+      ]
+    },
+    "user-types": {
+      "patterns": [
+        {
+          "name": "entity.name.type.sushi",
+          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
         }
       ]
     },
     "punctuation": {
       "patterns": [
+        {
+          "name": "punctuation.definition.generic.sushi",
+          "match": "@"
+        },
         {
           "name": "punctuation.accessor.sushi",
           "match": "\\."
@@ -290,6 +641,10 @@
         {
           "name": "punctuation.separator.comma.sushi",
           "match": ","
+        },
+        {
+          "name": "punctuation.separator.semicolon.sushi",
+          "match": ";"
         },
         {
           "name": "punctuation.terminator.colon.sushi",
@@ -302,110 +657,10 @@
         {
           "name": "punctuation.brackets.square.sushi",
           "match": "[\\[\\]]"
-        }
-      ]
-    },
-    "function-declaration": {
-      "patterns": [
-        {
-          "match": "\\b(fn|extend)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
-          "captures": {
-            "1": {
-              "name": "keyword.declaration.function.sushi"
-            },
-            "2": {
-              "name": "entity.name.function.declaration.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "function-call": {
-      "patterns": [
-        {
-          "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*\\(",
-          "captures": {
-            "1": {
-              "name": "entity.name.function.call.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "method-call": {
-      "patterns": [
-        {
-          "match": "\\.\\s*([a-z_][a-zA-Z0-9_]*)\\s*\\(",
-          "captures": {
-            "1": {
-              "name": "entity.name.function.method.sushi"
-            }
-          }
         },
         {
-          "match": "\\.\\s*([a-z_][a-zA-Z0-9_]*)\\b",
-          "captures": {
-            "1": {
-              "name": "variable.other.property.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "struct-declaration": {
-      "patterns": [
-        {
-          "match": "\\b(struct)\\s+([A-Z][a-zA-Z0-9_]*)\\s*:",
-          "captures": {
-            "1": {
-              "name": "keyword.declaration.struct.sushi"
-            },
-            "2": {
-              "name": "entity.name.type.struct.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "enum-declaration": {
-      "patterns": [
-        {
-          "match": "\\b(enum|error)\\s+([A-Z][a-zA-Z0-9_]*)\\s*:",
-          "captures": {
-            "1": {
-              "name": "keyword.declaration.enum.sushi"
-            },
-            "2": {
-              "name": "entity.name.type.enum.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "struct-constructor": {
-      "patterns": [
-        {
-          "match": "\\b([A-Z][a-zA-Z0-9_]*)\\s*\\(",
-          "captures": {
-            "1": {
-              "name": "entity.name.type.constructor.sushi"
-            }
-          }
-        }
-      ]
-    },
-    "enum-variant": {
-      "patterns": [
-        {
-          "match": "\\b([A-Z][a-zA-Z0-9_]*)\\.([A-Z][a-zA-Z0-9_]*)\\b",
-          "captures": {
-            "1": {
-              "name": "entity.name.type.enum.sushi"
-            },
-            "2": {
-              "name": "entity.name.tag.variant.sushi"
-            }
-          }
+          "name": "punctuation.brackets.curly.sushi",
+          "match": "[\\{\\}]"
         }
       ]
     }
