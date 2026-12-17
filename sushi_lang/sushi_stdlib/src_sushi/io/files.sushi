@@ -556,6 +556,90 @@ public fn fd_pread(i32 fd, i64 offset, i64 count) u8[] | FileError:
         return Result.Ok(buf)
     return Result.Err(FileError.from_errno(code))
 
+##: The most bytes of one `read()` of `fd_read_all` when the size of the rest is not known. :##
+const i64 READ_ALL_CHUNK = 65536
+
+##: The most bytes of the `read()` that tells if a file grew after `fstat()`. :##
+const i64 READ_ALL_PROBE = 32
+
+##:
+Gives the count of bytes from the file position of a descriptor to the end of the file.
+
+Only a regular file has a known size. A pipe, a terminal, a socket and a file of size 0
+(for example a file of `/proc`) give 0, and so does a descriptor that `fstat()` refuses.
+
+- Parameter fd: The descriptor.
+- Returns: The count of bytes after the file position, or 0 when it is not known.
+:##
+fn rest_size(i32 fd) i64:
+    let u8[] buf = from([0; STAT_SIZE])
+    if (libc.fstat(fd, poke buf) != 0):
+        return 0
+    if ((stat_mode(buf) & S_IFMT) != S_IFREG):
+        return 0
+    let i64 size = stat_field(buf, ST_SIZE_OFFSET, STAT_I64_BYTES)
+    let i64 at = libc.lseek(fd, 0, SEEK_CUR)
+    if (at < 0 or size <= at):
+        return 0
+    return size - at
+
+##:
+Reads from a descriptor until a read gives no bytes, and adds the bytes to `out`.
+
+- Parameter fd: The descriptor.
+- Parameter out: The bytes read before. The function adds to them.
+- Parameter first: The most bytes of the first read. The next reads get 64 KiB each.
+- Errors: FileError, when a read fails.
+:##
+fn read_to_end(i32 fd, poke u8[] out, i64 first) ~ | FileError:
+    let i64 size = first
+    while (true):
+        let u8[] part = fd_read(fd, size)??
+        if (part.len() == 0):
+            break
+        out.extend(part)
+        size := READ_ALL_CHUNK
+    return Result.Ok(~)
+
+##:
+Reads all the bytes from the file position of a descriptor to the end of the file.
+
+For a regular file, the function reads the size with `fstat()` and the file position with
+`lseek()`, and makes one buffer for the rest. A regular file usually needs one `read()`
+for the rest and one more `read()` that finds the end. When the file grows during the
+read, the function reads the new bytes too. When the file becomes shorter, the function
+stops at the end of the file. A pipe, a terminal, a socket and a file of size 0 (for
+example a file of `/proc`) are read in parts of 64 KiB until a read gives no bytes.
+
+The file position moves to the end of the file.
+
+- Parameter fd: The descriptor.
+- Returns: The bytes from the file position to the end of the file.
+- Errors: FileError, when the descriptor cannot be read (for example a descriptor that
+  is not open).
+- Example:
+  ```sushi
+  match fd_read_all(-1):
+      Result.Ok(_) -> println("read")
+      Result.Err(_) -> println("not read")
+  ```
+  This prints `not read`.
+:##
+public fn fd_read_all(i32 fd) u8[] | FileError:
+    let i64 known = rest_size(fd)
+    if (known == 0):
+        let u8[] all = from([])
+        read_to_end(fd, poke all, READ_ALL_CHUNK)??
+        return Result.Ok(all)
+    let u8[] out = fd_read(fd, known)??
+    while (out.len() < known):
+        let u8[] part = fd_read(fd, known - out.len())??
+        if (part.len() == 0):
+            return Result.Ok(out)
+        out.extend(part)
+    read_to_end(fd, poke out, READ_ALL_PROBE)??
+    return Result.Ok(out)
+
 ##: The most bytes that one `write()` call gets (1 GiB). macOS refuses a count above 2147483647. :##
 const i64 WRITE_MAX = 1073741824
 

@@ -237,7 +237,9 @@ fn main() i32:
 
 ### `read_bytes(string path) u8[] | IoError`
 
-Read a whole file as bytes, in parts of 64 KiB. Any content is valid.
+Read a whole file as bytes, with `fd_read_all` of `<io/files>`. A regular file gets one
+buffer of its size and one read for its bytes; a pipe or a `/proc` file is read in parts of
+64 KiB. Any content is valid.
 
 ```sushi
 use <io/fs>

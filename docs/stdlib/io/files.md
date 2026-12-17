@@ -39,7 +39,7 @@ Each error is a `FileError`, from `FileError.from_errno` of the `errno` of the C
 | `copy` | A call on the source or the destination fails. A source that is a directory gives `IsDirectory` |
 | `fd_open`, `fd_dup`, `fd_close`, `fd_seek` | The `open()`, `dup()`, `close()` or `lseek()` call fails |
 | `fd_mkstemp`, `mkdtemp` | The `mkstemp()` or `mkdtemp()` call fails (`Other` for a template that does not end with `XXXXXX`) |
-| `fd_read`, `fd_pread` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
+| `fd_read`, `fd_pread`, `fd_read_all` | The `read()` or `pread()` call fails. A negative count stops the program with `RE2026` |
 | `fd_write`, `fd_write_str`, `fd_pwrite`, `fd_write_parts`, `fd_pwrite_parts` | The `write()` or `pwrite()` call fails. A call that writes zero bytes is also an error. For `fd_write_parts` and `fd_pwrite_parts`, a part less than 1 stops the program with `RE2026` |
 | `fd_readln` | The `read()` or `pread()` call fails |
 
@@ -1112,7 +1112,7 @@ of — and it comes in two halves.
 **Positional**: `fd_pread`, `fd_pwrite` and `fd_pwrite_parts` take the offset as an argument and never move
 the descriptor's own file position, which is what makes them safe to share.
 
-**Sequential**: `fd_read`, `fd_write`, `fd_write_str`, `fd_write_parts`, `fd_readln` and `fd_seek` move it,
+**Sequential**: `fd_read`, `fd_read_all`, `fd_write`, `fd_write_str`, `fd_write_parts`, `fd_readln` and `fd_seek` move it,
 which is what makes them the ones a handle is written on.
 
 `fd_open`, `fd_dup`, `fd_close` and `fd_isatty` belong to neither half.
@@ -1206,6 +1206,30 @@ A negative `max` stops the program with `RE2026`. A `max` above 2147483647 (the 
 length of an array) reads at most 2147483647 bytes, so the answer is short. The function
 fills a new buffer of `max` bytes with zeros before the call, so a large read is slower
 than the read itself (issue #1357).
+
+### `fd_read_all(i32 fd) u8[] | FileError`
+
+Reads all the bytes from the current position of the descriptor to the end of the file,
+and moves the position to the end.
+
+For a regular file, the function reads the size with `fstat(2)` and the position with
+`lseek(2)`, and makes ONE buffer for the rest. Usually one `read(2)` gets the rest and one
+more `read(2)` finds the end. When the file grows during the read, the function reads the
+new bytes too. When the file becomes shorter, the function stops at the end of the file.
+
+A descriptor with no known size (a pipe, a terminal, a socket, or a file of size 0 such
+as a file of `/proc`) is read in parts of 64 KiB until a read gives no bytes.
+`read_bytes(path)` of `<io/fs>` uses this function.
+
+```sushi
+use <io/files>
+
+fn main() i32:
+    match fd_read_all(-1):
+        Result.Ok(_) -> println("read")
+        Result.Err(_) -> println("not read")
+    return 0
+```
 
 ### `fd_write(i32 fd, u8[] data) i64 | FileError`
 ### `fd_write_str(i32 fd, string data) i64 | FileError`

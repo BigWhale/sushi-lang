@@ -159,8 +159,8 @@ public fn read_to_string(string path) string | IoError:
 ##:
 Reads a whole file as bytes, in one call.
 
-The function opens the file, reads it in parts of 64 KiB until a read gives no bytes, and
-closes it. The bytes are not checked: any content is valid.
+The function opens the file, reads it with `fd_read_all`, and closes it. A regular file
+gets one buffer of its size. The bytes are not checked: any content is valid.
 
 - Parameter path: The path to read.
 - Returns: The bytes of the file.
@@ -183,12 +183,7 @@ fn main() i32:
 :##
 public fn read_bytes(string path) u8[] | IoError:
     let File f = open(path, FileMode.Read())??
-    let u8[] out = new()
-    while (true):
-        let u8[] part = fd_read(f.fd, 65536)??
-        if (part.len() == 0):
-            break
-        out.extend(part)
+    let u8[] out = fd_read_all(f.fd)??
     f.close()??
     return Result.Ok(out)
 
