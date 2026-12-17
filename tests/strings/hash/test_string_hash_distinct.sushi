@@ -1,0 +1,35 @@
+# Strings that differ in one byte (the first, the middle or the last) have different
+# hashes, for each length from 1 to 40 (each tail size) and for a 1000-byte string.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "same 0\nlong same 0\nlong equal 1\n"
+
+fn main() i32:
+    let string base = "abcdefghijklmnopqrstuvwxyz0123456789ABCD"
+    let i32 same = 0
+    foreach(n in 1..=40):
+        let string s = base[0..n]
+        let u64 h = s.hash()
+        let string last = "{base[0..n - 1]}!"
+        let string first = "!{base[1..n]}"
+        let i32 m = n / 2
+        let string middle = "{base[0..m]}!{base[m + 1..n]}"
+        if (h == last.hash() or h == first.hash() or h == middle.hash()):
+            same := same + 1
+        if (n > 1 and base[0..n - 1].hash() == h):
+            same := same + 1
+    println("same {same}")
+    let string long = "ab".repeat(500)
+    let string long_last = "{long[0..999]}!"
+    let string long_first = "!{long[1..1000]}"
+    let string long_mid = "{long[0..500]}!{long[501..1000]}"
+    let u64 lh = long.hash()
+    let i32 long_same = 0
+    if (lh == long_last.hash() or lh == long_first.hash() or lh == long_mid.hash()):
+        long_same := 1
+    println("long same {long_same}")
+    let i32 equal = 0
+    if (lh == long.clone().hash()):
+        equal := 1
+    println("long equal {equal}")
+    return 0

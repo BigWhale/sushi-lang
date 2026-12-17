@@ -1,0 +1,10 @@
+# A char hashes as its one-character string, for each UTF-8 width (1 to 4 bytes).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a true\nč true\n€ true\n𝄞 true\n"
+
+fn main() i32:
+    println("a {'a'.hash() == "a".hash()}")
+    println("č {'č'.hash() == "č".hash()}")
+    println("€ {'€'.hash() == "€".hash()}")
+    println("𝄞 {'𝄞'.hash() == "𝄞".hash()}")
+    return 0

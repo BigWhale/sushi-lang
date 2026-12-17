@@ -983,7 +983,7 @@ first and wins. See [Derived contracts](../design/derived-contracts.md).
 **Primitives:**
 - Integers: FxHash
 - Floats: Normalized to u64, then FxHash
-- Strings: FNV-1a
+- Strings: a wyhash-shaped hash with the seed 0 (8 bytes for each load, the same value on each host); a `char` hashes as its one-character string
 - Booleans: 0 or 1
 
 **Structs:**

@@ -10,8 +10,8 @@ from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.sushi_stdlib.src.common import register_builtin_method, BuiltinMethod
 from sushi_lang.backend.types.value_hash import reject_hash_arguments
-from sushi_lang.backend.types.hash_utils import FNV1A_OFFSET_BASIS, emit_fnv1a_combine
-from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.types.hash_utils import (
+    STRING_HASH_K0, STRING_HASH_K1, STRING_HASH_SEED)
 
 
 FXHASH_MULTIPLIER = 0x517cc1b727220a95  # FxHash prime for 64-bit mixing
@@ -75,12 +75,12 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
             return builder.zext(receiver_value, u64)
 
         elif prim_type == BuiltinType.STRING:
-            return _emit_string_hash_fnv1a(codegen, receiver_value)
+            return _emit_string_hash(codegen, receiver_value)
 
         elif prim_type == BuiltinType.CHAR:
             # The hash of the UTF-8 bytes, so a char hashes as its one-character string.
             data, count = emit_char_utf8(codegen, receiver_value)
-            return _emit_string_hash_fnv1a(codegen, string_value(builder, data, count, owned=0))
+            return _emit_string_hash(codegen, string_value(builder, data, count, owned=0))
 
         else:
             raise_internal_error("CE0076", type=prim_type)
@@ -88,53 +88,145 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
     return emitter
 
 
-def _emit_string_hash_fnv1a(codegen: Any, string_value: ir.Value) -> ir.Value:
-    """Emit LLVM IR for FNV-1a string hashing algorithm."""
+_STRING_HASH_FN_NAME = "__sushi_string_hash"
+
+
+def _emit_string_hash(codegen: Any, value: ir.Value) -> ir.Value:
+    """The hash of a string value: a call of the one string hash function of the module."""
     builder = require_builder(codegen)
-    builder = codegen.builder
+    data = builder.extract_value(value, 0, name="str_ptr")
+    size = string_size_i64(builder, value, name="str_len")
+    return builder.call(_get_or_emit_string_hash(codegen), [data, size], name="str_hash")
+
+
+def _get_or_emit_string_hash(codegen: Any) -> ir.Function:
+    """Get or emit `i64 __sushi_string_hash(i8* data, i64 size)`.
+
+    The shape is wyhash with the seed 0 and one lane. The loads are little-endian and have
+    the alignment 1. No load reads a byte before `data` or at `data + size` or after it:
+    0 bytes read nothing; 1-3 bytes read the first, the middle and the last byte; 4-16 bytes
+    read four 4-byte words that can overlap; more than 16 bytes read 16 bytes for each step,
+    and the last 16 bytes of the string, which can overlap the last step.
+    """
+    from sushi_lang.backend.functions.signature import call_signature
+    module = codegen.module
+    existing = module.globals.get(_STRING_HASH_FN_NAME)
+    if isinstance(existing, ir.Function):
+        return existing
+
+    i8 = ir.IntType(8)
     u64 = ir.IntType(INT64_BIT_WIDTH)
+    fn = ir.Function(module, call_signature(u64, [i8.as_pointer(), u64]).function_type,
+                     name=_STRING_HASH_FN_NAME)
+    fn.linkage = "internal"
+    fn.attributes.add("nounwind")
+    data, size = fn.args
+    data.name, size.name = "data", "size"
+    saved = codegen.builder
+    try:
+        _emit_string_hash_body(codegen, fn)
+    finally:
+        codegen.builder = saved
+    return fn
 
-    string_ptr = builder.extract_value(string_value, 0, name="str_ptr")
-    str_len_u64 = string_size_i64(builder, string_value, name="str_len")
 
-    hash_value = entry_alloca(builder, u64, name="hash")
-    offset_basis = ir.Constant(u64, FNV1A_OFFSET_BASIS)
-    builder.store(offset_basis, hash_value)
+def _emit_string_hash_body(codegen: Any, fn: ir.Function) -> None:
+    """The body of the string hash function; `codegen.builder` is its builder meanwhile."""
+    from sushi_lang.backend.expressions.casts import cast_int_to_int
+    i32 = ir.IntType(32)
+    u64 = ir.IntType(INT64_BIT_WIDTH)
+    data, size = fn.args
 
-    counter = entry_alloca(builder, u64, name="counter")
-    zero_u64 = ir.Constant(u64, 0)
-    builder.store(zero_u64, counter)
+    def k(value: int) -> ir.Constant:
+        return ir.Constant(u64, value)
 
-    loop_header = builder.append_basic_block(name="hash_loop_header")
-    loop_body = builder.append_basic_block(name="hash_loop_body")
-    loop_exit = builder.append_basic_block(name="hash_loop_exit")
+    entry = fn.append_basic_block("entry")
+    short = fn.append_basic_block("short")
+    words = fn.append_basic_block("words")
+    tiny = fn.append_basic_block("tiny")
+    some_bytes = fn.append_basic_block("some_bytes")
+    long_loop = fn.append_basic_block("long_loop")
+    long_step = fn.append_basic_block("long_step")
+    long_tail = fn.append_basic_block("long_tail")
+    finish = fn.append_basic_block("finish")
+    b = codegen.builder = ir.IRBuilder(entry)
 
-    builder.branch(loop_header)
+    def load(offset: ir.Value, width: ir.IntType) -> ir.Value:
+        at = b.bitcast(b.gep(data, [offset], inbounds=True), width.as_pointer())
+        word = b.load(at, align=1)
+        return word if width == u64 else b.zext(word, u64)
 
-    builder.position_at_end(loop_header)
-    current_counter = builder.load(counter)
-    cond = builder.icmp_unsigned('<', current_counter, str_len_u64)
-    builder.cbranch(cond, loop_body, loop_exit)
+    def byte(offset: ir.Value) -> ir.Value:
+        return b.zext(b.load(b.gep(data, [offset], inbounds=True)), u64)
 
-    builder.position_at_end(loop_body)
+    def mum(x: ir.Value, y: ir.Value) -> tuple[ir.Value, ir.Value]:
+        i128 = ir.IntType(128)
+        product = b.mul(b.zext(x, i128), b.zext(y, i128))
+        high = b.lshr(product, ir.Constant(i128, 64))
+        return cast_int_to_int(codegen, product, u64), cast_int_to_int(codegen, high, u64)
 
-    byte_ptr = builder.gep(string_ptr, [current_counter], inbounds=True)
-    byte = builder.load(byte_ptr)
-    byte_u64 = builder.zext(byte, u64)
+    def mix(x: ir.Value, y: ir.Value) -> ir.Value:
+        low, high = mum(x, y)
+        return b.xor(low, high)
 
-    current_hash = builder.load(hash_value)
-    new_hash = emit_fnv1a_combine(codegen, current_hash, byte_u64)
-    builder.store(new_hash, hash_value)
+    seed0 = k(STRING_HASH_SEED)
+    zero = k(0)
+    b.cbranch(b.icmp_unsigned("<=", size, k(16)), short, long_loop)
 
-    one_u64 = ir.Constant(u64, 1)
-    next_counter = builder.add(current_counter, one_u64)
-    builder.store(next_counter, counter)
+    b.position_at_end(short)
+    b.cbranch(b.icmp_unsigned(">=", size, k(4)), words, tiny)
 
-    builder.branch(loop_header)
+    b.position_at_end(words)
+    step = b.shl(b.lshr(size, k(3)), k(2))
+    last = b.sub(size, k(4))
+    words_a = b.or_(b.shl(load(zero, i32), k(32)), load(step, i32))
+    words_b = b.or_(b.shl(load(last, i32), k(32)), load(b.sub(last, step), i32))
+    b.branch(finish)
 
-    builder.position_at_end(loop_exit)
-    final_hash = builder.load(hash_value)
-    return final_hash
+    b.position_at_end(tiny)
+    b.cbranch(b.icmp_unsigned("==", size, zero), finish, some_bytes)
+
+    b.position_at_end(some_bytes)
+    bytes_a = b.or_(b.or_(b.shl(byte(zero), k(16)), b.shl(byte(b.lshr(size, k(1))), k(8))),
+                    byte(b.sub(size, k(1))))
+    b.branch(finish)
+
+    b.position_at_end(long_loop)
+    offset = b.phi(u64, name="offset")
+    remaining = b.phi(u64, name="remaining")
+    seed = b.phi(u64, name="seed")
+    offset.add_incoming(zero, entry)
+    remaining.add_incoming(size, entry)
+    seed.add_incoming(seed0, entry)
+    b.cbranch(b.icmp_unsigned(">", remaining, k(16)), long_step, long_tail)
+
+    b.position_at_end(long_step)
+    next_seed = mix(b.xor(load(offset, u64), k(STRING_HASH_K1)),
+                    b.xor(load(b.add(offset, k(8)), u64), seed))
+    offset.add_incoming(b.add(offset, k(16)), long_step)
+    remaining.add_incoming(b.sub(remaining, k(16)), long_step)
+    seed.add_incoming(next_seed, long_step)
+    b.branch(long_loop)
+
+    b.position_at_end(long_tail)
+    end = b.add(offset, remaining)
+    tail_a = load(b.sub(end, k(16)), u64)
+    tail_b = load(b.sub(end, k(8)), u64)
+    b.branch(finish)
+
+    b.position_at_end(finish)
+    a = b.phi(u64, name="a")
+    c = b.phi(u64, name="b")
+    s = b.phi(u64, name="s")
+    for block, a_in, b_in, s_in in ((words, words_a, words_b, seed0),
+                                    (tiny, zero, zero, seed0),
+                                    (some_bytes, bytes_a, zero, seed0),
+                                    (long_tail, tail_a, tail_b, seed)):
+        a.add_incoming(a_in, block)
+        c.add_incoming(b_in, block)
+        s.add_incoming(s_in, block)
+    low, high = mum(b.xor(a, k(STRING_HASH_K1)), b.xor(c, s))
+    b.ret(mix(b.xor(b.xor(low, k(STRING_HASH_K0)), size), b.xor(high, k(STRING_HASH_K1))))
 
 
 primitive_types = [

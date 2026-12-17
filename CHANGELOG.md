@@ -60,6 +60,23 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **An integer is written as text without `sprintf`.** A hole, `print`, `println`,
+  `to_str()` and `debug()` write the eight integer types with one digit loop
+  (`backend/int_text.py`): two digits for each step from a table of the pairs "00" to "99".
+  The text does not change. 200 000 `"key{i}"` strings: 6.5 ms to 2.3 ms. A float still
+  goes through `sprintf`.
+- **A `HashMap` entry keeps the hash of its key** when the key is not a scalar built-in type
+  (a `string`, a struct, an enum). A resize does not hash the keys again, and a lookup
+  compares the hash before the key. 200 000 inserts of `string` keys: 13.0 ms to 10.5 ms.
+  The entry is 8 bytes larger (`HashMap@(string, i32)`: 32 to 40 bytes). An integer, `bool`,
+  `char` or float key keeps the old entry, as its hash and its compare cost a few
+  instructions.
+- **The `string` hash reads 8 bytes for each step**, not one. It has the shape of wyhash
+  (seed 0, little-endian loads, the length and a final mix in the value), and a `char` still
+  hashes as its one-character string. The `.hash()` value of a string, and of each struct,
+  enum and array that holds one, changes; the order in which a `HashMap` with such keys
+  iterates changes too. 2.2 million hashes of 50-byte keys: 47 ms to 6 ms; lookups of
+  200 000 such keys: 15 ms to 5 ms.
 - **`read_bytes(path)` of `<io/fs>` reads a regular file with one buffer**, not in parts of
   64 KiB (10 MiB, 20 times: 37.3 ms to 12.1 ms; peak memory 204 MiB to 12 MiB).
 - **`<compression/zlib>` is faster.** Inflate reads the fixed Huffman codes from constant

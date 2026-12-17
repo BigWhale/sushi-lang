@@ -1,0 +1,20 @@
+# A view, an owned copy and an interpolated string with the same bytes have the same hash,
+# for each length from 0 to 40 and at each start offset (the loads are not aligned).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "checked 205 bad 0\n"
+
+fn main() i32:
+    let string base = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP"
+    let i32 checked = 0
+    let i32 bad = 0
+    foreach(start in 0..5):
+        foreach(n in 0..=40):
+            let u64 view = base[start..start + n].hash()
+            let string own = base[start..start + n].clone()
+            let string built = "{base[start..start + n]}"
+            if (view != own.hash() or view != built.hash()):
+                bad := bad + 1
+            checked := checked + 1
+    println("checked {checked} bad {bad}")
+    return 0

@@ -308,7 +308,7 @@ fn main() i32:
 
 The hash function is auto-derived for all types:
 
-- **Primitives**: FxHash for integers, FNV-1a for strings, normalized floats (every NaN hashes alike, and `0.0` and `-0.0` hash alike)
+- **Primitives**: FxHash for integers, a wyhash-shaped hash for strings (8 bytes for each load, no random seed), normalized floats (every NaN hashes alike, and `0.0` and `-0.0` hash alike)
 - **Composites**: FNV-1a combining field/element hashes
 - **Limitation**: An element type with no hash (today, `ptr`) has no derived hash
 

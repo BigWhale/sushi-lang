@@ -1,0 +1,18 @@
+# The low bits of the hash, which a map masks, spread "key{i}" keys well: 4096 keys fill
+# more than 2400 of 4096 buckets (a random hash fills about 2589).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "spread ok\n"
+
+fn main() i32:
+    let bool[] used = from([false; 4096])
+    let i32 filled = 0
+    foreach(i in 0..4096):
+        let i64 slot = ("key{i}".hash() & 4095) as i64
+        if (not used[slot]):
+            used[slot] := true
+            filled := filled + 1
+    if (filled > 2400):
+        println("spread ok")
+    else:
+        println("spread poor {filled}")
+    return 0
