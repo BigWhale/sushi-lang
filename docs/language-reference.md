@@ -1061,12 +1061,12 @@ mode, and no method stops the program. They need no import
 
 | Family | Methods | Result on an overflow |
 |---|---|---|
-| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_div_floor`, `checked_rem_floor`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
 | saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | the smallest or the largest value of `T` |
 | wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
 
-`checked_div` and `checked_rem` give `Maybe.None()` for a divisor of 0, and on a signed type
-for the smallest value over `-1`. The saturating and the wrapping methods, and
+`checked_div`, `checked_rem`, `checked_div_floor` and `checked_rem_floor` give
+`Maybe.None()` for a divisor of 0, and on a signed type for the smallest value over `-1`. The saturating and the wrapping methods, and
 `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`, are built-in methods: each
 call is one LLVM instruction or intrinsic, and loads no module.
 

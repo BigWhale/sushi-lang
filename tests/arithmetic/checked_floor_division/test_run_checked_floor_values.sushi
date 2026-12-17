@@ -1,0 +1,47 @@
+# checked_div_floor and checked_rem_floor on each integer type, in the default overflow
+# mode. They give the result of div_floor and rem_floor, and Maybe.None() for a divisor of 0
+# and for the smallest signed value over -1. A literal divisor of 0 is not an error.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3,1 -4,1 -4,-1 3,-1 -2,0 0,0 None,None None,None None,None -128,0 -64,0 -127,0 -64,-1 0,-1 -2,126\n3,1 -4,1 -4,-1 3,-1 -2,0 0,0 None,None None,None None,None -32768,0 -16384,0 -32767,0 -16384,-1 0,-1 -2,32766\n3,1 -4,1 -4,-1 3,-1 -2,0 0,0 None,None None,None None,None -2147483648,0 -1073741824,0 -2147483647,0 -1073741824,-1 0,-1 -2,2147483646\n3,1 -4,1 -4,-1 3,-1 -2,0 0,0 None,None None,None None,None -9223372036854775808,0 -4611686018427387904,0 -9223372036854775807,0 -4611686018427387904,-1 0,-1 -2,9223372036854775806\n3,1 2,0 0,0 None,None None,None 127,1 1,0 0,1 255,0\n3,1 2,0 0,0 None,None None,None 32767,1 1,0 0,1 65535,0\n3,1 2,0 0,0 None,None None,None 2147483647,1 1,0 0,1 4294967295,0\n3,1 2,0 0,0 None,None None,None 9223372036854775807,1 1,0 0,1 18446744073709551615,0\nNone None -4 1\n"
+
+fn show@(T: Display)(Maybe@(T) m) string:
+    match m:
+        Maybe.Some(v) -> return "{v}"
+        Maybe.None() -> return "None"
+
+fn f_i8(i8 x, i8 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_i16(i16 x, i16 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_i32(i32 x, i32 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_i64(i64 x, i64 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_u8(u8 x, u8 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_u16(u16 x, u16 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_u32(u32 x, u32 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn f_u64(u64 x, u64 d) string:
+    return "{show(x.checked_div_floor(d))},{show(x.checked_rem_floor(d))}"
+
+fn main() i32:
+    println("{f_i8(7, 2)} {f_i8(-7, 2)} {f_i8(7, -2)} {f_i8(-7, -2)} {f_i8(6, -3)} {f_i8(0, -5)} {f_i8(7, 0)} {f_i8(0, 0)} {f_i8(-128, -1)} {f_i8(-128, 1)} {f_i8(-128, 2)} {f_i8(127, -1)} {f_i8(127, -2)} {f_i8(-1, -128)} {f_i8(-128, 127)}")
+    println("{f_i16(7, 2)} {f_i16(-7, 2)} {f_i16(7, -2)} {f_i16(-7, -2)} {f_i16(6, -3)} {f_i16(0, -5)} {f_i16(7, 0)} {f_i16(0, 0)} {f_i16(-32768, -1)} {f_i16(-32768, 1)} {f_i16(-32768, 2)} {f_i16(32767, -1)} {f_i16(32767, -2)} {f_i16(-1, -32768)} {f_i16(-32768, 32767)}")
+    println("{f_i32(7, 2)} {f_i32(-7, 2)} {f_i32(7, -2)} {f_i32(-7, -2)} {f_i32(6, -3)} {f_i32(0, -5)} {f_i32(7, 0)} {f_i32(0, 0)} {f_i32(-2147483648, -1)} {f_i32(-2147483648, 1)} {f_i32(-2147483648, 2)} {f_i32(2147483647, -1)} {f_i32(2147483647, -2)} {f_i32(-1, -2147483648)} {f_i32(-2147483648, 2147483647)}")
+    println("{f_i64(7, 2)} {f_i64(-7, 2)} {f_i64(7, -2)} {f_i64(-7, -2)} {f_i64(6, -3)} {f_i64(0, -5)} {f_i64(7, 0)} {f_i64(0, 0)} {f_i64(-9223372036854775808, -1)} {f_i64(-9223372036854775808, 1)} {f_i64(-9223372036854775808, 2)} {f_i64(9223372036854775807, -1)} {f_i64(9223372036854775807, -2)} {f_i64(-1, -9223372036854775808)} {f_i64(-9223372036854775808, 9223372036854775807)}")
+    println("{f_u8(7, 2)} {f_u8(6, 3)} {f_u8(0, 5)} {f_u8(7, 0)} {f_u8(0, 0)} {f_u8(255, 2)} {f_u8(255, 255)} {f_u8(1, 255)} {f_u8(255, 1)}")
+    println("{f_u16(7, 2)} {f_u16(6, 3)} {f_u16(0, 5)} {f_u16(7, 0)} {f_u16(0, 0)} {f_u16(65535, 2)} {f_u16(65535, 65535)} {f_u16(1, 65535)} {f_u16(65535, 1)}")
+    println("{f_u32(7, 2)} {f_u32(6, 3)} {f_u32(0, 5)} {f_u32(7, 0)} {f_u32(0, 0)} {f_u32(4294967295, 2)} {f_u32(4294967295, 4294967295)} {f_u32(1, 4294967295)} {f_u32(4294967295, 1)}")
+    println("{f_u64(7, 2)} {f_u64(6, 3)} {f_u64(0, 5)} {f_u64(7, 0)} {f_u64(0, 0)} {f_u64(18446744073709551615, 2)} {f_u64(18446744073709551615, 18446744073709551615)} {f_u64(1, 18446744073709551615)} {f_u64(18446744073709551615, 1)}")
+    let i32 n = -7
+    println("{show(n.checked_div_floor(0))} {show(n.checked_rem_floor(0))} {show(n.checked_div_floor(2))} {show(n.checked_rem_floor(2))}")
+    return 0

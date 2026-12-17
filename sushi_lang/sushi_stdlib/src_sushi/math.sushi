@@ -5,8 +5,8 @@ The free functions (`sqrt`, `pow`, `sin` and the others) and the constants `PI`,
 `TAU` need `use <math>`. The methods of this file on the number types (`a.divmod(b)`,
 `a.checked_div(b)`) need no import, because a method of a built-in type needs none.
 
-The methods `checked_div` and `checked_rem` of the integer types give the same result in
-each overflow mode, and they never stop the program. The methods `abs`, `min`, `max`,
+The methods `checked_div`, `checked_rem`, `checked_div_floor` and `checked_rem_floor` of the
+integer types give the same result in each overflow mode, and they never stop the program. The methods `abs`, `min`, `max`,
 `clamp`, `swap_bytes`, `checked_add`, `checked_sub`, `checked_mul`, `checked_neg`, the
 saturating methods (`a.saturating_mul(b)` and the others) and the wrapping methods
 (`a.wrapping_add(b)` and the others) are built-in methods of the compiler, not of this
@@ -558,6 +558,50 @@ public extend i8 checked_rem(i8 b) Maybe@(i8):
     return Maybe.Some(self % b)
 
 ##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i8 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = -7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `-4`.
+:##
+public extend i8 checked_div_floor(i8 b) Maybe@(i8):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I8_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i8 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i8 n = -7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend i8 checked_rem_floor(i8 b) Maybe@(i8):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I8_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
+
+##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
 The quotient goes toward zero, the same as `/`.
 
@@ -600,6 +644,50 @@ public extend i16 checked_rem(i16 b) Maybe@(i16):
     if (self == I16_MIN and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
+
+##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = -7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `-4`.
+:##
+public extend i16 checked_div_floor(i16 b) Maybe@(i16):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I16_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i16 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i16 n = -7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend i16 checked_rem_floor(i16 b) Maybe@(i16):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I16_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
 
 ##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
@@ -646,6 +734,50 @@ public extend i32 checked_rem(i32 b) Maybe@(i32):
     return Maybe.Some(self % b)
 
 ##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = -7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `-4`.
+:##
+public extend i32 checked_div_floor(i32 b) Maybe@(i32):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I32_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i32 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i32 n = -7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend i32 checked_rem_floor(i32 b) Maybe@(i32):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I32_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
+
+##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
 The quotient goes toward zero, the same as `/`.
 
@@ -690,6 +822,50 @@ public extend i64 checked_rem(i64 b) Maybe@(i64):
     return Maybe.Some(self % b)
 
 ##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = -7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `-4`.
+:##
+public extend i64 checked_div_floor(i64 b) Maybe@(i64):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I64_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0, or when the value is the smallest i64 and `b` is -1.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let i64 n = -7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend i64 checked_rem_floor(i64 b) Maybe@(i64):
+    if (b == 0):
+        return Maybe.None()
+    if (self == I64_MIN and b == -1):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
+
+##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -728,6 +904,46 @@ public extend u8 checked_rem(u8 b) Maybe@(u8):
     if (b == 0):
         return Maybe.None()
     return Maybe.Some(self % b)
+
+##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `3`.
+:##
+public extend u8 checked_div_floor(u8 b) Maybe@(u8):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u8 n = 7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend u8 checked_rem_floor(u8 b) Maybe@(u8):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
 
 ##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
@@ -770,6 +986,46 @@ public extend u16 checked_rem(u16 b) Maybe@(u16):
     return Maybe.Some(self % b)
 
 ##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `3`.
+:##
+public extend u16 checked_div_floor(u16 b) Maybe@(u16):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u16 n = 7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend u16 checked_rem_floor(u16 b) Maybe@(u16):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
+
+##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -810,6 +1066,46 @@ public extend u32 checked_rem(u32 b) Maybe@(u32):
     return Maybe.Some(self % b)
 
 ##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `3`.
+:##
+public extend u32 checked_div_floor(u32 b) Maybe@(u32):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u32 n = 7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend u32 checked_rem_floor(u32 b) Maybe@(u32):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))
+
+##:
 Divides the value by `b`. Gives `Maybe.None()` when `b` is 0.
 The quotient goes toward zero, the same as `/`.
 
@@ -848,3 +1144,43 @@ public extend u64 checked_rem(u64 b) Maybe@(u64):
     if (b == 0):
         return Maybe.None()
     return Maybe.Some(self % b)
+
+##:
+Divides the value by `b`. The quotient goes toward negative infinity, the same as `div_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the quotient, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 7
+  println("{n.checked_div_floor(2).realise(0)}")
+  ```
+  This prints `3`.
+:##
+public extend u64 checked_div_floor(u64 b) Maybe@(u64):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.div_floor(b))
+
+##:
+Gives the remainder of the value divided by `b`, the same as `rem_floor`.
+Gives `Maybe.None()` when `b` is 0.
+
+It never stops the program, in each overflow mode.
+
+- Parameter b: The divisor.
+- Returns: `Maybe.Some` with the remainder, or `Maybe.None()`.
+- Example:
+  ```sushi
+  let u64 n = 7
+  println("{n.checked_rem_floor(2).realise(0)}")
+  ```
+  This prints `1`.
+:##
+public extend u64 checked_rem_floor(u64 b) Maybe@(u64):
+    if (b == 0):
+        return Maybe.None()
+    return Maybe.Some(self.rem_floor(b))

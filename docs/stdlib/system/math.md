@@ -150,7 +150,9 @@ error [CE0112](../../error-catalog.md#ce0112), and any other divisor of 0 stops 
 with [RE2030](../../error-catalog.md#re2030), in each overflow mode. A signed
 `MIN.div_floor(-1)` and `MIN.rem_floor(-1)` follow the overflow mode, the same as `/` and
 `%`: the default mode `wrap` gives `MIN` and 0, and `--overflow=trap` stops the program with
-[RE2031](../../error-catalog.md#re2031).
+[RE2031](../../error-catalog.md#re2031). To get `Maybe.None()` for these two cases and not a
+stop, use `checked_div_floor` and `checked_rem_floor`
+([checked methods](#integer-overflow-checked-saturating-and-wrapping-methods)).
 
 ```sushi
 fn main() i32:
@@ -178,7 +180,7 @@ receiver, and a literal argument takes that type.
 
 | Family | Methods | Result |
 |---|---|---|
-| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_neg` | `Maybe@(T)` |
+| checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_div_floor`, `checked_rem_floor`, `checked_neg` | `Maybe@(T)` |
 | saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | `T` |
 | wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | `T` |
 
@@ -187,6 +189,9 @@ receiver, and a literal argument takes that type.
 - `a.checked_div(T b) -> Maybe@(T)`, `a.checked_rem(T b)`: the result of `/` or `%` in
   `Maybe.Some`. A `b` of 0 gives `Maybe.None()`. On a signed type, the smallest value with
   a `b` of -1 gives `Maybe.None()` too, for `checked_div` and for `checked_rem`.
+- `a.checked_div_floor(T b) -> Maybe@(T)`, `a.checked_rem_floor(T b)`: the result of
+  `div_floor` or `rem_floor` in `Maybe.Some`, with the same `Maybe.None()` cases as
+  `checked_div` and `checked_rem`.
 - `a.checked_neg() -> Maybe@(T)`: the negated value. On a signed type, the smallest value
   gives `Maybe.None()`. On an unsigned type, 0 gives `Maybe.Some(0)`, and each other value
   gives `Maybe.None()`.
@@ -208,6 +213,7 @@ fn main() i32:
     println("{big.checked_add(1).is_none()}")          # true
     println("{big.checked_add(-27).realise(0)}")       # 100
     println("{small.checked_div(-1).is_none()}")       # true
+    println("{small.checked_div_floor(3).realise(0)}")  # -43
     println("{big.saturating_add(1)}")                 # 127
     println("{small.saturating_mul(-1)}")              # 127
     println("{zero.saturating_sub(1)}")                # 0
@@ -232,8 +238,8 @@ does not divide. Each is one intrinsic at the call.
 (`llvm.uadd.with.overflow` and the others on an unsigned type), at the call. The overflow
 bit of the intrinsic selects `Maybe.None()` or `Maybe.Some`, so `checked_mul` does not
 divide. On a signed type, `checked_neg` is `llvm.ssub.with.overflow` of `0` and the value.
-On an unsigned type, it compares the value with `0`. `checked_div` and `checked_rem` are
-Sushi source in `<math>`.
+On an unsigned type, it compares the value with `0`. `checked_div`, `checked_rem`,
+`checked_div_floor` and `checked_rem_floor` are Sushi source in `<math>`.
 
 ## Integer Helpers
 
