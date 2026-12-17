@@ -1,0 +1,14 @@
+# A chain of 40 built-in string method calls compiles at O2 in one LLVM module, in a few
+# seconds, and runs (#1553). The stdlib is in the same module, so the inliner puts each
+# trim loop into main.
+# COMPILER_FLAGS: --opt O2 --no-incremental
+# COMPILE_TIMEOUT_SECONDS: 10
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ab\n"
+use <collections/strings>
+
+fn main() i32:
+    let string s = "  ab  "
+    let string t = s.trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim()
+    println(t)
+    return 0
