@@ -13,42 +13,6 @@ The methods of this module are methods of the built-in integer types, so they ne
   twins never fail.
 :##
 
-##: The smallest i8. :##
-const i8 I8_MIN = -128
-
-##: The largest i8. :##
-const i8 I8_MAX = 127
-
-##: The smallest i16. :##
-const i16 I16_MIN = -32_768
-
-##: The largest i16. :##
-const i16 I16_MAX = 32_767
-
-##: The smallest i32. :##
-const i32 I32_MIN = -2_147_483_648
-
-##: The largest i32. :##
-const i32 I32_MAX = 2_147_483_647
-
-##: The smallest i64. :##
-const i64 I64_MIN = -9_223_372_036_854_775_808
-
-##: The largest i64. :##
-const i64 I64_MAX = 9_223_372_036_854_775_807
-
-##: The largest u8. :##
-const u8 U8_MAX = 255
-
-##: The largest u16. :##
-const u16 U16_MAX = 65_535
-
-##: The largest u32. :##
-const u32 U32_MAX = 4_294_967_295
-
-##: The largest u64. :##
-const u64 U64_MAX = 18_446_744_073_709_551_615
-
 ##:
 Gives the greatest common divisor of two values, with the binary algorithm of Stein. No
 operator can overflow: each shift count is less than 64, and each subtraction takes the
@@ -634,7 +598,7 @@ It never fails, in each overflow mode.
 public extend i8 checked_pow(u32 e) Maybe@(i8):
     match (self as i32).checked_pow(e):
         Maybe.Some(p) ->
-            if (p >= (I8_MIN as i32) and p <= (I8_MAX as i32)):
+            if (p >= (i8.min_value() as i32) and p <= (i8.max_value() as i32)):
                 return Maybe.Some(p as i8)
         Maybe.None() -> ~
     return Maybe.None()
@@ -658,8 +622,8 @@ public extend i8 saturating_pow(u32 e) i8:
         Maybe.Some(p) -> return p
         Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return I8_MIN
-    return I8_MAX
+        return i8.min_value()
+    return i8.max_value()
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i8. It is the
@@ -726,7 +690,7 @@ It never fails, in each overflow mode.
 public extend i16 checked_pow(u32 e) Maybe@(i16):
     match (self as i32).checked_pow(e):
         Maybe.Some(p) ->
-            if (p >= (I16_MIN as i32) and p <= (I16_MAX as i32)):
+            if (p >= (i16.min_value() as i32) and p <= (i16.max_value() as i32)):
                 return Maybe.Some(p as i16)
         Maybe.None() -> ~
     return Maybe.None()
@@ -750,8 +714,8 @@ public extend i16 saturating_pow(u32 e) i16:
         Maybe.Some(p) -> return p
         Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return I16_MIN
-    return I16_MAX
+        return i16.min_value()
+    return i16.max_value()
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i16. It is the
@@ -851,8 +815,8 @@ public extend i32 saturating_pow(u32 e) i32:
         Maybe.Some(p) -> return p
         Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return I32_MIN
-    return I32_MAX
+        return i32.min_value()
+    return i32.max_value()
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i32. It is the
@@ -952,8 +916,8 @@ public extend i64 saturating_pow(u32 e) i64:
         Maybe.Some(p) -> return p
         Maybe.None() -> ~
     if (self < 0 and (e & 1) == 1):
-        return I64_MIN
-    return I64_MAX
+        return i64.min_value()
+    return i64.max_value()
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of i64. It is the
@@ -1020,7 +984,7 @@ It never fails, in each overflow mode.
 public extend u8 checked_pow(u32 e) Maybe@(u8):
     match (self as u32).checked_pow(e):
         Maybe.Some(p) ->
-            if (p <= (U8_MAX as u32)):
+            if (p <= (u8.max_value() as u32)):
                 return Maybe.Some(p as u8)
         Maybe.None() -> ~
     return Maybe.None()
@@ -1040,7 +1004,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u8 saturating_pow(u32 e) u8:
-    return self.checked_pow(e).realise(U8_MAX)
+    return self.checked_pow(e).realise(u8.max_value())
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u8. It is the
@@ -1117,7 +1081,7 @@ It never fails, in each overflow mode.
 public extend u16 checked_pow(u32 e) Maybe@(u16):
     match (self as u32).checked_pow(e):
         Maybe.Some(p) ->
-            if (p <= (U16_MAX as u32)):
+            if (p <= (u16.max_value() as u32)):
                 return Maybe.Some(p as u16)
         Maybe.None() -> ~
     return Maybe.None()
@@ -1137,7 +1101,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u16 saturating_pow(u32 e) u16:
-    return self.checked_pow(e).realise(U16_MAX)
+    return self.checked_pow(e).realise(u16.max_value())
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u16. It is the
@@ -1243,7 +1207,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u32 saturating_pow(u32 e) u32:
-    return self.checked_pow(e).realise(U32_MAX)
+    return self.checked_pow(e).realise(u32.max_value())
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u32. It is the
@@ -1349,7 +1313,7 @@ It never fails, in each overflow mode.
   This prints `81`.
 :##
 public extend u64 saturating_pow(u32 e) u64:
-    return self.checked_pow(e).realise(U64_MAX)
+    return self.checked_pow(e).realise(u64.max_value())
 
 ##:
 Gives the value to the power `e`, modulo 2 to the power of the width of u64. It is the

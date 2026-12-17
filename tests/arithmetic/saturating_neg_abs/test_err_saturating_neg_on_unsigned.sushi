@@ -1,0 +1,7 @@
+# saturating_neg is a method of the signed integers only: a u32 has none.
+# EXPECT_ERROR_CODE: CE2008
+
+fn main() i32:
+    let u32 x = 1
+    println("{x.saturating_neg()}")
+    return 0

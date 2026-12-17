@@ -30,7 +30,7 @@ A `Call` answers what its callee yields. Its written target decides the callee:
   CE2045 (`visit/results.py:reject_unknown_variant`). A static method of a plain type is
   the callee row `Static`, and a type whose dot holds no static of the name is CE2102. A
   static of a primitive type name (`f64.from_bits`, `string.from_bytes`) is the callee
-  row `BuiltinStatic`, with the one parameter of its row of `PRIMITIVE_STATICS`. A static
+  row `BuiltinStatic`, with the parameters of its row of `PRIMITIVE_STATICS`. A static
   of a built-in container (`List.new`, `Own.alloc`) has the arm of `container_statics.py`,
   and a static of a generic type has the instance of `constructions.py`.
 
@@ -433,17 +433,19 @@ def _check_held_static_call(validator: TypeValidator, node: e.Call, target: e.St
 def _check_primitive_static(validator: TypeValidator, node: e.Call, target: e.Static,
                             static: PrimitiveStatic) -> Type:
     """`f64.from_bits(bits)`, `f32.from_bits(bits)`, `string.from_bytes(nom b)`,
-    `char.from_u32(v)`: the one argument through the one argument check, with the mode of
-    the row. A wrong count is CE2009 and skips the argument. The call yields the type of the
+    `char.from_u32(v)`, `i32.max_value()`: the arguments through the one argument check,
+    with the mode of the row. A wrong count is CE2009 and skips the arguments. The call yields the type of the
     row after either fault: with an error enum, the `Result` of the two, and with `maybe`,
     the `Maybe` of it, through the intern seam."""
     family = STRING_FAMILY if target.ty == BuiltinType.STRING else PRIMITIVE_FAMILY
     callee = BuiltinStatic(target.ty, METHOD_TYPE_REGISTRY.family(family).callee(target.name))
     validator.body_answers().record_callee(node.shir_id, ResolvedCall(callee))
     mode = ParamMode.NOM if static.consumes else ParamMode.BORROW
-    check_arguments(validator, f"{target.ty.value}.{target.name}", [static.param], node.args,
-                    node.loc, mismatch_code=er.ERR.CE2006, arity_code=er.ERR.CE2009,
-                    declared=Parameters(node.shir_id, (mode,), [static.param_name]),
+    check_arguments(validator, f"{target.ty.value}.{target.name}", list(static.params),
+                    node.args, node.loc, mismatch_code=er.ERR.CE2006,
+                    arity_code=er.ERR.CE2009,
+                    declared=Parameters(node.shir_id, (mode,) * len(static.params),
+                                        list(static.param_names)),
                     stop_on_arity=True)
     if static.maybe:
         from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table

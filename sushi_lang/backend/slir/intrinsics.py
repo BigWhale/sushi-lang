@@ -36,8 +36,10 @@ from sushi_lang.backend.types.value_hash import emit_value_hash
 from sushi_lang.backend.string_layout import owned_or_empty
 from sushi_lang.semantics.ffi_boundary import (
     STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
+from sushi_lang.semantics.integer_width import INTEGER_BIT_WIDTHS
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.statics import INTEGER_BOUNDS
 from sushi_lang.semantics.type_predicates import is_numeric_type
 from sushi_lang.semantics.typesys import BuiltinType, StructType, Type
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_errno_location
@@ -173,6 +175,20 @@ def _char_from_u32(state: FunctionState, statement: st.Call) -> ir.Value:
     return emit_char_from_u32(state.codegen, parts[0][0])
 
 
+def _integer_bound(ty: BuiltinType, name: str,
+                   value: int) -> Callable[[FunctionState, st.Call], ir.Value]:
+    """`T.min_value()` and `T.max_value()` of an integer type: one constant."""
+    width = INTEGER_BIT_WIDTHS[ty]
+    if value >=1 << (width - 1):
+        value -= 1 << width
+
+    def row(state: FunctionState, statement: st.Call) -> ir.Value:
+        if statement.args:
+            state.fault(f"a {ty.value}.{name} of {len(statement.args)} values")
+        return ir.Constant(ir.IntType(width), value)
+    return row
+
+
 def _array_buffer(state: FunctionState, value: ir.Value, ty: Type) -> tuple[ir.Value, ir.Value]:
     """The data pointer and the length of the array that a `nom u8[]` operand gives: the
     buffer that the string takes, with no copy."""
@@ -265,6 +281,8 @@ INTRINSICS: dict[str, Callable[[FunctionState, st.Call], ir.Value]] = {
     "f32.from_bits": _from_bits(ir.FloatType()),
     "string.from_bytes": _string_from_bytes,
     "char.from_u32": _char_from_u32,
+    **{f"{ty.value}.{name}": _integer_bound(ty, name, value)
+       for (ty, name), value in INTEGER_BOUNDS.items()},
     STRING_REPAIRED_FUNCTION: _string_repaired,
     STRING_FROM_VALID_BYTES_FUNCTION: _string_from_valid_bytes,
     "List.new": _container_static(_list_static("new"), 0),

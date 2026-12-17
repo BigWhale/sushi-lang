@@ -1,0 +1,10 @@
+# An extension static cannot have the name of a built-in static of its type (CE2097):
+# the built-in 'i32.max_value()' is always chosen first, so this one could never be called.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "is a built-in static"
+extend i32 static max_value() i32:
+    return 7
+
+fn main() i32:
+    println("{i32.max_value()}")
+    return 0

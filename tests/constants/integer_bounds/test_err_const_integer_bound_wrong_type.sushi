@@ -1,0 +1,8 @@
+# A folded bound keeps its type: an `i32` bound does not go into an `i8` constant.
+# EXPECT_ERROR_CODE: CE2002
+
+const i8 SMALL = i32.max_value()
+
+fn main() i32:
+    println("{SMALL}")
+    return 0

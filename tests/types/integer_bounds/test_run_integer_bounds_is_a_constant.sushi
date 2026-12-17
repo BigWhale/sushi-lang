@@ -1,0 +1,23 @@
+# `T.min_value()` and `T.max_value()` are one constant at the call: no call and no load of
+# a stdlib unit.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_HOLDS: top_i32 2147483647
+# EXPECT_IR_LACKS: top_i32 call
+# EXPECT_IR_HOLDS: bottom_i64 -9223372036854775808
+# EXPECT_IR_LACKS: bottom_i64 call
+# EXPECT_IR_HOLDS: top_u64 -1
+# EXPECT_IR_LACKS: top_u64 call
+# EXPECT_STDOUT_EXACT: "2147483647 -9223372036854775808 18446744073709551615\n"
+
+fn top_i32() i32:
+    return i32.max_value()
+
+fn bottom_i64() i64:
+    return i64.min_value()
+
+fn top_u64() u64:
+    return u64.max_value()
+
+fn main() i32:
+    println("{top_i32()} {bottom_i64()} {top_u64()}")
+    return 0

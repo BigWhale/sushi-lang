@@ -1,0 +1,17 @@
+# A program that calls `min_value`, `max_value`, `saturating_neg`, `saturating_abs` and a
+# float `clamp` loads no stdlib module: the build reports the two units of the program
+# and no other unit.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "4611686018427387903 -4611686018427387904 127 1\n"
+# EXPECT_REBUILT: test_run_integer_bounds_loads_no_unit, helpers/halve
+
+use "helpers/halve"
+
+fn main() i32:
+    let i8 small = -128
+    let f64 big = 2.5
+    let i64 sat = (small.saturating_neg() as i64) + (small.saturating_abs() as i64)
+    println("{halve(i64.max_value())} {halve(i64.min_value())} {halve(sat)} {big.clamp(0.0, 1.0)}")
+    return 0

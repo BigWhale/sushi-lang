@@ -1,0 +1,18 @@
+# A constant initializer folds `T.min_value()` and `T.max_value()`.
+# EXPECT_STDOUT_EXACT: "-128 127\n0 18446744073709551615\n-2147483647 2147483646\n3\n"
+
+const i8 I8_LOW = i8.min_value()
+const i8 I8_HIGH = i8.max_value()
+const u64 U64_LOW = u64.min_value()
+const u64 U64_HIGH = u64.max_value()
+const i32 NEAR_LOW = i32.min_value() + 1
+const i32 NEAR_HIGH = i32.max_value() - 1
+const u8 SLOTS = u8.max_value() - 252
+
+fn main() i32:
+    let u8[SLOTS] slots = [1, 2, 3]
+    println("{I8_LOW} {I8_HIGH}")
+    println("{U64_LOW} {U64_HIGH}")
+    println("{NEAR_LOW} {NEAR_HIGH}")
+    println("{slots.len()}")
+    return 0

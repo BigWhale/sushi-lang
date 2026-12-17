@@ -6,6 +6,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`clamp(lo, hi)` on `f32` and `f64`** is a built-in method. The bounds are put in order
+  first, as on the integers. A NaN value or a NaN bound gives NaN; the program does not
+  stop.
+- **`saturating_neg()` and `saturating_abs()` are built-in methods** on `i8` to `i64`. The
+  smallest value gives the largest value. An unsigned type has neither.
+- **`T.min_value()` and `T.max_value()` are built-in statics** on the eight integer types.
+  Each call is one constant, and it loads no unit. A `const` initializer and the size of a
+  fixed array can use them. `<math>` and `<math/int>` use them, and
+  their private copies of the limits (`I8_MIN` to `U64_MAX`) are removed.
 - **`<io/files>`: `fd_read_all(fd)`.** It reads all the bytes from the file position to the
   end. A regular file gets one buffer of its size and about two reads; any other descriptor
   is read in parts of 64 KiB.

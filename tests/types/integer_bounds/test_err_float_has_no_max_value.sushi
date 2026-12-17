@@ -1,0 +1,7 @@
+# max_value is a static of the integer types only: f64 has none.
+# EXPECT_ERROR_CODE: CE2102
+
+fn main() i32:
+    let f64 x = f64.max_value()
+    println("{x}")
+    return 0

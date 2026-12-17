@@ -1,0 +1,7 @@
+# EXPECT_ERROR_CODE: CE2009
+#
+# i32.max_value takes no argument.
+fn main() i32:
+    let i32 x = i32.max_value(1)
+    println("{x}")
+    return 0

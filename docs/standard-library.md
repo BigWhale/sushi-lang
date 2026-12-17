@@ -358,7 +358,12 @@ type-suffixed variants):
   (the result is the unsigned twin), `a.pow(e)` with `checked_pow`, `saturating_pow`
   and `wrapping_pow` (`e` is a `u32`), `a.clamp(lo, hi)` (the bounds are put in
   order first), `a.swap_bytes()`, and `a.rotate_left(n)` and `a.rotate_right(n)` (`n` is
-  a `u32`, taken modulo the width) on each integer type
+  a `u32`, taken modulo the width) on each integer type; `a.clamp(lo, hi)` also on `f32`
+  and `f64` (a NaN value or a NaN bound gives NaN)
+- Integer limits (built-in, no import): `T.min_value()` and `T.max_value()` on each
+  integer type, one constant at the call
+- Signed saturating (built-in, no import): `a.saturating_neg()` and `a.saturating_abs()` on
+  `i8` to `i64`; the smallest value gives the largest value
 - Floor division (built-in, no import): `a.div_floor(b)` rounds the quotient toward
   negative infinity, and `a.rem_floor(b)` has the sign of `b`, on each integer type; a
   divisor of 0 stops the program, the same as `/`; `a.checked_div_floor(b)` and

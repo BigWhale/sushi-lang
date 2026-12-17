@@ -24,6 +24,8 @@ from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.list_lend import LEND_HELP, lent_array
 from sushi_lang.semantics.method_effects import receiver_convention
 from sushi_lang.semantics.param_modes import Convention, receiver_mode
+from sushi_lang.semantics.statics import INTEGER_BOUND_STATICS
+from sushi_lang.semantics.type_predicates import BUILTIN_INTEGER_TYPES
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, Type
 from .methods import (AMBIGUOUS, RESOLUTION_REPORTED, declaration_was_refused,
                       explain_unpromised_method, extension_answering, perk_rung,
@@ -166,11 +168,11 @@ def _names_an_enum(validator: 'TypeValidator', name: str) -> bool:
 
 @dataclass(frozen=True)
 class PrimitiveStatic:
-    """A static on a primitive type name: its one parameter, and what it answers. With an
+    """A static on a primitive type name: its parameters, and what it answers. With an
     `error`, the call answers `Result@(returns, error)`; `error` names a predefined enum.
     With `maybe`, the call answers `Maybe@(returns)`."""
-    param: Type
-    param_name: str
+    params: tuple[Type, ...]
+    param_names: tuple[str, ...]
     returns: Type
     consumes: bool = False
     error: Optional[str] = None
@@ -178,16 +180,18 @@ class PrimitiveStatic:
 
 
 #: The statics a primitive type name holds, by (type name, method). The backend emits
-#: each in `intrinsics.try_emit_primitive_static`.
+#: each through its row of `INTRINSICS` (`backend/slir/intrinsics.py`).
 PRIMITIVE_STATICS: dict[tuple[str, str], PrimitiveStatic] = {
-    ("f64", "from_bits"): PrimitiveStatic(BuiltinType.U64, "bits", BuiltinType.F64),
-    ("f32", "from_bits"): PrimitiveStatic(BuiltinType.U32, "bits", BuiltinType.F32),
+    ("f64", "from_bits"): PrimitiveStatic((BuiltinType.U64,), ("bits",), BuiltinType.F64),
+    ("f32", "from_bits"): PrimitiveStatic((BuiltinType.U32,), ("bits",), BuiltinType.F32),
     # The array's buffer BECOMES the string's, with no copy (#1091), when it is UTF-8.
-    ("string", "from_bytes"): PrimitiveStatic(DynamicArrayType(BuiltinType.U8), "bytes",
+    ("string", "from_bytes"): PrimitiveStatic((DynamicArrayType(BuiltinType.U8),), ("bytes",),
                                               BuiltinType.STRING, consumes=True,
                                               error="Utf8Error"),
     # A surrogate and a value above U+10FFFF are no char: None.
-    ("char", "from_u32"): PrimitiveStatic(BuiltinType.U32, "value", BuiltinType.CHAR,
+    ("char", "from_u32"): PrimitiveStatic((BuiltinType.U32,), ("value",), BuiltinType.CHAR,
                                           maybe=True),
+    **{(ty.value, name): PrimitiveStatic((), (), ty)
+       for ty in sorted(BUILTIN_INTEGER_TYPES, key=str) for name in INTEGER_BOUND_STATICS},
 }
 

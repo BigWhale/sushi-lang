@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import AbstractSet, Optional
 
+from sushi_lang.semantics.integer_width import integer_range
+from sushi_lang.semantics.type_predicates import BUILTIN_INTEGER_TYPES
 from sushi_lang.semantics.typesys import BuiltinType
 
 # Every primitive a receiver position may name. `~` is excluded: it is the blank type
@@ -45,6 +47,18 @@ def names_a_type(name: str, *,
 # One table, not a string test per pass. Converging the HANDLERS is a separate change:
 # a container static has no `ExtendDef` to resolve, so there is nothing yet to converge
 # onto, and #553's lesson says the narrow paths stay until a test proves otherwise.
+#: The bounds statics of each integer type: `i32.min_value()`, `u8.max_value()`. Each call is
+#: one constant of the type.
+INTEGER_BOUND_STATICS = ("min_value", "max_value")
+
+
+#: The value of each bound static, keyed on the type and the static name.
+INTEGER_BOUNDS: dict[tuple[BuiltinType, str], int] = {
+    (ty, name): value
+    for ty in sorted(BUILTIN_INTEGER_TYPES, key=str)
+    for name, value in zip(INTEGER_BOUND_STATICS, integer_range(ty) or (), strict=True)
+}
+
 BUILTIN_STATICS: dict[str, frozenset[str]] = {
     "List": frozenset({"new", "with_capacity"}),
     "HashMap": frozenset({"new"}),
@@ -54,6 +68,8 @@ BUILTIN_STATICS: dict[str, frozenset[str]] = {
     "f32": frozenset({"from_bits"}),
     "string": frozenset({"from_bytes"}),
     "char": frozenset({"from_u32"}),
+    **{ty.value: frozenset(INTEGER_BOUND_STATICS)
+       for ty in sorted(BUILTIN_INTEGER_TYPES, key=str)},
 }
 
 

@@ -1,10 +1,10 @@
-"""Built-in order methods on the numbers: min, max (the integers and the floats) and clamp
-(the integers).
+"""Built-in order methods on the numbers: min, max and clamp (the integers and the floats).
 
 Each one is an LLVM intrinsic at the call: `llvm.smin`/`smax` for a signed integer,
 `llvm.umin`/`umax` for an unsigned integer, `llvm.minnum`/`maxnum` for a float (a NaN on
 one side gives the other value). `clamp(lo, hi)` orders its bounds first, so the bounds
-in the wrong order give the same result. The rules are in docs/stdlib/system/math.md.
+in the wrong order give the same result. A float `clamp` is compares and selects, and a
+NaN value or a NaN bound gives NaN. The rules are in docs/stdlib/system/math.md.
 """
 
 from typing import Any, Callable, Sequence
@@ -41,8 +41,22 @@ def _emit_clamp(codegen: Any, prim_type: BuiltinType, x: ir.Value, lo: ir.Value,
                 hi: ir.Value) -> ir.Value:
     low = emit_order(codegen, prim_type, "min", lo, hi)
     high = emit_order(codegen, prim_type, "max", lo, hi)
+    if prim_type in _FLOATS:
+        return _emit_float_clamp(codegen, x, lo, hi, low, high)
     return emit_order(codegen, prim_type, "min",
                       emit_order(codegen, prim_type, "max", x, low), high)
+
+
+def _emit_float_clamp(codegen: Any, x: ir.Value, lo: ir.Value, hi: ir.Value,
+                      low: ir.Value, high: ir.Value) -> ir.Value:
+    """An ordered compare is false for a NaN `x`, so `x` stays. A NaN bound gives
+    `lo + hi`, which is NaN."""
+    builder = require_builder(codegen)
+    above = builder.select(builder.fcmp_ordered("<", x, low), low, x, name="clamp_low")
+    within = builder.select(builder.fcmp_ordered(">", above, high), high, above,
+                            name="clamp_high")
+    unordered = builder.fcmp_unordered("uno", lo, hi, name="clamp_nan_bound")
+    return builder.select(unordered, builder.fadd(lo, hi), within, name="clamp")
 
 
 def _emitter(prim_type: BuiltinType, method: str) -> Callable[..., ir.Value]:

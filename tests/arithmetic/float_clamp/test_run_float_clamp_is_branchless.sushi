@@ -1,0 +1,20 @@
+# A float `clamp` is compares and selects at the call, with no branch and no call of a
+# stdlib unit.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: clamp_f64 @"math$
+# EXPECT_IR_LACKS: clamp_f64 br i1
+# EXPECT_IR_HOLDS: clamp_f64 fcmp uno double
+# EXPECT_IR_HOLDS: clamp_f64 select i1
+# EXPECT_IR_LACKS: clamp_f32 br i1
+# EXPECT_IR_HOLDS: clamp_f32 fcmp uno float
+# EXPECT_STDOUT_EXACT: "7 3\n"
+
+fn clamp_f64(f64 x, f64 lo, f64 hi) f64:
+    return x.clamp(lo, hi)
+
+fn clamp_f32(f32 x, f32 lo, f32 hi) f32:
+    return x.clamp(lo, hi)
+
+fn main() i32:
+    println("{clamp_f64(7.0, 0.0, 10.0)} {clamp_f32(12.0, 3.0, -9.0)}")
+    return 0

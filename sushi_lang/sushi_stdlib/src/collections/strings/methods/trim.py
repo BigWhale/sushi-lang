@@ -51,8 +51,8 @@ def _emit_trim(module: ir.Module, func_name: str, left: bool, right: bool) -> ir
         in_bounds = builder.icmp_signed("<", start, end, name="in_bounds")
         _branch_on_space(builder, data, in_bounds, index, body, done)
         builder.position_at_end(body)
-        moved = start_ptr if step > 0 else end_ptr
-        builder.store(builder.add(builder.load(moved), ir.Constant(i64, step)), moved)
+        moved, advance = (start_ptr, builder.add) if step > 0 else (end_ptr, builder.sub)
+        builder.store(advance(builder.load(moved), ir.Constant(i64, 1), flags=("nuw", "nsw")), moved)
         builder.branch(cond)
         builder.position_at_end(done)
 

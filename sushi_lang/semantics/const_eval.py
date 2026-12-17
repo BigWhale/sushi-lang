@@ -27,6 +27,7 @@ from sushi_lang.semantics import integer_ops
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, FunctionType, StructType, EnumType, UnknownType)
 from sushi_lang.semantics.unit_symbols import emitted_symbol
+from sushi_lang.semantics.statics import INTEGER_BOUNDS
 from sushi_lang.semantics.type_predicates import is_error_type, is_float_type, is_integer_type
 from sushi_lang.semantics import array_runs
 from sushi_lang.semantics.namespaces import NamespaceRef, NamespaceTable, UnitScope
@@ -404,13 +405,17 @@ class ConstantEvaluator:
 
     def _evaluate_dot_call(self, expr: DotCall, expected_type: Type,
                            span: Optional[Span]) -> Optional[ConstantValue]:
-        """`Enum.Variant(...)`, or a struct constructor behind an alias: `sh.Point(0, 0)`.
+        """`Enum.Variant(...)`, a struct constructor behind an alias (`sh.Point(0, 0)`), or a
+        bound static of an integer type (`i32.max_value()`).
 
         A struct behind the dot is read through a stand-in `Call`, the device the
         typecheck pass uses for the same node, so the construction is measured by the
         bare form's rules. Anything else the alias reaches with parentheses is a call,
         and a call is not a constant: CE0108, the code the bare `f()` answers.
         """
+        bound = self._integer_bound(expr)
+        if bound is not None:
+            return bound
         receiver = self._unqualified_receiver(expr)
         ref = self._qualified(expr, receiver)
         if ref is None:
@@ -421,6 +426,18 @@ class ConstantEvaluator:
             return self._evaluate_struct_construction(stand_in, expected_type, span)
         er.emit(self.reporter, er.ERR.CE0108, span, what="a function call")
         return None
+
+    @staticmethod
+    def _integer_bound(expr: DotCall) -> Optional[ScalarConstant]:
+        """`i32.max_value()`: the bound statics of an integer type are constants."""
+        if expr.args or not isinstance(expr.receiver, Name):
+            return None
+        try:
+            ty = BuiltinType(expr.receiver.id)
+        except ValueError:
+            return None
+        value = INTEGER_BOUNDS.get((ty, expr.method))
+        return None if value is None else ScalarConstant(value, ty)
 
     def _qualified(self, node: Union[DotCall, MemberAccess],
                    receiver: Optional[Expr] = None) -> Optional[NamespaceRef]:
