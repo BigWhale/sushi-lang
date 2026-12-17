@@ -86,27 +86,51 @@ fn is_hidden(string name) bool:
 Tests one pattern component against one name, with the rule for hidden names.
 
 A pattern that does not start with a literal `.` never matches a name that
-starts with `.`.
+starts with `.`. When the pattern and the name are both ASCII, the test reads
+their bytes with no copy.
 
 - Parameter pattern: One pattern component, never `**`.
 - Parameter name: One path component.
 - Returns: True when the component matches the name.
 :##
 fn match_component(string pattern, string name) bool:
-    if (is_hidden(name) and not pattern.starts_with(".")):
+    if (not hidden_allowed(pattern, name)):
         return false
-    let char[] pat = to_chars(pattern)
-    let char[] txt = to_chars(name)
+    if (pattern.is_ascii() and name.is_ascii()):
+        return match_units(pattern.as_bytes(), name.as_bytes(), a'*', a'?')
+    return match_chars(to_chars(pattern), name)
+
+##:
+Applies the rule for hidden names.
+
+- Parameter pattern: One pattern component.
+- Parameter name: One path component.
+- Returns: False when the name is hidden and the pattern does not start with `.`.
+:##
+fn hidden_allowed(string pattern, string name) bool:
+    return not is_hidden(name) or pattern.starts_with(".")
+
+##:
+Tests a pattern component against a name, one unit at a time: a byte for two
+ASCII strings, a `char` for the other strings.
+
+- Parameter pat: The units of the pattern component.
+- Parameter txt: The units of the name.
+- Parameter star: The unit of `*`.
+- Parameter one: The unit of `?`.
+- Returns: True when the component matches the name.
+:##
+fn match_units@(T: Eq)(T[] pat, T[] txt, T star, T one) bool:
     let i64 pi = 0
     let i64 ti = 0
     let i64 star_pi = -1
     let i64 star_ti = 0
     while (ti < txt.len()):
-        if (pi < pat.len() and pat[pi] == '*'):
+        if (pi < pat.len() and pat[pi] == star):
             star_pi := pi
             star_ti := ti
             pi := pi + 1
-        elif (pi < pat.len() and (pat[pi] == '?' or pat[pi] == txt[ti])):
+        elif (pi < pat.len() and (pat[pi] == one or pat[pi] == txt[ti])):
             pi := pi + 1
             ti := ti + 1
         elif (star_pi >= 0):
@@ -115,9 +139,19 @@ fn match_component(string pattern, string name) bool:
             pi := star_pi + 1
         else:
             return false
-    while (pi < pat.len() and pat[pi] == '*'):
+    while (pi < pat.len() and pat[pi] == star):
         pi := pi + 1
     return pi == pat.len()
+
+##:
+Tests a pattern component, as characters, against a name.
+
+- Parameter pat: The characters of the pattern component.
+- Parameter name: One path component.
+- Returns: True when the component matches the name.
+:##
+fn match_chars(char[] pat, string name) bool:
+    return match_units(pat, to_chars(name), '*', '?')
 
 ##:
 Copies the characters of a string into an array, for constant-time reads.
@@ -241,11 +275,20 @@ Adds each name that matches a wildcard component to each directory path.
 :##
 fn expand_wild(string[] paths, string part) string[]:
     let string[] out = from([])
+    let bool ascii = part.is_ascii()
+    let char[] wide = from([])
+    if (not ascii):
+        wide := to_chars(part)
     foreach(p in paths.iter()):
         match read_dir(listing_path(p)):
             Result.Ok(names) ->
                 foreach(name in names.iter()):
-                    if (match_component(part, name)):
+                    let bool hit = false
+                    if (ascii):
+                        hit := match_component(part, name)
+                    else:
+                        hit := hidden_allowed(part, name) and match_chars(wide, name)
+                    if (hit):
                         out.push(join(p, name))
             Result.Err(_) -> ~
     return out

@@ -1,0 +1,78 @@
+# The same patterns against ASCII and non-ASCII names, in matches() and in glob(): `?` is one character, not one byte.
+# EXPECT_STDOUT_EXACT: "[?] [a] -> true\n[?] [é] -> true\n[??] [é] -> false\n[??] [éa] -> true\n[?] [ab] -> false\n[a?c] [abc] -> true\n[a?c] [aéc] -> true\n[a?c] [ac] -> false\n[*] [x] -> true\n[*] [日本] -> true\n[*é] [café] -> true\n[*é] [cafe] -> false\n[c*e] [cafe] -> true\n[c*e] [café] -> false\n[?*?] [ab] -> true\n[?*?] [日本] -> true\n[?*?] [a] -> false\n[?*?] [日] -> false\n[*.txt] [.txt] -> false\n[*.txt] [é.txt] -> true\n[.?] [.a] -> true\n[.?] [.é] -> true\n[é*] [éa] -> true\n[é*] [ea] -> false\n[e] [é] -> false\n[é] [e] -> false\n[a*b?] [aXbc] -> true\n[a*b?] [aXbé] -> true\n[a*b?] [aXb] -> false\n[*?*] [] -> false\n[h/?.txt] -> [h/a.txt h/é.txt]\n[h/*é*] -> [h/é.txt]\n[h/??.md] -> [h/ab.md h/日本.md]\n[h/日*] -> [h/日本.md]\n[h/*.?d] -> [h/ab.md h/日本.md]\n[h/*] -> [h/a.txt h/ab.md h/é.txt h/日本.md]\n[h/.*] -> [h/.é]\n[h/.?] -> [h/.é]\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <io/files>
+use <io/fs>
+use <io/glob>
+
+fn show(string pattern, string path) ~:
+    println("[{pattern}] [{path}] -> {matches(pattern, path)}")
+
+fn joined(string[] items) string:
+    let string line = ""
+    foreach(item in items.iter()):
+        if (line != ""):
+            line := line.concat(" ")
+        line := line.concat(item)
+    return line
+
+fn list(string pattern) ~:
+    println("[{pattern}] -> [{joined(glob(pattern))}]")
+
+fn touch(string path) ~ | FileError:
+    match write_string(path, "x"):
+        Result.Ok(_) -> return Result.Ok(~)
+        Result.Err(_) -> return Result.Err(FileError.Other)
+
+fn body() i32 | FileError:
+    show("?", "a")
+    show("?", "é")
+    show("??", "é")
+    show("??", "éa")
+    show("?", "ab")
+    show("a?c", "abc")
+    show("a?c", "aéc")
+    show("a?c", "ac")
+    show("*", "x")
+    show("*", "日本")
+    show("*é", "café")
+    show("*é", "cafe")
+    show("c*e", "cafe")
+    show("c*e", "café")
+    show("?*?", "ab")
+    show("?*?", "日本")
+    show("?*?", "a")
+    show("?*?", "日")
+    show("*.txt", ".txt")
+    show("*.txt", "é.txt")
+    show(".?", ".a")
+    show(".?", ".é")
+    show("é*", "éa")
+    show("é*", "ea")
+    show("e", "é")
+    show("é", "e")
+    show("a*b?", "aXbc")
+    show("a*b?", "aXbé")
+    show("a*b?", "aXb")
+    show("*?*", "")
+    mkdir_all("h", 0o755)??
+    touch("h/a.txt")??
+    touch("h/é.txt")??
+    touch("h/ab.md")??
+    touch("h/日本.md")??
+    touch("h/.é")??
+    list("h/?.txt")
+    list("h/*é*")
+    list("h/??.md")
+    list("h/日*")
+    list("h/*.?d")
+    list("h/*")
+    list("h/.*")
+    list("h/.?")
+    remove_all("h")??
+    return Result.Ok(0)
+
+fn main() i32:
+    return body().realise(1)
