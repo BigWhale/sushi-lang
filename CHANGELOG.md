@@ -72,6 +72,29 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **BREAKING: `BufWriter.write_line` is removed, with no alias.** `writeln` is the one name:
+  it is a default method of `Writer` now, so a `File`, a `TcpStream`, a `BufWriter` and a
+  user type that implements `Writer` all have it. Replace `w.write_line(s)` with
+  `w.writeln(s)`; the bytes do not change.
+- **BREAKING: the I/O contracts give default methods.** Each perk has ONE method that an
+  implementation must write: `read_bytes` for `Reader`, `write_bytes` for `Writer` and
+  `seek` for `Seek`. The other methods are default methods: `read`, `read_text`, `readch`,
+  `read_all` and `read_all_bytes` of `Reader`; `write`, `writeln` and `flush` of `Writer`;
+  `tell` of `Seek`. `readch` and `read_all_bytes` are new on each reader, `writeln` is new on
+  `TcpStream`, and `tell` comes from the perk. The extensions `File.readch`, `File.writeln`
+  and `File.tell` are removed: the defaults give the same methods. `File`, `TcpStream`,
+  `BufReader` and `BufWriter` write only the primitive methods, with two exceptions: `File`
+  writes its own `read_all_bytes` (see below), and `BufWriter` writes its own `flush`, which
+  drains the buffer. A program that has an extension method of one of these names on a type
+  that implements the perk now gets CE4007 (for example `extend File tell(...)`, or a user
+  `writeln` beside its own `Writer`). A second perk of the type that declares one of the
+  names gets CE4015. Write the method in the implementation, where it overrides the default,
+  or rename it.
+- **`File.read_all_bytes()` reads a file into one buffer** through `fd_read_all`, and the
+  default `read_all()` calls it, so `File.read_all()` gets the one buffer too. A 10 MiB file,
+  against the chunked default: the peak memory is 14.2 to 12.0 MB and the count of
+  instructions is 25.5 to 21.2 million; the time does not change (about 11 ms, from the
+  page cache).
 - **An integer is written as text without `sprintf`.** A hole, `print`, `println`,
   `to_str()` and `debug()` write the eight integer types with one digit loop
   (`backend/int_text.py`): two digits for each step from a table of the pairs "00" to "99".

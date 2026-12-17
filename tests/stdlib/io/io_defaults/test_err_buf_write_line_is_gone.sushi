@@ -1,0 +1,16 @@
+# BufWriter.write_line() is gone, with no alias: writeln() is the one name, a default
+# method of Writer.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+use <io/fs>
+use <io/buf>
+
+fn run(string path) ~ | IoError:
+    let BufWriter@(File) w = BufWriter.new(nom open(path, FileMode.Write())??, 64)
+    w.write_line("Mostly Harmless")??
+    w.finish()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match run("/tmp/sushi_buf_write_line_is_gone.txt"):
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1

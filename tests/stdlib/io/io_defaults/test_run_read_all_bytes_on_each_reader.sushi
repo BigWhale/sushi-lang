@@ -1,0 +1,49 @@
+# read_all_bytes() reads from the position of the reader to the end of input. A File
+# overrides the default with one buffer of the size of the rest; a BufReader@(File) gets
+# the default, which also hands out the bytes that its window holds.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "file: 15 Mostly Harmless\nfrom 7: Harmless\nagain: 0\nbuffered: M + ostly Harmless\nch: o\nempty: 0\n"
+use <io/fs>
+use <io/buf>
+
+const string PATH = "/tmp/sushi_read_all_bytes_on_each_reader.txt"
+
+fn text(u8[] bytes) string:
+    return string.from_bytes(nom bytes.clone()).realise("?")
+
+fn run() ~ | IoError:
+    let File w = open(PATH, FileMode.Write())??
+    w.writeln("Mostly Harmless")??
+    w.close()??
+
+    let File f = open(PATH, FileMode.Read())??
+    let u8[] whole = f.read_all_bytes()??
+    println("file: {whole.len() - 1} {text(whole).trim()}")
+
+    let File g = open(PATH, FileMode.Read())??
+    g.seek(7, SeekFrom.Start)??
+    let u8[] tail = g.read_all_bytes()??
+    println("from 7: {text(tail).trim()}")
+    println("again: {g.read_all_bytes()??.len()}")
+
+    let BufReader@(File) r = BufReader.new(nom open(PATH, FileMode.Read())??, 4)
+    let u8[] head = r.read_bytes(1)??
+    let u8[] rest = r.read_all_bytes()??
+    println("buffered: {text(head)} + {text(rest).trim()}")
+
+    let BufReader@(File) s = BufReader.new(nom open(PATH, FileMode.Read())??, 4)
+    s.read_bytes(1)??
+    println("ch: {s.readch()??}")
+    s.read_all_bytes()??
+    println("empty: {s.read_all_bytes()??.len()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    return code

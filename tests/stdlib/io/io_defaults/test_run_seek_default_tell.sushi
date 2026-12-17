@@ -1,0 +1,53 @@
+# Seek gives tell() as a default method: it calls seek() with SeekFrom.Current and an
+# offset of 0. A user type that writes only seek() has it, and a File has it too.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_STDOUT_EXACT: "cursor: 0\ncursor: 5\nseen: current\nfile: 7\ngeneric: 15\n"
+use <io/fs>
+
+const string PATH = "/tmp/sushi_seek_default_tell.txt"
+
+struct Cursor:
+    i64 at
+    string last
+
+extend Cursor with Seek:
+    fn seek(poke self, i64 offset, SeekFrom origin) i64 | IoError:
+        match origin:
+            SeekFrom.Start -> self.last := "start"
+            SeekFrom.Current -> self.last := "current"
+            SeekFrom.End -> self.last := "end"
+        if (origin.whence() == 0):
+            self.at := offset
+        else:
+            self.at := self.at + offset
+        return Result.Ok(self.at)
+
+fn where@(S: Seek)(poke S h) i64 | IoError:
+    return Result.Ok(h.tell()??)
+
+fn run() ~ | IoError:
+    let Cursor c = Cursor(0, "")
+    println("cursor: {c.tell()??}")
+    c.seek(5, SeekFrom.Start)??
+    println("cursor: {c.tell()??}")
+    println("seen: {c.last}")
+
+    let File w = open(PATH, FileMode.Write())??
+    w.write("Mostly Harmless")??
+    w.close()??
+    let File f = open(PATH, FileMode.Read())??
+    f.seek(7, SeekFrom.Start)??
+    println("file: {f.tell()??}")
+    f.seek(0, SeekFrom.End)??
+    println("generic: {where(poke f)??}")
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    return code

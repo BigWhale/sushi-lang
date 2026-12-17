@@ -12,8 +12,8 @@ const string PATH = "test_buf_new_constructor.txt"
 fn write_lines() ~ | IoError:
     let File f = open(PATH, FileMode.Write())??
     let BufWriter@(File) w = BufWriter.new(nom f, 8)
-    w.write_line("Mostly Harmless")??
-    w.write_line("So long")??
+    w.writeln("Mostly Harmless")??
+    w.writeln("So long")??
     w.finish()??
     return Result.Ok(~)
 

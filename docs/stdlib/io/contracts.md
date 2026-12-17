@@ -13,10 +13,12 @@ use <io/contracts>
 ## Overview
 
 The module declares three perks and one method,
-[`SeekFrom.whence()`](#seekfromwhence-i32) -- no struct and no constant. `Reader` gives two
-default methods, [`read_text`](#read_text) and [`read_all`](#read_all), to each type that
-implements it. A consumer writes `@(R: Reader)` and takes a `File`, a `TcpStream`, or anything later that
-satisfies the contract.
+[`SeekFrom.whence()`](#seekfromwhence-i32) -- no struct and no constant. Each perk has ONE
+primitive method that an implementation must write: `read_bytes` for `Reader`,
+`write_bytes` for `Writer` and `seek` for `Seek`. The other methods are
+[default methods](#the-default-methods): each one has a body in the perk, and the body calls
+the primitive. A consumer writes `@(R: Reader)` and takes a `File`, a `TcpStream`, or
+anything later that satisfies the contract.
 
 It is also the HOME of one predefined enum, `SeekFrom`, the origin `Seek.seek` takes, and
 it re-exports [`<io/error>`](error.md), the home of `IoError` -- the one channel every
@@ -27,9 +29,9 @@ names into a unit, `use <io/contracts> as io` puts them behind the dot
 
 | perk | methods | who implements it |
 |---|---|---|
-| `Reader` | `read`, `read_bytes`; the defaults `read_text`, `read_all` | `File`, `TcpStream`, `BufReader@(R)` |
-| `Writer` | `write`, `write_bytes`, `flush` | `File`, `TcpStream`, `BufWriter@(W)` |
-| `Seek` | `seek` | `File` |
+| `Reader` | `read_bytes`; the defaults `read`, `read_text`, `readch`, `read_all`, `read_all_bytes` | `File`, `TcpStream`, `BufReader@(R)` |
+| `Writer` | `write_bytes`; the defaults `write`, `writeln`, `flush` | `File`, `TcpStream`, `BufWriter@(W)` |
+| `Seek` | `seek`; the default `tell` | `File` |
 | `BufRead: Reader` (in `<io/buf>`) | `fill`, `read_line` | `BufReader@(R)` |
 
 A `TcpListener` implements none of them: a listener only accepts, and a stream has no
@@ -37,19 +39,30 @@ position to move.
 
 ```sushi
 public perk Reader:
-    fn read(poke self, i64 max) string | IoError
     fn read_bytes(poke self, i64 max) u8[] | IoError
+    fn read(poke self, i64 max) string | IoError         # a default
     fn read_text(poke self, i64 max) string | IoError    # a default
+    fn readch(poke self) string | IoError                # a default
     fn read_all(poke self) string | IoError              # a default
+    fn read_all_bytes(poke self) u8[] | IoError          # a default
 
 public perk Writer:
-    fn write(poke self, string data) ~ | IoError
     fn write_bytes(poke self, u8[] data) ~ | IoError
-    fn flush(poke self) ~ | IoError
+    fn write(poke self, string data) ~ | IoError         # a default
+    fn writeln(poke self, string data) ~ | IoError       # a default
+    fn flush(poke self) ~ | IoError                      # a default
 
 public perk Seek:
     fn seek(poke self, i64 offset, SeekFrom origin) i64 | IoError
+    fn tell(poke self) i64 | IoError                     # a default
 ```
+
+The stdlib types write only the primitive methods, with these exceptions:
+
+| type | method that it writes in place of a default | why |
+|---|---|---|
+| `File` | `read_all_bytes` | it is faster: one buffer of the size of the rest of a regular file, through `fd_read_all` |
+| `BufWriter@(W)` | `flush` | it has a different meaning: it sends the buffer, then flushes the handle |
 
 ## Every contract method takes `poke self`
 
@@ -104,8 +117,7 @@ can be up to 3 bytes longer than `max`. This holds also when a refill of a buffe
 network splits the character. Bytes that are not UTF-8, also a character that the end of
 input cuts, give `IoError.InvalidUtf8` with the byte offset of the first bad byte. Valid
 text never fails. `read_bytes()` is the twin that gives the exact bytes, and it can split a
-character. The `read()` of `File`, `TcpStream` and `BufReader` calls
-[`self.read_text(max)`](#read_text); a user type that implements `Reader` can do the same.
+character. The default `read()` calls [`self.read_text(max)`](#read_text).
 
 An EMPTY answer means end of input, which is what lets a caller loop until the answer is
 empty. A short answer is not an end: a pipe hands over whatever has arrived.
@@ -123,7 +135,7 @@ second name would have carried nothing of its own.
 
 ## flush
 
-A handle's `flush` is a successful no-op: a descriptor is not buffered, so a write has
+The default `flush` is a successful no-op: a descriptor is not buffered, so a write has
 already reached the kernel by the time it returns. The call is in the contract because the
 buffered writer is where it earns its name, and a caller that moves up a layer should not
 have to add it back.
@@ -131,15 +143,34 @@ have to add it back.
 Getting bytes onto the DISK is `fsync`, a much stronger promise, and not what `flush`
 means.
 
-## The default methods of Reader
+## The default methods
 
-A type that implements `Reader` writes `read` and `read_bytes`. It gets `read_text` and
-`read_all` from the perk: each one is a default method, with a body in the perk. An
-implementation that writes its own `read_text` or `read_all` overrides the default, and
-then its own method runs, also through a generic over `Reader`.
+A type that implements a perk writes its primitive method and gets the other methods from
+the perk: each one is a default method, with a body in the perk. An implementation that
+writes its own method of one of these names overrides the default. Then its own method runs,
+also through a generic over the perk, and also when another default calls it. For example,
+the default `read_all` calls `read_all_bytes`, so a `File` gets the fast `read_all` too.
 
-Both defaults call `read_bytes` and never `read`. So a `read` that calls
-`self.read_text(max)` makes no loop.
+No default of `Reader` calls `read`. So a `read` that calls `self.read_text(max)` makes no
+loop.
+
+A type that implements one of the perks cannot have an extension method of the name of a
+default too, for example `extend File writeln(...)` or a user `tell` beside its own `Seek`:
+that is [CE4007](../../error-catalog.md#ce4007). A second perk of the type that declares the
+name is [CE4015](../../error-catalog.md#ce4015). Write the method in the implementation
+(`extend T with Writer:`), where it overrides the default, or rename it.
+
+| perk | default | what the body does |
+|---|---|---|
+| `Reader` | `read(max)` | calls `read_text(max)` |
+| `Reader` | `read_text(max)` | calls `read_bytes(max)`, and reads the missing bytes of a cut character |
+| `Reader` | `readch()` | calls `read_text(1)`: one whole character |
+| `Reader` | `read_all()` | calls `read_all_bytes()` and converts the bytes one time |
+| `Reader` | `read_all_bytes()` | calls `read_bytes(65536)` until the answer is empty |
+| `Writer` | `write(data)` | calls `write_bytes(data.as_bytes())`, with no copy |
+| `Writer` | `writeln(data)` | calls `write(data)`, then `write("\n")` |
+| `Writer` | `flush()` | does nothing, successfully |
+| `Seek` | `tell()` | calls `seek(0, SeekFrom.Current)` |
 
 ### read_text
 
@@ -173,8 +204,8 @@ fn read_all(poke self) string | IoError
 ```
 
 Reads everything left in a reader, from its position to the end of input, as text. The
-method calls `read_bytes()` until the answer is empty, keeps the bytes, and converts them
-one time at the end, so a multi-byte character that one read cuts is joined again. The
+method calls `read_all_bytes()` and converts the bytes one time at the end, so a multi-byte
+character that one read cuts is joined again. The
 whole answer is in memory at one time. Bytes that are not UTF-8 give
 `IoError.InvalidUtf8`.
 
@@ -196,6 +227,60 @@ fn main() i32:
         Result.Err(_) -> println("Mostly Harmless: no such file")
     return 0
 ```
+
+### read_all_bytes
+
+```sushi
+fn read_all_bytes(poke self) u8[] | IoError
+```
+
+Reads everything left in a reader, from its position to the end of input, as bytes. The
+default calls `read_bytes(65536)` until the answer is empty, and keeps the bytes. A `File`
+writes its own method: for a regular file it makes one buffer of the size of the rest of the
+file, through [`fd_read_all`](files.md), and does not join chunks. A pipe or a socket is
+read in chunks of 64 KiB.
+
+### readch
+
+```sushi
+fn readch(poke self) string | IoError
+```
+
+Reads one character, as text: `read_text(1)`. A character of 2 to 4 bytes comes whole. An
+empty string means end of input.
+
+### writeln
+
+```sushi
+fn writeln(poke self, string data) ~ | IoError
+```
+
+Writes the text and a newline: two calls of `write`. The text is not copied into a new
+line. A `BufWriter` puts both into its buffer, so a line costs no system call of its own.
+
+```sushi
+use <io/fs>
+
+fn report@(W: Writer)(poke W dst, i32 count) ~ | IoError:
+    dst.writeln("Mostly Harmless")??
+    dst.writeln("Items processed: {count}")??
+    dst.flush()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match report(poke stdout, 42):
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1
+```
+
+### tell
+
+```sushi
+fn tell(poke self) i64 | IoError
+```
+
+The current position, in bytes from the start: `seek(0, SeekFrom.Current)`. The position
+does not move. A handle that cannot seek (a pipe) gives an error.
 
 ## SeekFrom.whence() i32
 
@@ -231,8 +316,7 @@ use <io/fs>
 
 fn greet@(W: Writer)(poke W dst, string who) ~ | IoError:
     dst.write("Mostly Harmless, ")??
-    dst.write(who)??
-    dst.write("\n")??
+    dst.writeln(who)??
     dst.flush()??
     return Result.Ok(~)
 

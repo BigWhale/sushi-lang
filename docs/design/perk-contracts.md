@@ -37,7 +37,7 @@ Out of scope:
 | Default bodies | 2.4 | done (#1476): the syntax and the check one time at the perk (step (a)); the copy for an implementation that omits a default, for the four shapes, and the default slot of the table (step (b)) |
 | Header-only implementation | 2.4 | done: for a bundle (PC3, #1474) and for a perk whose methods all have a default (#1476) |
 | `<default>` (PC12) | 1 | done (#1477): `public perk Default: static fn default() Self` and its implementations for the standard types, in the Sushi-source module `<default>` |
-| `Reader` defaults (PC11) | 1 | done (#1477): `read_text` and `read_all` are default methods of `Reader`; the forwarding extensions and the free functions of those names are deleted |
+| `Reader` defaults (PC11) | 1 | done (#1477): `read_text` and `read_all` are default methods of `Reader`; the forwarding extensions and the free functions of those names are deleted. Later (2026-12-17): `read`, `readch` and `read_all_bytes` of `Reader`, `write`, `writeln` and `flush` of `Writer`, and `tell` of `Seek` are defaults too; each perk has one primitive method (`read_bytes`, `write_bytes`, `seek`), and `BufWriter.write_line` is removed |
 | Libraries | 3.1 | done (#1477): the manifest records the superperks as written, the static marker and the default marker; `--lib-info` prints them in both halves; the fixtures are `tests/libs/perks/` |
 
 These follow-up issues are fixed on the branch: #1489 (an extension static with the name of a

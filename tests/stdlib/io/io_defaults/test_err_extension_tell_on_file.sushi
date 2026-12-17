@@ -1,0 +1,13 @@
+# File implements Seek in <io/fs>, so File has the default tell(). An extension method
+# tell() on File is CE4007. The caret is at the extension that the program wrote, and the
+# note is at the implementation in the stdlib.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+# EXPECT_STDERR_CONTAINS: "test_err_extension_tell_on_file.sushi:9:13: error [CE4007]"
+# EXPECT_STDERR_CONTAINS: "= note: the implementation of 'Seek' gives 'tell' here"
+use <io/fs>
+
+extend File tell(poke self) i64 | IoError:
+    return Result.Ok(0)
+
+fn main() i32:
+    return 0

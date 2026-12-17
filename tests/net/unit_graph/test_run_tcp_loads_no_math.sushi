@@ -1,14 +1,12 @@
 # A program that imports <net/tcp> loads neither <math> nor <math/int>: the stdlib calls
 # `min`, `max`, `swap_bytes` and the saturating methods, which are built-in methods.
-# <io/contracts> is rebuilt on each build today: a late template copy in it stops its
-# reuse.
 # RUN_IN_FIXTURE_DIR
 # FIXTURE_SUSHI_HOME: home
 # THEN_CLEAN_CACHE: source
 # EXPECT_RUNTIME_EXIT: 0
-# EXPECT_REBUILT: test_run_tcp_loads_no_math, io/contracts
+# EXPECT_REBUILT: test_run_tcp_loads_no_math
 # EXPECT_CACHED: sys/platform, net/error, net/socket, io/error, net/ip, net/handle
-# EXPECT_CACHED: net/tcp, collections/strings
+# EXPECT_CACHED: net/tcp, collections/strings, io/contracts
 
 use <net/tcp>
 

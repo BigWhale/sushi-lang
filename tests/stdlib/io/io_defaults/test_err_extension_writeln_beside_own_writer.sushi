@@ -1,0 +1,20 @@
+# writeln() is a default method of Writer, so a type that implements Writer has it. An
+# extension method writeln() on the same type gives the name a second home: CE4007, one
+# diagnostic. Write the method in `extend Sink with Writer:` or rename it.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+use <io/contracts>
+
+struct Sink:
+    u8[] got
+
+extend Sink with Writer:
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        self.got.extend(data)
+        return Result.Ok(~)
+
+extend Sink writeln(poke self, string data) ~ | IoError:
+    self.write(data)??
+    return Result.Ok(~)
+
+fn main() i32:
+    return 0
