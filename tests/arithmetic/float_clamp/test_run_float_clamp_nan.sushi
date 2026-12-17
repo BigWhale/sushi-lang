@@ -1,13 +1,20 @@
 # A float `clamp` with a NaN gives NaN: a NaN value, a NaN low bound and a NaN high bound.
-# The program does not stop.
-# EXPECT_STDOUT_EXACT: "nan nan nan\nnan nan nan\n"
+# The program does not stop. The fixture reads NaN as `x != x`: the sign of a NaN and its
+# printed text differ between platforms (`-nan` on x86-64 Linux).
+# EXPECT_STDOUT_EXACT: "true true true\ntrue true true\n"
 
 fn main(string[] args) i32:
     let f64 zero = (args.len() as f64) - 1.0
     let f64 nan = zero / zero
     let f64 one = 1.0
-    println("{nan.clamp(0.0, 1.0)} {one.clamp(nan, 2.0)} {one.clamp(0.0, nan)}")
+    let f64 a = nan.clamp(0.0, 1.0)
+    let f64 b = one.clamp(nan, 2.0)
+    let f64 c = one.clamp(0.0, nan)
+    println("{a != a} {b != b} {c != c}")
     let f32 nan32 = nan as f32
     let f32 half = 0.5
-    println("{nan32.clamp(0.0, 1.0)} {half.clamp(nan32, 1.0)} {half.clamp(1.0, nan32)}")
+    let f32 d = nan32.clamp(0.0, 1.0)
+    let f32 e = half.clamp(nan32, 1.0)
+    let f32 f = half.clamp(1.0, nan32)
+    println("{d != d} {e != e} {f != f}")
     return 0
