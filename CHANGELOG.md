@@ -6,6 +6,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`<io/files>`: `fd_read_all(fd)`.** It reads all the bytes from the file position to the
+  end. A regular file gets one buffer of its size and about two reads; any other descriptor
+  is read in parts of 64 KiB.
 - **`div_floor(T d)` and `rem_floor(T d)` are built-in methods** on the eight integer
   types. The quotient rounds toward negative infinity, and the remainder has the sign of the
   divisor. A divisor of 0 and the smallest value over -1 follow the rules of `/` and `%`.
@@ -57,6 +60,18 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **`read_bytes(path)` of `<io/fs>` reads a regular file with one buffer**, not in parts of
+  64 KiB (10 MiB, 20 times: 37.3 ms to 12.1 ms; peak memory 204 MiB to 12 MiB).
+- **`<compression/zlib>` is faster.** Inflate reads the fixed Huffman codes from constant
+  tables and does not build them for each fixed block (100 000 small inflates: 149 ms to
+  36 ms). Deflate keeps the match links for one window of 32768 positions: on 32 MiB its
+  peak memory goes from 324 MB to 56 MB, and it is about 40 % faster. The output bytes do
+  not change.
+- **`<io/glob>` matches an ASCII pattern and an ASCII name on their bytes**, with no
+  character array: `matches` is about two times faster. `glob()` converts a non-ASCII
+  pattern component one time for each directory, not one time for each entry.
+- **`run` of `<sys/process>` builds the argument vector in one allocation.** Before, it made
+  two allocations for each argument.
 - **The link removes the code that no call reaches.** The link adds `-Wl,-dead_strip` on
   macOS and `-Wl,--gc-sections` on Linux. On Linux each function and each constant gets a
   section of its own. A program that imports a module for one function gets that function
