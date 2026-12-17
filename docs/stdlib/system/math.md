@@ -20,7 +20,8 @@ because a method of a built-in type needs none.
 `checked_sub`, `checked_mul`, `checked_neg`, the saturating methods and the wrapping
 methods are **built-in methods** of the compiler. Each call is one LLVM instruction or intrinsic at the call (`abs` of an
 integer is a negation and a select), and a program that calls only these methods loads no
-stdlib module.
+stdlib module. The statics `T.min_value()` and `T.max_value()` of the integer types
+([Integer Limits](#integer-limits-min_value-and-max_value)) are built-in too.
 
 The integer helpers (`gcd`, `lcm`, `checked_lcm`, `pow` and its checked, saturating and
 wrapping forms) are in the module `<math/int>`
@@ -57,9 +58,9 @@ the module has no `PI` ([CE1001](../../error-catalog.md#ce1001)), `use <math> as
 a unit's own `const f64 E`, a local `PI` or a `var TAU` wins over the module's. A `const`
 initializer folds them like any other constant.
 
-## Methods: abs, min, max
+## Methods: abs, min, max, clamp
 
-These three are methods of the number types. They need no `use <math>`. The argument of
+These four are methods of the number types. They need no `use <math>`. The argument of
 `min` and `max` has the type of the receiver, and a literal argument takes that type.
 
 ```sushi
@@ -82,6 +83,9 @@ fn main() i32:
   [CE2006](../../error-catalog.md#ce2006). A literal that does not fit `T` is
   [CE2073](../../error-catalog.md#ce2073).
 - `a.max(T b) -> T` — the larger of two values. Same rules as `min`.
+- `a.clamp(T lo, T hi) -> T` — the value, kept between `lo` and `hi`. `T` is any of the
+  eight integer types, `f32` or `f64`. The bounds are put in order first, so
+  `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails.
 
 `abs` of the smallest signed value (for example `i32` -2147483648) does not fit `T`. It
 follows `--overflow`, the same as the unary minus: in the default mode `wrap` the value
@@ -91,6 +95,21 @@ stays the same, and with `--overflow=trap` it stops the program with the runtime
 A float `min` or `max` ignores a NaN on one side: the other value comes back, as C `fmin`
 and `fmax` do.
 
+A float `clamp` gives NaN when the value is NaN, and also when a bound is NaN. A NaN value
+stays NaN, as in Rust (`f64::clamp`) and Java (`Math.clamp`). Rust and Java stop the
+program for a NaN bound; Sushi gives NaN and does not stop the program, as Go `min` and
+`max` give NaN for a NaN argument. A value of `-0.0` between the bounds stays `-0.0`.
+
+```sushi
+fn main() i32:
+    let f64 x = 7.5
+    let f32 y = -2.0
+    println("{x.clamp(0.0, 1.0)}")      # 1
+    println("{x.clamp(10.0, 0.0)}")     # 7.5
+    println("{y.clamp(0.0, 1.0)}")      # 0
+    return 0
+```
+
 `abs` is a built-in method. On an integer, the compiler emits the negation `0 - x` of the
 unary minus and a `select` on `x < 0` at the call. On a float, it emits one `llvm.fabs`, so
 `-0.0` gives `0` and a NaN stays NaN.
@@ -99,6 +118,31 @@ unary minus and a `select` on `x < 0` at the call. On a float, it emits one `llv
 the call: `llvm.smin` and `llvm.smax` on a signed integer, `llvm.umin` and `llvm.umax` on an
 unsigned integer, `llvm.minnum` and `llvm.maxnum` on a float. The sign of a float zero
 follows `llvm.minnum`: `(-0.0).min(0.0)` can give either zero.
+
+`clamp` is a built-in method. On an integer, it compiles to four `min` and `max`
+intrinsics with no branch: `x.max(lo.min(hi)).min(lo.max(hi))`. On a float, it compiles to
+`llvm.minnum` and `llvm.maxnum` for the order of the bounds, two ordered compares and
+selects, and one unordered compare of the bounds for the NaN case. No branch.
+
+## Integer Limits: min_value and max_value
+
+### `T.min_value() -> T`, `T.max_value() -> T`
+
+The smallest and the largest value of an integer type `T` (`i8` to `i64`, `u8` to `u64`).
+They are static methods of the type: write the type name before the dot. They need no
+import, and each call is one constant at the call, with no function call. A float type has
+none ([CE2102](../../error-catalog.md#ce2102)). A call is a compile-time constant, so a
+`const` initializer and the size of a fixed array can use it. An operation on it that
+leaves the type is a compile-time overflow ([CE2077](../../error-catalog.md#ce2077)).
+
+```sushi
+fn main() i32:
+    println("{i8.min_value()} {i8.max_value()}")       # -128 127
+    println("{u16.max_value()}")                        # 65535
+    let i64 n = i64.max_value()
+    println("{n == 9223372036854775807}")               # true
+    return 0
+```
 
 ## Integer Division: divmod
 
@@ -181,7 +225,7 @@ receiver, and a literal argument takes that type.
 | Family | Methods | Result |
 |---|---|---|
 | checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_div_floor`, `checked_rem_floor`, `checked_neg` | `Maybe@(T)` |
-| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | `T` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul`; on a signed `T` also `saturating_neg`, `saturating_abs` | `T` |
 | wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | `T` |
 
 - `a.checked_add(T b) -> Maybe@(T)`, `a.checked_sub(T b)`, `a.checked_mul(T b)`: the
@@ -199,6 +243,12 @@ receiver, and a literal argument takes that type.
   result, clamped to the range of `T`. A result below the smallest value gives the smallest
   value (0 on an unsigned type), and a result above the largest value gives the largest
   value.
+- `a.saturating_neg() -> T`, `a.saturating_abs() -> T`: the negated value and the value
+  without its sign, on a signed `T` only. The smallest value gives the largest value
+  (`i8` -128 gives 127), as in Rust. An unsigned type has neither
+  ([CE2008](../../error-catalog.md#ce2008)): Rust has no `saturating_neg` and no
+  `saturating_abs` on an unsigned type, and `0 - a` on an unsigned type saturates to 0 for
+  each value, which `saturating_sub` gives.
 - `a.wrapping_add(T b) -> T`, `a.wrapping_sub(T b)`, `a.wrapping_mul(T b)`,
   `a.wrapping_neg()`: the result with the bits that leave `T` lost, the same as the
   operator with `--overflow=wrap`. On a signed type, `wrapping_neg` of the smallest value
@@ -217,6 +267,8 @@ fn main() i32:
     println("{big.saturating_add(1)}")                 # 127
     println("{small.saturating_mul(-1)}")              # 127
     println("{zero.saturating_sub(1)}")                # 0
+    println("{small.saturating_neg()}")                # 127
+    println("{small.saturating_abs()}")                # 127
     println("{big.wrapping_add(1)}")                   # -128
     println("{small.wrapping_neg()}")                  # -128
     println("{zero.wrapping_sub(1)}")                  # 255
@@ -230,7 +282,9 @@ The saturating methods are built-in methods too. `saturating_add` and
 `saturating_sub` compile to the LLVM intrinsics `llvm.sadd.sat` and `llvm.ssub.sat`
 (`llvm.uadd.sat` and `llvm.usub.sat` on an unsigned type). `saturating_mul` compiles to
 `llvm.smul.fix.sat` (`llvm.umul.fix.sat` on an unsigned type) with the scale `0`, so it
-does not divide. Each is one intrinsic at the call.
+does not divide. `saturating_neg` compiles to `llvm.ssub.sat` of `0` and the value, and
+`saturating_abs` to the same intrinsic and a `select` on `a < 0`. Each is one intrinsic at
+the call.
 
 `checked_add`, `checked_sub`, `checked_mul` and `checked_neg` are built-in methods too.
 `checked_add`, `checked_sub` and `checked_mul` compile to the LLVM intrinsics
@@ -257,7 +311,7 @@ magnitude of the smallest signed value (for example 2147483648 for `i32`) does n
 | `a.checked_pow(u32 e)` | `Maybe@(T)` | The power, or `Maybe.None()` when it does not fit `T`. It never fails |
 | `a.saturating_pow(u32 e)` | `T` | The power, or the limit of `T` nearer to it: the smallest `T` for a negative value and an odd `e`, else the largest. It never fails |
 | `a.wrapping_pow(u32 e)` | `T` | The power modulo 2 to the power of the width of `T`; the result of `pow` in the wrap mode. It never fails |
-| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails. A built-in method |
+| `a.clamp(T lo, T hi)` | `T` | The value, kept between `lo` and `hi`. The bounds are put in order first, so `x.clamp(10, 0)` is `x.clamp(0, 10)`. It never fails. A built-in method, also on `f32` and `f64` ([clamp](#methods-abs-min-max-clamp)) |
 | `a.swap_bytes()` | `T` | The bytes in the reverse order. A one-byte value does not change. It never fails. A built-in method |
 | `a.rotate_left(u32 n)` | `T` | The bits moved `n` places to the left; the bits that leave at the top come in at the bottom. The count is taken modulo the width of `T`. It never fails. A built-in method |
 | `a.rotate_right(u32 n)` | `T` | The bits moved `n` places to the right; the bits that leave at the bottom come in at the top. The count is taken modulo the width of `T`. It never fails. A built-in method |
@@ -285,8 +339,7 @@ fn main() i32:
 ```
 
 `clamp`, `swap_bytes`, `rotate_left` and `rotate_right` are built-in methods: they are in
-this table for their rules, and a call of them loads no module. `clamp` compiles to four
-`min` and `max` intrinsics with no branch: `x.max(lo.min(hi)).min(lo.max(hi))`.
+this table for their rules, and a call of them loads no module.
 `swap_bytes` compiles to the LLVM intrinsic `llvm.bswap`. `rotate_left` and `rotate_right`
 compile to the funnel shifts `llvm.fshl` and `llvm.fshr`, with the value as both operands.
 A funnel shift takes its count modulo the width, so a count of the width or more never

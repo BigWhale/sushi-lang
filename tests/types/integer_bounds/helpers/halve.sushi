@@ -1,0 +1,4 @@
+# A second unit, so the build reports each unit that it compiles.
+
+public fn halve(i64 x) i64:
+    return x / 2

@@ -1,0 +1,16 @@
+# The values of `clamp(lo, hi)` on f64 and f32. The bounds in the wrong order give the same
+# result as the bounds in the right order. A value on a bound stays, and -0.0 stays -0.0.
+# EXPECT_STDOUT_EXACT: "1 0 5.5 1\n1 0 5.5\n0.25 2\n-0 0.5\n"
+
+fn main() i32:
+    let f64 big = 5.5
+    let f64 small = -2.5
+    println("{big.clamp(0.0, 1.0)} {small.clamp(0.0, 1.0)} {big.clamp(0.0, 10.0)} {big.clamp(1.0, 1.0)}")
+    println("{big.clamp(1.0, 0.0)} {small.clamp(1.0, 0.0)} {big.clamp(10.0, 0.0)}")
+    let f32 quarter = 0.25
+    let f32 three = 3.0
+    println("{quarter.clamp(0.0, 1.0)} {three.clamp(2.0, -1.0)}")
+    let f64 neg_zero = -0.0
+    let f32 half = 0.5
+    println("{neg_zero.clamp(0.0, 1.0)} {half.clamp(0.0, 0.5)}")
+    return 0

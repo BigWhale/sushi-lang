@@ -13,18 +13,6 @@ saturating methods (`a.saturating_mul(b)` and the others) and the wrapping metho
 file.
 :##
 
-##: The smallest i8. :##
-const i8 I8_MIN = -128
-
-##: The smallest i16. :##
-const i16 I16_MIN = -32_768
-
-##: The smallest i32. :##
-const i32 I32_MIN = -2_147_483_648
-
-##: The smallest i64. :##
-const i64 I64_MIN = -9_223_372_036_854_775_808
-
 unsafe external "C" as llvm because "the LLVM math intrinsics":
     fn sqrt(f64 x) f64 = "llvm.sqrt.f64"
     fn pow_f64(f64 base, f64 exponent) f64 = "llvm.pow.f64"
@@ -531,7 +519,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_div(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == I8_MIN and b == -1):
+    if (self == i8.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -553,7 +541,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_rem(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == I8_MIN and b == -1):
+    if (self == i8.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -575,7 +563,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_div_floor(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == I8_MIN and b == -1):
+    if (self == i8.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.div_floor(b))
 
@@ -597,7 +585,7 @@ It never stops the program, in each overflow mode.
 public extend i8 checked_rem_floor(i8 b) Maybe@(i8):
     if (b == 0):
         return Maybe.None()
-    if (self == I8_MIN and b == -1):
+    if (self == i8.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.rem_floor(b))
 
@@ -619,7 +607,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_div(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == I16_MIN and b == -1):
+    if (self == i16.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -641,7 +629,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_rem(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == I16_MIN and b == -1):
+    if (self == i16.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -663,7 +651,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_div_floor(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == I16_MIN and b == -1):
+    if (self == i16.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.div_floor(b))
 
@@ -685,7 +673,7 @@ It never stops the program, in each overflow mode.
 public extend i16 checked_rem_floor(i16 b) Maybe@(i16):
     if (b == 0):
         return Maybe.None()
-    if (self == I16_MIN and b == -1):
+    if (self == i16.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.rem_floor(b))
 
@@ -707,7 +695,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_div(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == I32_MIN and b == -1):
+    if (self == i32.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -729,7 +717,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_rem(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == I32_MIN and b == -1):
+    if (self == i32.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -751,7 +739,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_div_floor(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == I32_MIN and b == -1):
+    if (self == i32.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.div_floor(b))
 
@@ -773,7 +761,7 @@ It never stops the program, in each overflow mode.
 public extend i32 checked_rem_floor(i32 b) Maybe@(i32):
     if (b == 0):
         return Maybe.None()
-    if (self == I32_MIN and b == -1):
+    if (self == i32.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.rem_floor(b))
 
@@ -795,7 +783,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_div(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == I64_MIN and b == -1):
+    if (self == i64.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self / b)
 
@@ -817,7 +805,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_rem(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == I64_MIN and b == -1):
+    if (self == i64.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self % b)
 
@@ -839,7 +827,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_div_floor(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == I64_MIN and b == -1):
+    if (self == i64.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.div_floor(b))
 
@@ -861,7 +849,7 @@ It never stops the program, in each overflow mode.
 public extend i64 checked_rem_floor(i64 b) Maybe@(i64):
     if (b == 0):
         return Maybe.None()
-    if (self == I64_MIN and b == -1):
+    if (self == i64.min_value() and b == -1):
         return Maybe.None()
     return Maybe.Some(self.rem_floor(b))
 

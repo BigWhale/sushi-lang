@@ -39,6 +39,11 @@ _NUMBERS = _INTEGERS + (BuiltinType.F32, BuiltinType.F64)
 #: answer in each overflow mode.
 SATURATING_METHODS = ("saturating_add", "saturating_sub", "saturating_mul")
 
+#: The saturating methods of the signed integers that take no argument: `0 - x` through
+#: `llvm.ssub.sat`, so the smallest value gives the largest value. An unsigned type has
+#: none (the Rust rule).
+SATURATING_SIGNED_METHODS = ("saturating_neg", "saturating_abs")
+
 #: The checked methods of the integers: one `llvm.*.with.overflow` intrinsic at the call.
 #: A result out of the range of the type gives `Maybe.None()`, in each overflow mode.
 CHECKED_BINARY_METHODS = ("checked_add", "checked_sub", "checked_mul")
@@ -81,9 +86,10 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     "trailing_zeros": dict.fromkeys(_UNSIGNED, BuiltinType.I32),
     **{name: {t: t for t in _INTEGERS} for name in WRAPPING_METHODS},
     **{name: {t: t for t in _NUMBERS} for name in MINMAX_METHODS},
-    "clamp": {t: t for t in _INTEGERS},
+    "clamp": {t: t for t in _NUMBERS},
     "swap_bytes": {t: t for t in _INTEGERS},
     **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
+    **{name: {t: t for t in _SIGNED} for name in SATURATING_SIGNED_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in ROTATE_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in FLOOR_DIVISION_METHODS},

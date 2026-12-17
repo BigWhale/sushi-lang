@@ -1,0 +1,8 @@
+# A folded bound is a value: arithmetic past the type range is a constant overflow.
+# EXPECT_ERROR_CODE: CE2077
+
+const i32 PAST = i32.max_value() + 1
+
+fn main() i32:
+    println("{PAST}")
+    return 0

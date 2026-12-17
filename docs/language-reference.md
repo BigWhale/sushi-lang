@@ -1062,7 +1062,7 @@ mode, and no method stops the program. They need no import
 | Family | Methods | Result on an overflow |
 |---|---|---|
 | checked | `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `checked_div_floor`, `checked_rem_floor`, `checked_neg` | `Maybe.None()`; a result that `T` holds is `Maybe.Some(value)` |
-| saturating | `saturating_add`, `saturating_sub`, `saturating_mul` | the smallest or the largest value of `T` |
+| saturating | `saturating_add`, `saturating_sub`, `saturating_mul`; on a signed type also `saturating_neg`, `saturating_abs` | the smallest or the largest value of `T` |
 | wrapping | `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_neg` | the bits that leave `T` are lost |
 
 `checked_div`, `checked_rem`, `checked_div_floor` and `checked_rem_floor` give
@@ -1077,6 +1077,17 @@ fn main() i32:
     println("{a.checked_add(b).is_none()}")   # true
     println("{a.saturating_add(b)}")          # 255
     println("{a.wrapping_add(b)}")            # 44, also in trap mode
+    return 0
+```
+
+**The limits of an integer type.** Each integer type has the built-in statics
+`T.min_value()` and `T.max_value()`: the smallest and the largest value of `T`, as one
+constant at the call. They need no import
+([math module](stdlib/system/math.md#integer-limits-min_value-and-max_value)).
+
+```sushi
+fn main() i32:
+    println("{i8.min_value()} {u32.max_value()}")    # -128 4294967295
     return 0
 ```
 
@@ -3540,8 +3551,8 @@ covers `Result@(T, E)` and `Maybe@(T)`, which are ordinary enums: `pts.get(0).x`
 refused, and the value is taken first with `??`, `.realise(default)` or `match`. There is
 no implicit unwrap, and a payload is read by a pattern.
 
-`List.new()`, `List.with_capacity()`, `HashMap.new()`, `Own.alloc()` and
-`f64.from_bits()` are the built-in statics — the same rule, on types the compiler
+`List.new()`, `List.with_capacity()`, `HashMap.new()`, `Own.alloc()`,
+`f64.from_bits()` and `i32.max_value()` are the built-in statics — the same rule, on types the compiler
 declares. The design record is `docs/design/method-resolution.md`.
 
 ## Perks
@@ -4490,6 +4501,8 @@ const bool IS_VALID = (100 > 50) and true # true
   enum in a constant initializer is [`CE0110`](error-catalog.md#ce0110): the derived `Eq` and `Ord` run only on
   run-time values. The same comparison in a function body is legal
 - **Type casts**: `as` (between compatible types)
+- **Integer limits**: `T.min_value()` and `T.max_value()` of an integer type
+  (`const i32 TOP = i32.max_value() - 1`)
 
 A constant always holds a value its type can hold: it is computed at the declared width,
 and an operation whose result leaves the type is **[CE2077](error-catalog.md#ce2077)**. See
@@ -4729,7 +4742,8 @@ const bool IS_TWO = SMALLEST == 2   # bool and string compare for equality
 Constants cannot use:
 - Function calls and method calls. A struct construction and an enum variant are not
   calls and are allowed -- see [Struct Constants](#struct-constants) and
-  [Enum Constants](#enum-constants)
+  [Enum Constants](#enum-constants). The integer limits `T.min_value()` and
+  `T.max_value()` are the one static call that a constant can use
 - Local variables (only other constants)
 - Dynamic arrays
 - A compile-time loop, so a generated table has to be spelled out element by element

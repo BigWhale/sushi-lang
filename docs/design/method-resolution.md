@@ -107,11 +107,13 @@ family that yields to one. So the seam and the pass read one list:
 - **string** -- the stdlib string methods, plus the primitive `to_str`/`hash`
 - **primitives** -- `to_str`, `hash`, `clone`, the float-only `to_bits`, the
   unsigned-only `reverse_bits`, `leading_zeros` and `trailing_zeros`, `min` and `max` on
-  the numbers, and on the integers `clamp`, `swap_bytes`, `rotate_left`, `rotate_right`,
+  the numbers, `clamp` on the numbers (a float `clamp` gives NaN for a NaN operand), and on
+  the integers `swap_bytes`, `rotate_left`, `rotate_right`,
   `div_floor`, `rem_floor` (with the checks of `/` and `%` before the call), the wrapping
   and saturating
   methods, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg`; `abs` on the
-  signed integers and the floats; the ten ASCII methods of `u8` (`is_ascii_digit`, ...,
+  signed integers and the floats; `saturating_neg` and `saturating_abs` on the signed
+  integers; the ten ASCII methods of `u8` (`is_ascii_digit`, ...,
   `hex_value`) and the methods of `char`. Each of these is one instruction or intrinsic, or
   a few integer instructions, at the call (`abs` of an integer is the negation of the
   unary minus and a select), and loads no unit. A checked method and `u8.hex_value` answer
@@ -519,8 +521,9 @@ operator asks the contract and not the method name.
 
 ### The built-in statics are static methods
 
-`List.new`, `List.with_capacity`, `HashMap.new`, `Own.alloc`, `f64.from_bits` and
-`f32.from_bits` are static methods on their types -- one rule, not two. They are NAMED
+`List.new`, `List.with_capacity`, `HashMap.new`, `Own.alloc`, `f64.from_bits`,
+`f32.from_bits`, `string.from_bytes`, `char.from_u32`, and `min_value` and `max_value` of
+the eight integer types are static methods on their types -- one rule, not two. They are NAMED
 in one table (`semantics/statics.py:BUILTIN_STATICS`) and each is emitted by its
 container's own narrow handler, because a container static has no `ExtendDef` to resolve
 and so has nothing yet to converge onto. The general path DEFERS to that table rather

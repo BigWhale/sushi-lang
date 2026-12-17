@@ -1,0 +1,20 @@
+# `saturating_neg` is one `llvm.ssub.sat` of 0 and the value, at the call. `saturating_abs`
+# is the same intrinsic and a select. No branch, and no call of a stdlib unit.
+# COMPILER_FLAGS: --opt none --overflow=trap
+# EXPECT_IR_LACKS: neg_i32 @"math$
+# EXPECT_IR_HOLDS: neg_i32 @llvm.ssub.sat.i32
+# EXPECT_IR_LACKS: neg_i32 br i1
+# EXPECT_IR_HOLDS: abs_i16 @llvm.ssub.sat.i16
+# EXPECT_IR_HOLDS: abs_i16 select i1
+# EXPECT_IR_LACKS: abs_i16 br i1
+# EXPECT_STDOUT_EXACT: "2147483647 32767\n"
+
+fn neg_i32(i32 a) i32:
+    return a.saturating_neg()
+
+fn abs_i16(i16 a) i16:
+    return a.saturating_abs()
+
+fn main() i32:
+    println("{neg_i32(-2_147_483_648)} {abs_i16(-32_768)}")
+    return 0

@@ -1,0 +1,18 @@
+# `saturating_neg` and `saturating_abs` on the four signed types. The smallest value gives
+# the largest value, also in the trap mode of the corpus.
+# EXPECT_STDOUT_EXACT: "127 127 -5 5 5 5\n32767 32767\n2147483647 2147483647 0 0\n9223372036854775807 9223372036854775807 -9223372036854775807 9223372036854775807\n"
+
+fn main() i32:
+    let i8 small8 = -128
+    let i8 five = 5
+    let i8 minus_five = -5
+    println("{small8.saturating_neg()} {small8.saturating_abs()} {five.saturating_neg()} {five.saturating_abs()} {minus_five.saturating_neg()} {minus_five.saturating_abs()}")
+    let i16 small16 = -32_768
+    println("{small16.saturating_neg()} {small16.saturating_abs()}")
+    let i32 small32 = -2_147_483_648
+    let i32 zero = 0
+    println("{small32.saturating_neg()} {small32.saturating_abs()} {zero.saturating_neg()} {zero.saturating_abs()}")
+    let i64 small64 = -9_223_372_036_854_775_808
+    let i64 big64 = 9_223_372_036_854_775_807
+    println("{small64.saturating_neg()} {small64.saturating_abs()} {big64.saturating_neg()} {big64.saturating_abs()}")
+    return 0

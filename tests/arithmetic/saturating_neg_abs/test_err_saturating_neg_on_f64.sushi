@@ -1,0 +1,7 @@
+# saturating_neg is a method of the signed integers only: an f64 has none.
+# EXPECT_ERROR_CODE: CE2008
+
+fn main() i32:
+    let f64 x = 1.0
+    println("{x.saturating_neg()}")
+    return 0

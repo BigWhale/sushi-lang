@@ -44,7 +44,8 @@ def test_the_builtin_statics_are_named_in_one_table():
     assert not is_builtin_static("Box", "new")
     assert not is_builtin_static(None, "new")
     assert set(BUILTIN_STATICS) == {"List", "HashMap", "Own", "Iterator", "f64", "f32",
-                                    "string", "char"}
+                                    "string", "char", "i8", "i16", "i32", "i64",
+                                    "u8", "u16", "u32", "u64"}
 
 
 def test_every_primitive_name_stands_before_a_dot():
