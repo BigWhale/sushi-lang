@@ -1,0 +1,32 @@
+# `Sha256.default()` and `Sha512.default()` are fresh states: each gives the same digest
+# as `new()`.
+# EXPECT_STDOUT_EXACT: "true\ntrue\ntrue\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <crypto/sha2>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn same(u8[] a, u8[] b) bool:
+    if (a.len() != b.len()):
+        return false
+    foreach (i64 i in 0..a.len()):
+        if (a[i] != b[i]):
+            return false
+    return true
+
+fn main() i32:
+    let Sha256 a = Sha256.default()
+    a.update("abc".as_bytes())
+    let Sha256 b = Sha256.new()
+    b.update("abc".as_bytes())
+    println(same(a.finish(), b.finish()))
+    let Sha512 c = Sha512.default()
+    c.update("abc".as_bytes())
+    let Sha512 d = Sha512.new()
+    d.update("abc".as_bytes())
+    println(same(c.finish(), d.finish()))
+    let Sha256 e = make@(Sha256)()
+    println(same(e.finish(), Sha256.new().finish()))
+    return 0

@@ -8,6 +8,7 @@ the program stops with RE2026. `Duration` is a signed span of time, and `Instant
 point on the monotonic clock.
 :##
 
+use <default>
 use <sys/platform>
 
 unsafe external "C" as libc because "the sleep and the clocks of the C library":
@@ -143,6 +144,16 @@ Makes a duration of zero.
 :##
 public extend Duration static zero() Duration:
     return Duration(0)
+
+##: The default of `Duration` is the duration of zero, the same as `Duration.zero()`. :##
+extend Duration with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: A duration of zero.
+    :##
+    static fn default() Duration:
+        return Duration(0)
 
 ##:
 Makes a duration from seconds. The value saturates at the limits.

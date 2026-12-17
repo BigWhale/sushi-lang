@@ -14,8 +14,9 @@ BufReader@(R) implements Reader and BufWriter@(W) implements Writer (ruling on #
 2026-09-02). A buffered read MOVES the cursor, so the contracts take `poke self`; the
 console handles are unit variables (`var`, docs/design/unit-storage.md), which is what
 gives `stdout.write(...)` an address to reach. A generic written `@(R: Reader)` therefore
-takes a File, a TcpStream or a BufReader@(File) alike, and a BufReader gets read_all() and
-read_text() from the defaults of Reader. BufReader@(R) also implements BufRead, the contract of a reader that holds a buffer:
+takes a File, a TcpStream or a BufReader@(File) alike. A BufReader writes only
+read_bytes() and gets the other methods of Reader from its defaults; a BufWriter writes
+write_bytes() and flush() and gets write() and writeln() from the defaults of Writer. BufReader@(R) also implements BufRead, the contract of a reader that holds a buffer:
 read_line() and fill(). BufRead is a subperk of Reader, so a generic written
 `@(B: BufRead)` can call read(), read_bytes() and the defaults of Reader too. lines() stays
 a concrete method, because it takes the reader and its answer is a type of this module.
@@ -91,7 +92,8 @@ public extend@(R) BufReader@(R) static new(nom R src, i64 cap) BufReader@(R):
     return BufReader(src, from([]), 0, size, false)
 
 ##:
-A BufReader is a Reader: the two contract methods answer from the window.
+A BufReader is a Reader: read_bytes() answers from the window, and the defaults of Reader
+call it.
 
 The contract takes `poke self` (ruling on #546), which is what a buffered read
 needs -- its cursor moves -- so a generic written `@(R: Reader)` takes a
@@ -120,17 +122,6 @@ extend@(R) BufReader@(R) with Reader:
         let u8[] out = self.window.ss(self.pos, take)
         self.pos := self.pos + take
         return Result.Ok(out)
-
-    ##:
-    Reads what the window still has, as text, through read_text(): a character is never
-    cut, also across a refill, so the text can be up to 3 bytes longer than `max`.
-
-    - Parameter max: The most bytes to take.
-    - Returns: The text taken, empty at end of input.
-    - Errors: IoError, when a refill failed. IoError.InvalidUtf8 when the bytes are not UTF-8.
-    :##
-    fn read(poke self, i64 max) string | IoError:
-        return Result.Ok(self.read_text(max)??)
 
 ##:
 A BufReader is a BufRead: it reads lines out of its window and refills the window.
@@ -337,7 +328,8 @@ public extend@(W) BufWriter@(W) static new(nom W dst, i64 cap) BufWriter@(W):
     return BufWriter(dst, from([]), size)
 
 ##:
-A BufWriter is a Writer: the three contract methods fill and drain the buffer.
+A BufWriter is a Writer: write_bytes() fills the buffer and flush() drains it. write() and
+writeln() are the defaults of Writer, so a line and its newline both go into the buffer.
 
 Nothing is promised to have reached the handle when write() returns; flush() or
 finish() is what promises that. The contract takes `poke self` (ruling on #546),
@@ -383,17 +375,6 @@ extend@(W) BufWriter@(W) with Writer:
         self.drain_if_full()??
         return Result.Ok(~)
 
-    ##:
-    Writes text into the buffer, by the same rule as write_bytes().
-
-    - Parameter data: The text to write.
-    - Returns: Nothing.
-    - Errors: IoError, when a drain or the direct write failed.
-    :##
-    fn write(poke self, string data) ~ | IoError:
-        self.write_bytes(data.as_bytes())??
-        return Result.Ok(~)
-
 ##:
 Drains the buffer if it has reached its size. Every write that goes into the buffer
 goes through this one call.
@@ -417,22 +398,6 @@ extend@(W) BufWriter@(W) send_buffered(poke self) ~ | IoError:
         return Result.Ok(~)
     self.sink.write_bytes(self.buf)??
     self.buf.clear()
-    return Result.Ok(~)
-
-##:
-Writes text and a newline into the buffer.
-
-One append rather than two writes: the newline goes into the same buffer, so a line
-costs no system call of its own.
-
-- Parameter data: The text to write.
-- Returns: Nothing.
-- Errors: IoError, when a drain failed.
-:##
-public extend@(W) BufWriter@(W) write_line(poke self, string data) ~ | IoError:
-    self.buf.extend_str(data)
-    self.buf.push(a'\n')
-    self.drain_if_full()??
     return Result.Ok(~)
 
 ##:

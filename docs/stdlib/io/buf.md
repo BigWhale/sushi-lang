@@ -27,8 +27,14 @@ buffered handle and the plain one alike. A `BufReader@(R)` is also a `BufRead`
 
 | type | constructor | reads / writes | ends with |
 |---|---|---|---|
-| `BufReader@(R)` | `BufReader.new(nom src, i64 cap)` | `read_line`, `read`, `read_bytes`, `read_text`, `read_all`, `fill` | `lines`, `into_inner` |
-| `BufWriter@(W)` | `BufWriter.new(nom dst, i64 cap)` | `write`, `write_bytes`, `write_line`, `flush`, `drain_if_full` | `finish`, `into_inner` |
+| `BufReader@(R)` | `BufReader.new(nom src, i64 cap)` | `read_line`, `read`, `read_bytes`, `read_text`, `readch`, `read_all`, `read_all_bytes`, `fill` | `lines`, `into_inner`, `into_parts` |
+| `BufWriter@(W)` | `BufWriter.new(nom dst, i64 cap)` | `write`, `write_bytes`, `writeln`, `flush`, `drain_if_full` | `finish`, `into_inner` |
+
+A `BufReader` writes only `read_bytes` of `Reader`; it gets `read`, `read_text`, `readch`,
+`read_all` and `read_all_bytes` from the [default methods](contracts.md#the-default-methods).
+A `BufWriter` writes `write_bytes` and `flush` of `Writer`; it gets `write` and `writeln`
+from the defaults. Its own `flush` has a different meaning from the default: it sends the
+buffer, then flushes the handle.
 | `Lines@(R)` | `r.lines()` | `next` | -- |
 
 Both constructors are statics named `new`, and both TAKE the handle: the buffer owns
@@ -80,11 +86,12 @@ character, it reads the missing bytes too, also from the next refill, so the tex
 to 3 bytes longer than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8`.
 `read_line()` gives `IoError.InvalidUtf8` for a line that is not UTF-8.
 
-### `read_all() string | IoError`
+### `read_all() string | IoError` and `read_all_bytes() u8[] | IoError`
 
-Everything left, held in memory at one time. A large input wants `read_line()` in a loop.
-A `BufReader` gets this method from the [default methods](contracts.md#the-default-methods-of-reader)
-of `Reader`; `read_text(max)` comes the same way, and `read()` calls it.
+Everything left, held in memory at one time: the bytes that the window holds, then the rest
+of the handle. A large input wants `read_line()` in a loop. A `BufReader` gets these methods
+from the [default methods](contracts.md#the-default-methods) of `Reader`; `read()`,
+`read_text(max)` and `readch()` come the same way.
 
 ### `fill() bool | IoError`
 
@@ -202,12 +209,13 @@ fn main() i32:
 
 ## Writing
 
-### `write(string data) ~ | IoError`, `write_bytes(u8[] data) ~ | IoError`, `write_line(string data) ~ | IoError`
+### `write(string data) ~ | IoError`, `write_bytes(u8[] data) ~ | IoError`, `writeln(string data) ~ | IoError`
 
 Bytes go into the buffer. Nothing is promised to have reached the handle when these return.
 
-`write_line` appends the newline into the same buffer, so a line costs no system call of its
-own. The buffer drains itself when it reaches `cap`, so a write can answer the `IoError` of
+`write` and `writeln` are the [default methods](contracts.md#the-default-methods) of
+`Writer`, and both call `write_bytes`. `writeln` puts the text and the newline into the same
+buffer, so a line costs no system call of its own. The buffer drains itself when it reaches `cap`, so a write can answer the `IoError` of
 that drain.
 
 A `write` or `write_bytes` of `cap` bytes or more does not go into the buffer. The bytes that
@@ -239,8 +247,8 @@ use <io/buf>
 fn write_report(string path) ~ | IoError:
     let File f = open(path, FileMode.Write())??
     let BufWriter@(File) w = BufWriter.new(nom f, 8192)
-    w.write_line("Mostly Harmless")??
-    w.write_line("")??
+    w.writeln("Mostly Harmless")??
+    w.writeln("")??
     w.write("no newline after this one")??
     w.finish()??                    # the last drain, checked
     return Result.Ok(~)
@@ -335,8 +343,8 @@ fn main() i32:
 ```
 
 The perk is in `<io/buf>` and not in `<io/contracts>`, so a program that does not use
-`<io/buf>` does not read it. `lines()` and `write_line()` stay concrete methods of the
-buffered types: `lines()` takes the reader, and its answer is a type of this module.
+`<io/buf>` does not read it. `lines()` stays a concrete method of `BufReader`: it takes the
+reader, and its answer is a type of this module.
 
 ## Cost
 

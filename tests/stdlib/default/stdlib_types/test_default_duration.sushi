@@ -1,0 +1,15 @@
+# `Duration.default()` is the zero duration, through the type name and through a bound.
+# EXPECT_STDOUT_EXACT: "true 0s\ntrue\n"
+# EXPECT_NO_LEAKS: true
+use <default>
+use <time>
+
+fn make@(T: Default)() T:
+    return T.default()
+
+fn main() i32:
+    let Duration d = Duration.default()
+    println("{d.is_zero()} {d}")
+    let Duration g = make@(Duration)()
+    println(g.is_zero())
+    return 0

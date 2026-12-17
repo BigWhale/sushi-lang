@@ -2,7 +2,7 @@
 # not open gives NetError.Closed. A receive timeout that expires gives NetError.TimedOut.
 # A text that is not an address gives NetError.ResolveFailed. The test has no descriptor
 # check: on macOS a lookup of a name keeps a descriptor of the resolver open.
-# EXPECT_STDOUT_EXACT: "recv_from bad NetError.Closed\nsend_to bad NetError.Closed\nrecv_from timeout NetError.TimedOut\nsend_to not an address NetError.ResolveFailed\n"
+# EXPECT_STDOUT_EXACT: "recv_from bad socket closed\nsend_to bad socket closed\nrecv_from timeout timed out\nsend_to not an address name lookup failed\n"
 # EXPECT_NO_LEAKS: true
 # TIMEOUT_SECONDS: 20
 

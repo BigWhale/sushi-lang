@@ -1,0 +1,18 @@
+# A program that uses a `StringBuilder` as a `Writer` loads `<io/contracts>` and the
+# builder, and no other I/O module than the error modules under the contracts.
+# RUN_IN_FIXTURE_DIR
+# FIXTURE_SUSHI_HOME: home
+# THEN_CLEAN_CACHE: source
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_REBUILT: test_run_builder_writer_units, io/contracts
+# EXPECT_CACHED: sys/platform, net/error, io/error, collections/string_builder
+
+use <collections/string_builder>
+use <io/contracts>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.new()
+    if (sb.writeln("Mostly Harmless").is_err()):
+        return 1
+    print(sb.finish())
+    return 0

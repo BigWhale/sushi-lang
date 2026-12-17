@@ -106,6 +106,18 @@ public extend IpAddr text() string:
         IpAddr.V6(high, low) -> return v6_text(high, low)
 
 ##:
+Writes the address, the same text as `text()`.
+:##
+extend IpAddr with Display:
+    ##:
+    Gives the text of the address.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Whether the address is of the IPv4 family.
 
 - Returns: True for a V4 address.

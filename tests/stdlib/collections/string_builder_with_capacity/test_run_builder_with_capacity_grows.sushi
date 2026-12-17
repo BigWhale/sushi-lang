@@ -1,0 +1,14 @@
+# A builder that gets more bytes than its first capacity grows as one from `new()` does.
+# EXPECT_STDOUT_EXACT: "3000\ntrue\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <collections/string_builder>
+
+fn main() i32:
+    let StringBuilder sb = StringBuilder.with_capacity(4)
+    foreach (i in 0..1000):
+        sb.push("{i % 10}é")
+    let string s = sb.finish()
+    println(s.size())
+    println(s.starts_with("0é1é"))
+    return 0

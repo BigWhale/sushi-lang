@@ -61,6 +61,8 @@ The canonical text, as a plain string — rendering cannot fail. IPv4 prints as 
 - a run of **one** zero group is never compressed, because `::` there is no shorter;
 - an IPv4-mapped address prints in the mixed form, `::ffff:192.168.0.1`.
 
+`IpAddr` implements `Display`: `"{a}"` and `println(a)` give the same text as `a.text()`.
+
 ### `a.is_loopback()`, `a.is_unspecified()`, `a.is_private()`, `a.is_v4()`, `a.is_v6()`, `a.is_v4_mapped()`
 
 The questions an address answers about itself. Each answers a plain `bool`.

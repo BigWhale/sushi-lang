@@ -75,8 +75,8 @@ Three things follow from that, and each surprises somebody:
   the failure of that flush -- so buffering is a separate type that a caller opts into,
   [`BufReader` and `BufWriter`](buf.md).
 
-The contract methods -- `read`, `write`, `flush`, `seek`, and the conveniences over
-them (`read_all`, `readch`, `writeln`, `tell`) -- take `poke self`: the receiver every
+The contract methods -- `read_bytes`, `write_bytes`, `seek`, and the default methods over
+them (`read`, `read_all`, `readch`, `write`, `writeln`, `flush`, `tell`) -- take `poke self`: the receiver every
 `Reader` and `Writer` declares, so that a BUFFERED handle can implement them. A file's
 own position lives in the KERNEL, so the mode costs it nothing, but it does mean the
 handle you write through must be writable storage: a `let` local, a `poke` parameter or
@@ -155,18 +155,19 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 
 | method | signature | provider |
 |---|---|---|
-| `read` | `(poke self, i64 max) string \| IoError` -- one read, as text | `Reader` |
 | `read_bytes` | `(poke self, i64 max) u8[] \| IoError` -- one read, as bytes | `Reader` |
-| `write` | `(poke self, string data) ~ \| IoError` -- every byte, or an error | `Writer` |
-| `write_bytes` | `(poke self, u8[] data) ~ \| IoError` | `Writer` |
-| `flush` | `(poke self) ~ \| IoError` -- a successful no-op on a descriptor | `Writer` |
-| `seek` | `(poke self, i64 offset, SeekFrom origin) i64 \| IoError` -- answers the NEW position | `Seek` |
-| `read_text` | `(poke self, i64 max) string \| IoError` -- one read, as text; never cuts a character | `Reader` (default) |
+| `read` | `(poke self, i64 max) string \| IoError` -- one read, as text; never cuts a character | `Reader` (default) |
+| `read_text` | `(poke self, i64 max) string \| IoError` -- the body of `read` | `Reader` (default) |
+| `readch` | `(poke self) string \| IoError` -- one character, as text | `Reader` (default) |
 | `read_all` | `(poke self) string \| IoError` -- the whole file, from the current position | `Reader` (default) |
+| `read_all_bytes` | `(poke self) u8[] \| IoError` -- the whole file as bytes, in one buffer | `Reader` (`File` writes its own) |
+| `write_bytes` | `(poke self, u8[] data) ~ \| IoError` -- every byte, or an error | `Writer` |
+| `write` | `(poke self, string data) ~ \| IoError` -- every byte, or an error | `Writer` (default) |
+| `writeln` | `(poke self, string data) ~ \| IoError` -- the text and a newline | `Writer` (default) |
+| `flush` | `(poke self) ~ \| IoError` -- a successful no-op on a descriptor | `Writer` (default) |
+| `seek` | `(poke self, i64 offset, SeekFrom origin) i64 \| IoError` -- answers the NEW position | `Seek` |
+| `tell` | `(poke self) i64 \| IoError` -- the position; it does not move | `Seek` (default) |
 | `readln` | `() Maybe@(string) \| IoError` -- one line, newline stripped; `None` at the end | `File` |
-| `readch` | `(poke self) string \| IoError` -- one character, as text | `File` |
-| `writeln` | `(poke self, string data) ~ \| IoError` | `File` |
-| `tell` | `(poke self) i64 \| IoError` | `File` |
 | `read_at` | `(i64 offset, i64 count) u8[] \| IoError` -- one read at an offset; the position does not move | `File` |
 | `write_at` | `(i64 offset, u8[] data) i64 \| IoError` -- all the bytes at an offset, answers the length; the position does not move | `File` |
 | `share` | `() File \| IoError` -- `dup(2)`: a second OWNER over the SAME open file description, so the offset is SHARED | `File` |
@@ -175,8 +176,7 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `close` | `(nom self) ~ \| IoError` -- CONSUMES the handle | `File` |
 
 A `File` closes itself when its owner leaves scope, so `close()` is only needed where the
-failure has to be SEEN. The contract methods and `read_all`, `readch`, `writeln` and
-`tell` take `poke self`, so the handle must be writable storage. `readln`, `read_at`,
+failure has to be SEEN. The contract methods and their defaults take `poke self`, so the handle must be writable storage. `readln`, `read_at`,
 `write_at`, `share`, `is_open` and `is_terminal` take a plain borrow. `close()` takes
 `nom self` and CONSUMES the handle.
 
@@ -185,14 +185,15 @@ yielding lines is one system call per line, which is the cost the buffer exists 
 remove. `readln()` is the one-line unbuffered read and can serve in a pinch;
 [`BufReader.lines()`](buf.md) is what a loop wants.
 
-### read and read_all
+### read, read_all and read_all_bytes
 
-`read(max)` is ONE read and answers what arrived; `read_all()` loops until the end and
-answers the rest of the file from the current position.
+`read(max)` is ONE read and answers what arrived; `read_all()` answers the rest of the file
+from the current position, as text, and `read_all_bytes()` as bytes.
 
 ```sushi
 fn File.read(i64 max) string | IoError
 fn File.read_all() string | IoError
+fn File.read_all_bytes() u8[] | IoError
 ```
 
 `read()`'s bound counts BYTES, and `read()` never cuts a character: when the last bytes
@@ -200,9 +201,13 @@ start a character, it reads the missing bytes too, so the text can be up to 3 by
 than `max`. Bytes that are not UTF-8 give `IoError.InvalidUtf8` with the offset of the first
 bad byte; `read_bytes()` gives the exact bytes. An EMPTY answer is the end of input -- a SHORT answer is not, because a
 pipe hands over whatever has arrived so far. `read_all()` holds the whole answer in memory
-at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). `read_all()` and
-`read_text(max)` are [default methods](contracts.md#the-default-methods-of-reader) of
-`Reader`, so each `Reader` has them; `File.read()` calls `self.read_text(max)`.
+at once; a large file wants `read()` in a loop, or [`BufReader`](buf.md). `read()`,
+`read_all()` and `read_text(max)` are [default methods](contracts.md#the-default-methods)
+of `Reader`, so each `Reader` has them. `File` writes its own `read_all_bytes()`: for a
+regular file it makes one buffer of the size of the rest, through `fd_read_all`, and does
+not join chunks. The default `read_all()` calls it, so `read_all()` on a `File` gets the
+one buffer too. For a 10 MiB file the peak memory is 12.0 MB in the place of 14.2 MB with
+the chunked default; the time is the same (about 11 ms, from the page cache).
 
 **Example:** the whole file, in a helper that carries the channel.
 
@@ -301,6 +306,11 @@ fn File.write(string data) ~ | IoError
 fn File.writeln(string data) ~ | IoError
 fn File.write_bytes(u8[] data) ~ | IoError
 ```
+
+`write_bytes` is the method that `File` writes. `write` and `writeln` are
+[default methods](contracts.md#the-default-methods) of `Writer`: `write` gives the bytes
+of the string to `write_bytes` with no copy, and `writeln` calls `write` two times, one time
+for the text and one time for the newline.
 
 A write answers `~` and never a count: the primitive underneath LOOPS past a short write,
 so every byte has gone or the call is an error. That is why there is no partial-write case

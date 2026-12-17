@@ -12,29 +12,12 @@ from .types import get_list_element_type, get_list_data_ptr
 
 def emit_list_reserve(codegen: Any, list_ptr: ir.Value, _list_type: StructType,
                       args: Sequence[ir.Value]) -> ir.Value:
-    """`list.reserve(additional)`: the capacity fits the length and `additional` more
-    elements, exactly. A negative `additional` counts as zero."""
-    from sushi_lang.backend.expressions import memory
+    """`list.reserve(additional)`: the one emitter of `T[].reserve`, on the same descriptor."""
+    from sushi_lang.backend.types.arrays.methods.core import emit_dynamic_array_reserve
 
-    element_llvm_type = get_list_element_type(codegen, list_ptr.type.pointee)
-    data_ptr_ptr = get_list_data_ptr(codegen.builder, list_ptr)
-
-    current_len = gep_utils.load_len(codegen, list_ptr, "current_len")
-    current_cap = gep_utils.load_cap(codegen, list_ptr, "current_cap")
-    data_ptr = codegen.builder.load(data_ptr_ptr, name="data_ptr")
-
-    count = codegen.utils.count_as_length(args[0])
-    zero = ir.Constant(count.type, 0)
-    count = codegen.builder.select(
-        codegen.builder.icmp_signed("<", count, zero, name="reserve_negative"), zero, count,
-        name="reserve_count")
-    needed_cap = codegen.builder.add(current_len, count, name="needed_cap")
-
-    memory.emit_grow_to_fit(
-        codegen, data_ptr=data_ptr, data_ptr_ptr=data_ptr_ptr, header=list_ptr,
-        current_cap=current_cap, count=needed_cap, element_llvm_type=element_llvm_type,
-        policy=memory.GrowPolicy.EXACT)
-
+    emit_dynamic_array_reserve(codegen, list_ptr,
+                               get_list_element_type(codegen, list_ptr.type.pointee),
+                               codegen.utils.count_as_length(args[0]))
     return blank(codegen)
 
 

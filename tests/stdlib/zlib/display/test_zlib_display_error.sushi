@@ -1,0 +1,11 @@
+# Display on ZError gives the text() form, without the payloads.
+# EXPECT_STDOUT_EXACT: "truncated input\nchecksum mismatch\n"
+# EXPECT_NO_LEAKS: true
+
+use <compression/zlib>
+
+fn main() i32:
+    let ZError e = ZError.Truncated(7)
+    println("{e}")
+    println(ZError.BadChecksum(1, 2))
+    return 0

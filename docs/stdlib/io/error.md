@@ -70,6 +70,21 @@ public error FileError:
     InvalidUtf8(i64)    # a line is not UTF-8: the offset of the first bad sequence
 ```
 
+`e.text()` gives one stable line for a `FileError`. The text does not include the payload, so a caller can compare it. `FileError` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `NotFound` | `not found` |
+| `PermissionDenied` | `permission denied` |
+| `AlreadyExists` | `already exists` |
+| `IsDirectory` | `is a directory` |
+| `DiskFull` | `disk full` |
+| `TooManyOpen` | `too many open files` |
+| `InvalidPath` | `invalid path` |
+| `IOError` | `input or output error` |
+| `Other` | `other error` |
+| `InvalidUtf8(_)` | `not UTF-8` |
+
 `FileError` is what the path utilities (`stat`, `walk`, `mkdir_all`, `remove_all`,
 `remove`, `read_dir`, `file_size`) and the `fd_*` primitives answer. `exists`, `is_file`
 and `is_dir` answer a bare `bool` and have no error arm.
@@ -102,8 +117,8 @@ use <io/error>
 use <sys/platform>
 
 fn main() i32:
-    println(FileError.from_errno(ENOTDIR))     # FileError.InvalidPath
-    println(FileError.from_errno(0))           # FileError.Other
+    println(FileError.from_errno(ENOTDIR))     # invalid path
+    println(FileError.from_errno(0))           # other error
     return 0
 ```
 

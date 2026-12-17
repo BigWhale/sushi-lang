@@ -1,0 +1,35 @@
+# Writer gives write(), writeln() and flush() as default methods. A user type that writes
+# only write_bytes() has all three, on a direct call and through a generic over Writer.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "w 7\nw 8\nw 1\nw 3\nw 1\n[Mostly Harmless\nend\n]\n"
+use <io/contracts>
+
+struct Sink:
+    u8[] got
+
+extend Sink with Writer:
+    fn write_bytes(poke self, u8[] data) ~ | IoError:
+        println("w {data.len()}")
+        self.got.extend(data)
+        return Result.Ok(~)
+
+fn emit@(W: Writer)(poke W dst, string line) ~ | IoError:
+    dst.writeln(line)??
+    dst.flush()??
+    return Result.Ok(~)
+
+fn run() ~ | IoError:
+    let Sink s = Sink(from([]))
+    s.write("Mostly ")??
+    s.writeln("Harmless")??
+    emit(poke s, "end")??
+    s.flush()??
+    let string got = string.from_bytes(nom s.got.clone()).realise("?")
+    println("[{got}]")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1

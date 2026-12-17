@@ -1,0 +1,14 @@
+# MsgValue.text() writes a value on one line, and Display gives the same text.
+# EXPECT_STDOUT_EXACT: "[1,"a",nil]\n[1,"a",nil]\n[1,"a",nil]\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn main() i32:
+    let MsgValue[] items = from([MsgValue.Int(1), MsgValue.Str("a"), MsgValue.Nil()])
+    let MsgValue v = MsgValue.Arr(items)
+    println(v.text())
+    println("{v}")
+    println(v)
+    println(MsgValue.Bool(true))
+    return 0

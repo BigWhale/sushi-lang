@@ -14,30 +14,30 @@ fn every_byte() u8[]:
     return out
 
 fn main() i32:
-    println(show(MsgValue.Nil()))
-    println(show(MsgValue.Bool(true)))
-    println(show(MsgValue.Bool(false)))
-    println(show(MsgValue.Int(0)))
-    println(show(MsgValue.Int(-1)))
-    println(show(MsgValue.Int(-9223372036854775807 - 1)))
-    println(show(MsgValue.Int(9223372036854775807)))
-    println(show(MsgValue.UInt(18446744073709551615)))
-    println(show(MsgValue.Float(3.14)))
-    println(show(MsgValue.Float(-0.0)))
-    println(show(MsgValue.Float(-2.5)))
-    println(show(MsgValue.Str("")))
-    println(show(MsgValue.Str("Mostly Harmless")))
-    println(show(MsgValue.Str("a\"b\\c")))
-    println(show(MsgValue.Str("caf\u00e9 \u00df")))
-    println(show(MsgValue.Bin(from([]))))
-    println(show(MsgValue.Bin(every_byte())))
-    println(show(MsgValue.Arr(from([]))))
-    println(show(MsgValue.Map(from([]))))
+    println(MsgValue.Nil().text())
+    println(MsgValue.Bool(true).text())
+    println(MsgValue.Bool(false).text())
+    println(MsgValue.Int(0).text())
+    println(MsgValue.Int(-1).text())
+    println(MsgValue.Int(-9223372036854775807 - 1).text())
+    println(MsgValue.Int(9223372036854775807).text())
+    println(MsgValue.UInt(18446744073709551615).text())
+    println(MsgValue.Float(3.14).text())
+    println(MsgValue.Float(-0.0).text())
+    println(MsgValue.Float(-2.5).text())
+    println(MsgValue.Str("").text())
+    println(MsgValue.Str("Mostly Harmless").text())
+    println(MsgValue.Str("a\"b\\c").text())
+    println(MsgValue.Str("caf\u00e9 \u00df").text())
+    println(MsgValue.Bin(from([])).text())
+    println(MsgValue.Bin(every_byte()).text())
+    println(MsgValue.Arr(from([])).text())
+    println(MsgValue.Map(from([])).text())
 
     let MsgValue[] deep = from([MsgValue.Int(3), MsgValue.Arr(from([MsgValue.Nil()]))])
     let MsgValue[] mid = from([MsgValue.Int(2), MsgValue.Arr(deep), MsgValue.Map(from([]))])
     let MsgValue[] top = from([MsgValue.Int(1), MsgValue.Arr(mid), MsgValue.Arr(from([]))])
-    println(show(MsgValue.Arr(top)))
+    println(MsgValue.Arr(top).text())
 
     let (MsgValue, MsgValue)[] inner = from([
         (MsgValue.Str("bin"), MsgValue.Bin(from([0, 255]))),
@@ -51,5 +51,5 @@ fn main() i32:
         (MsgValue.Str("m"), MsgValue.Map(middle)),
         (MsgValue.Nil(), MsgValue.Arr(from([MsgValue.Map(from([])), MsgValue.Str("x")])))
     ])
-    println(show(MsgValue.Map(outer)))
+    println(MsgValue.Map(outer).text())
     return 0

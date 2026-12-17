@@ -237,7 +237,7 @@ def _check_an_index(validator: 'TypeValidator', node: e.Call, array_type: ArrayR
 
 
 def _an_index(validator: 'TypeValidator', node: e.Call, array_type: ArrayReceiver) -> None:
-    """`get(i)`, `remove(i)`, `truncate(n)`: one index position."""
+    """`get(i)`, `remove(i)`, `truncate(n)`, `reserve(n)`: one index position."""
     _check_an_index(validator, node, array_type, 0, bounded=True)
 
 
@@ -560,6 +560,8 @@ _ARRAY_METHODS: dict[str, ArraySpec] = {
     "truncate": ArraySpec(1, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.BLANK),
                           arguments=_an_index),
     "capacity": ArraySpec(0, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.I64)),
+    "reserve": ArraySpec(1, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.BLANK),
+                         arguments=_an_index),
     # The `List@(T)` contract (ruling R3): `insert` answers `Result@(~, StdError)`, and
     # `remove` answers `Maybe@(T)`.
     "insert": ArraySpec(2, Receiver.DYNAMIC, _the_checked_insert,

@@ -1,0 +1,21 @@
+# Display on Url, UrlError and IpAddr gives the text() form: a hole and println
+# print the same text as text().
+# EXPECT_STDOUT_EXACT: "http://example.com:8080/a?q#f\nhttp://example.com:8080/a?q#f\nno host\nbad port\n127.0.0.1 ::1 ::ffff:10.0.0.1\n2001:db8::1\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+use <net/ip>
+
+fn main() i32:
+    let Url u = parse_url("HTTP://Example.COM:8080/a?q#f").realise(Url("", false, "", "", 0, "", "", ""))
+    println("{u}")
+    println(u)
+    match parse_url("http:/x"):
+        Result.Ok(_) -> println("parsed")
+        Result.Err(e) -> println("{e}")
+    let UrlError e = UrlError.BadPort
+    println(e)
+    let IpAddr mapped = parse_ip("::ffff:10.0.0.1").realise(V6_ANY)
+    println("{V4_LOOPBACK} {V6_LOOPBACK} {mapped}")
+    println(parse_ip("2001:db8:0:0:0:0:0:1").realise(V6_ANY))
+    return 0

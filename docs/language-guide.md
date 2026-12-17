@@ -2161,8 +2161,8 @@ use <io/buf>
 fn write_report(string path, i32 count) ~ | IoError:
     let File f = open(path, FileMode.Write())??
     let BufWriter@(File) w = BufWriter.new(nom f, 8192)
-    w.write_line("Report")??
-    w.write_line("Items processed: {count}")??
+    w.writeln("Report")??
+    w.writeln("Items processed: {count}")??
     w.finish()??               # the ONE drain, and its failure is seen
     return Result.Ok(~)
 

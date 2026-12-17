@@ -1,0 +1,11 @@
+# Display on MpError gives the text() form, without the payloads.
+# EXPECT_STDOUT_EXACT: "truncated input\nbytes after the root value\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn main() i32:
+    let MpError e = MpError.Truncated(3)
+    println("{e}")
+    println(MpError.Trailing(1))
+    return 0

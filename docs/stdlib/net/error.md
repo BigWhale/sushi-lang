@@ -31,6 +31,26 @@ public error NetError:
     Interrupted          MessageTooLarge      Other
 ```
 
+`e.text()` gives one stable line for a `NetError`. `NetError` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `ConnectionRefused` | `connection refused` |
+| `ConnectionReset` | `connection reset` |
+| `TimedOut` | `timed out` |
+| `Closed` | `socket closed` |
+| `AddressInUse` | `address in use` |
+| `AddressNotAvailable` | `address not available` |
+| `NetworkUnreachable` | `network unreachable` |
+| `HostUnreachable` | `host unreachable` |
+| `ResolveFailed` | `name lookup failed` |
+| `PermissionDenied` | `permission denied` |
+| `TooManyOpen` | `too many open files` |
+| `InvalidAddress` | `invalid address` |
+| `Interrupted` | `interrupted` |
+| `MessageTooLarge` | `message too large` |
+| `Other` | `other error` |
+
 A variant is only ever appended, so that the order stays the same. `NetError.from_errno`
 is the one map from an `errno` number to a variant; each wrapper of the C library in
 `<net/socket>` calls it with the `errno` of the call that failed. The mapping is on the

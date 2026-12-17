@@ -13,7 +13,7 @@ fn main() i32:
         (MsgValue.Int(1), MsgValue.Nil())
     ])
     let MsgValue m = MsgValue.Map(pairs)
-    println(show(m))
+    println(m.text())
     let i64 at = map_index(m, "b").realise(-1)
     println("index b {at}")
     let string got = map_get_str(m, "s").realise("none")
@@ -21,20 +21,20 @@ fn main() i32:
     let bool flag = map_get_bool(m, "b").realise(false)
     println("bool b {flag}")
     match map_get(m, "s"):
-        Maybe.Some(v) -> println("get s {show(v)}")
+        Maybe.Some(v) -> println("get s {v.text()}")
         Maybe.None() -> println("get s none")
     let bool absent = map_index(m, "1").is_none()
     println("int key 1 is not a string key {absent}")
 
     let MsgValue empty = MsgValue.Map(from([]))
-    println(show(empty))
+    println(empty.text())
 
     let (MsgValue, MsgValue)[] outer_pairs = from([
         (MsgValue.Str("in"), m),
         (MsgValue.Str("none"), empty)
     ])
     let MsgValue outer = MsgValue.Map(outer_pairs)
-    println(show(outer))
+    println(outer.text())
     let MsgValue copy = outer.clone()
-    println("copy {show(copy)}")
+    println("copy {copy.text()}")
     return 0

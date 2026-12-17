@@ -47,6 +47,13 @@ public error HexError:
     BadDigit(i64)   # the byte offset of the first byte that is not a hex digit
 ```
 
+`e.text()` gives one stable line for a `HexError`. The text does not include the payload, so a caller can compare it. `HexError` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `OddLength` | `odd count of digits` |
+| `BadDigit(_)` | `byte is not a hex digit` |
+
 ## Functions
 
 ### `encode(u8[] data) -> string`

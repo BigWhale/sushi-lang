@@ -1,7 +1,7 @@
 # sock_tcp_connect, sock_tcp_listen and sock_udp_bind with a host that does not resolve
 # give NetError.ResolveFailed. The test has no descriptor check: on macOS a lookup of a
 # name keeps a descriptor of the resolver open.
-# EXPECT_STDOUT_EXACT: "connect NetError.ResolveFailed\nlisten NetError.ResolveFailed\nudp NetError.ResolveFailed\n"
+# EXPECT_STDOUT_EXACT: "connect name lookup failed\nlisten name lookup failed\nudp name lookup failed\n"
 # EXPECT_NO_LEAKS: true
 # TIMEOUT_SECONDS: 20
 

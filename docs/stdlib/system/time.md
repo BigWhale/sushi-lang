@@ -141,6 +141,8 @@ write the field. Use the statics and the methods.
 - **`Display` gives seconds.** The text is the whole seconds, then a `.` and the fraction
   when the fraction is not zero, then `s`. The fraction has no trailing zeros: `1.5s`,
   `0s`, `-0.25s`, `3600s`, `0.000000001s`.
+- **`Default` gives zero.** With `use <default>`, `Duration.default()` is the duration of
+  zero, the same as `Duration.zero()`.
 - **`==` and `<` compare the nanoseconds.** `Duration.from_millis(1000) == Duration.from_secs(1)`
   is `true`.
 

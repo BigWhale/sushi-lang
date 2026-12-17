@@ -1,0 +1,46 @@
+# `Sha256` and `Sha512` satisfy `Writer`. Text through `write`, `writeln` and
+# `write_bytes`, also through a generic, gives the same digest as `update` on the same
+# bytes. `write("abc")` gives the FIPS 180-4 vector.
+# EXPECT_STDOUT_EXACT: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\nsha256: ok\nsha512: ok\n"
+# EXPECT_NO_LEAKS
+# EXPECT_RUNTIME_EXIT: 0
+use <crypto/sha2>
+use <encoding/hex>
+use <io/contracts>
+
+fn emit@(W: Writer)(poke W dst) ~ | IoError:
+    dst.writeln("Mostly Harmless")??
+    dst.write("42")??
+    dst.write_bytes(from([0xff as u8, 0x00]))??
+    dst.flush()??
+    return Result.Ok(~)
+
+fn wanted() u8[]:
+    let u8[] all = from([])
+    all.extend_str("Mostly Harmless\n42")
+    all.push(0xff as u8)
+    all.push(0x00 as u8)
+    return all
+
+fn main() i32:
+    let Sha256 abc = Sha256.new()
+    if (abc.write("abc").is_err()):
+        return 1
+    println(encode(abc.finish()))
+
+    let Sha256 a = Sha256.new()
+    if (emit(poke a).is_err()):
+        return 1
+    let Sha256 b = Sha256.new()
+    b.update(wanted())
+    if (encode(a.finish()) == encode(b.finish())):
+        println("sha256: ok")
+
+    let Sha512 c = Sha512.new()
+    if (emit(poke c).is_err()):
+        return 1
+    let Sha512 d = Sha512.new()
+    d.update(wanted())
+    if (encode(c.finish()) == encode(d.finish())):
+        println("sha512: ok")
+    return 0

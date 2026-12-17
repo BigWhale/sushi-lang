@@ -16,7 +16,7 @@ The import brings `NetError`, the channel the constructors and the domain method
 
 `net/tcp` is a **Sushi-source** standard-library module: it ships as bundled `.sushi` source and is merged as a compilation unit when you import it. It composes the `<net/socket>` primitives, and a struct here is a typed name for a descriptor and carries nothing else.
 
-The two constructors are free functions; everything with a receiver is an extension method with an error channel, so a call site handles each one with `??`, `.realise(default)`, `match` or `.is_ok()`. The domain methods -- `accept`, `send`, the addresses, the timeouts, `close` -- answer `| NetError`. The contract methods a `TcpStream` shares with a `File` (`read`, `read_bytes`, `write`, `write_bytes`, `flush`, see [I/O Contracts](../io/contracts.md)) and `share()` answer `| IoError`.
+The two constructors are free functions; everything with a receiver is an extension method with an error channel, so a call site handles each one with `??`, `.realise(default)`, `match` or `.is_ok()`. The domain methods -- `accept`, `send`, the addresses, the timeouts, `close` -- answer `| NetError`. The contract methods a `TcpStream` shares with a `File` (`read`, `read_bytes`, `read_text`, `readch`, `read_all`, `read_all_bytes`, `write`, `write_bytes`, `writeln`, `flush`, see [I/O Contracts](../io/contracts.md)) and `share()` answer `| IoError`. A `TcpStream` writes only `read_bytes` and `write_bytes`; the other contract methods are the default methods of `Reader` and `Writer`.
 
 ## Types
 
