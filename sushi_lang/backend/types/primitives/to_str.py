@@ -10,19 +10,19 @@ from sushi_lang.internals.errors import raise_internal_error
 
 
 _TYPE_CONVERSION_SPECS = {
-    BuiltinType.I8: ('integer', True, 8),
-    BuiltinType.I16: ('integer', True, 16),
-    BuiltinType.I32: ('integer', True, 32),
-    BuiltinType.I64: ('integer', True, 64),
-    BuiltinType.U8: ('integer', False, 8),
-    BuiltinType.U16: ('integer', False, 16),
-    BuiltinType.U32: ('integer', False, 32),
-    BuiltinType.U64: ('integer', False, 64),
-    BuiltinType.F32: ('float', False, 32),  # is_double=False
-    BuiltinType.F64: ('float', True, 64),   # is_double=True
-    BuiltinType.BOOL: ('bool', None, None),
-    BuiltinType.CHAR: ('char', None, None),
-    BuiltinType.STRING: ('string', None, None),
+    BuiltinType.I8: ('integer', True),
+    BuiltinType.I16: ('integer', True),
+    BuiltinType.I32: ('integer', True),
+    BuiltinType.I64: ('integer', True),
+    BuiltinType.U8: ('integer', False),
+    BuiltinType.U16: ('integer', False),
+    BuiltinType.U32: ('integer', False),
+    BuiltinType.U64: ('integer', False),
+    BuiltinType.F32: ('float', False),  # is_double=False
+    BuiltinType.F64: ('float', True),   # is_double=True
+    BuiltinType.BOOL: ('bool', None),
+    BuiltinType.CHAR: ('char', None),
+    BuiltinType.STRING: ('string', None),
 }
 
 
@@ -32,7 +32,7 @@ def _emit_generic_to_str(prim_type: BuiltinType) -> Any:
     if not spec:
         raise_internal_error("CE0073", type=prim_type)
 
-    kind, param1, param2 = spec
+    kind, param1 = spec
 
     def emitter(codegen: Any, args: Sequence[ir.Value], receiver_value: ir.Value,
                receiver_type: ir.Type) -> ir.Value:
@@ -41,7 +41,7 @@ def _emit_generic_to_str(prim_type: BuiltinType) -> Any:
             raise_internal_error("CE0078", got=len(args))
 
         if kind == 'integer':
-            return codegen.runtime.formatting.emit_integer_to_string(receiver_value, is_signed=param1, bit_width=param2)
+            return codegen.runtime.formatting.emit_integer_to_string(receiver_value, is_signed=param1)
         elif kind == 'float':
             return codegen.runtime.formatting.emit_float_to_string(receiver_value, is_double=param1)
         elif kind == 'bool':

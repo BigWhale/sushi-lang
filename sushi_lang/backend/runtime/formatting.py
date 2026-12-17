@@ -201,7 +201,7 @@ class FormattingOperations:
         """
         self.emit_print_value(self.emit_bool_to_string(v), is_line=is_line)
 
-    def emit_integer_to_string(self, int_value: ir.Value, is_signed: bool, bit_width: int) -> ir.Value:
+    def emit_integer_to_string(self, int_value: ir.Value, is_signed: bool) -> ir.Value:
         """The decimal text of an integer as a fresh owned string (`emit_int_text`)."""
         if self.codegen.builder is None:
             raise_internal_error("CE0009")
