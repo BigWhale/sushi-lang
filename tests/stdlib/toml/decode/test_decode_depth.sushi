@@ -1,0 +1,40 @@
+# Arrays, inline tables and tables nest 128 levels at most. Level 129 is TooDeep, also for
+# a hostile input of 100000 open brackets, and also for a dotted key or a header with too
+# many parts.
+# EXPECT_STDOUT_EXACT: "ok 128 arrays\nerror nesting too deep at 1:133\nerror nesting too deep at 1:133\nok 128 inline tables\nerror nesting too deep at 1:645\nok key\nerror nesting too deep at 1:1\nok header\nerror nesting too deep at 1:1\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/show"
+
+fn nested(string open, string close, i64 n) string:
+    let string text = "a = "
+    foreach(_ in 0..n):
+        text := text.concat(open)
+    text := text.concat("1")
+    foreach(_ in 0..n):
+        text := text.concat(close)
+    return text
+
+fn dotted(i64 n) string:
+    let string text = "k"
+    foreach(_ in 1..n):
+        text := text.concat(".k")
+    return text
+
+fn check(string label, string text) ~:
+    match decode(text):
+        Result.Ok(_) -> println("ok {label}")
+        Result.Err(e) -> println(describe(e))
+
+fn main() i32:
+    check("128 arrays", nested("[", "]", 128))
+    check("129 arrays", nested("[", "]", 129))
+    check("hostile", nested("[", "]", 100000))
+    check("128 inline tables", nested("\{b = ", "\}", 128))
+    check("129 inline tables", nested("\{b = ", "\}", 129))
+    check("key", dotted(129).concat(" = 1"))
+    check("key", dotted(130).concat(" = 1"))
+    check("header", "[".concat(dotted(128)).concat("]"))
+    check("header", "[".concat(dotted(129)).concat("]"))
+    return 0

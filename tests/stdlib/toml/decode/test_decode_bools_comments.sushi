@@ -1,0 +1,23 @@
+# Booleans, comments, CRLF line ends, an empty document and a leading byte order mark. A
+# lone carriage return and a control character in a comment are errors, and so is a
+# second value on one line.
+# EXPECT_STDOUT_EXACT: "{ a = true, b = false }\n{ a = 1, b = 2 }\n{}\n{}\n{ a = 1 }\n{ a = 1 }\nerror control character at 1:6\nerror control character at 1:4\nerror control character at 1:2\nerror unexpected character at 1:5\nerror unexpected character at 1:9\nerror unexpected character at 1:7\nerror unexpected character at 1:5\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("a = true # comment\nb = false\n")
+    show("a = 1\r\nb = 2\r\n# end\r\n")
+    show("")
+    show("  \n\t# only a comment\n\n")
+    show("\uFEFFa = 1")
+    show("a = 1 #\ttab é\n")
+    show("a = 1\rb = 2")
+    show("# x\x01\na = 1")
+    show("#\x7f")
+    show("a = tru")
+    show("a = truex")
+    show("a = 1 b = 2")
+    show("a = True")
+    return 0

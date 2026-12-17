@@ -1,0 +1,54 @@
+# A package manifest decodes, and the readers walk it: a string at a path, an array of
+# strings, an inline table, and an array of tables.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "bento-package 0.1.0\nMostly Harmless: a package that does one thing.\nauthors 2: Arthur Dent <arthur@example.org>, Ford Prefect\nedition 2026\nbabel-fish 0.4 [translate, ears]\nflags [--overflow=wrap, --warn-unused]\nbin guide src/guide.sushi\nbin towel src/towel.sushi\nkeys package,dependencies,build,bin\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use <io/files>
+
+fn text_of(TomlValue v) string:
+    match v:
+        TomlValue.Str(s) -> return s.clone()
+        _ -> return "{v}"
+
+fn join(TomlValue[] items) string:
+    let string[] parts = from([])
+    foreach(i in 0..items.len()):
+        parts.push(text_of(items[i]))
+    return ", ".join(parts)
+
+fn run() ~ | TomlError:
+    let i32 fd = fd_open("nori.toml", 0, 0).realise(-1)
+    let u8[] bytes = fd_read_all(fd).realise(from([]))
+    if (fd_close(fd).is_err()):
+        println("close failed")
+    let TomlTable doc = decode_bytes(bytes)??
+    let TomlTable pkg = doc.get_table("package").realise(TomlTable.new())
+    println("{pkg.get_str("name").realise("?")} {pkg.get_str("version").realise("?")}")
+    println(doc.at(from(["package", "description"])).realise(TomlValue.Str("?")).to_str().replace("\"", ""))
+    let TomlValue[] authors = pkg.get_arr("authors").realise(from([]))
+    println("authors {authors.len()}: {join(authors)}")
+    println("edition {pkg.get_int("edition").realise(0)}")
+    let TomlTable fish = doc.at(from(["dependencies", "babel-fish"])).realise(TomlValue.Table(TomlTable.new())).table_or_empty()
+    println("babel-fish {fish.get_str("version").realise("?")} [{join(fish.get_arr("features").realise(from([])))}]")
+    println("flags [{join(doc.get_table("build").realise(TomlTable.new()).get_arr("flags").realise(from([])))}]")
+    let TomlValue[] bins = doc.get_arr("bin").realise(from([]))
+    foreach(i in 0..bins.len()):
+        match bins[i]:
+            TomlValue.Table(b) -> println("bin {b.get_str("name").realise("?")} {b.get_str("path").realise("?")}")
+            _ -> println("bin ?")
+    println("keys {",".join(doc.keys())}")
+    return Result.Ok(~)
+
+extend TomlValue table_or_empty() TomlTable:
+    match self:
+        TomlValue.Table(t) -> return t.clone()
+        _ -> return TomlTable.new()
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) ->
+            println("error {e}")
+            return 1

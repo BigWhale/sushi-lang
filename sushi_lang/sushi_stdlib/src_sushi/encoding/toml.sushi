@@ -689,3 +689,1188 @@ Tells if a byte can stand in a bare key: `A-Z`, `a-z`, `0-9`, `_` or `-`.
 :##
 fn is_bare_byte(i64 b) bool:
     return (b >= 0x41 and b <= 0x5a) or (b >= 0x61 and b <= 0x7a) or (b >= 0x30 and b <= 0x39) or b == 0x5f or b == 0x2d
+
+##:
+Decodes one TOML document.
+
+- Parameter text: The document.
+- Returns: The root table. Each table keeps its keys in the file order.
+- Errors: A `TomlError` with the line and the column of the first fault.
+- Example:
+```sushi
+match decode("[package]\nname = \"sushi\"\n"):
+    Result.Ok(doc) -> println(doc)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn decode(string text) TomlTable | TomlError:
+    let u8[] bytes = text.as_bytes()
+    return Result.Ok(parse_document(bytes)??)
+
+##:
+Decodes one TOML document from bytes. The bytes must be UTF-8.
+
+- Parameter bytes: The document.
+- Returns: The root table.
+- Errors: `TomlError.BadUtf8` with the byte offset of the first bad sequence, else the
+  errors of `decode`.
+- Example:
+```sushi
+let u8[] bytes = from([a'x', a' ', a'=', a' ', a'1'])
+match decode_bytes(bytes):
+    Result.Ok(doc) -> println(doc.get_int("x").realise(0))
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn decode_bytes(u8[] bytes) TomlTable | TomlError:
+    match string.from_bytes(nom bytes.clone()):
+        Result.Ok(nom text) -> return Result.Ok(decode(text)??)
+        Result.Err(Utf8Error.Invalid(offset)) -> return Result.Err(TomlError.BadUtf8(offset))
+
+##: The read position of the decoder, and the line and the column of that position. :##
+struct TomlCursor:
+    ##: The index of the next byte to read. :##
+    i64 pos
+    ##: The line of the next byte, from 1. :##
+    i64 line
+    ##: The column of the next byte, from 1, in characters. :##
+    i64 col
+
+##: How a table of the decoder came to be, for the rules on headers and dotted keys. :##
+enum TableState:
+    ##: The parent of a header, with no header of its own yet. :##
+    Implicit
+    ##: A table that a header defined. :##
+    Explicit
+    ##: A table that a dotted key made. :##
+    Dotted
+
+##: The value under one key of a table of the decoder. :##
+enum Slot:
+    ##: A value that is complete: a scalar, a value array or an inline table. :##
+    Leaf(TomlValue)
+    ##: A table: the index of the table in the arena. :##
+    Tab(i64)
+    ##: An array of tables: the index of its group in the arena. :##
+    Many(i64)
+
+##: One table of the decoder. :##
+struct ParseTable:
+    ##: How the table came to be. :##
+    TableState state
+    ##: The section (a count of headers) that made the table. :##
+    i64 section
+    ##: The nesting level: 0 for the root. :##
+    i64 depth
+    ##: The keys and their values, in the file order. :##
+    (string, Slot)[] entries
+
+##: The tables of one document or one inline table, while the decoder reads them. :##
+struct Arena:
+    ##: The tables. The root is at index 0. :##
+    ParseTable[] tables
+    ##: The tables of each array of tables, as indexes in `tables`. :##
+    i64[][] groups
+    ##: The count of headers so far. :##
+    i64 section
+
+##:
+Makes an arena with one empty root table.
+
+- Parameter depth: The nesting level of the root.
+- Returns: The arena.
+:##
+fn new_arena(i64 depth) Arena:
+    let ParseTable[] tables = from([])
+    let i64[][] groups = from([])
+    let (string, Slot)[] entries = from([])
+    tables.push(ParseTable(TableState.Explicit, 0, depth, entries))
+    return Arena(tables, groups, 0)
+
+##:
+Gives the byte at an index as an `i64`, or -1 past the end.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Returns: The byte, or -1.
+:##
+fn byte_at(u8[] buf, i64 i) i64:
+    if (i < buf.len()):
+        return buf[i] as i64
+    return -1
+
+##:
+Moves the cursor one byte, and counts the line and the column.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It is not at the end.
+:##
+fn bump(u8[] buf, poke TomlCursor cur) ~:
+    let i64 b = buf[cur.pos] as i64
+    cur.pos := cur.pos + 1
+    if (b == 0x0a):
+        cur.line := cur.line + 1
+        cur.col := 1
+    elif ((b & 0xc0) != 0x80):
+        cur.col := cur.col + 1
+
+##:
+Moves the cursor `n` bytes.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Parameter n: The count of bytes.
+:##
+fn bump_n(u8[] buf, poke TomlCursor cur, i64 n) ~:
+    foreach(_ in 0..n):
+        bump(buf, poke cur)
+
+##:
+Gives the error for a byte that the grammar does not allow at the cursor.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Returns: `UnexpectedEof` at the end of the input, else `UnexpectedChar`.
+:##
+fn unexpected(u8[] buf, TomlCursor cur) TomlError:
+    if (cur.pos >= buf.len()):
+        return TomlError.UnexpectedEof(cur.line, cur.col)
+    return TomlError.UnexpectedChar(cur.line, cur.col)
+
+##:
+Tells if a byte is a control character that a string or a comment cannot hold: every one
+below 0x20 except the tab, and 0x7f.
+
+- Parameter b: The byte.
+- Returns: True for such a control character.
+:##
+fn is_control(i64 b) bool:
+    return (b >= 0 and b < 0x20 and b != 0x09) or b == 0x7f
+
+##:
+Tells if a byte is a decimal digit.
+
+- Parameter b: The byte.
+- Returns: True for `0` to `9`.
+:##
+fn is_digit(i64 b) bool:
+    return b >= 0x30 and b <= 0x39
+
+##:
+Gives the value of a hex digit.
+
+- Parameter b: The byte.
+- Returns: 0 to 15, or -1 when the byte is not a hex digit.
+:##
+fn hex_value(i64 b) i64:
+    if (is_digit(b)):
+        return b - 0x30
+    if (b >= 0x61 and b <= 0x66):
+        return b - 0x61 + 10
+    if (b >= 0x41 and b <= 0x46):
+        return b - 0x41 + 10
+    return -1
+
+##:
+Moves past spaces and tabs.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+:##
+fn skip_ws(u8[] buf, poke TomlCursor cur) ~:
+    let i64 b = byte_at(buf, cur.pos)
+    while (b == 0x20 or b == 0x09):
+        bump(buf, poke cur)
+        b := byte_at(buf, cur.pos)
+
+##:
+Moves past one newline (LF or CRLF) when the cursor is at one.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Returns: True when the cursor moved past a newline.
+- Errors: `ControlChar` for a carriage return with no line feed after it.
+:##
+fn take_newline(u8[] buf, poke TomlCursor cur) bool | TomlError:
+    let i64 b = byte_at(buf, cur.pos)
+    if (b == 0x0a):
+        bump(buf, poke cur)
+        return Result.Ok(true)
+    if (b == 0x0d):
+        if (byte_at(buf, cur.pos + 1) == 0x0a):
+            bump_n(buf, poke cur, 2)
+            return Result.Ok(true)
+        return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+    return Result.Ok(false)
+
+##:
+Moves past a comment when the cursor is at one. The cursor stops before the newline.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Errors: `ControlChar` for a control character in the comment.
+:##
+fn skip_comment(u8[] buf, poke TomlCursor cur) ~ | TomlError:
+    if (byte_at(buf, cur.pos) != 0x23):
+        return Result.Ok(~)
+    bump(buf, poke cur)
+    while (cur.pos < buf.len()):
+        let i64 b = buf[cur.pos] as i64
+        if (b == 0x0a):
+            return Result.Ok(~)
+        if (b == 0x0d and byte_at(buf, cur.pos + 1) == 0x0a):
+            return Result.Ok(~)
+        if (is_control(b)):
+            return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+        bump(buf, poke cur)
+    return Result.Ok(~)
+
+##:
+Moves past white space, comments and newlines, as an array or an inline table allows.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Errors: `ControlChar` in a comment or for a lone carriage return.
+:##
+fn skip_trivia(u8[] buf, poke TomlCursor cur) ~ | TomlError:
+    while (true):
+        skip_ws(buf, poke cur)
+        skip_comment(buf, poke cur)??
+        if (not take_newline(buf, poke cur)??):
+            return Result.Ok(~)
+
+##:
+Reads the end of a line: white space, an optional comment, then a newline or the end.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Errors: `UnexpectedChar` for anything else.
+:##
+fn end_of_line(u8[] buf, poke TomlCursor cur) ~ | TomlError:
+    skip_ws(buf, poke cur)
+    skip_comment(buf, poke cur)??
+    if (cur.pos >= buf.len()):
+        return Result.Ok(~)
+    if (take_newline(buf, poke cur)??):
+        return Result.Ok(~)
+    return Result.Err(unexpected(buf, cur))
+
+##:
+Makes a string from a part of the input, with no check: the part is valid UTF-8.
+
+- Parameter buf: The input.
+- Parameter start: The first byte.
+- Parameter end: The byte after the last.
+- Returns: The string.
+:##
+fn slice_string(u8[] buf, i64 start, i64 end) string:
+    return string.from_bytes(nom buf[start..end].clone()).realise("")
+
+##:
+Appends the UTF-8 bytes of a code point.
+
+- Parameter out: The bytes.
+- Parameter cp: The code point: not a surrogate, and not above 0x10FFFF.
+:##
+fn push_utf8(poke u8[] out, i64 cp) ~:
+    if (cp < 0x80):
+        out.push(cp as u8)
+    elif (cp < 0x800):
+        out.push((0xc0 | (cp >> 6)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    elif (cp < 0x10000):
+        out.push((0xe0 | (cp >> 12)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    else:
+        out.push((0xf0 | (cp >> 18)) as u8)
+        out.push((0x80 | ((cp >> 12) & 0x3f)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+
+##:
+Reads one escape of a basic string and appends its bytes. The cursor is at the backslash.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the escape.
+- Parameter out: The bytes of the string.
+- Errors: `BadEscape` for an unknown escape, too few hex digits, a surrogate or a code
+  point above 0x10FFFF.
+:##
+fn parse_escape(u8[] buf, poke TomlCursor cur, poke u8[] out) ~ | TomlError:
+    let TomlError bad = TomlError.BadEscape(cur.line, cur.col)
+    bump(buf, poke cur)
+    let i64 e = byte_at(buf, cur.pos)
+    let i64 digits = 0
+    match e:
+        0x62 -> out.push(0x08)
+        0x74 -> out.push(0x09)
+        0x6e -> out.push(0x0a)
+        0x66 -> out.push(0x0c)
+        0x72 -> out.push(0x0d)
+        0x65 -> out.push(0x1b)
+        0x22 -> out.push(0x22)
+        0x5c -> out.push(0x5c)
+        0x78 -> digits := 2
+        0x75 -> digits := 4
+        0x55 -> digits := 8
+        _ -> return Result.Err(bad)
+    bump(buf, poke cur)
+    if (digits == 0):
+        return Result.Ok(~)
+    let i64 cp = 0
+    foreach(_ in 0..digits):
+        let i64 d = hex_value(byte_at(buf, cur.pos))
+        if (d < 0):
+            return Result.Err(bad)
+        cp := cp * 16 + d
+        bump(buf, poke cur)
+    if ((cp >= 0xd800 and cp <= 0xdfff) or cp > 0x10ffff):
+        return Result.Err(bad)
+    push_utf8(poke out, cp)
+    return Result.Ok(~)
+
+##:
+Makes a string from bytes that the decoder built.
+
+- Parameter out: The bytes, valid UTF-8.
+- Returns: The string.
+:##
+fn finish_bytes(nom u8[] out) string:
+    return string.from_bytes(nom out).realise("")
+
+##:
+Reads a basic string. The cursor is at the opening quote.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the closing quote.
+- Returns: The string.
+- Errors: `BadString` (at the opening quote) when the line or the input ends first,
+  `ControlChar`, or `BadEscape`.
+:##
+fn parse_basic(u8[] buf, poke TomlCursor cur) string | TomlError:
+    let TomlError open = TomlError.BadString(cur.line, cur.col)
+    bump(buf, poke cur)
+    let u8[] out = from([])
+    let i64 run = cur.pos
+    while (cur.pos < buf.len()):
+        let i64 b = buf[cur.pos] as i64
+        if (b == 0x22):
+            out.extend(buf[run..cur.pos])
+            bump(buf, poke cur)
+            return Result.Ok(finish_bytes(nom out))
+        if (b == 0x5c):
+            out.extend(buf[run..cur.pos])
+            parse_escape(buf, poke cur, poke out)??
+            run := cur.pos
+        elif (b == 0x0a or b == 0x0d):
+            return Result.Err(open)
+        elif (is_control(b)):
+            return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+        else:
+            bump(buf, poke cur)
+    return Result.Err(open)
+
+##:
+Reads a literal string. The cursor is at the opening apostrophe.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the closing apostrophe.
+- Returns: The string.
+- Errors: `BadString` (at the opening apostrophe) when the line or the input ends first,
+  or `ControlChar`.
+:##
+fn parse_literal(u8[] buf, poke TomlCursor cur) string | TomlError:
+    let TomlError open = TomlError.BadString(cur.line, cur.col)
+    bump(buf, poke cur)
+    let i64 start = cur.pos
+    while (cur.pos < buf.len()):
+        let i64 b = buf[cur.pos] as i64
+        if (b == 0x27):
+            let string s = slice_string(buf, start, cur.pos)
+            bump(buf, poke cur)
+            return Result.Ok(s)
+        if (b == 0x0a or b == 0x0d):
+            return Result.Err(open)
+        if (is_control(b)):
+            return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+        bump(buf, poke cur)
+    return Result.Err(open)
+
+##:
+Counts the bytes equal to `b` from an index.
+
+- Parameter buf: The input.
+- Parameter i: The first index.
+- Parameter b: The byte.
+- Returns: The length of the run.
+:##
+fn run_of(u8[] buf, i64 i, i64 b) i64:
+    let i64 n = 0
+    while (byte_at(buf, i + n) == b):
+        n := n + 1
+    return n
+
+##:
+Reads a multi-line string, basic or literal. The cursor is at the first of the three
+opening quotes.
+
+A newline right after the opening quotes drops, and a CRLF in the content becomes LF. One
+or two quotes just before the closing three are content. In a basic string a backslash at
+the end of a line drops the white space and the newlines after it.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the closing quotes.
+- Parameter quote: The quote byte: `"` for basic, `'` for literal.
+- Returns: The string.
+- Errors: `BadString` (at the opening quotes) when the input ends first, `ControlChar`,
+  or `BadEscape`.
+:##
+fn parse_multiline(u8[] buf, poke TomlCursor cur, i64 quote) string | TomlError:
+    let TomlError open = TomlError.BadString(cur.line, cur.col)
+    let bool basic = quote == 0x22
+    bump_n(buf, poke cur, 3)
+    take_newline(buf, poke cur)??
+    let u8[] out = from([])
+    let i64 run = cur.pos
+    while (cur.pos < buf.len()):
+        let i64 b = buf[cur.pos] as i64
+        if (b == quote):
+            let i64 q = run_of(buf, cur.pos, quote)
+            if (q >= 3):
+                if (q > 5):
+                    return Result.Err(TomlError.UnexpectedChar(cur.line, cur.col + 5))
+                out.extend(buf[run..cur.pos + q - 3])
+                bump_n(buf, poke cur, q)
+                return Result.Ok(finish_bytes(nom out))
+            bump_n(buf, poke cur, q)
+        elif (basic and b == 0x5c):
+            out.extend(buf[run..cur.pos])
+            let i64 j = cur.pos + 1
+            while (byte_at(buf, j) == 0x20 or byte_at(buf, j) == 0x09):
+                j := j + 1
+            let i64 after = byte_at(buf, j)
+            if (after == 0x0a or (after == 0x0d and byte_at(buf, j + 1) == 0x0a)):
+                bump(buf, poke cur)
+                while (true):
+                    skip_ws(buf, poke cur)
+                    if (not take_newline(buf, poke cur)??):
+                        break
+            else:
+                parse_escape(buf, poke cur, poke out)??
+            run := cur.pos
+        elif (b == 0x0d):
+            if (byte_at(buf, cur.pos + 1) != 0x0a):
+                return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+            out.extend(buf[run..cur.pos])
+            out.push(0x0a)
+            bump_n(buf, poke cur, 2)
+            run := cur.pos
+        elif (b != 0x0a and is_control(b)):
+            return Result.Err(TomlError.ControlChar(cur.line, cur.col))
+        else:
+            bump(buf, poke cur)
+    return Result.Err(open)
+
+##:
+Tells if three quote bytes start at the cursor.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor.
+- Parameter quote: The quote byte.
+- Returns: True for three quotes.
+:##
+fn at_triple(u8[] buf, TomlCursor cur, i64 quote) bool:
+    return byte_at(buf, cur.pos + 1) == quote and byte_at(buf, cur.pos + 2) == quote
+
+##:
+Reads one part of a key: bare, basic-quoted or literal-quoted.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the part.
+- Returns: The key part.
+- Errors: `BadString` for a multi-line string, the string errors, or `UnexpectedChar`.
+:##
+fn parse_simple_key(u8[] buf, poke TomlCursor cur) string | TomlError:
+    let i64 b = byte_at(buf, cur.pos)
+    if (b == 0x22 or b == 0x27):
+        if (at_triple(buf, cur, b)):
+            return Result.Err(TomlError.BadString(cur.line, cur.col))
+        if (b == 0x22):
+            return Result.Ok(parse_basic(buf, poke cur)??)
+        return Result.Ok(parse_literal(buf, poke cur)??)
+    let i64 start = cur.pos
+    while (is_bare_byte(byte_at(buf, cur.pos))):
+        bump(buf, poke cur)
+    if (cur.pos == start):
+        return Result.Err(unexpected(buf, cur))
+    return Result.Ok(slice_string(buf, start, cur.pos))
+
+##:
+Reads a key, dotted or not, and the white space after it.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the key.
+- Returns: The parts of the key.
+- Errors: The errors of `parse_simple_key`.
+:##
+fn parse_key(u8[] buf, poke TomlCursor cur) string[] | TomlError:
+    let string[] keys = from([])
+    keys.push(parse_simple_key(buf, poke cur)??)
+    skip_ws(buf, poke cur)
+    while (byte_at(buf, cur.pos) == 0x2e):
+        bump(buf, poke cur)
+        skip_ws(buf, poke cur)
+        keys.push(parse_simple_key(buf, poke cur)??)
+        skip_ws(buf, poke cur)
+    return Result.Ok(keys)
+
+##:
+Tells if the bytes at an index spell a word.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Parameter word: The word.
+- Returns: True when the bytes match.
+:##
+fn spells(u8[] buf, i64 i, string word) bool:
+    let u8[] w = word.as_bytes()
+    if (i + w.len() > buf.len()):
+        return false
+    foreach(k in 0..w.len()):
+        if (buf[i + k] != w[k]):
+            return false
+    return true
+
+##:
+Tells if a byte can stand in a number, a date or a time.
+
+- Parameter b: The byte.
+- Returns: True for a digit, a letter, `_`, `+`, `-`, `.` or `:`.
+:##
+fn is_token_byte(i64 b) bool:
+    return is_bare_byte(b) or b == 0x2b or b == 0x2e or b == 0x3a
+
+##:
+Reads a value.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the value.
+- Parameter depth: The nesting level of the table that gets the value.
+- Returns: The value.
+- Errors: The errors of each value form.
+:##
+fn parse_value(u8[] buf, poke TomlCursor cur, i64 depth) TomlValue | TomlError:
+    let i64 b = byte_at(buf, cur.pos)
+    if (b == 0x22 or b == 0x27):
+        if (at_triple(buf, cur, b)):
+            return Result.Ok(TomlValue.Str(parse_multiline(buf, poke cur, b)??))
+        if (b == 0x22):
+            return Result.Ok(TomlValue.Str(parse_basic(buf, poke cur)??))
+        return Result.Ok(TomlValue.Str(parse_literal(buf, poke cur)??))
+    if (b == 0x5b):
+        return Result.Ok(parse_array(buf, poke cur, depth)??)
+    if (b == 0x7b):
+        return Result.Ok(parse_inline(buf, poke cur, depth)??)
+    if (b == 0x74 and spells(buf, cur.pos, "true")):
+        bump_n(buf, poke cur, 4)
+        return Result.Ok(TomlValue.Bool(true))
+    if (b == 0x66 and spells(buf, cur.pos, "false")):
+        bump_n(buf, poke cur, 5)
+        return Result.Ok(TomlValue.Bool(false))
+    if (is_digit(b) or b == 0x2b or b == 0x2d or b == 0x69 or b == 0x6e):
+        return Result.Ok(parse_token(buf, poke cur)??)
+    return Result.Err(unexpected(buf, cur))
+
+##:
+Reads an array. The cursor is at `[`.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past `]`.
+- Parameter depth: The nesting level of the table that gets the array.
+- Returns: The array.
+- Errors: `TooDeep` past the limit, `UnexpectedChar`, `UnexpectedEof`, or the errors of
+  a value.
+:##
+fn parse_array(u8[] buf, poke TomlCursor cur, i64 depth) TomlValue | TomlError:
+    if (depth + 1 > MAX_DEPTH):
+        return Result.Err(TomlError.TooDeep(cur.line, cur.col))
+    bump(buf, poke cur)
+    let TomlValue[] items = from([])
+    while (true):
+        skip_trivia(buf, poke cur)??
+        if (byte_at(buf, cur.pos) == 0x5d):
+            bump(buf, poke cur)
+            return Result.Ok(TomlValue.Arr(items))
+        items.push(parse_value(buf, poke cur, depth + 1)??)
+        skip_trivia(buf, poke cur)??
+        let i64 b = byte_at(buf, cur.pos)
+        if (b == 0x5d):
+            bump(buf, poke cur)
+            return Result.Ok(TomlValue.Arr(items))
+        if (b != 0x2c):
+            return Result.Err(unexpected(buf, cur))
+        bump(buf, poke cur)
+
+##:
+Reads an inline table. The cursor is at `\{`. Newlines, comments and a trailing comma
+are legal inside (TOML 1.1.0).
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past `\}`.
+- Parameter depth: The nesting level of the table that gets the inline table.
+- Returns: The table, as a value.
+- Errors: `TooDeep` past the limit, the key and table errors, or the errors of a value.
+:##
+fn parse_inline(u8[] buf, poke TomlCursor cur, i64 depth) TomlValue | TomlError:
+    if (depth + 1 > MAX_DEPTH):
+        return Result.Err(TomlError.TooDeep(cur.line, cur.col))
+    bump(buf, poke cur)
+    let Arena sub = new_arena(depth + 1)
+    while (true):
+        skip_trivia(buf, poke cur)??
+        if (byte_at(buf, cur.pos) == 0x7d):
+            bump(buf, poke cur)
+            return Result.Ok(TomlValue.Table(arena_table(sub, 0)))
+        parse_keyval(buf, poke cur, poke sub, 0)??
+        skip_trivia(buf, poke cur)??
+        let i64 b = byte_at(buf, cur.pos)
+        if (b == 0x7d):
+            bump(buf, poke cur)
+            return Result.Ok(TomlValue.Table(arena_table(sub, 0)))
+        if (b != 0x2c):
+            return Result.Err(unexpected(buf, cur))
+        bump(buf, poke cur)
+
+##:
+Reads a number, a date or a time: the longest run of token bytes. A date, a space and a
+digit go on as a date and a time.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the token.
+- Returns: The value.
+- Errors: `BadNumber` or `BadDateTime` at the start of the token.
+:##
+fn parse_token(u8[] buf, poke TomlCursor cur) TomlValue | TomlError:
+    let i64 line = cur.line
+    let i64 col = cur.col
+    let i64 start = cur.pos
+    while (is_token_byte(byte_at(buf, cur.pos))):
+        bump(buf, poke cur)
+    let bool date = cur.pos - start >= 5 and digits_at(buf, start, 4, cur.pos) and buf[start + 4] == a'-'
+    if (date and cur.pos - start == 10 and byte_at(buf, cur.pos) == 0x20 and is_digit(byte_at(buf, cur.pos + 1))):
+        bump(buf, poke cur)
+        while (is_token_byte(byte_at(buf, cur.pos))):
+            bump(buf, poke cur)
+    let bool time = cur.pos - start >= 3 and digits_at(buf, start, 2, cur.pos) and buf[start + 2] == a':'
+    if (date or time):
+        match parse_datetime(buf, start, cur.pos):
+            Maybe.Some(nom dt) -> return Result.Ok(TomlValue.DateTime(dt))
+            Maybe.None() -> return Result.Err(TomlError.BadDateTime(line, col))
+    match parse_number(buf, start, cur.pos):
+        Maybe.Some(nom v) -> return Result.Ok(v)
+        Maybe.None() -> return Result.Err(TomlError.BadNumber(line, col))
+
+##:
+Tells if `n` decimal digits stand at an index, before `end`.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Parameter n: The count of digits.
+- Parameter end: The end of the token.
+- Returns: True when the digits are there.
+:##
+fn digits_at(u8[] buf, i64 i, i64 n, i64 end) bool:
+    if (i + n > end):
+        return false
+    foreach(k in 0..n):
+        if (not is_digit(buf[i + k] as i64)):
+            return false
+    return true
+
+##:
+Reads `n` decimal digits as a number.
+
+- Parameter buf: The input.
+- Parameter i: The index of the first digit.
+- Parameter n: The count of digits.
+- Parameter end: The end of the token.
+- Returns: The number, or -1 when the digits are not there.
+:##
+fn digits_value(u8[] buf, i64 i, i64 n, i64 end) i64:
+    if (not digits_at(buf, i, n, end)):
+        return -1
+    let i64 v = 0
+    foreach(k in 0..n):
+        v := v * 10 + ((buf[i + k] as i64) - 0x30)
+    return v
+
+##:
+Tells if a part of a token is digits of a base, with each `_` between two digits.
+
+- Parameter buf: The input.
+- Parameter start: The first byte.
+- Parameter end: The byte after the last.
+- Parameter base: 2, 8, 10 or 16.
+- Returns: True when the part is legal and not empty.
+:##
+fn digits_ok(u8[] buf, i64 start, i64 end, i64 base) bool:
+    if (start >= end):
+        return false
+    foreach(i in start..end):
+        let i64 b = buf[i] as i64
+        if (b == 0x5f):
+            if (i == start or i == end - 1 or buf[i + 1] == a'_'):
+                return false
+        else:
+            let i64 d = hex_value(b)
+            if (d < 0 or d >= base):
+                return false
+    return true
+
+##:
+Gives the length of the run of digits and `_` from an index.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Parameter end: The end of the token.
+- Returns: The index after the run.
+:##
+fn digit_run(u8[] buf, i64 i, i64 end) i64:
+    let i64 j = i
+    while (j < end and (is_digit(buf[j] as i64) or buf[j] == a'_')):
+        j := j + 1
+    return j
+
+##:
+Copies a part of a token with no `_`.
+
+- Parameter buf: The input.
+- Parameter start: The first byte.
+- Parameter end: The byte after the last.
+- Returns: The text.
+:##
+fn without_underscores(u8[] buf, i64 start, i64 end) string:
+    let u8[] out = from([])
+    foreach(i in start..end):
+        if (buf[i] != a'_'):
+            out.push(buf[i])
+    return finish_bytes(nom out)
+
+##:
+Reads an integer or a float token.
+
+- Parameter buf: The input.
+- Parameter start: The first byte of the token.
+- Parameter end: The byte after the token.
+- Returns: The value, or `Maybe.None()` when the grammar refuses the token or an integer
+  is out of the `i64` range.
+:##
+fn parse_number(u8[] buf, i64 start, i64 end) Maybe@(TomlValue):
+    let i64 i = start
+    let bool signed = buf[i] == a'+' or buf[i] == a'-'
+    let bool neg = buf[i] == a'-'
+    if (signed):
+        i := i + 1
+    if (spells(buf, i, "inf") and i + 3 == end):
+        if (neg):
+            return Maybe.Some(TomlValue.Float(f64.from_bits(0xfff0_0000_0000_0000)))
+        return Maybe.Some(TomlValue.Float(f64.from_bits(0x7ff0_0000_0000_0000)))
+    if (spells(buf, i, "nan") and i + 3 == end):
+        if (neg):
+            return Maybe.Some(TomlValue.Float(f64.from_bits(0xfff8_0000_0000_0000)))
+        return Maybe.Some(TomlValue.Float(f64.from_bits(0x7ff8_0000_0000_0000)))
+    if (not signed and end - i >= 2 and buf[i] == a'0'):
+        let i64 base = 0
+        match buf[i + 1]:
+            a'x' -> base := 16
+            a'o' -> base := 8
+            a'b' -> base := 2
+            _ -> base := 0
+        if (base != 0):
+            if (not digits_ok(buf, i + 2, end, base)):
+                return Maybe.None()
+            match without_underscores(buf, i + 2, end).parse_i64(base as i32):
+                Maybe.Some(n) -> return Maybe.Some(TomlValue.Int(n))
+                Maybe.None() -> return Maybe.None()
+    let i64 j = digit_run(buf, i, end)
+    if (not digits_ok(buf, i, j, 10) or (buf[i] == a'0' and j - i > 1)):
+        return Maybe.None()
+    let bool is_float = false
+    if (j < end and buf[j] == a'.'):
+        let i64 k = digit_run(buf, j + 1, end)
+        if (not digits_ok(buf, j + 1, k, 10)):
+            return Maybe.None()
+        j := k
+        is_float := true
+    if (j < end and (buf[j] == a'e' or buf[j] == a'E')):
+        let i64 k = j + 1
+        if (k < end and (buf[k] == a'+' or buf[k] == a'-')):
+            k := k + 1
+        let i64 m = digit_run(buf, k, end)
+        if (not digits_ok(buf, k, m, 10)):
+            return Maybe.None()
+        j := m
+        is_float := true
+    if (j != end):
+        return Maybe.None()
+    let i64 from_byte = start
+    if (buf[start] == a'+'):
+        from_byte := start + 1
+    let string text = without_underscores(buf, from_byte, end)
+    if (is_float):
+        match text.to_f64():
+            Maybe.Some(x) -> return Maybe.Some(TomlValue.Float(x))
+            Maybe.None() -> return Maybe.None()
+    match text.parse_i64(10):
+        Maybe.Some(n) -> return Maybe.Some(TomlValue.Int(n))
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the number of days in a month, with the leap-year rule of the Gregorian calendar.
+
+- Parameter year: The year.
+- Parameter month: The month, 1 to 12.
+- Returns: The count of days.
+:##
+fn days_in_month(i64 year, i64 month) i64:
+    if (month == 2):
+        if ((year % 4 == 0 and year % 100 != 0) or year % 400 == 0):
+            return 29
+        return 28
+    if (month == 4 or month == 6 or month == 9 or month == 11):
+        return 30
+    return 31
+
+##:
+Reads a time: `HH:MM`, then an optional `:SS` (TOML 1.1.0), then an optional fraction
+after the seconds. The fraction keeps nine digits.
+
+- Parameter buf: The input.
+- Parameter i: The index of the hour.
+- Parameter end: The end of the token.
+- Returns: The time and the index after it, or `Maybe.None()` when the grammar or a range
+  refuses it.
+:##
+fn parse_time(u8[] buf, i64 i, i64 end) Maybe@((TomlTime, i64)):
+    let i64 hour = digits_value(buf, i, 2, end)
+    let i64 minute = digits_value(buf, i + 3, 2, end)
+    if (hour < 0 or minute < 0 or buf[i + 2] != a':'):
+        return Maybe.None()
+    let i64 second = 0
+    let i64 nano = 0
+    let i64 j = i + 5
+    if (j < end and buf[j] == a':'):
+        second := digits_value(buf, j + 1, 2, end)
+        if (second < 0):
+            return Maybe.None()
+        j := j + 3
+        if (j < end and buf[j] == a'.'):
+            let i64 k = j + 1
+            let i64 kept = 0
+            while (k < end and is_digit(buf[k] as i64)):
+                if (kept < 9):
+                    nano := nano * 10 + ((buf[k] as i64) - 0x30)
+                    kept := kept + 1
+                k := k + 1
+            if (k == j + 1):
+                return Maybe.None()
+            while (kept < 9):
+                nano := nano * 10
+                kept := kept + 1
+            j := k
+    if (hour > 23 or minute > 59 or second > 59):
+        return Maybe.None()
+    return Maybe.Some((TomlTime(hour as i32, minute as i32, second as i32, nano as i32), j))
+
+##:
+Reads one of the four date and time forms from a whole token.
+
+- Parameter buf: The input.
+- Parameter start: The first byte of the token.
+- Parameter end: The byte after the token.
+- Returns: The date or time, or `Maybe.None()` when the grammar or a range refuses it.
+:##
+fn parse_datetime(u8[] buf, i64 start, i64 end) Maybe@(TomlDateTime):
+    if (buf[start + 2] == a':'):
+        match parse_time(buf, start, end):
+            Maybe.Some((t, next)) ->
+                if (next == end):
+                    return Maybe.Some(TomlDateTime.LocalTime(t))
+                return Maybe.None()
+            Maybe.None() -> return Maybe.None()
+    let i64 year = digits_value(buf, start, 4, end)
+    let i64 month = digits_value(buf, start + 5, 2, end)
+    let i64 day = digits_value(buf, start + 8, 2, end)
+    if (year < 0 or month < 1 or month > 12 or day < 1 or buf[start + 7] != a'-'):
+        return Maybe.None()
+    if (day > days_in_month(year, month)):
+        return Maybe.None()
+    let TomlDate date = TomlDate(year as i32, month as i32, day as i32)
+    if (end == start + 10):
+        return Maybe.Some(TomlDateTime.LocalDate(date))
+    let u8 sep = buf[start + 10]
+    if (sep != a'T' and sep != a't' and sep != a' '):
+        return Maybe.None()
+    match parse_time(buf, start + 11, end):
+        Maybe.Some((t, next)) ->
+            if (next == end):
+                return Maybe.Some(TomlDateTime.Local(date, t))
+            let u8 z = buf[next]
+            if ((z == a'Z' or z == a'z') and next + 1 == end):
+                return Maybe.Some(TomlDateTime.Offset(date, t, 0))
+            if ((z == a'+' or z == a'-') and next + 6 == end and buf[next + 3] == a':'):
+                let i64 oh = digits_value(buf, next + 1, 2, end)
+                let i64 om = digits_value(buf, next + 4, 2, end)
+                if (oh < 0 or om < 0 or oh > 23 or om > 59):
+                    return Maybe.None()
+                let i64 off = oh * 60 + om
+                if (z == a'-'):
+                    off := -off
+                return Maybe.Some(TomlDateTime.Offset(date, t, off as i32))
+            return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Finds a key in a table of the arena.
+
+- Parameter a: The arena.
+- Parameter t: The index of the table.
+- Parameter key: The key.
+- Returns: The position of the key, or `Maybe.None()`.
+:##
+fn find_key(Arena a, i64 t, string key) Maybe@(i64):
+    foreach(i in 0..a.tables[t].entries.len()):
+        if (a.tables[t].entries[i].0 == key):
+            return Maybe.Some(i)
+    return Maybe.None()
+
+##:
+Gives the kind of the value under a key of a table of the arena, and its index.
+
+- Parameter a: The arena.
+- Parameter t: The index of the table.
+- Parameter i: The position of the key.
+- Returns: 0 and 0 for a `Leaf`, 1 and the table index for a `Tab`, 2 and the group index
+  for a `Many`.
+:##
+fn slot_of(Arena a, i64 t, i64 i) (i64, i64):
+    match a.tables[t].entries[i].1:
+        Slot.Leaf(_) -> return (0, 0)
+        Slot.Tab(k) -> return (1, k)
+        Slot.Many(g) -> return (2, g)
+
+##:
+Adds an empty table to the arena, with no key that names it.
+
+- Parameter a: The arena.
+- Parameter parent: The index of the parent table.
+- Parameter state: How the table came to be.
+- Parameter line: The line of the key, for an error.
+- Parameter col: The column of the key, for an error.
+- Returns: The index of the new table.
+- Errors: `TooDeep` past the limit.
+:##
+fn push_table(poke Arena a, i64 parent, TableState state, i64 line, i64 col) i64 | TomlError:
+    let i64 depth = a.tables[parent].depth + 1
+    if (depth > MAX_DEPTH):
+        return Result.Err(TomlError.TooDeep(line, col))
+    let (string, Slot)[] entries = from([])
+    a.tables.push(ParseTable(state, a.section, depth, entries))
+    return Result.Ok(a.tables.len() - 1)
+
+##:
+Adds an empty table to the arena under a key of its parent.
+
+- Parameter a: The arena.
+- Parameter parent: The index of the parent table.
+- Parameter key: The key.
+- Parameter state: How the table came to be.
+- Parameter line: The line of the key, for an error.
+- Parameter col: The column of the key, for an error.
+- Returns: The index of the new table.
+- Errors: `TooDeep` past the limit.
+:##
+fn add_table(poke Arena a, i64 parent, string key, TableState state, i64 line, i64 col) i64 | TomlError:
+    let i64 id = push_table(poke a, parent, state, line, col)??
+    a.tables[parent].entries.push((key.clone(), Slot.Tab(id)))
+    return Result.Ok(id)
+
+##:
+Puts a value under a dotted key. Each middle part must be absent (it becomes a `Dotted`
+table) or a `Dotted` table of the current section.
+
+- Parameter a: The arena.
+- Parameter start: The index of the table of the key.
+- Parameter keys: The parts of the key.
+- Parameter v: The value.
+- Parameter line: The line of the key.
+- Parameter col: The column of the key.
+- Errors: `DuplicateKey` when the key or a middle part names a value, `TableRedefined`
+  when a middle part names a table of another kind, `TooDeep` past the limit.
+:##
+fn insert_keyval(poke Arena a, i64 start, string[] keys, nom TomlValue v, i64 line, i64 col) ~ | TomlError:
+    let i64 t = start
+    foreach(i in 0..keys.len() - 1):
+        match find_key(a, t, keys[i]):
+            Maybe.None() ->
+                t := add_table(poke a, t, keys[i], TableState.Dotted, line, col)??
+            Maybe.Some(j) ->
+                let (kind, k) = slot_of(a, t, j)
+                if (kind == 0):
+                    return Result.Err(TomlError.DuplicateKey(line, col))
+                if (kind == 2 or a.tables[k].state != TableState.Dotted or a.tables[k].section != a.section):
+                    return Result.Err(TomlError.TableRedefined(line, col))
+                t := k
+    let string last = keys[keys.len() - 1]
+    if (find_key(a, t, last).is_some()):
+        return Result.Err(TomlError.DuplicateKey(line, col))
+    a.tables[t].entries.push((last.clone(), Slot.Leaf(v)))
+    return Result.Ok(~)
+
+##:
+Reads a key, `=` and a value, and puts the value in a table of the arena.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the value.
+- Parameter a: The arena.
+- Parameter t: The index of the table of the key.
+- Errors: The key, value and table errors.
+:##
+fn parse_keyval(u8[] buf, poke TomlCursor cur, poke Arena a, i64 t) ~ | TomlError:
+    let i64 line = cur.line
+    let i64 col = cur.col
+    let string[] keys = parse_key(buf, poke cur)??
+    if (byte_at(buf, cur.pos) != 0x3d):
+        return Result.Err(unexpected(buf, cur))
+    bump(buf, poke cur)
+    skip_ws(buf, poke cur)
+    let i64 depth = a.tables[t].depth + keys.len() - 1
+    let TomlValue v = parse_value(buf, poke cur, depth)??
+    insert_keyval(poke a, t, keys, nom v, line, col)??
+    return Result.Ok(~)
+
+##:
+Walks a header path from the root, and gives the table of the last but one part. A
+missing table becomes `Implicit`; an array of tables gives its last table.
+
+- Parameter a: The arena.
+- Parameter keys: The parts of the header.
+- Parameter line: The line of the header.
+- Parameter col: The column of the header.
+- Returns: The index of the parent table.
+- Errors: `TableRedefined` when a part names a value, `TooDeep` past the limit.
+:##
+fn header_parent(poke Arena a, string[] keys, i64 line, i64 col) i64 | TomlError:
+    let i64 t = 0
+    foreach(i in 0..keys.len() - 1):
+        match find_key(a, t, keys[i]):
+            Maybe.None() ->
+                t := add_table(poke a, t, keys[i], TableState.Implicit, line, col)??
+            Maybe.Some(j) ->
+                let (kind, k) = slot_of(a, t, j)
+                if (kind == 0):
+                    return Result.Err(TomlError.TableRedefined(line, col))
+                if (kind == 1):
+                    t := k
+                else:
+                    t := a.groups[k][a.groups[k].len() - 1]
+    return Result.Ok(t)
+
+##:
+Reads a header, `[a.b]` or `[[a.b]]`, and gives the table that the next pairs go into.
+The cursor is at the first `[`.
+
+- Parameter buf: The input.
+- Parameter cur: The cursor. It moves past the last `]`.
+- Parameter a: The arena.
+- Returns: The index of the table of the header.
+- Errors: `TableRedefined` for a table that the document defined already, the key errors,
+  `TooDeep`, or `UnexpectedChar`.
+:##
+fn parse_header(u8[] buf, poke TomlCursor cur, poke Arena a) i64 | TomlError:
+    let i64 line = cur.line
+    let i64 col = cur.col
+    bump(buf, poke cur)
+    let bool many = byte_at(buf, cur.pos) == 0x5b
+    if (many):
+        bump(buf, poke cur)
+    skip_ws(buf, poke cur)
+    let string[] keys = parse_key(buf, poke cur)??
+    if (byte_at(buf, cur.pos) != 0x5d):
+        return Result.Err(unexpected(buf, cur))
+    bump(buf, poke cur)
+    if (many):
+        if (byte_at(buf, cur.pos) != 0x5d):
+            return Result.Err(unexpected(buf, cur))
+        bump(buf, poke cur)
+    a.section := a.section + 1
+    let i64 parent = header_parent(poke a, keys, line, col)??
+    let string last = keys[keys.len() - 1]
+    match find_key(a, parent, last):
+        Maybe.None() ->
+            if (not many):
+                return Result.Ok(add_table(poke a, parent, last, TableState.Explicit, line, col)??)
+            let i64 id = push_table(poke a, parent, TableState.Explicit, line, col)??
+            a.groups.push(from([id]))
+            a.tables[parent].entries.push((last.clone(), Slot.Many(a.groups.len() - 1)))
+            return Result.Ok(id)
+        Maybe.Some(j) ->
+            let (kind, k) = slot_of(a, parent, j)
+            if (many and kind == 2):
+                let i64 id = push_table(poke a, parent, TableState.Explicit, line, col)??
+                a.groups[k].push(id)
+                return Result.Ok(id)
+            if (not many and kind == 1 and a.tables[k].state == TableState.Implicit):
+                a.tables[k].state := TableState.Explicit
+                a.tables[k].section := a.section
+                return Result.Ok(k)
+            return Result.Err(TomlError.TableRedefined(line, col))
+
+##:
+Reads a whole document.
+
+- Parameter buf: The input, valid UTF-8.
+- Returns: The root table.
+- Errors: The first `TomlError`.
+:##
+fn parse_document(u8[] buf) TomlTable | TomlError:
+    let TomlCursor cur = TomlCursor(0, 1, 1)
+    if (spells(buf, 0, "\uFEFF")):
+        cur.pos := 3
+    let Arena a = new_arena(0)
+    let i64 current = 0
+    while (true):
+        skip_ws(buf, poke cur)
+        if (cur.pos >= buf.len()):
+            break
+        let i64 b = buf[cur.pos] as i64
+        if (b == 0x5b):
+            current := parse_header(buf, poke cur, poke a)??
+        elif (b != 0x23 and b != 0x0a and b != 0x0d):
+            parse_keyval(buf, poke cur, poke a, current)??
+        end_of_line(buf, poke cur)??
+    return Result.Ok(arena_table(a, 0))
+
+##:
+Makes the public table of a table of the arena, with its subtables.
+
+- Parameter a: The arena.
+- Parameter t: The index of the table.
+- Returns: The table.
+:##
+fn arena_table(Arena a, i64 t) TomlTable:
+    let (string, TomlValue)[] out = from([])
+    foreach(i in 0..a.tables[t].entries.len()):
+        let string key = a.tables[t].entries[i].0.clone()
+        match a.tables[t].entries[i].1:
+            Slot.Leaf(v) ->
+                out.push((key, v.clone()))
+            Slot.Tab(k) ->
+                out.push((key, TomlValue.Table(arena_table(a, k))))
+            Slot.Many(g) ->
+                let TomlValue[] items = from([])
+                foreach(n in 0..a.groups[g].len()):
+                    items.push(TomlValue.Table(arena_table(a, a.groups[g][n])))
+                out.push((key, TomlValue.Arr(items)))
+    return TomlTable(out)

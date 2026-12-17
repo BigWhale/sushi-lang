@@ -1,0 +1,33 @@
+# The four date and time forms: T, t or a space between the date and the time, Z, z or a
+# numeric offset, a fraction of one to nine digits (more digits drop), and the leap-year
+# rule. A field out of its range is an error, and a leap second (60) is refused.
+# EXPECT_STDOUT_EXACT: "{ a = 1979-05-27T07:32:00Z, b = 1979-05-27T07:32:00Z, c = 1979-05-27T07:32:00-08:00, d = 1979-05-27T00:32:00.999999-07:00, e = 1979-05-27T07:32:00, f = 1979-05-27, g = 07:32:00.123456789, h = 00:00:00.1 }\noffset 1979 5 27 7 32 0 0 -480\n{ a = 2024-02-29, b = 2000-02-29, c = 0000-01-01, d = 9999-12-31T23:59:59.999999999+23:59 }\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\nerror bad date or time at 1:5\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/show"
+
+fn main() i32:
+    show("a = 1979-05-27T07:32:00Z\nb = 1979-05-27t07:32:00z\nc = 1979-05-27 07:32:00-08:00\nd = 1979-05-27T00:32:00.999999-07:00\ne = 1979-05-27T07:32:00\nf = 1979-05-27\ng = 07:32:00.123456789123\nh = 00:00:00.1")
+    let TomlTable t = decode("c = 1979-05-27 07:32:00-08:00").realise(TomlTable.new())
+    match t.get_datetime("c"):
+        Maybe.Some(TomlDateTime.Offset(d, tm, off)) ->
+            println("offset {d.year} {d.month} {d.day} {tm.hour} {tm.minute} {tm.second} {tm.nanosecond} {off}")
+        _ -> println("wrong")
+    show("a = 2024-02-29\nb = 2000-02-29\nc = 0000-01-01\nd = 9999-12-31T23:59:59.999999999+23:59")
+    show("a = 2023-02-29")
+    show("a = 1900-02-29")
+    show("a = 1979-13-01")
+    show("a = 1979-00-01")
+    show("a = 1979-04-31")
+    show("a = 1979-05-00")
+    show("a = 1979-05-27T24:00:00")
+    show("a = 1979-05-27T23:60:00")
+    show("a = 1979-05-27T23:59:60")
+    show("a = 23:59:60")
+    show("a = 1979-05-27T07:32:00+24:00")
+    show("a = 1979-05-27T07:32:00+01:60")
+    show("a = 1979-05-27T07:32:00.")
+    show("a = 1979-05-7")
+    show("a = 1979-05-27T07:32:00Zx")
+    return 0
