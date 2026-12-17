@@ -64,7 +64,8 @@ from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscoun
 from sushi_lang.semantics.generics.opaque import explain_unpromised
 from sushi_lang.semantics.generics.perk_copies import asked_at
 from sushi_lang.semantics.generics.primitives import (
-    PRIMITIVE_METHOD_MAYBE, primitive_method_params, primitive_method_return_type)
+    FLOOR_DIVISION_METHODS, PRIMITIVE_METHOD_MAYBE, primitive_method_params,
+    primitive_method_return_type)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.maybe import (
@@ -97,7 +98,8 @@ from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_fu
 from sushi_lang.semantics.passes.types.lent_iterators import record_call_lent_positions
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily, string_method_return_type)
-from sushi_lang.semantics.passes.types.expressions import top_level_contract
+from sushi_lang.semantics.passes.types.expressions import (
+    reject_zero_divisor, top_level_contract)
 from sushi_lang.semantics.passes.types.resolution import call_yield, resolve_variable_type
 from sushi_lang.semantics.passes.types.utils import names_no_type
 from sushi_lang.semantics.passes.types.visibility import (
@@ -598,6 +600,8 @@ def _check_primitive_method(validator: TypeValidator, node: e.Call, receiver: Ty
         if params:
             _check_builtin_arguments(validator, node, name, family, params, er.ERR.CE2006,
                                      callee_name=f"{display_type(receiver)}.{name}")
+        if name in FLOOR_DIVISION_METHODS:
+            reject_zero_divisor(validator, node.args[0].value, receiver)
     returns = primitive_method_return_type(receiver, name)
     if returns is None or name not in PRIMITIVE_METHOD_MAYBE:
         return returns

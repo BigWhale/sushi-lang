@@ -1,0 +1,35 @@
+# div_floor and rem_floor are instructions at the call: one sdiv or srem on a signed type,
+# one udiv or urem on an unsigned type, and no call. A divisor that is a constant other
+# than 0 and -1 gets no check.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_HOLDS: div_i32 sdiv i32
+# EXPECT_IR_LACKS: div_i32 call
+# EXPECT_IR_HOLDS: rem_i64 srem i64
+# EXPECT_IR_LACKS: rem_i64 call
+# EXPECT_IR_HOLDS: div_u16 udiv i16
+# EXPECT_IR_LACKS: div_u16 call
+# EXPECT_IR_HOLDS: rem_u8 urem i8
+# EXPECT_IR_LACKS: rem_u8 call
+# EXPECT_IR_HOLDS: div_any_i32 sdiv i32
+# EXPECT_IR_LACKS: div_any_i32 @"time
+# EXPECT_IR_LACKS: div_any_i32 @"math
+# EXPECT_STDOUT_EXACT: "-4 -1 2 1 -3\n"
+
+fn div_i32(i32 x) i32:
+    return x.div_floor(2)
+
+fn rem_i64(i64 x) i64:
+    return x.rem_floor(-3)
+
+fn div_u16(u16 x) u16:
+    return x.div_floor(3)
+
+fn rem_u8(u8 x) u8:
+    return x.rem_floor(5)
+
+fn div_any_i32(i32 x, i32 d) i32:
+    return x.div_floor(d)
+
+fn main() i32:
+    println("{div_i32(-7)} {rem_i64(-7)} {div_u16(7)} {rem_u8(11)} {div_any_i32(7, -3)}")
+    return 0

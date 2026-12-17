@@ -11,6 +11,6 @@ Sockets, TCP and UDP, name resolution, addresses and URLs.
 - [DNS](dns.md) - A host name resolved into typed addresses
 - [URLs](url.md) - Lexical URL splitting
 - [TCP](tcp.md) - `TcpStream` and `TcpListener`
-- [UDP](udp.md) - `UdpSocket`, `send_to` and `recv_from`
+- [UDP](udp.md) - `UdpSocket`, `send_to`, `send_to_ip` and `recv_from`
 
 Back to the [Standard library](../../standard-library.md).

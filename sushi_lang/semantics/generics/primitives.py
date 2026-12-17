@@ -48,6 +48,11 @@ CHECKED_METHODS = CHECKED_BINARY_METHODS + ("checked_neg",)
 #: call, with the value as both operands. The count is a `u32`, taken modulo the width.
 ROTATE_METHODS = ("rotate_left", "rotate_right")
 
+#: The floor division methods of the integers: the quotient rounds toward negative infinity,
+#: and the remainder has the sign of the divisor. A divisor of 0, and the smallest signed
+#: value over -1, follow the rule of `/` and `%` (`slir/lower_division.py`).
+FLOOR_DIVISION_METHODS = ("div_floor", "rem_floor")
+
 #: `abs` of the signed integers and the floats: `0 - x` for a negative integer, through the
 #: overflow rule of the unary minus, and one `llvm.fabs` for a float.
 _SIGNED_NUMBERS = _SIGNED + (BuiltinType.F32, BuiltinType.F64)
@@ -81,6 +86,7 @@ PRIMITIVE_METHOD_RETURNS: dict[str, dict[BuiltinType, BuiltinType]] = {
     **{name: {t: t for t in _INTEGERS} for name in SATURATING_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in CHECKED_METHODS},
     **{name: {t: t for t in _INTEGERS} for name in ROTATE_METHODS},
+    **{name: {t: t for t in _INTEGERS} for name in FLOOR_DIVISION_METHODS},
     "abs": {t: t for t in _SIGNED_NUMBERS},
     # The methods of `char` (docs/language-reference.md, the char section).
     "is_ascii": {BuiltinType.CHAR: BuiltinType.BOOL},
@@ -108,6 +114,7 @@ PRIMITIVE_METHOD_PARAMS: dict[str, tuple[BuiltinType | str, ...]] = {
     **{name: (SELF_PARAM,) for name in SATURATING_METHODS},
     **{name: (SELF_PARAM,) for name in CHECKED_BINARY_METHODS},
     **{name: (BuiltinType.U32,) for name in ROTATE_METHODS},
+    **{name: (SELF_PARAM,) for name in FLOOR_DIVISION_METHODS},
 }
 
 # Method name -> the primitive types that carry it. Derived; do not edit independently.

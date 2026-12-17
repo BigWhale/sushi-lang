@@ -1,0 +1,36 @@
+# send_to_ip gives the NetError of the C call, never a crash. An IPv6 address on an IPv4
+# socket is an error of the system. A descriptor that is not open gives NetError.Closed.
+# An IPv4 address on an IPv6 socket depends on the system, so the test only reads that the
+# call answers.
+# EXPECT_STDOUT_EXACT: "v6 on a v4 socket is an error true\nnot open NetError.Closed\nv4 on a v6 socket answers\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS
+# TIMEOUT_SECONDS: 20
+
+use <net/udp>
+
+fn run() ~ | NetError:
+    let UdpSocket v4 = bind("127.0.0.1", 0)??
+    let i32 port = v4.local_port()??
+    let u8[] data = from([1 as u8, 2, 3])
+    println("v6 on a v4 socket is an error {v4.send_to_ip(data, V6_LOOPBACK, port).is_err()}")
+
+    let UdpSocket closed = UdpSocket(-1)
+    match closed.send_to_ip(data, V4_LOOPBACK, port):
+        Result.Ok(n) -> println("not open wrong: Ok({n})")
+        Result.Err(e) -> println("not open {e}")
+
+    let UdpSocket v6 = bind("::1", 0)??
+    match v6.send_to_ip(data, V4_LOOPBACK, port):
+        Result.Ok(_) -> println("v4 on a v6 socket answers")
+        Result.Err(_) -> println("v4 on a v6 socket answers")
+    v4.close()??
+    v6.close()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) ->
+            println("failed {e}")
+            return 1

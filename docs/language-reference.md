@@ -1039,6 +1039,21 @@ fn main(string[] args) i32:
     return 0
 ```
 
+**Floor division.** `/` truncates toward zero, and `%` has the sign of the dividend. Each
+integer type also has the built-in methods `div_floor(T d) T` and `rem_floor(T d) T`: the
+quotient rounds toward negative infinity, and the remainder has the sign of the divisor, so
+`x == d * x.div_floor(d) + x.rem_floor(d)`. On an unsigned type they are equal to `/` and
+`%`. A divisor of 0 and the smallest value over `-1` follow the rules of `/` and `%` above.
+They need no import ([math module](stdlib/system/math.md#floor-division-div_floor-and-rem_floor)).
+
+```sushi
+fn main() i32:
+    let i32 x = -7
+    println("{x / 2} {x % 2}")                        # -3 -1
+    println("{x.div_floor(2)} {x.rem_floor(2)}")      # -4 1
+    return 0
+```
+
 **A method selects the behaviour of one operation.** Each integer type has three families
 of methods that do not follow the overflow mode. Each method gives the same result in each
 mode, and no method stops the program. They need no import

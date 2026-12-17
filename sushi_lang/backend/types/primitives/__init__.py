@@ -10,6 +10,7 @@ import sushi_lang.backend.types.primitives.wrapping  # noqa: F401
 import sushi_lang.backend.types.primitives.minmax  # noqa: F401
 import sushi_lang.backend.types.primitives.saturating  # noqa: F401
 import sushi_lang.backend.types.primitives.rotate  # noqa: F401
+import sushi_lang.backend.types.primitives.floor_division  # noqa: F401
 import sushi_lang.backend.types.primitives.checked  # noqa: F401
 import sushi_lang.backend.types.primitives.absolute  # noqa: F401
 import sushi_lang.backend.types.primitives.cloning  # noqa: F401

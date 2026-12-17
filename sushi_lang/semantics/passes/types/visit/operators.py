@@ -123,7 +123,7 @@ def _check_arithmetic(validator: TypeValidator, node: e.Binary, left: Optional[T
     refused = reject_non_numeric_arithmetic(
         validator, node.op, [(node.lhs, left), (node.rhs, right)]) or refused
     if node.op in DIVISION_OPS:
-        refused = reject_zero_divisor(validator, node, left) or refused
+        refused = reject_zero_divisor(validator, node.rhs, left) or refused
     if refused or left is None or right is None:
         return None
     return None if reject_overflow(validator, node, left) else left

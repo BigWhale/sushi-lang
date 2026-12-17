@@ -41,6 +41,12 @@ MARKED: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "encoding/hex.sushi",
+        "encode_upper",
+        "i < data.len() holds 2 * i + 1 < out.len(); each UPPER_DIGITS index has 4 bits",
+        "16 MiB, --opt=O2, best of 25: 6.45 ms to 5.35 ms",
+    ),
+    (
+        "encoding/hex.sushi",
         "decode",
         "n is even, so i < n / 2 holds 2 * i + 1 < n and i < out.len(); a u8 indexes HEXVAL of 256",
         "16 MiB, --opt=O2, best of 25: 7.95 ms to 5.83 ms",
