@@ -15,6 +15,14 @@ The import brings `EnvError`, the module's error type: the bare name needs it, a
 `error` declaration of this module. When no unit of a program imports `<sys/env>`, the
 program does not know the name, and it can declare its own `EnvError`.
 
+`e.text()` gives one stable line for an `EnvError`. `EnvError` implements `Display`: `"{e}"` and `println(e)` give the same text.
+
+| Variant | `text()` |
+|---|---|
+| `NotFound` | `variable is not set` |
+| `InvalidValue` | `invalid key or value` |
+| `PermissionDenied` | `permission denied` |
+
 ## Overview
 
 The env module provides functions for reading and modifying environment variables. It uses POSIX `getenv()` and `setenv()` functions for Unix portability across macOS, Linux, and other Unix-like systems.

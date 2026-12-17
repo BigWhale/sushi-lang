@@ -1,0 +1,31 @@
+# text() on Base64Error, HexError, FileError, NetError, EnvError and ProcessError gives one
+# stable line with no payload, and Display gives the same text.
+# EXPECT_STDOUT_EXACT: "length is not a multiple of 4\nbyte is not in the alphabet\npadding is not at the end\nodd count of digits\nbyte is not a hex digit\nnot found\nnot UTF-8\nconnection refused\nname lookup failed\nvariable is not set\nprogram did not start\noutput is not UTF-8\nnot found|connection refused|variable is not set|stopped by a signal\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/base64>
+use <encoding/hex>
+use <io/error>
+use <net/error>
+use <sys/env>
+use <sys/process>
+
+fn main() i32:
+    println(Base64Error.BadLength.text())
+    println(Base64Error.BadChar(5))
+    println("{Base64Error.BadPadding}")
+    println(HexError.OddLength.text())
+    println(HexError.BadDigit(3))
+    println(FileError.NotFound.text())
+    println(FileError.InvalidUtf8(9))
+    println(NetError.ConnectionRefused.text())
+    println(NetError.ResolveFailed)
+    println(EnvError.NotFound.text())
+    println(ProcessError.SpawnFailed.text())
+    println(ProcessError.InvalidUtf8(2))
+    let FileError f = FileError.NotFound
+    let NetError n = NetError.ConnectionRefused
+    let EnvError e = EnvError.NotFound
+    let ProcessError p = ProcessError.SignalReceived
+    println("{f}|{n}|{e}|{p}")
+    return 0

@@ -3,7 +3,7 @@
 # no conversion from EnvError, so `.map_err(f)??` converts at the site.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
-# EXPECT_STDOUT_EXACT: "0 EnvError.NotFound\n1 EnvError.InvalidValue\n2 EnvError.PermissionDenied\nsetenv EnvError.InvalidValue\nstd StdError.Error\nalias 2\n"
+# EXPECT_STDOUT_EXACT: "0 variable is not set\n1 invalid key or value\n2 permission denied\nsetenv invalid key or value\nstd StdError.Error\nalias 2\n"
 use <sys/env>
 use <sys/env> as env
 

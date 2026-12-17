@@ -2,7 +2,7 @@
 # and on the v6 loopback. The port comes from a listener on port 0 that is then closed.
 # Another process can take the port before the connect. Then the connect succeeds, and
 # the test tries again with a new port. The socket of the failed try is closed.
-# EXPECT_STDOUT_EXACT: "v4 NetError.ConnectionRefused\nv6 NetError.ConnectionRefused\n"
+# EXPECT_STDOUT_EXACT: "v4 connection refused\nv6 connection refused\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS: true
 # TIMEOUT_SECONDS: 20

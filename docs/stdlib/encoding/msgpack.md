@@ -3,7 +3,7 @@
 [← Back to Standard Library](../../standard-library.md)
 
 A MessagePack decoder, written in Sushi: `decode`, `decode_prefix`, the map readers
-(`map_index`, `map_get`, `map_get_str`, `map_get_bool`), and `show`. Decode-only — there is no encoder.
+(`map_index`, `map_get`, `map_get_str`, `map_get_bool`), and the method `MsgValue.text()`. Decode-only — there is no encoder.
 
 ## Import
 
@@ -24,7 +24,7 @@ source module with concrete (non-generic) public functions.
 `MsgValue` tree. Decode errors are values, not exits: `decode` writes the `MpError`
 channel, so a call gives `Result@(MsgValue, MpError)`.
 
-The map readers and `show` are **bare**: they have no error channel, and a call gives the
+The map readers and `text()` are **bare**: they have no error channel, and a call gives the
 value itself. A missing key is `Maybe.None`, not an error. Do not write `??` on a call of
 one of them. A bare function is the exception in Sushi; these functions are bare because
 each one is total over its input and will stay so. [The error
@@ -57,6 +57,8 @@ public error MpError:
 `e.text()` gives one stable line for an `MpError`, with no payload, so a caller can
 compare it.
 
+`MpError` implements `Display`: `"{e}"` and `println(e)` give the same text as `e.text()`.
+
 A map is one array of `(key, value)` pairs, not a hash table: MessagePack keys are not
 limited to strings, and the wire order stays visible and deterministic. A `foreach`
 destructures each pair:
@@ -69,7 +71,7 @@ fn main() i32:
     match decode(buf):
         Result.Ok(MsgValue.Map(pairs)) ->
             foreach((k, v) in pairs.iter()):
-                println("{show(k)} -> {show(v)}")    # "a" -> 1, then "b" -> 2
+                println("{k.text()} -> {v.text()}")    # "a" -> 1, then "b" -> 2
         Result.Ok(_) -> println("not a map")
         Result.Err(_) -> println("decode error")
     return 0
@@ -91,7 +93,7 @@ use <encoding/msgpack>
 fn show_or_err(u8[] buf) string | StdError:
     match decode(buf):
         Result.Ok(v) ->
-            return Result.Ok(show(v))
+            return Result.Ok(v.text())
         Result.Err(_) ->
             return Result.Ok("decode error")
 
@@ -113,7 +115,7 @@ use <encoding/msgpack>
 fn main() i32:
     let u8[] buf = from([0x01, 0xa2, 0x68, 0x69])
     match decode_prefix(buf):
-        Result.Ok((v, used)) -> println("{show(v)} took {used} bytes")    # 1 took 1 bytes
+        Result.Ok((v, used)) -> println("{v.text()} took {used} bytes")    # 1 took 1 bytes
         Result.Err(_) -> println("decode error")
     return 0
 ```
@@ -132,7 +134,7 @@ fn lookup(MsgValue m, string key) string | StdError:
     let Maybe@(MsgValue) found = map_get(m, key)
     match found:
         Maybe.Some(v) ->
-            return Result.Ok(show(v))
+            return Result.Ok(v.text())
         Maybe.None() ->
             return Result.Ok("missing")
 
@@ -204,7 +206,7 @@ fn main() i32:
     return 0
 ```
 
-### `show(MsgValue v) -> string`
+### `v.text() -> string` (on `MsgValue`)
 
 Render a value on one line, deterministically:
 
@@ -221,7 +223,9 @@ Render a value on one line, deterministically:
 | `Map` | `{"k":42,"other":[1]}` |
 
 Floats render through `.to_bits()` so the output never depends on float formatting.
-`show` writes all the text into one buffer, so its cost is linear in the length of the text.
+`text()` writes all the text into one buffer, so its cost is linear in the length of the text.
+
+`MsgValue` implements `Display`: `"{v}"` and `println(v)` give the same text as `v.text()`.
 
 ## Error handling
 
@@ -231,7 +235,7 @@ use <encoding/msgpack>
 fn classify(u8[] buf) string | StdError:
     match decode(buf):
         Result.Ok(v) ->
-            return Result.Ok(show(v))
+            return Result.Ok(v.text())
         Result.Err(e) ->
             match e:
                 MpError.Truncated(off) ->
@@ -254,7 +258,7 @@ fn main() i32:
 - Decode-only. No encoder. `decode_prefix` reads one value from the start of a buffer; there
   is no entry point that reads from a handle.
 - `ext`, `fixext`, and timestamp tags give `MpError.Unsupported` with the tag byte.
-- `show` does not escape string contents.
+- `text()` does not escape string contents.
 - The decoder compares each length prefix with the bytes that are left in the buffer when
   it reads the prefix. Thus a length that the input cannot supply, a hostile `0xffffffff`
   included, is `Truncated` at the header and not part way through the payload.

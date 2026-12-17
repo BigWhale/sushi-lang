@@ -11,7 +11,7 @@ fn walk(u8[] stream) i64 | MpError:
     let i64 at = 0
     while (at < stream.len()):
         let (MsgValue v, i64 used) = decode_prefix(stream.s(at, stream.len()))??
-        println("{show(v)} used {used}")
+        println("{v.text()} used {used}")
         at := at + used
     return Result.Ok(at)
 

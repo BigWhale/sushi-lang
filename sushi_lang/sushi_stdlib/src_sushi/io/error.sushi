@@ -55,6 +55,38 @@ public error FileError:
     InvalidUtf8(i64)
 
 ##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it.
+
+- Returns: The text.
+:##
+public extend FileError text() string:
+    match self:
+        FileError.NotFound -> return "not found"
+        FileError.PermissionDenied -> return "permission denied"
+        FileError.AlreadyExists -> return "already exists"
+        FileError.IsDirectory -> return "is a directory"
+        FileError.DiskFull -> return "disk full"
+        FileError.TooManyOpen -> return "too many open files"
+        FileError.InvalidPath -> return "invalid path"
+        FileError.IOError -> return "input or output error"
+        FileError.Other -> return "other error"
+        FileError.InvalidUtf8(_) -> return "not UTF-8"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend FileError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Gives the FileError variant for an errno number of a failed file-system call.
 
 The numbers come from `<sys/platform>`, so the map is right on each host. A number that

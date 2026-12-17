@@ -1,7 +1,7 @@
 # sock_tcp_accept, sock_peer and sock_peer_ip give the NetError of errno. A descriptor that
 # is not open gives NetError.Closed (EBADF). A listener has no peer, so sock_peer and
 # sock_peer_ip of it give NetError.Closed (ENOTCONN).
-# EXPECT_STDOUT_EXACT: "accept bad NetError.Closed\npeer bad NetError.Closed\npeer_ip bad NetError.Closed\npeer listener NetError.Closed\npeer_ip listener NetError.Closed\n"
+# EXPECT_STDOUT_EXACT: "accept bad socket closed\npeer bad socket closed\npeer_ip bad socket closed\npeer listener socket closed\npeer_ip listener socket closed\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS: true
 # TIMEOUT_SECONDS: 20

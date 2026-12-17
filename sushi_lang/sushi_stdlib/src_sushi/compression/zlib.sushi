@@ -920,3 +920,15 @@ public extend ZError text() string:
         ZError.BadChecksum(_, _) -> return "checksum mismatch"
         ZError.BadLevel(_) -> return "compression level out of range"
         ZError.DictNeeded() -> return "preset dictionary is not supported"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend ZError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()

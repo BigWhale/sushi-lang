@@ -64,7 +64,7 @@ fn show_err(SlibError e) string:
 fn check(string path) ~ | StdError:
     match read_metadata(path):
         Result.Ok(meta) ->
-            println(show(meta))
+            println(meta.text())
         Result.Err(e) ->
             println(show_err(e))
     return Result.Ok(~)

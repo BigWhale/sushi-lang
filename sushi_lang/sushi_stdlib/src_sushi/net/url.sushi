@@ -82,6 +82,18 @@ public extend UrlError text() string:
         UrlError.UnclosedHost -> return "unclosed host"
 
 ##:
+Writes the error, the same text as `text()`.
+:##
+extend UrlError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Parses an absolute URL into its parts.
 
 The split follows RFC 3986 3. The scheme and the host are lowercased; every
@@ -221,6 +233,18 @@ public extend Url text() string:
         sb.push_char('#')
         sb.push(self.fragment)
     return sb.finish()
+
+##:
+Writes the URL, the same text as `text()`.
+:##
+extend Url with Display:
+    ##:
+    Gives the text of the URL.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
 
 ##:
 The default port of a scheme.

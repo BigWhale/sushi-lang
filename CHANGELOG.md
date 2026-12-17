@@ -21,6 +21,8 @@ All notable changes to Sushi Lang will be documented in this file.
   emitter.
 - **`<collections/string_builder>`: `StringBuilder.with_capacity(i64)`.** It makes an empty
   builder with room for a count of bytes, so a builder of known size grows one time.
+- **New `text()` methods** on `Base64Error`, `HexError`, `FileError`, `NetError`,
+  `EnvError` and `ProcessError`. Each gives one stable line for each variant.
 - **`clamp(lo, hi)` on `f32` and `f64`** is a built-in method. The bounds are put in order
   first, as on the integers. A NaN value or a NaN bound gives NaN; the program does not
   stop.
@@ -92,6 +94,19 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **BREAKING: `Display` gives the `text()` form for the stdlib error and value types.** An
+  interpolation hole, `print` and `println` give the same text as `text()` for `IpAddr`,
+  `Url`, `UrlError`, `MpError`, `MsgValue`, `ZError`, `Base64Error`, `HexError`,
+  `FileError`, `NetError`, `EnvError` and `ProcessError`. Before, they gave the derived
+  form: `IpAddr.V4(2130706433)` is now `127.0.0.1`, `Url(scheme: "http", ...)` is now
+  `http://example.com/`, `MsgValue.Int(1)` is now `1`, `FileError.NotFound` is now
+  `not found` and `NetError.ResolveFailed` is now `name lookup failed`. The text of an
+  error has no payload: `FileError.InvalidUtf8(3)` is now `not UTF-8`. A struct or an enum
+  that holds one of these types prints it in the new form too. To get the variant, use a
+  `match`.
+- **BREAKING: `<encoding/msgpack>`: the free function `show(MsgValue v)` is now the method
+  `MsgValue.text()`, with no alias.** Replace `show(v)` with `v.text()`; the text does not
+  change.
 - **BREAKING: `BufWriter.write_line` is removed, with no alias.** `writeln` is the one name:
   it is a default method of `Writer` now, so a `File`, a `TcpStream`, a `BufWriter` and a
   user type that implements `Writer` all have it. Replace `w.write_line(s)` with

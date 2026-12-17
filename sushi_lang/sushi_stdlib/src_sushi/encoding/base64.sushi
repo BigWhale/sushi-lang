@@ -21,6 +21,31 @@ public error Base64Error:
     BadPadding
 
 ##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it.
+
+- Returns: The text.
+:##
+public extend Base64Error text() string:
+    match self:
+        Base64Error.BadLength -> return "length is not a multiple of 4"
+        Base64Error.BadChar(_) -> return "byte is not in the alphabet"
+        Base64Error.BadPadding -> return "padding is not at the end"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend Base64Error with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Writes bytes as Base64 text, with `=` padding.
 
 - Parameter data: The bytes.

@@ -3,7 +3,7 @@
 # StdError has no conversion from NetError, so `.map_err(f)??` converts at the site.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
-# EXPECT_STDOUT_EXACT: "0 NetError.ConnectionRefused\n1 NetError.ConnectionReset\n2 NetError.TimedOut\n3 NetError.Closed\n4 NetError.AddressInUse\n5 NetError.AddressNotAvailable\n6 NetError.NetworkUnreachable\n7 NetError.HostUnreachable\n8 NetError.ResolveFailed\n9 NetError.PermissionDenied\n10 NetError.TooManyOpen\n11 NetError.InvalidAddress\n12 NetError.Interrupted\n13 NetError.MessageTooLarge\n14 NetError.Other\nerrno NetError.ConnectionRefused\nio IoError.TimedOut\nstd StdError.Error\nalias 8\n"
+# EXPECT_STDOUT_EXACT: "0 connection refused\n1 connection reset\n2 timed out\n3 socket closed\n4 address in use\n5 address not available\n6 network unreachable\n7 host unreachable\n8 name lookup failed\n9 permission denied\n10 too many open files\n11 invalid address\n12 interrupted\n13 message too large\n14 other error\nerrno connection refused\nio IoError.TimedOut\nstd StdError.Error\nalias 8\n"
 use <net/tcp>
 use <net/error> as ne
 use <sys/platform>

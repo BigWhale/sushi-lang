@@ -2,7 +2,7 @@
 # socket is an error of the system. A descriptor that is not open gives NetError.Closed.
 # An IPv4 address on an IPv6 socket depends on the system, so the test only reads that the
 # call answers.
-# EXPECT_STDOUT_EXACT: "v6 on a v4 socket is an error true\nnot open NetError.Closed\nv4 on a v6 socket answers\n"
+# EXPECT_STDOUT_EXACT: "v6 on a v4 socket is an error true\nnot open socket closed\nv4 on a v6 socket answers\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS
 # TIMEOUT_SECONDS: 20

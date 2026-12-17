@@ -490,7 +490,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `decode_prefix(u8[] buf)` - Decode one value from the start, and answer the count of bytes it used
 - A `MsgValue.Map` holds `(key, value)` pairs
 - `map_get()`, `map_index()`, `map_get_str()`, `map_get_bool()` - Read a map entry
-- `show()` - Render a `MsgValue` as text
+- `MsgValue.text()` - Render a `MsgValue` as text; `Display` gives the same text
 
 ### I/O paths and contracts
 

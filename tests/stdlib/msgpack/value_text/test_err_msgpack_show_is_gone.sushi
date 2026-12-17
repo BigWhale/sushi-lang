@@ -1,0 +1,8 @@
+# The free function show() is removed, with no alias: MsgValue.text() replaces it.
+# EXPECT_ERROR_CODE: CE2008
+
+use <encoding/msgpack>
+
+fn main() i32:
+    println(show(MsgValue.Nil()))
+    return 0

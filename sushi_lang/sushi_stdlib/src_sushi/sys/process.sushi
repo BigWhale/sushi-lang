@@ -52,6 +52,31 @@ public error ProcessError:
     InvalidUtf8(i64)
 
 ##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it.
+
+- Returns: The text.
+:##
+public extend ProcessError text() string:
+    match self:
+        ProcessError.SpawnFailed -> return "program did not start"
+        ProcessError.SignalReceived -> return "stopped by a signal"
+        ProcessError.InvalidUtf8(_) -> return "output is not UTF-8"
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend ProcessError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
 Turns a UTF-8 error of `string.from_bytes` into a process error.
 
 - Returns: `ProcessError.InvalidUtf8` with the byte offset of the first bad byte.
