@@ -1,0 +1,15 @@
+# The default of TomlValue is an empty table, and the default of TomlTable is the empty
+# table of TomlTable.new().
+# EXPECT_STDOUT_EXACT: "{}\n0\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <default>
+use <encoding/toml>
+
+fn main() i32:
+    let TomlValue v = TomlValue.default()
+    println(v)
+    let TomlTable t = TomlTable.default()
+    println(t.len())
+    println(v == TomlValue.Table(TomlTable.new()))
+    return 0

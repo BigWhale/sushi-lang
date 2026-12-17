@@ -1,0 +1,35 @@
+# Display writes a value or a table in the inline TOML form, on one line. A string is a
+# basic string with escapes, a key is bare when it can be, a float always has a dot or an
+# exponent, and a date or a time has the RFC 3339 form.
+# EXPECT_STDOUT_EXACT: "{}\n{ name = "sushi", "two words" = 1, "" = true }\n[1, 2.0, -0.5, inf, -inf, nan]\n"q\" b\\ e\u001B f\b"\n[1979-05-27T07:32:00Z, 1979-05-27T00:32:00.5-07:00, 1979-05-27T07:32:00.000001, 1979-05-27, 07:32:00, 1979-05-27T23:05:09+05:30]\n{ a = { b = [] } }\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+
+fn main() i32:
+    let TomlTable empty = TomlTable.new()
+    println(empty)
+    let TomlTable t = TomlTable.new()
+    t.set("name", nom TomlValue.Str("sushi"))
+    t.set("two words", nom TomlValue.Int(1))
+    t.set("", nom TomlValue.Bool(true))
+    println("{t}")
+    let f64 zero = 0.0
+    let TomlValue nums = TomlValue.Arr(from([TomlValue.Int(1), TomlValue.Float(2.0), TomlValue.Float(-0.5), TomlValue.Float(1.0 / zero), TomlValue.Float(-1.0 / zero), TomlValue.Float(zero / zero)]))
+    println(nums)
+    println(TomlValue.Str("q\" b\\ e\x1b f\x08"))
+    let TomlDate d = TomlDate(1979, 5, 27)
+    let TomlValue[] dts = from([])
+    dts.push(TomlValue.DateTime(TomlDateTime.Offset(d, TomlTime(7, 32, 0, 0), 0)))
+    dts.push(TomlValue.DateTime(TomlDateTime.Offset(d, TomlTime(0, 32, 0, 500000000), -420)))
+    dts.push(TomlValue.DateTime(TomlDateTime.Local(d, TomlTime(7, 32, 0, 1000))))
+    dts.push(TomlValue.DateTime(TomlDateTime.LocalDate(d)))
+    dts.push(TomlValue.DateTime(TomlDateTime.LocalTime(TomlTime(7, 32, 0, 0))))
+    dts.push(TomlValue.DateTime(TomlDateTime.Offset(d, TomlTime(23, 5, 9, 0), 330)))
+    println(TomlValue.Arr(dts))
+    let TomlTable inner = TomlTable.new()
+    inner.set("b", nom TomlValue.Arr(from([])))
+    let TomlTable outer = TomlTable.new()
+    outer.set("a", nom TomlValue.Table(inner))
+    println(outer)
+    return 0

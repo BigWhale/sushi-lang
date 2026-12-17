@@ -109,6 +109,7 @@ class StdlibLinker:
         "encoding/crc32",
         "encoding/hex",
         "encoding/msgpack",
+        "encoding/toml",
         "io/buf",
         "io/contracts",
         "io/error",

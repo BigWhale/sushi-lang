@@ -1,0 +1,691 @@
+##:
+A TOML 1.1.0 decoder, written in Sushi.
+
+`decode` reads one whole document and gives a `TomlTable`, the root table. A table keeps
+its keys in the file order. `decode_bytes` checks the bytes as UTF-8 first. A decode error
+carries the line and the column of the fault; the column counts characters, not bytes.
+
+The decoder reads the input one time and never traps on bad input. Arrays and inline
+tables can nest 128 levels deep, and so can tables.
+:##
+
+use <collections/string_builder>
+use <default>
+
+##: The nesting limit of the decoder: arrays, inline tables and tables. :##
+const i64 MAX_DEPTH = 128
+
+##: A calendar date, as TOML writes it: `1979-05-27`. :##
+public struct TomlDate:
+    ##: The year, 0 to 9999. :##
+    i32 year
+    ##: The month, 1 to 12. :##
+    i32 month
+    ##: The day of the month, 1 to 31. :##
+    i32 day
+
+##: A time of day, as TOML writes it: `07:32:00.999`. :##
+public struct TomlTime:
+    ##: The hour, 0 to 23. :##
+    i32 hour
+    ##: The minute, 0 to 59. :##
+    i32 minute
+    ##: The second, 0 to 59. A leap second (60) is refused. :##
+    i32 second
+    ##: The fraction of the second, in nanoseconds: 0 to 999999999. :##
+    i32 nanosecond
+
+##: One of the four date and time forms of TOML. :##
+public enum TomlDateTime:
+    ##: A date, a time and an offset from UTC in minutes: `1979-05-27T07:32:00-08:00`. :##
+    Offset(TomlDate, TomlTime, i32)
+    ##: A date and a time with no offset: `1979-05-27T07:32:00`. :##
+    Local(TomlDate, TomlTime)
+    ##: A date alone: `1979-05-27`. :##
+    LocalDate(TomlDate)
+    ##: A time alone: `07:32:00`. :##
+    LocalTime(TomlTime)
+
+##:
+A TOML table: the (key, value) pairs, in the file order or the order of `set`.
+
+The keys of one table are different from each other. A lookup is a walk of the pairs.
+:##
+public struct TomlTable:
+    ##: The pairs of the table. :##
+    (string, TomlValue)[] entries
+
+##: One TOML value. :##
+public enum TomlValue:
+    ##: A string. :##
+    Str(string)
+    ##: An integer. :##
+    Int(i64)
+    ##: A float. :##
+    Float(f64)
+    ##: A boolean. :##
+    Bool(bool)
+    ##: A date, a time, or a date and a time. :##
+    DateTime(TomlDateTime)
+    ##: An array. Its values can be of different kinds. :##
+    Arr(TomlValue[])
+    ##: A table. :##
+    Table(TomlTable)
+
+##: The default of `TomlValue` is an empty table. :##
+extend TomlValue with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `TomlValue.Table(TomlTable.new())`.
+    :##
+    static fn default() TomlValue:
+        return TomlValue.Table(TomlTable.new())
+
+##: The default of `TomlTable` is the empty table. :##
+extend TomlTable with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `TomlTable.new()`.
+    :##
+    static fn default() TomlTable:
+        return TomlTable.new()
+
+##: Why a document did not decode, or why a table did not encode. :##
+public error TomlError:
+    ##: A character that the grammar does not allow here. The payload is the line and the column. :##
+    UnexpectedChar(i64, i64)
+    ##: The input ended inside a value, a key or a header. The payload is the line and the column. :##
+    UnexpectedEof(i64, i64)
+    ##: A control character in a string or a comment, or a carriage return with no line feed after it. The payload is the line and the column. :##
+    ControlChar(i64, i64)
+    ##: A string with no end, or a multi-line string as a key. The payload is the line and the column. :##
+    BadString(i64, i64)
+    ##: An unknown escape, or an escape of a surrogate or of a code point above U+10FFFF. The payload is the line and the column. :##
+    BadEscape(i64, i64)
+    ##: A number that the grammar refuses, or an integer out of the `i64` range. The payload is the line and the column. :##
+    BadNumber(i64, i64)
+    ##: A date or a time that the grammar refuses, or a field out of its range. The payload is the line and the column. :##
+    BadDateTime(i64, i64)
+    ##: A key that the table has already. The payload is the line and the column. :##
+    DuplicateKey(i64, i64)
+    ##: A header or a dotted key on a table that the document defined already in a different way. The payload is the line and the column. :##
+    TableRedefined(i64, i64)
+    ##: Arrays, inline tables or tables nest more than 128 levels. The payload is the line and the column. :##
+    TooDeep(i64, i64)
+    ##: The bytes are not UTF-8. The payload is the byte offset of the first bad sequence. :##
+    BadUtf8(i64)
+    ##: A table to encode has a key two times. The payload is the key. :##
+    EncodeDuplicateKey(string)
+    ##: A table to encode holds a date or a time with a field out of its range. :##
+    EncodeBadDateTime
+
+##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it. To show the place of a
+decode error, use `position()`.
+
+- Returns: The text.
+:##
+public extend TomlError text() string:
+    match self:
+        TomlError.UnexpectedChar(_, _) -> return "unexpected character"
+        TomlError.UnexpectedEof(_, _) -> return "unexpected end of input"
+        TomlError.ControlChar(_, _) -> return "control character"
+        TomlError.BadString(_, _) -> return "bad string"
+        TomlError.BadEscape(_, _) -> return "bad escape sequence"
+        TomlError.BadNumber(_, _) -> return "bad number"
+        TomlError.BadDateTime(_, _) -> return "bad date or time"
+        TomlError.DuplicateKey(_, _) -> return "duplicate key"
+        TomlError.TableRedefined(_, _) -> return "table defined again"
+        TomlError.TooDeep(_, _) -> return "nesting too deep"
+        TomlError.BadUtf8(_) -> return "input is not UTF-8"
+        TomlError.EncodeDuplicateKey(_) -> return "duplicate key in the table to encode"
+        TomlError.EncodeBadDateTime -> return "date or time out of range in the table to encode"
+
+##:
+Gives the line and the column of a decode error. Both count from 1, and the column counts
+characters.
+
+- Returns: The line and the column, or `Maybe.None()` for `BadUtf8` and the encode errors.
+- Example:
+```sushi
+match decode("a = ?"):
+    Result.Ok(_) -> println("decoded")
+    Result.Err(e) ->
+        match e.position():
+            Maybe.Some((line, col)) -> println("{line}:{col}: {e}")
+            Maybe.None() -> println("{e}")
+```
+:##
+public extend TomlError position() Maybe@((i64, i64)):
+    match self:
+        TomlError.UnexpectedChar(l, c) -> return Maybe.Some((l, c))
+        TomlError.UnexpectedEof(l, c) -> return Maybe.Some((l, c))
+        TomlError.ControlChar(l, c) -> return Maybe.Some((l, c))
+        TomlError.BadString(l, c) -> return Maybe.Some((l, c))
+        TomlError.BadEscape(l, c) -> return Maybe.Some((l, c))
+        TomlError.BadNumber(l, c) -> return Maybe.Some((l, c))
+        TomlError.BadDateTime(l, c) -> return Maybe.Some((l, c))
+        TomlError.DuplicateKey(l, c) -> return Maybe.Some((l, c))
+        TomlError.TableRedefined(l, c) -> return Maybe.Some((l, c))
+        TomlError.TooDeep(l, c) -> return Maybe.Some((l, c))
+        _ -> return Maybe.None()
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend TomlError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
+Makes an empty table.
+
+- Returns: A table with no pairs.
+:##
+public extend TomlTable static new() TomlTable:
+    let (string, TomlValue)[] entries = from([])
+    return TomlTable(entries)
+
+##:
+Gives the number of pairs.
+
+- Returns: The count of keys.
+:##
+public extend TomlTable len() i64:
+    return self.entries.len()
+
+##:
+Tells if the table has no pairs.
+
+- Returns: True when the table is empty.
+:##
+public extend TomlTable is_empty() bool:
+    return self.entries.len() == 0
+
+##:
+Gives a copy of the keys, in the order of the table.
+
+- Returns: The keys.
+:##
+public extend TomlTable keys() string[]:
+    let string[] out = from([])
+    foreach(i in 0..self.entries.len()):
+        out.push(self.entries[i].0.clone())
+    return out
+
+##:
+Gives the position of a key in the pairs.
+
+Use the position to borrow the value in place (`t.entries[i].1`) instead of a copy of it.
+
+- Parameter key: The key to find.
+- Returns: The position, or `Maybe.None()` when the key is absent.
+:##
+public extend TomlTable index_of(string key) Maybe@(i64):
+    foreach(i in 0..self.entries.len()):
+        if (self.entries[i].0 == key):
+            return Maybe.Some(i)
+    return Maybe.None()
+
+##:
+Gives a copy of the value under a key. The table does not change.
+
+- Parameter key: The key to find.
+- Returns: A copy of the value, or `Maybe.None()` when the key is absent.
+- Example:
+```sushi
+let TomlTable doc = decode("name = \"sushi\"\n").realise(TomlTable.new())
+match doc.get("name"):
+    Maybe.Some(v) -> println(v)
+    Maybe.None() -> println("no name")
+```
+:##
+public extend TomlTable get(string key) Maybe@(TomlValue):
+    match self.index_of(key):
+        Maybe.Some(i) -> return Maybe.Some(self.entries[i].1.clone())
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the string under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the string, or `Maybe.None()` when the key is absent or its value is
+  not a `Str`.
+:##
+public extend TomlTable get_str(string key) Maybe@(string):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Str(s) -> return Maybe.Some(s.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer under a key.
+
+- Parameter key: The key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent or its value is not an
+  `Int`.
+:##
+public extend TomlTable get_int(string key) Maybe@(i64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Int(n) -> return Maybe.Some(n)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the float under a key. An integer value is not a float.
+
+- Parameter key: The key to find.
+- Returns: The float, or `Maybe.None()` when the key is absent or its value is not a
+  `Float`.
+:##
+public extend TomlTable get_float(string key) Maybe@(f64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Float(x) -> return Maybe.Some(x)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the boolean under a key.
+
+- Parameter key: The key to find.
+- Returns: The boolean, or `Maybe.None()` when the key is absent or its value is not a
+  `Bool`.
+:##
+public extend TomlTable get_bool(string key) Maybe@(bool):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Bool(b) -> return Maybe.Some(b)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the array under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the array, or `Maybe.None()` when the key is absent or its value is
+  not an `Arr`.
+:##
+public extend TomlTable get_arr(string key) Maybe@(TomlValue[]):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Arr(items) -> return Maybe.Some(items.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the table under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the table, or `Maybe.None()` when the key is absent or its value is
+  not a `Table`.
+:##
+public extend TomlTable get_table(string key) Maybe@(TomlTable):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.Table(t) -> return Maybe.Some(t.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the date or time under a key.
+
+- Parameter key: The key to find.
+- Returns: The date or time, or `Maybe.None()` when the key is absent or its value is not a
+  `DateTime`.
+:##
+public extend TomlTable get_datetime(string key) Maybe@(TomlDateTime):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                TomlValue.DateTime(d) -> return Maybe.Some(d.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the value at a path of keys. Each key before the last must name a table.
+
+- Parameter path: The keys, from this table down: `["package", "version"]`.
+- Returns: A copy of the value, or `Maybe.None()` when the path is empty, a key is absent,
+  or a key before the last names a value that is not a table.
+- Example:
+```sushi
+let TomlTable doc = decode("[package]\nversion = \"1.0\"\n").realise(TomlTable.new())
+match doc.at(from(["package", "version"])):
+    Maybe.Some(TomlValue.Str(v)) -> println(v)
+    _ -> println("no version")
+```
+:##
+public extend TomlTable at(string[] path) Maybe@(TomlValue):
+    if (path.len() == 0):
+        return Maybe.None()
+    return table_at(self, path, 0)
+
+##:
+Gives a copy of the value at the keys of `path` from the position `from_index`.
+
+- Parameter t: The table to read.
+- Parameter path: The keys.
+- Parameter from_index: The position of the key that `t` holds.
+- Returns: A copy of the value, or `Maybe.None()`.
+:##
+fn table_at(TomlTable t, string[] path, i64 from_index) Maybe@(TomlValue):
+    match t.index_of(path[from_index]):
+        Maybe.Some(i) ->
+            if (from_index == path.len() - 1):
+                return Maybe.Some(t.entries[i].1.clone())
+            match t.entries[i].1:
+                TomlValue.Table(sub) -> return table_at(sub, path, from_index + 1)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Puts a value under a key. A key that the table has keeps its position and gets the new
+value; a new key goes at the end.
+
+- Parameter key: The key.
+- Parameter v: The value. The table takes it.
+:##
+public extend TomlTable set(poke self, string key, nom TomlValue v) ~:
+    match self.index_of(key):
+        Maybe.Some(i) -> self.entries[i] := (key.clone(), v)
+        Maybe.None() -> self.entries.push((key.clone(), v))
+
+##:
+Removes a key and gives its value. The other pairs keep their order.
+
+- Parameter key: The key to remove.
+- Returns: The value, or `Maybe.None()` when the key is absent.
+:##
+public extend TomlTable remove(poke self, string key) Maybe@(TomlValue):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries.remove(i):
+                Maybe.Some((nom old_key, nom v)) -> return Maybe.Some(v)
+                Maybe.None() -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Writes a value in the inline TOML form, on one line.
+
+A table is an inline table, a string is a basic string, and a float always has a dot, an
+exponent, or one of the words `inf` and `nan`.
+:##
+extend TomlValue with Display:
+    ##:
+    Gives the text of the value.
+
+    - Returns: The inline TOML text.
+    :##
+    fn to_str() string:
+        let StringBuilder sb = StringBuilder.new()
+        write_value(self, poke sb)
+        return sb.finish()
+
+##:
+Writes a table as an inline TOML table, on one line: `{ a = 1, b = "x" }`.
+:##
+extend TomlTable with Display:
+    ##:
+    Gives the text of the table.
+
+    - Returns: The inline TOML text.
+    :##
+    fn to_str() string:
+        let StringBuilder sb = StringBuilder.new()
+        write_table(self, poke sb)
+        return sb.finish()
+
+##: The hex digits, at the index of their value. :##
+const string[16] HEX = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
+
+##:
+Writes a string as a TOML basic string, with its escapes.
+
+- Parameter s: The string.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_basic_string(string s, poke StringBuilder sb) ~:
+    sb.push_char('"')
+    foreach(c in s.chars()):
+        let u32 cp = c as u32
+        if (cp == 0x22):
+            sb.push("\\\"")
+        elif (cp == 0x5c):
+            sb.push("\\\\")
+        elif (cp == 0x08):
+            sb.push("\\b")
+        elif (cp == 0x09):
+            sb.push("\\t")
+        elif (cp == 0x0a):
+            sb.push("\\n")
+        elif (cp == 0x0c):
+            sb.push("\\f")
+        elif (cp == 0x0d):
+            sb.push("\\r")
+        elif (cp < 0x20 or cp == 0x7f):
+            sb.push("\\u00")
+            sb.push(HEX[(cp >> 4) as i64])
+            sb.push(HEX[(cp & 0xf) as i64])
+        else:
+            sb.push_char(c)
+    sb.push_char('"')
+
+##:
+Tells if a key can be written bare: one character or more, each `A-Z`, `a-z`, `0-9`, `_`
+or `-`.
+
+- Parameter key: The key.
+- Returns: True when the key needs no quotes.
+:##
+fn is_bare_key(string key) bool:
+    let u8[] b = key.as_bytes()
+    if (b.len() == 0):
+        return false
+    foreach(i in 0..b.len()):
+        if (not is_bare_byte(b[i] as i64)):
+            return false
+    return true
+
+##:
+Writes a key, bare when it can be, else as a basic string.
+
+- Parameter key: The key.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_key(string key, poke StringBuilder sb) ~:
+    if (is_bare_key(key)):
+        sb.push(key)
+    else:
+        write_basic_string(key, poke sb)
+
+##:
+Writes a float. The text always reads back as a TOML float.
+
+- Parameter x: The float.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_float(f64 x, poke StringBuilder sb) ~:
+    if (x != x):
+        sb.push("nan")
+        return ~
+    let f64 big = 1.0e308
+    if (x > big * 10.0):
+        sb.push("inf")
+        return ~
+    if (x < -big * 10.0):
+        sb.push("-inf")
+        return ~
+    let string text = "{x}"
+    sb.push(text)
+    let u8[] b = text.as_bytes()
+    foreach(i in 0..b.len()):
+        if (b[i] == a'.' or b[i] == a'e' or b[i] == a'n' or b[i] == a'i'):
+            return ~
+    sb.push(".0")
+
+##:
+Writes a number with at least `width` digits: zeros fill the left side.
+
+- Parameter n: The number, 0 or more.
+- Parameter width: The smallest count of digits.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_padded(i64 n, i64 width, poke StringBuilder sb) ~:
+    let string digits = "{n}"
+    foreach(_ in digits.len()..width):
+        sb.push_char('0')
+    sb.push(digits)
+
+##:
+Writes a date: `YYYY-MM-DD`.
+
+- Parameter d: The date.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_date(TomlDate d, poke StringBuilder sb) ~:
+    write_padded(d.year as i64, 4, poke sb)
+    sb.push_char('-')
+    write_padded(d.month as i64, 2, poke sb)
+    sb.push_char('-')
+    write_padded(d.day as i64, 2, poke sb)
+
+##:
+Writes a time: `HH:MM:SS`, and the fraction with no trailing zero when it is not zero.
+
+- Parameter t: The time.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_time(TomlTime t, poke StringBuilder sb) ~:
+    write_padded(t.hour as i64, 2, poke sb)
+    sb.push_char(':')
+    write_padded(t.minute as i64, 2, poke sb)
+    sb.push_char(':')
+    write_padded(t.second as i64, 2, poke sb)
+    if (t.nanosecond == 0):
+        return ~
+    let i64 frac = t.nanosecond as i64
+    let i64 width = 9
+    while (frac % 10 == 0):
+        frac := frac / 10
+        width := width - 1
+    sb.push_char('.')
+    write_padded(frac, width, poke sb)
+
+##:
+Writes an offset from UTC: `Z` for zero, else `+HH:MM` or `-HH:MM`.
+
+- Parameter minutes: The offset in minutes.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_offset(i32 minutes, poke StringBuilder sb) ~:
+    if (minutes == 0):
+        sb.push_char('Z')
+        return ~
+    let i64 m = minutes as i64
+    if (m < 0):
+        sb.push_char('-')
+        m := -m
+    else:
+        sb.push_char('+')
+    write_padded(m / 60, 2, poke sb)
+    sb.push_char(':')
+    write_padded(m % 60, 2, poke sb)
+
+##:
+Writes a date or a time in its TOML form.
+
+- Parameter dt: The date or time.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_datetime(TomlDateTime dt, poke StringBuilder sb) ~:
+    match dt:
+        TomlDateTime.Offset(d, t, off) ->
+            write_date(d, poke sb)
+            sb.push_char('T')
+            write_time(t, poke sb)
+            write_offset(off, poke sb)
+        TomlDateTime.Local(d, t) ->
+            write_date(d, poke sb)
+            sb.push_char('T')
+            write_time(t, poke sb)
+        TomlDateTime.LocalDate(d) ->
+            write_date(d, poke sb)
+        TomlDateTime.LocalTime(t) ->
+            write_time(t, poke sb)
+
+##:
+Writes a value in the inline TOML form.
+
+- Parameter v: The value.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_value(TomlValue v, poke StringBuilder sb) ~:
+    match v:
+        TomlValue.Str(s) ->
+            write_basic_string(s, poke sb)
+        TomlValue.Int(n) ->
+            sb.push("{n}")
+        TomlValue.Float(x) ->
+            write_float(x, poke sb)
+        TomlValue.Bool(b) ->
+            if (b):
+                sb.push("true")
+            else:
+                sb.push("false")
+        TomlValue.DateTime(dt) ->
+            write_datetime(dt, poke sb)
+        TomlValue.Arr(items) ->
+            sb.push_char('[')
+            foreach(i in 0..items.len()):
+                if (i > 0):
+                    sb.push(", ")
+                write_value(items[i], poke sb)
+            sb.push_char(']')
+        TomlValue.Table(t) ->
+            write_table(t, poke sb)
+
+##:
+Writes a table as an inline table.
+
+- Parameter t: The table.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_table(TomlTable t, poke StringBuilder sb) ~:
+    if (t.entries.len() == 0):
+        sb.push("\{\}")
+        return ~
+    sb.push("\{ ")
+    foreach(i in 0..t.entries.len()):
+        if (i > 0):
+            sb.push(", ")
+        write_key(t.entries[i].0, poke sb)
+        sb.push(" = ")
+        write_value(t.entries[i].1, poke sb)
+    sb.push(" \}")
+
+##:
+Tells if a byte can stand in a bare key: `A-Z`, `a-z`, `0-9`, `_` or `-`.
+
+- Parameter b: The byte, as an `i64`.
+- Returns: True when the byte is a bare-key byte.
+:##
+fn is_bare_byte(i64 b) bool:
+    return (b >= 0x41 and b <= 0x5a) or (b >= 0x61 and b <= 0x7a) or (b >= 0x30 and b <= 0x39) or b == 0x5f or b == 0x2d
