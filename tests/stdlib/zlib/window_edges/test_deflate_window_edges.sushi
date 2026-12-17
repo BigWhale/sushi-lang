@@ -1,0 +1,60 @@
+# deflate_raw at the edges of the match window: inputs of 0 to 3 bytes (too short for a
+# match), sizes on each side of 32768, and noise that repeats with a period of 32767,
+# 32768 and 32769 bytes, so the only long matches sit at the farthest distance or just
+# past it. Each line gives the compressed size and its Adler-32 sum, so a changed match
+# choice is visible, and whether the output inflates to the input.
+# EXPECT_STDOUT_EXACT: "empty L1 out=2 sum=524292 rt=true\nempty L9 out=2 sum=524292 rt=true\none L1 out=3 sum=23330936 rt=true\none L9 out=3 sum=23330936 rt=true\ntwo L1 out=4 sum=53477610 rt=true\ntwo L9 out=4 sum=53477610 rt=true\nthree L1 out=5 sum=91750752 rt=true\nthree L9 out=5 sum=91750752 rt=true\ntext32768 L1 out=16000 sum=220069507 rt=true\ntext32768 L9 out=15419 sum=1563947565 rt=true\ntext32769 L1 out=16000 sum=150207808 rt=true\ntext32769 L9 out=15419 sum=1494085866 rt=true\nnoise32767 L1 out=35019 sum=2032904565 rt=true\nnoise32767 L9 out=35019 sum=2032904565 rt=true\nnoise32768 L1 out=35020 sum=1975370188 rt=true\nnoise32768 L9 out=35020 sum=1975370188 rt=true\nnoise32769 L1 out=70010 sum=2137451926 rt=true\nnoise32769 L9 out=70010 sum=2137451926 rt=true\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 120
+
+use <compression/zlib>
+
+fn noise(i64 n, u64 seed) u8[]:
+    let u8[] src = from([])
+    let u64 x = seed
+    while (src.len() < n):
+        x := ((x * 1103515245) + 12345) % 2147483648
+        src.push((x >> 23) as u8)
+    return src
+
+fn periodic(i64 period, i64 n) u8[]:
+    let u8[] block = noise(period, 7)
+    let u8[] src = from([])
+    foreach(i in 0..n):
+        src.push(block[i % period])
+    return src
+
+fn text(i64 n) u8[]:
+    let u8[] words = "Mostly Harmless, the guide said of the planet, and then it said no more ".to_bytes()
+    let u8[] src = from([])
+    let u64 x = 11
+    while (src.len() < n):
+        x := ((x * 1103515245) + 12345) % 2147483648
+        src.extend_range(words, ((x >> 8) % 60) as i64, ((x >> 4) % 9 + 2) as i64)
+        src.push(((x >> 16) % 26 + 97) as u8)
+    src.truncate(n)
+    return src
+
+fn show(string name, u8[] src) ~:
+    let i32[2] levels = [1, 9]
+    foreach(level in levels.iter()):
+        let u8[] blob = deflate_raw(src.clone(), level).realise(from([]))
+        let u8[] back = inflate_raw(blob.clone()).realise(from([]))
+        let bool same = back.len() == src.len()
+        if (same):
+            foreach(i in 0..src.len()):
+                if (back[i] != src[i]):
+                    same := false
+        println("{name} L{level} out={blob.len()} sum={adler32(blob)} rt={same}")
+
+fn main() i32:
+    show("empty", from([]))
+    show("one", from([65 as u8]))
+    show("two", from([65 as u8, 66]))
+    show("three", from([65 as u8, 65, 65]))
+    show("text32768", text(32768))
+    show("text32769", text(32769))
+    show("noise32767", periodic(32767, 70000))
+    show("noise32768", periodic(32768, 70000))
+    show("noise32769", periodic(32769, 70000))
+    return 0

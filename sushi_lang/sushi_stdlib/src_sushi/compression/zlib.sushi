@@ -630,8 +630,13 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
     put_bits(poke out, poke w, 1, 2)
 
     let i64 n = src.len()
-    let i64[] head = from([-1; 32768])
-    let i64[] prev = from([-1; n])
+    # prev holds one window: the slot of a position in reach is not written again until
+    # the position is 32768 bytes back, the farthest distance
+    let i64 slots = 0
+    if (n >= 3):
+        slots := 32768
+    let i64[] head = from([-1; slots])
+    let i64[] prev = from([-1; slots])
 
     let i32 max_chain = level * 8
     let i64 pos = 0
@@ -641,7 +646,7 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
         if ((pos + 3) <= n):
             let i32 h = hash3(peek src, pos)
             let i64 cand = head[h]
-            prev[pos] := cand
+            prev[pos & 32767] := cand
             head[h] := pos
             let i32 tries = 0
             while (cand >= 0):
@@ -650,13 +655,21 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
                 let i64 dist = pos - cand
                 if (dist > 32768):
                     break
-                let i32 l = match_len(peek src, cand, pos, n)
-                if (l > best_len):
-                    best_len := l
-                    best_dist := dist as i32
-                if (best_len >= 258):
+                let i64 bl = best_len as i64
+                # a longer match also agrees at bl, and no match goes past the input
+                if ((pos + bl) >= n):
                     break
-                cand := prev[cand]
+                if (src[cand + bl] == src[pos + bl]):
+                    let i32 l = match_len(peek src, cand, pos, n)
+                    if (l > best_len):
+                        best_len := l
+                        best_dist := dist as i32
+                    if (best_len >= 258):
+                        break
+                # the slot of a candidate 32768 bytes back now holds the link of pos
+                if (dist == 32768):
+                    break
+                cand := prev[cand & 32767]
                 tries := tries + 1
         if (best_len >= 3):
             emit_match(poke out, poke w, best_len, best_dist)
@@ -665,7 +678,7 @@ fn deflate_fixed(peek u8[] src, poke u8[] out, i32 level) ~:
                 let i64 p = pos + (k as i64)
                 if ((p + 3) <= n):
                     let i32 hh = hash3(peek src, p)
-                    prev[p] := head[hh]
+                    prev[p & 32767] := head[hh]
                     head[hh] := p
             pos := pos + (best_len as i64)
         else:
