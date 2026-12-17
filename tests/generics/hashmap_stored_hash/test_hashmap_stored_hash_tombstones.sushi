@@ -1,0 +1,40 @@
+# Removes leave tombstones in the probe chains. A key after a tombstone is still found, a
+# removed key is not, and a key put back after its remove is found again. An insert of a
+# key that the map holds replaces the value and keeps one entry. `rehash()` keeps each
+# entry.
+# EXPECT_STDOUT_EXACT: "after remove 1000 hits 1000 gone 0\nafter reinsert 2000 hits 2000 sum 2000000\nupdated 2000 v 9\nrehash 2000 hits 2000 tombs 0\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn hits(HashMap@(string, i32) m, i32 n) i32:
+    let i32 count = 0
+    foreach(i in 0..n):
+        if (m.contains_key("k{i}")):
+            count := count + 1
+    return count
+
+fn main() i32:
+    let HashMap@(string, i32) m = HashMap.new()
+    foreach(i in 0..2000):
+        m.insert("k{i}", i)
+    foreach(i in 0..2000):
+        if (i % 2 == 0):
+            m.remove("k{i}")
+    let i32 gone = 0
+    foreach(i in 0..2000):
+        if (i % 2 == 0 && m.contains_key("k{i}")):
+            gone := gone + 1
+    println("after remove {m.len()} hits {hits(m, 2000)} gone {gone}")
+    foreach(i in 0..2000):
+        if (i % 2 == 0):
+            m.insert("k{i}", 1000)
+    let i64 sum = 0
+    foreach(i in 0..2000):
+        sum := sum + (m.get("k{i}").realise(0) as i64)
+    println("after reinsert {m.len()} hits {hits(m, 2000)} sum {sum}")
+    m.insert("k7", 9)
+    println("updated {m.len()} v {m.get("k7").realise(0)}")
+    m.rehash()
+    println("rehash {m.len()} hits {hits(m, 2000)} tombs {m.tombstone_count()}")
+    m.free()
+    return 0

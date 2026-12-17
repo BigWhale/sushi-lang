@@ -1,0 +1,61 @@
+# Keys whose hashes collide. `Same` hashes to one value for each key, so each probe meets
+# entries with an equal hash and must compare the keys. `Low` hashes to values that differ
+# only above bit 39, so each key starts at slot 0 and the probe must step over entries with
+# a different hash. Each key is found, a missing key is not, and a clone finds the same.
+# EXPECT_STDOUT_EXACT: "same 300 found 300 missing 0\nlow 300 found 300 missing 0\nclone 300 found 300 removed 299 original 300\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Same:
+    i32 x
+
+extend Same with Hashable:
+    fn hash() u64:
+        return 7
+
+struct Low:
+    i32 x
+
+extend Low with Hashable:
+    fn hash() u64:
+        return (self.x as u64) << 40
+
+fn main() i32:
+    let HashMap@(Same, i32) s = HashMap.new()
+    foreach(i in 0..300):
+        s.insert(Same(i), i)
+    let i32 found = 0
+    let i32 missing = 0
+    foreach(i in 0..300):
+        if (s.get(Same(i)).realise(-1) == i):
+            found := found + 1
+        if (s.contains_key(Same(i + 1000))):
+            missing := missing + 1
+    println("same {s.len()} found {found} missing {missing}")
+    s.free()
+
+    let HashMap@(Low, string) l = HashMap.new()
+    foreach(i in 0..300):
+        l.insert(Low(i), "v{i}")
+    found := 0
+    missing := 0
+    foreach(i in 0..300):
+        if (l.contains_key(Low(i))):
+            found := found + 1
+        if (l.contains_key(Low(i + 1000))):
+            missing := missing + 1
+    println("low {l.len()} found {found} missing {missing}")
+
+    let HashMap@(Low, string) c = l.clone()
+    found := 0
+    foreach(i in 0..300):
+        match c.get(Low(i)):
+            Maybe.Some(v) ->
+                if (v == "v{i}"):
+                    found := found + 1
+            Maybe.None() -> found := found + 0
+    c.remove(Low(5))
+    println("clone {l.len()} found {found} removed {c.len()} original {l.len()}")
+    c.free()
+    l.free()
+    return 0

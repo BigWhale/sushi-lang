@@ -6,7 +6,8 @@ import llvmlite.ir as ir
 
 from sushi_lang.backend.constants import ENTRY_KEY_INDICES, ENTRY_STATE_INDICES
 from sushi_lang.semantics.typesys import Type
-from .types import ENTRY_EMPTY, ENTRY_OCCUPIED, emit_key_hash
+from .types import ENTRY_EMPTY, ENTRY_OCCUPIED, emit_key_hash, entry_keeps_hash
+from .utils import emit_entry_hash
 from sushi_lang.backend.types.contracts import emit_value_eq
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
@@ -112,6 +113,36 @@ def _probe_on(builder: ir.IRBuilder, continue_bb: ir.Block) -> None:
         builder.branch(continue_bb)
 
 
+def emit_key_match(
+    codegen: Any,
+    slot: ProbeSlot,
+    key_type: Type,
+    key_value: ir.Value,
+    key_hash: ir.Value,
+    match_bb: ir.Block,
+) -> ir.Value:
+    """In an OCCUPIED slot: branch to `match_bb` if the slot holds `key_value`, else probe on.
+
+    If the entry keeps the hash, the hash is compared first, so a slot with a different
+    hash does not read its key.
+    Returns the address of the key of the slot.
+    """
+    builder = codegen.builder
+    entry_key_ptr = builder.gep(slot.entry_ptr, ENTRY_KEY_INDICES, name="entry_key_ptr")
+    if entry_keeps_hash(key_type):
+        same_hash = builder.icmp_unsigned(
+            "==", emit_entry_hash(codegen, slot.entry_ptr, key_type), key_hash,
+            name="same_hash")
+        compare_bb = builder.append_basic_block(name="compare_key")
+        builder.cbranch(same_hash, compare_bb, slot.continue_bb)
+        builder.position_at_end(compare_bb)
+
+    entry_key = builder.load(entry_key_ptr, name="entry_key")
+    keys_equal = emit_value_eq(codegen, key_value, entry_key, key_type)
+    builder.cbranch(keys_equal, match_bb, slot.continue_bb)
+    return entry_key_ptr
+
+
 class KeyLookup(NamedTuple):
     """Where a key lookup goes. `entry_ptr` and `entry_key_ptr` are valid in `found` only."""
     found: ir.Block
@@ -149,12 +180,9 @@ def emit_find_key(
         builder.branch(not_found_bb)
 
     def on_occupied(slot: ProbeSlot) -> None:
-        entry_key_ptr = builder.gep(slot.entry_ptr, ENTRY_KEY_INDICES, name="entry_key_ptr")
-        entry_key = builder.load(entry_key_ptr, name="entry_key")
-        keys_equal = emit_value_eq(codegen, key_value, entry_key, key_type)
         matched["entry_ptr"] = slot.entry_ptr
-        matched["entry_key_ptr"] = entry_key_ptr
-        builder.cbranch(keys_equal, found_bb, slot.continue_bb)
+        matched["entry_key_ptr"] = emit_key_match(
+            codegen, slot, key_type, key_value, key_hash, found_bb)
 
     emit_probe_loop(
         codegen, buckets_data, capacity, key_hash,

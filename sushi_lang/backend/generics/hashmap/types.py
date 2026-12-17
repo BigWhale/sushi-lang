@@ -1,7 +1,7 @@
 """LLVM type helpers and constants for HashMap<K, V>."""
 
 from typing import Any, NamedTuple
-from sushi_lang.semantics.typesys import Type
+from sushi_lang.semantics.typesys import BuiltinType, Type
 import llvmlite.ir as ir
 
 
@@ -19,13 +19,28 @@ ENTRY_OCCUPIED = 1   # Slot contains valid key-value pair
 ENTRY_TOMBSTONE = 2  # Slot was deleted (marks probe chain)
 
 
-def get_entry_type(codegen: Any, key_type: Type, value_type: Type) -> ir.Type:
-    """Get LLVM struct type for Entry<K, V>."""
-    key_llvm = codegen.types.ll_type(key_type)
-    value_llvm = codegen.types.ll_type(value_type)
-    state_llvm = codegen.types.i8
+def entry_keeps_hash(key_type: Type) -> bool:
+    """True if a bucket entry keeps the hash of its key.
 
-    return ir.LiteralStructType([key_llvm, value_llvm, state_llvm])
+    A key of a scalar built-in type hashes and compares in a few instructions, so its entry
+    does not keep the hash and stays small. Every other key keeps it: a resize does not hash
+    the key again, and the probe compares the hash before the key.
+    """
+    return not (isinstance(key_type, BuiltinType) and key_type is not BuiltinType.STRING)
+
+
+def get_entry_type(codegen: Any, key_type: Type, value_type: Type) -> ir.Type:
+    """Get LLVM struct type for the bucket Entry<K, V>: `{K, V, i8 state, i64 hash}`, or
+    `{K, V, i8 state}` when the entry does not keep the hash (`entry_keeps_hash`).
+
+    The field order is the order of the ENTRY_*_INDICES constants. `hash` is the
+    `emit_key_hash` of the key and is valid only in an OCCUPIED slot.
+    """
+    fields = [codegen.types.ll_type(key_type), codegen.types.ll_type(value_type),
+              codegen.types.i8]
+    if entry_keeps_hash(key_type):
+        fields.append(codegen.types.i64)
+    return ir.LiteralStructType(fields)
 
 
 class HashMapFields(NamedTuple):

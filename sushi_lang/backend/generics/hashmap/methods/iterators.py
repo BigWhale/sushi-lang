@@ -18,7 +18,6 @@ from sushi_lang.internals.errors import raise_internal_error
 
 # The fields of a HashMap and of its bucket descriptor.
 _BUCKETS, _CAPACITY = 0, 2
-_KEY, _VALUE, _STATE = 0, 1, 2
 
 
 def bucket_item_type(codegen: Any, hashmap_type: StructType, method: str) -> Type:
@@ -39,7 +38,9 @@ def bucket_item_type(codegen: Any, hashmap_type: StructType, method: str) -> Typ
 
 def bucket_source(codegen: Any, hashmap_type: StructType, method: str):
     """The cursor over the buckets of a map, for one of the four methods."""
+    from sushi_lang.backend.constants import ENTRY_KEY_INDICES, ENTRY_VALUE_INDICES
     from sushi_lang.backend.generics.hashmap.types import ENTRY_OCCUPIED, get_entry_type
+    from sushi_lang.backend.generics.hashmap.utils import emit_entry_state_check
     from sushi_lang.backend.lifecycle import lifecycle_symbol
     from sushi_lang.backend.runtime.iterators import CursorSource
 
@@ -50,23 +51,17 @@ def bucket_source(codegen: Any, hashmap_type: StructType, method: str):
         return codegen.builder.gep(data, [index], name="bucket")
 
     def live(codegen: Any, data: ir.Value, index: ir.Value) -> ir.Value:
-        b = codegen.builder
-        state = b.load(gep_utils.gep_struct_field(codegen, entry(codegen, data, index),
-                                                  _STATE, "bucket_state_ptr"),
-                       name="bucket_state")
-        return b.icmp_unsigned("==", state, ir.Constant(codegen.types.i8, ENTRY_OCCUPIED),
-                               name="occupied")
+        return emit_entry_state_check(codegen, entry(codegen, data, index), ENTRY_OCCUPIED,
+                                      "occupied")
 
     def item(codegen: Any, data: ir.Value, index: ir.Value) -> ir.Value:
         b = codegen.builder
         bucket = entry(codegen, data, index)
         if method in ("keys", "values"):
-            field = _KEY if method == "keys" else _VALUE
-            return b.load(gep_utils.gep_struct_field(codegen, bucket, field, "field_ptr"),
-                          name=method)
-        key = b.load(gep_utils.gep_struct_field(codegen, bucket, _KEY, "key_ptr"), name="key")
-        value = b.load(gep_utils.gep_struct_field(codegen, bucket, _VALUE, "value_ptr"),
-                       name="value")
+            field = ENTRY_KEY_INDICES if method == "keys" else ENTRY_VALUE_INDICES
+            return b.load(b.gep(bucket, field, name="field_ptr"), name=method)
+        key = b.load(b.gep(bucket, ENTRY_KEY_INDICES, name="key_ptr"), name="key")
+        value = b.load(b.gep(bucket, ENTRY_VALUE_INDICES, name="value_ptr"), name="value")
         pair = ir.Constant(codegen.types.ll_type(item_type), ir.Undefined)
         pair = b.insert_value(pair, key, 0, name="pair_key")
         return b.insert_value(pair, value, 1, name="pair")
