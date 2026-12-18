@@ -1,0 +1,26 @@
+# RFC 3986 3.2.1: `@` ends the userinfo and is allowed in neither the userinfo
+# nor the host, so a second `@` is refused. RFC 6455 3: the ws-URI grammar has
+# no userinfo, so ws and wss refuse an `@`, also an empty userinfo. http keeps
+# its userinfo: RFC 9110 4.2.4 says SHOULD, not MUST.
+# EXPECT_STDOUT_EXACT: "[http://a@b@h/] bad authority\n[foo://a@b@h] bad authority\n[http://@@h/] bad authority\n[ws://u@h/] bad authority\n[wss://u:p@h/] bad authority\n[wss://@h/] bad authority\n[ws://h/] ok userinfo [] text ws://h/\n[http://u@h/] ok userinfo [u] text http://u@h/\n[https://u:p@h/] ok userinfo [u:p] text https://u:p@h/\n[foo://@h] ok userinfo [] text foo://h\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] ok userinfo [{u.userinfo}] text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http://a@b@h/")
+    show("foo://a@b@h")
+    show("http://@@h/")
+    show("ws://u@h/")
+    show("wss://u:p@h/")
+    show("wss://@h/")
+    show("ws://h/")
+    show("http://u@h/")
+    show("https://u:p@h/")
+    show("foo://@h")
+    return 0

@@ -1,0 +1,25 @@
+# The reproduction of issue 1542, with the answers after the fix. Port 0 and a
+# port above 65535 stay refused (a deliberate limit: the Url keeps 0 for "no
+# port"), and http with a userinfo stays accepted (RFC 9110 4.2.4 is a SHOULD).
+# EXPECT_STDOUT_EXACT: "http://a@b@h/ refused: bad authority\nhttp://h/a b<c> refused: bad character\nhttp://[zz]/ refused: bad host\nhttp://h:0/ refused: bad port\nhttp://h:65536/ refused: bad port\nhttp://%7Ex.com/ -> host '%7Ex.com' path '/' -> http://%7Ex.com/\nws://h/#f refused: fragment not allowed\nws://u@h/ refused: bad authority\nhttp://u:p@h/ -> host 'h' path '/' -> http://u:p@h/\nfile://h -> host 'h' path '/' -> file://h/\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("{text} -> host '{u.host}' path '{u.path}' -> {u.text()}")
+        Result.Err(e) -> println("{text} refused: {e.text()}")
+
+fn main() i32:
+    show("http://a@b@h/")
+    show("http://h/a b<c>")
+    show("http://[zz]/")
+    show("http://h:0/")
+    show("http://h:65536/")
+    show("http://%7Ex.com/")
+    show("ws://h/#f")
+    show("ws://u@h/")
+    show("http://u:p@h/")
+    show("file://h")
+    return 0

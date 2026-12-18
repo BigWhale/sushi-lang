@@ -1,0 +1,20 @@
+# RFC 3986 6.2.2.1: the host is case-insensitive and its normal form is lower
+# case, but the hex digits of a `%XX` triplet are upper case in the normal
+# form. A byte of 0x80 or more does not change.
+# EXPECT_STDOUT_EXACT: "[http://%7Ex.com/] host [%7Ex.com] text http://%7Ex.com/\n[http://A%7eB/] host [a%7Eb] text http://a%7Eb/\n[http://%c3%a9.COM/] host [%C3%A9.com] text http://%C3%A9.com/\n[http://ÉX.COM/] host [Éx.com] text http://Éx.com/\n[http://h/%7e?%7e#%7e] host [h] text http://h/%7e?%7e#%7e\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] host [{u.host}] text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http://%7Ex.com/")
+    show("http://A%7eB/")
+    show("http://%c3%a9.COM/")
+    show("http://\u00c9X.COM/")
+    show("http://h/%7e?%7e#%7e")
+    return 0

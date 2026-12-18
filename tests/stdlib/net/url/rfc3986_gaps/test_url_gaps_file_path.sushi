@@ -1,0 +1,21 @@
+# RFC 8089 2: auth-path = [ file-auth ] path-absolute, so a file URL with an
+# authority has an absolute path. An empty one becomes `/`, as for the web
+# schemes. Another scheme keeps its empty path.
+# EXPECT_STDOUT_EXACT: "[file://h] path [/] text file://h/\n[FILE://H?q] path [/] text file://h/?q\n[file://] path [/] text file:///\n[file:///x] path [/x] text file:///x\n[file:/x] path [/x] text file:/x\n[foo://h] path [] text foo://h\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] path [{u.path}] text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("file://h")
+    show("FILE://H?q")
+    show("file://")
+    show("file:///x")
+    show("file:/x")
+    show("foo://h")
+    return 0

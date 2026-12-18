@@ -1,0 +1,42 @@
+# RFC 3986 3.2.2: the text in brackets is an IPv6address or an IPvFuture
+# (`v` HEXDIG+ `.` then unreserved, sub-delims and `:`). Anything else is
+# refused, also a zone (RFC 6874 is not part of RFC 3986). An IPvFuture host
+# keeps its brackets, because a name can have the same text.
+# EXPECT_STDOUT_EXACT: "[http://[zz]/] bad host\n[http://[]/] bad host\n[http://[::1]/] host [::1] literal true text http://[::1]/\n[http://[::]/] host [::] literal true text http://[::]/\n[http://[1:2:3:4:5:6:7:8]/] host [1:2:3:4:5:6:7:8] literal true text http://[1:2:3:4:5:6:7:8]/\n[http://[1:2:3:4:5:6:7:8:9]/] bad host\n[http://[1:2:3:4:5:6:7::]/] host [1:2:3:4:5:6:7::] literal true text http://[1:2:3:4:5:6:7::]/\n[http://[1:2:3:4::5:6:7:8]/] bad host\n[http://[1::2::3]/] bad host\n[http://[:1]/] bad host\n[http://[1:]/] bad host\n[http://[12345::]/] bad host\n[http://[::FFFF:192.0.2.1]/] host [::ffff:192.0.2.1] literal true text http://[::ffff:192.0.2.1]/\n[http://[1:2:3:4:5:6:1.2.3.4]/] host [1:2:3:4:5:6:1.2.3.4] literal true text http://[1:2:3:4:5:6:1.2.3.4]/\n[http://[1:2:3:4:5:6:7:1.2.3.4]/] bad host\n[http://[::192.0.2.256]/] bad host\n[http://[::1.2.3]/] bad host\n[http://[::01.2.3.4]/] bad host\n[http://[1.2.3.4]/] bad host\n[http://[fe80::1%25eth0]/] bad host\n[http://[v1.x]/] host [[v1.x]] literal false text http://[v1.x]/\n[http://[VF.a:b]:8/] host [[vf.a:b]] literal false text http://[vf.a:b]:8/\n[http://[v.x]/] bad host\n[http://[v1.]/] bad host\n[http://[v1x]/] bad host\n[http://[::1]x/] bad port\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] host [{u.host}] literal {u.host_is_ipv6_literal()} text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http://[zz]/")
+    show("http://[]/")
+    show("http://[::1]/")
+    show("http://[::]/")
+    show("http://[1:2:3:4:5:6:7:8]/")
+    show("http://[1:2:3:4:5:6:7:8:9]/")
+    show("http://[1:2:3:4:5:6:7::]/")
+    show("http://[1:2:3:4::5:6:7:8]/")
+    show("http://[1::2::3]/")
+    show("http://[:1]/")
+    show("http://[1:]/")
+    show("http://[12345::]/")
+    show("http://[::FFFF:192.0.2.1]/")
+    show("http://[1:2:3:4:5:6:1.2.3.4]/")
+    show("http://[1:2:3:4:5:6:7:1.2.3.4]/")
+    show("http://[::192.0.2.256]/")
+    show("http://[::1.2.3]/")
+    show("http://[::01.2.3.4]/")
+    show("http://[1.2.3.4]/")
+    show("http://[fe80::1%25eth0]/")
+    show("http://[v1.x]/")
+    show("http://[VF.a:b]:8/")
+    show("http://[v.x]/")
+    show("http://[v1.]/")
+    show("http://[v1x]/")
+    show("http://[::1]x/")
+    return 0

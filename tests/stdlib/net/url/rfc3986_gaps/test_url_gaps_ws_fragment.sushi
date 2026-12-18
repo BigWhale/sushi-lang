@@ -1,0 +1,21 @@
+# RFC 6455 3: a fragment identifier MUST NOT be used in a ws or wss URI, so a
+# `#` is refused there, also with an empty fragment. Every other scheme keeps
+# its fragment.
+# EXPECT_STDOUT_EXACT: "[ws://h/#f] fragment not allowed\n[wss://h/#] fragment not allowed\n[WS://h?q#f] fragment not allowed\n[ws://h/?q] ok text ws://h/?q\n[http://h/#f] ok text http://h/#f\n[foo:x#f] ok text foo:x#f\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] ok text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("ws://h/#f")
+    show("wss://h/#")
+    show("WS://h?q#f")
+    show("ws://h/?q")
+    show("http://h/#f")
+    show("foo:x#f")
+    return 0
