@@ -1174,11 +1174,13 @@ fn parse_number(u8[] buf, poke i64 pos) JsonValue | JsonError:
                 pos := end
                 return Result.Ok(v)
             Maybe.None() -> is_float := true
-    let f64 x = make_string(nom buf[start..end].clone()).to_f64().realise(0.0)
-    if (not is_finite(x)):
-        return Result.Err(bad_number(buf, start, start))
-    pos := end
-    return Result.Ok(JsonValue.Float(x))
+    match make_string(nom buf[start..end].clone()).to_f64():
+        Maybe.Some(x) ->
+            if (is_finite(x)):
+                pos := end
+                return Result.Ok(JsonValue.Float(x))
+        Maybe.None() -> return Result.Err(bad_number(buf, start, start))
+    return Result.Err(bad_number(buf, start, start))
 
 ##:
 Gives the integer of a run of digits, when an `Int` or a `UInt` can hold it.
