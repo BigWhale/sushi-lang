@@ -56,6 +56,7 @@ DOC_SOURCES = (
     "tests/diagnostics/doc_delimiter_in_hole/",
     "docs/examples/mathlib.sushi",
     "editor-support/SYNTAX_SHOWCASE.sushi",
+    "editor-support/tree-sitter-sushi/test/",
 )
 
 

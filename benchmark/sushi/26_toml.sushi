@@ -1,0 +1,73 @@
+use <encoding/toml>
+
+fn make_item(i32 i) TomlTable:
+    let TomlTable dims = TomlTable.new()
+    dims.set("w", nom TomlValue.Int((i % 100) as i64))
+    dims.set("h", nom TomlValue.Int((i % 37) as i64))
+    let TomlTable t = TomlTable.new()
+    t.set("id", nom TomlValue.Int(i as i64))
+    t.set("name", nom TomlValue.Str("item-{i}"))
+    t.set("price", nom TomlValue.Float((i as f64) * 0.25))
+    t.set("active", nom TomlValue.Bool(i % 3 == 0))
+    t.set("tags", nom TomlValue.Arr(from([TomlValue.Str("t{i % 7}"), TomlValue.Str("t{i % 11}")])))
+    t.set("dims", nom TomlValue.Table(dims))
+    return t
+
+fn make_doc(i32 n) TomlTable:
+    let TomlValue[] items = from([])
+    foreach(i in 0..n):
+        items.push(TomlValue.Table(make_item(i)))
+    let TomlTable doc = TomlTable.new()
+    doc.set("title", nom TomlValue.Str("Mostly Harmless"))
+    doc.set("version", nom TomlValue.Int(42))
+    doc.set("items", nom TomlValue.Arr(items))
+    return doc
+
+fn checksum(TomlTable doc) i64:
+    let i64 sum = doc.get_int("version").realise(0)
+    match doc.index_of("items"):
+        Maybe.Some(k) ->
+            match doc.entries[k].1:
+                TomlValue.Arr(items) ->
+                    foreach(item in items.iter()):
+                        match item:
+                            TomlValue.Table(t) ->
+                                sum := sum + t.get_int("id").realise(0)
+                                sum := sum + (t.get_str("name").realise("").len() as i64)
+                                sum := sum + ((t.get_float("price").realise(0.0) * 4.0) as i64)
+                                if (t.get_bool("active").realise(false)):
+                                    sum := sum + 1
+                                match t.index_of("tags"):
+                                    Maybe.Some(j) ->
+                                        match t.entries[j].1:
+                                            TomlValue.Arr(tags) -> sum := sum + (tags.len() as i64)
+                                            _ -> sum := sum
+                                    Maybe.None() -> sum := sum
+                                match t.index_of("dims"):
+                                    Maybe.Some(j) ->
+                                        match t.entries[j].1:
+                                            TomlValue.Table(d) ->
+                                                sum := sum + d.get_int("w").realise(0) + d.get_int("h").realise(0)
+                                            _ -> sum := sum
+                                    Maybe.None() -> sum := sum
+                            _ -> sum := sum
+                _ -> sum := sum
+        Maybe.None() -> sum := sum
+    return sum
+
+fn main() i32:
+    let TomlTable doc = make_doc(2000)
+    let i64 total = 0
+    foreach(_ in 0..20):
+        match encode(doc):
+            Result.Ok(text) ->
+                match decode(text):
+                    Result.Ok(back) -> total := total + checksum(back)
+                    Result.Err(e) ->
+                        println("decode error: {e}")
+                        return 1
+            Result.Err(e) ->
+                println("encode error: {e}")
+                return 1
+    println(total)
+    return 0

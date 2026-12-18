@@ -2,8 +2,8 @@
 """Build and run the Sushi, Go and Python benchmarks, then print the results.
 
 Each benchmark is one file in each of sushi/, go/ and python/, with the same stem.
-Sushi is built with the development compiler (../sushic), Go and Python are the ones
-on PATH. The executables go in a temporary directory that is deleted at the end.
+Sushi is built with the development compiler (../sushic), Go is the one on PATH, and
+Python is the interpreter that runs this script (see deps.py for the libraries). The executables go in a temporary directory that is deleted at the end.
 A program that runs shorter than 100 ms gets 30 timed runs or more; Python gets 1 timed run
 and no untimed run. One more run of each program gives the instructions retired and the peak
 resident size (`-` if no tool gives the value).
@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from counters import counters, fmt_mb, fmt_minstr, timed_runs
+from deps import check_python, go_build
 
 HERE = Path(__file__).resolve().parent
 SUSHIC = HERE.parent / "sushic"
@@ -40,7 +41,7 @@ def parse_args():
     ap.add_argument("--opt", default="O2", help="sushic --opt level (default O2)")
     ap.add_argument("--filter", default="", help="run only the benchmarks whose name contains this")
     ap.add_argument("--json", metavar="PATH", help="write JSON to PATH ('-' for stdout) instead of the table")
-    ap.add_argument("--python", default="python3", help="Python interpreter (default python3 on PATH)")
+    ap.add_argument("--python", default=sys.executable, help="Python interpreter (default: the one that runs this script)")
     return ap.parse_args()
 
 
@@ -71,7 +72,9 @@ def build(names, tmp, opt, python):
         if not exe.exists():
             sys.exit(f"sushic {name} wrote no executable")
         gexe = tmp / "go" / name
-        check(["go", "build", "-o", str(gexe), str(HERE / "go" / f"{name}.go")], f"go build {name}")
+        r = go_build(HERE / "go" / f"{name}.go", gexe)
+        if r.returncode:
+            sys.exit(f"go build {name} failed:\n{r.stdout}{r.stderr}")
         commands[name] = {"sushi": [str(exe)], "go": [str(gexe)],
                           "python": [python, str(HERE / "python" / f"{name}.py")]}
     return commands
@@ -148,6 +151,7 @@ def main():
     for tool in ("go", args.python):
         if not shutil.which(tool):
             sys.exit(f"{tool} not found on PATH")
+    check_python(args.python)
     names = benchmark_names(args.filter)
     if not names:
         sys.exit(f"no benchmark matches '{args.filter}'")

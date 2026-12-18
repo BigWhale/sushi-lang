@@ -4,7 +4,31 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-18
+
+New codecs and a faster standard library. `<encoding/toml>` decodes and encodes TOML 1.1.0,
+`<encoding/msgpack>` encodes and reads extensions and timestamps, and many integer methods
+are built-in methods that load no stdlib module. The link removes the code that no call
+reaches, and the stdlib keeps its parsed trees in the per-user cache. Some programs that
+compiled before need a change; each such entry starts with "BREAKING".
+
 ### Added
+
+- **TOML and MessagePack benchmarks (`benchmark/26_toml`, `benchmark/27_msgpack`).** Each
+  program builds one document of 2000 records, encodes it and decodes it back in a loop, in
+  Sushi, Go and Python. Go uses `go-toml/v2` and `vmihailenco/msgpack/v5`
+  (`benchmark/go/go.mod`); Python uses `tomllib`, `tomli-w` and `msgpack`
+  (`uv sync --extra bench`). `benchmark/run.py` and `benchmark/compare.py` now use the
+  Python that runs them, and stop with a message when a module is missing.
+- **CE5020: a wrong signature of an `llvm.*` extern (#1543).** An `unsafe external` row
+  bound to an LLVM intrinsic with a signature that LLVM refuses gives CE5020 on the row,
+  with the reason of LLVM. Before, it gave the internal error CE0015 with no location.
+- **`wrapping_add`, `wrapping_sub` and `wrapping_mul` are built-in methods** on the eight
+  integer types. Each call is one LLVM instruction with no overflow flag, in both overflow
+  modes.
+- **Runner directives `TEST_ENV_UNSET`, `EXPECT_IR_GLOBAL` and `EXPECT_IR_NO_GLOBAL`
+  (#1507, #1513).** `TEST_ENV_UNSET: <NAME>` removes a variable from the environment of a
+  fixture; the other two check the globals of the IR.
 
 - **Zed editor support (`editor-support/zed/`) and a Tree-sitter grammar for Sushi
   (`editor-support/tree-sitter-sushi/`).** The grammar follows `sushi_lang/grammar.lark`. An
@@ -56,11 +80,6 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`<encoding/msgpack>`: `map_get_int`, `map_get_uint`, `map_get_float` and
   `map_get_bin`.** `map_get_int` also takes a `UInt` that fits in `i64`, and
   `map_get_uint` also takes an `Int` of 0 or more.
-- **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
-  `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
-  that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives
-  `-0`. A new fixture shows that `to_f64` is correctly rounded on hard values (halfway
-  cases, subnormals, the limits).
 - **`Sha256`, `Sha512`, `Crc32` and `StringBuilder` implement `Writer`.** A generic over
   `Writer` can hash, check or collect what it writes. Each type writes only `write_bytes`:
   the hashers give the bytes to `update`, and every write gives `Ok`. The builder refuses
@@ -258,6 +277,54 @@ All notable changes to Sushi Lang will be documented in this file.
   `~/.sushi/cache/compiler/ast/`. Each later build reads the tree and does not parse the
   module again: a warm build of a program that imports `<net/tcp>` takes about 15 % less
   time. `--purge-old-cache` deletes the trees of another compiler.
+- **BREAKING: a `while (true)` with no `break` ends the path.** A function can end in such a
+  loop with no `return` after it (before, CE0107). A statement after the loop is now dead
+  code, so a `return` after it gives CE0140. Delete that statement. Only the literal `true`
+  counts, and a `break` of a nested loop or of a lambda does not leave the loop.
+- **BREAKING: `parse_url` follows RFC 3986 (#1540).** The new field `Url.authority` records
+  whether the text has `//`, so an empty authority (`file:///x`, `foo://`) parses and gives
+  the same text back. An empty port and a port with leading zeros parse. Only `http`,
+  `https`, `ws` and `wss` need a host and get `/` for an empty path. A program that
+  constructs a `Url` with all its fields must add `authority`.
+- **The print flags write no binary with no `-o`.** `--dump-parse`, `--dump-ast`,
+  `--dump-shir`, `--dump-slir` and `--dump-ll` check and compile the program and print,
+  but write a binary only when `-o` gives its path. `--keep-object` and `-L` give CW0003
+  when no binary is written.
+- **A `const` gets no global (#1513).** The compiler still checks the type and the value of
+  each `const`; the IR holds only the values that the program uses.
+- **The compiler is faster on programs with many generic copies.** A growing copy chain
+  (CE0151) is checked depth-first, so a program with several such calls is refused in
+  less than a second, not in minutes (#1527). A method call finds its declaration through
+  an index, not a scan of every method of the name (#1535, #1536).
+- **The crypto, compression, encoding, collection, CLI, network, math and time modules are
+  faster (#1546, #1547, #1549).** SHA-256 of 16 MiB: 89 ms to 46 ms (318 ms to 44 ms with
+  `--overflow=trap`). SHA-512 halves too, HMAC no longer copies the message, CRC-32 uses
+  slicing-by-8, Adler-32 does one `%` for each 5552 bytes, `sort` swaps its merge buffers,
+  and `map`, `enumerate` and `zip` on `T[]` fill a list of the known size. `gcd` uses the
+  binary algorithm and `saturating_mul` uses one intrinsic. The results do not change.
+- **`unicode-tables` checks the version of its inputs (#1509).** It refuses a mismatch of
+  the six Unicode files, or a file with no version line.
+- **`STYLE.md` and the TextMate grammars of VS Code and JetBrains follow the current
+  syntax.** They have the documentation blocks, char literals, the numeric literal forms,
+  the opt-in error channel, the parameter modes and the perks.
+
+### Fixed
+
+- **A float `!=` with a NaN operand is `true` (#1539).** It was `false`. The constant fold
+  already gave `true`.
+- **`sort()` and `binary_search()` on floats use the total order of `compare`.** A NaN goes
+  after every number, and `-0.0` is equal to `0.0`. Before, a NaN made the merge not
+  transitive.
+- **SHA-512 writes the high 64 bits of its 128-bit length field.**
+- **`TcpStream.recv_exact` is linear in the count.** It reads at most 256 KiB in each turn.
+  Before, its cost was quadratic.
+- **`<net/url>`: `parse_url` lowercases a bracketed IPv6 host, and `Url.text()` writes `//`
+  only when the URL has an authority** (`mailto:a@b` stays `mailto:a@b`).
+- **`copy_tree` refuses a destination inside the source** also when the source is `/`.
+- **`cut()` in `<cli/term>`** no longer cuts an `i64` offset to `i32`.
+- **The receive timeout of a socket** converts to milliseconds with saturating arithmetic.
+- **A bare literal argument of `resize` and `fill`** takes the element type, as it does for
+  `push`.
 
 ## [0.19.1] - 2026-12-12
 
