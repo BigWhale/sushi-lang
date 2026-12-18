@@ -221,23 +221,7 @@ fn main() i32:
 public extend TcpListener accept() (TcpStream, IpAddr) | NetError:
     let (i32 fd, i32 version, u64 high, u64 low) = sock_tcp_accept(self.fd)??
     let TcpStream stream = TcpStream(fd)
-    return Result.Ok((stream, peer_address(version, high, low)??))
-
-##:
-The IpAddr of a peer, from the address bits that accept(2) or getpeername(2) wrote.
-
-- Parameter version: 4, 6, or 0 for an address family that is not IP.
-- Parameter high: The high 64 bits of a V6 address; 0 for V4.
-- Parameter low: The low 64 bits of a V6 address, or the V4 address.
-- Returns: The address.
-- Errors: NetError.InvalidAddress when the version is not 4 or 6.
-:##
-fn peer_address(i32 version, u64 high, u64 low) IpAddr | NetError:
-    if (version == 4):
-        return Result.Ok(IpAddr.V4(low as u32))
-    if (version == 6):
-        return Result.Ok(IpAddr.V6(high, low))
-    return Result.Err(NetError.InvalidAddress)
+    return Result.Ok((stream, IpAddr.from_words(version, high, low)??))
 
 ##:
 Writes bytes, and answers how many of them went.
@@ -345,7 +329,7 @@ No resolver is asked, so this makes no network request.
 :##
 public extend TcpStream peer() (IpAddr, i32) | NetError:
     let (i32 version, u64 high, u64 low, i32 port) = sock_peer(self.fd)??
-    return Result.Ok((peer_address(version, high, low)??, port))
+    return Result.Ok((IpAddr.from_words(version, high, low)??, port))
 
 ##:
 Bounds how long accept() may wait for a connection.

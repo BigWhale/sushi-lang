@@ -9,6 +9,7 @@
 
 use <net/socket>
 use <net/error>
+use <net/ip>
 use <collections/strings>
 
 fn main() i32:
@@ -21,8 +22,9 @@ fn main() i32:
         Result.Err(e) -> println("send_to failed: {e}")
     match sock_udp_recv_from(b, 16 as i64):
         Result.Ok(dg) ->
-            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
-            println("got {dg_data_text} from {dg.peer_ip}")
+            let string dg_data_text = string.from_bytes(nom dg.0.clone()).realise("")
+            let IpAddr sender = IpAddr.from_words(dg.1, dg.2, dg.3).realise(V4_ANY)
+            println("got {dg_data_text} from {sender}")
         Result.Err(e) -> println("recv_from failed: {e}")
     sock_close(a).realise(-1)
     sock_close(b).realise(-1)

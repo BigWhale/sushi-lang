@@ -27,7 +27,7 @@ fn main() i32:
         Result.Ok(dg) ->
             let string dg_data_text2 = string.from_bytes(nom dg.data.clone()).realise("")
             println("b got {dg_data_text2}")
-            println("from {dg.peer_ip}")
+            println("from {dg.peer}")
         Result.Err(_) -> println("b recv_from failed")
 
     let u8[] answer = "42".to_bytes()

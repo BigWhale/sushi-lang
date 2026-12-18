@@ -132,22 +132,19 @@ Send one datagram. The destination is resolved on every call, and each answer of
 
 Send one datagram to an IP address, with no name lookup. The address is in the shape of `sock_tcp_accept`: the version (4 or 6), then the high and the low 64 bits in host byte order; a v4 address is the low 32 bits of `low`. A v6 address has no zone. Another version gives `NetError.InvalidAddress`, and an address of a family that the socket does not take gives the `NetError` of the system. `UdpSocket.send_to_ip` of [`<net/udp>`](udp.md) calls it.
 
-### `sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError`
+### `sock_udp_recv_from(i32 fd, i64 max) (u8[], i32, u64, u64, i32) | NetError`
 
-Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above the largest length of an array is capped. `Datagram` is a predefined struct:
-
-```sushi
-public struct Datagram:
-    u8[] data
-    string peer_ip
-    i32 peer_port
-```
+Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above the largest length of an array is capped. The answer is the bytes, then the sender in the shape of `sock_peer`: the version (`4`, `6`, or `0` for another address family), the high and the low 64 bits, and the port. A sender of version `0` does not fail the receive. `UdpSocket.recv_from` of [`<net/udp>`](udp.md) makes a `Datagram` from it.
 
 The sender rides along with the bytes because an unconnected datagram socket has no `getpeername`: the sender exists only at the instant its datagram arrives.
 
 ### `sock_dns_resolve(string host) string[] | NetError`
 
-Resolve a name to numeric address texts. `<net/dns>` reads these into `IpAddr`, which is what most callers want.
+Resolve a name to numeric address texts. An IPv6 text can have a zone (`fe80::1%en0`).
+
+### `sock_dns_addresses(string host) (i32, u64, u64)[] | NetError`
+
+Resolve a name to addresses as numbers: the version (`4` or `6`), then the high and the low 64 bits, in the order of the resolver. An answer of another family is skipped, and the zone of an IPv6 answer is not in the numbers. [`<net/dns>`](dns.md) makes `IpAddr` values from these, which is what most callers want.
 
 ## See also
 

@@ -4,6 +4,39 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **The perk `Socket` (`<net/handle>`).** `TcpStream`, `TcpListener` and `UdpSocket`
+  implement it, so one generic takes each of them. An implementation writes `descriptor()`
+  and the static `adopt(i32 fd)`; `is_open`, `local_port`, `set_timeouts` and `share` are
+  default methods. New on the handles: `share()` on `TcpStream` and `UdpSocket`,
+  `set_timeouts()` on `TcpListener` (the first value bounds `accept()`), and `is_open()` on
+  `UdpSocket`.
+- **`File.descriptor()` and `File.adopt(i32 fd)`.** `adopt` takes the ownership of an open
+  descriptor.
+- **`IpAddr.from_words(version, high, low)` (`<net/ip>`) and `sock_dns_addresses(host)`
+  (`<net/socket>`).** They carry an address as numbers, with no text between.
+
+### Changed
+
+- **BREAKING: `File`, `TcpStream`, `TcpListener` and `UdpSocket` are opaque structs.** A
+  program cannot construct one with its fields or use `.fd` (CE3025). Read the descriptor
+  with `descriptor()`, and make a handle from a descriptor with `adopt()`: `TcpStream(-1)`
+  is now `TcpStream.adopt(-1)`. In place of `File(fd: STDOUT_FD, owned: false)`, take a
+  second console handle with `stdout.share()`.
+- **BREAKING: an extension named `descriptor`, `adopt`, `is_open`, `local_port`,
+  `set_timeouts` or `share` on a socket handle is refused (CE4007),** because the perk
+  `Socket` has these names. `<net/tcp>` and `<net/udp>` also bring the name `Socket`.
+- **BREAKING: `Datagram` is a struct of `<net/udp>` with the fields `data`, `peer` (an
+  `IpAddr`) and `port`.** It was a struct of the language. Replace `dg.peer_ip` and
+  `dg.peer()??` with `dg.peer`, and `dg.peer_port` with `dg.port`. A sender that is not an
+  IPv4 or an IPv6 address gives `NetError.InvalidAddress`. `sock_udp_recv_from` answers
+  `(u8[], i32, u64, u64, i32)`: the bytes, then the version, the two words and the port of
+  the sender. A receive makes no address text now.
+- **`resolve` and `resolve_first` (`<net/dns>`) keep an IPv6 answer that has a zone**
+  (`fe80::1%en0`), without the zone. Before, they dropped it. They make no address text, and
+  `resolve_first` stops at the first answer of the family.
+
 ## [0.20.0] - 2026-12-18
 
 New codecs and a faster standard library. `<encoding/toml>` decodes and encodes TOML 1.1.0,

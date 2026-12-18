@@ -63,6 +63,18 @@ The canonical text, as a plain string — rendering cannot fail. IPv4 prints as 
 
 `IpAddr` implements `Display`: `"{a}"` and `println(a)` give the same text as `a.text()`.
 
+### `IpAddr.from_words(i32 version, u64 high, u64 low) IpAddr | NetError`
+
+An address from the numbers that the primitives of [`<net/socket>`](socket.md) give: the version, then the high and the low 64 bits. A V4 address is the low 32 bits of `low`. A version that is not `4` or `6` gives `NetError.InvalidAddress`.
+
+```sushi
+use <net/ip>
+
+fn main() i32:
+    println("{IpAddr.from_words(4, 0, 0x7f00_0001).realise(V4_ANY)}")    # 127.0.0.1
+    return 0
+```
+
 ### `a.is_loopback()`, `a.is_unspecified()`, `a.is_private()`, `a.is_v4()`, `a.is_v6()`, `a.is_v4_mapped()`
 
 The questions an address answers about itself. Each answers a plain `bool`.

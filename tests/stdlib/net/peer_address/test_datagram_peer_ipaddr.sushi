@@ -1,4 +1,4 @@
-# The sender of a datagram, read as an IpAddr through Datagram.peer(). With
+# The sender of a datagram, read as an IpAddr through Datagram.peer. With
 # only `use <net/udp>`, the caller names the type and calls .text() on it.
 # EXPECT_STDOUT_EXACT: "got Mostly Harmless\nfrom 127.0.0.1\nfrom loopback true\n"
 # EXPECT_NO_LEAKS: true
@@ -24,11 +24,8 @@ fn main() i32:
         Result.Ok(dg) ->
             let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
             println("got {dg_data_text}")
-            match dg.peer():
-                Result.Ok(sender) ->
-                    let IpAddr s = sender
-                    println("from {s.text()}")
-                    println("from loopback {s.is_loopback()}")
-                Result.Err(_) -> println("peer failed")
+            let IpAddr s = dg.peer
+            println("from {s.text()}")
+            println("from loopback {s.is_loopback()}")
         Result.Err(_) -> println("recv_from failed")
     return 0

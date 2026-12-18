@@ -37,7 +37,7 @@ home is reached through a `public use` (#586)**: `<io/contracts>` re-exports `<i
 `<io/fs>` and `<io/buf>` re-export `<io/contracts>`; `<net/tcp>` re-exports `<net/error>`,
 `<net/handle>`, `<net/ip>` and `<io/contracts>`; `<net/udp>` re-exports `<net/error>`,
 `<net/handle>` and `<net/ip>` (every address that leaves the net modules is an `IpAddr`:
-`peer_ip()` answers `IpAddr | NetError`, `Datagram.peer()` parses the field); `<net/dns>` and `<net/ip>` re-export `<net/error>`;
+`peer_ip()` answers `IpAddr | NetError`, `Datagram.peer` is one; `IpAddr.from_words` makes it from the numbers of `<net/socket>`, and `Datagram` is a struct of `<net/udp>`, not a predefined one); `<net/dns>` and `<net/ip>` re-export `<net/error>`;
 `<io/files>` re-exports `<io/error>` (`public use` in its Sushi half). So `use <io/fs>` alone writes `| IoError`, `IoError.NotFound`,
 `SeekFrom.Start` and `FileError.NotFound`, `fs.IoError` holds behind the alias, and
 `use <net/tcp>` alone matches `IoError` from a read. `<sys/env>` and `<sys/process>` stay
@@ -45,21 +45,25 @@ their own homes. `<sys/process>` re-exports `<io/error>` (`public use` in its Su
 because `chdir` and `getcwd` answer `FileError`. The conversions `FileError as IoError` and `NetError as
 IoError` live in `io/error.sushi`, which imports `<net/error>` with a plain `use`: `use <io/fs>`
 loads the `<net/error>` unit and does not bring the name `NetError`.
-`close_socket` (the one guarded `sock_close`) lives in `<net/handle>`, not in `<net/error>`.
+`close_socket` (the one guarded `sock_close`) and the perk `Socket` (`descriptor`, `static adopt`, and the
+defaults `is_open`, `local_port`, `set_timeouts`, `share`) live in `<net/handle>`, not in `<net/error>`.
+`TcpStream`, `TcpListener` and `UdpSocket` implement it and are opaque structs.
 
 ## I/O layering
 
 **`<io/fs>` is the handle module**: `File`, `open()`, every File method, and the three
-console handles `stdin`/`stdout`/`stderr` as `File` CONSTANTS over descriptors 0, 1 and
-2. `<io/files>` is the layer under it -- path utilities and the `fd_*` primitives.
+console handles `stdin`/`stdout`/`stderr` as `File` unit variables over descriptors 0, 1 and
+2. `File` is a `public opaque struct`: outside `<io/fs>` no code constructs it with fields
+or reads one (CE3025). `File.adopt(fd)` takes the ownership of an open descriptor, and
+`descriptor()` gives the number and keeps the ownership. `<io/files>` is the layer under it -- path utilities and the `fd_*` primitives.
 There is no `<io/stdio>` module, and `file`, `stdin`, `stdout` and `stderr` are not
 keywords. **Positional and shared I/O**: `read_at(offset, count)` and
 `write_at(offset, data)` take the offset as an ARGUMENT and move nothing, so they are the
-answer for concurrent reads of one file. `share()` on a `File` and on a `TcpListener` is
+answer for concurrent reads of one file. `share()` on a `File` and on each socket handle is
 `dup(2)`: a plain-borrow receiver, and the answer is a second OWNER over a SHARED open
 file description, so the offset is shared and each handle closes on its own drop. It is
-concrete on each handle (HANDLES.md R7, ruled before a perk had `Self`; both answer
-`IoError`, so a perk is possible now); `TcpListener` gets it and no contract (R9). The socket primitive is `sock_dup`, beside `fd_dup`.
+concrete on `File`, and a default method of the perk `Socket` (`<net/handle>`) on the sockets. There is no
+`Share` perk over the two: no generic needs it. The socket primitive is `sock_dup`, beside `fd_dup`.
 
 **`<io/buf>` is the buffered layer, and it owns LINE ITERATION.** `BufReader@(R)` over
 any `Reader`, `BufWriter@(W)` over any `Writer`, one system call per WINDOW. Both

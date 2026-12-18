@@ -1,5 +1,5 @@
 # send_to_ip sends to an IPv6 address on the IPv6 loopback, and the answer goes back to
-# the sender through dg.peer().
+# the sender through dg.peer.
 # EXPECT_STDOUT_EXACT: "sent 15\nb got Mostly Harmless from ::1\nv6 true\nsent 2\na got 42\n"
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS
@@ -17,12 +17,12 @@ fn run() ~ | NetError:
 
     println("sent {a.send_to_ip("Mostly Harmless".to_bytes(), V6_LOOPBACK, port_b)??}")
     let Datagram dg = b.recv_from(64)??
-    let IpAddr sender = dg.peer()??
+    let IpAddr sender = dg.peer
     let string text = string.from_bytes(nom dg.data.clone()).realise("")
     println("b got {text} from {sender.text()}")
     println("v6 {sender.is_v6()}")
 
-    println("sent {b.send_to_ip("42".to_bytes(), sender, dg.peer_port)??}")
+    println("sent {b.send_to_ip("42".to_bytes(), sender, dg.port)??}")
     let Datagram back = a.recv_from(64)??
     let string answer = string.from_bytes(nom back.data.clone()).realise("")
     println("a got {answer}")

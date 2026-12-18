@@ -10,7 +10,7 @@
 use <net/udp>
 ```
 
-The import brings `NetError`, the channel every method answers: the module re-exports [`<net/error>`](error.md), so a unit that matches on an error writes no second line. It also re-exports [`<net/ip>`](ip.md), so `IpAddr` and its methods come with it: `dg.peer()` answers the sender as an `IpAddr`.
+The import brings `NetError`, the channel every method answers: the module re-exports [`<net/error>`](error.md), so a unit that matches on an error writes no second line. It also re-exports [`<net/ip>`](ip.md), so `IpAddr` and its methods come with it: `dg.peer` is the sender as an `IpAddr`.
 
 ## Overview
 
@@ -31,16 +31,16 @@ public opaque struct UdpSocket:
 
 The struct is opaque: a program cannot construct one with its field or read the field ([`CE3025`](../../error-catalog.md#ce3025)). It implements the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`.
 
-`Datagram` is a predefined struct, so it needs no import:
+`Datagram` is what one receive answers:
 
 ```sushi
 public struct Datagram:
     u8[] data
-    string peer_ip
-    i32 peer_port
+    IpAddr peer
+    i32 port
 ```
 
-The `peer_ip` field is the sender's numeric text, as the receive rendered it. Every address that leaves the net modules is an [`IpAddr`](ip.md), so read the sender through `dg.peer()` (below) and not through the field.
+`peer` and `port` are the address and the port of the sender. Every address that leaves the net modules is an [`IpAddr`](ip.md): `{dg.peer}` writes its canonical text.
 
 ## Constructor
 
@@ -56,14 +56,14 @@ Send one datagram. The destination is resolved on every call, so a tight loop to
 
 ### `s.send_to_ip(u8[] data, IpAddr addr, i32 port) i64 | NetError`
 
-Send one datagram to an [`IpAddr`](ip.md), with no name lookup. Use it in a loop to one peer, and to answer a datagram: give `dg.peer()` and `dg.peer_port`. An `IpAddr` has no zone, so a v6 address goes with no zone. An address of the other family than the socket (a v6 address on a socket bound to a v4 address, or the reverse) gives the `NetError` that the system gives; the program does not stop.
+Send one datagram to an [`IpAddr`](ip.md), with no name lookup. Use it in a loop to one peer, and to answer a datagram: give `dg.peer` and `dg.port`. An `IpAddr` has no zone, so a v6 address goes with no zone. An address of the other family than the socket (a v6 address on a socket bound to a v4 address, or the reverse) gives the `NetError` that the system gives; the program does not stop.
 
 ```sushi
 use <net/udp>
 
 fn echo_one(UdpSocket s) ~ | NetError:
     let Datagram dg = s.recv_from(64)??
-    s.send_to_ip(dg.data, dg.peer()??, dg.peer_port)??
+    s.send_to_ip(dg.data, dg.peer, dg.port)??
     return Result.Ok(~)
 
 fn main() i32:
@@ -77,7 +77,7 @@ fn main() i32:
 
 ### `s.recv_from(i64 max) Datagram | NetError`
 
-Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above the largest length of an array is capped to that length. A sender whose address cannot be rendered leaves `peer_ip` empty rather than failing the receive: the bytes did arrive.
+Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above the largest length of an array is capped to that length. A sender that is not an IPv4 or an IPv6 address gives `NetError.InvalidAddress`, and that datagram is lost; a socket that `bind` made does not receive one.
 
 ```sushi
 use <net/udp>
@@ -93,7 +93,7 @@ fn exchange() ~ | NetError:
 
     match b.recv_from(64):
         Result.Ok(dg) ->
-            let IpAddr sender = dg.peer()??
+            let IpAddr sender = dg.peer
             let string text = string.from_bytes(nom dg.data.clone()).realise("")
             println("{sender.text()} said {text}")
         Result.Err(_) -> println("nothing arrived")
@@ -107,10 +107,6 @@ fn main() i32:
         Result.Ok(_) -> return 0
         Result.Err(_) -> return 1
 ```
-
-### `dg.peer() IpAddr | NetError`
-
-The sender of a datagram, as an `IpAddr`. It parses the `peer_ip` field. A sender that `recv_from` could not render left the field empty, and `peer()` answers `NetError.InvalidAddress` for it.
 
 ### `s.local_port() i32 | NetError`, `s.set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError`, `s.close(nom self) ~ | NetError`
 

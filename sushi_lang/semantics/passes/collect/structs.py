@@ -110,28 +110,6 @@ class StructCollector:
                 if isinstance(struct, StructDef) and self.refused.admits(struct):
                     self._collect_struct_def(struct)
 
-    def register_predefined_structs(self) -> None:
-        """Register stdlib-provided structs that are built into the language."""
-        from sushi_lang.semantics.typesys import BuiltinType
-
-        # Datagram - what one recv_from() answers with. It is a predefined
-        # struct rather than a <net/udp> one because the .bc layer builds it,
-        # and a .bc module cannot name a Sushi-source type. An unconnected
-        # datagram socket has no getpeername, so the sender exists only at the
-        # instant the datagram arrives and has to ride along with the bytes.
-        from sushi_lang.semantics.typesys import DynamicArrayType
-        datagram = StructType(
-            name="Datagram",
-            fields=(
-                ("data", DynamicArrayType(BuiltinType.U8)),
-                ("peer_ip", BuiltinType.STRING),
-                ("peer_port", BuiltinType.I32),
-            ),
-        )
-        if "Datagram" not in self.structs.by_name:
-            self.structs.order.append("Datagram")
-            self.structs.by_name["Datagram"] = datagram
-
     def _judge_opaque(self, struct: StructDef) -> None:
         """CE3024 for an `opaque` marker in a unit that may not use the stdlib internals.
         The refused marker is dropped, so no use of the struct hears CE3025 too."""

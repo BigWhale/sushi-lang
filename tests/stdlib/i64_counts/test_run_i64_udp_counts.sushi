@@ -35,7 +35,7 @@ fn main() i32:
     println("raw sent {raw_sent}")
     match sock_udp_recv_from(b.descriptor(), max):
         Result.Ok(dg) ->
-            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            let string dg_data_text = string.from_bytes(nom dg.0.clone()).realise("")
             println("raw {dg_data_text}")
         Result.Err(_) -> println("raw recv_from failed")
     return 0

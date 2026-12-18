@@ -529,7 +529,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
   `<net/handle>` (`close_socket`) and `<net/ip>` (`IpAddr`)
 - Every address that leaves the net modules is an `IpAddr`: `resolve()`,
   `TcpListener.accept()` (with the stream), `TcpStream.peer()`, `TcpStream.peer_ip()` and
-  `Datagram.peer()`
+  the field `Datagram.peer`
 - See the pages in the [Networking](#networking) list above
 
 ### Process (`use <sys/process>`)
