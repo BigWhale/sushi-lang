@@ -16,6 +16,20 @@ All notable changes to Sushi Lang will be documented in this file.
   descriptor.
 - **`IpAddr.from_words(version, high, low)` (`<net/ip>`) and `sock_dns_addresses(host)`
   (`<net/socket>`).** They carry an address as numbers, with no text between.
+- **`<encoding/json>`: a JSON decoder and encoder (RFC 8259), written in Sushi.**
+  `decode(string)` and `decode_bytes(u8[])` give a `JsonValue`; a `JsonObject` keeps its keys
+  in the text order. An integer is `Int(i64)`, else `UInt(u64)` when only `u64` holds it, else
+  `Float(f64)`. The decoder is strict, nests 128 levels at most, and never traps on bad input.
+  A decode error has the line and the column of the fault (`position()`; the column counts
+  characters). The fixtures run the parsing cases of `JSONTestSuite`. `encode(JsonValue)`
+  writes the compact form and `encode_pretty(JsonValue, i64)` writes one item on each line; a
+  float reads back to the same bits, and a NaN or an infinity gives `NotFinite`.
+- **The perks `ToJson` and `FromJson` of `<encoding/json>`.** They convert `bool`, the ten
+  number types, `string`, `T[]`, `List@(T)`, `Maybe@(T)`, `HashMap@(string, V)` and `JsonValue`
+  to JSON and back. A struct implements them with `field@(T)(v, name)` and
+  `optional_field@(T)(v, name)`. An error has the path of the value: `users[3].name`.
+- **A JSON benchmark (`benchmark/28_json`).** It encodes and decodes the document of
+  `26_toml` in Sushi, Go (`encoding/json`) and Python (`json`).
 
 ### Changed
 
