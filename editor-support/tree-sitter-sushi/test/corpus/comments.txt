@@ -1,0 +1,67 @@
+================================================================================
+Comments and blank lines in a block
+================================================================================
+
+# A file comment
+fn main() i32:  # trailing
+    let a = 1
+
+# a comment at column zero inside the block
+    let b = 2
+        # a deeper comment
+    return a
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (comment)
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (comment)
+      (let_statement
+        (identifier)
+        (integer))
+      (comment)
+      (return_statement
+        (identifier)))))
+
+================================================================================
+Doc blocks
+================================================================================
+
+##:
+Adds two numbers.
+
+  - Parameter a: free layout inside the block.
+:##
+fn sum_two(i32 a, i32 b) i32:
+    ##: The body doc. :##
+    return a + b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (doc_block)
+  (function_definition
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier))
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (primitive_type)
+    (block
+      (doc_block)
+      (return_statement
+        (binary_expression
+          (identifier)
+          (identifier))))))

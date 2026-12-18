@@ -6,6 +6,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **Zed editor support (`editor-support/zed/`) and a Tree-sitter grammar for Sushi
+  (`editor-support/tree-sitter-sushi/`).** The grammar follows `sushi_lang/grammar.lark`. An
+  external scanner gives the indentation tokens and reads a documentation block as one
+  token. The Zed extension gives syntax highlighting, bracket matching, indentation, the
+  outline and the Vim text objects. `scripts/check_corpus.py` parses every `.sushi` source
+  in the repository and fails on a parse error.
 - **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
   `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
   that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives

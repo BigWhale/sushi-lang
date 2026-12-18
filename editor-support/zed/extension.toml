@@ -1,0 +1,16 @@
+id = "sushi"
+name = "Sushi"
+version = "0.1.0"
+schema_version = 1
+authors = ["Sushi Lang contributors"]
+description = "Sushi language support: syntax highlighting, brackets, indentation and outline."
+repository = "https://github.com/BigWhale/sushi-lang"
+
+# The grammar lives in this repository, in editor-support/tree-sitter-sushi.
+# `rev` must be a commit that contains the grammar: set it to the merge commit of the
+# change that adds or changes the grammar. Until then, the value below is a
+# placeholder. For a local install, see README.md.
+[grammars.sushi]
+repository = "https://github.com/BigWhale/sushi-lang"
+rev = "0000000000000000000000000000000000000000"
+path = "editor-support/tree-sitter-sushi"
