@@ -1,0 +1,36 @@
+# The text of `to_str_exact` reads back through `to_f64` to the same bits, for 2000 pseudo-random
+# bit patterns and 500 subnormals from a fixed xorshift seed. A NaN pattern must give "nan".
+# EXPECT_STDOUT_EXACT: "any: 2000 checked, 0 bad\nsubnormal: 500 checked, 0 bad\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn next(u64 s) u64:
+    let u64 x = s
+    x := x ^ (x << 13)
+    x := x ^ (x >> 7)
+    x := x ^ (x << 17)
+    return x
+
+fn reads_back(u64 b) bool:
+    let f64 x = f64.from_bits(b)
+    let string text = x.to_str_exact()
+    if ((b & 0x7fffffffffffffff) > 0x7ff0000000000000):
+        return text == "nan"
+    match text.to_f64():
+        Maybe.Some(y) -> return y.to_bits() == b
+        Maybe.None() -> return false
+
+fn check(string name, u64 mask, i32 count) ~:
+    let u64 s = 0x9e3779b97f4a7c15
+    let i32 bad = 0
+    foreach(_ in 0..count):
+        s := next(s)
+        if (not reads_back(s & mask)):
+            bad := bad + 1
+    println("{name}: {count} checked, {bad} bad")
+
+fn main() i32:
+    check("any", 0xffffffffffffffff, 2000)
+    check("subnormal", 0x800fffffffffffff, 500)
+    return 0
