@@ -10,6 +10,6 @@ use <net/socket>
 fn main() i32:
     let i32 fd = sock_udp_bind("127.0.0.1", 0).realise(-1)
     match sock_udp_recv_from(fd, -1 as i64):
-        Result.Ok(dg) -> println("wrong: Ok({dg.data.len()})")
+        Result.Ok(dg) -> println("wrong: Ok({dg.0.len()})")
         Result.Err(e) -> println("wrong: Err({e})")
     return 0

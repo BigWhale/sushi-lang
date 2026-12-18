@@ -69,7 +69,7 @@ fn checked_count(i64 rc) i64 | NetError:
 Makes a second descriptor over the same open socket.
 
 The function calls `dup()`. It is the socket twin of `fd_dup` of `<io/files>`, and
-`TcpListener.share()` of `<net/tcp>` uses it. When you close one descriptor, the other
+`share()` of the perk `Socket` (`<net/handle>`) uses it. When you close one descriptor, the other
 stays open.
 
 - Parameter fd: The socket descriptor to copy.
@@ -840,8 +840,8 @@ Resolves a host into the numeric texts of its addresses.
 The function calls `getaddrinfo()` for stream sockets and renders each answer with
 `getnameinfo()` and `NI_NUMERICHOST`, so it asks the resolver one time. The texts are in
 the order of the resolver, and two answers with the same address give two texts. An
-answer that cannot be rendered is skipped. `resolve` of `<net/dns>` reads the texts into
-`IpAddr` values.
+answer that cannot be rendered is skipped. An IPv6 text can have a zone (`fe80::1%en0`).
+`sock_dns_addresses` gives the addresses as numbers.
 
 - Parameter host: The name or the numeric address.
 - Returns: The numeric texts, for example `127.0.0.1` or `::1`.
@@ -869,6 +869,39 @@ public fn sock_dns_resolve(string host) string[] | NetError:
     libc.free(buffer)
     free_answers(answers)
     return Result.Ok(texts)
+
+##:
+Resolves a host into its IP addresses, as numbers.
+
+The function asks the resolver one time, as `sock_dns_resolve` does, and gives the answers
+in the same order. Each answer is in the shape of `sock_peer`: the version (4 or 6), then
+the high and the low 64 bits. An answer of another family is skipped, and the zone of an
+IPv6 answer is not in the numbers. `resolve` of `<net/dns>` makes `IpAddr` values from them.
+
+- Parameter host: The name or the numeric address.
+- Returns: The version and the two words of each answer.
+- Errors: NetError (`NetError.ResolveFailed` when the host does not resolve, also for an
+  empty host).
+- Example:
+  ```sushi
+  match sock_dns_addresses("127.0.0.1"):
+      Result.Ok(all) -> println("{all.len()} answer")
+      Result.Err(_) -> println("no answer")
+  ```
+  This prints `1 answer`.
+:##
+public fn sock_dns_addresses(string host) (i32, u64, u64)[] | NetError:
+    let Maybe@(ptr) answers = lookup(Maybe.Some(host.clone()), SOCK_STREAM, 0)??
+    let (i32, u64, u64)[] addresses = from([])
+    foreach(ai in Answers(answers)):
+        match ai.load_ptr(AI_ADDR_OFFSET):
+            Maybe.Some(sa) ->
+                let (i32, u64, u64) address = address_in(sa)
+                if (address.0 != 0):
+                    addresses.push(address)
+            Maybe.None -> ~
+    free_answers(answers)
+    return Result.Ok(addresses)
 
 ##:
 Takes the next connection that waits on a listener.
@@ -1071,13 +1104,14 @@ Waits for one datagram and gives it with its sender.
 The function calls `recvfrom()` one time. A datagram longer than `max` is cut to `max`
 bytes, and the rest is lost. The count follows the rules of `sock_recv`: a count above the
 largest length of an array gives a buffer of that length, and a negative count stops the
-program. The sender is rendered with `getnameinfo()` and `NI_NUMERICHOST`. A sender that
-cannot be rendered gives an empty `peer_ip`, and the receive does not fail: the bytes did
-arrive.
+program. The address of the sender is in the shape of `sock_peer`: the version (4, 6, or 0
+for a family that is not IP), then the high and the low 64 bits. A sender of version 0 does
+not fail the receive.
 
 - Parameter fd: The datagram socket.
 - Parameter max: The most bytes to receive.
-- Returns: The `Datagram`: the bytes, the numeric text of the sender and its port.
+- Returns: The bytes, then the version, the high word, the low word and the port of the
+  sender.
 - Errors: NetError, when `recvfrom()` fails (for example `NetError.TimedOut`, or
   `NetError.Closed` for a descriptor that is not open).
 - Example:
@@ -1088,7 +1122,7 @@ arrive.
   ```
   This prints `not received`.
 :##
-public fn sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError:
+public fn sock_udp_recv_from(i32 fd, i64 max) (u8[], i32, u64, u64, i32) | NetError:
     let u8[] buf = recv_buffer(max)
     let ptr storage = new_storage()
     let i64 got = libc.recvfrom(fd, poke buf, buf.len(), 0, storage, length_of(storage))
@@ -1097,7 +1131,7 @@ public fn sock_udp_recv_from(i32 fd, i64 max) Datagram | NetError:
         libc.free(storage)
         return Result.Err(NetError.from_errno(code))
     buf.truncate(got)
-    let string sender = numeric_text(storage, length_of(storage).load_u32(0)).realise("")
+    let (i32 version, u64 high, u64 low) = address_in(storage)
     let i32 port = port_in(storage)
     libc.free(storage)
-    return Result.Ok(Datagram(buf, sender, port))
+    return Result.Ok((buf, version, high, low, port))

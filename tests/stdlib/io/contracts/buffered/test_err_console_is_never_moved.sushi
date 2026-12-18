@@ -1,6 +1,6 @@
 # A console handle is storage the program keeps: handing it to a `nom` parameter is
-# refused (CE2436). `stdout.share()` or a fresh `File(fd: STDOUT_FD, owned: false)` gives
-# a buffered writer its own handle instead.
+# refused (CE2436). `stdout.share()` gives a buffered writer its own handle
+# instead.
 # EXPECT_ERROR_CODE: CE2436
 
 use <io/fs>

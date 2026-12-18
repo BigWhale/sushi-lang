@@ -7,7 +7,7 @@ fn adopt(nom TcpListener listener) ~:
     println("adopted")
 
 fn main() i32:
-    let TcpListener listener = listen("127.0.0.1", 0, 1).realise(TcpListener(-1))
+    let TcpListener listener = listen("127.0.0.1", 0, 1).realise(TcpListener.adopt(-1))
     adopt(nom listener)
-    println("{listener.fd}")
+    println("{listener.descriptor()}")
     return 0

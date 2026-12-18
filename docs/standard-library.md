@@ -56,7 +56,7 @@ Complete reference for Sushi's standard library modules and types.
 
 - [Socket primitives](stdlib/net/socket.md) - the raw BSD calls
 - [Net errors](stdlib/net/error.md) - `NetError`, the error vocabulary of the net modules
-- [Socket handles](stdlib/net/handle.md) - `close_socket`, the one release of a socket descriptor
+- [Socket handles](stdlib/net/handle.md) - `Socket`, the perk of every socket handle, and `close_socket`, the one release of a socket descriptor
 - [TCP](stdlib/net/tcp.md) - `TcpStream` and `TcpListener`
 - [UDP](stdlib/net/udp.md) - `UdpSocket`, send_to and recv_from
 - [DNS](stdlib/net/dns.md) - a host name resolved into typed addresses
@@ -529,7 +529,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
   `<net/handle>` (`close_socket`) and `<net/ip>` (`IpAddr`)
 - Every address that leaves the net modules is an `IpAddr`: `resolve()`,
   `TcpListener.accept()` (with the stream), `TcpStream.peer()`, `TcpStream.peer_ip()` and
-  `Datagram.peer()`
+  the field `Datagram.peer`
 - See the pages in the [Networking](#networking) list above
 
 ### Process (`use <sys/process>`)

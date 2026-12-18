@@ -1,0 +1,22 @@
+# An IPv6 answer with a zone is kept, and the IpAddr has no zone. The zone is the number 1,
+# which getaddrinfo reads on each platform with no name of an interface.
+# EXPECT_STDOUT_EXACT: "1 fe80::1\nfirst fe80::1\nno v4\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/dns>
+use <net/ip>
+
+fn run() ~ | NetError:
+    let IpAddr[] all = resolve("fe80::1%1")??
+    println("{all.len()} {all[0]}")
+    println("first {resolve_first("fe80::1%1", false)??}")
+    if (resolve_first("fe80::1%1", true).is_err()):
+        println("no v4")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed {e}")
+    return 1

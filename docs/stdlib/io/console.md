@@ -42,8 +42,9 @@ Three consequences worth knowing:
   while compiling.
 - **The console can be redirected.** `stdout := open("run.log", FileMode.Write())??`
   drops the console handle (it owns nothing, so nothing closes) and every later
-  `stdout.write(...)` lands in the file; `stdout := File(fd: STDOUT_FD, owned: false)`
-  puts the terminal back. `println` reaches descriptor 1 directly and never sees the
+  `stdout.write(...)` lands in the file. To put the terminal back, save a second handle
+  before the redirect (`let File console = stdout.share()??`) and rebind it after
+  (`stdout := console`). `println` reaches descriptor 1 directly and never sees the
   variable.
 - **The three are not typed apart.** One `File` type means `stdin.write("x")` compiles;
   it fails at run time with `EBADF`, which the program sees as `IoError.Other` (not
@@ -549,8 +550,6 @@ fn main() i32:
 A `BufWriter` takes a handle it OWNS, and the console handle is a unit variable that is
 never moved out of (`nom stdout` is **[CE2436](../../error-catalog.md#ce2436)**) -- so `stdout.share()` hands the writer a
 second descriptor over the same terminal, and dropping the writer closes that one only.
-`File(fd: STDOUT_FD, owned: false)` is the other spelling: a fresh handle that closes
-nothing.
 
 Note what the buffer costs: ordering against `stderr` is not free, because
 `stderr` writes immediately while the buffered `stdout` waits for its drain. That

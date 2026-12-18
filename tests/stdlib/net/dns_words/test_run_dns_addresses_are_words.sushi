@@ -1,0 +1,21 @@
+# sock_dns_addresses gives each answer as (version, high, low), the shape of sock_peer. A
+# host that does not resolve gives the error of sock_dns_resolve.
+# EXPECT_STDOUT_EXACT: "1: 4 0 2130706433\n1: 6 0 1\nname lookup failed\nname lookup failed\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/socket>
+
+fn show(string host) ~:
+    match sock_dns_addresses(host):
+        Result.Ok(all) ->
+            let (i32 version, u64 high, u64 low) = all[0]
+            println("{all.len()}: {version} {high} {low}")
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    show("127.0.0.1")
+    show("::1")
+    show("")
+    show("1.2.3.4.5")
+    return 0

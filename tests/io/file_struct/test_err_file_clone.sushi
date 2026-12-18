@@ -8,6 +8,6 @@ fn main() i32:
     match open("file_struct_clone.txt", FileMode.Write()):
         Result.Ok(f) ->
             let File copy = f.clone()
-            println("{copy.fd}")
+            println("{copy.descriptor()}")
         Result.Err(_) -> println("no")
     return 0

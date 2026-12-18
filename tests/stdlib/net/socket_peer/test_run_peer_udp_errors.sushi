@@ -11,7 +11,7 @@ use <net/error>
 
 fn received(i32 fd) string:
     match sock_udp_recv_from(fd, 16 as i64):
-        Result.Ok(dg) -> return "wrong: Ok({dg.data.len()})"
+        Result.Ok(dg) -> return "wrong: Ok({dg.0.len()})"
         Result.Err(e) -> return "{e}"
 
 fn sent(i32 fd, string host) string:

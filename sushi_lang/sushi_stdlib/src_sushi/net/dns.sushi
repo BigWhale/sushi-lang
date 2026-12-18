@@ -2,14 +2,15 @@
 net/dns -- a host name, resolved into typed addresses.
 
 The module ships as bundled .sushi source and is merged as a compilation unit
-when imported (`use <net/dns>`). It is sock_dns_resolve() from <net/socket>
-with parse_ip() from <net/ip> over each answer, so a caller is handed IpAddr
-and never a string it has to read for itself. That is the rule of every net
+when imported (`use <net/dns>`). It is sock_dns_addresses() from <net/socket>
+with IpAddr.from_words() from <net/ip> over each answer, so a caller is handed
+IpAddr and never a string it has to read for itself. That is the rule of every net
 module: an address that leaves one is an IpAddr, the peer of a TcpStream and
 the sender of a Datagram too.
 
-An answer the parser cannot read is dropped rather than failing the call, so
-one unusual family does not lose the usable answers.
+An answer of a family that is not IP is dropped rather than failing the call. An
+IPv6 answer with a zone (`fe80::1%en0`) is kept without the zone, because an
+IpAddr has none.
 
 Limitations: the order of the answers is the resolver's and is not stable
 between calls. A numeric text answers itself and makes no network request.
@@ -31,14 +32,9 @@ no network request.
 - Errors: NetError, when the name does not resolve.
 :##
 public fn resolve(string host) IpAddr[] | NetError:
-    let string[] answers = sock_dns_resolve(host)??
     let IpAddr[] addresses = from([])
-    foreach(text in answers.iter()):
-        match parse_ip(text):
-            Result.Ok(a) ->
-                addresses.push(a)
-            Result.Err(_) ->
-                ~
+    foreach((version, high, low) in sock_dns_addresses(host)??.iter()):
+        addresses.push(IpAddr.from_words(version, high, low)??)
     return Result.Ok(addresses)
 
 ##:
@@ -51,8 +47,7 @@ The first address of one family that the resolver gave.
   resolver's own error.
 :##
 public fn resolve_first(string host, bool want_v4) IpAddr | NetError:
-    let IpAddr[] addresses = resolve(host)??
-    foreach(a in addresses.iter()):
-        if (a.is_v4() == want_v4):
-            return Result.Ok(a)
+    foreach((version, high, low) in sock_dns_addresses(host)??.iter()):
+        if ((version == 4) == want_v4):
+            return Result.Ok(IpAddr.from_words(version, high, low)??)
     return Result.Err(NetError.InvalidAddress)

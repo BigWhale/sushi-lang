@@ -1,0 +1,19 @@
+# IpAddr.from_words makes an address from the version and the two words of <net/socket>.
+# A version that is not 4 or 6 is an address family that is not IP.
+# EXPECT_STDOUT_EXACT: "127.0.0.1\n::1\nfe80::1\ninvalid address\ninvalid address\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/ip>
+
+fn show(i32 version, u64 high, u64 low) ~:
+    match IpAddr.from_words(version, high, low):
+        Result.Ok(a) -> println("{a}")
+        Result.Err(e) -> println("{e}")
+
+fn main() i32:
+    show(4, 0, 0x7f00_0001)
+    show(6, 0, 1)
+    show(6, 0xfe80_0000_0000_0000, 1)
+    show(0, 0, 0)
+    show(5, 0, 1)
+    return 0

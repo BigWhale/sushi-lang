@@ -192,7 +192,6 @@ class CollectorPass:
             visibility=self.visibility,
         )
 
-        self.struct_collector.register_predefined_structs()
         self.enum_collector.register_predefined_enums()
         self.perk_collector.register_predefined_perks()
         self._register_predefined_generics()

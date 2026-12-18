@@ -293,7 +293,7 @@ fn emit@(W: Writer)(poke W dst, string line) ~ | IoError:
 
 fn run() ~ | IoError:
     emit(poke stdout, "to the console")??
-    let BufWriter@(File) w = BufWriter.new(nom File(fd: STDOUT_FD, owned: false), 4096)
+    let BufWriter@(File) w = BufWriter.new(nom stdout.share()??, 4096)
     emit(poke w, "through a buffer")??
     w.finish()??
     return Result.Ok(~)

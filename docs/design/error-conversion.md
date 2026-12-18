@@ -397,7 +397,7 @@ Before:
 ```sushi
 fn open(string path, FileMode mode) File | IoError:
     match fd_open(path, mode.intent(), 420):
-        Result.Ok(fd) -> return Result.Ok(File(fd: fd, owned: true))
+        Result.Ok(fd) -> return Result.Ok(File.adopt(fd))
         Result.Err(e) -> return Result.Err(e.to_io())
 ```
 
@@ -406,7 +406,7 @@ After:
 ```sushi
 fn open(string path, FileMode mode) File | IoError:
     let i32 fd = fd_open(path, mode.intent(), 0o644)??
-    return Result.Ok(File(fd: fd, owned: true))
+    return Result.Ok(File.adopt(fd))
 ```
 
 ### 6.2 A program with its own error type

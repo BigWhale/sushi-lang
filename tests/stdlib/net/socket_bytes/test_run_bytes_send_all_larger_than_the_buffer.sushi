@@ -62,9 +62,8 @@ fn run() i32 | NetError:
 
     let i32 pid = c.fork()
     if (pid == 0):
-        reader(served.fd)
-    sock_close(served.fd).realise(-1)
-    served.fd := -1
+        reader(served.descriptor())
+    served.close()??
 
     client.send_all(data)??
     println("sent {data.len()}")
@@ -72,7 +71,7 @@ fn run() i32 | NetError:
     let u8[] reply = from([])
     let bool open = true
     while (open):
-        let u8[] chunk = sock_recv(client.fd, 64 as i64)??
+        let u8[] chunk = sock_recv(client.descriptor(), 64 as i64)??
         if (chunk.len() == 0):
             open := false
         reply.extend(chunk)

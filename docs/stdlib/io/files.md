@@ -171,13 +171,15 @@ callable on a `TcpStream` too, which is what `<io/contracts>` is for.
 | `read_at` | `(i64 offset, i64 count) u8[] \| IoError` -- one read at an offset; the position does not move | `File` |
 | `write_at` | `(i64 offset, u8[] data) i64 \| IoError` -- all the bytes at an offset, answers the length; the position does not move | `File` |
 | `share` | `() File \| IoError` -- `dup(2)`: a second OWNER over the SAME open file description, so the offset is SHARED | `File` |
+| `File.adopt` | `static (i32 fd) File` -- takes the ownership of an open descriptor ([`<io/fs>`](fs.md#fileadopti32-fd-file)) | `File` |
+| `descriptor` | `() i32` -- the descriptor, or -1 when the handle holds none; the handle keeps the ownership | `File` |
 | `is_open` | `() bool` -- false once `close()` has run | `File` |
 | `is_terminal` | `() bool` -- true only for a terminal | `File` |
 | `close` | `(nom self) ~ \| IoError` -- CONSUMES the handle | `File` |
 
 A `File` closes itself when its owner leaves scope, so `close()` is only needed where the
 failure has to be SEEN. The contract methods and their defaults take `poke self`, so the handle must be writable storage. `readln`, `read_at`,
-`write_at`, `share`, `is_open` and `is_terminal` take a plain borrow. `close()` takes
+`write_at`, `share`, `descriptor`, `is_open` and `is_terminal` take a plain borrow. `close()` takes
 `nom self` and CONSUMES the handle.
 
 **A `File` keeps no line loop.** There is no `File.lines()`: an unbuffered handle

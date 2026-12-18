@@ -1,0 +1,9 @@
+# The perk Socket gives TcpStream the method share(), so an extension of that name is refused.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+use <net/tcp>
+
+extend TcpStream share() i32:
+    return 1
+
+fn main() i32:
+    return 0

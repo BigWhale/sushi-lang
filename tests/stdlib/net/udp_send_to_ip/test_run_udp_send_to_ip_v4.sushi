@@ -1,5 +1,5 @@
 # send_to_ip sends to an IpAddr with no name lookup. The answer goes back to the sender
-# through dg.peer(), so the address of the sender is never text. An empty datagram arrives
+# through dg.peer, so the address of the sender is never text. An empty datagram arrives
 # as zero bytes.
 # EXPECT_STDOUT_EXACT: "sent 15\nb got Mostly Harmless from 127.0.0.1\nsent 2\na got 42\nsent 0\nb got 0 bytes\n"
 # EXPECT_NO_LEAKS: true
@@ -18,11 +18,11 @@ fn run() ~ | NetError:
 
     println("sent {a.send_to_ip("Mostly Harmless".to_bytes(), V4_LOOPBACK, port_b)??}")
     let Datagram dg = b.recv_from(64)??
-    let IpAddr sender = dg.peer()??
+    let IpAddr sender = dg.peer
     let string text = string.from_bytes(nom dg.data.clone()).realise("")
     println("b got {text} from {sender.text()}")
 
-    println("sent {b.send_to_ip("42".to_bytes(), sender, dg.peer_port)??}")
+    println("sent {b.send_to_ip("42".to_bytes(), sender, dg.port)??}")
     let Datagram back = a.recv_from(64)??
     let string answer = string.from_bytes(nom back.data.clone()).realise("")
     println("a got {answer}")

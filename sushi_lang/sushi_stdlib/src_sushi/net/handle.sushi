@@ -1,14 +1,94 @@
 ##:
-net/handle -- the release of a socket descriptor, for every socket handle of the net modules.
+net/handle -- what every socket handle of the net modules can do, and the release of its
+descriptor.
 
-`<net/tcp>` and `<net/udp>` re-export this module (`public use`), so a program that
-imports one of them can call `close_socket` too. A program that holds its sockets as
+`Socket` is the perk of `TcpStream`, `TcpListener` and `UdpSocket`. `<net/tcp>` and
+`<net/udp>` re-export this module (`public use`), so a program that imports one of them has
+the perk and can call `close_socket` too. A program that holds its sockets as
 `TcpStream`, `TcpListener` or `UdpSocket` values never needs to call it; it is for a
 descriptor that no handle owns.
 :##
 
 use <net/socket>
 use <net/error>
+public use <io/error>
+
+##:
+One socket handle that owns its descriptor.
+
+An implementation writes `descriptor` and `adopt`. The other methods are default methods.
+:##
+public perk Socket:
+    ##:
+    The descriptor of the socket. The handle keeps the ownership, so do not close it.
+
+    - Returns: The descriptor, or -1 when the handle holds none.
+    :##
+    fn descriptor() i32
+
+    ##:
+    Makes a handle from a descriptor, and takes the ownership of it.
+
+    The handle closes the descriptor when its owner leaves scope, so nothing else may close
+    it. The kind of the socket is not checked. The descriptor -1 gives a handle that is not
+    open.
+
+    - Parameter fd: The socket descriptor, or -1.
+    - Returns: The handle that owns the descriptor.
+    :##
+    static fn adopt(i32 fd) Self
+
+    ##:
+    Whether this handle holds a descriptor.
+
+    - Returns: False for a handle of the descriptor -1.
+    :##
+    fn is_open() bool:
+        return self.descriptor() >= 0
+
+    ##:
+    The port that the socket has at this end.
+
+    This is the only way to learn the port after binding port 0.
+
+    - Returns: The local port.
+    - Errors: NetError, when the socket is not bound.
+    :##
+    fn local_port() i32 | NetError:
+        return Result.Ok(sock_local_port(self.descriptor())??)
+
+    ##:
+    Bounds how long a call on the socket may wait.
+
+    A bound that expires gives NetError.TimedOut. With no bound, a receive waits for as long
+    as the peer stays silent. On a listener, the receive bound is the bound of accept(), and
+    the send bound has no effect.
+
+    - Parameter recv_ms: The bound of a receive, in milliseconds.
+    - Parameter send_ms: The bound of a send, in milliseconds.
+    - Returns: Nothing.
+    - Errors: NetError, when the option could not be set.
+    :##
+    fn set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError:
+        sock_set_recv_timeout(self.descriptor(), recv_ms)??
+        sock_set_send_timeout(self.descriptor(), send_ms)??
+        return Result.Ok(~)
+
+    ##:
+    Opens a second handle over the same socket, with dup(2).
+
+    Each handle owns its own descriptor, and the socket stays open until the two are closed.
+    The socket is shared: two listeners take connections from one queue, and the bytes that
+    one stream reads are gone for the other. A timeout belongs to the socket, so it applies
+    to the two handles.
+
+    A handle has no .clone() (CE2431), because a copy verb would hide the second descriptor.
+
+    - Returns: A second owning handle over the same socket.
+    - Errors: IoError, when the descriptor could not be duplicated.
+    :##
+    fn share() Self | IoError:
+        return Result.Ok(Self.adopt(sock_dup(self.descriptor())??))
 
 ##:
 Releases a socket descriptor exactly once, and writes -1 over it.

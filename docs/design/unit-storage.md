@@ -6,7 +6,7 @@ per program, in the data segment, with an address.
 ## The rule
 
 ```sushi
-public var File stdout = File(fd: STDOUT_FD, owned: false)   # another unit may name it
+public var File stdout = File(fd: STDOUT_FD, owned: false)   # in <io/fs>; another unit may name it
 var i32 next_id = 0                                          # this unit only
 ```
 
