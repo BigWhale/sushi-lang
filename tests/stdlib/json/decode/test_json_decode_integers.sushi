@@ -1,0 +1,25 @@
+# A number with no fraction and no exponent is Int in the i64 range, else UInt in the u64
+# range, else Float. -0 is Float, because Int cannot hold the sign.
+# EXPECT_STDOUT_EXACT: "Int 0\nInt -1\nInt 9223372036854775807\nUInt 9223372036854775808\nUInt 18446744073709551615\nFloat 1.8446744073709552e+19\nFloat 1.8446744073709552e+19\nUInt 18446744073709551609\nFloat 1e+20\nInt -9223372036854775808\nFloat -9.223372036854776e+18\nFloat -1.8446744073709552e+19\nFloat 1.2345678901234568e+29\nUInt 9999999999999999999\nFloat -0.0\nArr [10,-20]\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("0")
+    show("-1")
+    show("9223372036854775807")
+    show("9223372036854775808")
+    show("18446744073709551615")
+    show("18446744073709551616")
+    show("18446744073709551620")
+    show("18446744073709551609")
+    show("99999999999999999999")
+    show("-9223372036854775808")
+    show("-9223372036854775809")
+    show("-18446744073709551615")
+    show("123456789012345678901234567890")
+    show("9999999999999999999")
+    show("-0")
+    show("[10,-20]")
+    return 0

@@ -1,0 +1,26 @@
+# show: decode one JSON text and print its kind and its compact form, or the error with its
+# line and column. A backslash prints as `~`, because a fixture directive cannot hold a
+# backslash before `n` or `t`.
+
+use <encoding/json>
+
+public fn describe(JsonError e) string:
+    match e.position():
+        Maybe.Some((line, col)) -> return "error {e} at {line}:{col}"
+        Maybe.None() -> return "error {e}"
+
+public fn kind(JsonValue v) string:
+    match v:
+        JsonValue.Null -> return "Null"
+        JsonValue.Bool(_) -> return "Bool"
+        JsonValue.Int(_) -> return "Int"
+        JsonValue.UInt(_) -> return "UInt"
+        JsonValue.Float(_) -> return "Float"
+        JsonValue.Str(_) -> return "Str"
+        JsonValue.Arr(_) -> return "Arr"
+        JsonValue.Obj(_) -> return "Obj"
+
+public fn show(string text) ~:
+    match decode(text):
+        Result.Ok(v) -> println("{kind(v)} {v}".replace("\\", "~"))
+        Result.Err(e) -> println(describe(e))

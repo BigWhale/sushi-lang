@@ -1,0 +1,26 @@
+# Arrays and objects nest 128 levels at most, also when they alternate. Level 129 is TooDeep
+# at its bracket, also for 100000 open brackets.
+# EXPECT_STDOUT_EXACT: "ok\nerror nesting too deep at 1:129\nerror nesting too deep at 1:129\nok\nerror nesting too deep at 1:641\nok\nerror nesting too deep at 1:385\nok\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/show"
+
+fn check(string open, string close, i64 n) ~:
+    let string text = open.repeat(n).concat("1").concat(close.repeat(n))
+    match decode(text):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(describe(e))
+
+fn main() i32:
+    check("[", "]", 128)
+    check("[", "]", 129)
+    check("[", "", 100000)
+    check("\{\"a\":", "\}", 128)
+    check("\{\"a\":", "\}", 129)
+    check("[\{\"a\":", "\}]", 64)
+    check("[\{\"a\":", "\}]", 65)
+    match decode("[{",".join(from(["[[]]"; 1000]))}]"):
+        Result.Ok(_) -> println("ok")
+        Result.Err(e) -> println(describe(e))
+    return 0

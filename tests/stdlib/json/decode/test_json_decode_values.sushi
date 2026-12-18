@@ -1,0 +1,19 @@
+# Each kind of value decodes, with the four white space characters around each token.
+# EXPECT_STDOUT_EXACT: "Null null\nBool true\nBool false\nInt 1\nStr ""\nArr []\nArr []\nObj {}\nObj {}\nArr [1,[2,[]],{"a":null}]\nObj {"b":1,"a":[true,false],"":{"c":"d"}}\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("null")
+    show("true")
+    show("false")
+    show(" \t\r\n1\n\r\t ")
+    show("\"\"")
+    show("[]")
+    show("[ \n ]")
+    show("\{\}")
+    show("\{\t\}")
+    show("[ 1 , [2,[ ]],\{\"a\" : null\} ]")
+    show("\{\"b\":1,\r\n\"a\":[true, false], \"\":\{\"c\":\"d\"\}\}")
+    return 0

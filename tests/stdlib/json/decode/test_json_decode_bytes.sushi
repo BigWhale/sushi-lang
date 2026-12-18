@@ -1,0 +1,22 @@
+# decode_bytes checks the bytes as UTF-8 first, and gives the byte offset of the first bad
+# sequence, also after a syntax error. Good bytes decode as decode does.
+# EXPECT_STDOUT_EXACT: "{"é":[1]}\nnot UTF-8 at byte 2\nnot UTF-8 at byte 3\nunexpected end of input at 1:1\nunexpected character at 1:1\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn show(u8[] bytes) ~:
+    match decode_bytes(bytes):
+        Result.Ok(v) -> println(v)
+        Result.Err(JsonError.BadUtf8(offset)) -> println("not UTF-8 at byte {offset}")
+        Result.Err(e) ->
+            let (line, col) = e.position().realise((0, 0))
+            println("{e} at {line}:{col}")
+
+fn main() i32:
+    show("\{\"é\":[1]\}".to_bytes())
+    show(from([a'"', a'a', 0xff, a'"']))
+    show(from([a'?', a'"', a'a', 0xc3]))
+    show(from([]))
+    show(from([0xef, 0xbb, 0xbf, a'1']))
+    return 0

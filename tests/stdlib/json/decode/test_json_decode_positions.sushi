@@ -1,0 +1,19 @@
+# The line and the column count from 1, and the column counts characters. A line ends at LF,
+# so CRLF is one line end, and a lone CR is one more character of the line.
+# EXPECT_STDOUT_EXACT: "error unexpected character at 1:7\nerror unexpected character at 1:6\nerror unexpected character at 2:1\nerror unexpected character at 2:3\nerror unexpected character at 3:2\nerror unexpected character at 1:4\nerror unexpected end of input at 3:1\nerror bad escape sequence at 2:4\nerror bad number at 2:6\nerror nesting too deep at 2:128\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("[\"é😀\",?]")
+    show("[\"é\" ?]")
+    show("[1,\n?]")
+    show("[1,\r\n  ?]")
+    show("[1,\r\n\r\n ?]")
+    show("[1\r?]")
+    show("[1,\n2,\n")
+    show("[1,\n \"é\\q\"]")
+    show("[1,\n\"𝄞\", 01]")
+    show("[\n".concat("[".repeat(200)))
+    return 0

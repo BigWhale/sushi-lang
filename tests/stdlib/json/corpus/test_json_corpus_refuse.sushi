@@ -1,0 +1,17 @@
+# JSONTestSuite: each n_ case gives an error. A failure prints the case and the value.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "188 of 188\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/corpus"
+
+fn main() i32:
+    let string[] names = case_names("n_")
+    let i64 good = 0
+    foreach(i in 0..names.len()):
+        match decode_bytes(read_case(names[i])):
+            Result.Ok(v) -> println("FAIL {names[i]}: {v}")
+            Result.Err(_) -> good := good + 1
+    println("{good} of {names.len()}")
+    return 0

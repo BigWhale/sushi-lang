@@ -1,0 +1,40 @@
+# A number with a fraction or an exponent is Float. An underflow gives zero with the sign;
+# a number above the f64 range is BadNumber, also with no exponent. Bad grammar is BadNumber
+# at the start of the number, and a character after a complete number is UnexpectedChar.
+# EXPECT_STDOUT_EXACT: "Float 1.0\nFloat 0.1\nFloat 100.0\nFloat 100.0\nFloat -0.0\nFloat 1e+300\nFloat 4.94065645841247e-324\nFloat 1.7976931348623157e+308\nFloat 0.0\nFloat -0.0\nFloat 0.0\nerror bad number at 1:1\nerror bad number at 1:3\nerror bad number at 1:1\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:2\nerror bad number at 1:1\nerror unexpected character at 1:1\nerror unexpected character at 1:1\nerror unexpected character at 1:4\nerror unexpected character at 1:2\nerror unexpected end of input at 1:2\nerror unexpected end of input at 1:3\nerror unexpected end of input at 1:3\nerror unexpected end of input at 1:4\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("1.0")
+    show("0.1")
+    show("1e2")
+    show("1.0E+2")
+    show("-0.0")
+    show("1e300")
+    show("5e-324")
+    show("1.7976931348623157e308")
+    show("1e-400")
+    show("-1e-99999999999999999999")
+    show("0e99999999999999999999")
+    show("1e400")
+    show("[ -1e400]")
+    show("1".concat("0".repeat(400)))
+    show("[01]")
+    show("[-]")
+    show("[1.]")
+    show("[1.e5]")
+    show("[1e]")
+    show("[1e+]")
+    show("[-x]")
+    show("-01")
+    show("+1")
+    show(".5")
+    show("1.5.2")
+    show("0x10")
+    show("-")
+    show("1.")
+    show("1e")
+    show("1e-")
+    return 0

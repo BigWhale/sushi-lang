@@ -1,0 +1,34 @@
+# corpus: the JSONTestSuite driver of the corpus fixtures. It reads the cases of
+# JSONTestSuite/ at run time, in name order. The first letter of a name gives the rule: a `y_`
+# case must decode, an `n_` case must give an error, and an `i_` case can do the two.
+
+use <encoding/json>
+use <io/files>
+
+const string DIR = "JSONTestSuite"
+
+public fn read_case(string name) u8[]:
+    let i32 fd = fd_open("{DIR}/{name}", 0, 0).realise(-1)
+    if (fd < 0):
+        println("open failed: {name}")
+        return from([])
+    let u8[] bytes = fd_read_all(fd).realise(from([]))
+    if (fd_close(fd).is_err()):
+        println("close failed: {name}")
+    return bytes
+
+public fn case_names(string prefix) string[]:
+    let string[] names = from([])
+    let string[] entries = read_dir(DIR).realise(from([]))
+    foreach(i in 0..entries.len()):
+        if (entries[i].starts_with(prefix)):
+            names.push(entries[i].clone())
+    names.sort()
+    return names
+
+public fn error_text(JsonError e) string:
+    match e:
+        JsonError.BadUtf8(offset) -> return "{e} at byte {offset}"
+        _ ->
+            let (line, col) = e.position().realise((0, 0))
+            return "{e} at {line}:{col}"

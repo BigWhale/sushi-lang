@@ -1,0 +1,27 @@
+# An object of 100000 keys decodes in linear time, with no duplicate and with each of 1000
+# keys 100 times. A walk of the pairs for each key would pass the time limit.
+# EXPECT_STDOUT_EXACT: "100000 99999\n1000 99999 k0\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 3
+
+use <encoding/json>
+use <collections/string_builder>
+
+fn document(i32 count, i32 distinct) string:
+    let StringBuilder sb = StringBuilder.new()
+    sb.push("\{")
+    foreach(i in 0..count):
+        if (i > 0):
+            sb.push(",")
+        sb.push("\"k{i % distinct}\":{i}")
+    sb.push("\}")
+    return sb.finish()
+
+fn main() i32:
+    match decode(document(100000, 100000)):
+        Result.Ok(JsonValue.Obj(o)) -> println("{o.len()} {o.get_int("k99999").realise(-1)}")
+        _ -> println("wrong")
+    match decode(document(100000, 1000)):
+        Result.Ok(JsonValue.Obj(o)) -> println("{o.len()} {o.get_int("k999").realise(-1)} {o.entries[0].0}")
+        _ -> println("wrong")
+    return 0
