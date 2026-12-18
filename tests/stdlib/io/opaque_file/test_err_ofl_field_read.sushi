@@ -1,0 +1,8 @@
+# A unit other than <io/fs> cannot read a field of the opaque `File`. `descriptor()` gives
+# the descriptor.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <io/fs>
+
+fn main() i32:
+    println(stdout.fd)
+    return 0

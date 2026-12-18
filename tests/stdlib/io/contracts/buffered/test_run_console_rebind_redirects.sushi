@@ -10,10 +10,11 @@ const string PATH = "/tmp/sushi_console_rebind_redirects.txt"
 
 fn run() ~ | IoError:
     stdout.write("before\n")??
+    let File console = stdout.share()??
     stdout := open(PATH, FileMode.Write())??
     stdout.write("into the file")??
     println("meanwhile")
-    stdout := File(fd: STDOUT_FD, owned: false)
+    stdout := console
     let File back = open(PATH, FileMode.Read())??
     let string body = back.read_all()??
     stdout.write("after: {body}\n")??

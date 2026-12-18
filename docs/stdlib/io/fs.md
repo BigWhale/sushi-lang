@@ -57,36 +57,73 @@ primitives answer. A handle method answers `IoError` instead, through the conver
 ### `File`
 
 ```sushi
-public struct File:
-    i32 fd
-    bool owned
+public opaque struct File
 ```
 
-One open file. `owned` says whether dropping this handle closes the descriptor: `open()`
-sets it true, and the three console handles set it false, because a program does not
-own the descriptors it was started with. A `string` carries the same bit for the same
-reason -- a literal frees to a no-op.
+One open file. The struct is opaque: outside `<io/fs>` a program cannot construct it with
+fields, and cannot read or write a field ([CE3025](../../error-catalog.md#ce3025)). A File comes from `open()`,
+`create_temp()`, [`share()`](files.md#share) or [`File.adopt()`](#fileadopti32-fd-file). The drop of such a File closes
+its descriptor. The drop of one of the three console handles does not close the
+descriptor, because a program does not own the descriptors it was started with.
 
 `File` implements `Drop`, so it is a moving type: `.clone()` is [CE2431](../../error-catalog.md#ce2431). The one way to
 a second owner is [`share()`](files.md#share), and it is a second DESCRIPTOR over the
 same open file description rather than a copy of the value -- the offset is shared.
 
+#### `File.adopt(i32 fd) File`
+
+Makes a File that takes the ownership of an open descriptor. The File closes the descriptor
+when it drops, so the caller must not close it, and must not adopt it a second time. A
+descriptor of -1 gives a handle that is not open.
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() ~ | IoError:
+    let File f = File.adopt(fd_open("notes.txt", FileMode.Write().intent(), 0o644)??)
+    f.writeln("Mostly Harmless")??
+    f.close()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match body():
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1
+```
+
+A File from the descriptor 0, 1 or 2 closes that console descriptor when it drops. To get a
+second handle on the console, use `stdout.share()`.
+
+#### `.descriptor() i32`
+
+Gives the descriptor of the handle, or -1 when the handle holds none. The handle keeps the
+ownership: the caller must not close the number, and must not use it after the handle closes.
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    println(stdout.descriptor())    # 1
+    return 0
+```
+
 ### `stdin`, `stdout`, `stderr`
 
 ```sushi
-public var File stdin  = File(fd: STDIN_FD, owned: false)
-public var File stdout = File(fd: STDOUT_FD, owned: false)
-public var File stderr = File(fd: STDERR_FD, owned: false)
+public var File stdin     # descriptor 0
+public var File stdout    # descriptor 1
+public var File stderr    # descriptor 2
 ```
 
 Unit variables (`var`, [the reference](../../language-reference.md#unit-variables)), so
 each has an address the `poke self` contract methods reach, and a program may rebind one
 for a run: `stdout := open("log.txt", FileMode.Write())??` puts every later
-`stdout.write(...)` into the file, and `stdout := File(fd: STDOUT_FD, owned: false)` puts
-it back. A unit variable is never moved out of, so closing one is refused while
+`stdout.write(...)` into the file. To put the console back, save a second handle before the
+redirect (`let File console = stdout.share()??`) and rebind it after (`stdout := console`). The
+saved handle has its own descriptor, which stays open until the program ends. A unit variable is never moved out of, so closing one is refused while
 compiling ([CE2436](../../error-catalog.md#ce2436)): `stdout.close()` would take the handle. `STDIN_FD`, `STDOUT_FD` and
-`STDERR_FD` are public too, for the caller that wants the number -- or a fresh handle
-over it.
+`STDERR_FD` are public too, for the caller that wants the number.
 
 ### `FileStat`
 

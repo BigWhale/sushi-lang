@@ -1,0 +1,9 @@
+# A unit other than <io/fs> cannot write a field of the opaque `File`, so it cannot change
+# which descriptor a handle closes.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <io/fs>
+
+fn main() i32:
+    stdout.fd := 7
+    println("Mostly Harmless")
+    return 0

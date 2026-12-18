@@ -1,0 +1,16 @@
+# `File.adopt(-1)` gives a handle that is not open: it holds no descriptor, and its drop and
+# its `close()` do nothing.
+# EXPECT_STDOUT_EXACT: "false -1\nclosed\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+
+fn main() i32:
+    let File dropped = File.adopt(-1)
+    println("{dropped.is_open()} {dropped.descriptor()}")
+    let File f = File.adopt(-1)
+    match f.close():
+        Result.Ok(_) -> println("closed")
+        Result.Err(_) -> println("error")
+    return 0

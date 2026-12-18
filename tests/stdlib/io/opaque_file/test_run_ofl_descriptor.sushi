@@ -1,0 +1,29 @@
+# `descriptor()` gives the descriptor of a `File`: 0, 1 and 2 for the console handles, and
+# an open number above them for an opened file. The handle keeps the ownership.
+# EXPECT_STDOUT_EXACT: "0 1 2\ntrue\ntrue\nMostly Harmless\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+use <io/files>
+
+const string PATH = "ofl_descriptor.txt"
+
+fn run() ~ | IoError:
+    println("{stdin.descriptor()} {stdout.descriptor()} {stderr.descriptor()}")
+    let File w = open(PATH, FileMode.Write())??
+    println(w.descriptor() > STDERR_FD)
+    fd_write_str(w.descriptor(), "Mostly ")??
+    println(w.is_open())
+    w.write("Harmless")??
+    w.close()??
+    println(read_to_string(PATH)??)
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    return code

@@ -25,11 +25,10 @@ A datagram socket has no peer of its own, so every send names its destination an
 ## Types
 
 ```sushi
-public opaque struct UdpSocket:
-    i32 fd
+public opaque struct UdpSocket
 ```
 
-The struct is opaque: a program cannot construct one with its field or read the field ([`CE3025`](../../error-catalog.md#ce3025)). It implements the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`.
+The struct is opaque: a program cannot construct one or read a field ([`CE3025`](../../error-catalog.md#ce3025)). It implements the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`.
 
 `Datagram` is what one receive answers:
 

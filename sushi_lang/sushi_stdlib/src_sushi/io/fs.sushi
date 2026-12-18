@@ -337,7 +337,7 @@ public fn create_temp(string prefix) (File, string) | IoError:
     if (prefix.contains("/")):
         return Result.Err(IoError.InvalidInput)
     let (i32 fd, string path) = fd_mkstemp(temp_dir_template(prefix))??
-    return Result.Ok((File(fd: fd, owned: true), path))
+    return Result.Ok((File.adopt(fd), path))
 
 ##:
 Gives the template of a temporary path: the temporary directory, the prefix and `XXXXXX`.
@@ -614,8 +614,11 @@ lives in the KERNEL, so the mode costs it nothing; close() takes the handle.
 Reads and writes are UNBUFFERED: each one is a system call. A handle that buffered would
 have to flush at a point nobody wrote, and a destructor cannot report the failure of that
 flush -- so buffering is the layer above, in <io/buf>, which a caller opts into.
+
+The struct is opaque: make a File with `open()`, `create_temp()`, `share()` or
+`File.adopt()`, and read its descriptor with `descriptor()`.
 :##
-public struct File:
+public opaque struct File:
     ##: The descriptor, or -1 once close() has run. :##
     i32 fd
     ##: Whether dropping this handle closes the descriptor. :##
@@ -644,6 +647,57 @@ public var File stdout = File(fd: STDOUT_FD, owned: false)
 
 ##: Standard error, on the same terms as stdin. :##
 public var File stderr = File(fd: STDERR_FD, owned: false)
+
+##:
+Makes a File that takes the ownership of an open descriptor.
+
+The File closes the descriptor when it drops, so the caller must not close it, and must not
+adopt it a second time. A descriptor of -1 gives a handle that is not open.
+
+A File from the descriptor 0, 1 or 2 closes that console descriptor when it drops. To get a
+second handle on the console, use `stdout.share()`.
+
+- Parameter fd: The open descriptor to take, or -1 for none.
+- Returns: The File that owns the descriptor.
+- Example:
+
+```sushi
+use <io/fs>
+use <io/files>
+
+fn body() ~ | IoError:
+    let File f = File.adopt(fd_open("notes.txt", FileMode.Write().intent(), 0o644)??)
+    f.writeln("Mostly Harmless")??
+    f.close()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match body():
+        Result.Ok(_) -> return 0
+        Result.Err(_) -> return 1
+```
+:##
+public extend File static adopt(i32 fd) File:
+    return File(fd: fd, owned: true)
+
+##:
+Gives the descriptor of this handle. The handle keeps the ownership: the caller must not
+close the number, and must not use it after the handle closes.
+
+- Returns: The descriptor, or -1 when the handle holds none.
+- Example:
+
+```sushi
+use <io/fs>
+
+fn main() i32:
+    println(stdout.descriptor())
+    return 0
+```
+  This prints `1`.
+:##
+public extend File descriptor() i32:
+    return self.fd
 
 ##:
 Closes the file when its owner leaves scope, if this handle owns it.
@@ -713,7 +767,7 @@ reads it carries ONE channel from end to end.
 :##
 public fn open(string path, FileMode mode) File | IoError:
     let i32 fd = fd_open(path, mode.intent(), 0o644)??
-    return Result.Ok(File(fd: fd, owned: true))
+    return Result.Ok(File.adopt(fd))
 
 ##:
 Reads bytes from the file.
@@ -844,7 +898,7 @@ descriptor. This is the operation that means one, and its name says so.
 :##
 public extend File share() File | IoError:
     let i32 fd = fd_dup(self.fd)??
-    return Result.Ok(File(fd: fd, owned: true))
+    return Result.Ok(File.adopt(fd))
 
 ##:
 Whether this handle still holds a descriptor.

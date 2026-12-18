@@ -21,14 +21,11 @@ The two constructors are free functions; everything with a receiver is an extens
 ## Types
 
 ```sushi
-public opaque struct TcpStream:
-    i32 fd
-
-public opaque struct TcpListener:
-    i32 fd
+public opaque struct TcpStream
+public opaque struct TcpListener
 ```
 
-The two structs are opaque: a program cannot construct one with its field or read the field ([`CE3025`](../../error-catalog.md#ce3025)). Both implement the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`. `TcpStream.adopt(fd)` makes a handle from a descriptor that another API opened.
+The two structs are opaque: a program cannot construct one or read a field ([`CE3025`](../../error-catalog.md#ce3025)). Both implement the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`. `TcpStream.adopt(fd)` makes a handle from a descriptor that another API opened.
 
 ## Closing, and who owns a socket
 
