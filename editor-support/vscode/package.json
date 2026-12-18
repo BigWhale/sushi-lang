@@ -4,6 +4,7 @@
   "description": "Syntax highlighting for Sushi programming language",
   "version": "0.1.0",
   "publisher": "sushilang",
+  "icon": "icon-tile.png",
   "engines": {
     "vscode": "^1.80.0"
   },

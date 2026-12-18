@@ -82,6 +82,11 @@ Sushi.tmbundle/
     └── Sushi.tmLanguage
 ```
 
+## File Icon
+
+A TextMate bundle has no field for a file icon, so this bundle cannot set one. The IDE
+shows its default icon for a `.sushi` file.
+
 ## License
 
 MIT
