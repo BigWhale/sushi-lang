@@ -104,7 +104,7 @@ the descriptor once and writes `-1` over the slot, so a second call closes nothi
 
 ### `sock_dup(i32 fd) i32 | NetError`
 
-A **second descriptor over the same open socket**: `dup(2)`. It is the socket twin of `<io/files>`'s `fd_dup`, and `TcpListener.share()` is written on it. Closing one descriptor leaves the other open, and a connection waiting on the port goes to whichever one accepts first.
+A **second descriptor over the same open socket**: `dup(2)`. It is the socket twin of `<io/files>`'s `fd_dup`, and `share()` of the [`Socket`](handle.md#the-socket-perk) perk is written on it. Closing one descriptor leaves the other open, and a connection waiting on the port goes to whichever one accepts first.
 
 ### `sock_peer_ip(i32 fd) string | NetError` and `sock_peer_port(i32 fd) i32 | NetError`
 

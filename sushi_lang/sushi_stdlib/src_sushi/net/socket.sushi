@@ -69,7 +69,7 @@ fn checked_count(i64 rc) i64 | NetError:
 Makes a second descriptor over the same open socket.
 
 The function calls `dup()`. It is the socket twin of `fd_dup` of `<io/files>`, and
-`TcpListener.share()` of `<net/tcp>` uses it. When you close one descriptor, the other
+`share()` of the perk `Socket` (`<net/handle>`) uses it. When you close one descriptor, the other
 stays open.
 
 - Parameter fd: The socket descriptor to copy.

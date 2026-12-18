@@ -1,0 +1,8 @@
+# TcpListener is an opaque struct: only adopt() makes one from a descriptor.
+# EXPECT_ERROR_CODE: CE3025
+use <net/tcp>
+
+fn main() i32:
+    let TcpListener s = TcpListener(-1)
+    println("{s.is_open()}")
+    return 0

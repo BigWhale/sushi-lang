@@ -21,18 +21,20 @@ The two constructors are free functions; everything with a receiver is an extens
 ## Types
 
 ```sushi
-public struct TcpStream:
+public opaque struct TcpStream:
     i32 fd
 
-public struct TcpListener:
+public opaque struct TcpListener:
     i32 fd
 ```
+
+The two structs are opaque: a program cannot construct one with its field or read the field ([`CE3025`](../../error-catalog.md#ce3025)). Both implement the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`. `TcpStream.adopt(fd)` makes a handle from a descriptor that another API opened.
 
 ## Closing, and who owns a socket
 
 **A socket owns its descriptor.** `TcpStream` and `TcpListener` implement the `Drop` perk, so each one MOVES to exactly one owner and closes itself when that owner leaves scope. There is nothing to remember and nothing to leak.
 
-> **One binding owns a socket, and the compiler enforces it.** Handing a stream to a `nom` parameter transfers it, and reading the old binding afterwards is [`CE2405`](../../error-catalog.md#ce2405). A socket has no `.clone()` — a deep copy would copy the descriptor number and leave two values that both close it, which is [`CE2431`](../../error-catalog.md#ce2431). The operation that means a second handle is `share()`, and a listener has it.
+> **One binding owns a socket, and the compiler enforces it.** Handing a stream to a `nom` parameter transfers it, and reading the old binding afterwards is [`CE2405`](../../error-catalog.md#ce2405). A socket has no `.clone()` — a deep copy would copy the descriptor number and leave two values that both close it, which is [`CE2431`](../../error-catalog.md#ce2431). The operation that means a second handle is `share()`.
 
 ```sushi
 use <net/tcp>
@@ -42,7 +44,7 @@ fn serve(nom TcpStream client) ~:
     return ~          # client closes here
 
 fn main() i32:
-    let TcpListener server = listen("127.0.0.1", 0, 1).realise(TcpListener(-1))
+    let TcpListener server = listen("127.0.0.1", 0, 1).realise(TcpListener.adopt(-1))
     println("{server.local_port().realise(0) > 0}")
     return 0          # server closes here
 ```
@@ -85,9 +87,9 @@ fn main() i32:
         Result.Err(_) -> return 1
 ```
 
-### `l.share() TcpListener | IoError`
+### `l.share() TcpListener | IoError` and `s.share() TcpStream | IoError`
 
-A second listener over the SAME socket: `dup(2)`. Whichever handle calls `accept()` first takes the waiting connection, which is the shared-listener pattern — several workers accepting on one port — and the reason a listener gets `share()` while it implements no contract. Closing either handle leaves the other accepting, and each one closes its own descriptor on drop.
+A second handle over the SAME socket: `dup(2)`. On a listener, whichever handle calls `accept()` first takes the waiting connection, which is the shared-listener pattern — several workers accepting on one port. On a stream, the two handles share one connection: the bytes that one handle reads are gone for the other. Closing either handle leaves the other open, and each one closes its own descriptor on drop.
 
 The receiver is a plain borrow, so `let TcpListener twin = l.share()??` leaves `l` usable, and closing `twin` spends only `twin`. A socket has no `.clone()` ([`CE2431`](../../error-catalog.md#ce2431)); this is the operation that means a second handle, and its name says so.
 
@@ -95,7 +97,7 @@ The receiver is a plain borrow, so `let TcpListener twin = l.share()??` leaves `
 use <net/tcp>
 
 fn main() i32:
-    let TcpListener server = listen("127.0.0.1", 0, 1).realise(TcpListener(-1))
+    let TcpListener server = listen("127.0.0.1", 0, 1).realise(TcpListener.adopt(-1))
     match server.share():
         Result.Ok(twin) -> println("two listeners: {twin.is_open() and server.is_open()}")
         Result.Err(_) -> println("no second listener")
@@ -148,9 +150,9 @@ One write, answering how many bytes it took. This is the one write that answers 
 
 There is no `recv` beside it. One read on a socket is the contract's `read_bytes(i64 max)`: it answers an empty array when the peer closed cleanly, and a timeout is an error instead, so the two never read alike. Every `NetError` a read can answer has its `IoError` twin, so a second name would have carried nothing of its own.
 
-### `s.set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError` and `l.set_timeout(i32 accept_ms) ~ | NetError`
+### `s.set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError`, `l.set_timeouts(...)` and `l.set_timeout(i32 accept_ms) ~ | NetError`
 
-Bound how long a call may wait. **Set these before anything blocks.** Without them a read waits for as long as the peer stays silent. `l.set_timeout` bounds `accept()`.
+Bound how long a call may wait. **Set these before anything blocks.** Without them a read waits for as long as the peer stays silent. `l.set_timeout` bounds `accept()`. `l.set_timeouts` does the same with its first value; its second value has no effect on a listener.
 
 ### `s.peer_ip() IpAddr | NetError`, `s.peer_port()`, `s.local_port()`, `l.local_port()`
 
@@ -164,7 +166,7 @@ The address and the port of the other end, from ONE `getpeername(2)` call. Use i
 use <net/tcp>
 
 fn main() i32:
-    let TcpStream s = connect("127.0.0.1", 8080).realise(TcpStream(-1))
+    let TcpStream s = connect("127.0.0.1", 8080).realise(TcpStream.adopt(-1))
     match s.peer():
         Result.Ok((ip, port)) -> println("{ip.text()}:{port}")
         Result.Err(_) -> println("no peer")
@@ -174,7 +176,7 @@ fn main() i32:
 ### `s.is_open() bool` and `l.is_open() bool`
 
 Whether the handle still holds an open descriptor. A handle that `listen()` or `connect()`
-answered is open; a placeholder such as `TcpListener(-1)` is not.
+answered is open; a placeholder such as `TcpListener.adopt(-1)` is not.
 
 ### `s.close(nom self) ~ | NetError` and `l.close(nom self) ~ | NetError`
 
@@ -188,6 +190,7 @@ Blocking sockets only. There is no connect timeout, and no non-blocking mode.
 
 ## See also
 
+- [Socket handles](handle.md) — the `Socket` perk
 - [Socket primitives](socket.md) — the layer underneath
 - [DNS](dns.md) — resolving a name before connecting
 - [URLs](url.md) — pulling a host and port out of a URL

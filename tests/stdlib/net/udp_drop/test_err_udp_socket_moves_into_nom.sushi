@@ -7,7 +7,7 @@ fn adopt(nom UdpSocket socket) ~:
     println("adopted")
 
 fn main() i32:
-    let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket(-1))
+    let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket.adopt(-1))
     adopt(nom s)
-    println("{s.fd}")
+    println("{s.descriptor()}")
     return 0

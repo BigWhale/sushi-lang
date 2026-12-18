@@ -11,6 +11,10 @@ is not an ergonomic choice -- an unconnected socket cannot be asked afterwards,
 because the sender exists only at the instant its datagram arrives. The
 sender's address leaves this module as an IpAddr, through Datagram.peer().
 
+UdpSocket implements Socket of <net/handle>, which gives descriptor(), adopt(), is_open(),
+local_port(), set_timeouts() and share(). The struct is opaque: a program gets a handle from
+bind(), share() or adopt().
+
 A socket OWNS its descriptor. UdpSocket implements the Drop perk, so it moves
 to exactly one owner and closes itself when that owner leaves scope. Handing a
 socket to a `nom` parameter is what transfers it.
@@ -35,9 +39,30 @@ One bound UDP socket.
 It owns its descriptor: the socket moves to one owner and closes when that
 owner leaves scope. Call close() when the failure has to be seen.
 :##
-public struct UdpSocket:
+public opaque struct UdpSocket:
     ##: The descriptor, or -1 once close() has run. :##
     i32 fd
+
+##:
+The socket contract: is_open(), local_port(), set_timeouts() and share() are its default methods.
+:##
+extend UdpSocket with Socket:
+    ##:
+    The descriptor of the socket. The handle keeps the ownership.
+
+    - Returns: The descriptor, or -1 when the handle holds none.
+    :##
+    fn descriptor() i32:
+        return self.fd
+
+    ##:
+    Makes a socket from a descriptor, and takes the ownership of it.
+
+    - Parameter fd: The socket descriptor, or -1 for a handle that is not open.
+    - Returns: The socket that owns the descriptor.
+    :##
+    static fn adopt(i32 fd) UdpSocket:
+        return UdpSocket(fd)
 
 ##:
 Closes the socket when its owner leaves scope.
@@ -97,7 +122,7 @@ the socket gives the NetError of the system.
 - Errors: NetError, when the send failed.
 - Example:
 ```sushi
-let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket(-1))
+let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket.adopt(-1))
 let u8[] data = from([1, 2, 3])
 println(s.send_to_ip(data, V4_LOOPBACK, 9).is_ok())
 ```
@@ -132,32 +157,6 @@ that field empty, and this answers an error for it.
 :##
 public extend Datagram peer() IpAddr | NetError:
     return Result.Ok(parse_ip(self.peer_ip)??)
-
-##:
-The port a socket actually bound.
-
-This is the only way to learn the port after binding port 0.
-
-- Returns: The bound port.
-- Errors: NetError, when the socket is not bound.
-:##
-public extend UdpSocket local_port() i32 | NetError:
-    return Result.Ok(sock_local_port(self.fd)??)
-
-##:
-Bounds how long a receive and a send on a socket may wait.
-
-A bound that expires answers NetError.TimedOut.
-
-- Parameter recv_ms: The receive bound, in milliseconds.
-- Parameter send_ms: The send bound, in milliseconds.
-- Returns: Nothing.
-- Errors: NetError, when the option could not be set.
-:##
-public extend UdpSocket set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError:
-    sock_set_recv_timeout(self.fd, recv_ms)??
-    sock_set_send_timeout(self.fd, send_ms)??
-    return Result.Ok(~)
 
 ##:
 Closes a socket, and CONSUMES the handle.

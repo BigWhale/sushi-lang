@@ -1,0 +1,20 @@
+# set_timeouts() on a listener bounds accept() with its receive value, as set_timeout() does.
+# EXPECT_STDOUT_EXACT: "timed out true\n"
+# EXPECT_NO_LEAKS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/tcp>
+
+fn run() ~ | NetError:
+    let TcpListener listener = listen("127.0.0.1", 0, 1)??
+    listener.set_timeouts(100, 0)??
+    match listener.accept():
+        Result.Ok(_) -> println("a connection")
+        Result.Err(e) -> println("timed out {e == NetError.TimedOut}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed {e}")
+    return 1

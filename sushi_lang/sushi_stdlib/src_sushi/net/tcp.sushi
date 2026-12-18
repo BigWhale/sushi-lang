@@ -15,6 +15,10 @@ close() stays, for the caller who has to SEE that the close failed -- a
 destructor cannot answer a Result. It consumes the handle, so the descriptor
 is released exactly once and a use after the close is refused (CE2435).
 
+TcpStream and TcpListener implement Socket of <net/handle>, which gives descriptor(),
+adopt(), is_open(), local_port(), set_timeouts() and share(). The two structs are opaque: a
+program gets a handle from connect(), listen(), accept(), share() or adopt().
+
 TcpStream implements Reader and Writer. It writes only read_bytes() and write_bytes(); the
 other methods are the default methods of the two perks.
 
@@ -36,7 +40,7 @@ One connected TCP stream.
 It owns its descriptor: the stream moves to one owner and closes when that
 owner leaves scope. Call close() when the failure has to be seen.
 :##
-public struct TcpStream:
+public opaque struct TcpStream:
     ##: The descriptor, or -1 once close() has run. :##
     i32 fd
 
@@ -45,9 +49,51 @@ One listening TCP socket.
 
 It owns its descriptor, on the same terms as TcpStream.
 :##
-public struct TcpListener:
+public opaque struct TcpListener:
     ##: The descriptor, or -1 once close() has run. :##
     i32 fd
+
+##:
+The socket contract: is_open(), local_port(), set_timeouts() and share() are its default methods.
+:##
+extend TcpStream with Socket:
+    ##:
+    The descriptor of the stream. The handle keeps the ownership.
+
+    - Returns: The descriptor, or -1 when the handle holds none.
+    :##
+    fn descriptor() i32:
+        return self.fd
+
+    ##:
+    Makes a stream from a descriptor, and takes the ownership of it.
+
+    - Parameter fd: The socket descriptor, or -1 for a handle that is not open.
+    - Returns: The stream that owns the descriptor.
+    :##
+    static fn adopt(i32 fd) TcpStream:
+        return TcpStream(fd)
+
+##:
+The socket contract: is_open(), local_port(), set_timeouts() and share() are its default methods.
+:##
+extend TcpListener with Socket:
+    ##:
+    The descriptor of the listener. The handle keeps the ownership.
+
+    - Returns: The descriptor, or -1 when the handle holds none.
+    :##
+    fn descriptor() i32:
+        return self.fd
+
+    ##:
+    Makes a listener from a descriptor, and takes the ownership of it.
+
+    - Parameter fd: The socket descriptor, or -1 for a handle that is not open.
+    - Returns: The listener that owns the descriptor.
+    :##
+    static fn adopt(i32 fd) TcpListener:
+        return TcpListener(fd)
 
 ##:
 Closes the stream when its owner leaves scope.
@@ -105,22 +151,6 @@ extend TcpStream with Writer:
     fn write_bytes(poke self, u8[] data) ~ | IoError:
         self.send_all(data)??
         return Result.Ok(~)
-
-##:
-Whether this handle still holds a descriptor.
-
-- Returns: False once close() has run.
-:##
-public extend TcpStream is_open() bool:
-    return self.fd >= 0
-
-##:
-Whether this listener still holds a descriptor.
-
-- Returns: False once close() has run.
-:##
-public extend TcpListener is_open() bool:
-    return self.fd >= 0
 
 ##:
 Connects to a host and port.
@@ -208,25 +238,6 @@ fn peer_address(i32 version, u64 high, u64 low) IpAddr | NetError:
     if (version == 6):
         return Result.Ok(IpAddr.V6(high, low))
     return Result.Err(NetError.InvalidAddress)
-
-##:
-Opens a second handle over the same listening socket.
-
-This is dup(2): an independent descriptor over the SAME open socket, so a connection
-waiting on the port is taken by whichever handle calls accept() first. That is the
-shared-listener pattern, where several workers accept on one port, and it is why a
-listener gets share() while it implements no contract. Closing either handle leaves the
-other accepting.
-
-A listener has no .clone() (CE2431), because a copy verb would hide the second
-descriptor. This is the operation that means one, and its name says so.
-
-- Returns: A second owning listener over the same socket.
-- Errors: IoError, when the descriptor could not be duplicated.
-:##
-public extend TcpListener share() TcpListener | IoError:
-    let i32 fd = sock_dup(self.fd)??
-    return Result.Ok(TcpListener(fd))
 
 ##:
 Writes bytes, and answers how many of them went.
@@ -326,7 +337,7 @@ No resolver is asked, so this makes no network request.
   when the peer is not an IPv4 or an IPv6 address.
 - Example:
   ```sushi no_run
-  let TcpStream s = connect("127.0.0.1", 8080).realise(TcpStream(-1))
+  let TcpStream s = connect("127.0.0.1", 8080).realise(TcpStream.adopt(-1))
   match s.peer():
       Result.Ok((ip, port)) -> println("{ip.text()}:{port}")
       Result.Err(_) -> println("no peer")
@@ -337,45 +348,10 @@ public extend TcpStream peer() (IpAddr, i32) | NetError:
     return Result.Ok((peer_address(version, high, low)??, port))
 
 ##:
-The port a listener actually bound.
-
-This is the only way to learn the port after binding port 0.
-
-- Returns: The bound port.
-- Errors: NetError, when the socket is not bound.
-:##
-public extend TcpListener local_port() i32 | NetError:
-    return Result.Ok(sock_local_port(self.fd)??)
-
-##:
-The port a connected stream bound at this end.
-
-- Returns: The local port.
-- Errors: NetError, when the socket is not bound.
-:##
-public extend TcpStream local_port() i32 | NetError:
-    return Result.Ok(sock_local_port(self.fd)??)
-
-##:
-Bounds how long a read and a write on a stream may wait.
-
-A bound that expires answers NetError.TimedOut. Without one a read waits for
-as long as the peer stays silent.
-
-- Parameter recv_ms: The read bound, in milliseconds.
-- Parameter send_ms: The write bound, in milliseconds.
-- Returns: Nothing.
-- Errors: NetError, when the option could not be set.
-:##
-public extend TcpStream set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError:
-    sock_set_recv_timeout(self.fd, recv_ms)??
-    sock_set_send_timeout(self.fd, send_ms)??
-    return Result.Ok(~)
-
-##:
 Bounds how long accept() may wait for a connection.
 
-The function sets the receive timeout of the listener. When no connection
+The function sets the receive timeout of the listener, as the first value of
+set_timeouts() does. When no connection
 arrives before the bound expires, accept() answers NetError.TimedOut.
 
 - Parameter accept_ms: The bound, in milliseconds.

@@ -34,17 +34,17 @@ fn run(poke TcpStream client, poke TcpStream served) ~ | NetError:
     return Result.Ok(~)
 
 fn main() i32:
-    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
-    if (listener.fd < 0):
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener.adopt(-1))
+    if (listener.descriptor() < 0):
         println("listen failed")
         return 1
     if (not listener.set_timeout(5000).is_ok()):
         return 1
     let i32 port = listener.local_port().realise(-1)
-    let TcpStream client = connect("127.0.0.1", port).realise(TcpStream(-1))
+    let TcpStream client = connect("127.0.0.1", port).realise(TcpStream.adopt(-1))
     if (not client.set_timeouts(5000, 5000).is_ok()):
         return 1
-    let (TcpStream served, _) = listener.accept().realise((TcpStream(-1), IpAddr.V4(0)))
+    let (TcpStream served, _) = listener.accept().realise((TcpStream.adopt(-1), IpAddr.V4(0)))
     if (not served.set_timeouts(5000, 5000).is_ok()):
         return 1
     match run(poke client, poke served):

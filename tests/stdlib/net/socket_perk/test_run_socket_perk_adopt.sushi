@@ -1,0 +1,29 @@
+# adopt() takes the ownership of a raw descriptor, and descriptor() reads it. A handle of
+# the descriptor -1 is not open, and each call on it gives an error.
+# EXPECT_STDOUT_EXACT: "same descriptor true\nport true\nnot open false -1\nstream share IoError.Closed\nlistener timeouts fail true\nudp port fails true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+
+use <net/socket>
+use <net/tcp>
+use <net/udp>
+
+fn run() ~ | NetError:
+    let i32 raw = sock_tcp_listen("127.0.0.1", 0, 1)??
+    let TcpListener listener = TcpListener.adopt(raw)
+    println("same descriptor {listener.descriptor() == raw}")
+    println("port {listener.local_port()?? > 0}")
+    let TcpStream none = TcpStream.adopt(-1)
+    println("not open {none.is_open()} {none.descriptor()}")
+    match none.share():
+        Result.Ok(_) -> println("shared")
+        Result.Err(e) -> println("stream share {e}")
+    println("listener timeouts fail {TcpListener.adopt(-1).set_timeouts(10, 10).is_err()}")
+    println("udp port fails {UdpSocket.adopt(-1).local_port().is_err()}")
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed {e}")
+    return 1

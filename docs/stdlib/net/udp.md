@@ -25,9 +25,11 @@ A datagram socket has no peer of its own, so every send names its destination an
 ## Types
 
 ```sushi
-public struct UdpSocket:
+public opaque struct UdpSocket:
     i32 fd
 ```
+
+The struct is opaque: a program cannot construct one with its field or read the field ([`CE3025`](../../error-catalog.md#ce3025)). It implements the [`Socket`](handle.md#the-socket-perk) perk, which gives `descriptor()`, `adopt()`, `is_open()`, `local_port()`, `set_timeouts()` and `share()`.
 
 `Datagram` is a predefined struct, so it needs no import:
 
@@ -65,7 +67,7 @@ fn echo_one(UdpSocket s) ~ | NetError:
     return Result.Ok(~)
 
 fn main() i32:
-    let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket(-1))
+    let UdpSocket s = bind("127.0.0.1", 0).realise(UdpSocket.adopt(-1))
     let u8[] data = from([1, 2, 3])
     println(s.send_to_ip(data, V4_LOOPBACK, s.local_port().realise(0)).is_ok())
     if (echo_one(s).is_err()):
@@ -112,7 +114,7 @@ The sender of a datagram, as an `IpAddr`. It parses the `peer_ip` field. A sende
 
 ### `s.local_port() i32 | NetError`, `s.set_timeouts(i32 recv_ms, i32 send_ms) ~ | NetError`, `s.close(nom self) ~ | NetError`
 
-The port that was bound, the bounds on a wait, and the close. The close consumes the handle, and a use after it is **[CE2435](../../error-catalog.md#ce2435)**. Without a call to `close()`, the socket closes at scope exit and a failure there is lost.
+The port that was bound, the bounds on a wait, and the close. The first two, and `s.share()`, are methods of the [`Socket`](handle.md#the-socket-perk) perk. The close consumes the handle, and a use after it is **[CE2435](../../error-catalog.md#ce2435)**. Without a call to `close()`, the socket closes at scope exit and a failure there is lost.
 
 ## Limitations
 
@@ -120,5 +122,6 @@ Blocking sockets only. A datagram longer than the maximum asked for is truncated
 
 ## See also
 
+- [Socket handles](handle.md) — the `Socket` perk
 - [Socket primitives](socket.md) — the layer underneath
 - [TCP](tcp.md) — the stream half
