@@ -1,0 +1,22 @@
+# A NaN and the two infinities give NotFinite, at the root and deep in a tree, in the compact
+# and the pretty form.
+# EXPECT_STDOUT_EXACT: "error number is not finite\nerror number is not finite\nerror number is not finite\nerror number is not finite\npretty: number is not finite\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/emit"
+
+fn main() i32:
+    let f64 zero = 0.0
+    emit(JsonValue.Float(zero / zero))
+    emit(JsonValue.Float(1.0 / zero))
+    emit(JsonValue.Float(-1.0 / zero))
+    let JsonObject o = JsonObject.new()
+    o.set("first", nom JsonValue.Str("text"))
+    o.set("x", nom JsonValue.Arr(from([JsonValue.Int(1), JsonValue.Float(zero / zero), JsonValue.Int(2)])))
+    let JsonValue v = JsonValue.Arr(from([JsonValue.Obj(o), JsonValue.Null]))
+    emit(v)
+    match encode_pretty(v, 2):
+        Result.Ok(_) -> println("wrong")
+        Result.Err(e) -> println("pretty: {e}")
+    return 0

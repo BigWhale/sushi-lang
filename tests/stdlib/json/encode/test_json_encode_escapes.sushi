@@ -1,0 +1,19 @@
+# The five short escapes, the quote and the backslash, and a lowercase hex escape for each
+# other byte below 0x20. `/`, 0x7f, U+2028 and each other character go out as they are. The
+# expected text is the output of Python `json.dumps`, with `~` for a backslash.
+# EXPECT_STDOUT_EXACT: ""~u0000~u0001~u0002~u0003~u0004~u0005~u0006~u0007~b~t~n~u000b~f~r~u000e~u000f~u0010~u0011~u0012~u0013~u0014~u0015~u0016~u0017~u0018~u0019~u001a~u001b~u001c~u001d~u001e~u001f~"~~/é€😀"\n{"k~n~u0001":"no escape"}\ntrue\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/emit"
+
+fn main() i32:
+    let u8[] low = from([0..0x20])
+    let string s = string.from_bytes(nom low).realise("?").concat("\"\\/é€😀")
+    emit(JsonValue.Str(s.clone()))
+    let JsonObject o = JsonObject.new()
+    o.set("k\n\x01", nom JsonValue.Str("no escape"))
+    emit(JsonValue.Obj(o))
+    println(encode(JsonValue.Str("\x7f\u2028/")).realise("") == "\"\x7f\u2028/\"")
+    println(round_trips(JsonValue.Str(s)))
+    return 0

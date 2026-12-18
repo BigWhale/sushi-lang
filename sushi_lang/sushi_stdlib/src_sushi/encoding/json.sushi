@@ -7,6 +7,9 @@ and the column of the fault; the column counts characters, not bytes.
 
 The decoder is strict: no comment, no trailing comma and no byte order mark. It reads the
 input one time and never traps on bad input. Arrays and objects can nest 128 levels deep.
+
+`encode` writes a value in the compact form, and `encode_pretty` with one item on each line.
+They refuse a NaN and an infinity, which JSON cannot write.
 :##
 
 use <collections/hashmap>
@@ -432,9 +435,9 @@ extend JsonValue with Display:
     - Returns: The compact text.
     :##
     fn to_str() string:
-        let StringBuilder sb = StringBuilder.new()
-        write_value(self, poke sb)
-        return sb.finish()
+        let JsonWriter w = new_writer(COMPACT)
+        write_value(self, 0, poke w)
+        return finish_writer(nom w)
 
 ##:
 Writes an object in the compact JSON form, as `Display` of `JsonValue` does.
@@ -446,9 +449,9 @@ extend JsonObject with Display:
     - Returns: The compact text.
     :##
     fn to_str() string:
-        let StringBuilder sb = StringBuilder.new()
-        write_object(self, poke sb)
-        return sb.finish()
+        let JsonWriter w = new_writer(COMPACT)
+        write_object(self, 0, poke w)
+        return finish_writer(nom w)
 
 ##: The largest `i64`, as a `u64`. :##
 const u64 I64_MAX = 9223372036854775807
@@ -535,44 +538,158 @@ fn write_float(f64 x, poke StringBuilder sb) ~:
             return ~
     sb.push(".0")
 
+##: The `indent` of a writer in the compact form: no new line and no space. :##
+const i64 COMPACT = -1
+
+##: The text that the encoder writes, and its layout. :##
+struct JsonWriter:
+    ##: The text so far. :##
+    StringBuilder sb
+    ##: The count of spaces for each level, or `COMPACT` for the compact form. :##
+    i64 indent
+    ##: True while each float was a number that JSON can write. :##
+    bool finite
+
 ##:
-Writes a value in the compact form.
+Makes a writer with no text.
+
+- Parameter indent: The count of spaces for each level, or `COMPACT`.
+- Returns: The writer.
+:##
+fn new_writer(i64 indent) JsonWriter:
+    return JsonWriter(StringBuilder.new(), indent, true)
+
+##:
+Gives the text of a writer, and spends the writer.
+
+- Parameter w: The writer.
+- Returns: The text.
+:##
+fn finish_writer(nom JsonWriter w) string:
+    let StringBuilder sb = nom w.sb
+    return sb.finish()
+
+##:
+Starts a new line in the pretty form. The compact form gets no text.
+
+- Parameter level: The nesting level of the line.
+- Parameter w: The writer.
+:##
+fn write_break(i64 level, poke JsonWriter w) ~:
+    if (w.indent == COMPACT):
+        return ~
+    w.sb.push_char('\n')
+    foreach(_ in 0..level):
+        foreach(_ in 0..w.indent):
+            w.sb.push_char(' ')
+
+##:
+Writes a value.
 
 - Parameter v: The value.
-- Parameter sb: The builder that gets the text.
+- Parameter level: The count of arrays and objects around the value.
+- Parameter w: The writer.
 :##
-fn write_value(JsonValue v, poke StringBuilder sb) ~:
+fn write_value(JsonValue v, i64 level, poke JsonWriter w) ~:
     match v:
-        JsonValue.Null -> sb.push("null")
-        JsonValue.Bool(b) -> sb.push("{b}")
-        JsonValue.Int(n) -> sb.push("{n}")
-        JsonValue.UInt(n) -> sb.push("{n}")
-        JsonValue.Float(x) -> write_float(x, poke sb)
-        JsonValue.Str(s) -> write_string(s, poke sb)
+        JsonValue.Null -> w.sb.push("null")
+        JsonValue.Bool(b) -> w.sb.push("{b}")
+        JsonValue.Int(n) -> w.sb.push("{n}")
+        JsonValue.UInt(n) -> w.sb.push("{n}")
+        JsonValue.Float(x) ->
+            w.finite := w.finite and is_finite(x)
+            write_float(x, poke w.sb)
+        JsonValue.Str(s) -> write_string(s, poke w.sb)
         JsonValue.Arr(items) ->
-            sb.push_char('[')
+            w.sb.push_char('[')
             foreach(i in 0..items.len()):
                 if (i > 0):
-                    sb.push_char(',')
-                write_value(items[i], poke sb)
-            sb.push_char(']')
-        JsonValue.Obj(o) -> write_object(o, poke sb)
+                    w.sb.push_char(',')
+                write_break(level + 1, poke w)
+                write_value(items[i], level + 1, poke w)
+            if (items.len() > 0):
+                write_break(level, poke w)
+            w.sb.push_char(']')
+        JsonValue.Obj(o) -> write_object(o, level, poke w)
 
 ##:
-Writes an object in the compact form.
+Writes an object.
 
 - Parameter o: The object.
-- Parameter sb: The builder that gets the text.
+- Parameter level: The count of arrays and objects around the object.
+- Parameter w: The writer.
 :##
-fn write_object(JsonObject o, poke StringBuilder sb) ~:
-    sb.push("\{")
+fn write_object(JsonObject o, i64 level, poke JsonWriter w) ~:
+    w.sb.push("\{")
     foreach(i in 0..o.entries.len()):
         if (i > 0):
-            sb.push_char(',')
-        write_string(o.entries[i].0, poke sb)
-        sb.push_char(':')
-        write_value(o.entries[i].1, poke sb)
-    sb.push("\}")
+            w.sb.push_char(',')
+        write_break(level + 1, poke w)
+        write_string(o.entries[i].0, poke w.sb)
+        w.sb.push_char(':')
+        if (w.indent != COMPACT):
+            w.sb.push_char(' ')
+        write_value(o.entries[i].1, level + 1, poke w)
+    if (o.entries.len() > 0):
+        write_break(level, poke w)
+    w.sb.push("\}")
+
+##:
+Writes a whole value.
+
+- Parameter v: The value.
+- Parameter indent: The count of spaces for each level, or `COMPACT`.
+- Returns: The text.
+- Errors: `NotFinite`.
+:##
+fn encode_with(JsonValue v, i64 indent) string | JsonError:
+    let JsonWriter w = new_writer(indent)
+    write_value(v, 0, poke w)
+    if (not w.finite):
+        return Result.Err(JsonError.NotFinite)
+    return Result.Ok(finish_writer(nom w))
+
+##:
+Encodes a value in the compact form, with no white space: `\{"a":1,"b":[true,null]\}`.
+
+A float reads back as a `Float` with the same bits. A string gets an escape only for a
+quote, a backslash and a character below U+0020. An object that has a key two times in
+`entries` goes out with the two.
+
+- Parameter v: The value.
+- Returns: The text.
+- Errors: `NotFinite` when the value holds a NaN or an infinity.
+- Example:
+```sushi
+let JsonObject o = JsonObject.new()
+o.set("name", nom JsonValue.Str("sushi"))
+match encode(JsonValue.Obj(o)):
+    Result.Ok(text) -> println(text)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn encode(JsonValue v) string | JsonError:
+    return Result.Ok(encode_with(v, COMPACT)??)
+
+##:
+Encodes a value with each item of an array or an object on its own line. An empty array is
+`[]` and an empty object is `\{\}`. The text has no newline at the end.
+
+- Parameter v: The value.
+- Parameter indent: The count of spaces for each level. A negative count is 0.
+- Returns: The text.
+- Errors: `NotFinite` when the value holds a NaN or an infinity.
+- Example:
+```sushi
+match encode_pretty(JsonValue.Arr(from([JsonValue.Int(42)])), 2):
+    Result.Ok(text) -> println(text)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn encode_pretty(JsonValue v, i64 indent) string | JsonError:
+    if (indent < 0):
+        return Result.Ok(encode_with(v, 0)??)
+    return Result.Ok(encode_with(v, indent)??)
 
 ##:
 Decodes one JSON text.

@@ -1,0 +1,29 @@
+# encode writes the compact form. The expected text is the output of Python
+# `json.dumps(v, separators=(",", ":"), ensure_ascii=False)` for the same values, with `~`
+# for a backslash.
+# EXPECT_STDOUT_EXACT: "null\ntrue\nfalse\n""\n[]\n{}\n[null,[true,[]],{}]\n{"name":"Mostly Harmless","n":[1,-2,0]}\n{"a/b ~"q~"":{"é 😀":"𝄞"},"":"~~"}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/emit"
+
+fn main() i32:
+    emit(JsonValue.Null)
+    emit(JsonValue.Bool(true))
+    emit(JsonValue.Bool(false))
+    emit(JsonValue.Str(""))
+    emit(JsonValue.Arr(from([])))
+    emit(JsonValue.Obj(JsonObject.new()))
+    let JsonValue inner = JsonValue.Arr(from([JsonValue.Bool(true), JsonValue.Arr(from([]))]))
+    emit(JsonValue.Arr(from([JsonValue.Null, inner, JsonValue.Obj(JsonObject.new())])))
+    let JsonObject a = JsonObject.new()
+    a.set("name", nom JsonValue.Str("Mostly Harmless"))
+    a.set("n", nom JsonValue.Arr(from([JsonValue.Int(1), JsonValue.Int(-2), JsonValue.Int(0)])))
+    emit(JsonValue.Obj(a))
+    let JsonObject sub = JsonObject.new()
+    sub.set("é 😀", nom JsonValue.Str("𝄞"))
+    let JsonObject b = JsonObject.new()
+    b.set("a/b \"q\"", nom JsonValue.Obj(sub))
+    b.set("", nom JsonValue.Str("\\"))
+    emit(JsonValue.Obj(b))
+    return 0

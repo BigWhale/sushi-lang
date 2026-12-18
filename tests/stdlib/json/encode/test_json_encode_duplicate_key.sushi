@@ -1,0 +1,15 @@
+# An object that a program builds with a key two times goes out as it is, and the decoder
+# then keeps the last value.
+# EXPECT_STDOUT_EXACT: "{"a":1,"a":2}\n{"a":2}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn main() i32:
+    let JsonObject o = JsonObject.new()
+    o.entries.push(("a", JsonValue.Int(1)))
+    o.entries.push(("a", JsonValue.Int(2)))
+    let string text = encode(JsonValue.Obj(o)).realise("")
+    println(text)
+    println(decode(text).realise(JsonValue.Null))
+    return 0

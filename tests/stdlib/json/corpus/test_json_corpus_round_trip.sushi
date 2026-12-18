@@ -1,0 +1,60 @@
+# JSONTestSuite: the tree of each y_ case encodes, the text decodes again, and the two trees
+# are the same, for the compact and the pretty form. A float compares by its bits.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "compact 95, pretty 95 of 95\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/corpus"
+
+fn same(JsonValue a, JsonValue b) bool:
+    match a:
+        JsonValue.Float(x) ->
+            match b:
+                JsonValue.Float(y) -> return x.to_bits() == y.to_bits()
+                _ -> return false
+        JsonValue.Arr(xs) ->
+            match b:
+                JsonValue.Arr(ys) ->
+                    if (xs.len() != ys.len()):
+                        return false
+                    foreach(i in 0..xs.len()):
+                        if (not same(xs[i], ys[i])):
+                            return false
+                    return true
+                _ -> return false
+        JsonValue.Obj(oa) ->
+            match b:
+                JsonValue.Obj(ob) ->
+                    if (oa.len() != ob.len()):
+                        return false
+                    foreach(i in 0..oa.len()):
+                        if (oa.entries[i].0 != ob.entries[i].0 or not same(oa.entries[i].1, ob.entries[i].1)):
+                            return false
+                    return true
+                _ -> return false
+        _ -> return a == b
+
+fn reads_back(JsonValue v, string text) bool:
+    match decode(text):
+        Result.Ok(back) -> return same(v, back)
+        Result.Err(_) -> return false
+
+fn main() i32:
+    let string[] names = case_names("y_")
+    let i64 compact = 0
+    let i64 pretty = 0
+    foreach(i in 0..names.len()):
+        match decode_bytes(read_case(names[i])):
+            Result.Ok(v) ->
+                if (reads_back(v, encode(v).realise(""))):
+                    compact := compact + 1
+                else:
+                    println("FAIL compact {names[i]}")
+                if (reads_back(v, encode_pretty(v, 2).realise(""))):
+                    pretty := pretty + 1
+                else:
+                    println("FAIL pretty {names[i]}")
+            Result.Err(e) -> println("FAIL {names[i]}: {error_text(e)}")
+    println("compact {compact}, pretty {pretty} of {names.len()}")
+    return 0
