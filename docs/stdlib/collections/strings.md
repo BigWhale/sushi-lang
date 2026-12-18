@@ -72,7 +72,7 @@ These are written in Sushi (see [Methods written in Sushi](#methods-written-in-s
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
   trim_start_chars, trim_end_chars, trim_chars
 - **Number formatting** (on the integer and float types): to_hex, to_hex_width, to_bin,
-  to_bin_width, to_fixed
+  to_bin_width, to_fixed, to_str_exact
 - **Building**: the `StringBuilder` type of [`<collections/string_builder>`](string_builder.md), which the import re-exports
 
 ## Inspection Methods
@@ -1044,6 +1044,43 @@ Output:
 2
 0.1000000015
 [   3.142]
+```
+
+### `.to_str_exact() -> string`
+
+This method is on `f64`. It writes the value as a text that `to_f64` reads back to the same
+value, bit for bit.
+
+- The method tries 15, 16 and 17 significant digits, as C `printf("%.*g")` writes them, in
+  that sequence. It gives the first text that reads back. 17 digits are always sufficient.
+- A large or a small value has an exponent: `1e20` gives `"1e+20"`, and `1e-7` gives
+  `"1e-07"`. A value with no fraction has no point: `1.0` gives `"1"`.
+- An infinity gives `"inf"` or `"-inf"`. Each NaN gives `"nan"`, for each sign and payload.
+- `-0.0` gives `"-0"`, so the sign stays.
+
+The float hole (`"{x}"`) writes 6 significant digits, and that text does not always read
+back. Use this method when a program writes a float that it, or another program, reads again.
+
+```sushi
+fn main() i32:
+    let f64 a = 0.1
+    let f64 b = 0.2
+    let f64 sum = a + b
+    let f64 big = 1.0e20
+    println(a.to_str_exact())
+    println(sum.to_str_exact())
+    println(big.to_str_exact())
+    println("{sum}")
+    return 0
+```
+
+Output:
+
+```text
+0.1
+0.30000000000000004
+1e+20
+0.3
 ```
 
 ## StringBuilder
