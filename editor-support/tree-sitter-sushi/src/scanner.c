@@ -8,10 +8,10 @@
  * because its inner lines have a free layout.
  */
 
+#include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
 
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 enum TokenType {
@@ -167,11 +167,11 @@ bool tree_sitter_sushi_external_scanner_scan(void *payload, TSLexer *lexer, cons
 }
 
 void *tree_sitter_sushi_external_scanner_create(void) {
-    Scanner *scanner = (Scanner *)calloc(1, sizeof(Scanner));
+    Scanner *scanner = (Scanner *)ts_calloc(1, sizeof(Scanner));
     return scanner;
 }
 
-void tree_sitter_sushi_external_scanner_destroy(void *payload) { free(payload); }
+void tree_sitter_sushi_external_scanner_destroy(void *payload) { ts_free(payload); }
 
 unsigned tree_sitter_sushi_external_scanner_serialize(void *payload, char *buffer) {
     Scanner *scanner = (Scanner *)payload;

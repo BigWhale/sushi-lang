@@ -1,75 +1,147 @@
-; Generated from editor-support/zed/languages/sushi/highlights.scm by
-; scripts/sync_queries.py. Do not edit. The FIRST pattern that matches a node applies.
+; Zed applies the LAST pattern that matches a node. The general conventions stand
+; first, and the specific patterns after them override them.
 
-(block_lambda
-  "|" @punctuation.bracket)
+; Conventions
+(identifier) @variable
 
-(lambda
-  "|" @punctuation.bracket)
+((identifier) @type
+  (#match? @type "^[A-Z][a-z0-9]+([A-Z][A-Za-z0-9]*)*$"))
 
-[
-  ","
-  "."
-  ":"
-  ";"
-] @punctuation.delimiter
+((identifier) @constant
+  (#match? @constant "^_*[A-Z][A-Z0-9_]*$"))
 
-[
-  "("
-  ")"
-  "["
-  "]"
-] @punctuation.bracket
+((identifier) @variable.special
+  (#eq? @variable.special "self"))
 
-(variadic_marker) @operator
+; Types
+(type_identifier) @type
 
-(try_operator) @operator
+((type_identifier) @type.builtin
+  (#eq? @type.builtin "Self"))
 
 [
-  "+"
-  "-"
-  "*"
-  "/"
-  "%"
-  "=="
-  "!="
-  "<"
-  ">"
-  "<="
-  ">="
-  "<<"
-  ">>"
-  "&"
-  "|"
-  "^"
-  "~"
-  "!"
-  "&&"
-  "||"
-  "^^"
-  "="
-  ":="
-  "->"
-  ".."
-  "..="
-  "..."
-  "@"
-] @operator
+  (primitive_type)
+  (blank_type)
+  (never_type)
+] @type.builtin
 
+; Declarations
+(function_definition
+  name: (identifier) @function)
+
+(external_function
+  name: (identifier) @function)
+
+(method_identifier) @function.method
+
+(const_declaration
+  name: (identifier) @constant)
+
+(var_declaration
+  name: (identifier) @variable)
+
+(external_variable
+  name: (identifier) @variable)
+
+(external_block
+  name: (identifier) @variable)
+
+(field_declaration
+  name: (identifier) @property)
+
+(enum_variant
+  name: (identifier) @constant @variant)
+
+(parameter
+  name: (identifier) @variable.parameter)
+
+(variadic_parameter
+  name: (identifier) @variable.parameter)
+
+(self_parameter
+  name: (identifier) @variable.special)
+
+(lambda_parameter
+  name: (identifier) @variable.parameter)
+
+(type_parameter
+  name: (type_identifier) @type)
+
+; Calls and access
+(call_expression
+  function: (identifier) @function)
+
+((call_expression
+  function: (identifier) @constructor)
+  (#match? @constructor "^[A-Z]"))
+
+(field_identifier) @property
+
+((field_expression
+  value: (identifier) @type
+  field: (field_identifier) @constant @variant)
+  (#match? @type "^[A-Z]")
+  (#match? @constant "^[A-Z][a-z]"))
+
+(call_expression
+  function: (field_expression
+    field: (field_identifier) @function.method))
+
+((call_expression
+  function: (field_expression
+    value: (identifier) @type
+    field: (field_identifier) @constructor))
+  (#match? @type "^[A-Z]")
+  (#match? @constructor "^[A-Z]"))
+
+(named_argument
+  name: (identifier) @property)
+
+(variant_identifier) @constant @variant
+
+; Literals
 [
-  "print"
-  "println"
-  "assert"
-  "new"
-  "from"
-] @function @function.builtin
+  (integer)
+  (float)
+] @number
 
-(nom) @keyword
+(boolean) @boolean @constant.builtin
 
-(borrow_mode) @keyword
+(blank) @constant.builtin
 
-(visibility) @keyword
+(wildcard) @variable.special
 
+(string) @string
+
+(char) @string
+
+(byte) @string.special
+
+(escape_sequence) @string.escape
+
+(interpolation
+  "{" @punctuation.special
+  "}" @punctuation.special)
+
+(use_declaration
+  path: (string) @string.special)
+
+(stdlib_path) @string.special
+
+(library_path) @string.special
+
+(path_segment
+  (identifier) @string.special)
+
+(external_block
+  abi: (string) @string.special)
+
+; Comments
+(comment) @comment
+
+(doc_block) @comment.doc
+
+; Keywords
 [
   "use"
   "lib"
@@ -108,136 +180,73 @@
   "not"
 ] @keyword
 
-(doc_block) @comment.doc
+(visibility) @keyword
 
-(comment) @comment
+(borrow_mode) @keyword
 
-(external_block
-  abi: (string) @string.special)
-
-(path_segment
-  (identifier) @string.special)
-
-(library_path) @string.special
-
-(stdlib_path) @string.special
-
-(use_declaration
-  path: (string) @string.special)
-
-(interpolation
-  "{" @punctuation.special
-  "}" @punctuation.special)
-
-(escape_sequence) @string.escape
-
-(byte) @string.special
-
-(char) @string
-
-(string) @string
-
-(wildcard) @variable.special
-
-(blank) @constant.builtin
-
-(boolean) @boolean @constant.builtin
+(nom) @keyword
 
 [
-  (integer)
-  (float)
-] @number
+  "print"
+  "println"
+  "assert"
+  "new"
+  "from"
+] @function @function.builtin
 
-(variant_identifier) @constant @variant
+; Operators
+[
+  "+"
+  "-"
+  "*"
+  "/"
+  "%"
+  "=="
+  "!="
+  "<"
+  ">"
+  "<="
+  ">="
+  "<<"
+  ">>"
+  "&"
+  "|"
+  "^"
+  "~"
+  "!"
+  "&&"
+  "||"
+  "^^"
+  "="
+  ":="
+  "->"
+  ".."
+  "..="
+  "..."
+  "@"
+] @operator
 
-(named_argument
-  name: (identifier) @property)
+(try_operator) @operator
 
-((field_expression
-  value: (identifier) @type
-  field: (field_identifier) @constant @variant)
-  (#match? @type "^[A-Z]")
-  (#match? @constant "^[A-Z][a-z]"))
+(variadic_marker) @operator
 
-((call_expression
-  function: (field_expression
-    value: (identifier) @type
-    field: (field_identifier) @constructor))
-  (#match? @type "^[A-Z]")
-  (#match? @constructor "^[A-Z]"))
-
-(call_expression
-  function: (field_expression
-    field: (field_identifier) @function.method))
-
-(field_identifier) @property
-
-((call_expression
-  function: (identifier) @constructor)
-  (#match? @constructor "^[A-Z]"))
-
-(call_expression
-  function: (identifier) @function)
-
-(type_parameter
-  name: (type_identifier) @type)
-
-(lambda_parameter
-  name: (identifier) @variable.parameter)
-
-(self_parameter
-  name: (identifier) @variable.special)
-
-(variadic_parameter
-  name: (identifier) @variable.parameter)
-
-(parameter
-  name: (identifier) @variable.parameter)
-
-(enum_variant
-  name: (identifier) @constant @variant)
-
-(field_declaration
-  name: (identifier) @property)
-
-(external_block
-  name: (identifier) @variable)
-
-(external_variable
-  name: (identifier) @variable)
-
-(var_declaration
-  name: (identifier) @variable)
-
-(const_declaration
-  name: (identifier) @constant)
-
-(method_identifier) @function.method
-
-(external_function
-  name: (identifier) @function)
-
-(function_definition
-  name: (identifier) @function)
+; Punctuation
+[
+  "("
+  ")"
+  "["
+  "]"
+] @punctuation.bracket
 
 [
-  (primitive_type)
-  (blank_type)
-  (never_type)
-] @type.builtin
+  ","
+  "."
+  ":"
+  ";"
+] @punctuation.delimiter
 
-((type_identifier) @type.builtin
-  (#eq? @type.builtin "Self"))
+(lambda
+  "|" @punctuation.bracket)
 
-(type_identifier) @type
-
-((identifier) @variable.special
-  (#eq? @variable.special "self"))
-
-((identifier) @constant
-  (#match? @constant "^_*[A-Z][A-Z0-9_]*$"))
-
-((identifier) @type
-  (#match? @type "^[A-Z][a-z0-9]+([A-Z][A-Za-z0-9]*)*$"))
-
-(identifier) @variable
+(block_lambda
+  "|" @punctuation.bracket)

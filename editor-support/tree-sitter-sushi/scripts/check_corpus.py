@@ -4,6 +4,8 @@ The gate fails when a parse tree has an ERROR or a MISSING node. A fixture that 
 a parser error (a CE6xxx code in an EXPECT_ERROR_CODE directive) is not parsed: its
 source is not valid syntax on purpose. The script does not run the Sushi compiler.
 
+The gate also fails when queries/highlights.scm is not a copy of the Zed highlight query.
+
 Run it from the repository root:
 
     uv run python editor-support/tree-sitter-sushi/scripts/check_corpus.py
@@ -47,7 +49,15 @@ def sources() -> tuple[list[Path], list[Path]]:
     return parsed, skipped
 
 
+ZED_HIGHLIGHTS = GRAMMAR_DIR.parent / "zed" / "languages" / "sushi" / "highlights.scm"
+HIGHLIGHTS = GRAMMAR_DIR / "queries" / "highlights.scm"
+
+
 def main() -> int:
+    if HIGHLIGHTS.read_bytes() != ZED_HIGHLIGHTS.read_bytes():
+        print(f"FAIL {HIGHLIGHTS.relative_to(REPO_ROOT)} is not a copy of "
+              f"{ZED_HIGHLIGHTS.relative_to(REPO_ROOT)}")
+        return 1
     parsed, skipped = sources()
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as listing:
         listing.write("\n".join(str(p) for p in parsed) + "\n")

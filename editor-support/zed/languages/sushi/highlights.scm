@@ -77,6 +77,12 @@
 
 (field_identifier) @property
 
+((field_expression
+  value: (identifier) @type
+  field: (field_identifier) @constant @variant)
+  (#match? @type "^[A-Z]")
+  (#match? @constant "^[A-Z][a-z]"))
+
 (call_expression
   function: (field_expression
     field: (field_identifier) @function.method))
@@ -87,12 +93,6 @@
     field: (field_identifier) @constructor))
   (#match? @type "^[A-Z]")
   (#match? @constructor "^[A-Z]"))
-
-((field_expression
-  value: (identifier) @type
-  field: (field_identifier) @constant @variant)
-  (#match? @type "^[A-Z]")
-  (#match? @constant "^[A-Z][a-z]"))
 
 (named_argument
   name: (identifier) @property)

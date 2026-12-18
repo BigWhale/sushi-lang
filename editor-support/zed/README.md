@@ -26,9 +26,9 @@ This extension adds the Sushi language (`.sushi` files) to the Zed editor.
 | `languages/sushi/overrides.scm` | The string and comment scopes. |
 
 Zed applies the last pattern that matches a node. Thus, in `highlights.scm` the general
-patterns are first and the specific patterns are after them. After a change to this
-file, run `uv run python editor-support/tree-sitter-sushi/scripts/sync_queries.py` to
-write the grammar copy (`../tree-sitter-sushi/queries/highlights.scm`).
+patterns are first and the specific patterns are after them. The grammar has a copy of
+this file (`../tree-sitter-sushi/queries/highlights.scm`). After a change, copy the file
+again; the parse gate fails when the two files are different.
 
 ## How Zed loads the grammar
 

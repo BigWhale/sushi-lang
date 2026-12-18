@@ -1,0 +1,27 @@
+##: The answer. :##
+# <- comment.doc
+const i32 ANSWER = 42
+# <- keyword
+#     ^ type.builtin
+#         ^ constant
+#                  ^ number
+
+public fn add(i32 a, peek Point p) i32 | MathError:
+# <- keyword
+#      ^ keyword
+#         ^ function
+#                 ^ variable.parameter
+#                     ^ keyword
+#                         ^ type
+#                                      ^ operator
+    let string s = "sum {a}\n"
+#   ^ keyword
+#                  ^ string
+#                        ^ variable
+#                          ^ string.escape
+    return Result.Ok(p.x.squared())
+#   ^ keyword
+#          ^ type
+#                 ^ constructor
+#                      ^ property
+#                        ^ function.method
