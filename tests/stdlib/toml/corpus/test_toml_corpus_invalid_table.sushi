@@ -1,0 +1,12 @@
+# The toml-test corpus, invalid/table: each case gives a decode error.
+# One line for each case; a case in the skip list prints its reason.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "ok append-with-dotted-keys-01\nok append-with-dotted-keys-02\nok append-with-dotted-keys-03\nok append-with-dotted-keys-04\nok append-with-dotted-keys-05\nok append-with-dotted-keys-06\nok append-with-dotted-keys-07\nok append-with-dotted-keys-08\nok array-empty\nok array-implicit\nok array-no-close-01\nok array-no-close-02\nok array-no-close-03\nok array-no-close-04\nok bare-invalid-character-01\nok bare-invalid-character-02\nok dot\nok dotdot\nok duplicate-key-01\nok duplicate-key-02\nok duplicate-key-03\nok duplicate-key-04\nok duplicate-key-05\nok duplicate-key-06\nok duplicate-key-07\nok duplicate-key-08\nok duplicate-key-09\nok duplicate-key-10\nok empty\nok empty-implicit-table\nok equals-sign\nok llbrace\nok multiline-key-01\nok multiline-key-02\nok nested-brackets-close\nok nested-brackets-open\nok newline-01\nok newline-02\nok newline-03\nok newline-04\nok newline-05\nok no-close-01\nok no-close-02\nok no-close-03\nok no-close-04\nok no-close-05\nok no-close-06\nok no-close-07\nok no-close-08\nok no-close-09\nok overwrite-array-in-parent\nok overwrite-bool-with-array\nok overwrite-with-deep-table\nok redefine-01\nok redefine-02\nok redefine-03\nok rrbrace\nok super-twice\nok text-after-table\nok trailing-dot\nok whitespace\nok with-pound\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/corpus"
+
+fn main() i32:
+    let (string, string)[] skips = from([])
+    run_invalid("toml-test/invalid/table", skips)
+    return 0

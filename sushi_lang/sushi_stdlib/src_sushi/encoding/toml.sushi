@@ -526,11 +526,11 @@ fn write_float(f64 x, poke StringBuilder sb) ~:
     if (x != x):
         sb.push("nan")
         return ~
-    let f64 big = 1.0e308
-    if (x > big * 10.0):
+    let f64 big = 1.7976931348623157e308
+    if (x > big):
         sb.push("inf")
         return ~
-    if (x < -big * 10.0):
+    if (x < -big):
         sb.push("-inf")
         return ~
     let string text = "{x}"

@@ -1,0 +1,363 @@
+# corpus: the toml-test driver of the corpus fixtures. It reads each case of one
+# directory at run time and prints `ok <name>`, `skip <name>: <reason>` or
+# `FAIL <name>: <why>`, one line for each case, in name order.
+#
+# A valid case decodes, and its tree must match the .json file of the case: a small JSON
+# reader reads the file, and the comparison follows the toml-test rules (a float compares
+# as a number and every NaN matches, an offset date-time compares as an instant). An
+# invalid case must give an error; the variant is not checked.
+
+use <encoding/toml>
+use <io/files>
+
+enum Json:
+    JStr(string)
+    JArr(Json[])
+    JObj((string, Json)[])
+
+struct JCursor:
+    i64 pos
+
+fn read_bytes(string path) u8[]:
+    let i32 fd = fd_open(path, 0, 0).realise(-1)
+    if (fd < 0):
+        return from([])
+    let u8[] bytes = fd_read_all(fd).realise(from([]))
+    if (fd_close(fd).is_err()):
+        println("close failed: {path}")
+    return bytes
+
+fn case_names(string dir) string[]:
+    let string[] names = from([])
+    let string[] entries = read_dir(dir).realise(from([]))
+    foreach(i in 0..entries.len()):
+        if (entries[i].ends_with(".toml")):
+            names.push(entries[i].strip_suffix(".toml").clone())
+    names.sort()
+    return names
+
+fn skip_reason((string, string)[] skips, string name) Maybe@(string):
+    foreach(i in 0..skips.len()):
+        if (skips[i].0 == name):
+            return Maybe.Some(skips[i].1.clone())
+    return Maybe.None()
+
+fn error_text(TomlError e) string:
+    match e.position():
+        Maybe.Some((line, col)) -> return "{e} at {line}:{col}"
+        Maybe.None() -> return "{e}"
+
+public fn run_valid(string dir, (string, string)[] skips) ~:
+    let string[] names = case_names(dir)
+    foreach(i in 0..names.len()):
+        let string name = names[i]
+        match skip_reason(skips, name):
+            Maybe.Some(reason) -> println("skip {name}: {reason}")
+            Maybe.None() ->
+                match check_valid("{dir}/{name}"):
+                    Maybe.None() -> println("ok {name}")
+                    Maybe.Some(why) -> println("FAIL {name}: {why}")
+
+public fn run_invalid(string dir, (string, string)[] skips) ~:
+    let string[] names = case_names(dir)
+    foreach(i in 0..names.len()):
+        let string name = names[i]
+        match skip_reason(skips, name):
+            Maybe.Some(reason) -> println("skip {name}: {reason}")
+            Maybe.None() ->
+                match decode_bytes(read_bytes("{dir}/{name}.toml")):
+                    Result.Ok(_) -> println("FAIL {name}: decoded with no error")
+                    Result.Err(_) -> println("ok {name}")
+
+fn check_valid(string base) Maybe@(string):
+    let u8[] want_bytes = read_bytes("{base}.json")
+    let JCursor jc = JCursor(0)
+    let Json want = Json.JStr("")
+    match parse_json(want_bytes, poke jc):
+        Maybe.Some(nom j) -> want := j
+        Maybe.None() -> return Maybe.Some("the .json file does not read")
+    match decode_bytes(read_bytes("{base}.toml")):
+        Result.Err(e) -> return Maybe.Some("decode error: {error_text(e)}")
+        Result.Ok(t) -> return compare_table(t, want, "")
+
+fn join_path(string path, string key) string:
+    if (path == ""):
+        return key.clone()
+    return "{path}.{key}"
+
+fn compare_table(TomlTable t, Json want, string path) Maybe@(string):
+    match want:
+        Json.JObj(pairs) ->
+            if (is_value(pairs)):
+                return Maybe.Some("{path}: a table, the .json has a value")
+            if (pairs.len() != t.len()):
+                return Maybe.Some("{path}: {t.len()} keys, the .json has {pairs.len()}")
+            foreach(i in 0..pairs.len()):
+                let string key = join_path(path, pairs[i].0)
+                match t.index_of(pairs[i].0):
+                    Maybe.None() -> return Maybe.Some("{key}: missing")
+                    Maybe.Some(k) ->
+                        let Maybe@(string) diff = compare_value(t.entries[k].1, pairs[i].1, key)
+                        if (diff.is_some()):
+                            return diff
+            return Maybe.None()
+        _ -> return Maybe.Some("{path}: a table, the .json has no table")
+
+fn is_value((string, Json)[] pairs) bool:
+    if (pairs.len() != 2):
+        return false
+    return (pairs[0].0 == "type" and pairs[1].0 == "value") or (pairs[0].0 == "value" and pairs[1].0 == "type")
+
+fn field((string, Json)[] pairs, string name) Json:
+    foreach(i in 0..pairs.len()):
+        if (pairs[i].0 == name):
+            return pairs[i].1.clone()
+    return Json.JStr("")
+
+fn compare_value(TomlValue v, Json want, string path) Maybe@(string):
+    match want:
+        Json.JArr(items) ->
+            match v:
+                TomlValue.Arr(xs) ->
+                    if (xs.len() != items.len()):
+                        return Maybe.Some("{path}: {xs.len()} items, the .json has {items.len()}")
+                    foreach(i in 0..xs.len()):
+                        let Maybe@(string) diff = compare_value(xs[i], items[i], "{path}[{i}]")
+                        if (diff.is_some()):
+                            return diff
+                    return Maybe.None()
+                _ -> return Maybe.Some("{path}: {v}, the .json has an array")
+        Json.JObj(pairs) ->
+            if (not is_value(pairs)):
+                match v:
+                    TomlValue.Table(t) -> return compare_table(t, want, path)
+                    _ -> return Maybe.Some("{path}: {v}, the .json has a table")
+            match field(pairs, "type"):
+                Json.JStr(kind) ->
+                    match field(pairs, "value"):
+                        Json.JStr(text) -> return compare_scalar(v, kind, text, path)
+                        _ -> return Maybe.Some("{path}: the .json value is not a string")
+                _ -> return Maybe.Some("{path}: the .json type is not a string")
+        Json.JStr(_) -> return Maybe.Some("{path}: the .json has a bare string")
+
+fn compare_scalar(TomlValue v, string kind, string text, string path) Maybe@(string):
+    let bool same = false
+    match v:
+        TomlValue.Str(s) -> same := kind == "string" and s == text
+        TomlValue.Int(n) -> same := kind == "integer" and "{n}" == text
+        TomlValue.Bool(b) -> same := kind == "bool" and "{b}" == text
+        TomlValue.Float(x) -> same := kind == "float" and float_matches(x, text)
+        TomlValue.DateTime(dt) -> same := datetime_matches(dt, kind, text)
+        _ -> same := false
+    if (same):
+        return Maybe.None()
+    return Maybe.Some("{path}: {v}, the .json has {kind} {text}")
+
+fn float_matches(f64 x, string text) bool:
+    let string t = text.lower()
+    if (t.ends_with("nan")):
+        return x != x
+    let f64 big = 1.7976931348623157e308
+    if (t == "inf" or t == "+inf"):
+        return x > big
+    if (t == "-inf"):
+        return x < -big
+    match t.to_f64():
+        Maybe.Some(y) -> return x == y
+        Maybe.None() -> return false
+
+fn num(u8[] b, i64 i, i64 n) i64:
+    if (i + n > b.len()):
+        return -1
+    let i64 v = 0
+    foreach(k in 0..n):
+        let i64 d = (b[i + k] as i64) - 0x30
+        if (d < 0 or d > 9):
+            return -1
+        v := v * 10 + d
+    return v
+
+fn expected_time(u8[] b, i64 i) (TomlTime, i64):
+    let i64 nano = 0
+    let i64 j = i + 8
+    if (j < b.len() and b[j] == a'.'):
+        let i64 kept = 0
+        j := j + 1
+        while (j < b.len() and b[j] >= a'0' and b[j] <= a'9'):
+            if (kept < 9):
+                nano := nano * 10 + ((b[j] as i64) - 0x30)
+                kept := kept + 1
+            j := j + 1
+        while (kept < 9):
+            nano := nano * 10
+            kept := kept + 1
+    let TomlTime t = TomlTime(num(b, i, 2) as i32, num(b, i + 3, 2) as i32, num(b, i + 6, 2) as i32, nano as i32)
+    return (t, j)
+
+fn expected_datetime(string kind, string text) Maybe@(TomlDateTime):
+    let u8[] b = text.as_bytes()
+    if (kind == "time-local"):
+        let (t, _) = expected_time(b, 0)
+        return Maybe.Some(TomlDateTime.LocalTime(t))
+    let TomlDate d = TomlDate(num(b, 0, 4) as i32, num(b, 5, 2) as i32, num(b, 8, 2) as i32)
+    if (kind == "date-local"):
+        return Maybe.Some(TomlDateTime.LocalDate(d))
+    let (t, end) = expected_time(b, 11)
+    if (kind == "datetime-local"):
+        return Maybe.Some(TomlDateTime.Local(d, t))
+    if (end < b.len() and (b[end] == a'Z' or b[end] == a'z')):
+        return Maybe.Some(TomlDateTime.Offset(d, t, 0))
+    let i64 off = num(b, end + 1, 2) * 60 + num(b, end + 4, 2)
+    if (end < b.len() and b[end] == a'-'):
+        off := -off
+    return Maybe.Some(TomlDateTime.Offset(d, t, off as i32))
+
+fn days_from_civil(i64 y0, i64 m, i64 d) i64:
+    let i64 y = y0
+    if (m <= 2):
+        y := y - 1
+    let i64 era = y / 400
+    if (y < 0 and y % 400 != 0):
+        era := era - 1
+    let i64 yoe = y - era * 400
+    let i64 mp = (m + 9) % 12
+    let i64 doy = (153 * mp + 2) / 5 + d - 1
+    let i64 doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146097 + doe - 719468
+
+fn instant(TomlDate d, TomlTime t, i32 off) i64:
+    let i64 days = days_from_civil(d.year as i64, d.month as i64, d.day as i64)
+    return days * 86400 + (t.hour as i64) * 3600 + (t.minute as i64) * 60 + (t.second as i64) - (off as i64) * 60
+
+fn datetime_matches(TomlDateTime have, string kind, string text) bool:
+    match expected_datetime(kind, text):
+        Maybe.None() -> return false
+        Maybe.Some(want) ->
+            match have:
+                TomlDateTime.Offset(hd, ht, hoff) ->
+                    match want:
+                        TomlDateTime.Offset(wd, wt, woff) ->
+                            return instant(hd, ht, hoff) == instant(wd, wt, woff) and ht.nanosecond == wt.nanosecond
+                        _ -> return false
+                _ -> return have == want
+
+fn skip_json_ws(u8[] b, poke JCursor c) ~:
+    while (c.pos < b.len() and (b[c.pos] == a' ' or b[c.pos] == a'\n' or b[c.pos] == a'\t' or b[c.pos] == a'\r')):
+        c.pos := c.pos + 1
+
+fn hex4(u8[] b, i64 i) i64:
+    if (i + 4 > b.len()):
+        return -1
+    let i64 v = 0
+    let i64 four = 4
+    foreach(k in 0..four):
+        let i64 c = b[i + k] as i64
+        let i64 d = -1
+        if (c >= 0x30 and c <= 0x39):
+            d := c - 0x30
+        elif (c >= 0x61 and c <= 0x66):
+            d := c - 0x61 + 10
+        elif (c >= 0x41 and c <= 0x46):
+            d := c - 0x41 + 10
+        if (d < 0):
+            return -1
+        v := v * 16 + d
+    return v
+
+fn json_string(u8[] b, poke JCursor c) Maybe@(string):
+    c.pos := c.pos + 1
+    let string out = ""
+    let i64 run = c.pos
+    while (c.pos < b.len()):
+        let u8 ch = b[c.pos]
+        if (ch == a'"'):
+            out := out.concat(string.from_bytes(nom b[run..c.pos].clone()).realise(""))
+            c.pos := c.pos + 1
+            return Maybe.Some(out)
+        if (ch == a'\\'):
+            out := out.concat(string.from_bytes(nom b[run..c.pos].clone()).realise(""))
+            let u8 e = b[c.pos + 1]
+            c.pos := c.pos + 2
+            match e:
+                a'n' -> out := out.concat("\n")
+                a't' -> out := out.concat("\t")
+                a'r' -> out := out.concat("\r")
+                a'b' -> out := out.concat("\x08")
+                a'f' -> out := out.concat("\x0c")
+                a'/' -> out := out.concat("/")
+                a'\\' -> out := out.concat("\\")
+                a'"' -> out := out.concat("\"")
+                a'u' ->
+                    let i64 cp = hex4(b, c.pos)
+                    c.pos := c.pos + 4
+                    if (cp >= 0xd800 and cp <= 0xdbff and c.pos + 6 <= b.len() and b[c.pos] == a'\\' and b[c.pos + 1] == a'u'):
+                        let i64 low = hex4(b, c.pos + 2)
+                        cp := 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00)
+                        c.pos := c.pos + 6
+                    match char.from_u32(cp as u32):
+                        Maybe.Some(chr) -> out := out.concat("{chr}")
+                        Maybe.None() -> return Maybe.None()
+                _ -> return Maybe.None()
+            run := c.pos
+        else:
+            c.pos := c.pos + 1
+    return Maybe.None()
+
+fn parse_json(u8[] b, poke JCursor c) Maybe@(Json):
+    skip_json_ws(b, poke c)
+    if (c.pos >= b.len()):
+        return Maybe.None()
+    let u8 ch = b[c.pos]
+    if (ch == a'"'):
+        match json_string(b, poke c):
+            Maybe.Some(nom s) -> return Maybe.Some(Json.JStr(s))
+            Maybe.None() -> return Maybe.None()
+    if (ch == a'['):
+        c.pos := c.pos + 1
+        let Json[] items = from([])
+        skip_json_ws(b, poke c)
+        if (c.pos < b.len() and b[c.pos] == a']'):
+            c.pos := c.pos + 1
+            return Maybe.Some(Json.JArr(items))
+        while (true):
+            match parse_json(b, poke c):
+                Maybe.Some(nom item) -> items.push(item)
+                Maybe.None() -> return Maybe.None()
+            skip_json_ws(b, poke c)
+            if (c.pos >= b.len()):
+                return Maybe.None()
+            if (b[c.pos] == a']'):
+                c.pos := c.pos + 1
+                return Maybe.Some(Json.JArr(items))
+            if (b[c.pos] != a','):
+                return Maybe.None()
+            c.pos := c.pos + 1
+    if (ch == 0x7b):
+        c.pos := c.pos + 1
+        let (string, Json)[] pairs = from([])
+        skip_json_ws(b, poke c)
+        if (c.pos < b.len() and b[c.pos] == 0x7d):
+            c.pos := c.pos + 1
+            return Maybe.Some(Json.JObj(pairs))
+        while (true):
+            skip_json_ws(b, poke c)
+            if (c.pos >= b.len() or b[c.pos] != a'"'):
+                return Maybe.None()
+            let string key = json_string(b, poke c).realise("")
+            skip_json_ws(b, poke c)
+            if (c.pos >= b.len() or b[c.pos] != a':'):
+                return Maybe.None()
+            c.pos := c.pos + 1
+            match parse_json(b, poke c):
+                Maybe.Some(nom v) -> pairs.push((key, v))
+                Maybe.None() -> return Maybe.None()
+            skip_json_ws(b, poke c)
+            if (c.pos >= b.len()):
+                return Maybe.None()
+            if (b[c.pos] == 0x7d):
+                c.pos := c.pos + 1
+                return Maybe.Some(Json.JObj(pairs))
+            if (b[c.pos] != a','):
+                return Maybe.None()
+            c.pos := c.pos + 1
+    return Maybe.None()
