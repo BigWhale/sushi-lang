@@ -15,6 +15,11 @@ All notable changes to Sushi Lang will be documented in this file.
   the fault (the column counts characters); `position()` gives them. The decoder refuses a
   leap second, nests 128 levels at most, and never traps on bad input. It passes every
   TOML 1.1.0 case of `toml-test` v2.2.0, which the corpus fixtures run.
+- **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
+  `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
+  that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives
+  `-0`. A new fixture shows that `to_f64` is correctly rounded on hard values (halfway
+  cases, subnormals, the limits).
 - **`Sha256`, `Sha512`, `Crc32` and `StringBuilder` implement `Writer`.** A generic over
   `Writer` can hash, check or collect what it writes. Each type writes only `write_bytes`:
   the hashers give the bytes to `update`, and every write gives `Ok`. The builder refuses

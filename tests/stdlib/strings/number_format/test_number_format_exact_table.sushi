@@ -1,0 +1,39 @@
+# `to_str_exact` gives the shortest of the `%.15g`, `%.16g` and `%.17g` texts that reads back to
+# the same bits. Infinities and NaN (each sign and payload) give the words; -0.0 gives "-0".
+# The values cover 15, 16 and 17 digits, the subnormals and the limits.
+# EXPECT_STDOUT_EXACT: "3fb999999999999a 0.1\n3fd3333333333333 0.3\n3fd3333333333334 0.30000000000000004\n3fd5555555555555 0.3333333333333333\n4415af1d78b58c40 1e+20\n44b52d02c7e14af6 1e+23\n1 4.94065645841247e-324\nfffffffffffff 2.225073858507201e-308\n10000000000000 2.2250738585072014e-308\n7fefffffffffffff 1.7976931348623157e+308\nffefffffffffffff -1.7976931348623157e+308\n0 0\n8000000000000000 -0\n3ff0000000000000 1\nbff8000000000000 -1.5\n4059000000000000 100\n3e7ad7f29abcaf48 1e-07\n4340000000000001 9007199254740994\n43e0000000000000 9.223372036854776e+18\n437b69b4ba630f35 1.2345678901234568e+17\n7ff0000000000000 inf\nfff0000000000000 -inf\n7ff8000000000000 nan\nfff8000000000000 nan\n7ff0000000000001 nan\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_RUNTIME_EXIT: 0
+use <collections/strings>
+
+fn show(u64 b) ~:
+    let f64 x = f64.from_bits(b)
+    println("{b.to_hex()} {x.to_str_exact()}")
+
+fn main() i32:
+    show(0x3fb999999999999a)
+    show(0x3fd3333333333333)
+    show(0x3fd3333333333334)
+    show(0x3fd5555555555555)
+    show(0x4415af1d78b58c40)
+    show(0x44b52d02c7e14af6)
+    show(0x1)
+    show(0xfffffffffffff)
+    show(0x10000000000000)
+    show(0x7fefffffffffffff)
+    show(0xffefffffffffffff)
+    show(0x0)
+    show(0x8000000000000000)
+    show(0x3ff0000000000000)
+    show(0xbff8000000000000)
+    show(0x4059000000000000)
+    show(0x3e7ad7f29abcaf48)
+    show(0x4340000000000001)
+    show(0x43e0000000000000)
+    show(0x437b69b4ba630f35)
+    show(0x7ff0000000000000)
+    show(0xfff0000000000000)
+    show(0x7ff8000000000000)
+    show(0xfff8000000000000)
+    show(0x7ff0000000000001)
+    return 0
