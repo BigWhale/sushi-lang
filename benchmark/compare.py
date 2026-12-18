@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 from counters import counters, fmt_mb, fmt_minstr, timed_runs
+from deps import check_python, go_build
 
 HERE = Path(__file__).resolve().parent
 OPTS = {"O2": ["--opt", "O2"], "O2-trap": ["--opt", "O2", "--overflow=trap"], "default": []}
@@ -41,7 +42,7 @@ def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sushic", action="append", required=True, metavar="VERSION=PATH",
                     help="a Sushi compiler to measure; give it one or more times")
-    ap.add_argument("--python", default="python3", help="Python interpreter (default python3 on PATH)")
+    ap.add_argument("--python", default=sys.executable, help="Python interpreter (default: the one that runs this script)")
     ap.add_argument("--runs", type=int, default=7,
                     help="timed runs per program (default 7; 30 or more below 100 ms)")
     ap.add_argument("--python-runs", type=int, default=1, help="timed Python runs (default 1; 0 skips Python)")
@@ -89,7 +90,7 @@ def build(names, compilers, out, python):
                     sys.exit(f"sushic {v} {o} {name}:\n{r.stdout}{r.stderr}")
                 exe[(name, v, o)] = [str(path)]
         gexe = out / f"{name}.go"
-        r = sh(["go", "build", "-o", str(gexe), str(HERE / "go" / f"{name}.go")])
+        r = go_build(HERE / "go" / f"{name}.go", gexe)
         if r.returncode:
             sys.exit(f"go build {name}:\n{r.stderr}")
         exe[(name, "go")] = [str(gexe)]
@@ -143,6 +144,8 @@ def main():
     names = sorted(p.stem for p in (HERE / "sushi").glob("*.sushi") if args.filter in p.stem)
     if not names:
         sys.exit(f"no benchmark matches '{args.filter}'")
+    if args.python_runs:
+        check_python(args.python)
     with tempfile.TemporaryDirectory(prefix="sushi-compare-") as tmp:
         out = Path(tmp)
         exe, compile_s = build(names, compilers, out, args.python)

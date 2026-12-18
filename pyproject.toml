@@ -38,6 +38,9 @@ dev = [
   "tqdm>=4.67,<5",
   "pytest-xdist>=3.8"
 ]
+bench = [
+  "tomli-w>=1.0"
+]
 docs = [
   "mkdocs>=1.6",
   "mkdocs-material>=9.5",

@@ -1,0 +1,77 @@
+use <encoding/msgpack>
+
+fn entry(nom string key, nom MsgValue v) (MsgValue, MsgValue):
+    return (MsgValue.Str(key), v)
+
+fn make_item(i32 i) MsgValue:
+    let (MsgValue, MsgValue)[] dims = from([entry(nom "w", nom MsgValue.Int((i % 100) as i64)),
+                                            entry(nom "h", nom MsgValue.Int((i % 37) as i64))])
+    let (MsgValue, MsgValue)[] t = from([])
+    t.push(entry(nom "id", nom MsgValue.Int(i as i64)))
+    t.push(entry(nom "name", nom MsgValue.Str("item-{i}")))
+    t.push(entry(nom "price", nom MsgValue.Float((i as f64) * 0.25)))
+    t.push(entry(nom "active", nom MsgValue.Bool(i % 3 == 0)))
+    t.push(entry(nom "tags", nom MsgValue.Arr(from([MsgValue.Str("t{i % 7}"), MsgValue.Str("t{i % 11}")]))))
+    t.push(entry(nom "dims", nom MsgValue.Map(dims)))
+    return MsgValue.Map(t)
+
+fn make_doc(i32 n) MsgValue:
+    let MsgValue[] items = from([])
+    foreach(i in 0..n):
+        items.push(make_item(i))
+    let (MsgValue, MsgValue)[] doc = from([])
+    doc.push(entry(nom "title", nom MsgValue.Str("Mostly Harmless")))
+    doc.push(entry(nom "version", nom MsgValue.Int(42)))
+    doc.push(entry(nom "items", nom MsgValue.Arr(items)))
+    return MsgValue.Map(doc)
+
+fn checksum(MsgValue doc) i64:
+    let i64 sum = map_get_int(doc, "version").realise(0)
+    match doc:
+        MsgValue.Map(pairs) ->
+            match map_index(doc, "items"):
+                Maybe.Some(k) ->
+                    match pairs[k].1:
+                        MsgValue.Arr(items) ->
+                            foreach(t in items.iter()):
+                                sum := sum + map_get_int(t, "id").realise(0)
+                                sum := sum + (map_get_str(t, "name").realise("").len() as i64)
+                                sum := sum + ((map_get_float(t, "price").realise(0.0) * 4.0) as i64)
+                                if (map_get_bool(t, "active").realise(false)):
+                                    sum := sum + 1
+                                match t:
+                                    MsgValue.Map(fields) ->
+                                        match map_index(t, "tags"):
+                                            Maybe.Some(j) ->
+                                                match fields[j].1:
+                                                    MsgValue.Arr(tags) -> sum := sum + (tags.len() as i64)
+                                                    _ -> sum := sum
+                                            Maybe.None() -> sum := sum
+                                        match map_index(t, "dims"):
+                                            Maybe.Some(j) ->
+                                                let MsgValue d = fields[j].1
+                                                sum := sum + map_get_int(d, "w").realise(0) + map_get_int(d, "h").realise(0)
+                                            Maybe.None() -> sum := sum
+                                    _ -> sum := sum
+                        _ -> sum := sum
+                Maybe.None() -> sum := sum
+        _ -> sum := sum
+    return sum
+
+fn main() i32:
+    let MsgValue doc = make_doc(2000)
+    let i64 total = 0
+    foreach(_ in 0..100):
+        match encode(peek doc):
+            Result.Ok(bytes) ->
+                total := total + (bytes.len() as i64)
+                match decode(bytes):
+                    Result.Ok(back) -> total := total + checksum(back)
+                    Result.Err(e) ->
+                        println("decode error: {e}")
+                        return 1
+            Result.Err(e) ->
+                println("encode error: {e}")
+                return 1
+    println(total)
+    return 0
