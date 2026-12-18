@@ -1,7 +1,8 @@
 # Each integer type over JSON: its two limits convert in the two directions, and one past each
 # limit is OutOfRange. A Float is never an integer, also when it has no fraction; a number out
-# of the i64 and the u64 range decodes as Float.
-# EXPECT_STDOUT_EXACT: "-128\n127\n[] does not fit i8\n[] does not fit i8\n-32768\n32767\n[] does not fit i16\n[] does not fit i16\n-2147483648\n2147483647\n[] does not fit i32\n[] does not fit i32\n-9223372036854775808\n9223372036854775807\n[] expects integer\n[] does not fit i64\n0\n255\n[] does not fit u8\n[] does not fit u8\n0\n65535\n[] does not fit u16\n[] does not fit u16\n0\n4294967295\n[] does not fit u32\n[] does not fit u32\n0\n18446744073709551615\n[] does not fit u64\n[] expects integer\n[] expects integer\n[] expects integer\n[] expects integer\n[] expects integer\n[] does not fit i8\n"
+# of the i64 and the u64 range decodes as Float. A UInt that a program builds obeys the range of
+# the type too, also when it fits i64.
+# EXPECT_STDOUT_EXACT: "-128\n127\n[] does not fit i8\n[] does not fit i8\n-32768\n32767\n[] does not fit i16\n[] does not fit i16\n-2147483648\n2147483647\n[] does not fit i32\n[] does not fit i32\n-9223372036854775808\n9223372036854775807\n[] expects integer\n[] does not fit i64\n0\n255\n[] does not fit u8\n[] does not fit u8\n0\n65535\n[] does not fit u16\n[] does not fit u16\n0\n4294967295\n[] does not fit u32\n[] does not fit u32\n0\n18446744073709551615\n[] does not fit u64\n[] expects integer\n[] expects integer\n[] expects integer\n[] expects integer\n[] expects integer\n[] does not fit i8\n[] does not fit i8\n7\n"
 # EXPECT_NO_LEAKS: true
 
 use <encoding/json>
@@ -45,4 +46,6 @@ fn main() i32:
     report(from_text@(i32)("\"1\""))
     report(from_text@(u64)("null"))
     report(from_text@(i8)("18446744073709551615"))
+    report(i8.from_json(JsonValue.UInt(200)))
+    report(i8.from_json(JsonValue.UInt(7)))
     return 0

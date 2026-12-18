@@ -48,8 +48,8 @@ public enum JsonValue:
 A JSON object: the (key, value) pairs, in the text order or the order of `set`.
 
 A lookup is a walk of the pairs. `set` and the decoder keep each key one time. The field is
-public, so a program can put a key two times in `entries`; the lookups then find the first
-one, and the encoder writes the two.
+public, so a program can put a key two times in `entries`; the lookups, `field` and a
+`HashMap` of `from_json` then read the first one, and the encoder writes the two.
 :##
 public struct JsonObject:
     ##: The pairs of the object. :##
@@ -1168,19 +1168,32 @@ fn parse_number(u8[] buf, poke i64 pos) JsonValue | JsonError:
         if (end == from_digit):
             return Result.Err(bad_number(buf, start, end))
         is_float := true
+    let Maybe@(JsonValue) v = Maybe.None()
     if (not is_float):
-        match integer_value(buf, first, end, negative):
-            Maybe.Some(nom v) ->
-                pos := end
-                return Result.Ok(v)
-            Maybe.None() -> is_float := true
+        v := integer_value(buf, first, end, negative)
+    if (v.is_none()):
+        v := float_value(buf, start, end)
+    match nom v:
+        Maybe.Some(nom number) ->
+            pos := end
+            return Result.Ok(number)
+        Maybe.None() -> return Result.Err(bad_number(buf, start, start))
+
+##:
+Gives the float of a number.
+
+- Parameter buf: The input.
+- Parameter start: The offset of the `-` or of the first digit.
+- Parameter end: The offset after the number.
+- Returns: The nearest `f64`, or `Maybe.None()` for a number out of the `f64` range.
+:##
+fn float_value(u8[] buf, i64 start, i64 end) Maybe@(JsonValue):
     match make_string(nom buf[start..end].clone()).to_f64():
         Maybe.Some(x) ->
             if (is_finite(x)):
-                pos := end
-                return Result.Ok(JsonValue.Float(x))
-        Maybe.None() -> return Result.Err(bad_number(buf, start, start))
-    return Result.Err(bad_number(buf, start, start))
+                return Maybe.Some(JsonValue.Float(x))
+            return Maybe.None()
+        Maybe.None() -> return Maybe.None()
 
 ##:
 Gives the integer of a run of digits, when an `Int` or a `UInt` can hold it.
@@ -1865,7 +1878,8 @@ extend@(K: JsonObjectKey, V: FromJson) HashMap@(K, V) with FromJson:
     Reads a value of the type.
 
     - Parameter v: The JSON value.
-    - Returns: The map.
+    - Returns: The map. When `entries` has a key two times, the first pair gives the value, as
+      in the lookups of `JsonObject`.
     - Errors: `Mismatch` for a value that is not an object, else the errors of `V`, with the key in
       front of the path.
     :##
@@ -1874,8 +1888,11 @@ extend@(K: JsonObjectKey, V: FromJson) HashMap@(K, V) with FromJson:
             JsonValue.Obj(o) ->
                 let HashMap@(K, V) out = HashMap.new()
                 foreach(i in 0..o.entries.len()):
+                    let K key = K.from_object_key(o.entries[i].0)
+                    if (out.contains_key(key)):
+                        continue
                     match V.from_json(o.entries[i].1):
-                        Result.Ok(nom x) -> out.insert(K.from_object_key(o.entries[i].0), x)
+                        Result.Ok(nom x) -> out.insert(key, x)
                         Result.Err(nom e) -> return Result.Err(inside(nom e, key_segment(o.entries[i].0)))
                 return Result.Ok(out)
             _ -> return Result.Err(mismatch("object"))

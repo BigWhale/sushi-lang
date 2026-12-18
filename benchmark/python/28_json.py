@@ -31,7 +31,7 @@ def main():
     doc = make_doc(2000)
     total = 0
     for _ in range(20):
-        text = json.dumps(doc)
+        text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False)
         total += checksum(json.loads(text))
     print(total)
 

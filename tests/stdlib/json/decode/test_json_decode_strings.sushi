@@ -1,7 +1,7 @@
 # The eight short escapes and the hex escape decode, also the escape of U+0000, and a
 # surrogate pair joins to one character. An unknown escape, bad hex digits and each lone
 # surrogate are BadEscape at the backslash; a raw byte below 0x20 is ControlChar. 0x7f is legal.
-# EXPECT_STDOUT_EXACT: "Str "plain é 😀"\nStr "~"~~/~b~f~n~r~t"\nStr "aA é€"\nStr "~u0000x"\nStr "😀𝄞"\n0x7f true\nObj {"k~n":1}\nsize 3\nerror bad escape sequence at 1:3\nerror bad escape sequence at 1:3\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:8\nerror bad escape sequence at 1:2\nerror control character in a string at 1:3\nerror control character in a string at 1:3\nerror control character in a string at 1:2\nerror unexpected end of input at 1:5\nerror unexpected end of input at 1:3\nerror unexpected end of input at 1:5\nerror unexpected end of input at 1:8\n"
+# EXPECT_STDOUT_EXACT: "Str "plain é 😀"\nStr "~"~~/~b~f~n~r~t"\nStr "aA é€"\nStr "~u0000x"\nStr "😀𝄞"\n0x7f true\nObj {"k~n":1}\nsize 3\nerror bad escape sequence at 1:3\nerror bad escape sequence at 1:3\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:8\nerror bad escape sequence at 1:2\nerror bad escape sequence at 1:2\nerror control character in a string at 1:3\nerror control character in a string at 1:3\nerror control character in a string at 1:2\nerror unexpected end of input at 1:5\nerror unexpected end of input at 1:3\nerror unexpected end of input at 1:5\nerror unexpected end of input at 1:8\n"
 # EXPECT_NO_LEAKS: true
 
 use <encoding/json>
@@ -30,6 +30,7 @@ fn main() i32:
     show("\"\\uD83Dx\"")
     show("\"\\uD83D\\uZZZZ\"")
     show("\"\\uD83D\\uD83D\"")
+    show("\"\\uD83D\\uE000\"")
     show("\"a\nb\"")
     show("\"a\tb\"")
     show("\"\x00\"")

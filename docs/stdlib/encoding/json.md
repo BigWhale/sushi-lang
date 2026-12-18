@@ -176,7 +176,8 @@ Encode a value in the compact form, with no white space.
   `.0` when it has no dot and no exponent (`1.0`, `-0.0`, `1e+20`).
 - A NaN or an infinity gives `NotFinite`, because JSON has no text for them.
 - `entries` is a public field, so a program can put a key two times in an object. `encode`
-  writes the two pairs as they are, and most readers keep one of them.
+  writes the two pairs as they are, and most readers keep one of them. The object readers,
+  `field` and a `HashMap` of `from_json` read the first pair.
 
 ### `encode_pretty(JsonValue v, i64 indent) -> string | JsonError`
 
@@ -334,7 +335,10 @@ crew[0].age: number out of range
 ## Limits
 
 - Arrays and objects nest 128 levels at most. A deeper text gives `TooDeep`, also for hostile
-  input: the decoder never overflows the stack. The encoder has no such limit: it walks a
-  tree that the program made.
+  input: the decoder never overflows the stack.
+- `encode`, `encode_pretty` and `Display` have no depth limit. A tree of more than 128 levels
+  that a program builds gives text that `decode` refuses with `TooDeep`. The encoder is
+  recursive, so a very deep tree (for example 100000 levels) overflows the stack and stops the
+  program.
 - The time to decode is linear, also for an object of many keys.
 - The decoder never traps on bad input; the only accepted trap is out of memory.
