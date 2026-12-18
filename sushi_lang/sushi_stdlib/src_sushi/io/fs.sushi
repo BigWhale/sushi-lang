@@ -654,8 +654,10 @@ Makes a File that takes the ownership of an open descriptor.
 The File closes the descriptor when it drops, so the caller must not close it, and must not
 adopt it a second time. A descriptor of -1 gives a handle that is not open.
 
-A File from the descriptor 0, 1 or 2 closes that console descriptor when it drops. To get a
-second handle on the console, use `stdout.share()`.
+A File from the descriptor 0, 1 or 2 owns that console descriptor, and closes it when it
+drops. After `stdout := File.adopt(STDOUT_FD)`, the next rebind of `stdout` drops that File
+and closes descriptor 1, so `println` writes nothing from then on. To get a second handle on
+the console, use `stdout.share()`.
 
 - Parameter fd: The open descriptor to take, or -1 for none.
 - Returns: The File that owns the descriptor.

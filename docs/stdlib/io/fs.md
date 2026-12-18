@@ -92,8 +92,10 @@ fn main() i32:
         Result.Err(_) -> return 1
 ```
 
-A File from the descriptor 0, 1 or 2 closes that console descriptor when it drops. To get a
-second handle on the console, use `stdout.share()`.
+A File from the descriptor 0, 1 or 2 owns that console descriptor, and closes it when it
+drops. After `stdout := File.adopt(STDOUT_FD)`, the next rebind of `stdout` drops that File
+and closes descriptor 1, so `println` writes nothing from then on. To get a second handle on
+the console, use `stdout.share()`.
 
 #### `.descriptor() i32`
 
