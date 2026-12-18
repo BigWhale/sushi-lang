@@ -1,0 +1,29 @@
+# A package manifest, as nori reads it.
+[package]
+name = "bento-package"
+version = "0.1.0"
+authors = ["Arthur Dent <arthur@example.org>", "Ford Prefect"]
+description = """
+Mostly Harmless: a package \
+that does one thing."""
+license = 'MIT'
+edition = 2026
+
+[dependencies]
+towel = "1.2"
+babel-fish = { version = "0.4", features = ["translate", "ears"] }
+
+[build]
+opt = "O2"
+flags = [
+    "--overflow=wrap", # the default
+    "--warn-unused",
+]
+
+[[bin]]
+name = "guide"
+path = "src/guide.sushi"
+
+[[bin]]
+name = "towel"
+path = "src/towel.sushi"

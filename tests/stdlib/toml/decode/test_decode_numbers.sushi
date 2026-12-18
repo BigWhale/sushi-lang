@@ -1,0 +1,31 @@
+# Integers in four bases and floats, with the underscore rule, the leading-zero rule and
+# the i64 range. inf and nan take a sign.
+# EXPECT_STDOUT_EXACT: "{ a = 42, b = 17, c = -5, d = 0, e = 0, f = 0, g = 1000, h = 3735928559, i = 493, j = 13, k = 9223372036854775807, l = -9223372036854775808 }\n{ a = 1.5, b = -0.01, c = 5e+22, d = 1000000.0, e = -0.02, f = 6.626e-34, g = 224617.445991, h = inf, i = -inf, j = nan, k = 0.0, l = -0.0, m = 3.0 }\ntrue true\nerror bad number at 1:5\nerror bad number at 1:5\nerror unexpected character at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror unexpected character at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\nerror bad number at 1:5\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/show"
+
+fn main() i32:
+    show("a = 42\nb = +17\nc = -5\nd = 0\ne = +0\nf = -0\ng = 1_000\nh = 0xDEAD_beef\ni = 0o755\nj = 0b1101\nk = 9223372036854775807\nl = -9223372036854775808")
+    show("a = 1.5\nb = -0.01\nc = 5e+22\nd = 1e06\ne = -2E-2\nf = 6.626e-34\ng = 224_617.445_991\nh = inf\ni = -inf\nj = +nan\nk = 0.0\nl = -0.0\nm = 3_0e-1")
+    let TomlTable t = decode("x = 0.1\ny = 1.7976931348623157e308").realise(TomlTable.new())
+    println("{t.get_float("x").realise(0.0) == 0.1} {t.get_float("y").realise(0.0) == 1.7976931348623157e308}")
+    show("a = 01")
+    show("a = 1__0")
+    show("a = _1")
+    show("a = 1_")
+    show("a = 0x")
+    show("a = -0x1")
+    show("a = 9223372036854775808")
+    show("a = -9223372036854775809")
+    show("a = 1.")
+    show("a = .5")
+    show("a = 1e")
+    show("a = 1.e5")
+    show("a = 03.14")
+    show("a = infinity")
+    show("a = 0xFFFFFFFFFFFFFFFF")
+    show("a = 0B1")
+    show("a = 1_000.5_")
+    return 0

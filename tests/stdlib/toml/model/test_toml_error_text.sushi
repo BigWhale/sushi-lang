@@ -1,0 +1,34 @@
+# Each TomlError variant gives one fixed line through text() and Display, with no
+# payload. position() gives the line and the column of a decode error, and None for the
+# others.
+# EXPECT_STDOUT_EXACT: "unexpected character\nunexpected end of input\ncontrol character\nbad string\nbad escape sequence\nbad number\nbad date or time\nduplicate key\ntable defined again\nnesting too deep\ninput is not UTF-8\nduplicate key in the table to encode\ndate or time out of range in the table to encode\n3:7\nnone\nnone\nnone\nduplicate key\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+
+fn where(TomlError e) string:
+    match e.position():
+        Maybe.Some((line, col)) -> return "{line}:{col}"
+        Maybe.None() -> return "none"
+
+fn main() i32:
+    println(TomlError.UnexpectedChar(1, 1).text())
+    println(TomlError.UnexpectedEof(1, 1).text())
+    println(TomlError.ControlChar(1, 1).text())
+    println(TomlError.BadString(1, 1).text())
+    println(TomlError.BadEscape(1, 1).text())
+    println(TomlError.BadNumber(1, 1).text())
+    println(TomlError.BadDateTime(1, 1).text())
+    println(TomlError.DuplicateKey(1, 1).text())
+    println(TomlError.TableRedefined(1, 1).text())
+    println(TomlError.TooDeep(1, 1).text())
+    println(TomlError.BadUtf8(4).text())
+    println(TomlError.EncodeDuplicateKey("k").text())
+    println(TomlError.EncodeBadDateTime.text())
+    println(where(TomlError.BadNumber(3, 7)))
+    println(where(TomlError.BadUtf8(4)))
+    println(where(TomlError.EncodeDuplicateKey("k")))
+    println(where(TomlError.EncodeBadDateTime))
+    let TomlError e = TomlError.DuplicateKey(2, 1)
+    println("{e}")
+    return 0

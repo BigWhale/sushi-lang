@@ -1,0 +1,61 @@
+# The TomlTable readers keep the file order and copy only what they give. set replaces a
+# value in place or appends it; remove gives the value back. at walks a key path through
+# nested tables.
+# EXPECT_STDOUT_EXACT: "true 0\n4 false\na,b,c,d\n1 none\nstr=x int=7 float=2.5 bool=true\nnone none none none\narr=2 table=1 dt=true\nat=0.19 none none none\nset: 4 a=9 e=last\nremoved=9 3 none\nkeys=b,c,d,e\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+
+fn show_maybe_i64(Maybe@(i64) m) string:
+    match m:
+        Maybe.Some(n) -> return "{n}"
+        Maybe.None() -> return "none"
+
+fn main() i32:
+    let TomlTable t = TomlTable.new()
+    println("{t.is_empty()} {t.len()}")
+    t.set("a", nom TomlValue.Str("x"))
+    t.set("b", nom TomlValue.Int(7))
+    t.set("c", nom TomlValue.Float(2.5))
+    t.set("d", nom TomlValue.Bool(true))
+    println("{t.len()} {t.is_empty()}")
+    println(",".join(t.keys()))
+    println("{show_maybe_i64(t.index_of("b"))} {show_maybe_i64(t.index_of("zz"))}")
+    println("str={t.get_str("a").realise("?")} int={t.get_int("b").realise(0)} float={t.get_float("c").realise(0.0)} bool={t.get_bool("d").realise(false)}")
+    println("{show_maybe_i64(t.get_int("a"))} {t.get_str("b").realise("none")} {t.get_bool("zz").is_some()} {t.get_float("b").is_some()}".replace("false", "none"))
+
+    let TomlTable pkg = TomlTable.new()
+    pkg.set("version", nom TomlValue.Str("0.19"))
+    let TomlTable doc = TomlTable.new()
+    doc.set("list", nom TomlValue.Arr(from([TomlValue.Int(1), TomlValue.Int(2)])))
+    doc.set("package", nom TomlValue.Table(pkg))
+    doc.set("when", nom TomlValue.DateTime(TomlDateTime.LocalTime(TomlTime(7, 32, 0, 0))))
+    let i64 narr = doc.get_arr("list").realise(from([])).len()
+    let i64 ntab = doc.get_table("package").realise(TomlTable.new()).len()
+    println("arr={narr} table={ntab} dt={doc.get_datetime("when").is_some()}")
+    let string ver = "none"
+    match doc.at(from(["package", "version"])):
+        Maybe.Some(TomlValue.Str(s)) -> ver := s.clone()
+        _ -> ver := "wrong"
+    let string deep = "none"
+    if (doc.at(from(["package", "version", "x"])).is_some()):
+        deep := "wrong"
+    let string miss = "none"
+    if (doc.at(from(["list", "0"])).is_some()):
+        miss := "wrong"
+    let string empty = "none"
+    let string[] nopath = from([])
+    if (doc.at(nopath).is_some()):
+        empty := "wrong"
+    println("at={ver} {deep} {miss} {empty}")
+
+    t.set("a", nom TomlValue.Int(9))
+    t.set("e", nom TomlValue.Str("last"))
+    println("set: {t.len() - 1} a={t.get_int("a").realise(0)} e={t.get_str("e").realise("?")}")
+    let string removed = "none"
+    match t.remove("a"):
+        Maybe.Some(TomlValue.Int(n)) -> removed := "{n}"
+        _ -> removed := "wrong"
+    println("removed={removed} {t.len() - 1} {show_maybe_i64(t.index_of("a"))}")
+    println("keys={",".join(t.keys())}")
+    return 0

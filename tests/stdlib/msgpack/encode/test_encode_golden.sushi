@@ -1,0 +1,109 @@
+# encode gives the same bytes as a second implementation for each wire form. The
+# expected lines come from Python msgpack (packb with use_bin_type=True), made one time
+# outside the run. A long value shows its first 8 bytes and its total length.
+# EXPECT_STDOUT_EXACT: "nil: c0\nfalse: c2\ntrue: c3\nint 0: 00\nint 127: 7f\nint 128: cc80\nint 255: ccff\nint 256: cd0100\nint 65535: cdffff\nint 65536: ce00010000\nint 4294967295: ceffffffff\nint 4294967296: cf0000000100000000\nint i64 max: cf7fffffffffffffff\nint -1: ff\nint -32: e0\nint -33: d0df\nint -128: d080\nint -129: d1ff7f\nint -32768: d18000\nint -32769: d2ffff7fff\nint i32 min: d280000000\nint i32 min-1: d3ffffffff7fffffff\nint i64 min: d38000000000000000\nuint 5: 05\nuint u64 max: cfffffffffffffffff\nfloat 1.5: cb3ff8000000000000\nfloat -0.0: cb8000000000000000\nstr empty: a0\nstr a: a161\nstr 31: bf78787878787878..+32\nstr 32: d920787878787878..+34\nstr 255: d9ff787878787878..+257\nstr 256: da01007878787878..+259\nstr 65535: daffff7878787878..+65538\nstr 65536: db00010000787878..+65541\nstr cafe: a5636166c3a9\nbin empty: c400\nbin 2: c4020102\nbin 256: c501000000000000..+259\nbin 65536: c600010000000000..+65541\narr empty: 90\narr nested: 92019202c0\narr 15: 9f000000000000000000000000000000\narr 16: dc001000000000000000000000000000000000\narr 65536: dd00010000c0c0c0..+65541\nmap empty: 80\nmap a1: 81a16101\nmap int keys: 8201a178ff91c3\nmap 16: de00100000010102..+35\next 1: d40501\next 2: d5050102\next 4: d60501020304\next 8: d7070000000000000000\next 16: d87f00000000000000000000000000000000\next 0: c70005\next 3: c70305616263\next 256: c801006400000000..+260\next 65536: c900010000010000..+65542\nts 32: d6ff6553f100\nts 64: d7ff000007d06553f100\nts 64 max: d7ffee6b27ffffffffff\nts 96 neg: c70cff00000000ffffffffffffffff\nts 96 big: c70cff000000010000000400000000\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn show(u8[] b) string:
+    if (b.len() <= 24):
+        return hex(b)
+    return "{hex(b[0..8])}..+{b.len()}"
+
+fn line(string name, MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) -> println("{name}: {show(b)}")
+        Result.Err(e) -> println("{name}: error {e}")
+
+fn same(MsgValue v, i64 n) MsgValue:
+    let MsgValue[] items = from([])
+    foreach(_ in 0..n):
+        items.push(v.clone())
+    return MsgValue.Arr(items)
+
+fn zeros(i64 n) u8[]:
+    let u8[] out = from([0; n])
+    return out
+
+fn main() i32:
+    line("nil", MsgValue.Nil())
+    line("false", MsgValue.Bool(false))
+    line("true", MsgValue.Bool(true))
+    line("int 0", MsgValue.Int(0))
+    line("int 127", MsgValue.Int(127))
+    line("int 128", MsgValue.Int(128))
+    line("int 255", MsgValue.Int(255))
+    line("int 256", MsgValue.Int(256))
+    line("int 65535", MsgValue.Int(65535))
+    line("int 65536", MsgValue.Int(65536))
+    line("int 4294967295", MsgValue.Int(4294967295))
+    line("int 4294967296", MsgValue.Int(4294967296))
+    line("int i64 max", MsgValue.Int(9223372036854775807))
+    line("int -1", MsgValue.Int(-1))
+    line("int -32", MsgValue.Int(-32))
+    line("int -33", MsgValue.Int(-33))
+    line("int -128", MsgValue.Int(-128))
+    line("int -129", MsgValue.Int(-129))
+    line("int -32768", MsgValue.Int(-32768))
+    line("int -32769", MsgValue.Int(-32769))
+    line("int i32 min", MsgValue.Int(-2147483648))
+    line("int i32 min-1", MsgValue.Int(-2147483649))
+    line("int i64 min", MsgValue.Int(-9223372036854775807 - 1))
+    line("uint 5", MsgValue.UInt(5))
+    line("uint u64 max", MsgValue.UInt(18446744073709551615))
+    line("float 1.5", MsgValue.Float(1.5))
+    line("float -0.0", MsgValue.Float(-0.0))
+    line("str empty", MsgValue.Str(""))
+    line("str a", MsgValue.Str("a"))
+    line("str 31", MsgValue.Str("x".repeat(31)))
+    line("str 32", MsgValue.Str("x".repeat(32)))
+    line("str 255", MsgValue.Str("x".repeat(255)))
+    line("str 256", MsgValue.Str("x".repeat(256)))
+    line("str 65535", MsgValue.Str("x".repeat(65535)))
+    line("str 65536", MsgValue.Str("x".repeat(65536)))
+    line("str cafe", MsgValue.Str("caf\u00e9"))
+    line("bin empty", MsgValue.Bin(from([])))
+    line("bin 2", MsgValue.Bin(from([1, 2])))
+    line("bin 256", MsgValue.Bin(zeros(256)))
+    line("bin 65536", MsgValue.Bin(zeros(65536)))
+    line("arr empty", MsgValue.Arr(from([])))
+    let MsgValue[] inner = from([MsgValue.Int(2), MsgValue.Nil()])
+    line("arr nested", MsgValue.Arr(from([MsgValue.Int(1), MsgValue.Arr(inner)])))
+    line("arr 15", same(MsgValue.Int(0), 15))
+    line("arr 16", same(MsgValue.Int(0), 16))
+    line("arr 65536", same(MsgValue.Nil(), 65536))
+    line("map empty", MsgValue.Map(from([])))
+    line("map a1", MsgValue.Map(from([(MsgValue.Str("a"), MsgValue.Int(1))])))
+    let MsgValue[] yes = from([MsgValue.Bool(true)])
+    line("map int keys", MsgValue.Map(from([(MsgValue.Int(1), MsgValue.Str("x")),
+                                            (MsgValue.Int(-1), MsgValue.Arr(yes))])))
+    let (MsgValue, MsgValue)[] sixteen = from([])
+    foreach(i in 0..16):
+        let i64 k = i as i64
+        sixteen.push((MsgValue.Int(k), MsgValue.Int(k)))
+    line("map 16", MsgValue.Map(sixteen))
+    line("ext 1", MsgValue.Ext(5, from([1])))
+    line("ext 2", MsgValue.Ext(5, from([1, 2])))
+    line("ext 4", MsgValue.Ext(5, from([1, 2, 3, 4])))
+    line("ext 8", MsgValue.Ext(7, zeros(8)))
+    line("ext 16", MsgValue.Ext(127, zeros(16)))
+    line("ext 0", MsgValue.Ext(5, from([])))
+    line("ext 3", MsgValue.Ext(5, from([0x61, 0x62, 0x63])))
+    line("ext 256", MsgValue.Ext(100, zeros(256)))
+    line("ext 65536", MsgValue.Ext(1, zeros(65536)))
+    line("ts 32", MsgValue.Timestamp(1700000000, 0))
+    line("ts 64", MsgValue.Timestamp(1700000000, 500))
+    line("ts 64 max", MsgValue.Timestamp(17179869183, 999999999))
+    line("ts 96 neg", MsgValue.Timestamp(-1, 0))
+    line("ts 96 big", MsgValue.Timestamp(17179869184, 1))
+    return 0

@@ -1,0 +1,12 @@
+# The toml-test corpus, valid/spec-1.1.0: each case decodes, and its tree matches the .json of the case.
+# One line for each case; a case in the skip list prints its reason.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "ok common-0\nok common-1\nok common-10\nok common-11\nok common-12\nok common-13\nok common-14\nok common-15\nok common-16\nok common-17\nok common-18\nok common-19\nok common-20\nok common-21\nok common-22\nok common-23\nok common-24\nok common-25\nok common-26\nok common-27\nok common-28\nok common-29\nok common-3\nok common-30\nok common-31\nok common-32\nok common-33\nok common-34\nok common-35\nok common-36\nok common-37\nok common-38\nok common-39\nok common-4\nok common-40\nok common-41\nok common-42\nok common-43\nok common-44\nok common-45\nok common-46\nok common-47\nok common-48\nok common-49\nok common-50\nok common-51\nok common-52\nok common-53\nok common-6\nok common-7\nok common-8\nok common-9\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/corpus"
+
+fn main() i32:
+    let (string, string)[] skips = from([])
+    run_valid("toml-test/valid/spec-1.1.0", skips)
+    return 0

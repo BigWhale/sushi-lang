@@ -1,0 +1,21 @@
+# A TomlValue holds a TomlTable, and a TomlTable holds (string, TomlValue) pairs: the
+# finite-types pass accepts the recursion through the array. A nested tree builds,
+# compares with == and drops with no leak.
+# EXPECT_STDOUT_EXACT: "2\ntrue\nfalse\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+
+fn main() i32:
+    let TomlTable inner = TomlTable.new()
+    inner.set("name", nom TomlValue.Str("sushi"))
+    inner.set("tags", nom TomlValue.Arr(from([TomlValue.Int(1), TomlValue.Bool(true)])))
+    let TomlTable doc = TomlTable.new()
+    doc.set("package", nom TomlValue.Table(inner.clone()))
+    doc.set("when", nom TomlValue.DateTime(TomlDateTime.LocalDate(TomlDate(2026, 12, 18))))
+    println(doc.len())
+    let TomlTable same = doc.clone()
+    println(doc == same)
+    same.set("when", nom TomlValue.Float(1.5))
+    println(doc == same)
+    return 0

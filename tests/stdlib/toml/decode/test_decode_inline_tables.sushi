@@ -1,0 +1,16 @@
+# Inline tables: empty, nested, with dotted keys inside. A key two times, a key after the
+# closing brace on another line, and a header on an inline table are errors.
+# EXPECT_STDOUT_EXACT: "{ a = { x = 1, y = { z = 2, w = 3 } }, b = {}, c = { d = { e = [1] } }, f = { "q k" = true } }\nerror duplicate key at 1:13\nerror duplicate key at 2:1\nerror table defined again at 2:1\nerror unexpected character at 1:6\nerror duplicate key at 1:15\nerror unexpected end of input at 1:11\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("a = \{x = 1, y.z = 2, y.w = 3\}\nb = \{\}\nc = \{ d = \{ e = [1] \} \}\nf = \{\"q k\" = true\}")
+    show("a = \{x = 1, x = 2\}")
+    show("a = \{x = 1\}\na.y = 2")
+    show("a = \{\}\n[a]")
+    show("a = \{,\}")
+    show("a = \{x.y = 1, x = 2\}")
+    show("a = \{x = 1")
+    return 0

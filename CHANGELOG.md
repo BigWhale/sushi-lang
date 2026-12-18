@@ -12,6 +12,45 @@ All notable changes to Sushi Lang will be documented in this file.
   token. The Zed extension gives syntax highlighting, bracket matching, indentation, the
   outline and the Vim text objects. `scripts/check_corpus.py` parses every `.sushi` source
   in the repository and fails on a parse error.
+- **`<encoding/toml>`: a TOML 1.1.0 decoder and encoder, written in Sushi.** `decode(string)` and
+  `decode_bytes(u8[])` give the root `TomlTable`; a table keeps its keys in the file order.
+  `TomlValue` has seven kinds (`Str`, `Int`, `Float`, `Bool`, `DateTime`, `Arr`, `Table`),
+  and `TomlDateTime` has the four date and time forms. `TomlTable` has the readers `get`,
+  `get_str`, `get_int`, `get_float`, `get_bool`, `get_arr`, `get_table`, `get_datetime`
+  and `at(path)`, and `set` and `remove`. A `TomlError` carries the line and the column of
+  the fault (the column counts characters); `position()` gives them. The decoder refuses a
+  leap second, nests 128 levels at most, and never traps on bad input. It passes every
+  TOML 1.1.0 case of `toml-test` v2.2.0, which the corpus fixtures run.
+  `encode(TomlTable)` writes a document: the pairs of a table first, then each sub-table as
+  a `[path]` section, then each array of tables as `[[path]]` sections; a table in a value
+  array is an inline table. A float reads back to the same bits (`f64.to_str_exact()`), a
+  string writes the TOML 1.1.0 escapes `\e` and `\xHH`, and a time always has its seconds.
+  A key two times in one table gives `EncodeDuplicateKey`, and a date or a time out of its
+  range gives `EncodeBadDateTime`. Every valid case of the corpus decodes, encodes and
+  decodes again to the same tree. `Display` of a float uses the same exact text.
+- **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
+  `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
+  that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives
+  `-0`. A new fixture shows that `to_f64` is correctly rounded on hard values (halfway
+  cases, subnormals, the limits).
+- **`<encoding/msgpack>` encodes.** `encode(peek MsgValue v) u8[] | MpError` writes a value
+  tree, and `encode_into(peek MsgValue v, poke u8[] out) ~ | MpError` appends it to a
+  buffer; on an error the buffer gets back its length from before the call. Each value goes
+  in its smallest wire form: a `UInt(5)` is one byte, as an `Int(5)` is. A float is always
+  `float64`. A length or a count above `0xffffffff` gives `MpError.TooLarge`; the encoder
+  does not stop the program. The bytes of each wire form are the same as the bytes of
+  Python `msgpack`.
+- **`<encoding/msgpack>` reads and writes extensions and timestamps.** `fixext`, `ext 8`,
+  `ext 16` and `ext 32` decode to `MsgValue.Ext(i8, u8[])`. Extension type -1 decodes to
+  `MsgValue.Timestamp(i64 secs, u32 nanos)` from its 32, 64 or 96 bit form. A timestamp
+  with another length or with nanoseconds above 999999999 gives `MpError.BadTimestamp`, on
+  decode and on encode.
+- **`<encoding/msgpack>` has a depth limit.** `decode` and `decode_prefix` stop at
+  `MAX_DEPTH` (128) nested arrays and maps with `MpError.TooDeep`, so hostile input cannot
+  overflow the stack. `decode_with_depth(buf, max_depth)` takes the limit of the caller.
+- **`<encoding/msgpack>`: `map_get_int`, `map_get_uint`, `map_get_float` and
+  `map_get_bin`.** `map_get_int` also takes a `UInt` that fits in `i64`, and
+  `map_get_uint` also takes an `Int` of 0 or more.
 - **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
   `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
   that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives
@@ -105,6 +144,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **BREAKING: `<encoding/msgpack>`: `MsgValue` has the variants `Ext` and `Timestamp`, and
+  `MpError` has `BadTimestamp`, `TooLarge` and `TooDeep`.** An exhaustive `match` on one
+  of them needs the new arms. The tags `0xd4` to `0xd8` and `0xc7` to `0xc9` decode now, so
+  only `0xc1` gives `MpError.Unsupported`.
+- **BREAKING: `MsgValue.text()` escapes a string.** A double quote, a backslash and a
+  control character are written as `\"`, `\\`, `\n`, `\t`, `\r` or `\u00XX`. Before,
+  `MsgValue.Str("a\"b").text()` gave `"a"b"`; now it gives `"a\"b"`. `Display` gives the
+  same text.
 - **BREAKING: `Display` gives the `text()` form for the stdlib error and value types.** An
   interpolation hole, `print` and `println` give the same text as `text()` for `IpAddr`,
   `Url`, `UrlError`, `MpError`, `MsgValue`, `ZError`, `Base64Error`, `HexError`,

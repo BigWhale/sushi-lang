@@ -1,0 +1,48 @@
+# encode writes the pairs of a table first, then each sub-table as a `[path]` section, then
+# each array of tables as `[[path]]` sections. A sub-table with only sections of its own
+# gets no header; an empty one gets one. A table inside a value array is an inline table.
+# A second encode of the decoded text gives the same text.
+# EXPECT_STDOUT_EXACT: "title = "x"\nmixed = [1, { x = 1, y = 2 }]\nnested = [[{ a = 1 }], []]\nnone = []\nlate = 3\n\n[owner]\nname = "Tom"\n\n[empty]\n\n[parent.child]\nk = 1\n\n[parent."a b"]\n\n[[products]]\nname = "Hammer"\nsku = 1\n\n[[products]]\n\n[[products]]\nname = "Nail"\n\n[products.color]\nc = "gray"\n\n[[products.parts]]\nn = 1\ntrue\n[a]\nb = 1\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/emit"
+
+fn table_of(string key, nom TomlValue v) TomlTable:
+    let TomlTable t = TomlTable.new()
+    t.set(key, nom v)
+    return t
+
+fn same_text(TomlTable t) bool:
+    let string first = encode(t).realise("first")
+    let TomlTable back = decode(first).realise(TomlTable.new())
+    return encode(back).realise("second") == first
+
+fn main() i32:
+    let TomlTable t = TomlTable.new()
+    t.set("title", nom TomlValue.Str("x"))
+    t.set("owner", nom TomlValue.Table(table_of("name", nom TomlValue.Str("Tom"))))
+    let TomlTable point = TomlTable.new()
+    point.set("x", nom TomlValue.Int(1))
+    point.set("y", nom TomlValue.Int(2))
+    t.set("mixed", nom TomlValue.Arr(from([TomlValue.Int(1), TomlValue.Table(point)])))
+    t.set("empty", nom TomlValue.Table(TomlTable.new()))
+    let TomlTable parent = table_of("child", nom TomlValue.Table(table_of("k", nom TomlValue.Int(1))))
+    parent.set("a b", nom TomlValue.Table(TomlTable.new()))
+    t.set("parent", nom TomlValue.Table(parent))
+    let TomlValue inner = TomlValue.Arr(from([TomlValue.Table(table_of("a", nom TomlValue.Int(1)))]))
+    t.set("nested", nom TomlValue.Arr(from([inner, TomlValue.Arr(from([]))])))
+    let TomlTable hammer = table_of("name", nom TomlValue.Str("Hammer"))
+    hammer.set("sku", nom TomlValue.Int(1))
+    let TomlTable nail = table_of("name", nom TomlValue.Str("Nail"))
+    nail.set("parts", nom TomlValue.Arr(from([TomlValue.Table(table_of("n", nom TomlValue.Int(1)))])))
+    nail.set("color", nom TomlValue.Table(table_of("c", nom TomlValue.Str("gray"))))
+    t.set("products", nom TomlValue.Arr(from([TomlValue.Table(hammer), TomlValue.Table(TomlTable.new()), TomlValue.Table(nail)])))
+    t.set("none", nom TomlValue.Arr(from([])))
+    t.set("late", nom TomlValue.Int(3))
+    emit(t)
+    println(same_text(t))
+    let TomlTable only = table_of("a", nom TomlValue.Table(table_of("b", nom TomlValue.Int(1))))
+    emit(only)
+    println(round_trips(only))
+    return 0

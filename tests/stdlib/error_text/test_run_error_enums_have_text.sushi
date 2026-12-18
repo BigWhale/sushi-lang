@@ -2,9 +2,10 @@
 # text() method, as UrlError does. The line holds no payload, so a caller can compare it.
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
-# EXPECT_STDOUT_EXACT: "truncated input\nchecksum mismatch\ntruncated input\nstring is not UTF-8\nnot a .slib file (bad magic)\na section is truncated\nno scheme\n"
+# EXPECT_STDOUT_EXACT: "truncated input\nchecksum mismatch\ntruncated input\nstring is not UTF-8\nbad timestamp\nvalue too large to encode\nnesting too deep\nnot a .slib file (bad magic)\na section is truncated\nno scheme\nduplicate key\n"
 use <compression/zlib>
 use <encoding/msgpack>
+use <encoding/toml>
 use <toolchain/slib>
 use <net/url>
 
@@ -13,7 +14,11 @@ fn main() i32:
     println(ZError.BadChecksum(1, 2).text())
     println(MpError.Truncated(0).text())
     println(MpError.BadUtf8(4).text())
+    println(MpError.BadTimestamp(2).text())
+    println(MpError.TooLarge(4294967296).text())
+    println(MpError.TooDeep(128).text())
     println(SlibError.BadMagic().text())
     println(SlibError.Truncated(SlibSection.Source(), 8, 2).text())
     println(UrlError.NoScheme.text())
+    println(TomlError.DuplicateKey(1, 2).text())
     return 0

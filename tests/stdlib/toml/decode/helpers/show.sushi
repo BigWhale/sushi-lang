@@ -1,0 +1,15 @@
+# show: decode one TOML text and print the root table in its inline form, or the error
+# with its line and column. A backslash prints as `~`, because a fixture directive cannot
+# hold a backslash before `n` or `t`.
+
+use <encoding/toml>
+
+public fn describe(TomlError e) string:
+    match e.position():
+        Maybe.Some((line, col)) -> return "error {e} at {line}:{col}"
+        Maybe.None() -> return "error {e}"
+
+public fn show(string text) ~:
+    match decode(text):
+        Result.Ok(t) -> println("{t}".replace("\\", "~"))
+        Result.Err(e) -> println(describe(e))

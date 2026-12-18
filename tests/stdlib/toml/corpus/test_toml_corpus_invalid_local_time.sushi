@@ -1,0 +1,12 @@
+# The toml-test corpus, invalid/local-time: each case gives a decode error.
+# One line for each case; a case in the skip list prints its reason.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "ok hour-over\nok minute-over\nok second-over\nok time-no-leads-01\nok time-no-leads-02\nok trailing-dot\nok trailing-dotdot\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/corpus"
+
+fn main() i32:
+    let (string, string)[] skips = from([])
+    run_invalid("toml-test/invalid/local-time", skips)
+    return 0

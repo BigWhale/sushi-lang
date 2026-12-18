@@ -1,0 +1,14 @@
+# The round trip over every valid case of the toml-test corpus: the decoded tree encodes,
+# the text decodes again, and the two trees are the same (a table compares as a map, a
+# float by its bits). One line for each directory; a failure prints the case and the reason.
+# RUN_IN_FIXTURE_DIR
+# EXPECT_STDOUT_EXACT: "toml-test/valid: 14 of 14\ntoml-test/valid/array: 21 of 21\ntoml-test/valid/bool: 1 of 1\ntoml-test/valid/comment: 7 of 7\ntoml-test/valid/datetime: 10 of 10\ntoml-test/valid/float: 7 of 7\ntoml-test/valid/inline-table: 19 of 19\ntoml-test/valid/integer: 6 of 6\ntoml-test/valid/key: 28 of 28\ntoml-test/valid/spec-1.1.0: 52 of 52\ntoml-test/valid/string: 25 of 25\ntoml-test/valid/table: 24 of 24\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/corpus"
+
+fn main() i32:
+    let string[] dirs = from(["toml-test/valid", "toml-test/valid/array", "toml-test/valid/bool", "toml-test/valid/comment", "toml-test/valid/datetime", "toml-test/valid/float", "toml-test/valid/inline-table", "toml-test/valid/integer", "toml-test/valid/key", "toml-test/valid/spec-1.1.0", "toml-test/valid/string", "toml-test/valid/table"])
+    foreach(i in 0..dirs.len()):
+        run_round_trip(dirs[i])
+    return 0
