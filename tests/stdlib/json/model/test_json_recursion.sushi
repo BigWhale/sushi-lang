@@ -1,0 +1,31 @@
+# A tree that holds arrays in objects in arrays clones to an independent tree, compares by
+# value, and frees every level one time. The depth is 200, more than the decoder accepts.
+# EXPECT_STDOUT_EXACT: "true\nfalse\n200\n1\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn depth(JsonValue v) i64:
+    match v:
+        JsonValue.Arr(items) ->
+            if (items.len() == 0):
+                return 1
+            return 1 + depth(items[0])
+        JsonValue.Obj(o) ->
+            return 1 + depth(o.entries[0].1)
+        _ -> return 0
+
+fn main() i32:
+    let JsonValue v = JsonValue.Str("leaf")
+    foreach(i in 0..100):
+        let JsonObject o = JsonObject.new()
+        o.set("level {i}", nom v)
+        v := JsonValue.Arr(from([JsonValue.Obj(o)]))
+    let JsonValue copy = v.clone()
+    println(copy == v)
+    copy := JsonValue.Arr(from([copy]))
+    println(copy == v)
+    println(depth(v))
+    copy := JsonValue.Arr(from([]))
+    println(depth(copy))
+    return 0

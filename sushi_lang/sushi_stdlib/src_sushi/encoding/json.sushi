@@ -1,0 +1,561 @@
+##:
+A JSON decoder and encoder (RFC 8259), written in Sushi.
+
+`JsonValue` is one JSON value, and `JsonObject` is a JSON object that keeps its keys in the
+text order.
+:##
+
+use <collections/string_builder>
+use <default>
+
+##: One JSON value. :##
+public enum JsonValue:
+    ##: The value `null`. :##
+    Null
+    ##: `true` or `false`. :##
+    Bool(bool)
+    ##: A number with no fraction and no exponent, in the `i64` range. :##
+    Int(i64)
+    ##: A number with no fraction and no exponent, above the `i64` range and in the `u64` range. :##
+    UInt(u64)
+    ##: Each other number. :##
+    Float(f64)
+    ##: A string. :##
+    Str(string)
+    ##: An array. Its values can be of different kinds. :##
+    Arr(JsonValue[])
+    ##: An object. :##
+    Obj(JsonObject)
+
+##:
+A JSON object: the (key, value) pairs, in the text order or the order of `set`.
+
+A lookup is a walk of the pairs. `set` and the decoder keep each key one time. The field is
+public, so a program can put a key two times in `entries`; the lookups then find the first
+one, and the encoder writes the two.
+:##
+public struct JsonObject:
+    ##: The pairs of the object. :##
+    (string, JsonValue)[] entries
+
+##: The default of `JsonValue` is `Null`. :##
+extend JsonValue with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `JsonValue.Null`.
+    :##
+    static fn default() JsonValue:
+        return JsonValue.Null
+
+##: The default of `JsonObject` is the empty object. :##
+extend JsonObject with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `JsonObject.new()`.
+    :##
+    static fn default() JsonObject:
+        return JsonObject.new()
+
+##:
+Why a text did not decode, why a value did not encode, or why a value did not convert to a
+type.
+:##
+public error JsonError:
+    ##:
+    A character that the grammar does not allow here, or text after the value. The payload
+    is the line and the column.
+    :##
+    UnexpectedChar(i64, i64)
+    ##:
+    The input ended before the end of the value, also in a string, or the input is empty.
+    The payload is the line and the column of the end.
+    :##
+    UnexpectedEof(i64, i64)
+    ##:
+    A character below U+0020 in a string, with no escape. The payload is the line and the
+    column.
+    :##
+    ControlChar(i64, i64)
+    ##:
+    An unknown escape, bad hex digits, or half of a surrogate pair. The payload is the line
+    and the column of the backslash.
+    :##
+    BadEscape(i64, i64)
+    ##:
+    A number that the grammar refuses, or a number out of the `f64` range. The payload is
+    the line and the column of the start of the number.
+    :##
+    BadNumber(i64, i64)
+    ##:
+    Arrays and objects nest more than 128 levels. The payload is the line and the column of
+    the bracket.
+    :##
+    TooDeep(i64, i64)
+    ##: The bytes are not UTF-8. The payload is the byte offset of the first bad sequence. :##
+    BadUtf8(i64)
+    ##: A value to encode holds a NaN or an infinity, which JSON cannot write. :##
+    NotFinite
+    ##:
+    A value to convert has a different kind. The payload is the path of the value and the
+    kind that the type expects.
+    :##
+    Mismatch(string, string)
+    ##:
+    A number to convert does not fit the type. The payload is the path of the value and the
+    name of the type.
+    :##
+    OutOfRange(string, string)
+    ##: An object to convert has no such key. The payload is the path of the key. :##
+    MissingField(string)
+
+##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it. To show the place of an
+error, use `position()` or `path()`.
+
+- Returns: The text.
+:##
+public extend JsonError text() string:
+    match self:
+        JsonError.UnexpectedChar(_, _) -> return "unexpected character"
+        JsonError.UnexpectedEof(_, _) -> return "unexpected end of input"
+        JsonError.ControlChar(_, _) -> return "control character in a string"
+        JsonError.BadEscape(_, _) -> return "bad escape sequence"
+        JsonError.BadNumber(_, _) -> return "bad number"
+        JsonError.TooDeep(_, _) -> return "nesting too deep"
+        JsonError.BadUtf8(_) -> return "input is not UTF-8"
+        JsonError.NotFinite -> return "number is not finite"
+        JsonError.Mismatch(_, _) -> return "value of a different kind"
+        JsonError.OutOfRange(_, _) -> return "number out of range"
+        JsonError.MissingField(_) -> return "missing field"
+
+##:
+Gives the line and the column of a decode error. Both count from 1, and the column counts
+characters. A line ends at a line feed.
+
+- Returns: The line and the column, or `Maybe.None()` for an error that has none.
+:##
+public extend JsonError position() Maybe@((i64, i64)):
+    match self:
+        JsonError.UnexpectedChar(l, c) -> return Maybe.Some((l, c))
+        JsonError.UnexpectedEof(l, c) -> return Maybe.Some((l, c))
+        JsonError.ControlChar(l, c) -> return Maybe.Some((l, c))
+        JsonError.BadEscape(l, c) -> return Maybe.Some((l, c))
+        JsonError.BadNumber(l, c) -> return Maybe.Some((l, c))
+        JsonError.TooDeep(l, c) -> return Maybe.Some((l, c))
+        _ -> return Maybe.None()
+
+##:
+Gives the path of the value that did not convert to a type: `users[3].name`.
+
+A key that is not a name (`[A-Za-z_][A-Za-z0-9_]*`) is in brackets and quotes: `["a b"]`.
+The path of the root value is empty.
+
+- Returns: The path, or `Maybe.None()` for an error that has none.
+:##
+public extend JsonError path() Maybe@(string):
+    match self:
+        JsonError.Mismatch(p, _) -> return Maybe.Some(p.clone())
+        JsonError.OutOfRange(p, _) -> return Maybe.Some(p.clone())
+        JsonError.MissingField(p) -> return Maybe.Some(p.clone())
+        _ -> return Maybe.None()
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend JsonError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
+Makes an empty object.
+
+- Returns: An object with no pairs.
+:##
+public extend JsonObject static new() JsonObject:
+    let (string, JsonValue)[] entries = from([])
+    return JsonObject(entries)
+
+##:
+Gives the number of pairs.
+
+- Returns: The count of keys.
+:##
+public extend JsonObject len() i64:
+    return self.entries.len()
+
+##:
+Tells if the object has no pairs.
+
+- Returns: True when the object is empty.
+:##
+public extend JsonObject is_empty() bool:
+    return self.entries.len() == 0
+
+##:
+Gives a copy of the keys, in the order of the object.
+
+- Returns: The keys.
+:##
+public extend JsonObject keys() string[]:
+    let string[] out = from([])
+    foreach(i in 0..self.entries.len()):
+        out.push(self.entries[i].0.clone())
+    return out
+
+##:
+Gives the position of a key in the pairs.
+
+Use the position to borrow the value in place (`o.entries[i].1`) instead of a copy of it.
+
+- Parameter key: The key to find.
+- Returns: The position, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject index_of(string key) Maybe@(i64):
+    foreach(i in 0..self.entries.len()):
+        if (self.entries[i].0 == key):
+            return Maybe.Some(i)
+    return Maybe.None()
+
+##:
+Gives a copy of the value under a key. The object does not change.
+
+- Parameter key: The key to find.
+- Returns: A copy of the value, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject get(string key) Maybe@(JsonValue):
+    match self.index_of(key):
+        Maybe.Some(i) -> return Maybe.Some(self.entries[i].1.clone())
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the string under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the string, or `Maybe.None()` when the key is absent or its value is
+  not a `Str`.
+:##
+public extend JsonObject get_str(string key) Maybe@(string):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Str(s) -> return Maybe.Some(s.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer under a key as an `i64`.
+
+- Parameter key: The key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, or its value is not an
+  `Int` and not a `UInt` in the `i64` range.
+:##
+public extend JsonObject get_int(string key) Maybe@(i64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Int(n) -> return Maybe.Some(n)
+                JsonValue.UInt(n) ->
+                    if (n > I64_MAX):
+                        return Maybe.None()
+                    return Maybe.Some(n as i64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer under a key as a `u64`.
+
+- Parameter key: The key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, or its value is not a
+  `UInt` and not an `Int` of 0 or more.
+:##
+public extend JsonObject get_uint(string key) Maybe@(u64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.UInt(n) -> return Maybe.Some(n)
+                JsonValue.Int(n) ->
+                    if (n < 0):
+                        return Maybe.None()
+                    return Maybe.Some(n as u64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the number under a key as an `f64`. JSON does not separate `1` from `1.0`, so an
+integer is accepted. An integer above 2^53 gives the nearest `f64`.
+
+- Parameter key: The key to find.
+- Returns: The number, or `Maybe.None()` when the key is absent or its value is not a
+  number.
+:##
+public extend JsonObject get_float(string key) Maybe@(f64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Float(x) -> return Maybe.Some(x)
+                JsonValue.Int(n) -> return Maybe.Some(n as f64)
+                JsonValue.UInt(n) -> return Maybe.Some(n as f64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the boolean under a key.
+
+- Parameter key: The key to find.
+- Returns: The boolean, or `Maybe.None()` when the key is absent or its value is not a
+  `Bool`.
+:##
+public extend JsonObject get_bool(string key) Maybe@(bool):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Bool(b) -> return Maybe.Some(b)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the array under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the array, or `Maybe.None()` when the key is absent or its value is
+  not an `Arr`.
+:##
+public extend JsonObject get_arr(string key) Maybe@(JsonValue[]):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Arr(items) -> return Maybe.Some(items.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the object under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the object, or `Maybe.None()` when the key is absent or its value is
+  not an `Obj`.
+:##
+public extend JsonObject get_obj(string key) Maybe@(JsonObject):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Obj(o) -> return Maybe.Some(o.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the value at a path of keys. Each key before the last must name an object.
+
+- Parameter path: The keys, from this object down: `["package", "version"]`.
+- Returns: A copy of the value, or `Maybe.None()` when the path is empty, a key is absent,
+  or a key before the last names a value that is not an object.
+:##
+public extend JsonObject at(string[] path) Maybe@(JsonValue):
+    if (path.len() == 0):
+        return Maybe.None()
+    return object_at(self, path, 0)
+
+##:
+Gives a copy of the value at the keys of `path` from the position `from_index`.
+
+- Parameter o: The object to read.
+- Parameter path: The keys.
+- Parameter from_index: The position of the key that `o` holds.
+- Returns: A copy of the value, or `Maybe.None()`.
+:##
+fn object_at(JsonObject o, string[] path, i64 from_index) Maybe@(JsonValue):
+    match o.index_of(path[from_index]):
+        Maybe.Some(i) ->
+            if (from_index == path.len() - 1):
+                return Maybe.Some(o.entries[i].1.clone())
+            match o.entries[i].1:
+                JsonValue.Obj(sub) -> return object_at(sub, path, from_index + 1)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Puts a value under a key. A key that the object has keeps its position and gets the new
+value; a new key goes at the end.
+
+- Parameter key: The key.
+- Parameter v: The value. The object takes it.
+:##
+public extend JsonObject set(poke self, string key, nom JsonValue v) ~:
+    match self.index_of(key):
+        Maybe.Some(i) -> self.entries[i] := (key.clone(), v)
+        Maybe.None() -> self.entries.push((key.clone(), v))
+
+##:
+Removes a key and gives its value. The other pairs keep their order.
+
+- Parameter key: The key to remove.
+- Returns: The value, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject remove(poke self, string key) Maybe@(JsonValue):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries.remove(i):
+                Maybe.Some((nom old_key, nom v)) -> return Maybe.Some(v)
+                Maybe.None() -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Writes a value in the compact JSON form.
+
+`Display` cannot fail, so it writes `NaN`, `Infinity` or `-Infinity` for a float that is not
+finite. That text is not JSON; to get an error, use `encode`.
+:##
+extend JsonValue with Display:
+    ##:
+    Gives the text of the value.
+
+    - Returns: The compact text.
+    :##
+    fn to_str() string:
+        let StringBuilder sb = StringBuilder.new()
+        write_value(self, poke sb)
+        return sb.finish()
+
+##:
+Writes an object in the compact JSON form, as `Display` of `JsonValue` does.
+:##
+extend JsonObject with Display:
+    ##:
+    Gives the text of the object.
+
+    - Returns: The compact text.
+    :##
+    fn to_str() string:
+        let StringBuilder sb = StringBuilder.new()
+        write_object(self, poke sb)
+        return sb.finish()
+
+##: The largest `i64`, as a `u64`. :##
+const u64 I64_MAX = 9223372036854775807
+
+##: The hex digits, at the index of their value. :##
+const string[16] HEX = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+
+##:
+Tells if a string needs an escape: a quote, a backslash, or a byte below 0x20.
+
+- Parameter s: The string.
+- Returns: True when the string cannot go out as it is.
+:##
+fn needs_escape(string s) bool:
+    let u8[] b = s.as_bytes()
+    foreach(i in 0..b.len()):
+        if (b[i] < 0x20 or b[i] == a'"' or b[i] == a'\\'):
+            return true
+    return false
+
+##:
+Writes a string with its quotes and its escapes.
+
+- Parameter s: The string.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_string(string s, poke StringBuilder sb) ~:
+    sb.push_char('"')
+    if (not needs_escape(s)):
+        sb.push(s)
+        sb.push_char('"')
+        return ~
+    foreach(c in s.chars()):
+        let u32 cp = c as u32
+        match cp:
+            0x22 -> sb.push("\\\"")
+            0x5c -> sb.push("\\\\")
+            0x08 -> sb.push("\\b")
+            0x09 -> sb.push("\\t")
+            0x0a -> sb.push("\\n")
+            0x0c -> sb.push("\\f")
+            0x0d -> sb.push("\\r")
+            _ ->
+                if (cp < 0x20):
+                    sb.push("\\u00")
+                    sb.push(HEX[cp >> 4])
+                    sb.push(HEX[cp & 0xf])
+                else:
+                    sb.push_char(c)
+    sb.push_char('"')
+
+##:
+Tells if a float is a number that JSON can write: not a NaN and not an infinity.
+
+- Parameter x: The float.
+- Returns: True for a finite number.
+:##
+fn is_finite(f64 x) bool:
+    return x - x == 0.0
+
+##:
+Writes a float. The text of a finite float reads back as a float with the same bits.
+
+- Parameter x: The float.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_float(f64 x, poke StringBuilder sb) ~:
+    if (not is_finite(x)):
+        if (x > 0.0):
+            sb.push("Infinity")
+        elif (x < 0.0):
+            sb.push("-Infinity")
+        else:
+            sb.push("NaN")
+        return ~
+    let string text = x.to_str_exact()
+    sb.push(text)
+    let u8[] b = text.as_bytes()
+    foreach(i in 0..b.len()):
+        if (b[i] == a'.' or b[i] == a'e'):
+            return ~
+    sb.push(".0")
+
+##:
+Writes a value in the compact form.
+
+- Parameter v: The value.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_value(JsonValue v, poke StringBuilder sb) ~:
+    match v:
+        JsonValue.Null -> sb.push("null")
+        JsonValue.Bool(b) -> sb.push("{b}")
+        JsonValue.Int(n) -> sb.push("{n}")
+        JsonValue.UInt(n) -> sb.push("{n}")
+        JsonValue.Float(x) -> write_float(x, poke sb)
+        JsonValue.Str(s) -> write_string(s, poke sb)
+        JsonValue.Arr(items) ->
+            sb.push_char('[')
+            foreach(i in 0..items.len()):
+                if (i > 0):
+                    sb.push_char(',')
+                write_value(items[i], poke sb)
+            sb.push_char(']')
+        JsonValue.Obj(o) -> write_object(o, poke sb)
+
+##:
+Writes an object in the compact form.
+
+- Parameter o: The object.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_object(JsonObject o, poke StringBuilder sb) ~:
+    sb.push("\{")
+    foreach(i in 0..o.entries.len()):
+        if (i > 0):
+            sb.push_char(',')
+        write_string(o.entries[i].0, poke sb)
+        sb.push_char(':')
+        write_value(o.entries[i].1, poke sb)
+    sb.push("\}")

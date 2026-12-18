@@ -1,0 +1,32 @@
+# Each JsonError variant has one stable text with no payload, and Display gives the same
+# text. position() gives the line and the column of the six decode errors that have them,
+# and path() gives the path of the three from_json errors.
+# EXPECT_STDOUT_EXACT: "unexpected character | 1:2 | -\nunexpected end of input | 3:4 | -\ncontrol character in a string | 5:6 | -\nbad escape sequence | 7:8 | -\nbad number | 9:10 | -\nnesting too deep | 11:12 | -\ninput is not UTF-8 | - | -\nnumber is not finite | - | -\nvalue of a different kind | - | a.b\nnumber out of range | - | c[0]\nmissing field | - | d\nvalue of a different kind | - | \n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn row(JsonError e) ~:
+    let string place = "-"
+    match e.position():
+        Maybe.Some((line, col)) -> place := "{line}:{col}"
+        Maybe.None() -> place := "-"
+    let string path = e.path().realise("-")
+    if ("{e}" != e.text()):
+        println("Display is different")
+    println("{e.text()} | {place} | {path}")
+
+fn main() i32:
+    row(JsonError.UnexpectedChar(1, 2))
+    row(JsonError.UnexpectedEof(3, 4))
+    row(JsonError.ControlChar(5, 6))
+    row(JsonError.BadEscape(7, 8))
+    row(JsonError.BadNumber(9, 10))
+    row(JsonError.TooDeep(11, 12))
+    row(JsonError.BadUtf8(3))
+    row(JsonError.NotFinite)
+    row(JsonError.Mismatch("a.b", "string"))
+    row(JsonError.OutOfRange("c[0]", "u8"))
+    row(JsonError.MissingField("d"))
+    row(JsonError.Mismatch("", "object"))
+    return 0

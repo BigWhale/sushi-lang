@@ -1,0 +1,50 @@
+# Each getter of JsonObject over each kind of value. get_int takes a UInt in the range of
+# i64, get_uint takes an Int of 0 or more, and get_float takes each number. An absent key
+# and each other kind give None.
+# EXPECT_STDOUT_EXACT: "null: - - - - - - -\nbool: - - - - true - -\nint: - 7 7 7.0 - - -\nneg: - -7 - -7.0 - - -\nsmall: - 8 8 8.0 - - -\nbig: - - 18446744073709551615 18446744073709551616.0 - - -\nfloat: - - - 2.5 - - -\nstr: text - - - - - -\narr: - - - - - 1 -\nobj: - - - - - - 0\nabsent: - - - - - - -\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn row(JsonObject o, string key) ~:
+    let string[] out = from([])
+    match o.get_str(key):
+        Maybe.Some(s) -> out.push(s.clone())
+        Maybe.None() -> out.push("-")
+    match o.get_int(key):
+        Maybe.Some(n) -> out.push("{n}")
+        Maybe.None() -> out.push("-")
+    match o.get_uint(key):
+        Maybe.Some(n) -> out.push("{n}")
+        Maybe.None() -> out.push("-")
+    match o.get_float(key):
+        Maybe.Some(x) -> out.push(x.to_fixed(1))
+        Maybe.None() -> out.push("-")
+    match o.get_bool(key):
+        Maybe.Some(b) -> out.push("{b}")
+        Maybe.None() -> out.push("-")
+    match o.get_arr(key):
+        Maybe.Some(items) -> out.push("{items.len()}")
+        Maybe.None() -> out.push("-")
+    match o.get_obj(key):
+        Maybe.Some(sub) -> out.push("{sub.len()}")
+        Maybe.None() -> out.push("-")
+    println("{key}: {" ".join(out)}")
+
+fn main() i32:
+    let JsonObject o = JsonObject.new()
+    o.set("null", nom JsonValue.Null)
+    o.set("bool", nom JsonValue.Bool(true))
+    o.set("int", nom JsonValue.Int(7))
+    o.set("neg", nom JsonValue.Int(-7))
+    o.set("small", nom JsonValue.UInt(8))
+    o.set("big", nom JsonValue.UInt(18446744073709551615))
+    o.set("float", nom JsonValue.Float(2.5))
+    o.set("str", nom JsonValue.Str("text"))
+    o.set("arr", nom JsonValue.Arr(from([JsonValue.Null])))
+    o.set("obj", nom JsonValue.Obj(JsonObject.new()))
+    let string[] keys = o.keys()
+    foreach(i in 0..keys.len()):
+        row(o, keys[i])
+    row(o, "absent")
+    return 0

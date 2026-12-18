@@ -1,0 +1,30 @@
+# at walks a path of keys through nested objects and gives a copy of the value. An empty
+# path, an absent key, and a step through a value that is not an object give None.
+# EXPECT_STDOUT_EXACT: "{"b":{"c":42}}\n{"c":42}\n42\nnone\nnone\nnone\nnone\nnone\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn show(Maybe@(JsonValue) m) ~:
+    match m:
+        Maybe.Some(v) -> println(v)
+        Maybe.None() -> println("none")
+
+fn main() i32:
+    let JsonObject c = JsonObject.new()
+    c.set("c", nom JsonValue.Int(42))
+    let JsonObject b = JsonObject.new()
+    b.set("b", nom JsonValue.Obj(c))
+    let JsonObject root = JsonObject.new()
+    root.set("a", nom JsonValue.Obj(b))
+    root.set("list", nom JsonValue.Arr(from([JsonValue.Int(1)])))
+    show(root.at(from(["a"])))
+    show(root.at(from(["a", "b"])))
+    show(root.at(from(["a", "b", "c"])))
+    show(root.at(from(["a", "b", "c", "d"])))
+    show(root.at(from(["a", "x", "c"])))
+    show(root.at(from(["list", "0"])))
+    show(root.at(from(["x"])))
+    let string[] nopath = from([])
+    show(root.at(nopath))
+    return 0
