@@ -1,0 +1,40 @@
+# field and optional_field over a key with a value, a key with null and an absent key. field of
+# a Maybe needs the key; optional_field gives None for null and for an absent key, and the two
+# refuse a value that is not an object. A field that the inner value does not have is an error,
+# not an absent key.
+# EXPECT_STDOUT_EXACT: "field: 7\nfield: [none] expects integer\nfield: [gone] is missing\nfield: [] expects object\nfield maybe: none\nfield maybe: [gone] is missing\noptional: 7\noptional: none\noptional: none\noptional: [text] expects integer\noptional: [] expects object\noptional point: [p.y] is missing\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/convert"
+use "helpers/users"
+
+fn show_field(JsonValue v, string name) ~:
+    match field@(i32)(v, name):
+        Result.Ok(n) -> println("field: {n}")
+        Result.Err(e) -> println("field: {explain(e)}")
+
+fn show_maybe(string label, Result@(Maybe@(i32), JsonError) r) ~:
+    match r:
+        Result.Ok(Maybe.Some(n)) -> println("{label}: {n}")
+        Result.Ok(Maybe.None()) -> println("{label}: none")
+        Result.Err(e) -> println("{label}: {explain(e)}")
+
+fn main() i32:
+    let JsonValue v = decode("\{\"a\":7,\"none\":null,\"text\":\"x\"\}").realise(JsonValue.Null)
+    show_field(v, "a")
+    show_field(v, "none")
+    show_field(v, "gone")
+    show_field(JsonValue.Null, "a")
+    show_maybe("field maybe", field@(Maybe@(i32))(v, "none"))
+    show_maybe("field maybe", field@(Maybe@(i32))(v, "gone"))
+    show_maybe("optional", optional_field@(i32)(v, "a"))
+    show_maybe("optional", optional_field@(i32)(v, "none"))
+    show_maybe("optional", optional_field@(i32)(v, "gone"))
+    show_maybe("optional", optional_field@(i32)(v, "text"))
+    show_maybe("optional", optional_field@(i32)(JsonValue.Int(1), "a"))
+    let JsonValue nested = decode("\{\"p\":\{\"x\":1\}\}").realise(JsonValue.Null)
+    match optional_field@(Point)(nested, "p"):
+        Result.Ok(_) -> println("wrong")
+        Result.Err(e) -> println("optional point: {explain(e)}")
+    return 0

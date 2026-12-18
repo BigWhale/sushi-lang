@@ -1,0 +1,35 @@
+# An error names the place of the value: each container puts its segment in front of the path
+# of the inner error. A key that is not a name is in brackets and quotes, with its escapes
+# (`~` is a backslash here), and the root is empty.
+# EXPECT_STDOUT_EXACT: "[] expects object\n[users] is missing\n[users] expects array\n[users[1]] expects object\n[users[1].name] is missing\n[users[0].age] does not fit u8\n[users[0].home.y] expects integer\n[users[0].nick] expects string\n[[2]] expects integer\n[[1][0]] expects integer\n[a] expects integer\n[["a b"]] expects integer\n[["a b"].c[1]] expects integer\n[x[0]["é"]] expects integer\n[[""]] expects integer\n[["1a"]] expects integer\n[["q~"~n"]] expects integer\n[_a1.B] expects integer\n[["a b"]] is missing\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/hashmap>
+use <encoding/json>
+use "helpers/convert"
+use "helpers/users"
+
+fn main() i32:
+    let string good = "\{\"name\":\"A\",\"age\":1,\"home\":\{\"x\":1,\"y\":1\}\}"
+    report(from_text@(Crew)("[]"))
+    report(from_text@(Crew)("\{\}"))
+    report(from_text@(Crew)("\{\"users\":1\}"))
+    report(from_text@(Crew)("\{\"users\":[{good},null]\}"))
+    report(from_text@(Crew)("\{\"users\":[{good},\{\"age\":1\}]\}"))
+    report(from_text@(Crew)("\{\"users\":[{good.replace("\"age\":1", "\"age\":256")}]\}"))
+    report(from_text@(Crew)("\{\"users\":[{good.replace("\"y\":1", "\"y\":1.5")}]\}"))
+    report(from_text@(Crew)("\{\"users\":[{good.replace("\"age\":1", "\"age\":1,\"nick\":1")}]\}"))
+    report(from_text@(i32[])("[1,2,true]"))
+    report(from_text@(List@(List@(i32)))("[[1],[true]]"))
+    report(from_text@(HashMap@(string, i32))("\{\"a\":true\}"))
+    report(from_text@(HashMap@(string, i32))("\{\"a b\":true\}"))
+    report(from_text@(HashMap@(string, HashMap@(string, i32[])))("\{\"a b\":\{\"c\":[1,true]\}\}"))
+    report(from_text@(HashMap@(string, HashMap@(string, Maybe@(i32))[]))("\{\"x\":[\{\"é\":true\}]\}"))
+    report(from_text@(HashMap@(string, i32))("\{\"\":true\}"))
+    report(from_text@(HashMap@(string, i32))("\{\"1a\":true\}"))
+    report(from_text@(HashMap@(string, i32))("\{\"q\\\"\\n\":true\}"))
+    report(from_text@(HashMap@(string, HashMap@(string, i32)))("\{\"_a1\":\{\"B\":true\}\}"))
+    match field@(i32)(decode("\{\"a\":1\}").realise(JsonValue.Null), "a b"):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    return 0
