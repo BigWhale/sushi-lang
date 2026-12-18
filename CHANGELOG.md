@@ -4,6 +4,23 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: `parse_url` closes the RFC 3986, 6455 and 8089 gaps (#1542).** `UrlError`
+  has four new variants, so an exhaustive `match` on it needs four new arms:
+  - `BadCharacter`: a part holds a character that its RFC 3986 alphabet does not allow,
+    or a `%` with no two hex digits after it (`http://h/a b<c>`). A byte of 0x80 or more
+    is still accepted, as an IRI character (RFC 3987).
+  - `BadAuthority`: an authority with more than one `@` (`http://a@b@h/`), or a `ws` or
+    `wss` URL with a userinfo (`ws://u@h/`).
+  - `BadHost`: the text in brackets is not an IPv6 address or an IPvFuture literal
+    (`http://[zz]/`). Before, `[zz]` parsed and `text()` lost the brackets.
+  - `Fragment`: a `ws` or `wss` URL with a fragment (`ws://h/#f`).
+
+  The hex digits of a `%XX` triplet in the host are upper case (`http://%7ex.com/` has
+  the host `%7Ex.com`). A `file` URL with an authority gets `/` for an empty path
+  (`file://h` is `file://h/`). An IPvFuture host keeps its brackets.
+
 ## [0.20.0] - 2026-12-18
 
 New codecs and a faster standard library. `<encoding/toml>` decodes and encodes TOML 1.1.0,
