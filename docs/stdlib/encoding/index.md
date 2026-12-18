@@ -8,7 +8,7 @@ Convert data between byte and text forms, and compress it.
 - [Binary](binary.md) - Fixed-width integers in a byte array, in either byte order
 - [CRC-32](crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](hex.md) - Hexadecimal text of bytes and back
-- [MessagePack](msgpack.md) - MessagePack decoder
+- [MessagePack](msgpack.md) - MessagePack decoder and encoder
 - [Compression (zlib)](../compression/zlib.md) - DEFLATE and the zlib container (RFC 1950/1951)
 
 Back to the [Standard library](../../standard-library.md).

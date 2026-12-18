@@ -18,6 +18,12 @@ fn check(u8[] buf) ~ | StdError:
                     println("BadUtf8({off})")
                 MpError.Trailing(p) ->
                     println("Trailing({p})")
+                MpError.BadTimestamp(n) ->
+                    println("BadTimestamp({n})")
+                MpError.TooLarge(n) ->
+                    println("TooLarge({n})")
+                MpError.TooDeep(off) ->
+                    println("TooDeep({off})")
     return Result.Ok(~)
 
 fn run_test() i32 | StdError:

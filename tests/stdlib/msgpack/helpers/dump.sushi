@@ -38,6 +38,12 @@ fn run_tool(peek string[] args) i32 | StdError:
                             println("BadUtf8({off})")
                         MpError.Trailing(p) ->
                             println("Trailing({p})")
+                        MpError.BadTimestamp(n) ->
+                            println("BadTimestamp({n})")
+                        MpError.TooLarge(n) ->
+                            println("TooLarge({n})")
+                        MpError.TooDeep(off) ->
+                            println("TooDeep({off})")
                     return Result.Ok(1)
         Result.Err(_) ->
             println("cannot open {path}")

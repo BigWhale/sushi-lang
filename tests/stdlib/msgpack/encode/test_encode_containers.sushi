@@ -1,0 +1,74 @@
+# encode writes an array and a map with the smallest count prefix: fixarray and fixmap up
+# to 15, then 16 and 32 bit counts. Map keys of any kind are written, duplicate keys
+# stay, and the pairs keep their order.
+# EXPECT_STDOUT_EXACT: "arr 0: 90\narr 15: 9f000000000000000000000000000000\narr 16: dc001000000000000000000000000000000000\narr 65535: dcffffc0c0c0c0c0..+65538\narr 65536: dd00010000c0c0c0..+65541\nmap 0: 80\nmap 15: 8f00000101020203..+31\nmap 16: de00100000010102..+35\nmap 65536: df0001000000c001..+261765\nnested: 919190\nmixed: 92019202c0\nnil key: 81c001\narr key: 819101c3\norder: 82a16201a16102\ndup keys: 82a16101a16102\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn show(u8[] b) string:
+    if (b.len() <= 24):
+        return hex(b)
+    return "{hex(b[0..8])}..+{b.len()}"
+
+fn line(string name, MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) -> println("{name}: {show(b)}")
+        Result.Err(e) -> println("{name}: error {e}")
+
+fn zeros(i64 n) MsgValue:
+    let MsgValue[] items = from([])
+    foreach(_ in 0..n):
+        items.push(MsgValue.Int(0))
+    return MsgValue.Arr(items)
+
+fn nils(i64 n) MsgValue:
+    let MsgValue[] items = from([])
+    foreach(_ in 0..n):
+        items.push(MsgValue.Nil())
+    return MsgValue.Arr(items)
+
+fn counting(i64 n) MsgValue:
+    let (MsgValue, MsgValue)[] pairs = from([])
+    foreach(i in 0..n):
+        pairs.push((MsgValue.Int(i), MsgValue.Int(i)))
+    return MsgValue.Map(pairs)
+
+fn to_nil(i64 n) MsgValue:
+    let (MsgValue, MsgValue)[] pairs = from([])
+    foreach(i in 0..n):
+        pairs.push((MsgValue.Int(i), MsgValue.Nil()))
+    return MsgValue.Map(pairs)
+
+fn main() i32:
+    line("arr 0", zeros(0))
+    line("arr 15", zeros(15))
+    line("arr 16", zeros(16))
+    line("arr 65535", nils(65535))
+    line("arr 65536", nils(65536))
+    line("map 0", counting(0))
+    line("map 15", counting(15))
+    line("map 16", counting(16))
+    line("map 65536", to_nil(65536))
+    let MsgValue[] empty = from([])
+    let MsgValue[] one = from([MsgValue.Arr(empty)])
+    line("nested", MsgValue.Arr(from([MsgValue.Arr(one)])))
+    let MsgValue[] inner = from([MsgValue.Int(2), MsgValue.Nil()])
+    line("mixed", MsgValue.Arr(from([MsgValue.Int(1), MsgValue.Arr(inner)])))
+    line("nil key", MsgValue.Map(from([(MsgValue.Nil(), MsgValue.Int(1))])))
+    let MsgValue[] key = from([MsgValue.Int(1)])
+    line("arr key", MsgValue.Map(from([(MsgValue.Arr(key), MsgValue.Bool(true))])))
+    line("order", MsgValue.Map(from([(MsgValue.Str("b"), MsgValue.Int(1)),
+                                     (MsgValue.Str("a"), MsgValue.Int(2))])))
+    line("dup keys", MsgValue.Map(from([(MsgValue.Str("a"), MsgValue.Int(1)),
+                                        (MsgValue.Str("a"), MsgValue.Int(2))])))
+    return 0
