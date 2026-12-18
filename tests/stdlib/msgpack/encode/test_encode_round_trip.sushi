@@ -1,0 +1,43 @@
+# decode(encode(v)) gives v back for a tree that holds each variant, nested in arrays
+# and maps. A UInt stays a UInt only above the i64 maximum, so the tree holds such a one.
+# EXPECT_STDOUT_EXACT: "[nil,true,false,-9223372036854775808,9223372036854775807,18446744073709551615u,f64(4609434218613702656),"café",bin(0,255),ext(-5,bin(1,2,3)),ts(-1,999999999),{"a":[1,{nil:ts(1700000000,0)}],[2]:ext(0,bin())}]\nequal: true\nsame text: true\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn tree() MsgValue:
+    let (MsgValue, MsgValue)[] deep = from([(MsgValue.Nil(), MsgValue.Timestamp(1700000000, 0))])
+    let MsgValue[] list = from([MsgValue.Int(1), MsgValue.Map(deep)])
+    let MsgValue[] key = from([MsgValue.Int(2)])
+    let (MsgValue, MsgValue)[] pairs = from([
+        (MsgValue.Str("a"), MsgValue.Arr(list)),
+        (MsgValue.Arr(key), MsgValue.Ext(0, from([])))
+    ])
+    let MsgValue[] items = from([
+        MsgValue.Nil(),
+        MsgValue.Bool(true),
+        MsgValue.Bool(false),
+        MsgValue.Int(-9223372036854775807 - 1),
+        MsgValue.Int(9223372036854775807),
+        MsgValue.UInt(18446744073709551615),
+        MsgValue.Float(1.5),
+        MsgValue.Str("caf\u00e9"),
+        MsgValue.Bin(from([0, 255])),
+        MsgValue.Ext(-5, from([1, 2, 3])),
+        MsgValue.Timestamp(-1, 999999999),
+        MsgValue.Map(pairs)
+    ])
+    return MsgValue.Arr(items)
+
+fn main() i32:
+    let MsgValue v = tree()
+    println(v.text())
+    match encode(peek v):
+        Result.Ok(b) ->
+            match decode(b):
+                Result.Ok(w) ->
+                    println("equal: {w == v}")
+                    println("same text: {w.text() == v.text()}")
+                Result.Err(e) -> println("decode error {e}")
+        Result.Err(e) -> println("encode error {e}")
+    return 0

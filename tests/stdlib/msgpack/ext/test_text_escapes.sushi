@@ -1,0 +1,20 @@
+# text() escapes a string: a double quote, a backslash, a newline, a tab, a carriage
+# return, and each other control character as \u00XX. Text that is not ASCII stays as it
+# is. The rule holds for a map key too. Ext and Timestamp have their own forms. The
+# fixture prints each backslash as <bs>, because the directive reads \n as a newline.
+# EXPECT_STDOUT_EXACT: ""a<bs>"b<bs><bs>c<bs>nd<bs>te<bs>rf<bs>u0001g<bs>u001fh<bs>u007f"\n"café"\n{"k<bs>"":"<bs>n"}\next(-1,bin(1,2))\nts(-62135596800,5)\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn shown(MsgValue v) string:
+    return v.text().replace("\\", "<bs>")
+
+fn main() i32:
+    println(shown(MsgValue.Str("a\"b\\c\nd\te\rf\u0001g\u001fh\u007f")))
+    println(shown(MsgValue.Str("caf\u00e9")))
+    let MsgValue m = MsgValue.Map(from([(MsgValue.Str("k\""), MsgValue.Str("\n"))]))
+    println(shown(m))
+    println(MsgValue.Ext(-1, from([1, 2])).text())
+    println(MsgValue.Timestamp(-62135596800, 5).text())
+    return 0

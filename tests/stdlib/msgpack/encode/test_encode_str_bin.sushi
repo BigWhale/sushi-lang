@@ -1,0 +1,38 @@
+# encode writes a str and a bin with the smallest length prefix: fixstr up to 31 bytes,
+# then str 8/16/32; bin 8/16/32. The length counts bytes, not characters. A long value
+# shows its first 8 bytes and its total length.
+# EXPECT_STDOUT_EXACT: "str 0: a0\nstr 1: a178\nstr 31: bf78787878787878..+32\nstr 32: d920787878787878..+34\nstr 255: d9ff787878787878..+257\nstr 256: da01007878787878..+259\nstr 65535: daffff7878787878..+65538\nstr 65536: db00010000787878..+65541\nbin 0: c400\nbin 1: c40100\nbin 31: c41f000000000000..+33\nbin 32: c420000000000000..+34\nbin 255: c4ff000000000000..+257\nbin 256: c501000000000000..+259\nbin 65535: c5ffff0000000000..+65538\nbin 65536: c600010000000000..+65541\nstr cafe: a5636166c3a9\nstr clef: a4f09d849e\nstr e16: d920c3a9c3a9c3a9..+34\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn show(u8[] b) string:
+    if (b.len() <= 24):
+        return hex(b)
+    return "{hex(b[0..8])}..+{b.len()}"
+
+fn line(string name, MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) -> println("{name}: {show(b)}")
+        Result.Err(e) -> println("{name}: error {e}")
+
+fn main() i32:
+    let i64[] sizes = from([0, 1, 31, 32, 255, 256, 65535, 65536])
+    foreach(n in sizes.iter()):
+        line("str {n}", MsgValue.Str("x".repeat(n)))
+    foreach(n in sizes.iter()):
+        let u8[] zeros = from([0; n])
+        line("bin {n}", MsgValue.Bin(zeros))
+    line("str cafe", MsgValue.Str("caf\u00e9"))
+    line("str clef", MsgValue.Str("𝄞"))
+    line("str e16", MsgValue.Str("\u00e9".repeat(16)))
+    return 0

@@ -1,0 +1,39 @@
+# encode writes each float as float64 (cb and the 8 bytes of its bits), never float32.
+# The bits go through decode unchanged: zero, negative zero, a subnormal, both
+# infinities and a NaN with a payload.
+# EXPECT_STDOUT_EXACT: "f64(0): cb0000000000000000 same\nf64(9223372036854775808): cb8000000000000000 same\nf64(4609434218613702656): cb3ff8000000000000 same\nf64(1): cb0000000000000001 same\nf64(9218868437227405312): cb7ff0000000000000 same\nf64(18442240474082181120): cbfff0000000000000 same\nf64(9221120237041090561): cb7ff8000000000001 same\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn line(MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) ->
+            let string back = "missing"
+            match decode(b):
+                Result.Ok(w) ->
+                    if (w.text() == v.text()):
+                        back := "same"
+                    else:
+                        back := w.text()
+                Result.Err(e) ->
+                    back := "error {e}"
+            println("{v.text()}: {hex(b)} {back}")
+        Result.Err(e) -> println("{v.text()}: error {e}")
+
+fn main() i32:
+    let u64[] bits = from([0, 0x8000_0000_0000_0000, 0x3ff8_0000_0000_0000, 1,
+                           0x7ff0_0000_0000_0000, 0xfff0_0000_0000_0000,
+                           0x7ff8_0000_0000_0001])
+    foreach(b in bits.iter()):
+        line(MsgValue.Float(f64.from_bits(b)))
+    return 0
