@@ -6,6 +6,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **The Sushi Lang icon.** A nigiri in the brand colours, drawn as an original SVG
+  (`assets/icon/sushi.svg`, and a tile form `sushi-tile.svg`). `assets/icon/make_icons.py`
+  makes each other file from the two masters: the logo (the tile) and the favicon of the manual, and the
+  file icon and the extension icon of the VS Code extension. The manual shows it in place of
+  the emoji.
 - **`<encoding/toml>`: a TOML 1.1.0 decoder and encoder, written in Sushi.** `decode(string)` and
   `decode_bytes(u8[])` give the root `TomlTable`; a table keeps its keys in the file order.
   `TomlValue` has seven kinds (`Str`, `Int`, `Float`, `Bool`, `DateTime`, `Arr`, `Table`),
