@@ -7,10 +7,9 @@ description = "Sushi language support: syntax highlighting, brackets, indentatio
 repository = "https://github.com/BigWhale/sushi-lang"
 
 # The grammar lives in this repository, in editor-support/tree-sitter-sushi.
-# `rev` must be a commit that contains the grammar: set it to the merge commit of the
-# change that adds or changes the grammar. Until then, the value below is a
-# placeholder. For a local install, see README.md.
+# `rev` must be a commit that contains the grammar. After a change to the grammar, set it
+# to a commit that contains the change. For a local install, see README.md.
 [grammars.sushi]
 repository = "https://github.com/BigWhale/sushi-lang"
-rev = "0000000000000000000000000000000000000000"
+rev = "08180dcb56c395f65eb19505d419fcdaea9e989e"
 path = "editor-support/tree-sitter-sushi"

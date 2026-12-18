@@ -42,15 +42,14 @@ gets the WASI SDK for this compile itself. Thus:
   `src/tree_sitter/` are in the repository. Run `tree-sitter generate` again and commit
   them after each change to `grammar.js`.
 
-The value of `rev` in `extension.toml` is a placeholder. After the merge of the change
-that adds or changes the grammar, set `rev` to the merge commit on `main`.
+After a change to the grammar, set `rev` to a commit that contains the change. The commit
+can be on the branch of the pull request: GitHub keeps such a commit after a squash merge.
 
 ## Install as a dev extension
 
 ### After the merge (GitHub)
 
-1. Make sure that `rev` in `extension.toml` is a commit on `main` that contains the
-   grammar.
+1. Make sure that `rev` in `extension.toml` is a commit that contains the current grammar.
 2. In Zed, open the command palette and run `zed: install dev extension`.
 3. Select the directory `editor-support/zed` of your checkout.
 4. Open a `.sushi` file. The language selector in the status bar shows `Sushi`.
