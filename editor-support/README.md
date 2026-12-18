@@ -1,6 +1,7 @@
 # Sushi Language Editor Support
 
-This directory contains syntax highlighting grammars for the Sushi programming language.
+This directory contains editor support for the Sushi programming language: TextMate
+grammars, a Tree-sitter grammar, and a Zed extension.
 
 ## Available Editors
 
@@ -24,6 +25,23 @@ Install the generated `.vsix` file in VS Code.
 - String interpolation and documentation block highlighting
 - Bracket matching and indentation rules
 
+### [Zed](./zed/)
+
+Zed extension with a Tree-sitter grammar ([`tree-sitter-sushi`](./tree-sitter-sushi/)).
+
+**Quick Install:**
+
+In Zed, run `zed: install dev extension` and select `editor-support/zed`. Zed gets the
+grammar from the commit that `extension.toml` names. The steps for a local repository are
+in [`zed/README.md`](./zed/README.md).
+
+**Features:**
+- Syntax highlighting from a full syntax tree
+- Bracket matching, auto-close and comment toggling (`#`)
+- Automatic indentation after `:` and `->`
+- File outline (functions, types, perks, extensions, constants, FFI blocks)
+- Vim text objects for functions, types and comments
+
 ### [JetBrains IDEs](./jetbrains/) (TextMate Bundle)
 
 TextMate bundle for IntelliJ IDEA, PyCharm, WebStorm, CLion, and other JetBrains IDEs.
@@ -41,7 +59,7 @@ Restart your IDE after copying the bundle.
 
 ## Supported Language Features
 
-Both grammars highlight:
+The TextMate grammars highlight:
 
 - **Documentation blocks and comments**: `##: ... :##` blocks (with `- Parameter`, `- Returns`, `- Errors`, and `- Example` tags) and `#` line comments
 - **Keywords**: `fn`, `extend`, `with`, `let`, `const`, `var`, `struct`, `enum`, `error`, `perk`, `use`, `public`, `opaque`, `static`, `unsafe`, `external`, `link`, `because`, `dont_panic`, `if`, `elif`, `else`, `while`, `foreach`, `expand`, `in`, `match`, `break`, `continue`, `return`, `assert`, `print`, `println`, `new`, `from`, `as`, `and`, `or`, `xor`, `not`, `peek`, `poke`, `nom`
@@ -75,17 +93,19 @@ fn main() i32:
 
 ## Editor Comparison
 
-| Feature | VS Code | JetBrains (TextMate) |
-|---|---|---|
-| Syntax highlighting | Yes | Yes |
-| Auto-closing brackets | Yes | Yes (IDE default) |
-| Comment toggling | Yes | Yes (IDE default) |
-| String interpolation | Yes | Yes |
-| Documentation blocks | Yes | Yes |
-| Code completion | No | No |
-| Go to definition | No | No |
+| Feature | VS Code | JetBrains (TextMate) | Zed (Tree-sitter) |
+|---|---|---|---|
+| Syntax highlighting | Yes | Yes | Yes |
+| Auto-closing brackets | Yes | Yes (IDE default) | Yes |
+| Comment toggling | Yes | Yes (IDE default) | Yes |
+| String interpolation | Yes | Yes | Yes |
+| Documentation blocks | Yes | Yes | Yes |
+| File outline | No | No | Yes |
+| Syntax-aware indentation | No | No | Yes |
+| Code completion | No | No | No |
+| Go to definition | No | No | No |
 
-> **Note**: Both packages provide syntax highlighting only.
+> **Note**: No package has a language server. They do not give completion or navigation.
 
 ## License
 

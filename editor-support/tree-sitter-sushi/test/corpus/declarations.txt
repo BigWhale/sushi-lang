@@ -1,0 +1,454 @@
+================================================================================
+Use declarations
+================================================================================
+
+use <io/fs>
+use <lib/zlib/crc> as crc
+public use "shapes"
+use <io/error>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (use_declaration
+    (stdlib_path
+      (path_segment
+        (identifier))
+      (path_segment
+        (identifier))))
+  (use_declaration
+    (library_path
+      (path_segment
+        (identifier))
+      (path_segment
+        (identifier)))
+    (identifier))
+  (use_declaration
+    (visibility)
+    (string
+      (string_content)))
+  (use_declaration
+    (stdlib_path
+      (path_segment
+        (identifier))
+      (path_segment
+        (identifier)))))
+
+================================================================================
+Constants and unit variables
+================================================================================
+
+##: The answer. :##
+public const i32 ANSWER = 42
+const i32[3] PRIMES = [2, 3, 5]
+var List@(string) log = List.new()
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (doc_block)
+  (const_declaration
+    (visibility)
+    (primitive_type)
+    (identifier)
+    (integer))
+  (const_declaration
+    (array_type
+      (primitive_type)
+      (integer))
+    (identifier)
+    (array_literal
+      (array_element
+        (integer))
+      (array_element
+        (integer))
+      (array_element
+        (integer))))
+  (var_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (primitive_type)))
+    (identifier)
+    (call_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (arguments))))
+
+================================================================================
+Structs with generics and doc blocks
+================================================================================
+
+public opaque struct Pair@(T, U: Eq + Hashable):
+    ##:
+    The first value.
+    :##
+    T first
+    U second
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_definition
+    (visibility)
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)
+        (perk_constraints
+          (perk_constraint
+            (type_identifier))
+          (perk_constraint
+            (type_identifier)))))
+    (field_list
+      (doc_block)
+      (field_declaration
+        (type_identifier)
+        (identifier))
+      (field_declaration
+        (type_identifier)
+        (identifier)))))
+
+================================================================================
+Enums and error types
+================================================================================
+
+enum Shape:
+    Circle(f64)
+    Rect(f64, f64)
+    Empty
+
+public error ParseError:
+    Empty
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_definition
+    (type_identifier)
+    (variant_list
+      (enum_variant
+        (identifier)
+        (primitive_type))
+      (enum_variant
+        (identifier)
+        (primitive_type)
+        (primitive_type))
+      (enum_variant
+        (identifier))))
+  (error_definition
+    (visibility)
+    (type_identifier)
+    (variant_list
+      (enum_variant
+        (identifier)))))
+
+================================================================================
+Perks
+================================================================================
+
+perk Shape: Named:
+    fn grow(Self other) Self
+    static fn unit() Self
+    fn describe() string:
+        return "shape"
+
+perk Key: Hashable + Eq
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (perk_definition
+    (type_identifier)
+    (perk_constraints
+      (perk_constraint
+        (type_identifier)))
+    (perk_body
+      (perk_method
+        (method_identifier)
+        (parameters
+          (parameter
+            (type_identifier)
+            (identifier)))
+        (type_identifier))
+      (perk_method
+        (method_identifier)
+        (parameters)
+        (type_identifier))
+      (perk_method
+        (method_identifier)
+        (parameters)
+        (primitive_type)
+        (block
+          (return_statement
+            (string
+              (string_content)))))))
+  (perk_definition
+    (type_identifier)
+    (perk_constraints
+      (perk_constraint
+        (type_identifier))
+      (perk_constraint
+        (type_identifier)))))
+
+================================================================================
+Extensions, implementations and conversions
+================================================================================
+
+public extend i32 doubled() i32:
+    return self * 2
+
+extend Crate static empty() Crate:
+    return Crate(0)
+
+extend@(T) List@(T) mapv@(U)(fn(T) -> U f) List@(U):
+    return out
+
+extend Crate with Named:
+    fn name() string:
+        return "crate"
+
+extend Crate with Tagged
+
+extend ParseError as AppError:
+    return AppError.Parse(self)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extension_definition
+    (visibility)
+    (primitive_type)
+    (method_identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (return_statement
+        (binary_expression
+          (identifier)
+          (integer)))))
+  (extension_definition
+    (type_identifier)
+    (method_identifier)
+    (parameters)
+    (type_identifier)
+    (block
+      (return_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (integer))))))
+  (extension_definition
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (method_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (function_type
+          (type_identifier)
+          (type_identifier))
+        (identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (block
+      (return_statement
+        (identifier))))
+  (perk_implementation
+    (type_identifier)
+    (perk_constraint
+      (type_identifier))
+    (implementation_body
+      (implementation_method
+        (method_identifier)
+        (parameters)
+        (primitive_type)
+        (block
+          (return_statement
+            (string
+              (string_content)))))))
+  (perk_implementation
+    (type_identifier)
+    (perk_constraint
+      (type_identifier)))
+  (conversion_definition
+    (type_identifier)
+    (type_identifier)
+    (block
+      (return_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (identifier)))))))
+
+================================================================================
+External blocks
+================================================================================
+
+unsafe external "C" link "z", "m" as zlib because "CRC-32 from zlib":
+    fn crc32(u64 crc, string buf, u32 len) u64 = "crc32"
+    fn printf(string fmt, ...) i32 = "printf"
+    var i32 errno_value = platform.ERRNO
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (external_block
+    (string
+      (string_content))
+    (string
+      (string_content))
+    (string
+      (string_content))
+    (identifier)
+    (string
+      (string_content))
+    (external_body
+      (external_function
+        (identifier)
+        (external_parameters
+          (parameter
+            (primitive_type)
+            (identifier))
+          (parameter
+            (primitive_type)
+            (identifier))
+          (parameter
+            (primitive_type)
+            (identifier)))
+        (primitive_type)
+        (string
+          (string_content)))
+      (external_function
+        (identifier)
+        (external_parameters
+          (parameter
+            (primitive_type)
+            (identifier))
+          (variadic_marker))
+        (primitive_type)
+        (string
+          (string_content)))
+      (external_variable
+        (primitive_type)
+        (identifier)
+        (scoped_identifier
+          (identifier)
+          (identifier))))))
+
+================================================================================
+Functions with modes and the error channel
+================================================================================
+
+fn divide(i32 a, i32 b) i32 | DivError:
+    return Result.Ok(a / b)
+
+fn fail(string msg) !:
+    exit(1)
+
+fn emit@(W: Writer)(poke W dst, nom string line, ...i32 rest) ~ | IoError:
+    return Result.Ok(~)
+
+fn fast(i32[] xs) i32 dont_panic because "the index is checked":
+    return xs[0]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier))
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (primitive_type)
+    (error_channel
+      (type_identifier))
+    (block
+      (return_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (binary_expression
+              (identifier)
+              (identifier)))))))
+  (function_definition
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (never_type)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (integer))))))
+  (function_definition
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (perk_constraints
+          (perk_constraint
+            (type_identifier)))))
+    (parameters
+      (parameter
+        (reference_type
+          (borrow_mode)
+          (type_identifier))
+        (identifier))
+      (parameter
+        (nom)
+        (primitive_type)
+        (identifier))
+      (variadic_parameter
+        (primitive_type)
+        (identifier)))
+    (blank_type)
+    (error_channel
+      (type_identifier))
+    (block
+      (return_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (blank))))))
+  (function_definition
+    (identifier)
+    (parameters
+      (parameter
+        (array_type
+          (primitive_type))
+        (identifier)))
+    (primitive_type)
+    (dont_panic
+      (string
+        (string_content)))
+    (block
+      (return_statement
+        (index_expression
+          (identifier)
+          (integer))))))

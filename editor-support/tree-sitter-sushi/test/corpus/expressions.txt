@@ -1,0 +1,275 @@
+================================================================================
+Operator precedence
+================================================================================
+
+fn main() i32:
+    let x = a + b * c << 2 == d or not e and f
+    let y = a as i64 + 1
+    let z = 0..n
+    return -x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (identifier)
+                (binary_expression
+                  (identifier)
+                  (identifier)))
+              (integer))
+            (identifier))
+          (binary_expression
+            (unary_expression
+              (identifier))
+            (identifier))))
+      (let_statement
+        (identifier)
+        (binary_expression
+          (cast_expression
+            (identifier)
+            (primitive_type))
+          (integer)))
+      (let_statement
+        (identifier)
+        (range_expression
+          (integer)
+          (identifier)))
+      (return_statement
+        (unary_expression
+          (identifier))))))
+
+================================================================================
+Postfix forms
+================================================================================
+
+fn main() i32:
+    let a = identity@(i32)(5)
+    let b = xs.get(0).or_err(nom StdError.Error)??
+    let c = t.0
+    let d = arr[1..]
+    let e = arr[i]
+    let f = Pair(second: "a", first: 42)
+    let g = sum(xs...)
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (type_arguments
+            (primitive_type))
+          (arguments
+            (integer))))
+      (let_statement
+        (identifier)
+        (try_expression
+          (call_expression
+            (field_expression
+              (call_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments
+                  (integer)))
+              (field_identifier))
+            (arguments
+              (nom_argument
+                (nom)
+                (field_expression
+                  (identifier)
+                  (field_identifier)))))
+          (try_operator)))
+      (let_statement
+        (identifier)
+        (tuple_index_expression
+          (identifier)
+          (integer)))
+      (let_statement
+        (identifier)
+        (slice_expression
+          (identifier)
+          (integer)))
+      (let_statement
+        (identifier)
+        (index_expression
+          (identifier)
+          (identifier)))
+      (let_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (named_argument
+              (identifier)
+              (string
+                (string_content)))
+            (named_argument
+              (identifier)
+              (integer)))))
+      (let_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (spread_argument
+              (identifier)))))
+      (return_statement
+        (integer)))))
+
+================================================================================
+Literals
+================================================================================
+
+fn main() i32:
+    let a = [1, 0xFF, 0b1010, 0o17, 1_000, 2.5e3]
+    let b = from([0; n])
+    let c = 'x'
+    let d = a'\n'
+    let e = "Mostly Harmless, {name}!\n"
+    let f = "{xs.join(", ")}"
+    let g = new()
+    let h = (1, "two", 3.0)
+    let i = i32.zero()
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (identifier)
+        (array_literal
+          (array_element
+            (integer))
+          (array_element
+            (integer))
+          (array_element
+            (integer))
+          (array_element
+            (integer))
+          (array_element
+            (integer))
+          (array_element
+            (float))))
+      (let_statement
+        (identifier)
+        (from_expression
+          (array_literal
+            (array_element
+              (integer)
+              (identifier)))))
+      (let_statement
+        (identifier)
+        (char))
+      (let_statement
+        (identifier)
+        (byte))
+      (let_statement
+        (identifier)
+        (string
+          (string_content)
+          (interpolation
+            (identifier))
+          (string_content)
+          (escape_sequence)))
+      (let_statement
+        (identifier)
+        (string
+          (interpolation
+            (call_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (arguments
+                (string
+                  (string_content)))))))
+      (let_statement
+        (identifier)
+        (new_expression))
+      (let_statement
+        (identifier)
+        (tuple_expression
+          (integer)
+          (string
+            (string_content))
+          (float)))
+      (let_statement
+        (identifier)
+        (call_expression
+          (field_expression
+            (primitive_type)
+            (field_identifier))
+          (arguments)))
+      (return_statement
+        (integer)))))
+
+================================================================================
+Lambdas
+================================================================================
+
+fn main() i32:
+    let a = xs.map(|x| x * 2)
+    let b = |~| 42
+    let c = |nom string s| s
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (identifier)
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (lambda
+              (lambda_parameters
+                (lambda_parameter
+                  (identifier)))
+              (binary_expression
+                (identifier)
+                (integer))))))
+      (let_statement
+        (identifier)
+        (lambda
+          (lambda_parameters)
+          (integer)))
+      (let_statement
+        (identifier)
+        (lambda
+          (lambda_parameters
+            (lambda_parameter
+              (nom)
+              (primitive_type)
+              (identifier)))
+          (identifier)))
+      (return_statement
+        (integer)))))

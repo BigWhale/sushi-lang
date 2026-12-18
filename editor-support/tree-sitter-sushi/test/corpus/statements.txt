@@ -1,0 +1,249 @@
+================================================================================
+Let statements and destructuring
+================================================================================
+
+fn main() i32:
+    let i32 a = 1
+    let b = nom c
+    let (i32 x, string y) = pair
+    let (i32, string) t = (1, "a")
+    let f = |i32 x| -> i32:
+        return x
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (primitive_type)
+        (identifier)
+        (integer))
+      (let_statement
+        (identifier)
+        (nom)
+        (identifier))
+      (let_destructure
+        (tuple_list
+          (tuple_element
+            (primitive_type)
+            (identifier))
+          (tuple_element
+            (primitive_type)
+            (identifier)))
+        (identifier))
+      (let_statement
+        (tuple_type
+          (tuple_list
+            (tuple_element
+              (primitive_type))
+            (tuple_element
+              (primitive_type))))
+        (identifier)
+        (tuple_expression
+          (integer)
+          (string
+            (string_content))))
+      (let_statement
+        (identifier)
+        (block_lambda
+          (lambda_parameters
+            (lambda_parameter
+              (primitive_type)
+              (identifier)))
+          (primitive_type)
+          (block
+            (return_statement
+              (identifier)))))
+      (return_statement
+        (integer)))))
+
+================================================================================
+Control flow
+================================================================================
+
+fn main() i32:
+    if (a > 1):
+        print("a")
+    elif (a == 1):
+        println("b")
+    else:
+        assert(false, "c")
+    while (true):
+        break
+    foreach(line?? in r.lines()):
+        continue
+    foreach((i32 k, string v) in pairs):
+        k := k + 1
+    expand(arg in args):
+        println(arg)
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (if_statement
+        (binary_expression
+          (identifier)
+          (integer))
+        (block
+          (print_statement
+            (string
+              (string_content))))
+        (elif_clause
+          (binary_expression
+            (identifier)
+            (integer))
+          (block
+            (print_statement
+              (string
+                (string_content)))))
+        (else_clause
+          (block
+            (assert_statement
+              (boolean)
+              (string
+                (string_content))))))
+      (while_statement
+        (boolean)
+        (block
+          (break_statement)))
+      (foreach_statement
+        (identifier)
+        (try_operator)
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments))
+        (block
+          (continue_statement)))
+      (foreach_statement
+        (tuple_list
+          (tuple_element
+            (primitive_type)
+            (identifier))
+          (tuple_element
+            (primitive_type)
+            (identifier)))
+        (identifier)
+        (block
+          (rebind_statement
+            (identifier)
+            (binary_expression
+              (identifier)
+              (integer)))))
+      (expand_statement
+        (identifier)
+        (identifier)
+        (block
+          (print_statement
+            (identifier))))
+      (return_statement
+        (integer)))))
+
+================================================================================
+Match statements
+================================================================================
+
+fn main() i32:
+    match nom r:
+        Result.Ok(nom rows) -> eat(nom rows)
+        Result.Err(_) ->
+            println("Failed")
+        geo.Sign.Plus -> return 1
+        0x80..=0x8f | -1 -> return 2
+        'a'..='z' -> return 3
+        (1, _) -> return 4
+        Maybe.Some(Own(peek v)) -> return 5
+        _ -> return 0
+    return 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (match_statement
+        (nom)
+        (identifier)
+        (match_arm
+          (enum_pattern
+            (type_identifier)
+            (variant_identifier)
+            (binding_pattern
+              (nom)
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments
+                (nom_argument
+                  (nom)
+                  (identifier))))))
+        (match_arm
+          (enum_pattern
+            (type_identifier)
+            (variant_identifier)
+            (wildcard))
+          (block
+            (print_statement
+              (string
+                (string_content)))))
+        (match_arm
+          (enum_pattern
+            (identifier)
+            (type_identifier)
+            (variant_identifier))
+          (return_statement
+            (integer)))
+        (match_arm
+          (alternative_pattern
+            (range_pattern
+              (integer)
+              (integer))
+            (negative_literal
+              (integer)))
+          (return_statement
+            (integer)))
+        (match_arm
+          (range_pattern
+            (char)
+            (char))
+          (return_statement
+            (integer)))
+        (match_arm
+          (tuple_pattern
+            (integer)
+            (wildcard))
+          (return_statement
+            (integer)))
+        (match_arm
+          (enum_pattern
+            (type_identifier)
+            (variant_identifier)
+            (own_pattern
+              (type_identifier)
+              (binding_pattern
+                (borrow_mode)
+                (identifier))))
+          (return_statement
+            (integer)))
+        (match_arm
+          (wildcard)
+          (return_statement
+            (integer))))
+      (return_statement
+        (integer)))))
