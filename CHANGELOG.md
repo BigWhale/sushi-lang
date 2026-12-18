@@ -6,6 +6,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`<encoding/toml>`: a TOML 1.1.0 decoder, written in Sushi.** `decode(string)` and
+  `decode_bytes(u8[])` give the root `TomlTable`; a table keeps its keys in the file order.
+  `TomlValue` has seven kinds (`Str`, `Int`, `Float`, `Bool`, `DateTime`, `Arr`, `Table`),
+  and `TomlDateTime` has the four date and time forms. `TomlTable` has the readers `get`,
+  `get_str`, `get_int`, `get_float`, `get_bool`, `get_arr`, `get_table`, `get_datetime`
+  and `at(path)`, and `set` and `remove`. A `TomlError` carries the line and the column of
+  the fault (the column counts characters); `position()` gives them. The decoder refuses a
+  leap second, nests 128 levels at most, and never traps on bad input. It passes every
+  TOML 1.1.0 case of `toml-test` v2.2.0, which the corpus fixtures run.
 - **`Sha256`, `Sha512`, `Crc32` and `StringBuilder` implement `Writer`.** A generic over
   `Writer` can hash, check or collect what it writes. Each type writes only `write_bytes`:
   the hashers give the bytes to `update`, and every write gives `Ok`. The builder refuses

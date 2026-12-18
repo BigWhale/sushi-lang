@@ -94,25 +94,52 @@ extend TomlTable with Default:
 
 ##: Why a document did not decode, or why a table did not encode. :##
 public error TomlError:
-    ##: A character that the grammar does not allow here. The payload is the line and the column. :##
+    ##:
+    A character that the grammar does not allow here. The payload is the line and the
+    column.
+    :##
     UnexpectedChar(i64, i64)
-    ##: The input ended inside a value, a key or a header. The payload is the line and the column. :##
+    ##:
+    The input ended inside a value, a key or a header. The payload is the line and the
+    column.
+    :##
     UnexpectedEof(i64, i64)
-    ##: A control character in a string or a comment, or a carriage return with no line feed after it. The payload is the line and the column. :##
+    ##:
+    A control character in a string or a comment, or a carriage return with no line feed
+    after it. The payload is the line and the column.
+    :##
     ControlChar(i64, i64)
-    ##: A string with no end, or a multi-line string as a key. The payload is the line and the column. :##
+    ##:
+    A string with no end, or a multi-line string as a key. The payload is the line and the
+    column.
+    :##
     BadString(i64, i64)
-    ##: An unknown escape, or an escape of a surrogate or of a code point above U+10FFFF. The payload is the line and the column. :##
+    ##:
+    An unknown escape, or an escape of a surrogate or of a code point above U+10FFFF. The
+    payload is the line and the column.
+    :##
     BadEscape(i64, i64)
-    ##: A number that the grammar refuses, or an integer out of the `i64` range. The payload is the line and the column. :##
+    ##:
+    A number that the grammar refuses, or an integer out of the `i64` range. The payload is
+    the line and the column.
+    :##
     BadNumber(i64, i64)
-    ##: A date or a time that the grammar refuses, or a field out of its range. The payload is the line and the column. :##
+    ##:
+    A date or a time that the grammar refuses, or a field out of its range. The payload is
+    the line and the column.
+    :##
     BadDateTime(i64, i64)
     ##: A key that the table has already. The payload is the line and the column. :##
     DuplicateKey(i64, i64)
-    ##: A header or a dotted key on a table that the document defined already in a different way. The payload is the line and the column. :##
+    ##:
+    A header or a dotted key on a table that the document defined already in a different
+    way. The payload is the line and the column.
+    :##
     TableRedefined(i64, i64)
-    ##: Arrays, inline tables or tables nest more than 128 levels. The payload is the line and the column. :##
+    ##:
+    Arrays, inline tables or tables nest more than 128 levels. The payload is the line and
+    the column.
+    :##
     TooDeep(i64, i64)
     ##: The bytes are not UTF-8. The payload is the byte offset of the first bad sequence. :##
     BadUtf8(i64)
