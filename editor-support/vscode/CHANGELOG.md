@@ -5,6 +5,7 @@ All notable changes to the Sushi language extension are recorded in this file.
 ## [Unreleased]
 
 ### Added
+- The Sushi Lang icon: the file icon of `.sushi` files (`icon.png`) and the icon of the extension (`icon-tile.png`)
 - Documentation block highlighting (`##: ... :##`) with `- Parameter`, `- Returns`, `- Errors`, and `- Example` tags
 - Char literal highlighting (`'x'`) and updated string escapes (`\0`, `\'`, `\{`, `\}`, `\xNN`, `\uNNNN`)
 - Byte literal highlighting (`a'x'` and its escapes)
