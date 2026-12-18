@@ -1,0 +1,18 @@
+# Tables: headers, a parent made implicit and defined later, dotted keys, quoted and empty
+# keys, white space in a header, arrays of tables and arrays of tables inside them, and a
+# header under a table that dotted keys made.
+# EXPECT_STDOUT_EXACT: "{ a = { x = 1, b = { y = 2 } } }\n{ a = { b = { x = 1 }, y = 2 } }\n{ a = { b = { c = 1 }, d = 2 } }\n{ "a b" = { c = 1 }, q = { r = { s = 2 } }, "" = { "" = 3 } }\n{ a = [{ x = 1 }, { x = 2 }] }\n{ a = [{ b = [{ x = 1 }] }, { b = [{ x = 2 }, { x = 3 }] }] }\n{ fruit = { apple = { color = "red", taste = { sweet = true }, texture = { smooth = true } } } }\n{ x = 1, t = { y = 2 } }\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("[a]\nx = 1\n[a.b]\ny = 2\n")
+    show("[a.b]\nx = 1\n[a]\ny = 2\n")
+    show("a.b.c = 1\na . d = 2\n")
+    show("\"a b\".'c' = 1\n[ q . \"r\" ]\ns = 2\n[\"\"]\n\"\" = 3\n")
+    show("[[a]]\nx = 1\n[[a]]\nx = 2\n")
+    show("[[a]]\n[[a.b]]\nx = 1\n[[a]]\n[[a.b]]\nx = 2\n[[a.b]]\nx = 3\n")
+    show("[fruit]\napple.color = \"red\"\napple.taste.sweet = true\n[fruit.apple.texture]\nsmooth = true\n")
+    show("x = 1\n  [t]  # header\n  y = 2\n")
+    return 0

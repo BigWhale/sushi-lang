@@ -1,0 +1,22 @@
+# encode writes the four date and time forms: always the seconds, the fraction only when it
+# is not zero and with no trailing zero, `Z` for a zero offset, else `+HH:MM` or `-HH:MM`.
+# EXPECT_STDOUT_EXACT: "odt = 1979-05-27T07:32:00Z\nodt_frac = 1979-05-27T00:32:00.5-07:00\nodt_half = 2000-02-29T23:59:59.123456789+05:30\nodt_neg = 0000-01-01T00:00:00-00:30\nldt = 1979-05-27T07:32:00.000001\nld = 9999-12-31\nlt = 07:32:00\nlt_frac = 00:00:00.01\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/emit"
+
+fn main() i32:
+    let TomlDate d = TomlDate(1979, 5, 27)
+    let TomlTable t = TomlTable.new()
+    t.set("odt", nom TomlValue.DateTime(TomlDateTime.Offset(d, TomlTime(7, 32, 0, 0), 0)))
+    t.set("odt_frac", nom TomlValue.DateTime(TomlDateTime.Offset(d, TomlTime(0, 32, 0, 500000000), -420)))
+    t.set("odt_half", nom TomlValue.DateTime(TomlDateTime.Offset(TomlDate(2000, 2, 29), TomlTime(23, 59, 59, 123456789), 330)))
+    t.set("odt_neg", nom TomlValue.DateTime(TomlDateTime.Offset(TomlDate(0, 1, 1), TomlTime(0, 0, 0, 0), -30)))
+    t.set("ldt", nom TomlValue.DateTime(TomlDateTime.Local(d, TomlTime(7, 32, 0, 1000))))
+    t.set("ld", nom TomlValue.DateTime(TomlDateTime.LocalDate(TomlDate(9999, 12, 31))))
+    t.set("lt", nom TomlValue.DateTime(TomlDateTime.LocalTime(TomlTime(7, 32, 0, 0))))
+    t.set("lt_frac", nom TomlValue.DateTime(TomlDateTime.LocalTime(TomlTime(0, 0, 0, 10000000))))
+    emit(t)
+    println(round_trips(t))
+    return 0

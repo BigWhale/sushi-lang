@@ -1,7 +1,7 @@
 # Decode errors are values, not exits. Each case prints the matched error arm:
-# empty input, truncated payloads, unsupported tags (0xc1, ext, fixext),
-# invalid UTF-8 in a str payload, and trailing bytes after the root value.
-# EXPECT_STDOUT_EXACT: "Truncated(0)\nTruncated(1)\nTruncated(1)\nUnsupported(193)\nUnsupported(212)\nUnsupported(199)\nBadUtf8(2)\nTrailing(1)\nTruncated(2)\nTruncated(2)\n"
+# empty input, truncated payloads, the unsupported tag 0xc1, a fixext and an ext that
+# decode, invalid UTF-8 in a str payload, and trailing bytes after the root value.
+# EXPECT_STDOUT_EXACT: "Truncated(0)\nTruncated(1)\nTruncated(1)\nUnsupported(193)\next(1,bin(2))\next(5,bin(255))\nBadUtf8(2)\nTrailing(1)\nTruncated(2)\nTruncated(2)\n"
 # EXPECT_NO_LEAKS: true
 
 use <encoding/msgpack>
@@ -20,6 +20,12 @@ fn check(u8[] buf) ~ | StdError:
                     println("BadUtf8({off})")
                 MpError.Trailing(p) ->
                     println("Trailing({p})")
+                MpError.BadTimestamp(n) ->
+                    println("BadTimestamp({n})")
+                MpError.TooLarge(n) ->
+                    println("TooLarge({n})")
+                MpError.TooDeep(off) ->
+                    println("TooDeep({off})")
     return Result.Ok(~)
 
 fn run_test() i32 | StdError:

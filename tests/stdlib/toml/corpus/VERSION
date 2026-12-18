@@ -1,0 +1,3 @@
+toml-test v2.2.0 (2026-04-30), https://github.com/toml-lang/toml-test
+The cases of tests/files-toml-1.1.0 of that release: the TOML 1.0.0 cases that TOML 1.1.0 keeps, and the TOML 1.1.0 cases.
+Copied on 2026-12-18.

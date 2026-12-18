@@ -28,6 +28,10 @@ fn describe(MsgValue v) string:
             return "arr {items.len()}"
         MsgValue.Map(pairs) ->
             return "map {pairs.len()}"
+        MsgValue.Ext(kind, b) ->
+            return "ext {kind} {b.len()}"
+        MsgValue.Timestamp(secs, nanos) ->
+            return "ts {secs} {nanos}"
 
 fn run_test() i32:
     let MsgValue v_nil = MsgValue.Nil()

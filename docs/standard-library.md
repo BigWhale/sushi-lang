@@ -30,7 +30,8 @@ Complete reference for Sushi's standard library modules and types.
 - [Binary](stdlib/encoding/binary.md) - Fixed-width integers in a byte array, in either byte order
 - [CRC-32](stdlib/encoding/crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](stdlib/encoding/hex.md) - Hexadecimal text of bytes and back
-- [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder
+- [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder and encoder
+- [TOML](stdlib/encoding/toml.md) - TOML 1.1.0 decoder and encoder
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
 
 ### Command line
@@ -99,7 +100,8 @@ use <default>              # The perk Default: T.default()
 use <encoding/base64>      # Base64 encode and decode
 use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode
-use <encoding/msgpack>     # MessagePack decoder
+use <encoding/msgpack>     # MessagePack decoder and encoder
+use <encoding/toml>        # TOML 1.1.0 decoder and encoder
 use <io/buf>               # BufReader, BufWriter: buffered over any handle
 use <io/contracts>         # Reader, Writer, Seek (re-exports <io/error>)
 use <io/error>             # IoError, FileError -- brought by <io/fs>, <io/buf>, <io/files>
@@ -488,9 +490,20 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 
 - `decode(u8[] buf)` - Decode MessagePack bytes into a `MsgValue` tree
 - `decode_prefix(u8[] buf)` - Decode one value from the start, and answer the count of bytes it used
-- A `MsgValue.Map` holds `(key, value)` pairs
-- `map_get()`, `map_index()`, `map_get_str()`, `map_get_bool()` - Read a map entry
+- `decode_with_depth(u8[] buf, i64 max_depth)` - Decode with a nesting limit of the caller (`MAX_DEPTH` is 128)
+- `encode(peek MsgValue v)`, `encode_into(peek MsgValue v, poke u8[] out)` - Encode a tree in the smallest wire form
+- A `MsgValue.Map` holds `(key, value)` pairs; `Ext` and `Timestamp` hold extensions
+- `map_get()`, `map_index()`, `map_get_str()`, `map_get_bool()`, `map_get_int()`,
+  `map_get_uint()`, `map_get_float()`, `map_get_bin()` - Read a map entry
 - `MsgValue.text()` - Render a `MsgValue` as text; `Display` gives the same text
+
+### Encoding (`use <encoding/toml>`)
+
+- `decode(string text)`, `decode_bytes(u8[] bytes)` - Decode a TOML 1.1.0 document into a `TomlTable`
+- `encode(TomlTable doc)` - Encode a `TomlTable` as a TOML 1.1.0 document
+- A `TomlTable` holds `(key, TomlValue)` pairs in the file order
+- `get()`, `get_str()`, `get_int()`, `get_float()`, `get_bool()`, `get_arr()`, `get_table()`, `get_datetime()`, `at(path)` - Read a key
+- `TomlError.position()` - The line and the column of a decode error
 
 ### I/O paths and contracts
 

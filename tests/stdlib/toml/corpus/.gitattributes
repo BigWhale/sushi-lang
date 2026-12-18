@@ -1,0 +1,2 @@
+# The corpus files keep their exact bytes: some cases test CRLF line ends.
+toml-test/** -text

@@ -1,0 +1,17 @@
+# The TOML 1.1.0 changes: newlines, comments and a trailing comma in an inline table; the
+# escapes \xHH and \e; a time with no seconds.
+# EXPECT_STDOUT_EXACT: "{ tbl = { key = "a", sub = { k = 1 } } }\n{ t = { a = 1, b = 2 } }\n{ a = "~u0000aé", b = "~u001B[" }\n{ dt = 2010-02-03T14:15:00, t = 14:15:00, odt = 2010-02-03T14:15:00Z, odt2 = 2010-02-03T14:15:00+01:00 }\nerror bad date or time at 1:5\nerror bad escape sequence at 1:6\nerror bad escape sequence at 1:6\nerror unexpected character at 1:12\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("tbl = \{\n  key = \"a\",\n  sub = \{\n    k = 1,\n  \},\n\}\n")
+    show("t = \{ # comment\n  a = 1, # one\n  b = 2\n\}")
+    show("a = \"\\x00\\x61\\xe9\"\nb = \"\\e[\"")
+    show("dt = 2010-02-03 14:15\nt = 14:15\nodt = 2010-02-03T14:15Z\nodt2 = 2010-02-03T14:15+01:00")
+    show("a = 14:15.5")
+    show("a = \"\\x6\"")
+    show("a = \"\\E\"")
+    show("a = \{x = 1,,\}")
+    return 0

@@ -1,0 +1,58 @@
+# The decoder stops at a nesting depth of 128 containers (MAX_DEPTH). 128 nested arrays
+# or maps decode; one more gives TooDeep with the offset of the container that went past
+# the limit. 100000 nested array tags give TooDeep and no stack overflow.
+# decode_with_depth takes its own limit, and decode_prefix uses MAX_DEPTH.
+# EXPECT_STDOUT_EXACT: "max: 128\narr 128: ok\narr 129: TooDeep(128)\nmap 128: ok\nmap 129: TooDeep(256)\nhostile: TooDeep(128)\nprefix: TooDeep(128)\nlimit 4, depth 4: [[[[]]]]\nlimit 4, depth 5: TooDeep(4)\nlimit 0, scalar: 7\nlimit 0, array: TooDeep(0)\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/msgpack>
+
+fn why(MpError e) string:
+    match e:
+        MpError.Truncated(off) -> return "Truncated({off})"
+        MpError.Unsupported(t) -> return "Unsupported({t})"
+        MpError.BadUtf8(off) -> return "BadUtf8({off})"
+        MpError.Trailing(p) -> return "Trailing({p})"
+        MpError.BadTimestamp(n) -> return "BadTimestamp({n})"
+        MpError.TooLarge(n) -> return "TooLarge({n})"
+        MpError.TooDeep(off) -> return "TooDeep({off})"
+
+fn arrays(i64 n) u8[]:
+    let u8[] out = from([0x91; n - 1])
+    out.push(0x90)
+    return out
+
+fn maps(i64 n) u8[]:
+    let u8[] out = from([])
+    foreach(_ in 0..n):
+        out.push(0x81)
+        out.push(0x01)
+    out.push(0xc0)
+    return out
+
+fn ok_or_why(Result@(MsgValue, MpError) r) string:
+    match r:
+        Result.Ok(_) -> return "ok"
+        Result.Err(e) -> return why(e)
+
+fn text_or_why(Result@(MsgValue, MpError) r) string:
+    match r:
+        Result.Ok(v) -> return v.text()
+        Result.Err(e) -> return why(e)
+
+fn main() i32:
+    println("max: {MAX_DEPTH}")
+    println("arr 128: {ok_or_why(decode(arrays(128)))}")
+    println("arr 129: {ok_or_why(decode(arrays(129)))}")
+    println("map 128: {ok_or_why(decode(maps(128)))}")
+    println("map 129: {ok_or_why(decode(maps(129)))}")
+    let u8[] hostile = from([0x91; 100000])
+    println("hostile: {ok_or_why(decode(hostile))}")
+    match decode_prefix(hostile):
+        Result.Ok(_) -> println("prefix: ok")
+        Result.Err(e) -> println("prefix: {why(e)}")
+    println("limit 4, depth 4: {text_or_why(decode_with_depth(arrays(4), 4))}")
+    println("limit 4, depth 5: {text_or_why(decode_with_depth(arrays(5), 4))}")
+    println("limit 0, scalar: {text_or_why(decode_with_depth(from([0x07]), 0))}")
+    println("limit 0, array: {text_or_why(decode_with_depth(from([0x90]), 0))}")
+    return 0

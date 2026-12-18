@@ -1,0 +1,62 @@
+# Extension type -1 is a timestamp. The 32, 64 and 96 bit forms decode, a negative
+# second count included, and encode picks the smallest form that holds the value. A
+# payload of another length, or a nanosecond count above 999999999, is BadTimestamp on
+# decode (the offset of the payload) and on encode (the nanoseconds).
+# EXPECT_STDOUT_EXACT: "d6ff6553f100: ts(1700000000,0) -> d6ff6553f100\nd7ff000007d06553f100: ts(1700000000,500) -> d7ff000007d06553f100\nd7ffee6b27ffffffffff: ts(17179869183,999999999) -> d7ffee6b27ffffffffff\nc70cff00000000ffffffffffffffff: ts(-1,0) -> c70cff00000000ffffffffffffffff\nc70cff3b9ac9ffffffffffffffff00: ts(-256,999999999) -> c70cff3b9ac9ffffffffffffffff00\nc70cff000000010000000400000000: ts(17179869184,1) -> c70cff000000010000000400000000\nd6ffffffffff: ts(4294967295,0) -> d6ffffffffff\nd7ff0000000000000001: ts(1,0) -> d6ff00000001\nd5ff0102: BadTimestamp(2)\nc703ff010203: BadTimestamp(3)\nd7ffee6b280000000000: BadTimestamp(2)\nc70cff3b9aca000000000000000000: BadTimestamp(3)\nd6ff0000: Truncated(2)\nts(4294967296,0): d7ff0000000100000000\nts(-1,5): c70cff00000005ffffffffffffffff\nts(0,1000000000): BadTimestamp(1000000000)\nts(-5,4294967295): BadTimestamp(4294967295)\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn why(MpError e) string:
+    match e:
+        MpError.Truncated(off) -> return "Truncated({off})"
+        MpError.Unsupported(t) -> return "Unsupported({t})"
+        MpError.BadUtf8(off) -> return "BadUtf8({off})"
+        MpError.Trailing(p) -> return "Trailing({p})"
+        MpError.BadTimestamp(n) -> return "BadTimestamp({n})"
+        MpError.TooLarge(n) -> return "TooLarge({n})"
+        MpError.TooDeep(off) -> return "TooDeep({off})"
+
+fn check(u8[] buf) ~:
+    match decode(buf):
+        Result.Ok(v) ->
+            match encode(peek v):
+                Result.Ok(b) -> println("{hex(buf)}: {v.text()} -> {hex(b)}")
+                Result.Err(e) -> println("{hex(buf)}: {v.text()} -> {why(e)}")
+        Result.Err(e) ->
+            println("{hex(buf)}: {why(e)}")
+
+fn put(MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) -> println("{v.text()}: {hex(b)}")
+        Result.Err(e) -> println("{v.text()}: {why(e)}")
+
+fn main() i32:
+    check(from([0xd6, 0xff, 0x65, 0x53, 0xf1, 0x00]))
+    check(from([0xd7, 0xff, 0x00, 0x00, 0x07, 0xd0, 0x65, 0x53, 0xf1, 0x00]))
+    check(from([0xd7, 0xff, 0xee, 0x6b, 0x27, 0xff, 0xff, 0xff, 0xff, 0xff]))
+    check(from([0xc7, 0x0c, 0xff, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))
+    check(from([0xc7, 0x0c, 0xff, 0x3b, 0x9a, 0xc9, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                0xff, 0x00]))
+    check(from([0xc7, 0x0c, 0xff, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0]))
+    check(from([0xd6, 0xff, 0xff, 0xff, 0xff, 0xff]))
+    check(from([0xd7, 0xff, 0, 0, 0, 0, 0, 0, 0, 1]))
+    check(from([0xd5, 0xff, 0x01, 0x02]))
+    check(from([0xc7, 0x03, 0xff, 0x01, 0x02, 0x03]))
+    check(from([0xd7, 0xff, 0xee, 0x6b, 0x28, 0, 0, 0, 0, 0]))
+    check(from([0xc7, 0x0c, 0xff, 0x3b, 0x9a, 0xca, 0x00, 0, 0, 0, 0, 0, 0, 0, 0]))
+    check(from([0xd6, 0xff, 0x00, 0x00]))
+    put(MsgValue.Timestamp(4294967296, 0))
+    put(MsgValue.Timestamp(-1, 5))
+    put(MsgValue.Timestamp(0, 1000000000))
+    put(MsgValue.Timestamp(-5, 4294967295))
+    return 0

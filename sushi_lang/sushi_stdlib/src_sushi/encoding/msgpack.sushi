@@ -1,11 +1,14 @@
 ##:
-A MessagePack decoder, written in Sushi. It decodes and does not encode.
+A MessagePack decoder and encoder, written in Sushi.
 
 `decode` reads one whole buffer as exactly one value, and gives a `MsgValue` tree. There
-is no streaming entry. The `ext`, `fixext` and timestamp tags give
-`MpError.Unsupported`. The decoder compares each
-length prefix with the bytes that are left when it reads the prefix. Thus a length that
-the input cannot supply, `0xffffffff` included, is `Truncated` at the header.
+is no streaming entry. The decoder compares each length prefix with the bytes that are
+left when it reads the prefix. Thus a length that the input cannot supply, `0xffffffff`
+included, is `Truncated` at the header. The decoder stops at a nesting depth of
+`MAX_DEPTH` containers.
+
+`encode` writes a `MsgValue` tree in the smallest wire form of each value. A float is
+always `float64`.
 :##
 
 use <collections/string_builder>
@@ -36,6 +39,16 @@ public enum MsgValue:
     Arr(MsgValue[])
     ##: A map: the (key, value) pairs, in wire order. :##
     Map((MsgValue, MsgValue)[])
+    ##: An application extension: the type and the payload. :##
+    Ext(i8, u8[])
+    ##:
+    Extension type -1: the seconds since 1970-01-01T00:00:00Z, and the nanoseconds
+    (0 to 999999999).
+    :##
+    Timestamp(i64, u32)
+
+##: The nesting depth of arrays and maps at which `decode` stops. :##
+public const i64 MAX_DEPTH = 128
 
 ##: The default of `MsgValue` is `MsgValue.Nil()`, the `nil` value. :##
 extend MsgValue with Default:
@@ -51,12 +64,25 @@ extend MsgValue with Default:
 public error MpError:
     ##: The input ended. The payload is the offset of the read that could not complete. :##
     Truncated(i64)
-    ##: The tag is ext, fixext, timestamp or `0xc1`. The payload is the tag byte. :##
+    ##: The tag is `0xc1`, which MessagePack does not use. The payload is the tag byte. :##
     Unsupported(u8)
     ##: A string payload is not UTF-8. The payload is the offset after it. :##
     BadUtf8(i64)
     ##: Bytes stay after the root value. The payload is the offset of the first one. :##
     Trailing(i64)
+    ##:
+    A timestamp is not valid: its payload length is not 4, 8 or 12, or its nanoseconds are
+    more than 999999999. On decode the payload is the offset of the timestamp payload; on
+    encode it is the nanoseconds.
+    :##
+    BadTimestamp(i64)
+    ##: A length or a count is more than `0xffffffff`. The payload is the length. :##
+    TooLarge(i64)
+    ##:
+    Arrays and maps nest deeper than the limit. The payload is the offset of the container
+    that went past the limit.
+    :##
+    TooDeep(i64)
 
 ##:
 Gives one stable line of text for an error.
@@ -71,6 +97,9 @@ public extend MpError text() string:
         MpError.Unsupported(_) -> return "unsupported tag"
         MpError.BadUtf8(_) -> return "string is not UTF-8"
         MpError.Trailing(_) -> return "bytes after the root value"
+        MpError.BadTimestamp(_) -> return "bad timestamp"
+        MpError.TooLarge(_) -> return "value too large to encode"
+        MpError.TooDeep(_) -> return "nesting too deep"
 
 ##:
 Writes the error, the same text as `text()`.
@@ -202,13 +231,15 @@ Decodes the elements of an array.
 - Parameter buf: The buffer.
 - Parameter cur: The cursor. It moves past each element.
 - Parameter count: The number of elements.
+- Parameter depth: The depth of the elements.
+- Parameter max_depth: The depth limit.
 - Returns: A `MsgValue.Arr`.
 - Errors: The first error of an element.
 :##
-fn take_arr(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
+fn take_arr(peek u8[] buf, poke MpCursor cur, i64 count, i64 depth, i64 max_depth) MsgValue | MpError:
     let MsgValue[] items = from([])
     foreach(_ in 0..count):
-        let MsgValue child = decode_value(peek buf, poke cur)??
+        let MsgValue child = decode_value(peek buf, poke cur, depth, max_depth)??
         items.push(child)
     return Result.Ok(MsgValue.Arr(items))
 
@@ -218,37 +249,104 @@ Decodes the key and value pairs of a map, in wire order.
 - Parameter buf: The buffer.
 - Parameter cur: The cursor. It moves past each key and each value.
 - Parameter count: The number of pairs.
+- Parameter depth: The depth of the keys and the values.
+- Parameter max_depth: The depth limit.
 - Returns: A `MsgValue.Map`.
 - Errors: The first error of a key or a value.
 :##
-fn take_map(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
+fn take_map(peek u8[] buf, poke MpCursor cur, i64 count, i64 depth, i64 max_depth) MsgValue | MpError:
     let (MsgValue, MsgValue)[] pairs = from([])
     foreach(_ in 0..count):
-        let MsgValue k = decode_value(peek buf, poke cur)??
-        let MsgValue v = decode_value(peek buf, poke cur)??
+        let MsgValue k = decode_value(peek buf, poke cur, depth, max_depth)??
+        let MsgValue v = decode_value(peek buf, poke cur, depth, max_depth)??
         pairs.push((k, v))
     return Result.Ok(MsgValue.Map(pairs))
 
 ##:
+Tells if a tag starts an array or a map.
+
+- Parameter t: The tag.
+- Returns: True for fixmap, fixarray, array 16/32 and map 16/32.
+:##
+fn is_container(u8 t) bool:
+    return (t >= 0x80 and t <= 0x9f) or (t >= 0xdc and t <= 0xdf)
+
+##:
+Reads the payload of an extension, after its length.
+
+Type -1 is a timestamp; each other type gives `MsgValue.Ext`.
+
+- Parameter buf: The buffer.
+- Parameter cur: The cursor, at the type byte. The read moves it past the payload.
+- Parameter count: The length of the payload in bytes.
+- Returns: A `MsgValue.Ext` or a `MsgValue.Timestamp`.
+- Errors: `MpError.Truncated` or `MpError.BadTimestamp`.
+:##
+fn take_ext(peek u8[] buf, poke MpCursor cur, i64 count) MsgValue | MpError:
+    let i8 kind = take(peek buf, poke cur)?? as i8
+    let i64 at = cur.pos
+    let u8[] payload = take_bytes(peek buf, poke cur, count)??
+    if (kind == -1):
+        return Result.Ok(take_timestamp(payload, at)??)
+    return Result.Ok(MsgValue.Ext(kind, payload.clone()))
+
+##:
+Reads a timestamp payload in its 32, 64 or 96 bit form.
+
+- Parameter p: The payload: 4, 8 or 12 bytes.
+- Parameter at: The offset of the payload, for the error.
+- Returns: A `MsgValue.Timestamp`.
+- Errors: `MpError.BadTimestamp` for another length, or for nanoseconds more than
+  999999999.
+:##
+fn take_timestamp(u8[] p, i64 at) MsgValue | MpError:
+    let i64 secs = 0
+    let u32 nanos = 0
+    match p.len():
+        4 ->
+            secs := p.read_u32_be(0).realise(0) as i64
+        8 ->
+            let u64 data = p.read_u64_be(0).realise(0)
+            nanos := (data >> 34) as u32
+            secs := (data & 0x3_ffff_ffff) as i64
+        12 ->
+            nanos := p.read_u32_be(0).realise(0)
+            secs := p.read_u64_be(4).realise(0) as i64
+        _ ->
+            return Result.Err(MpError.BadTimestamp(at))
+    if (nanos > MAX_NANOS):
+        return Result.Err(MpError.BadTimestamp(at))
+    return Result.Ok(MsgValue.Timestamp(secs, nanos))
+
+##: The largest nanosecond count of a timestamp. :##
+const u32 MAX_NANOS = 999_999_999
+
+##:
 Reads one tag byte and decodes one value.
 
-The fix families (fixint, fixmap, fixarray, fixstr, negative fixint) are ranges of tags,
-so each one has a range arm.
+The fix families (fixint, fixmap, fixarray, fixstr, negative fixint, fixext) are ranges
+of tags, so each one has a range arm.
 
 - Parameter buf: The buffer.
 - Parameter cur: The cursor. It moves past the value.
+- Parameter depth: The number of containers around the value.
+- Parameter max_depth: The depth limit. A container at this depth is `TooDeep`.
 - Returns: The value.
 - Errors: An `MpError` that names the fault.
 :##
-fn decode_value(peek u8[] buf, poke MpCursor cur) MsgValue | MpError:
+fn decode_value(peek u8[] buf, poke MpCursor cur, i64 depth, i64 max_depth) MsgValue | MpError:
+    let i64 at = cur.pos
     let u8 t = take(peek buf, poke cur)??
+    if (depth >= max_depth and is_container(t)):
+        return Result.Err(MpError.TooDeep(at))
+    let i64 inner = depth + 1
     match t:
         0x00..=0x7f ->
             return Result.Ok(MsgValue.Int(t as i64))
         0x80..=0x8f ->
-            return Result.Ok(take_map(peek buf, poke cur, (t & 0x0f) as i64)??)
+            return Result.Ok(take_map(peek buf, poke cur, (t & 0x0f) as i64, inner, max_depth)??)
         0x90..=0x9f ->
-            return Result.Ok(take_arr(peek buf, poke cur, (t & 0x0f) as i64)??)
+            return Result.Ok(take_arr(peek buf, poke cur, (t & 0x0f) as i64, inner, max_depth)??)
         0xa0..=0xbf ->
             return Result.Ok(take_str(peek buf, poke cur, (t & 0x1f) as i64)??)
         0xc0 ->
@@ -260,6 +358,11 @@ fn decode_value(peek u8[] buf, poke MpCursor cur) MsgValue | MpError:
         0xc4 | 0xc5 | 0xc6 ->
             let i64 nbin = len(peek buf, poke cur, width(t, 0xc4))??
             return Result.Ok(MsgValue.Bin(take_bytes(peek buf, poke cur, nbin)??.clone()))
+        0xc7 | 0xc8 | 0xc9 ->
+            let u64 next = be_uint(peek buf, poke cur, width(t, 0xc7))??
+            if (next + 1 > (buf.len() - cur.pos) as u64):
+                return Result.Err(MpError.Truncated(cur.pos))
+            return Result.Ok(take_ext(peek buf, poke cur, next as i64)??)
         0xca ->
             let u64 bits32 = be_uint(peek buf, poke cur, 4)??
             let f32 single = f32.from_bits(bits32 as u32)
@@ -280,15 +383,17 @@ fn decode_value(peek u8[] buf, poke MpCursor cur) MsgValue | MpError:
             let i64 pad = 64 - 8 * nint
             let i64 high = (be_uint(peek buf, poke cur, nint)?? << pad) as i64
             return Result.Ok(MsgValue.Int(high >> pad))
+        0xd4..=0xd8 ->
+            return Result.Ok(take_ext(peek buf, poke cur, width(t, 0xd4))??)
         0xd9 | 0xda | 0xdb ->
             let i64 nstr = len(peek buf, poke cur, width(t, 0xd9))??
             return Result.Ok(take_str(peek buf, poke cur, nstr)??)
         0xdc | 0xdd ->
             let i64 narr = len(peek buf, poke cur, 2 * width(t, 0xdc))??
-            return Result.Ok(take_arr(peek buf, poke cur, narr)??)
+            return Result.Ok(take_arr(peek buf, poke cur, narr, inner, max_depth)??)
         0xde | 0xdf ->
             let i64 nmap = len(peek buf, poke cur, 2 * width(t, 0xde))??
-            return Result.Ok(take_map(peek buf, poke cur, nmap)??)
+            return Result.Ok(take_map(peek buf, poke cur, nmap, inner, max_depth)??)
         0xe0..=0xff ->
             return Result.Ok(MsgValue.Int((t as i8) as i64))
         _ ->
@@ -299,8 +404,9 @@ Decodes one whole buffer as exactly one value.
 
 - Parameter buf: The MessagePack bytes.
 - Returns: The value tree.
-- Errors: `MpError.Trailing` when bytes stay after the root value, and the other
-  `MpError` variants when the value does not decode.
+- Errors: `MpError.Trailing` when bytes stay after the root value, `MpError.TooDeep` when
+  arrays and maps nest deeper than `MAX_DEPTH`, and the other `MpError` variants when the
+  value does not decode.
 - Example:
 ```sushi
 let u8[] buf = from([0x82, 0xa1, 0x61, 0x01, 0xa1, 0x62, 0x91, 0x02])
@@ -310,8 +416,27 @@ match decode(buf):
 ```
 :##
 public fn decode(u8[] buf) MsgValue | MpError:
+    return Result.Ok(decode_with_depth(buf, MAX_DEPTH)??)
+
+##:
+Decodes one whole buffer as exactly one value, with a depth limit of the caller.
+
+- Parameter buf: The MessagePack bytes.
+- Parameter max_depth: The number of arrays and maps that can nest. A container past it
+  is `MpError.TooDeep`; 0 allows a scalar only.
+- Returns: The value tree.
+- Errors: The `MpError` variants of `decode`.
+- Example:
+```sushi
+let u8[] buf = from([0x91, 0x91, 0x90])
+match decode_with_depth(buf, 2):
+    Result.Ok(v) -> println(v.text())
+    Result.Err(e) -> println("decode error: {e}")
+```
+:##
+public fn decode_with_depth(u8[] buf, i64 max_depth) MsgValue | MpError:
     let MpCursor cur = MpCursor(0)
-    let MsgValue v = decode_value(peek buf, poke cur)??
+    let MsgValue v = decode_value(peek buf, poke cur, 0, max_depth)??
     if (cur.pos < buf.len()):
         return Result.Err(MpError.Trailing(cur.pos))
     return Result.Ok(v)
@@ -336,8 +461,236 @@ match decode_prefix(buf):
 :##
 public fn decode_prefix(u8[] buf) (MsgValue, i64) | MpError:
     let MpCursor cur = MpCursor(0)
-    let MsgValue v = decode_value(peek buf, poke cur)??
+    let MsgValue v = decode_value(peek buf, poke cur, 0, MAX_DEPTH)??
     return Result.Ok((v, cur.pos))
+
+##:
+Encodes a value tree in the smallest wire form of each value.
+
+- Parameter v: The value tree.
+- Returns: The MessagePack bytes.
+- Errors: `MpError.TooLarge` when a length or a count is more than `0xffffffff`, and
+  `MpError.BadTimestamp` when a timestamp has more than 999999999 nanoseconds.
+- Example:
+```sushi
+let MsgValue v = MsgValue.Arr(from([MsgValue.Int(1), MsgValue.Str("a")]))
+match encode(peek v):
+    Result.Ok(bytes) -> println(bytes.len())
+    Result.Err(e) -> println("encode error: {e}")
+```
+:##
+public fn encode(peek MsgValue v) u8[] | MpError:
+    let u8[] out = from([])
+    encode_into(peek v, poke out)??
+    return Result.Ok(out)
+
+##:
+Encodes a value tree at the end of a buffer.
+
+Values that go into one buffer one after the other make a stream that `decode_prefix`
+reads back. On an error the buffer gets back its length from before the call.
+
+- Parameter v: The value tree.
+- Parameter out: The buffer that gets the bytes.
+- Errors: The `MpError` variants of `encode`.
+- Example:
+```sushi
+let u8[] out = from([])
+let MsgValue one = MsgValue.Int(1)
+let MsgValue two = MsgValue.Str("two")
+let bool first = encode_into(peek one, poke out).is_ok()
+let bool second = encode_into(peek two, poke out).is_ok()
+println("{first} {second} {out.len()}")
+```
+:##
+public fn encode_into(peek MsgValue v, poke u8[] out) ~ | MpError:
+    let i64 start = out.len()
+    match put_value(v, poke out):
+        Result.Ok(_) ->
+            return Result.Ok(~)
+        Result.Err(e) ->
+            out.truncate(start)
+            return Result.Err(e)
+
+##:
+Writes an unsigned integer in its smallest form: positive fixint, then uint 8/16/32/64.
+
+- Parameter out: The buffer that gets the bytes.
+- Parameter u: The integer.
+:##
+fn put_uint(poke u8[] out, u64 u) ~:
+    if (u <= 0x7f):
+        out.push(u as u8)
+    elif (u <= 0xff):
+        out.push(0xcc)
+        out.push(u as u8)
+    elif (u <= 0xffff):
+        out.push(0xcd)
+        out.push_u16_be(u as u16)
+    elif (u <= 0xffff_ffff):
+        out.push(0xce)
+        out.push_u32_be(u as u32)
+    else:
+        out.push(0xcf)
+        out.push_u64_be(u)
+
+##:
+Writes a negative integer in its smallest form: negative fixint, then int 8/16/32/64.
+
+- Parameter out: The buffer that gets the bytes.
+- Parameter n: The integer, less than 0.
+:##
+fn put_negative(poke u8[] out, i64 n) ~:
+    if (n >= -32):
+        out.push(n as u8)
+    elif (n >= -128):
+        out.push(0xd0)
+        out.push(n as u8)
+    elif (n >= -32768):
+        out.push(0xd1)
+        out.push_u16_be(n as u16)
+    elif (n >= -2147483648):
+        out.push(0xd2)
+        out.push_u32_be(n as u32)
+    else:
+        out.push(0xd3)
+        out.push_u64_be(n as u64)
+
+##:
+Writes a length prefix with the smallest tag of its family.
+
+The tags of one family follow each other, and the width doubles from one tag to the
+next, as `width` reads them. The str, bin and ext families start at 1 byte; the array
+and map families start at 2 bytes.
+
+- Parameter out: The buffer that gets the bytes.
+- Parameter n: The length or the count.
+- Parameter first: The first tag of the family.
+- Parameter has8: True when the family has a 1-byte form.
+- Errors: `MpError.TooLarge` when `n` is more than `0xffffffff`.
+:##
+fn put_length(poke u8[] out, i64 n, u8 first, bool has8) ~ | MpError:
+    if (n > 0xffff_ffff):
+        return Result.Err(MpError.TooLarge(n))
+    let u8 t = first
+    if (has8):
+        if (n <= 0xff):
+            out.push(first)
+            out.push(n as u8)
+            return Result.Ok(~)
+        t := first + 1
+    if (n <= 0xffff):
+        out.push(t)
+        out.push_u16_be(n as u16)
+    else:
+        out.push(t + 1)
+        out.push_u32_be(n as u32)
+    return Result.Ok(~)
+
+##:
+Writes an extension: the smallest header, the type byte and the payload.
+
+- Parameter out: The buffer that gets the bytes.
+- Parameter kind: The extension type.
+- Parameter bytes: The payload.
+- Errors: `MpError.TooLarge` when the payload is more than `0xffffffff` bytes.
+:##
+fn put_ext(poke u8[] out, i8 kind, u8[] bytes) ~ | MpError:
+    match bytes.len():
+        1 -> out.push(0xd4)
+        2 -> out.push(0xd5)
+        4 -> out.push(0xd6)
+        8 -> out.push(0xd7)
+        16 -> out.push(0xd8)
+        _ -> put_length(poke out, bytes.len(), 0xc7, true)??
+    out.push(kind as u8)
+    out.extend(bytes)
+    return Result.Ok(~)
+
+##:
+Writes a timestamp in its smallest form: 32 bits when there are no nanoseconds and the
+seconds fit in `u32`, 64 bits when the seconds fit in 34 bits, else 96 bits.
+
+- Parameter out: The buffer that gets the bytes.
+- Parameter secs: The seconds since 1970-01-01T00:00:00Z.
+- Parameter nanos: The nanoseconds.
+- Errors: `MpError.BadTimestamp` when `nanos` is more than 999999999.
+:##
+fn put_timestamp(poke u8[] out, i64 secs, u32 nanos) ~ | MpError:
+    if (nanos > MAX_NANOS):
+        return Result.Err(MpError.BadTimestamp(nanos as i64))
+    if (nanos == 0 and secs >= 0 and secs <= 0xffff_ffff):
+        out.push(0xd6)
+        out.push(0xff)
+        out.push_u32_be(secs as u32)
+    elif (secs >= 0 and secs <= 0x3_ffff_ffff):
+        out.push(0xd7)
+        out.push(0xff)
+        out.push_u64_be(((nanos as u64) << 34) | (secs as u64))
+    else:
+        out.push(0xc7)
+        out.push(0x0c)
+        out.push(0xff)
+        out.push_u32_be(nanos)
+        out.push_u64_be(secs as u64)
+    return Result.Ok(~)
+
+##:
+Writes one value and, for a container, each value in it.
+
+- Parameter v: The value.
+- Parameter out: The buffer that gets the bytes.
+- Errors: The first `MpError` of the value or of a value in it.
+:##
+fn put_value(MsgValue v, poke u8[] out) ~ | MpError:
+    match v:
+        MsgValue.Nil() ->
+            out.push(0xc0)
+        MsgValue.Bool(b) ->
+            if (b):
+                out.push(0xc3)
+            else:
+                out.push(0xc2)
+        MsgValue.Int(n) ->
+            if (n >= 0):
+                put_uint(poke out, n as u64)
+            else:
+                put_negative(poke out, n)
+        MsgValue.UInt(u) ->
+            put_uint(poke out, u)
+        MsgValue.Float(x) ->
+            out.push(0xcb)
+            out.push_u64_be(x.to_bits())
+        MsgValue.Str(s) ->
+            let i64 nstr = s.size()
+            if (nstr <= 31):
+                out.push(0xa0 | nstr as u8)
+            else:
+                put_length(poke out, nstr, 0xd9, true)??
+            out.extend_str(s)
+        MsgValue.Bin(bytes) ->
+            put_length(poke out, bytes.len(), 0xc4, true)??
+            out.extend(bytes)
+        MsgValue.Arr(items) ->
+            if (items.len() <= 15):
+                out.push(0x90 | items.len() as u8)
+            else:
+                put_length(poke out, items.len(), 0xdc, false)??
+            foreach(i in 0..items.len()):
+                put_value(items[i], poke out)??
+        MsgValue.Map(pairs) ->
+            if (pairs.len() <= 15):
+                out.push(0x80 | pairs.len() as u8)
+            else:
+                put_length(poke out, pairs.len(), 0xde, false)??
+            foreach(i in 0..pairs.len()):
+                put_value(pairs[i].0, poke out)??
+                put_value(pairs[i].1, poke out)??
+        MsgValue.Ext(kind, bytes) ->
+            put_ext(poke out, kind, bytes)??
+        MsgValue.Timestamp(secs, nanos) ->
+            put_timestamp(poke out, secs, nanos)??
+    return Result.Ok(~)
 
 ##:
 Tells if a map key is the string `key`. A key of a different kind does not match.
@@ -452,10 +805,103 @@ public fn map_get_bool(MsgValue m, string key) Maybe@(bool):
             return Maybe.None()
 
 ##:
+The integer under a string key. A `UInt` that is not more than the `i64` maximum is
+given too.
+
+- Parameter m: The map to read.
+- Parameter key: The string key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, its value is not an
+  integer that fits in `i64`, or `m` is not a map.
+:##
+public fn map_get_int(MsgValue m, string key) Maybe@(i64):
+    match m:
+        MsgValue.Map(pairs) ->
+            match pairs_index(pairs, key):
+                Maybe.Some(i) ->
+                    match pairs[i].1:
+                        MsgValue.Int(n) -> return Maybe.Some(n)
+                        MsgValue.UInt(u) ->
+                            if (u <= I64_MAX):
+                                return Maybe.Some(u as i64)
+                            return Maybe.None()
+                        _ -> return Maybe.None()
+                Maybe.None() -> return Maybe.None()
+        _ ->
+            return Maybe.None()
+
+##: The `i64` maximum as a `u64`. :##
+const u64 I64_MAX = 0x7fff_ffff_ffff_ffff
+
+##:
+The unsigned integer under a string key. An `Int` of 0 or more is given too.
+
+- Parameter m: The map to read.
+- Parameter key: The string key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, its value is not an
+  integer of 0 or more, or `m` is not a map.
+:##
+public fn map_get_uint(MsgValue m, string key) Maybe@(u64):
+    match m:
+        MsgValue.Map(pairs) ->
+            match pairs_index(pairs, key):
+                Maybe.Some(i) ->
+                    match pairs[i].1:
+                        MsgValue.UInt(u) -> return Maybe.Some(u)
+                        MsgValue.Int(n) ->
+                            if (n >= 0):
+                                return Maybe.Some(n as u64)
+                            return Maybe.None()
+                        _ -> return Maybe.None()
+                Maybe.None() -> return Maybe.None()
+        _ ->
+            return Maybe.None()
+
+##:
+The float under a string key. An integer is not a float.
+
+- Parameter m: The map to read.
+- Parameter key: The string key to find.
+- Returns: The `Float` payload, or `Maybe.None()` when the key is absent, its value is not
+  a `Float`, or `m` is not a map.
+:##
+public fn map_get_float(MsgValue m, string key) Maybe@(f64):
+    match m:
+        MsgValue.Map(pairs) ->
+            match pairs_index(pairs, key):
+                Maybe.Some(i) ->
+                    match pairs[i].1:
+                        MsgValue.Float(x) -> return Maybe.Some(x)
+                        _ -> return Maybe.None()
+                Maybe.None() -> return Maybe.None()
+        _ ->
+            return Maybe.None()
+
+##:
+The bytes under a string key. Only the bytes are copied, never the map.
+
+- Parameter m: The map to read.
+- Parameter key: The string key to find.
+- Returns: A copy of the `Bin` payload, or `Maybe.None()` when the key is absent, its
+  value is not a `Bin`, or `m` is not a map.
+:##
+public fn map_get_bin(MsgValue m, string key) Maybe@(u8[]):
+    match m:
+        MsgValue.Map(pairs) ->
+            match pairs_index(pairs, key):
+                Maybe.Some(i) ->
+                    match pairs[i].1:
+                        MsgValue.Bin(b) -> return Maybe.Some(b.clone())
+                        _ -> return Maybe.None()
+                Maybe.None() -> return Maybe.None()
+        _ ->
+            return Maybe.None()
+
+##:
 Writes a value on one line. The output is the same on each run.
 
 A float shows its raw IEEE-754 bits, so the output does not depend on float formatting.
-A string shows between double quotes, with no escapes.
+A string shows between double quotes. A double quote, a backslash and a control
+character in it are escaped: `\"`, `\\`, `\n`, `\t`, `\r`, else `\u00XX`.
 
 - Returns: The text.
 :##
@@ -478,6 +924,54 @@ extend MsgValue with Display:
 
 ##: The text of each decimal digit, at the index of its value. :##
 const string[10] DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+##: The text of each hexadecimal digit, at the index of its value. :##
+const string[16] HEX = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d",
+                        "e", "f"]
+
+##:
+Writes a string between double quotes, with its escapes.
+
+- Parameter sb: The builder that gets the text.
+- Parameter s: The string to write.
+:##
+fn push_quoted(poke StringBuilder sb, string s) ~:
+    sb.push_char('"')
+    foreach(c in s.chars()):
+        let u32 code = c as u32
+        if (c == '"'):
+            sb.push("\\\"")
+        elif (c == '\\'):
+            sb.push("\\\\")
+        elif (c == '\n'):
+            sb.push("\\n")
+        elif (c == '\t'):
+            sb.push("\\t")
+        elif (c == '\r'):
+            sb.push("\\r")
+        elif (code < 0x20 or code == 0x7f):
+            sb.push("\\u00")
+            sb.push(HEX[code >> 4])
+            sb.push(HEX[code & 0x0f])
+        else:
+            sb.push_char(c)
+    sb.push_char('"')
+
+##:
+Writes bytes as `bin(...)`: the decimal value of each byte, with commas.
+
+- Parameter sb: The builder that gets the text.
+- Parameter bytes: The bytes to write.
+:##
+fn push_bin(poke StringBuilder sb, u8[] bytes) ~:
+    sb.push("bin(")
+    let i64 i = 0
+    while (i < bytes.len()):
+        if (i > 0):
+            sb.push_char(',')
+        push_byte(poke sb, bytes[i])
+        i := i + 1
+    sb.push_char(')')
 
 ##:
 Writes the decimal text of a byte, with no allocation.
@@ -514,18 +1008,15 @@ fn show_into(MsgValue v, poke StringBuilder sb) ~:
         MsgValue.Float(x) ->
             sb.push("f64({x.to_bits()})")
         MsgValue.Str(s) ->
-            sb.push_char('"')
-            sb.push(s)
-            sb.push_char('"')
+            push_quoted(poke sb, s)
         MsgValue.Bin(bytes) ->
-            sb.push("bin(")
-            let i64 i = 0
-            while (i < bytes.len()):
-                if (i > 0):
-                    sb.push_char(',')
-                push_byte(poke sb, bytes[i])
-                i := i + 1
+            push_bin(poke sb, bytes)
+        MsgValue.Ext(kind, bytes) ->
+            sb.push("ext({kind},")
+            push_bin(poke sb, bytes)
             sb.push_char(')')
+        MsgValue.Timestamp(secs, nanos) ->
+            sb.push("ts({secs},{nanos})")
         MsgValue.Arr(items) ->
             sb.push_char('[')
             let i64 i = 0

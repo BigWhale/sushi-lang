@@ -60,6 +60,12 @@ fn show_err(SlibError e) string:
                     return "Decode(BadUtf8({off}))"
                 MpError.Trailing(p) ->
                     return "Decode(Trailing({p}))"
+                MpError.BadTimestamp(n) ->
+                    return "Decode(BadTimestamp({n}))"
+                MpError.TooLarge(n) ->
+                    return "Decode(TooLarge({n}))"
+                MpError.TooDeep(off) ->
+                    return "Decode(TooDeep({off}))"
 
 fn check(string path) ~ | StdError:
     match read_metadata(path):

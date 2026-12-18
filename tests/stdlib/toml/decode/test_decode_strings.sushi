@@ -1,0 +1,34 @@
+# The four string forms: basic with its escapes, multi-line basic (the first newline
+# drops, a line-ending backslash trims, quotes before the end are content), literal and
+# multi-line literal. A bad escape, a surrogate, a code point above U+10FFFF, a control
+# character, an unterminated string and a multi-line key are errors.
+# EXPECT_STDOUT_EXACT: "{ a = "plain" }\n{ a = "t~tq~"b~~é😀" }\n{ a = "line1~nline2" }\n{ a = "one two" }\n{ a = "x~"~"" }\n{ a = "C:~~path" }\n{ a = "raw~n" }\n{ a = "'x'" }\n{ a = "x~ny" }\n{ "" = 1 }\n{ a = "" }\n{ a = "", b = "" }\nerror bad string at 1:5\nerror bad escape sequence at 1:6\nerror bad escape sequence at 1:6\nerror bad escape sequence at 1:6\nerror control character at 1:7\nerror bad string at 1:5\nerror bad string at 1:1\nerror bad string at 1:5\nerror control character at 1:9\nerror bad escape sequence at 1:9\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/show"
+
+fn main() i32:
+    show("a = \"plain\"")
+    show("a = \"t\\tq\\\"b\\\\\\u00e9\\U0001F600\"")
+    show("a = \"\"\"\nline1\nline2\"\"\"")
+    show("a = \"\"\"one \\\n   two\"\"\"")
+    show("a = \"\"\"x\"\"\"\"\"")
+    show("a = 'C:\\path'")
+    show("a = '''\nraw\n'''")
+    show("a = ''''x''''")
+    show("a = \"\"\"x\r\ny\"\"\"")
+    show("\"\" = 1")
+    show("a = ''")
+    show("a = \"\"\"\"\"\"\nb = ''''''")
+    show("a = \"abc")
+    show("a = \"\\q\"")
+    show("a = \"\\uD800\"")
+    show("a = \"\\U00110000\"")
+    show("a = \"x\x01\"")
+    show("a = \"x\ny\"")
+    show("\"\"\"k\"\"\" = 1")
+    show("a = '''abc")
+    show("a = '''x\x7f'''")
+    show("a = \"\"\"x\\ y\"\"\"")
+    return 0

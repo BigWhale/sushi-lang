@@ -1,0 +1,49 @@
+# encode_into appends to a buffer, so three values make one stream that decode_prefix
+# reads back one by one. An error leaves the buffer as it was, also when the fault is
+# deep in a container after other bytes went in.
+# EXPECT_STDOUT_EXACT: "put: 1\nput: 4\nput: 5\nstream: 01a26869c3\n1 took 1\n"hi" took 3\ntrue took 1\nerror: bad timestamp\nafter: 01a26869c3\nerror: bad timestamp\nafter: 01a26869c3\nfresh: 91c0\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn put(MsgValue v, poke u8[] out) ~:
+    match encode_into(peek v, poke out):
+        Result.Ok(_) -> println("put: {out.len()}")
+        Result.Err(e) -> println("error: {e}")
+
+fn main() i32:
+    let u8[] out = from([])
+    put(MsgValue.Int(1), poke out)
+    put(MsgValue.Str("hi"), poke out)
+    put(MsgValue.Bool(true), poke out)
+    println("stream: {hex(out)}")
+    let i64 at = 0
+    while (at < out.len()):
+        let u8[] rest = out.s(at, out.len())
+        match decode_prefix(rest):
+            Result.Ok((v, used)) ->
+                println("{v.text()} took {used}")
+                at := at + used
+            Result.Err(e) ->
+                println("decode error {e}")
+                at := out.len()
+    put(MsgValue.Timestamp(0, 1000000000), poke out)
+    println("after: {hex(out)}")
+    let MsgValue[] items = from([MsgValue.Int(7), MsgValue.Str("abc"),
+                                 MsgValue.Timestamp(0, 4294967295)])
+    put(MsgValue.Arr(items), poke out)
+    println("after: {hex(out)}")
+    let MsgValue one = MsgValue.Arr(from([MsgValue.Nil()]))
+    match encode(peek one):
+        Result.Ok(b) -> println("fresh: {hex(b)}")
+        Result.Err(e) -> println("error: {e}")
+    return 0

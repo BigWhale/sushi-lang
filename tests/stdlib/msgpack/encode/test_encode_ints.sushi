@@ -1,0 +1,33 @@
+# encode writes each integer in its smallest wire form. The cases sit on each boundary of
+# the fixint, uint 8/16/32/64 and int 8/16/32/64 families. A UInt that fits in a small
+# form uses that form, as an Int does. The bytes come from Python msgpack 1.x.
+# EXPECT_STDOUT_EXACT: "0: 00\n127: 7f\n128: cc80\n255: ccff\n256: cd0100\n65535: cdffff\n65536: ce00010000\n2147483647: ce7fffffff\n2147483648: ce80000000\n4294967295: ceffffffff\n4294967296: cf0000000100000000\n9223372036854775807: cf7fffffffffffffff\n-1: ff\n-32: e0\n-33: d0df\n-128: d080\n-129: d1ff7f\n-32768: d18000\n-32769: d2ffff7fff\n-2147483648: d280000000\n-2147483649: d3ffffffff7fffffff\n-9223372036854775808: d38000000000000000\n0u: 00\n5u: 05\n127u: 7f\n128u: cc80\n65536u: ce00010000\n18446744073709551615u: cfffffffffffffffff\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn line(MsgValue v) ~:
+    match encode(peek v):
+        Result.Ok(b) -> println("{v.text()}: {hex(b)}")
+        Result.Err(e) -> println("{v.text()}: error {e}")
+
+fn main() i32:
+    let i64[] ints = from([0, 127, 128, 255, 256, 65535, 65536, 2147483647, 2147483648,
+                           4294967295, 4294967296, 9223372036854775807, -1, -32, -33, -128,
+                           -129, -32768, -32769, -2147483648, -2147483649,
+                           -9223372036854775807 - 1])
+    foreach(n in ints.iter()):
+        line(MsgValue.Int(n))
+    let u64[] uints = from([0, 5, 127, 128, 65536, 18446744073709551615])
+    foreach(u in uints.iter()):
+        line(MsgValue.UInt(u))
+    return 0

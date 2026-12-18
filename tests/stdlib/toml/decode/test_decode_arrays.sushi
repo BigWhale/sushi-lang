@@ -1,0 +1,15 @@
+# Arrays: empty, mixed kinds, nested, over many lines with comments and a trailing comma.
+# A double comma, a missing comma and an array with no end are errors.
+# EXPECT_STDOUT_EXACT: "{ a = [1, 2, 3], b = [], c = [1, "two", [3.5]], d = [1, 2], e = [{ x = 1 }, []] }\nerror unexpected character at 1:8\nerror unexpected character at 1:8\nerror unexpected end of input at 1:8\nerror unexpected character at 1:6\nerror unexpected character at 2:1\n"
+# EXPECT_NO_LEAKS: true
+
+use "helpers/show"
+
+fn main() i32:
+    show("a = [1, 2, 3]\nb = []\nc = [ 1, \"two\", [3.5] ]\nd = [\n  1, # one\n\n  2,\n  # end\n]\ne = [\{x = 1\}, [ ]]")
+    show("a = [1,,2]")
+    show("a = [1 2]")
+    show("a = [1,")
+    show("a = [,]")
+    show("a = [1\n= 2]")
+    return 0

@@ -1,0 +1,57 @@
+# fixext 1/2/4/8/16, ext 8 with length 0 and 3, ext 16 and ext 32 decode to an Ext with
+# a signed type byte. encode writes each one back in its smallest form, so an ext 16 or
+# ext 32 with a short payload comes back shorter. A short buffer is Truncated at the
+# header; only 0xc1 stays Unsupported.
+# EXPECT_STDOUT_EXACT: "d40501: ext(5,bin(1)) -> d40501\nd5050102: ext(5,bin(1,2)) -> d5050102\nd60501020304: ext(5,bin(1,2,3,4)) -> d60501020304\nd7fb0000000000000000: ext(-5,bin(0,0,0,0,0,0,0,0)) -> d7fb0000000000000000\nd87f000102030405060708090a0b0c0d0e0f: ext(127,bin(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15)) -> d87f000102030405060708090a0b0c0d0e0f\nc70005: ext(5,bin()) -> c70005\nc70305616263: ext(5,bin(97,98,99)) -> c70305616263\nc8000380010203: ext(-128,bin(1,2,3)) -> c70380010203\nc90000000105ff: ext(5,bin(255)) -> d405ff\nc7010507: ext(5,bin(7)) -> d40507\nc70c05000000000000000000000000: ext(5,bin(0,0,0,0,0,0,0,0,0,0,0,0)) -> c70c05000000000000000000000000\nd4: Truncated(1)\nd405: Truncated(2)\nc7: Truncated(1)\nc7050100: Truncated(2)\nc80001: Truncated(3)\nc9ffffffff01: Truncated(5)\nc1: Unsupported(193)\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/string_builder>
+use <encoding/msgpack>
+
+fn hex(u8[] b) string:
+    let string digits = "0123456789abcdef"
+    let StringBuilder sb = StringBuilder.new()
+    foreach(i in 0..b.len()):
+        sb.push_char(digits[(b[i] >> 4) as i64])
+        sb.push_char(digits[(b[i] & 0x0f) as i64])
+    return sb.finish()
+
+fn why(MpError e) string:
+    match e:
+        MpError.Truncated(off) -> return "Truncated({off})"
+        MpError.Unsupported(t) -> return "Unsupported({t})"
+        MpError.BadUtf8(off) -> return "BadUtf8({off})"
+        MpError.Trailing(p) -> return "Trailing({p})"
+        MpError.BadTimestamp(n) -> return "BadTimestamp({n})"
+        MpError.TooLarge(n) -> return "TooLarge({n})"
+        MpError.TooDeep(off) -> return "TooDeep({off})"
+
+fn check(u8[] buf) ~:
+    match decode(buf):
+        Result.Ok(v) ->
+            match encode(peek v):
+                Result.Ok(b) -> println("{hex(buf)}: {v.text()} -> {hex(b)}")
+                Result.Err(e) -> println("{hex(buf)}: {v.text()} -> {why(e)}")
+        Result.Err(e) ->
+            println("{hex(buf)}: {why(e)}")
+
+fn main() i32:
+    check(from([0xd4, 0x05, 0x01]))
+    check(from([0xd5, 0x05, 0x01, 0x02]))
+    check(from([0xd6, 0x05, 0x01, 0x02, 0x03, 0x04]))
+    check(from([0xd7, 0xfb, 0, 0, 0, 0, 0, 0, 0, 0]))
+    check(from([0xd8, 0x7f, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]))
+    check(from([0xc7, 0x00, 0x05]))
+    check(from([0xc7, 0x03, 0x05, 0x61, 0x62, 0x63]))
+    check(from([0xc8, 0x00, 0x03, 0x80, 0x01, 0x02, 0x03]))
+    check(from([0xc9, 0x00, 0x00, 0x00, 0x01, 0x05, 0xff]))
+    check(from([0xc7, 0x01, 0x05, 0x07]))
+    check(from([0xc7, 0x0c, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
+    check(from([0xd4]))
+    check(from([0xd4, 0x05]))
+    check(from([0xc7]))
+    check(from([0xc7, 0x05, 0x01, 0x00]))
+    check(from([0xc8, 0x00, 0x01]))
+    check(from([0xc9, 0xff, 0xff, 0xff, 0xff, 0x01]))
+    check(from([0xc1]))
+    return 0
