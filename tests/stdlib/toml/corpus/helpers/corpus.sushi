@@ -361,3 +361,59 @@ fn parse_json(u8[] b, poke JCursor c) Maybe@(Json):
                 return Maybe.None()
             c.pos := c.pos + 1
     return Maybe.None()
+
+public fn run_round_trip(string dir) ~:
+    let string[] names = case_names(dir)
+    let i64 passed = 0
+    foreach(i in 0..names.len()):
+        match check_round_trip("{dir}/{names[i]}.toml"):
+            Maybe.None() -> passed := passed + 1
+            Maybe.Some(why) -> println("FAIL {names[i]}: {why}")
+    println("{dir}: {passed} of {names.len()}")
+
+fn check_round_trip(string path) Maybe@(string):
+    match decode_bytes(read_bytes(path)):
+        Result.Err(e) -> return Maybe.Some("decode error: {error_text(e)}")
+        Result.Ok(t) ->
+            match encode(t):
+                Result.Err(e) -> return Maybe.Some("encode error: {e}")
+                Result.Ok(text) ->
+                    match decode(text):
+                        Result.Err(e) -> return Maybe.Some("the encoded text does not decode: {error_text(e)}")
+                        Result.Ok(back) ->
+                            if (same_table(back, t)):
+                                return Maybe.None()
+                            return Maybe.Some("the tree changed: {back}")
+
+fn same_table(TomlTable a, TomlTable b) bool:
+    if (a.len() != b.len()):
+        return false
+    foreach(i in 0..a.entries.len()):
+        match b.index_of(a.entries[i].0):
+            Maybe.None() -> return false
+            Maybe.Some(k) ->
+                if (not same_value(a.entries[i].1, b.entries[k].1)):
+                    return false
+    return true
+
+fn same_value(TomlValue a, TomlValue b) bool:
+    match a:
+        TomlValue.Float(x) ->
+            match b:
+                TomlValue.Float(y) -> return x.to_bits() == y.to_bits() or (x != x and y != y)
+                _ -> return false
+        TomlValue.Table(ta) ->
+            match b:
+                TomlValue.Table(tb) -> return same_table(ta, tb)
+                _ -> return false
+        TomlValue.Arr(xs) ->
+            match b:
+                TomlValue.Arr(ys) ->
+                    if (xs.len() != ys.len()):
+                        return false
+                    foreach(i in 0..xs.len()):
+                        if (not same_value(xs[i], ys[i])):
+                            return false
+                    return true
+                _ -> return false
+        _ -> return a == b

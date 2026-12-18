@@ -1,0 +1,37 @@
+# encode writes each scalar in its TOML 1.1.0 form: a basic string with the short escapes
+# (`\e`, `\xHH`), a bare key when it can be and a quoted key else, the i64 limits, and a
+# float that reads back to the same bits (with `.0` when the text has no dot or exponent).
+# EXPECT_STDOUT_EXACT: "s = "q~" b~~ n~n t~t r~r f~f b~b e~e x~x01 d~x7F é"\nbare-key_1 = 1\n"two words" = 2\n"" = 3\n"é" = 4\n"a.b" = 5\n"q~"k" = 6\nmax = 9223372036854775807\nmin = -9223372036854775808\nzero = 0\none = 1.0\nnegzero = -0.0\npinf = inf\nninf = -inf\nnan = nan\ntenth = 0.1\nsum = 0.30000000000000004\nbig = 1e+20\nsmall = 1.5e-07\nhalf = -0.5\nyes = true\nno = false\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+use "helpers/emit"
+
+fn main() i32:
+    let TomlTable t = TomlTable.new()
+    t.set("s", nom TomlValue.Str("q\" b\\ n\n t\t r\r f\x0c b\x08 e\x1b x\x01 d\x7f é"))
+    t.set("bare-key_1", nom TomlValue.Int(1))
+    t.set("two words", nom TomlValue.Int(2))
+    t.set("", nom TomlValue.Int(3))
+    t.set("é", nom TomlValue.Int(4))
+    t.set("a.b", nom TomlValue.Int(5))
+    t.set("q\"k", nom TomlValue.Int(6))
+    t.set("max", nom TomlValue.Int(9223372036854775807))
+    t.set("min", nom TomlValue.Int(-9223372036854775807 - 1))
+    t.set("zero", nom TomlValue.Int(0))
+    let f64 z = 0.0
+    t.set("one", nom TomlValue.Float(1.0))
+    t.set("negzero", nom TomlValue.Float(-z))
+    t.set("pinf", nom TomlValue.Float(1.0 / z))
+    t.set("ninf", nom TomlValue.Float(-1.0 / z))
+    t.set("nan", nom TomlValue.Float(-(z / z)))
+    t.set("tenth", nom TomlValue.Float(0.1))
+    t.set("sum", nom TomlValue.Float(0.1 + 0.2))
+    t.set("big", nom TomlValue.Float(1e20))
+    t.set("small", nom TomlValue.Float(1.5e-7))
+    t.set("half", nom TomlValue.Float(-0.5))
+    t.set("yes", nom TomlValue.Bool(true))
+    t.set("no", nom TomlValue.Bool(false))
+    emit(t)
+    println(round_trips(t))
+    return 0

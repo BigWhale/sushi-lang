@@ -1,0 +1,55 @@
+# encode refuses a table that a TOML file cannot hold: a key two times in one table (at the
+# root, in a sub-table, in an element of an array of tables, in an inline table), and a date
+# or a time with a field out of its range. An encode error has no position.
+# EXPECT_STDOUT_EXACT: "duplicate key in the table to encode: a\nduplicate key in the table to encode: k\nduplicate key in the table to encode: n\nduplicate key in the table to encode: x\nduplicate key in the table to encode: two words\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\ndate or time out of range in the table to encode\nok 2000-02-29\nok 0000-01-01T00:00:00.999999999+23:59\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/toml>
+
+fn show(TomlTable t) ~:
+    match encode(t):
+        Result.Ok(text) -> print("ok {text.split_once(" = ").realise(("", text.clone())).1}")
+        Result.Err(e) ->
+            if (e.position().is_some()):
+                println("a position on an encode error")
+            match e:
+                TomlError.EncodeDuplicateKey(key) -> println("{e}: {key}")
+                _ -> println("{e}")
+
+fn twice(string key) TomlTable:
+    let TomlTable t = TomlTable.new()
+    t.entries.push((key.clone(), TomlValue.Int(1)))
+    t.entries.push((key.clone(), TomlValue.Int(2)))
+    return t
+
+fn holding(nom TomlValue v) TomlTable:
+    let TomlTable t = TomlTable.new()
+    t.set("v", nom v)
+    return t
+
+fn dt(nom TomlDateTime d) TomlTable:
+    return holding(nom TomlValue.DateTime(d))
+
+fn main() i32:
+    show(twice("a"))
+    show(holding(nom TomlValue.Table(twice("k"))))
+    show(holding(nom TomlValue.Arr(from([TomlValue.Table(TomlTable.new()), TomlValue.Table(twice("n"))]))))
+    show(holding(nom TomlValue.Arr(from([TomlValue.Int(1), TomlValue.Table(twice("x"))]))))
+    show(twice("two words"))
+    let TomlTime noon = TomlTime(12, 0, 0, 0)
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(2026, 13, 1))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(2026, 0, 1))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(1900, 2, 29))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(2026, 4, 31))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(2026, 1, 0))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(10000, 1, 1))))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(-1, 1, 1))))
+    show(dt(nom TomlDateTime.LocalTime(TomlTime(24, 0, 0, 0))))
+    show(dt(nom TomlDateTime.LocalTime(TomlTime(0, 60, 0, 0))))
+    show(dt(nom TomlDateTime.LocalTime(TomlTime(0, 0, 60, 0))))
+    show(dt(nom TomlDateTime.Local(TomlDate(2026, 1, 1), TomlTime(0, 0, 0, 1000000000))))
+    show(dt(nom TomlDateTime.Local(TomlDate(2026, 1, 1), TomlTime(0, 0, 0, -1))))
+    show(dt(nom TomlDateTime.Offset(TomlDate(2026, 1, 1), noon, 1440)))
+    show(dt(nom TomlDateTime.LocalDate(TomlDate(2000, 2, 29))))
+    show(dt(nom TomlDateTime.Offset(TomlDate(0, 1, 1), TomlTime(0, 0, 0, 999999999), 1439)))
+    return 0

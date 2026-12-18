@@ -1,5 +1,5 @@
 ##:
-A TOML 1.1.0 decoder, written in Sushi.
+A TOML 1.1.0 decoder and encoder, written in Sushi.
 
 `decode` reads one whole document and gives a `TomlTable`, the root table. A table keeps
 its keys in the file order. `decode_bytes` checks the bytes as UTF-8 first. A decode error
@@ -7,6 +7,9 @@ carries the line and the column of the fault; the column counts characters, not 
 
 The decoder reads the input one time and never traps on bad input. Arrays and inline
 tables can nest 128 levels deep, and so can tables.
+
+`encode` writes a table as a TOML 1.1.0 document. It refuses a table that a TOML file cannot
+hold: a key two times in one table, or a date or a time out of its range.
 :##
 
 use <collections/string_builder>
@@ -463,7 +466,7 @@ extend TomlValue with Display:
     :##
     fn to_str() string:
         let StringBuilder sb = StringBuilder.new()
-        write_value(self, poke sb)
+        write_value(self, EscapeForm.Unicode, poke sb)
         return sb.finish()
 
 ##:
@@ -477,19 +480,27 @@ extend TomlTable with Display:
     :##
     fn to_str() string:
         let StringBuilder sb = StringBuilder.new()
-        write_table(self, poke sb)
+        write_table(self, EscapeForm.Unicode, poke sb)
         return sb.finish()
 
 ##: The hex digits, at the index of their value. :##
 const string[16] HEX = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
 
+##: How a basic string writes a control character that has no short escape of TOML 1.0.0. :##
+enum EscapeForm:
+    ##: `\u00XX`, which TOML 1.0.0 and 1.1.0 both read. `Display` uses this form. :##
+    Unicode
+    ##: `\e` for 0x1b and `\xHH` for the others, which only TOML 1.1.0 reads. `encode` uses this form. :##
+    Short
+
 ##:
 Writes a string as a TOML basic string, with its escapes.
 
 - Parameter s: The string.
+- Parameter form: How to write a control character with no short escape of TOML 1.0.0.
 - Parameter sb: The builder that gets the text.
 :##
-fn write_basic_string(string s, poke StringBuilder sb) ~:
+fn write_basic_string(string s, EscapeForm form, poke StringBuilder sb) ~:
     sb.push_char('"')
     foreach(c in s.chars()):
         let u32 cp = c as u32
@@ -508,7 +519,13 @@ fn write_basic_string(string s, poke StringBuilder sb) ~:
         elif (cp == 0x0d):
             sb.push("\\r")
         elif (cp < 0x20 or cp == 0x7f):
-            sb.push("\\u00")
+            match form:
+                EscapeForm.Unicode -> sb.push("\\u00")
+                EscapeForm.Short ->
+                    if (cp == 0x1b):
+                        sb.push("\\e")
+                        continue
+                    sb.push("\\x")
             sb.push(HEX[(cp >> 4) as i64])
             sb.push(HEX[(cp & 0xf) as i64])
         else:
@@ -535,16 +552,17 @@ fn is_bare_key(string key) bool:
 Writes a key, bare when it can be, else as a basic string.
 
 - Parameter key: The key.
+- Parameter form: How a quoted key writes a control character.
 - Parameter sb: The builder that gets the text.
 :##
-fn write_key(string key, poke StringBuilder sb) ~:
+fn write_key(string key, EscapeForm form, poke StringBuilder sb) ~:
     if (is_bare_key(key)):
         sb.push(key)
     else:
-        write_basic_string(key, poke sb)
+        write_basic_string(key, form, poke sb)
 
 ##:
-Writes a float. The text always reads back as a TOML float.
+Writes a float. The text always reads back as a TOML float, with the same bits.
 
 - Parameter x: The float.
 - Parameter sb: The builder that gets the text.
@@ -560,7 +578,7 @@ fn write_float(f64 x, poke StringBuilder sb) ~:
     if (x < -big):
         sb.push("-inf")
         return ~
-    let string text = "{x}"
+    let string text = x.to_str_exact()
     sb.push(text)
     let u8[] b = text.as_bytes()
     foreach(i in 0..b.len()):
@@ -662,12 +680,13 @@ fn write_datetime(TomlDateTime dt, poke StringBuilder sb) ~:
 Writes a value in the inline TOML form.
 
 - Parameter v: The value.
+- Parameter form: How a string writes a control character.
 - Parameter sb: The builder that gets the text.
 :##
-fn write_value(TomlValue v, poke StringBuilder sb) ~:
+fn write_value(TomlValue v, EscapeForm form, poke StringBuilder sb) ~:
     match v:
         TomlValue.Str(s) ->
-            write_basic_string(s, poke sb)
+            write_basic_string(s, form, poke sb)
         TomlValue.Int(n) ->
             sb.push("{n}")
         TomlValue.Float(x) ->
@@ -684,18 +703,19 @@ fn write_value(TomlValue v, poke StringBuilder sb) ~:
             foreach(i in 0..items.len()):
                 if (i > 0):
                     sb.push(", ")
-                write_value(items[i], poke sb)
+                write_value(items[i], form, poke sb)
             sb.push_char(']')
         TomlValue.Table(t) ->
-            write_table(t, poke sb)
+            write_table(t, form, poke sb)
 
 ##:
 Writes a table as an inline table.
 
 - Parameter t: The table.
+- Parameter form: How a string writes a control character.
 - Parameter sb: The builder that gets the text.
 :##
-fn write_table(TomlTable t, poke StringBuilder sb) ~:
+fn write_table(TomlTable t, EscapeForm form, poke StringBuilder sb) ~:
     if (t.entries.len() == 0):
         sb.push("\{\}")
         return ~
@@ -703,10 +723,215 @@ fn write_table(TomlTable t, poke StringBuilder sb) ~:
     foreach(i in 0..t.entries.len()):
         if (i > 0):
             sb.push(", ")
-        write_key(t.entries[i].0, poke sb)
+        write_key(t.entries[i].0, form, poke sb)
         sb.push(" = ")
-        write_value(t.entries[i].1, poke sb)
+        write_value(t.entries[i].1, form, poke sb)
     sb.push(" \}")
+
+##:
+Encodes a table as one TOML document.
+
+The pairs of a table come first, then each sub-table as a `[path]` section, then each
+array of tables as `[[path]]` sections. A sub-table with only sections of its own gets no
+header. A table in an array that holds other values is an inline table, on one line. The
+text is TOML 1.1.0: a string writes `\e` and `\xHH` for a control character, so a
+TOML 1.0.0 reader can refuse it. A float reads back to the same bits.
+
+- Parameter doc: The root table.
+- Returns: The document. Each line ends with a newline.
+- Errors: `EncodeDuplicateKey` with the key when a table has a key two times;
+  `EncodeBadDateTime` when a date or a time has a field out of its range.
+- Example:
+```sushi
+let TomlTable doc = TomlTable.new()
+doc.set("name", nom TomlValue.Str("sushi"))
+match encode(doc):
+    Result.Ok(text) -> print(text)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn encode(TomlTable doc) string | TomlError:
+    check_table(doc)??
+    let StringBuilder sb = StringBuilder.new()
+    write_body(doc, "", poke sb)
+    return Result.Ok(sb.finish())
+
+##:
+Checks a table before `encode` writes it: no key two times in one table, and each date
+and time in its range. The check goes into each sub-table and each array.
+
+- Parameter t: The table.
+- Errors: `EncodeDuplicateKey` or `EncodeBadDateTime`.
+:##
+fn check_table(TomlTable t) ~ | TomlError:
+    foreach(i in 0..t.entries.len()):
+        foreach(j in 0..i):
+            if (t.entries[j].0 == t.entries[i].0):
+                return Result.Err(TomlError.EncodeDuplicateKey(t.entries[i].0.clone()))
+        check_value(t.entries[i].1)??
+    return Result.Ok(~)
+
+##:
+Checks one value before `encode` writes it.
+
+- Parameter v: The value.
+- Errors: `EncodeDuplicateKey` or `EncodeBadDateTime`.
+:##
+fn check_value(TomlValue v) ~ | TomlError:
+    match v:
+        TomlValue.DateTime(dt) ->
+            if (not datetime_ok(dt)):
+                return Result.Err(TomlError.EncodeBadDateTime)
+        TomlValue.Arr(items) ->
+            foreach(i in 0..items.len()):
+                check_value(items[i])??
+        TomlValue.Table(t) ->
+            check_table(t)??
+        _ -> return Result.Ok(~)
+    return Result.Ok(~)
+
+##:
+Tells if each field of a date is in its range: the year 0 to 9999, the month 1 to 12, and
+the day in its month.
+
+- Parameter d: The date.
+- Returns: True when TOML can write the date.
+:##
+fn date_ok(TomlDate d) bool:
+    if (d.year < 0 or d.year > 9999 or d.month < 1 or d.month > 12 or d.day < 1):
+        return false
+    return (d.day as i64) <= days_in_month(d.year as i64, d.month as i64)
+
+##:
+Tells if each field of a time is in its range. A leap second (60) is out of range.
+
+- Parameter t: The time.
+- Returns: True when TOML can write the time.
+:##
+fn time_ok(TomlTime t) bool:
+    return t.hour >= 0 and t.hour <= 23 and t.minute >= 0 and t.minute <= 59 and t.second >= 0 and t.second <= 59 and t.nanosecond >= 0 and t.nanosecond <= 999999999
+
+##:
+Tells if each field of a date or a time is in its range. An offset is less than 24 hours.
+
+- Parameter dt: The date or time.
+- Returns: True when TOML can write the value.
+:##
+fn datetime_ok(TomlDateTime dt) bool:
+    match dt:
+        TomlDateTime.Offset(d, t, off) -> return date_ok(d) and time_ok(t) and off > -1440 and off < 1440
+        TomlDateTime.Local(d, t) -> return date_ok(d) and time_ok(t)
+        TomlDateTime.LocalDate(d) -> return date_ok(d)
+        TomlDateTime.LocalTime(t) -> return time_ok(t)
+
+##:
+Tells if a value is an array of tables for `encode`: not empty, and each element a table.
+
+- Parameter v: The value.
+- Returns: True when `encode` writes the value as `[[path]]` sections.
+:##
+fn is_table_array(TomlValue v) bool:
+    match v:
+        TomlValue.Arr(items) ->
+            if (items.len() == 0):
+                return false
+            foreach(i in 0..items.len()):
+                match items[i]:
+                    TomlValue.Table(_) -> continue
+                    _ -> return false
+            return true
+        _ -> return false
+
+##:
+Tells if `encode` writes a value as a section: a table, or an array of tables.
+
+- Parameter v: The value.
+- Returns: True for a section, false for a `key = value` pair.
+:##
+fn is_section(TomlValue v) bool:
+    match v:
+        TomlValue.Table(_) -> return true
+        _ -> return is_table_array(v)
+
+##:
+Tells if a table has a `key = value` pair of its own.
+
+- Parameter t: The table.
+- Returns: True when one value of the table is not a section.
+:##
+fn has_pair(TomlTable t) bool:
+    foreach(i in 0..t.entries.len()):
+        if (not is_section(t.entries[i].1)):
+            return true
+    return false
+
+##:
+Gives the dotted path of a key below a path, for a header.
+
+- Parameter path: The path of the parent, or `""` for the root.
+- Parameter key: The key.
+- Returns: The path, each key bare or quoted.
+:##
+fn child_path(string path, string key) string:
+    let StringBuilder sb = StringBuilder.new()
+    if (path != ""):
+        sb.push(path)
+        sb.push_char('.')
+    write_key(key, EscapeForm.Short, poke sb)
+    return sb.finish()
+
+##:
+Writes a header line: `[path]` or `[[path]]`. A blank line comes first, except at the start
+of the document.
+
+- Parameter open: `[` or `[[`.
+- Parameter path: The dotted path.
+- Parameter close: `]` or `]]`.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_header(string open, string path, string close, poke StringBuilder sb) ~:
+    if (not sb.is_empty()):
+        sb.push_char('\n')
+    sb.push(open)
+    sb.push(path)
+    sb.push(close)
+    sb.push_char('\n')
+
+##:
+Writes the content of a table for `encode`: its pairs, then its sub-tables, then its arrays
+of tables.
+
+- Parameter t: The table.
+- Parameter path: The dotted path of the table, or `""` for the root.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_body(TomlTable t, string path, poke StringBuilder sb) ~:
+    foreach(i in 0..t.entries.len()):
+        if (not is_section(t.entries[i].1)):
+            write_key(t.entries[i].0, EscapeForm.Short, poke sb)
+            sb.push(" = ")
+            write_value(t.entries[i].1, EscapeForm.Short, poke sb)
+            sb.push_char('\n')
+    foreach(i in 0..t.entries.len()):
+        match t.entries[i].1:
+            TomlValue.Table(sub) ->
+                let string sub_path = child_path(path, t.entries[i].0)
+                if (sub.entries.len() == 0 or has_pair(sub)):
+                    write_header("[", sub_path, "]", poke sb)
+                write_body(sub, sub_path, poke sb)
+            _ -> continue
+    foreach(i in 0..t.entries.len()):
+        if (is_table_array(t.entries[i].1)):
+            let string sub_path = child_path(path, t.entries[i].0)
+            match t.entries[i].1:
+                TomlValue.Arr(items) ->
+                    foreach(k in 0..items.len()):
+                        match items[k]:
+                            TomlValue.Table(sub) ->
+                                write_header("[[", sub_path, "]]", poke sb)
+                                write_body(sub, sub_path, poke sb)
+                            _ -> continue
+                _ -> continue
 
 ##:
 Tells if a byte can stand in a bare key: `A-Z`, `a-z`, `0-9`, `_` or `-`.

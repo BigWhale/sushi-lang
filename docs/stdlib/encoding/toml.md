@@ -2,9 +2,8 @@
 
 [← Back to Standard Library](../../standard-library.md)
 
-A TOML 1.1.0 decoder, written in Sushi: `decode`, `decode_bytes`, the value types
-`TomlValue`, `TomlTable` and `TomlDateTime`, and the table readers. The module has no
-encoder yet.
+A TOML 1.1.0 decoder and encoder, written in Sushi: `decode`, `decode_bytes`, `encode`,
+the value types `TomlValue`, `TomlTable` and `TomlDateTime`, and the table readers.
 
 ## Import
 
@@ -20,6 +19,7 @@ fn main() i32:
 `encoding/toml` is a **Sushi-source** standard-library module: it ships as bundled `.sushi`
 source and is merged as a compilation unit when you import it. It imports no I/O module:
 the caller reads the file, and gives the text or the bytes to `decode` or `decode_bytes`.
+`encode` gives the text, and the caller writes it.
 
 `decode` reads one whole document and gives the root table. A decode error is a value: the
 functions write the `TomlError` channel, so a call gives `Result@(TomlTable, TomlError)`.
@@ -83,7 +83,8 @@ other.
 - A leap second (`:60`) is refused, as `<time/date>` refuses it.
 
 `TomlValue`, `TomlTable` and `TomlDateTime` compare with `==`. `TomlValue` and `TomlTable`
-implement `Display`: the text is the inline TOML form, on one line. They implement the perk
+implement `Display`: the text is the inline TOML form, on one line. A float has the exact
+text of `encode`. A control character in a string is `\u00XX`, which TOML 1.0.0 also reads. They implement the perk
 `Default` of [`<default>`](../core/default.md): the default of each is an empty table.
 
 ```sushi
@@ -119,6 +120,7 @@ public error TomlError:
 `e.text()` gives one stable line for each variant, with no payload, so a caller can compare
 it. `"{e}"` gives the same text. `e.position()` gives the line and the column of a decode
 error as `Maybe@((i64, i64))`, and `Maybe.None` for `BadUtf8` and the encode errors.
+`EncodeDuplicateKey` carries the key.
 
 ```sushi
 use <encoding/toml>
@@ -182,6 +184,91 @@ fn main() i32:
     return 0
 ```
 
+### `encode(TomlTable doc) -> string | TomlError`
+
+Encode a table as one TOML document. Each line ends with a newline, and an empty table
+gives `""`. The layout of each table:
+
+1. The `key = value` pairs: the scalars, and the arrays that are not arrays of tables.
+2. Each sub-table as a `[path]` section, then its content. A sub-table that has only
+   sections of its own gets no header; an empty sub-table gets one.
+3. Each array of tables (not empty, each element a table) as `[[path]]` sections.
+
+A blank line comes before each header. A table in an array that holds other values is an
+inline table, on one line: `{ x = 1, y = 2 }`. A key is bare when it can be (`A-Z`, `a-z`,
+`0-9`, `_`, `-`), else a basic string. A string is a basic string, never a multi-line
+string. A float reads back to the same bits: the text is `f64.to_str_exact()`, with `.0`
+when it has no dot and no exponent (`1.0`, `-0.0`, `1e+20`, `inf`, `nan`). A time always
+has its seconds, and a fraction has no trailing zero.
+
+The order of the pairs in the text can be different from the order of `entries`: the pairs
+come before the sections. `decode` of the text gives the same keys and values.
+
+The text is **TOML 1.1.0**. A string writes `\e` for 0x1B and `\xHH` for the other control
+characters, and only a TOML 1.1.0 reader reads them. A string with no control character,
+and each other form that `encode` writes, is also TOML 1.0.0.
+
+`encode` refuses a table that a TOML file cannot hold:
+
+- a key two times in one table gives `EncodeDuplicateKey(key)` (`entries` is a public
+  field, so a program can make one);
+- a date or a time with a field out of its range (month 13, February 30, hour 24, a leap
+  second, an offset of 24 hours or more) gives `EncodeBadDateTime`.
+
+```sushi
+use <encoding/toml>
+
+fn main() i32:
+    let TomlTable pkg = TomlTable.new()
+    pkg.set("name", nom TomlValue.Str("guide"))
+    pkg.set("version", nom TomlValue.Str("0.42.0"))
+    let TomlTable towel = TomlTable.new()
+    towel.set("name", nom TomlValue.Str("towel"))
+    let TomlTable doc = TomlTable.new()
+    doc.set("package", nom TomlValue.Table(pkg))
+    doc.set("bin", nom TomlValue.Arr(from([TomlValue.Table(towel)])))
+    doc.set("answer", nom TomlValue.Int(42))
+    doc.set("ratio", nom TomlValue.Float(0.1))
+    match encode(doc):
+        Result.Ok(text) -> print(text)
+        Result.Err(e) -> println("error: {e}")
+    return 0
+```
+
+Output:
+
+```text
+answer = 42
+ratio = 0.1
+
+[package]
+name = "guide"
+version = "0.42.0"
+
+[[bin]]
+name = "towel"
+```
+
+```sushi
+use <encoding/toml>
+
+fn main() i32:
+    let TomlTable t = TomlTable.new()
+    t.entries.push(("towel", TomlValue.Int(1)))
+    t.entries.push(("towel", TomlValue.Int(2)))
+    match encode(t):
+        Result.Ok(text) -> print(text)
+        Result.Err(TomlError.EncodeDuplicateKey(key)) -> println("two times: {key}")
+        Result.Err(e) -> println("error: {e}")
+    return 0
+```
+
+Output:
+
+```text
+two times: towel
+```
+
 ## Table readers
 
 | Method | What it does |
@@ -219,4 +306,5 @@ fn main() i32:
 - Arrays, inline tables and tables nest 128 levels at most. A deeper document gives
   `TooDeep`, also for hostile input: the decoder never overflows the stack.
 - An integer is an `i64`. A value out of its range gives `BadNumber`.
-- The decoder never traps on bad input; the only accepted trap is out of memory.
+- The decoder never traps on bad input, and `encode` never traps on a table that a program
+  can build; the only accepted trap is out of memory.

@@ -6,7 +6,7 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
-- **`<encoding/toml>`: a TOML 1.1.0 decoder, written in Sushi.** `decode(string)` and
+- **`<encoding/toml>`: a TOML 1.1.0 decoder and encoder, written in Sushi.** `decode(string)` and
   `decode_bytes(u8[])` give the root `TomlTable`; a table keeps its keys in the file order.
   `TomlValue` has seven kinds (`Str`, `Int`, `Float`, `Bool`, `DateTime`, `Arr`, `Table`),
   and `TomlDateTime` has the four date and time forms. `TomlTable` has the readers `get`,
@@ -15,6 +15,13 @@ All notable changes to Sushi Lang will be documented in this file.
   the fault (the column counts characters); `position()` gives them. The decoder refuses a
   leap second, nests 128 levels at most, and never traps on bad input. It passes every
   TOML 1.1.0 case of `toml-test` v2.2.0, which the corpus fixtures run.
+  `encode(TomlTable)` writes a document: the pairs of a table first, then each sub-table as
+  a `[path]` section, then each array of tables as `[[path]]` sections; a table in a value
+  array is an inline table. A float reads back to the same bits (`f64.to_str_exact()`), a
+  string writes the TOML 1.1.0 escapes `\e` and `\xHH`, and a time always has its seconds.
+  A key two times in one table gives `EncodeDuplicateKey`, and a date or a time out of its
+  range gives `EncodeBadDateTime`. Every valid case of the corpus decodes, encodes and
+  decodes again to the same tree. `Display` of a float uses the same exact text.
 - **`f64.to_str_exact()` in `<collections/strings>`.** It writes a float as a text that
   `to_f64` reads back to the same bits: the first of the `%.15g`, `%.16g` and `%.17g` texts
   that reads back. An infinity gives `inf` or `-inf`, each NaN gives `nan`, and `-0.0` gives
