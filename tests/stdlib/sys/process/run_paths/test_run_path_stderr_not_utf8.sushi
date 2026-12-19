@@ -1,0 +1,14 @@
+# A standard error that is not UTF-8 gives `InvalidUtf8` with its offset after a good
+# standard output. `run` closes its two capture streams and frees the text it read.
+# EXPECT_STDOUT_EXACT: "utf8 at 1\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <sys/process>
+
+fn main() i32:
+    match run("sh", "-c", "printf 'a good text'; printf 'a\\377' 1>&2"):
+        Result.Err(ProcessError.InvalidUtf8(at)) -> println("utf8 at {at}")
+        Result.Err(e) -> println("other: {e}")
+        Result.Ok(out) -> println("ok {out.exit_code}")
+    return 0

@@ -1,0 +1,64 @@
+# A capture stream that does not open gives `SpawnFailed`. The program takes every
+# descriptor below a small limit, then frees 0 or 1 of them: the first or the second
+# `tmpfile()` fails. In the second case `run` closes the first stream, so the one free
+# descriptor is free again. With all the descriptors back, `run` starts the program.
+# EXPECT_STDOUT_EXACT: "0 free: spawn failed, 0 free after\n1 free: spawn failed, 1 free after\nall free: ok 0\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <sys/process>
+use <sys/platform>
+
+unsafe external "C" as libc because "a small limit on the open descriptors":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+    fn getrlimit(i32 resource, ptr limits) i32 = "getrlimit"
+    fn setrlimit(i32 resource, ptr limits) i32 = "setrlimit"
+    fn dup(i32 fd) i32 = "dup"
+    fn close(i32 fd) i32 = "close"
+
+# `RLIMIT_NOFILE` is 8 on macOS and 7 on Linux. `EAGAIN` is 35 on macOS alone.
+fn nofile() i32:
+    if (EAGAIN == 35):
+        return 8
+    return 7
+
+fn take_all() i32[]:
+    let i32[] taken = from([])
+    let i32 fd = libc.dup(0)
+    while (fd >= 0):
+        taken.push(fd)
+        fd := libc.dup(0)
+    return taken
+
+fn give_back(i32[] fds) ~:
+    foreach(fd in fds.iter()):
+        libc.close(fd)
+
+fn attempt() string:
+    match run("true"):
+        Result.Err(ProcessError.SpawnFailed) -> return "spawn failed"
+        Result.Err(e) -> return "other: {e}"
+        Result.Ok(out) -> return "ok {out.exit_code}"
+
+fn attempt_with_free(i32 count) ~:
+    let i32[] taken = take_all()
+    foreach(i in 0..count):
+        libc.close(taken[i])
+    let string answer = attempt()
+    let i32[] again = take_all()
+    println("{count} free: {answer}, {again.len()} free after")
+    give_back(again)
+    foreach(i in (count as i64)..taken.len()):
+        libc.close(taken[i])
+
+fn main() i32:
+    let ptr limits = libc.malloc(16)
+    assert(libc.getrlimit(nofile(), limits) == 0, "getrlimit failed")
+    limits.store_i64(0, 32)
+    assert(libc.setrlimit(nofile(), limits) == 0, "setrlimit failed")
+    libc.free(limits)
+    attempt_with_free(0)
+    attempt_with_free(1)
+    println("all free: {attempt()}")
+    return 0
