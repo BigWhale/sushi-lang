@@ -1,3 +1,5 @@
+<img src="assets/icon/sushi-tile.svg" alt="The Sushi Lang logo" width="112">
+
 # Sushi Lang
 
 <!-- Badge data is published by the `badges` job in .github/workflows/test.yml, which
