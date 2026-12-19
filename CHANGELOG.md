@@ -20,6 +20,13 @@ All notable changes to Sushi Lang will be documented in this file.
   keys, or `i64` keys that are multiples of 2^20, took 0.4 s or more and take 1 ms now. A large
   map of sequential integer keys is slower than before: it loses the order in memory that the
   old hash kept by chance.
+- **A generic type that only an explicit type argument names has its perks (#1573).**
+  `show@(Box@(i32))()` gave a false CE4006 when no other place in the program named
+  `Box@(i32)`. Such a type argument is also checked as a written type is, so some invalid
+  programs that compiled before are refused: a wrong type-argument count is CE2062, and a
+  broken constraint of the type is CE4006.
+- **CE2102 suggests an import only when the import fixes the call (#1562).** `Q.default()` on
+  your own struct gives the help to declare the static, and not `use <default>`.
 
 ## [0.20.1] - 2026-12-19
 
