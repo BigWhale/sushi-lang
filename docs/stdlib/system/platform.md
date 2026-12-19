@@ -178,6 +178,9 @@ same names of the same types in the same order:
   none);
 - the `poll` constants: `POLLIN` and the `struct pollfd` layout (`POLLFD_SIZE` and the
   offsets of `fd`, `events` and `revents`);
+- `SPAWN_FILE_ACTIONS_SIZE`, the size of `posix_spawn_file_actions_t` (8 on darwin_arm64,
+  80 on linux_x86_64), and `POINTER_SIZE`, the size of a C pointer (8 on both), which `run`
+  of `<sys/process>` uses for its blocks;
 - the errno numbers the standard library maps to an error variant, `ENOMEM`, which
   makes `setenv` of `<sys/env>` stop the program, and `EINTR`, which makes `run` of
   `<sys/process>` wait again for the child;
@@ -185,6 +188,8 @@ same names of the same types in the same order:
   byte of an integer first (`true` on the two files today). `<net/socket>` reads and
   writes the network byte order with one load and a byte swap when it is `true`. The
   condition is a constant, so the compiler removes the branch that cannot occur.
+
+A file type is written in octal, and a flag or another value made of bits is written in hex.
 
 ```sushi
 use <sys/platform>
@@ -216,7 +221,8 @@ file is made in the `linux/amd64` container.
   the whences, the byte order, both clocks, each file and socket errno caused on purpose, `ENOMEM` from a `malloc`
   that cannot succeed, `stat` and
   `lstat` of a file, a directory and a link, a `readdir` walk, the `addrinfo` and
-  `sockaddr` fields of a numeric `getaddrinfo`, and each socket option set and read back.
+  `sockaddr` fields of a numeric `getaddrinfo`, each socket option set and read back, and
+  the bytes that C writes for a pointer and for a `posix_spawn_file_actions_t`.
   They run in the Linux CI and in the macOS CI, so each platform checks its own file
   against its own C library. A value that is wrong for the host fails them.
 - **The files agree.** `tests/unit/test_platform_files.py` reads the files as text: each

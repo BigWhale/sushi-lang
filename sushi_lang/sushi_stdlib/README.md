@@ -108,7 +108,8 @@ compiled like user code instead of precompiled to bitcode. Among them:
   through an `unsafe external` block, and the module declares `ProcessError`
   and `ProcessOutput`. `chdir` and `getcwd` answer `FileError` through
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
-  reads `EINTR` and the `fseek` whences, from `<sys/platform>`. It has no
+  reads `EINTR`, the `fseek` whences, `POINTER_SIZE` and
+  `SPAWN_FILE_ACTIONS_SIZE`, from `<sys/platform>`. It has no
   `.bc`, so it is in `_virtual_units`.
 - `cli/args` (`src_sushi/cli/args.sushi`) — a command-line parser with the GNU rules:
   a `Command` table, `parse` and `parse_or_exit`, `Matches`, the generated help and the

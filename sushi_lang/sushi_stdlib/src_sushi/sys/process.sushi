@@ -96,9 +96,6 @@ public struct ProcessOutput:
     ##: All the bytes that the program wrote to its standard error. :##
     string stderr_text
 
-##: The bytes of the opaque `posix_spawn_file_actions_t`, more than each platform needs. :##
-const i64 FILE_ACTIONS_BYTES = 128
-
 ##:
 Ends the program with an exit code. The call never returns.
 
@@ -226,7 +223,7 @@ and a NUL at byte offset `at`.
 fn put_arg(ptr argv, i64 slot, i64 at, string s) i64:
     let i64 n = s.size()
     let ptr dst = argv.offset(at)
-    argv.store_ptr(slot * 8, dst)
+    argv.store_ptr(slot * (POINTER_SIZE as i64), dst)
     if (n > 0):
         libc.memcpy(dst, s.as_bytes(), n)
     argv.store_u8(at + n, 0)
@@ -242,7 +239,7 @@ argument, and a NULL at the end), then the NUL-terminated bytes of each string.
 :##
 fn make_argv(string cmd, string[] args) ptr:
     let i64 count = args.len() + 1
-    let i64 table = (count + 1) * 8
+    let i64 table = (count + 1) * (POINTER_SIZE as i64)
     let i64 total = table + cmd.size() + 1
     foreach(i in 0..args.len()):
         total := total + args[i].size() + 1
@@ -250,7 +247,7 @@ fn make_argv(string cmd, string[] args) ptr:
     let i64 at = put_arg(argv, 0, table, cmd)
     foreach(i in 0..args.len()):
         at := put_arg(argv, i + 1, at, args[i])
-    argv.store_i64(count * 8, 0)
+    argv.store_i64(count * (POINTER_SIZE as i64), 0)
     return argv
 
 ##:
@@ -302,7 +299,7 @@ public fn run(string cmd, ...string args) ProcessOutput | ProcessError:
             return Result.Err(ProcessError.SpawnFailed)
         Maybe.Some(err) ->
             let ptr argv = make_argv(cmd, args)
-            let ptr actions = libc.malloc(FILE_ACTIONS_BYTES)
+            let ptr actions = libc.malloc(SPAWN_FILE_ACTIONS_SIZE as i64)
             let ptr pid = libc.malloc(4)
             libc.posix_spawn_file_actions_init(actions)
             libc.posix_spawn_file_actions_adddup2(actions, libc.fileno(out), 1)

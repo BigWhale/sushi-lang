@@ -1,0 +1,51 @@
+# `POINTER_SIZE` and `SPAWN_FILE_ACTIONS_SIZE` of `<sys/platform>` are right for this host.
+# C writes a value into a block of 0xAA bytes, and the last byte that changed gives the
+# size of the value. `posix_memalign` writes one pointer. `posix_spawn_file_actions_init`
+# writes the whole `posix_spawn_file_actions_t`. The last byte that each one writes is 0.
+# EXPECT_STDOUT_EXACT: "POINTER_SIZE: ok\nSPAWN_FILE_ACTIONS_SIZE: ok\nexact block: ok\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <sys/platform>
+use "helpers/check"
+
+unsafe external "C" as libc because "checking the spawn sizes against the host":
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+    fn memset(ptr p, i32 byte, i64 n) ptr = "memset"
+    fn posix_memalign(ptr out, i64 alignment, i64 size) i32 = "posix_memalign"
+    fn posix_spawn_file_actions_init(ptr actions) i32 = "posix_spawn_file_actions_init"
+    fn posix_spawn_file_actions_adddup2(ptr actions, i32 fd, i32 newfd) i32 = "posix_spawn_file_actions_adddup2"
+    fn posix_spawn_file_actions_destroy(ptr actions) i32 = "posix_spawn_file_actions_destroy"
+
+const i64 ROOM = 512
+const i32 FILL = 0xAA
+
+fn written(ptr block) i64:
+    let i64 size = ROOM
+    while (size > 0 and (block.load_u8(size - 1) as i32) == FILL):
+        size := size - 1
+    return size
+
+fn main() i32:
+    let ptr block = libc.malloc(ROOM)
+    libc.memset(block, FILL, ROOM)
+    let i32 r1 = libc.posix_memalign(block, 16, 16)
+    let i32 f1 = expect("POINTER_SIZE", written(block), POINTER_SIZE as i64)
+    match block.load_ptr(0):
+        Maybe.Some(made) -> libc.free(made)
+        Maybe.None -> println("no block")
+
+    libc.memset(block, FILL, ROOM)
+    let i32 r2 = libc.posix_spawn_file_actions_init(block)
+    let i32 f2 = expect("SPAWN_FILE_ACTIONS_SIZE", written(block), SPAWN_FILE_ACTIONS_SIZE as i64)
+    let i32 r3 = libc.posix_spawn_file_actions_destroy(block)
+    libc.free(block)
+
+    let ptr actions = libc.malloc(SPAWN_FILE_ACTIONS_SIZE as i64)
+    let i32 r4 = libc.posix_spawn_file_actions_init(actions)
+    let i32 r5 = libc.posix_spawn_file_actions_adddup2(actions, 1, 2)
+    let i32 r6 = libc.posix_spawn_file_actions_destroy(actions)
+    libc.free(actions)
+    let i32 f3 = expect("exact block", (r4 + r5 + r6) as i64, 0)
+    return f1 + f2 + f3 + r1 + r2 + r3

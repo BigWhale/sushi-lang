@@ -460,8 +460,9 @@ fn main() i32:
 
 The module calls the same POSIX functions on each platform: `getcwd()`, `chdir()`,
 `getpid()`, `getuid()`, `exit()`, and for `run` the functions `posix_spawnp()`,
-`waitpid()` and the `tmpfile()` streams. `PATH_MAX`, `EINTR`, the `fseek` whences and the
-errno numbers come from `<sys/platform>`, one file for each platform.
+`waitpid()` and the `tmpfile()` streams. `PATH_MAX`, `EINTR`, the `fseek` whences, the size
+of a pointer, the size of `posix_spawn_file_actions_t` and the errno numbers come from
+`<sys/platform>`, one file for each platform.
 
 ### macOS (darwin)
 
