@@ -66,6 +66,13 @@ All notable changes to Sushi Lang will be documented in this file.
   the host `%7Ex.com`). A `file` URL with an authority gets `/` for an empty path
   (`file://h` is `file://h/`). An IPvFuture host keeps its brackets.
 
+### Fixed
+
+- **A release pull request does not run the full suite.** The gate
+  `.github/scripts/version_bump_only.py` refused a version bump that also edits the pages of
+  `docs/` that name the version, and each release edits them. It accepts a Markdown page of
+  `docs/` now. A change of a dependency or a setting still runs the suite.
+
 ## [0.20.0] - 2026-12-18
 
 New codecs and a faster standard library. `<encoding/toml>` decodes and encodes TOML 1.1.0,

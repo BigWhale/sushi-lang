@@ -3,10 +3,10 @@
 
 `pyproject.toml` and `uv.lock` sit inside the workflow's code filter, and they have to:
 a dependency bump, a ruff rule, a `requires-python` and the hatch packaging table all
-decide whether the compiler still builds and still passes. A release PR touches exactly
-those two files and changes exactly one thing in each -- the version -- and that decides
-nothing. Without this script a release waits for the whole cross-platform suite to
-re-prove the commit it was cut from.
+decide whether the compiler still builds and still passes. A release PR changes exactly
+one thing in each of those two files -- the version -- and that decides nothing; its other
+files are the changelog, the README and pages of `docs/`. Without this script a release
+waits for the whole cross-platform suite to re-prove the commit it was cut from.
 
 The comparison is semantic, not textual. Both sides are parsed, the version is set to
 one value on both, and what is left must be equal. A reordered table, a re-wrapped list
@@ -33,6 +33,15 @@ LOCK = "uv.lock"
 RELEASE_PATHS = frozenset({PYPROJECT, LOCK, "CHANGELOG.md", "README.md"})
 
 PROJECT_NAME = "sushi-lang"
+
+
+def is_release_path(path: str) -> bool:
+    """True for a release file or a Markdown page of `docs/`.
+
+    Some pages name the version, so a release edits them. A pull request that changes only
+    such pages does not run the suite, so a version bump beside them does not run it.
+    """
+    return path in RELEASE_PATHS or (path.startswith("docs/") and path.endswith(".md"))
 
 
 def _parse(text: str | None) -> dict | None:
@@ -97,7 +106,7 @@ def decide(changed: list[str], blobs: dict[str, tuple[str | None, str | None]]) 
     """
     if not changed:
         return False
-    if not set(changed) <= RELEASE_PATHS:
+    if not all(is_release_path(path) for path in changed):
         return False
 
     for path, check in CHECKS.items():
