@@ -3447,6 +3447,14 @@ One `link` clause names each library one time. The note points at the first name
 
 A link name that starts with `llvm.` names an LLVM intrinsic, and LLVM gives each intrinsic one signature: `llvm.sqrt.f64` takes an `f64` and returns an `f64`. The compiler asks LLVM to verify a call through the declaration of the row, and `{reason}` is the reason that LLVM gives. Write the parameter types and the return type of the intrinsic. A `bool` crosses the C boundary as a byte, so you cannot declare an intrinsic that takes an `i1` (`llvm.cttz`, `llvm.ctlz`, `llvm.abs`). Use the operation of the standard library.
 
+### CE5021 {#ce5021}
+
+**Error** · ffi
+
+**Message:** `` `set_len()` is called in a unit with no `unsafe external` block ``
+
+`buf.set_len(n)` makes a `u8[]` longer and writes no byte, so the unit must promise that C wrote each byte below the new length. Only a unit that declares an `unsafe external` block can call C, so the method has the same confinement as `errno()` ([CE5014](#ce5014)). For a generic function, the unit is the one that declares the function. In a unit with no block, use `truncate(n)` to make an array shorter, or `resize(n, v)` to make it longer. See [the design of `set_len`](design/ffi-set-len.md).
+
 ## CE6xxx: Syntax errors {#ce6xxx}
 
 The parser gives these errors.
@@ -4083,6 +4091,14 @@ A count position takes any integer type (see [the index-width decision](adr/0001
 **Message:** `shift count %lld is out of range: '{op}' on {type}`
 
 `a << n` or `a >> n` on an integer type found a count `n` that is equal to or larger than the width of the type, or a negative count of a signed count type, at run time, in a program built with `--overflow=trap`. The program stops with exit code 1 (see [the overflow-mode decision](adr/0004-overflow-wrap-default.md)). The text names the count as written, the operator and the type of the shifted value, for example `shift count 32 is out of range: '<<' on i32`. The count of a type of width W runs from 0 to W - 1. A u64 count above the i64 maximum prints as the i64 maximum. The default mode `wrap` masks the count to the width (`a << (n & (W - 1))`) and does not stop. A count that the compiler can read is the compile error [CE2512](#ce2512). To shift every bit out of the type, cast the value to a wider type first.
+
+### RE2035 {#re2035}
+
+**Error** · runtime
+
+**Message:** `set_len count %lld is out of range for a capacity of %lld`
+
+`buf.set_len(n)` found a count `n` that is negative or above the capacity of the `u8[]`. The range is 0 to the capacity. The program stops with exit code 1. A negative count is usually the error answer of a C call that nothing checked: check the answer before `set_len`. A C function such as `snprintf` can answer more than the capacity, and then the wrapper writes `buf.set_len(n.min(buf.capacity()))`. A u64 count above the i64 maximum prints as the i64 maximum.
 
 ## NExxxx: Nori package manager errors {#nexxxx}
 

@@ -60,6 +60,11 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                                             codegen.utils.count_as_length(args[0][0]))
             return ir.Constant(codegen.types.i32, 0)
 
+        case "set_len":
+            return core.emit_dynamic_array_set_len(codegen,
+                                                   _descriptor(receiver, array_type, name),
+                                                   _index(codegen, args[0]))
+
         case "get":
             data, count = state()
             return emit_array_get_maybe(codegen, data, count, _index(codegen, args[0]),

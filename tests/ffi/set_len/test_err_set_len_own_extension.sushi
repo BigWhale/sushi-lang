@@ -1,0 +1,8 @@
+# `set_len` is a built-in name of a `u8[]` in every unit, so an extension cannot take it (#1357).
+# EXPECT_ERROR_CODE: CE2097
+extend u8[] set_len(i64 n) ~:
+    println("{self.len()} {n}")
+
+fn main() i32:
+    println("x")
+    return 0

@@ -81,3 +81,7 @@ _add(ErrorMessage("CE5019", Severity.ERROR,
 _add(ErrorMessage("CE5020", Severity.ERROR,
     "the signature of '{name}' does not agree with the LLVM intrinsic '{symbol}': {reason}",
     Category.FFI, "A link name that starts with `llvm.` names an LLVM intrinsic, and LLVM gives each intrinsic one signature: `llvm.sqrt.f64` takes an `f64` and returns an `f64`. The compiler asks LLVM to verify a call through the declaration of the row, and reports the reason LLVM gives on the row. Before #1543 the mismatch reached the verification of the whole module and was an internal error (CE0015) with no location. Write the parameter and return types of the intrinsic. A `bool` crosses the C boundary as a byte, so an intrinsic that takes an `i1` (`llvm.cttz`, `llvm.ctlz`, `llvm.abs`) cannot be declared today; use the operation of the standard library instead."))
+
+_add(ErrorMessage("CE5021", Severity.ERROR,
+    "`set_len()` is called in a unit with no `unsafe external` block",
+    Category.FFI, "`buf.set_len(n)` makes a `u8[]` longer and writes no byte (#1357), so the unit must promise that C wrote each byte below the new length. Only a unit that declares an `unsafe external` block can call C, so the method has the same confinement as `errno()` (CE5014). For a generic function, the unit is the one that declares the function. In a unit with no block, use `truncate(n)` to make an array shorter, or `resize(n, v)` to make it longer. The design is docs/design/ffi-set-len.md."))

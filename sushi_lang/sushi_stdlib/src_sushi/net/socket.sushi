@@ -382,23 +382,23 @@ public fn sock_send_part(i32 fd, u8[] data, i64 part) i64 | NetError:
         want := part
     return Result.Ok(checked_count(libc.send(fd, data, want, send_flags()))??)
 
-##: The largest length of an array. A receive buffer is never longer. :##
+##: The most bytes of one receive, the same limit as `READ_MAX` of `<io/files>`. :##
 const i64 RECV_MAX = 2147483647
 
 ##:
 Makes the buffer of one `sock_recv` or one `sock_udp_recv_from`.
 
-A count above the largest length of an array gives a buffer of that length, and the
-receive is then short. A negative count stops the program with RE2026.
+A count above RECV_MAX gives a buffer with room for RECV_MAX bytes, and the receive is then
+short. A negative count stops the program with RE2026.
 
 - Parameter count: How many bytes the caller asks for.
-- Returns: A buffer of zero bytes. Its length is the count to receive.
+- Returns: An empty buffer. Its capacity is the count to receive.
 :##
 fn recv_buffer(i64 count) u8[]:
     assert(count >= 0, "the count of a receive is negative")
-    if (count > RECV_MAX):
-        return from([0; RECV_MAX])
-    return from([0; count])
+    let u8[] buf = from([])
+    buf.reserve(count.min(RECV_MAX))
+    return buf
 
 ##:
 Receives bytes from a socket.
@@ -423,7 +423,7 @@ empty.
 :##
 public fn sock_recv(i32 fd, i64 max) u8[] | NetError:
     let u8[] buf = recv_buffer(max)
-    buf.truncate(checked_count(libc.recv(fd, poke buf, buf.len(), 0))??)
+    buf.set_len(checked_count(libc.recv(fd, poke buf, buf.capacity(), 0))??)
     return Result.Ok(buf)
 
 ##:
@@ -1102,8 +1102,8 @@ public fn sock_udp_send_to_ip(i32 fd, u8[] data, i32 version, u64 high, u64 low,
 Waits for one datagram and gives it with its sender.
 
 The function calls `recvfrom()` one time. A datagram longer than `max` is cut to `max`
-bytes, and the rest is lost. The count follows the rules of `sock_recv`: a count above the
-largest length of an array gives a buffer of that length, and a negative count stops the
+bytes, and the rest is lost. The count follows the rules of `sock_recv`: a count above
+RECV_MAX gives a buffer with room for RECV_MAX bytes, and a negative count stops the
 program. The address of the sender is in the shape of `sock_peer`: the version (4, 6, or 0
 for a family that is not IP), then the high and the low 64 bits. A sender of version 0 does
 not fail the receive.
@@ -1125,12 +1125,12 @@ not fail the receive.
 public fn sock_udp_recv_from(i32 fd, i64 max) (u8[], i32, u64, u64, i32) | NetError:
     let u8[] buf = recv_buffer(max)
     let ptr storage = new_storage()
-    let i64 got = libc.recvfrom(fd, poke buf, buf.len(), 0, storage, length_of(storage))
+    let i64 got = libc.recvfrom(fd, poke buf, buf.capacity(), 0, storage, length_of(storage))
     let i32 code = errno()
     if (got < 0):
         libc.free(storage)
         return Result.Err(NetError.from_errno(code))
-    buf.truncate(got)
+    buf.set_len(got)
     let (i32 version, u64 high, u64 low) = address_in(storage)
     let i32 port = port_in(storage)
     libc.free(storage)

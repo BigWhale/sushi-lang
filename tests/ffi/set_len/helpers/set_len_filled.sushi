@@ -1,0 +1,10 @@
+# A helper unit with a block. Its generic function calls `set_len`.
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+public fn filled@(T: Clone)(peek T tag, i32 value, i64 n) (T, u8[]):
+    let u8[] buf = from([])
+    buf.reserve(n)
+    libc.memset(poke buf, value, n)
+    buf.set_len(n)
+    return (tag.clone(), buf)

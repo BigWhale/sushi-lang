@@ -168,6 +168,16 @@ _add(ErrorMessage("RE2034", Severity.ERROR,
     "masks the count to the width (`a << (n & (W - 1))`) and does not stop. A count that the compiler can read is the compile error CE2512. To shift every "
     "bit out of the type, cast the value to a wider type first."))
 
+# A set_len count that is negative or above the capacity (#1357)
+_add(ErrorMessage("RE2035", Severity.ERROR,
+    "set_len count %lld is out of range for a capacity of %lld",
+    Category.RUNTIME, "`buf.set_len(n)` found a count `n` that is negative or above the "
+    "capacity of the `u8[]`. The range is 0 to the capacity. The program stops with exit "
+    "code 1. A negative count is usually the error answer of a C call that nothing checked: "
+    "check the answer before `set_len`. A C function such as `snprintf` can answer more "
+    "than the capacity, and then the wrapper writes `buf.set_len(n.min(buf.capacity()))`. A "
+    "u64 count above the i64 maximum prints as the i64 maximum."))
+
 # A foreign return declared non-null (#1085)
 _add(ErrorMessage("RE2025", Severity.ERROR,
     "a foreign call returned a null pointer where its declaration says non-null",

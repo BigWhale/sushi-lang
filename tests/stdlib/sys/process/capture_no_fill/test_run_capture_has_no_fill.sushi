@@ -1,0 +1,18 @@
+# `run` reads the captured output into an unfilled buffer (#1357). A process with no
+# output gives two empty strings.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: read_capture llvm.memset
+# EXPECT_STDOUT_EXACT: "[] []\n[hello] []\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <sys/process>
+
+fn show(Result@(ProcessOutput, ProcessError) r) ~:
+    match r:
+        Result.Ok(out) -> println("[{out.stdout_text}] [{out.stderr_text}]")
+        Result.Err(_) -> println("failed")
+
+fn main() i32:
+    show(run("true"))
+    show(run("printf", "hello"))
+    return 0

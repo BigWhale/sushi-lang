@@ -1,0 +1,26 @@
+# The receive functions give C an unfilled buffer (#1357). A count of 0 gives an empty
+# answer. The TCP twin is `test_run_bytes_on_a_closed_descriptor.sushi`.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: recv_buffer llvm.memset
+# EXPECT_STDOUT_EXACT: "Ok(0)\nOk(2) 1 2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+use <net/socket>
+
+fn main() i32:
+    let i32 a = sock_udp_bind("127.0.0.1", 0).realise(-1)
+    let i32 b = sock_udp_bind("127.0.0.1", 0).realise(-1)
+    sock_set_recv_timeout(b, 5000).realise(-1)
+    let i32 port = sock_local_port(b).realise(-1)
+    sock_udp_send_to(a, from([1 as u8, 2 as u8]), "127.0.0.1", port).realise(-1)
+    match sock_udp_recv_from(b, 0):
+        Result.Ok(dg) -> println("Ok({dg.0.len()})")
+        Result.Err(e) -> println("Err {e}")
+    sock_udp_send_to(a, from([1 as u8, 2 as u8]), "127.0.0.1", port).realise(-1)
+    match sock_udp_recv_from(b, 64):
+        Result.Ok(dg) -> println("Ok({dg.0.len()}) {dg.0[0]} {dg.0[1]}")
+        Result.Err(e) -> println("Err {e}")
+    sock_close(a).realise(-1)
+    sock_close(b).realise(-1)
+    return 0

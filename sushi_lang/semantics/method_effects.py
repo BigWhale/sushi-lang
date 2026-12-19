@@ -54,6 +54,7 @@ METHOD_EFFECTS: dict[str, MethodEffect] = {
     "clear": _MUTATES,
     "truncate": _MUTATES,
     "reserve": _MUTATES,
+    "set_len": _MUTATES,
     "shrink_to_fit": _MUTATES,
     "rehash": _MUTATES,
     "destroy": _MUTATES,
