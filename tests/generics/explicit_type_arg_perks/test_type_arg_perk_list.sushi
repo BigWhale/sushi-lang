@@ -1,0 +1,20 @@
+# EXPECT_STDOUT_EXACT: "list of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# Only the type argument of the call names List@(i32) (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+extend@(T: Named) List@(T) with Named:
+    static fn name() string:
+        return "list of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(List@(i32))()
+    return 0

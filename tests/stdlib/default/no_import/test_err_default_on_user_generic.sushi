@@ -1,0 +1,11 @@
+# `<default>` does not implement `Default` for a user generic struct: CE2102 with the help
+# to declare the static, and no import help (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: static default(...)
+# EXPECT_STDERR_LACKS: use <default>
+struct Crate@(T):
+    T x
+
+fn main() i32:
+    let Crate@(i32) c = Crate.default()
+    return c.x

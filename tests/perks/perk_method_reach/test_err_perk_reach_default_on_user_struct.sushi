@@ -1,0 +1,14 @@
+# Another unit of the build imports `<default>`, and `<default>` does not implement
+# `Default` for the user struct `Q`. CE2102 gives the help to declare the static, and no
+# import help (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: extend Q static default
+# EXPECT_STDERR_LACKS: use <default>
+use "helpers/pmr_default_user"
+
+struct Q:
+    i32 x
+
+fn main() i32:
+    let Q q = Q.default()
+    return q.x + zero()

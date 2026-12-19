@@ -1,0 +1,11 @@
+# `<default>` implements `Default` for each `HashMap@(K, V)`: CE2102 for
+# `HashMap.default()`, and the help names the import (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_LACKS: static default(...)
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32) m = HashMap.default()
+    println(m.len())
+    return 0

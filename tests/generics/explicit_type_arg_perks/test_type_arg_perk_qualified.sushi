@@ -1,0 +1,9 @@
+# EXPECT_STDOUT_EXACT: "box of i32\nbox of box of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# A call and a type behind an alias (#1573).
+use "helpers/named_box" as nb
+
+fn main() i32:
+    nb.show@(nb.Box@(i32))()
+    nb.show@(nb.Box@(nb.Box@(i32)))()
+    return 0

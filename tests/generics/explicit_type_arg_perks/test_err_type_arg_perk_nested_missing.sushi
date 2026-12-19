@@ -1,0 +1,22 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# The template needs the perk of its argument, and bool has none (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(bool))()
+    return 0

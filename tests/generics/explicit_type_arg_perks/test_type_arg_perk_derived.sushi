@@ -1,0 +1,13 @@
+# EXPECT_STDOUT_EXACT: "same\n"
+# EXPECT_RUNTIME_EXIT: 0
+# A derived perk holds for an instance that only a type argument names (#1573).
+struct Box@(T):
+    T x
+
+
+fn same@(T: Eq + Hashable + Display)() ~:
+    println("same")
+
+fn main() i32:
+    same@(Box@(i32))()
+    return 0

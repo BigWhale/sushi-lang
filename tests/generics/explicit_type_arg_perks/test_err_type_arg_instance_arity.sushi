@@ -1,0 +1,22 @@
+# EXPECT_ERROR_CODES_EXACT: CE2062
+# A wrong type-argument count in a type argument has one diagnostic (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(i32, i32))()
+    return 0

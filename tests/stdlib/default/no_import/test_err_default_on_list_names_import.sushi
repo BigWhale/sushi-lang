@@ -1,0 +1,10 @@
+# `<default>` implements `Default` for each `List@(T)`: CE2102 for `List.default()`, and
+# the help names the import. The second call gives `List` no type argument (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102, CE2102
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_LACKS: static default(...)
+fn main() i32:
+    let List@(i32) q = List.default()
+    println(q.len())
+    List.default()
+    return 0

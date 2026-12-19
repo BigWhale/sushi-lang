@@ -1,0 +1,18 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# An instance with no implementation of the perk (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(i32))()
+    return 0
