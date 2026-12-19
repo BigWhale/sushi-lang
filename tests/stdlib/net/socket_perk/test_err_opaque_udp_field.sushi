@@ -1,0 +1,9 @@
+# The descriptor of a UdpSocket is not a field that a program can read: descriptor() reads it.
+# EXPECT_ERROR_CODE: CE3025
+use <net/udp>
+
+fn show(UdpSocket s) ~:
+    println("{s.fd}")
+
+fn main() i32:
+    return 0

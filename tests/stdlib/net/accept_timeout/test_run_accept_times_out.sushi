@@ -8,7 +8,7 @@
 use <net/tcp>
 
 fn main() i32:
-    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener(-1))
+    let TcpListener listener = listen("127.0.0.1", 0, 8).realise(TcpListener.adopt(-1))
     match listener.set_timeout(200):
         Result.Ok(_) -> ~
         Result.Err(_) -> println("timeout not set")

@@ -1,0 +1,8 @@
+# The name Datagram comes from <net/udp>. With no import it is an unknown type.
+# EXPECT_ERROR_CODE: CE2001
+
+fn size(Datagram d) i64:
+    return d.data.len()
+
+fn main() i32:
+    return 0

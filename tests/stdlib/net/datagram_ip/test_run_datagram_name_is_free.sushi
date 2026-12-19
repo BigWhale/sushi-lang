@@ -1,0 +1,11 @@
+# Datagram is a struct of <net/udp> and not of the language, so a program that does not
+# import that module can declare its own.
+# EXPECT_STDOUT_EXACT: "7\n"
+
+struct Datagram:
+    i32 id
+
+fn main() i32:
+    let Datagram d = Datagram(7)
+    println("{d.id}")
+    return 0

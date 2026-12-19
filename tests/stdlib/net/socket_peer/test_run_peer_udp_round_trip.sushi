@@ -1,5 +1,5 @@
-# sock_udp_send_to and sock_udp_recv_from over the v4 and the v6 loopback. The Datagram
-# holds the bytes, the numeric text of the sender and the port of the sender. A datagram
+# sock_udp_send_to and sock_udp_recv_from over the v4 and the v6 loopback. The answer
+# holds the bytes, the address of the sender as numbers and the port of the sender. A datagram
 # longer than the count is cut to the count.
 # EXPECT_STDOUT_EXACT: "v4 sent 15\nv4 got Mostly Harmless from 127.0.0.1 true\nv4 cut Mostly\nv6 sent 15\nv6 got Mostly Harmless from ::1 true\nv6 cut Mostly\n"
 # EXPECT_NO_LEAKS: true
@@ -8,6 +8,7 @@
 
 use <net/socket>
 use <net/error>
+use <net/ip>
 use <collections/strings>
 
 fn round_trip(string label, string host) ~:
@@ -20,13 +21,14 @@ fn round_trip(string label, string host) ~:
     println("{label} sent {sock_udp_send_to(a, text, host, port_b).realise(-1)}")
     match sock_udp_recv_from(b, 64 as i64):
         Result.Ok(dg) ->
-            let string dg_data_text2 = string.from_bytes(nom dg.data.clone()).realise("")
-            println("{label} got {dg_data_text2} from {dg.peer_ip} {dg.peer_port == port_a}")
+            let string dg_data_text2 = string.from_bytes(nom dg.0.clone()).realise("")
+            let IpAddr sender = IpAddr.from_words(dg.1, dg.2, dg.3).realise(V4_ANY)
+            println("{label} got {dg_data_text2} from {sender} {dg.4 == port_a}")
         Result.Err(e) -> println("{label} recv_from failed: {e}")
     sock_udp_send_to(a, text, host, port_b).realise(-1)
     match sock_udp_recv_from(b, 6 as i64):
         Result.Ok(dg) ->
-            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            let string dg_data_text = string.from_bytes(nom dg.0.clone()).realise("")
             println("{label} cut {dg_data_text}")
         Result.Err(e) -> println("{label} recv_from failed: {e}")
     sock_close(a).realise(-1)

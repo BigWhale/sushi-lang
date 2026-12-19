@@ -1,0 +1,35 @@
+# `File.adopt(fd)` takes the ownership of an open descriptor. The drop of the handle closes
+# it, so no descriptor stays open, and `close()` closes it too.
+# EXPECT_STDOUT_EXACT: "true true\nfalse\nMostly Harmless\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/fs>
+use <io/files>
+
+const string PATH = "ofl_adopt.txt"
+
+fn write_and_drop() i32 | IoError:
+    let i32 fd = fd_open(PATH, FileMode.Write().intent(), 0o644)??
+    let File f = File.adopt(fd)
+    println("{f.is_open()} {f.descriptor() == fd}")
+    f.write("Mostly Harmless")??
+    return Result.Ok(fd)
+
+fn run() ~ | IoError:
+    let i32 closed = write_and_drop()??
+    match fd_write_str(closed, "x"):
+        Result.Ok(_) -> println(true)
+        Result.Err(_) -> println(false)
+    let File back = File.adopt(fd_open(PATH, FileMode.Read().intent(), 0)??)
+    println(back.read_all()??)
+    back.close()??
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32 code = 0
+    match run():
+        Result.Ok(_) -> code := 0
+        Result.Err(_) -> code := 1
+    remove_all(PATH)
+    return code

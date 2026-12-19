@@ -1,0 +1,9 @@
+# The perk Socket gives UdpSocket the method is_open(), so an extension of that name is refused.
+# EXPECT_ERROR_CODES_EXACT: CE4007
+use <net/udp>
+
+extend UdpSocket is_open() i32:
+    return 1
+
+fn main() i32:
+    return 0

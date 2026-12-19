@@ -9,9 +9,9 @@ use <net/socket>
 use <collections/strings>
 
 fn main() i32:
-    let UdpSocket a = bind("127.0.0.1", 0).realise(UdpSocket(-1))
-    let UdpSocket b = bind("127.0.0.1", 0).realise(UdpSocket(-1))
-    if (a.fd < 0 or b.fd < 0):
+    let UdpSocket a = bind("127.0.0.1", 0).realise(UdpSocket.adopt(-1))
+    let UdpSocket b = bind("127.0.0.1", 0).realise(UdpSocket.adopt(-1))
+    if (a.descriptor() < 0 or b.descriptor() < 0):
         println("bind failed")
         return 1
     if (not a.set_timeouts(5000, 5000).is_ok()):
@@ -31,11 +31,11 @@ fn main() i32:
         Result.Err(_) -> println("recv_from failed")
 
     let u8[] answer = "42".to_bytes()
-    let i64 raw_sent = sock_udp_send_to(a.fd, answer, "127.0.0.1", port_b).realise(-1)
+    let i64 raw_sent = sock_udp_send_to(a.descriptor(), answer, "127.0.0.1", port_b).realise(-1)
     println("raw sent {raw_sent}")
-    match sock_udp_recv_from(b.fd, max):
+    match sock_udp_recv_from(b.descriptor(), max):
         Result.Ok(dg) ->
-            let string dg_data_text = string.from_bytes(nom dg.data.clone()).realise("")
+            let string dg_data_text = string.from_bytes(nom dg.0.clone()).realise("")
             println("raw {dg_data_text}")
         Result.Err(_) -> println("raw recv_from failed")
     return 0

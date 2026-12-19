@@ -1,0 +1,9 @@
+# `File` is opaque: a unit other than <io/fs> cannot construct it with its fields.
+# `File.adopt(fd)` is the way to make a File from a descriptor.
+# EXPECT_ERROR_CODES_EXACT: CE3025
+use <io/fs>
+
+fn main() i32:
+    let File f = File(fd: STDOUT_FD, owned: false)
+    println(f.is_open())
+    return 0

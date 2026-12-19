@@ -1,0 +1,24 @@
+# The sender of a datagram is in its fields: peer is an IpAddr and port is its port, for a
+# v4 and a v6 socket. No field is text, so an answer needs no parse.
+# EXPECT_STDOUT_EXACT: "v4 true from 127.0.0.1 port true\nv6 true from ::1 port true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/udp>
+
+fn round_trip(string host, IpAddr want, string label) ~ | NetError:
+    let UdpSocket a = bind(host, 0)??
+    let UdpSocket b = bind(host, 0)??
+    b.set_timeouts(5000, 5000)??
+    a.send_to_ip(from([4 as u8, 2]), want, b.local_port()??)??
+    let Datagram dg = b.recv_from(16)??
+    println("{label} {dg.data.len() == 2 and dg.peer == want} from {dg.peer} port {dg.port == a.local_port()??}")
+    return Result.Ok(~)
+
+fn main() i32:
+    if (round_trip("127.0.0.1", V4_LOOPBACK, "v4").is_err()):
+        return 1
+    if (round_trip("::1", V6_LOOPBACK, "v6").is_err()):
+        return 1
+    return 0

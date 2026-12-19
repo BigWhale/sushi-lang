@@ -1,0 +1,34 @@
+# One generic over Socket takes a TcpListener, a TcpStream and a UdpSocket: the defaults
+# is_open, local_port, set_timeouts and share come from the perk. Each shared handle is a
+# second owner, so no descriptor stays open.
+# EXPECT_STDOUT_EXACT: "listener open true port true same port true twin is another descriptor true\nstream open true port true same port true twin is another descriptor true\nudp open true port true same port true twin is another descriptor true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# TIMEOUT_SECONDS: 20
+
+use <net/tcp>
+use <net/udp>
+
+fn probe@(S: Socket)(S socket, string label) ~ | IoError:
+    socket.set_timeouts(1000, 1000)??
+    let i32 port = socket.local_port()??
+    let S twin = socket.share()??
+    let bool same = twin.local_port()?? == port
+    let bool other = twin.descriptor() != socket.descriptor()
+    println("{label} open {socket.is_open()} port {port > 0} same port {same} twin is another descriptor {other}")
+    return Result.Ok(~)
+
+fn run() ~ | IoError:
+    let TcpListener listener = listen("127.0.0.1", 0, 4)??
+    probe(listener, "listener")??
+    let TcpStream client = connect("127.0.0.1", listener.local_port()??)??
+    probe(client, "stream")??
+    let UdpSocket socket = bind("127.0.0.1", 0)??
+    probe(socket, "udp")??
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("failed {e}")
+    return 1

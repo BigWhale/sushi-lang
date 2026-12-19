@@ -10,7 +10,7 @@ use <net/udp>
 
 fn once() i32:
     match bind("127.0.0.1", 0):
-        Result.Ok(s) -> return s.fd
+        Result.Ok(s) -> return s.descriptor()
         Result.Err(_) -> return -1
 
 fn main() i32:

@@ -45,7 +45,7 @@ fn run() ~ | IoError:
     println("perk {first(poke g, six)??}")
     g.close()??
 
-    let BufWriter@(File) bw = BufWriter.new(nom File(fd: STDOUT_FD, owned: false), cap)
+    let BufWriter@(File) bw = BufWriter.new(nom stdout.share()??, cap)
     bw.write("buffered Mostly Harmless\n")??
     bw.finish()??
     return Result.Ok(~)

@@ -5,19 +5,18 @@
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
 # EXPECT_NO_OPEN_FDS: true
-# EXPECT_STDOUT_EXACT: "0 1 2\nfalse false false\nout\nstill open\n"
+# EXPECT_STDOUT_EXACT: "0 1 2\nout\nstill open\n"
 use <io/fs>
 
 fn main() i32:
-    println("{stdin.fd} {stdout.fd} {stderr.fd}")
-    println("{stdin.owned} {stdout.owned} {stderr.owned}")
+    println("{stdin.descriptor()} {stdout.descriptor()} {stderr.descriptor()}")
 
     stdout.write("out\n")
 
     # A borrow of a console handle ends with the call and must not close it, and the
     # rebind that puts a fresh handle in drops the old one without closing descriptor 1.
     let bool ok = borrow(peek stdout)
-    stdout := File(fd: STDOUT_FD, owned: false)
+    stdout := File.adopt(STDOUT_FD)
     if (ok):
         stdout.write("still open\n")
     return 0

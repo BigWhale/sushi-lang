@@ -15,7 +15,7 @@ fn run() ~ | NetError:
     let u8[] data = from([1 as u8, 2, 3])
     println("v6 on a v4 socket is an error {v4.send_to_ip(data, V6_LOOPBACK, port).is_err()}")
 
-    let UdpSocket closed = UdpSocket(-1)
+    let UdpSocket closed = UdpSocket.adopt(-1)
     match closed.send_to_ip(data, V4_LOOPBACK, port):
         Result.Ok(n) -> println("not open wrong: Ok({n})")
         Result.Err(e) -> println("not open {e}")
