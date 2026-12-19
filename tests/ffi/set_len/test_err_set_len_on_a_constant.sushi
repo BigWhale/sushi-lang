@@ -1,0 +1,10 @@
+# `set_len` changes its receiver, so a constant refuses it (#1357).
+# EXPECT_ERROR_CODES_EXACT: CE2096
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+const u8[2] K = [1, 2]
+
+fn main() i32:
+    K.set_len(1)
+    return 0

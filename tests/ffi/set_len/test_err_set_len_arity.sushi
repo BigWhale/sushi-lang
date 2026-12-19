@@ -1,0 +1,9 @@
+# `set_len` takes one argument (#1357).
+# EXPECT_ERROR_CODES_EXACT: CE2009
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+fn main() i32:
+    let u8[] buf = from([1, 2])
+    buf.set_len(1, 2)
+    return 0

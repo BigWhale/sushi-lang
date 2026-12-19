@@ -13,10 +13,11 @@ One spelling is kept as it stood, because #750 promised no change of behaviour:
 one there.
 
 `check_array_method` is the arm of the family in the typecheck pass over SHIR
-(`visit/calls.py:FAMILY_ARMS`). Its four questions come in a fixed order, because each
+(`visit/calls.py:FAMILY_ARMS`). Its five questions come in a fixed order, because each
 answer is what makes the next one readable: an in-place method may not write a constant
 (CE2096), the receiver must be a kind the method takes (CE2023), the count must match
-(CE2009), and only then are the arguments read. The call answers the type of its row
+(CE2009), an `ffi_only` method must stand in a unit with an `unsafe external` block
+(CE5021), and only then are the arguments read. The call answers the type of its row
 after each fault, as the type of a call does not depend on its arguments.
 """
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import TYPE_CHECKING, AbstractSet, Callable, Mapping, Optional, Sequ
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import Span
 from sushi_lang.internals.report import Reporter
+from sushi_lang.semantics.ffi_boundary import unit_declares_external_block
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import effect_of
@@ -237,7 +239,7 @@ def _check_an_index(validator: 'TypeValidator', node: e.Call, array_type: ArrayR
 
 
 def _an_index(validator: 'TypeValidator', node: e.Call, array_type: ArrayReceiver) -> None:
-    """`get(i)`, `remove(i)`, `truncate(n)`, `reserve(n)`: one index position."""
+    """`get(i)`, `remove(i)`, `truncate(n)`, `reserve(n)`, `set_len(n)`: one index position."""
     _check_an_index(validator, node, array_type, 0, bounded=True)
 
 
@@ -526,13 +528,15 @@ def _a_fresh_array(array_type: ArrayReceiver, validator: 'TypeValidator') -> Opt
 @dataclass(frozen=True)
 class ArraySpec:
     """What one built-in array method accepts, and what it answers. `slot` is the position
-    of the argument that a slot of the array takes by position (`push`, `insert`)."""
+    of the argument that a slot of the array takes by position (`push`, `insert`). Only a
+    unit with an `unsafe external` block can call an `ffi_only` method (CE5021)."""
 
     arity: int
     receiver: Receiver
     returns: ReturnRule
     arguments: ArgumentRule = _accepts_anything
     slot: Optional[int] = None
+    ffi_only: bool = False
 
 
 _ARRAY_METHODS: dict[str, ArraySpec] = {
@@ -562,6 +566,9 @@ _ARRAY_METHODS: dict[str, ArraySpec] = {
     "capacity": ArraySpec(0, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.I64)),
     "reserve": ArraySpec(1, Receiver.DYNAMIC, _answers_when_dynamic(BuiltinType.BLANK),
                          arguments=_an_index),
+    # Makes the array longer and writes no byte (docs/design/ffi-set-len.md).
+    "set_len": ArraySpec(1, Receiver.BYTES, _answers_when_dynamic(BuiltinType.BLANK),
+                         arguments=_an_index, ffi_only=True),
     # The `List@(T)` contract (ruling R3): `insert` answers `Result@(~, StdError)`, and
     # `remove` answers `Maybe@(T)`.
     "insert": ArraySpec(2, Receiver.DYNAMIC, _the_checked_insert,
@@ -673,6 +680,10 @@ def check_array_method(validator: 'TypeValidator', node: e.Call, receiver: Type,
         return answer
     if reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                f"{display_type(array_type)}.{name}", ARRAY_METHOD_ARITY):
+        return answer
+    if spec.ffi_only and not unit_declares_external_block(validator.external_table,
+                                                          validator.current_unit_name):
+        er.emit(validator.reporter, er.ERR.CE5021, node.loc)
         return answer
     spec.arguments(validator, node, array_type)
     _record_conventions(validator, node, spec)

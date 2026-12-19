@@ -98,9 +98,10 @@ Sushi array, so a return is [`CE5003`](../error-catalog.md#ce5003), and a C call
 like every `nom` at the boundary (the ticket said [CE5003](../error-catalog.md#ce5003); the existing rule for `nom`
 decides).
 
-A C function fills a `poke` buffer in place. The wrapper allocates it with
-`from([0; n])` and cuts it to the count with `.truncate(count)`, so no uninitialized byte
-is ever readable, and no new intrinsic sets a length. A named array stays the caller's
+A C function fills a `poke` buffer in place. Until #1357 the wrapper allocated it with
+`from([0; n])` and cut it to the count with `.truncate(count)`, and no intrinsic set a
+length. Now the wrapper can use `.reserve(n)` and then `.set_len(count)`, which writes no
+byte: [FFI set_len](ffi-set-len.md) has the rule and the promise of the wrapper. A named array stays the caller's
 borrow; a temporary gets an owner at the call and is freed at scope exit. Other element
 types and a fixed `u8[N]` stay [`CE5003`](../error-catalog.md#ce5003) until a need appears.
 

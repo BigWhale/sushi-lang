@@ -1,0 +1,7 @@
+# A unit with no `unsafe external` block cannot call `set_len` (#1357).
+# EXPECT_ERROR_CODES_EXACT: CE5021
+fn main() i32:
+    let u8[] buf = from([])
+    buf.reserve(4)
+    buf.set_len(4)
+    return 0

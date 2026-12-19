@@ -76,7 +76,7 @@ fn main() i32:
 
 ### `s.recv_from(i64 max) Datagram | NetError`
 
-Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above the largest length of an array is capped to that length. A sender that is not an IPv4 or an IPv6 address gives `NetError.InvalidAddress`, and that datagram is lost; a socket that `bind` made does not receive one.
+Wait for one datagram. A datagram longer than `max` is truncated and the rest is lost, which is how the protocol works. A negative `max` stops the program with [`RE2026`](../../error-catalog.md#re2026), and a `max` above 2147483647 is capped to that number. A sender that is not an IPv4 or an IPv6 address gives `NetError.InvalidAddress`, and that datagram is lost; a socket that `bind` made does not receive one.
 
 ```sushi
 use <net/udp>

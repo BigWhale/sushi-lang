@@ -213,4 +213,5 @@ nav:
           - "Slib Info Tool": design/slib-info.md
           - "Stdlib Syscall Layer": design/stdlib-syscall-layer.md
           - "FFI Memory Features": design/ffi-memory.md
+          - "FFI set_len": design/ffi-set-len.md
   - Examples: examples/README.md

@@ -244,10 +244,18 @@ allocated.
 | `nom u8[] buf` | refused, [`CE2428`](error-catalog.md#ce2428) | a C function cannot take ownership of a Sushi array |
 | a `u8[]` return | refused, [`CE5003`](error-catalog.md#ce5003) | C cannot answer a Sushi array; a `ptr` plus a copy is the route |
 
-A C function fills a `poke` buffer in place and answers a count. The wrapper allocates
-the buffer with `from([0; n])`, so every byte has a value and `len` is `n`, and then
-cuts it to the count with `.truncate(count)`. Nothing sets a length past what was
-written, so no uninitialized byte is ever readable.
+A C function fills a `poke` buffer in place and answers a count. The wrapper makes room
+with `.reserve(n)`, which writes no byte, and gives C the buffer and its `.capacity()`. After
+the call it checks the answer, and then it sets the length with
+[`.set_len(count)`](stdlib/collections/arrays.md#set_len).
+
+Only `set_len` makes an array longer and writes no element. Only a unit that declares an
+`unsafe external` block can call it ([`CE5021`](error-catalog.md#ce5021)). The wrapper promises that each byte
+below the new length has a value. A count that is negative or above the capacity stops the
+program with [`RE2035`](error-catalog.md#re2035), so do the check for an error answer first. A C function such as
+`snprintf` can answer more than the capacity; then write
+`buf.set_len(n.min(buf.capacity()))`. A forgotten `set_len` is safe: the array is empty.
+The design is [FFI set_len](design/ffi-set-len.md).
 
 <!-- docs-sweep: skip (reads a file that the page does not ship) -->
 ```sushi
@@ -258,12 +266,15 @@ unsafe external "C" as libc because "reading bytes from a descriptor":
 
 fn main() i32:
     let i32 fd = libc.open("towel.txt", 0)
-    let u8[] buf = from([0; 64])
-    let i64 got = libc.read(fd, poke buf, buf.len() as i64)
+    let u8[] buf = from([])
+    buf.reserve(64)
+    let i64 got = libc.read(fd, poke buf, buf.capacity())
     let i32 rc = libc.close(fd)
-    buf.truncate(got as i32)
+    if (got < 0):
+        return 1
+    buf.set_len(got)
     println(string.from_bytes(nom buf).realise(""))
-    return Result.Ok(rc)
+    return rc
 ```
 
 The `poke` argument is a write for the borrow checker, as any `poke` argument is, and
@@ -654,6 +665,8 @@ NULL is declared `Maybe@(ptr)` ([Null at the boundary](#null-at-the-boundary)).
 | [`CE5018`](error-catalog.md#ce5018) | error | A name in a `link` clause is a file name (`libz`, `z.so`). The help gives the library name. |
 | [`CE5019`](error-catalog.md#ce5019) | error | One `link` clause names a library two times. |
 | [`CE5020`](error-catalog.md#ce5020) | error | A link name that starts with `llvm.` names an LLVM intrinsic, and the parameter types or the return type of the row do not agree with the intrinsic. |
+| [`CE5021`](error-catalog.md#ce5021) | error | `set_len()` is called on a `u8[]` in a unit that declares no `unsafe external` block. |
+| [`RE2035`](error-catalog.md#re2035) | runtime | The count of `set_len()` is negative or above the capacity. |
 | [`CE5013`](error-catalog.md#ce5013) | error | A link-name names a symbol this build **defines** -- a function of any unit, a constant, one a linked library brought in, or one the standard library generates. FFI names foreign symbols only. The note says where the symbol is defined. |
 
 ## Linking: what can actually be resolved

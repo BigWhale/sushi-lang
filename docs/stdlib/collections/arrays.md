@@ -784,6 +784,44 @@ buf.reserve(4096)              # one allocation for the next 4096 pushes
 println(buf.capacity() >= 4096)
 ```
 
+### `.set_len(i64 n) -> ~` {#set_len}
+
+Set the length of a `u8[]` to `n`, after a C function filled the buffer. The method writes no
+element, and the capacity and the buffer stay. `n` can be less or more than the old length.
+
+Only a unit that declares an `unsafe external` block can call it; in another unit it is
+**[CE5021](../../error-catalog.md#ce5021)**. For a generic function, the unit is the one that
+declares the function. The caller promises that each byte below the new length has a value.
+To make an array shorter in any unit, use `.truncate(n)`. To make it longer, use
+`.resize(n, v)`.
+
+- The receiver is a `u8[]`. Any other array is **[CE2023](../../error-catalog.md#ce2023)**, and
+  a `List@(u8)` does not have the method.
+- `n` takes any integer type.
+- A negative `n`, or an `n` above `.capacity()`, stops the program with
+  **[RE2035](../../error-catalog.md#re2035)**. It does not clamp, because a clamp changes an
+  unhandled `-1` of C into an empty array.
+- The method writes its receiver, as `.truncate()` does: a `peek` receiver is
+  **[CE2408](../../error-catalog.md#ce2408)**, a constant is
+  **[CE2096](../../error-catalog.md#ce2096)**, and an array with a live slice is
+  **[CE2412](../../error-catalog.md#ce2412)**.
+
+```sushi
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+fn main() i32:
+    let u8[] buf = from([])
+    buf.reserve(42)
+    libc.memset(poke buf, 7, 42)
+    buf.set_len(42)
+    println("{buf.len()} {buf[41]}")     # 42 7
+    return 0
+```
+
+The pattern for a C call that answers a count is in
+[Byte buffers](../../ffi.md#byte-buffers).
+
 ### `.free() -> ~`
 
 Clear and reset to zero capacity (still usable).

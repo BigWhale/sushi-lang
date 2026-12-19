@@ -37,6 +37,24 @@ def emit_dynamic_array_reserve(codegen: 'LLVMCodegen', array_value: ir.Value,
         element_llvm_type=element_llvm_type, policy=memory.GrowPolicy.EXACT)
 
 
+def emit_dynamic_array_set_len(codegen: 'LLVMCodegen', array_value: ir.Value,
+                               new_len: ir.Value) -> ir.Value:
+    """`set_len(new_len)` on the `u8[]` descriptor at `array_value`: store the length and
+    write no element. A negative count, or one above the capacity, stops with RE2035."""
+    from sushi_lang.backend.types.arrays.bounds import emit_bounds_check
+
+    cap = gep_utils.load_cap(codegen, array_value, "set_len_cap")
+
+    def out_of_range() -> None:
+        codegen.runtime.errors.emit_runtime_error_with_values("RE2035", new_len, cap)
+        codegen.builder.unreachable()
+
+    emit_bounds_check(codegen, new_len, cap, prefix="set_len", on_fail=out_of_range,
+                      inclusive=True)
+    gep_utils.store_len(codegen, array_value, new_len)
+    return ir.Constant(codegen.types.i32, 0)
+
+
 def emit_dynamic_array_extend(codegen: 'LLVMCodegen', array_value: ir.Value,
                               array_type: ir.LiteralStructType, source_data: ir.Value,
                               source_len: ir.Value, start: ir.Value, extent: ir.Value,

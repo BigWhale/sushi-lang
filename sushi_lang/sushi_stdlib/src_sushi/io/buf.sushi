@@ -134,10 +134,8 @@ extend@(R) BufReader@(R) with BufRead:
     stays decided. A caller rarely needs it; the reads below do.
 
     A refill costs ONE allocation and no copy: the read primitive allocates its answer, and
-    the window takes that answer whole. The primitive also fills the new buffer with zeros
-    (issue #1357): from the page cache, an 8 KiB refill is about 10 percent slower than with
-    no fill. A fill-into form could not remove the allocation: a u8[] crosses to the
-    primitive by value, so the primitive cannot set the caller's length.
+    the window takes that answer whole. Reuse of one buffer was only 2 to 4 percent faster
+    when it was measured.
 
     - Returns: Whether any byte arrived. False means end of input.
     - Errors: IoError, when the underlying read failed.

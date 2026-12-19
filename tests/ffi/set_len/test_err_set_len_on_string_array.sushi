@@ -1,0 +1,9 @@
+# The receiver of `set_len` is a `u8[]`, not a `string[]` (#1357).
+# EXPECT_ERROR_CODES_EXACT: CE2023
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+fn main() i32:
+    let string[] buf = from(["a", "b"])
+    buf.set_len(1)
+    return 0

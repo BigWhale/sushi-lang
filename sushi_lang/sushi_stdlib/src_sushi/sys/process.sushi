@@ -206,9 +206,11 @@ fn read_capture(ptr stream) string | ProcessError:
     let i32 at_start = libc.fseek(stream, 0, SEEK_SET)
     assert(at_end == 0 and at_start == 0, "fseek of a capture stream failed")
     assert(size >= 0, "ftell of a capture stream failed")
-    let u8[] buf = from([0; size])
+    let u8[] buf = from([])
+    buf.reserve(size)
     let i64 got = libc.fread(poke buf, 1, size, stream)
     assert(got == size, "fread of a capture stream failed")
+    buf.set_len(got)
     return Result.Ok(string.from_bytes(nom buf)??)
 
 ##:
