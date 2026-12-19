@@ -1,0 +1,11 @@
+# `<default>` does not implement `Default` for a user struct. A call `Q.default()` is
+# CE2102 with the help to declare the static, and no import help (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: extend Q static default
+# EXPECT_STDERR_LACKS: use <default>
+struct Q:
+    i32 x
+
+fn main() i32:
+    let Q q = Q.default()
+    return q.x

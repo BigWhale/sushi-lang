@@ -1,0 +1,11 @@
+# `<default>` implements `Default` for the `StringBuilder` of the standard library. A user
+# struct with the same name is a different type, so CE2102 gives no import help (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: extend StringBuilder static default
+# EXPECT_STDERR_LACKS: use <default>
+struct StringBuilder:
+    i32 x
+
+fn main() i32:
+    let StringBuilder b = StringBuilder.default()
+    return b.x
