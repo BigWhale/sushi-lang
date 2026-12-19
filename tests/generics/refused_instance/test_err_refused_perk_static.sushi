@@ -1,0 +1,19 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_perk_static.sushi:18:27: error [CE4006]
+# The argument that gives the owner of a static perk method is refused: no CE2060 follows (#1587).
+perk Sized:
+    fn size() i32
+
+struct Tight@(T: Sized):
+    T v
+
+perk Make:
+    static fn measure(peek Self a) i32
+
+extend@(T: Sized) Tight@(T) with Make:
+    static fn measure(peek Self a) i32:
+        return a.v.size()
+
+fn main() i32:
+    println(Tight.measure(Tight(1)))
+    return 0

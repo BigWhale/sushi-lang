@@ -101,6 +101,9 @@ def template_scope(tables: 'SymbolTables') -> TemplateScope:
         # The program's check, with its one refusal record, over the overlay's tables.
         overlay.check_call_constraints = functools.partial(
             tables.check_call_constraints, over=overlay)
+    if tables.check_solved_instance is not None:
+        overlay.check_solved_instance = functools.partial(
+            tables.check_solved_instance, over=overlay)
     return scope
 
 

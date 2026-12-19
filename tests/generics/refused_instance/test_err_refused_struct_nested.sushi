@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_struct_nested.sushi:14:17: error [CE4006]
+# The refused construction is an argument of another construction (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+struct Box@(T):
+    T v
+
+fn main() i32:
+    println(Box(Tight(1)).v.v)
+    return 0

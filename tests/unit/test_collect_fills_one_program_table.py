@@ -29,6 +29,7 @@ FILLED_LATER = {
     "request_function_instance": "the analyzer's late function request",
     "record_copy_asker": "the analyzer's record of each call that asks for a copy (#1527)",
     "check_call_constraints": "the analyzer's constraint check for one call site",
+    "check_solved_instance": "the analyzer's check of an instance that a body solved (#1587)",
     "refused_templates": "the typecheck pass's template check (#1070)",
     "checked_templates": "the typecheck pass's template check (#1070)",
     "template_warnings": "the reporter, at each warning of a body that is no copy (#1070)",

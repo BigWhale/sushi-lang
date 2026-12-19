@@ -68,9 +68,14 @@ class TypeMonomorphizer:
 
         return concrete_enums
 
-    def _error_parameters_of(self, kind: str, generic, held) -> dict:
+    def error_parameters_of(self, generic: GenericEnumType | GenericStructType) -> dict:
         """The type parameters a type template holds in an `E` position (E3), for the note."""
         from sushi_lang.semantics.error_types import error_parameters
+        if isinstance(generic, GenericStructType):
+            kind, held = "struct", [ty for _name, ty in generic.fields]
+        else:
+            kind, held = "enum", [ty for variant in generic.variants
+                                  for ty in variant.associated_types]
         span = self.monomorphizer.template_span(kind, generic.name)
         return error_parameters(((ty, span) for ty in held),
                                 {param.name for param in generic.type_params})
@@ -99,9 +104,7 @@ class TypeMonomorphizer:
         if not self.monomorphizer._validate_type_constraints(
                 generic.type_params, type_args, key=concrete_name,
                 template_file=self.monomorphizer.template_file("enum", generic.name),
-                error_params=self._error_parameters_of(
-                    "enum", generic, (ty for variant in generic.variants
-                                      for ty in variant.associated_types))):
+                error_params=self.error_parameters_of(generic)):
             return EnumType(name=interned_name(generic.name, ("error",)), variants=())
 
         substitution: Dict[str, Type] = {}
@@ -202,8 +205,7 @@ class TypeMonomorphizer:
         if not self.monomorphizer._validate_type_constraints(
                 generic.type_params, type_args, key=concrete_name,
                 template_file=self.monomorphizer.template_file("struct", generic.name),
-                error_params=self._error_parameters_of(
-                    "struct", generic, (ty for _name, ty in generic.fields))):
+                error_params=self.error_parameters_of(generic)):
             return StructType(name=interned_name(generic.name, ("error",)), fields=())
 
         substitution: Dict[str, Type] = {}

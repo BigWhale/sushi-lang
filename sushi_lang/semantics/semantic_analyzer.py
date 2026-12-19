@@ -818,6 +818,7 @@ class SemanticAnalyzer:
             lambda ty: self._intern_generic_type_refs(monomorphizer, (ty,)))
 
         self.tables.check_call_constraints = monomorphizer.check_call_constraints
+        self.tables.check_solved_instance = monomorphizer.check_solved_instance
 
         # The perk copies are cut on demand from here on (#699): the
         # constraint check of the next stage is the first reader that can miss.

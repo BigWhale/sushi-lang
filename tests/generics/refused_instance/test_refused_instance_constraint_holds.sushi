@@ -1,0 +1,29 @@
+# EXPECT_STDOUT_CONTAINS: 7 8 9
+# A solved type argument that meets the constraint builds the instance (#1587).
+perk Named:
+    static fn name() string
+
+struct Id:
+    i32 n
+
+extend Id with Named:
+    static fn name() string:
+        return "id"
+
+struct Tight@(T: Named):
+    T v
+
+enum Pick@(T: Named):
+    One(T)
+    None()
+
+fn show@(T)() ~:
+    println(Tight(Id(9)).v.n)
+
+fn main() i32:
+    print("{Tight(Id(7)).v.n} ")
+    match Pick.One(Id(8)):
+        Pick.One(id) -> print("{id.n} ")
+        Pick.None() -> print("none ")
+    show@(i32)()
+    return 0

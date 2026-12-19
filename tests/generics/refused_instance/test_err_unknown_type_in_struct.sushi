@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: test_err_unknown_type_in_struct.sushi:7:9: error [CE2001]
+# The unknown type of the argument is the one fault, where it is written (#1587).
+struct Box@(T):
+    T v
+
+fn take(Nope w) ~:
+    println(Box(w).v)
+
+fn main() i32:
+    return 0

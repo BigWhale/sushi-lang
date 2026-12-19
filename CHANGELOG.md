@@ -12,6 +12,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `any@(Result@(i32, i32))()`, which compiled before, is CE2084.
 - **The import help of CE2102 names an unmet constraint (#1583).** `List.from_json(...)` for a
   `List@(Q)` suggests `use <encoding/json>`, and also says that `Q` must implement `FromJson`.
+- **A construction that solves a refused type argument has no internal error (#1587).** For
+  `struct Tight@(T: Named)`, `println(Tight(1).v)` gave CE4006 with no location and then CE0000.
+  It is now one CE4006 at the construction. This is also true for an enum variant, a static call
+  and a type argument in an error position (CE2084). `Box(w)` with a `w` of an unknown type gives
+  CE2001, which CE0000 hid before. A generic body that no code calls is checked too, so a
+  construction there that breaks a constraint is now an error.
 
 ## [0.20.2] - 2026-12-19
 

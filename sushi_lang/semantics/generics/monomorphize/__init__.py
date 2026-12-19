@@ -185,8 +185,12 @@ class Monomorphizer:
             span, filename = (self.sites.get(key, (None, None)) if key is not None
                               else (None, None))
         required_by = self.required_by(key) if site is None else None
+        # A check at a site of a body goes to the reporter of that site.
+        reporter = (self.reporter if site is None or validator is None
+                    else validator.reporter)
         valid = (self._error_arguments_hold(type_params, type_args, error_params or {},
-                                            span, filename, template_file, required_by)
+                                            span, filename, template_file, required_by,
+                                            reporter=reporter)
                  if report else True)
         for position, param in enumerate(type_params):
             if self.constraint_validator is None:
@@ -274,7 +278,8 @@ class Monomorphizer:
         self._refused[key] = offered
 
     def check_call_constraints(self, params, args, key, span, filename, template_file,
-                               report: bool, *, reporter, over=None) -> bool:
+                               report: bool, *, reporter, over=None,
+                               error_params: Dict[str, object] | None = None) -> bool:
         """The constraints of the type arguments of one site, from the typecheck pass.
 
         Four sites: a method-level type argument (#1191), and in a template check a
@@ -306,7 +311,26 @@ class Monomorphizer:
                  else nullcontext()):
             return self._validate_type_constraints(
                 params, args, key=key, template_file=template_file,
-                site=(span, filename), report=report)
+                error_params=error_params, site=(span, filename), report=report)
+
+    def check_solved_instance(self, generic, type_args: Tuple[Type, ...], span, filename,
+                              *, reporter, over=None) -> bool:
+        """May the instance that a construction or a static call solved be built (#1587)?
+
+        The typecheck pass asks before it interns the instance, because no written type
+        named it: the check that the interner makes has no site. A refusal is reported at
+        `span`, by the rules of `check_call_constraints`. The instance takes `span` as its
+        site, so a refused instance that a field of it names has a location too.
+        """
+        from sushi_lang.semantics.generics.extension_targets import instantiation_key
+        kind = "struct" if isinstance(generic, GenericStructType) else "enum"
+        key = instantiation_key(generic.name, type_args)
+        if over is None and not reporter.muted:
+            self.sites.setdefault(key, (span, filename))
+        return self.check_call_constraints(
+            generic.type_params, type_args, key, span, filename,
+            self.template_file(kind, generic.name), True, reporter=reporter, over=over,
+            error_params=self.type_monomorphizer.error_parameters_of(generic))
 
     def required_by(self, key: object) -> Optional[tuple]:
         """The note at the written site that started the chain of `key`, or None.
@@ -336,7 +360,8 @@ class Monomorphizer:
         return (f"this instance is required by the {site} here", span, filename)
 
     def _error_arguments_hold(self, type_params, type_args, error_params, span,
-                              filename, template_file, required_by=None) -> bool:
+                              filename, template_file, required_by=None,
+                              reporter: Optional[Reporter] = None) -> bool:
         """E3 at one instance: every argument in an `E` position is an error type."""
         if not error_params or self.enum_table is None or self.struct_table is None:
             return True
@@ -349,7 +374,7 @@ class Monomorphizer:
                 continue
             note = (f"the template uses the type parameter '{name}' as an error type here",
                     error_params[name], template_file)
-            if reject_non_error_type(self.reporter, type_args[position], span,
+            if reject_non_error_type(reporter or self.reporter, type_args[position], span,
                                      self.struct_table.by_name, self.enum_table.by_name,
                                      filename=filename, note=note,
                                      required_by=required_by):
