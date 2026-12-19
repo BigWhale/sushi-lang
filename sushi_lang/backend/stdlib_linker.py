@@ -106,6 +106,7 @@ class StdlibLinker:
         "default",
         "encoding/base64",
         "encoding/binary",
+        "encoding/bytes",
         "encoding/crc32",
         "encoding/hex",
         "encoding/json",

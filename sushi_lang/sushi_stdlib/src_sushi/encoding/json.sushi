@@ -21,6 +21,7 @@ reads a whole value as a type. An error of
 use <collections/hashmap>
 use <collections/string_builder>
 use <default>
+use <encoding/bytes>
 
 ##: The nesting limit of the decoder: arrays and objects. :##
 const i64 MAX_DEPTH = 128
@@ -739,18 +740,6 @@ public fn decode_bytes(u8[] bytes) JsonValue | JsonError:
         Result.Err(Utf8Error.Invalid(offset)) -> return Result.Err(JsonError.BadUtf8(offset))
 
 ##:
-Gives the byte at an index as an `i64`, or -1 past the end.
-
-- Parameter buf: The input.
-- Parameter i: The index.
-- Returns: The byte, or -1.
-:##
-fn byte_at(u8[] buf, i64 i) i64:
-    if (i < buf.len()):
-        return buf[i] as i64
-    return -1
-
-##:
 Gives the line and the column of a byte offset. The decoder keeps only the offset, and calls
 this one time, for an error.
 
@@ -1094,37 +1083,6 @@ fn join_surrogates(u8[] buf, poke i64 pos, i64 start, i64 high) i64 | JsonError:
     if (low < 0xdc00 or low > 0xdfff):
         return Result.Err(bad_escape(buf, start))
     return Result.Ok(0x10000 + (high - 0xd800) * 0x400 + (low - 0xdc00))
-
-##:
-Appends the UTF-8 bytes of a code point.
-
-- Parameter out: The bytes.
-- Parameter cp: The code point: not a surrogate, and not above 0x10FFFF.
-:##
-fn push_utf8(poke u8[] out, i64 cp) ~:
-    if (cp < 0x80):
-        out.push(cp as u8)
-    elif (cp < 0x800):
-        out.push((0xc0 | (cp >> 6)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
-    elif (cp < 0x10000):
-        out.push((0xe0 | (cp >> 12)) as u8)
-        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
-    else:
-        out.push((0xf0 | (cp >> 18)) as u8)
-        out.push((0x80 | ((cp >> 12) & 0x3f)) as u8)
-        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
-
-##:
-Tells if a byte is a decimal digit.
-
-- Parameter b: The byte, or -1.
-- Returns: True for `0` to `9`.
-:##
-fn is_digit(i64 b) bool:
-    return b >= 0x30 and b <= 0x39
 
 ##:
 Gives the end of a run of digits.

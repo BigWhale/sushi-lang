@@ -128,6 +128,8 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `encoding/binary` (`src_sushi/encoding/binary.sushi`) — fixed-width
   unsigned integers in a `u8[]` and back, in either byte order, as extension
   methods on `u8[]`.
+- `encoding/bytes` (`src_sushi/encoding/bytes.sushi`) — the byte helpers that the text
+  decoders share. Only `encoding/json` and `encoding/toml` use it.
 - `encoding/crc32` (`src_sushi/encoding/crc32.sushi`) — the CRC-32 of gzip, zip and
   PNG, from a 256-entry table.
 - `encoding/hex` and `encoding/base64` (`src_sushi/encoding/hex.sushi`,
