@@ -1,0 +1,30 @@
+# encode_pretty puts each item on its own line. A negative indent counts as 0, an empty array
+# or object stays on one line, and no newline comes at the end (`$` shows the end). The
+# expected text is the output of Python `json.dumps(v, indent=n, ensure_ascii=False)`.
+# EXPECT_STDOUT_EXACT: "{\n  "a": [\n    1,\n    {\n      "b": null\n    },\n    []\n  ],\n  "c": {},\n  "d": {\n    "e": "x~ny"\n  }\n}$\n{\n"a": [\n1,\n{\n"b": null\n},\n[]\n],\n"c": {},\n"d": {\n"e": "x~ny"\n}\n}$\n{\n"a": [\n1,\n{\n"b": null\n},\n[]\n],\n"c": {},\n"d": {\n"e": "x~ny"\n}\n}$\n[]$\n"s"$\n[\n [\n  1\n ]\n]$\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn show(JsonValue v, i64 indent) ~:
+    match encode_pretty(v, indent):
+        Result.Ok(text) -> println("{text}$".replace("\\", "~"))
+        Result.Err(e) -> println("error {e}")
+
+fn main() i32:
+    let JsonObject b = JsonObject.new()
+    b.set("b", nom JsonValue.Null)
+    let JsonObject d = JsonObject.new()
+    d.set("e", nom JsonValue.Str("x\ny"))
+    let JsonObject o = JsonObject.new()
+    o.set("a", nom JsonValue.Arr(from([JsonValue.Int(1), JsonValue.Obj(b), JsonValue.Arr(from([]))])))
+    o.set("c", nom JsonValue.Obj(JsonObject.new()))
+    o.set("d", nom JsonValue.Obj(d))
+    let JsonValue v = JsonValue.Obj(o)
+    show(v, 2)
+    show(v, 0)
+    show(v, -1)
+    show(JsonValue.Arr(from([])), 2)
+    show(JsonValue.Str("s"), 2)
+    show(JsonValue.Arr(from([JsonValue.Arr(from([JsonValue.Int(1)]))])), 1)
+    return 0

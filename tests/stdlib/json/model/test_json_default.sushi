@@ -1,0 +1,14 @@
+# The default of JsonValue is Null, and the default of JsonObject is the empty object.
+# EXPECT_STDOUT_EXACT: "null\n{}\ntrue\n"
+# EXPECT_NO_LEAKS: true
+
+use <default>
+use <encoding/json>
+
+fn main() i32:
+    let JsonValue v = JsonValue.default()
+    println(v)
+    let JsonObject o = JsonObject.default()
+    println(o)
+    println(o == JsonObject.new())
+    return 0

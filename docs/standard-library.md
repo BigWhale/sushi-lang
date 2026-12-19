@@ -30,6 +30,7 @@ Complete reference for Sushi's standard library modules and types.
 - [Binary](stdlib/encoding/binary.md) - Fixed-width integers in a byte array, in either byte order
 - [CRC-32](stdlib/encoding/crc32.md) - The CRC-32 check value of bytes (gzip, zip, PNG)
 - [Hex](stdlib/encoding/hex.md) - Hexadecimal text of bytes and back
+- [JSON](stdlib/encoding/json.md) - JSON decoder and encoder (RFC 8259), and the perks `ToJson` and `FromJson`
 - [MessagePack](stdlib/encoding/msgpack.md) - MessagePack decoder and encoder
 - [TOML](stdlib/encoding/toml.md) - TOML 1.1.0 decoder and encoder
 - [Slib reader](stdlib/toolchain/slib.md) - `.slib` header and metadata reader
@@ -100,6 +101,7 @@ use <default>              # The perk Default: T.default()
 use <encoding/base64>      # Base64 encode and decode
 use <encoding/crc32>       # CRC-32 of bytes
 use <encoding/hex>         # Hex encode and decode
+use <encoding/json>        # JSON decoder and encoder, ToJson, FromJson
 use <encoding/msgpack>     # MessagePack decoder and encoder
 use <encoding/toml>        # TOML 1.1.0 decoder and encoder
 use <io/buf>               # BufReader, BufWriter: buffered over any handle
@@ -485,6 +487,15 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `crc32_update(u32 crc, u8[] data)` - Continue a CRC-32 over more bytes; start with 0
 - `Crc32`: `new()`, `update(u8[] data)`, `finish()` - The same CRC, in pieces; `finish` does not consume the value
 - A CRC finds accidental changes. It is not a digest.
+
+### Encoding (`use <encoding/json>`)
+
+- `decode(string text)`, `decode_bytes(u8[] bytes)` - Decode a JSON text (RFC 8259) into a `JsonValue`
+- `encode(JsonValue v)`, `encode_pretty(JsonValue v, i64 indent)` - Encode a `JsonValue` in the compact or the pretty form
+- A `JsonObject` holds `(key, JsonValue)` pairs in the text order
+- `get()`, `get_str()`, `get_int()`, `get_uint()`, `get_float()`, `get_bool()`, `get_arr()`, `get_obj()`, `at(path)` - Read a key
+- The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back; `from_value@(T)(v)` reads a whole value, and `field@(T)(v, name)` and `optional_field@(T)(v, name)` read the fields of a struct
+- `JsonError.position()` - The line and the column of a decode error; `JsonError.path()` - the path of a value that did not convert
 
 ### Encoding (`use <encoding/msgpack>`)
 

@@ -1,0 +1,43 @@
+# The JsonObject methods: set puts a new key at the end and keeps the position of a key
+# that is there, remove keeps the order of the others, and keys gives the order. get and
+# get_arr and get_obj give copies.
+# EXPECT_STDOUT_EXACT: "true 0\n4 false\na,b,c,d\n1 none\n{"a":"x","b":9,"c":[1,2],"d":{"k":true}}\nremoved 9, then none\n{"a":"x","c":[1,2],"d":{"k":true}}\nget "x", then none\narr 2 obj 1\n{"a":"x","c":[1,2],"d":{"k":true}}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn show_index(Maybe@(i64) m) string:
+    match m:
+        Maybe.Some(n) -> return "{n}"
+        Maybe.None() -> return "none"
+
+fn show_value(Maybe@(JsonValue) m) string:
+    match m:
+        Maybe.Some(v) -> return "{v}"
+        Maybe.None() -> return "none"
+
+fn main() i32:
+    let JsonObject o = JsonObject.new()
+    println("{o.is_empty()} {o.len()}")
+    let JsonObject sub = JsonObject.new()
+    sub.set("k", nom JsonValue.Bool(true))
+    o.set("a", nom JsonValue.Str("x"))
+    o.set("b", nom JsonValue.Int(7))
+    o.set("c", nom JsonValue.Arr(from([JsonValue.Int(1), JsonValue.Int(2)])))
+    o.set("d", nom JsonValue.Obj(sub))
+    println("{o.len()} {o.is_empty()}")
+    println(",".join(o.keys()))
+    println("{show_index(o.index_of("b"))} {show_index(o.index_of("zz"))}")
+    o.set("b", nom JsonValue.Int(9))
+    println(o)
+    let string first = show_value(o.remove("b"))
+    println("removed {first}, then {show_value(o.remove("b"))}")
+    println(o)
+    println("get {show_value(o.get("a"))}, then {show_value(o.get("b"))}")
+    let JsonValue[] arr = o.get_arr("c").realise(from([]))
+    arr.push(JsonValue.Null)
+    let JsonObject copy = o.get_obj("d").realise(JsonObject.new())
+    println("arr {arr.len() - 1} obj {copy.len()}")
+    copy.set("k", nom JsonValue.Null)
+    println(o)
+    return 0

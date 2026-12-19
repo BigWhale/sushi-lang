@@ -1,0 +1,54 @@
+# users: structs of a program that implement the two JSON perks.
+
+use <encoding/json>
+
+public struct Point:
+    i32 x
+    i32 y
+
+public struct User:
+    string name
+    u8 age
+    Point home
+    Maybe@(string) nick
+
+public struct Crew:
+    User[] users
+
+extend Point with ToJson:
+    fn to_json() JsonValue:
+        let JsonObject o = JsonObject.new()
+        o.set("x", nom self.x.to_json())
+        o.set("y", nom self.y.to_json())
+        return JsonValue.Obj(o)
+
+extend Point with FromJson:
+    static fn from_json(JsonValue v) Point | JsonError:
+        return Result.Ok(Point(field@(i32)(v, "x")??, field@(i32)(v, "y")??))
+
+extend User with ToJson:
+    fn to_json() JsonValue:
+        let JsonObject o = JsonObject.new()
+        o.set("name", nom self.name.to_json())
+        o.set("age", nom self.age.to_json())
+        o.set("home", nom self.home.to_json())
+        o.set("nick", nom self.nick.to_json())
+        return JsonValue.Obj(o)
+
+extend User with FromJson:
+    static fn from_json(JsonValue v) User | JsonError:
+        let string name = field@(string)(v, "name")??
+        let u8 age = field@(u8)(v, "age")??
+        let Point home = field@(Point)(v, "home")??
+        let Maybe@(string) nick = optional_field@(string)(v, "nick")??
+        return Result.Ok(User(name, age, home, nick))
+
+extend Crew with ToJson:
+    fn to_json() JsonValue:
+        let JsonObject o = JsonObject.new()
+        o.set("users", nom self.users.to_json())
+        return JsonValue.Obj(o)
+
+extend Crew with FromJson:
+    static fn from_json(JsonValue v) Crew | JsonError:
+        return Result.Ok(Crew(field@(User[])(v, "users")??))

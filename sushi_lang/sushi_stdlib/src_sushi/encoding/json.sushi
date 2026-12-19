@@ -1,0 +1,1920 @@
+##:
+A JSON decoder and encoder (RFC 8259), written in Sushi.
+
+`decode` reads one whole text and gives a `JsonValue`. A `JsonObject` keeps its keys in the
+text order. `decode_bytes` checks the bytes as UTF-8 first. A decode error carries the line
+and the column of the fault; the column counts characters, not bytes.
+
+The decoder is strict: no comment, no trailing comma and no byte order mark. It reads the
+input one time and never traps on bad input. Arrays and objects can nest 128 levels deep.
+Keys that are chosen to collide make a large object slow, so a program that reads untrusted
+text must limit its size.
+
+`encode` writes a value in the compact form, and `encode_pretty` with one item on each line.
+They refuse a NaN and an infinity, which JSON cannot write.
+
+The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back, and `from_value`
+reads a whole value as a type. An error of
+`from_json` carries the path of the value: `users[3].name`.
+:##
+
+use <collections/hashmap>
+use <collections/string_builder>
+use <default>
+
+##: The nesting limit of the decoder: arrays and objects. :##
+const i64 MAX_DEPTH = 128
+
+##: The count of pairs above which the decoder finds a key of an object in a hash map. :##
+const i64 INDEX_ABOVE = 32
+
+##: One JSON value. :##
+public enum JsonValue:
+    ##: The value `null`. :##
+    Null
+    ##: `true` or `false`. :##
+    Bool(bool)
+    ##: A number with no fraction and no exponent, in the `i64` range. :##
+    Int(i64)
+    ##: A number with no fraction and no exponent, above the `i64` range and in the `u64` range. :##
+    UInt(u64)
+    ##: Each other number. :##
+    Float(f64)
+    ##: A string. :##
+    Str(string)
+    ##: An array. Its values can be of different kinds. :##
+    Arr(JsonValue[])
+    ##: An object. :##
+    Obj(JsonObject)
+
+##:
+A JSON object: the (key, value) pairs, in the text order or the order of `set`.
+
+A lookup is a walk of the pairs. `set` and the decoder keep each key one time. The field is
+public, so a program can put a key two times in `entries`; the lookups, `field` and a
+`HashMap` of `from_json` then read the first one, and the encoder writes the two.
+:##
+public struct JsonObject:
+    ##: The pairs of the object. :##
+    (string, JsonValue)[] entries
+
+##: The default of `JsonValue` is `Null`. :##
+extend JsonValue with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `JsonValue.Null`.
+    :##
+    static fn default() JsonValue:
+        return JsonValue.Null
+
+##: The default of `JsonObject` is the empty object. :##
+extend JsonObject with Default:
+    ##:
+    Gives the default value of the type.
+
+    - Returns: `JsonObject.new()`.
+    :##
+    static fn default() JsonObject:
+        return JsonObject.new()
+
+##:
+Why a text did not decode, why a value did not encode, or why a value did not convert to a
+type.
+:##
+public error JsonError:
+    ##:
+    A character that the grammar does not allow here, or text after the value. The payload
+    is the line and the column.
+    :##
+    UnexpectedChar(i64, i64)
+    ##:
+    The input ended before the end of the value, also in a string, or the input is empty.
+    The payload is the line and the column of the end.
+    :##
+    UnexpectedEof(i64, i64)
+    ##:
+    A character below U+0020 in a string, with no escape. The payload is the line and the
+    column.
+    :##
+    ControlChar(i64, i64)
+    ##:
+    An unknown escape, bad hex digits, or half of a surrogate pair. The payload is the line
+    and the column of the backslash.
+    :##
+    BadEscape(i64, i64)
+    ##:
+    A number that the grammar refuses, or a number out of the `f64` range. The payload is
+    the line and the column of the start of the number.
+    :##
+    BadNumber(i64, i64)
+    ##:
+    Arrays and objects nest more than 128 levels. The payload is the line and the column of
+    the bracket.
+    :##
+    TooDeep(i64, i64)
+    ##: The bytes are not UTF-8. The payload is the byte offset of the first bad sequence. :##
+    BadUtf8(i64)
+    ##: A value to encode holds a NaN or an infinity, which JSON cannot write. :##
+    NotFinite
+    ##:
+    A value to convert has a different kind. The payload is the path of the value and the
+    kind that the type expects.
+    :##
+    Mismatch(string, string)
+    ##:
+    A number to convert does not fit the type. The payload is the path of the value and the
+    name of the type.
+    :##
+    OutOfRange(string, string)
+    ##: An object to convert has no such key. The payload is the path of the key. :##
+    MissingField(string)
+
+##:
+Gives one stable line of text for an error.
+
+The text does not include the payloads, so a caller can compare it. To show the place of an
+error, use `position()` or `path()`.
+
+- Returns: The text.
+:##
+public extend JsonError text() string:
+    match self:
+        JsonError.UnexpectedChar(_, _) -> return "unexpected character"
+        JsonError.UnexpectedEof(_, _) -> return "unexpected end of input"
+        JsonError.ControlChar(_, _) -> return "control character in a string"
+        JsonError.BadEscape(_, _) -> return "bad escape sequence"
+        JsonError.BadNumber(_, _) -> return "bad number"
+        JsonError.TooDeep(_, _) -> return "nesting too deep"
+        JsonError.BadUtf8(_) -> return "input is not UTF-8"
+        JsonError.NotFinite -> return "number is not finite"
+        JsonError.Mismatch(_, _) -> return "value of a different kind"
+        JsonError.OutOfRange(_, _) -> return "number out of range"
+        JsonError.MissingField(_) -> return "missing field"
+
+##:
+Gives the line and the column of a decode error. Both count from 1, and the column counts
+characters. A line ends at a line feed.
+
+- Returns: The line and the column, or `Maybe.None()` for an error that has none.
+:##
+public extend JsonError position() Maybe@((i64, i64)):
+    match self:
+        JsonError.UnexpectedChar(l, c) -> return Maybe.Some((l, c))
+        JsonError.UnexpectedEof(l, c) -> return Maybe.Some((l, c))
+        JsonError.ControlChar(l, c) -> return Maybe.Some((l, c))
+        JsonError.BadEscape(l, c) -> return Maybe.Some((l, c))
+        JsonError.BadNumber(l, c) -> return Maybe.Some((l, c))
+        JsonError.TooDeep(l, c) -> return Maybe.Some((l, c))
+        _ -> return Maybe.None()
+
+##:
+Gives the path of the value that did not convert to a type: `users[3].name`.
+
+A key that is not a name (`[A-Za-z_][A-Za-z0-9_]*`) is in brackets and quotes: `["a b"]`.
+The path of the root value is empty.
+
+- Returns: The path, or `Maybe.None()` for an error that has none.
+:##
+public extend JsonError path() Maybe@(string):
+    match self:
+        JsonError.Mismatch(p, _) -> return Maybe.Some(p.clone())
+        JsonError.OutOfRange(p, _) -> return Maybe.Some(p.clone())
+        JsonError.MissingField(p) -> return Maybe.Some(p.clone())
+        _ -> return Maybe.None()
+
+##:
+Writes the error, the same text as `text()`.
+:##
+extend JsonError with Display:
+    ##:
+    Gives the text of the error.
+
+    - Returns: The same text as `text()`.
+    :##
+    fn to_str() string:
+        return self.text()
+
+##:
+Makes an empty object.
+
+- Returns: An object with no pairs.
+:##
+public extend JsonObject static new() JsonObject:
+    let (string, JsonValue)[] entries = from([])
+    return JsonObject(entries)
+
+##:
+Gives the number of pairs.
+
+- Returns: The count of keys.
+:##
+public extend JsonObject len() i64:
+    return self.entries.len()
+
+##:
+Tells if the object has no pairs.
+
+- Returns: True when the object is empty.
+:##
+public extend JsonObject is_empty() bool:
+    return self.entries.len() == 0
+
+##:
+Gives a copy of the keys, in the order of the object.
+
+- Returns: The keys.
+:##
+public extend JsonObject keys() string[]:
+    let string[] out = from([])
+    foreach(i in 0..self.entries.len()):
+        out.push(self.entries[i].0.clone())
+    return out
+
+##:
+Gives the position of a key in the pairs.
+
+Use the position to borrow the value in place (`o.entries[i].1`) instead of a copy of it.
+
+- Parameter key: The key to find.
+- Returns: The position, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject index_of(string key) Maybe@(i64):
+    foreach(i in 0..self.entries.len()):
+        if (self.entries[i].0 == key):
+            return Maybe.Some(i)
+    return Maybe.None()
+
+##:
+Gives a copy of the value under a key. The object does not change.
+
+- Parameter key: The key to find.
+- Returns: A copy of the value, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject get(string key) Maybe@(JsonValue):
+    match self.index_of(key):
+        Maybe.Some(i) -> return Maybe.Some(self.entries[i].1.clone())
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the string under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the string, or `Maybe.None()` when the key is absent or its value is
+  not a `Str`.
+:##
+public extend JsonObject get_str(string key) Maybe@(string):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Str(s) -> return Maybe.Some(s.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer under a key as an `i64`.
+
+- Parameter key: The key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, or its value is not an
+  `Int` and not a `UInt` in the `i64` range.
+:##
+public extend JsonObject get_int(string key) Maybe@(i64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Int(n) -> return Maybe.Some(n)
+                JsonValue.UInt(n) ->
+                    if (n > I64_MAX):
+                        return Maybe.None()
+                    return Maybe.Some(n as i64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer under a key as a `u64`.
+
+- Parameter key: The key to find.
+- Returns: The integer, or `Maybe.None()` when the key is absent, or its value is not a
+  `UInt` and not an `Int` of 0 or more.
+:##
+public extend JsonObject get_uint(string key) Maybe@(u64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.UInt(n) -> return Maybe.Some(n)
+                JsonValue.Int(n) ->
+                    if (n < 0):
+                        return Maybe.None()
+                    return Maybe.Some(n as u64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the number under a key as an `f64`. JSON does not separate `1` from `1.0`, so an
+integer is accepted. An integer above 2^53 gives the nearest `f64`.
+
+- Parameter key: The key to find.
+- Returns: The number, or `Maybe.None()` when the key is absent or its value is not a
+  number.
+:##
+public extend JsonObject get_float(string key) Maybe@(f64):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Float(x) -> return Maybe.Some(x)
+                JsonValue.Int(n) -> return Maybe.Some(n as f64)
+                JsonValue.UInt(n) -> return Maybe.Some(n as f64)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the boolean under a key.
+
+- Parameter key: The key to find.
+- Returns: The boolean, or `Maybe.None()` when the key is absent or its value is not a
+  `Bool`.
+:##
+public extend JsonObject get_bool(string key) Maybe@(bool):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Bool(b) -> return Maybe.Some(b)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the array under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the array, or `Maybe.None()` when the key is absent or its value is
+  not an `Arr`.
+:##
+public extend JsonObject get_arr(string key) Maybe@(JsonValue[]):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Arr(items) -> return Maybe.Some(items.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the object under a key.
+
+- Parameter key: The key to find.
+- Returns: A copy of the object, or `Maybe.None()` when the key is absent or its value is
+  not an `Obj`.
+:##
+public extend JsonObject get_obj(string key) Maybe@(JsonObject):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries[i].1:
+                JsonValue.Obj(o) -> return Maybe.Some(o.clone())
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives a copy of the value at a path of keys. Each key before the last must name an object.
+
+- Parameter path: The keys, from this object down: `["package", "version"]`.
+- Returns: A copy of the value, or `Maybe.None()` when the path is empty, a key is absent,
+  or a key before the last names a value that is not an object.
+:##
+public extend JsonObject at(string[] path) Maybe@(JsonValue):
+    if (path.len() == 0):
+        return Maybe.None()
+    return object_at(self, path, 0)
+
+##:
+Gives a copy of the value at the keys of `path` from the position `from_index`.
+
+- Parameter o: The object to read.
+- Parameter path: The keys.
+- Parameter from_index: The position of the key that `o` holds.
+- Returns: A copy of the value, or `Maybe.None()`.
+:##
+fn object_at(JsonObject o, string[] path, i64 from_index) Maybe@(JsonValue):
+    match o.index_of(path[from_index]):
+        Maybe.Some(i) ->
+            if (from_index == path.len() - 1):
+                return Maybe.Some(o.entries[i].1.clone())
+            match o.entries[i].1:
+                JsonValue.Obj(sub) -> return object_at(sub, path, from_index + 1)
+                _ -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Puts a value under a key. A key that the object has keeps its position and gets the new
+value; a new key goes at the end.
+
+- Parameter key: The key.
+- Parameter v: The value. The object takes it.
+:##
+public extend JsonObject set(poke self, string key, nom JsonValue v) ~:
+    match self.index_of(key):
+        Maybe.Some(i) -> self.entries[i] := (key.clone(), v)
+        Maybe.None() -> self.entries.push((key.clone(), v))
+
+##:
+Removes a key and gives its value. The other pairs keep their order.
+
+- Parameter key: The key to remove.
+- Returns: The value, or `Maybe.None()` when the key is absent.
+:##
+public extend JsonObject remove(poke self, string key) Maybe@(JsonValue):
+    match self.index_of(key):
+        Maybe.Some(i) ->
+            match self.entries.remove(i):
+                Maybe.Some((nom old_key, nom v)) -> return Maybe.Some(v)
+                Maybe.None() -> return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Writes a value in the compact JSON form.
+
+`Display` cannot fail, so it writes `NaN`, `Infinity` or `-Infinity` for a float that is not
+finite. That text is not JSON; to get an error, use `encode`.
+:##
+extend JsonValue with Display:
+    ##:
+    Gives the text of the value.
+
+    - Returns: The compact text.
+    :##
+    fn to_str() string:
+        let JsonWriter w = new_writer(COMPACT)
+        write_value(self, 0, poke w)
+        return finish_writer(nom w)
+
+##:
+Writes an object in the compact JSON form, as `Display` of `JsonValue` does.
+:##
+extend JsonObject with Display:
+    ##:
+    Gives the text of the object.
+
+    - Returns: The compact text.
+    :##
+    fn to_str() string:
+        let JsonWriter w = new_writer(COMPACT)
+        write_object(self, 0, poke w)
+        return finish_writer(nom w)
+
+##: The largest `i64`, as a `u64`. :##
+const u64 I64_MAX = 9223372036854775807
+
+##: The largest `u64`, 18446744073709551615, with no last digit. :##
+const u64 U64_TENTH = 1844674407370955161
+
+##: The hex digits, at the index of their value. :##
+const string[16] HEX = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+
+##:
+Tells if a string needs an escape: a quote, a backslash, or a byte below 0x20.
+
+- Parameter s: The string.
+- Returns: True when the string cannot go out as it is.
+:##
+fn needs_escape(string s) bool:
+    let u8[] b = s.as_bytes()
+    foreach(i in 0..b.len()):
+        if (b[i] < 0x20 or b[i] == a'"' or b[i] == a'\\'):
+            return true
+    return false
+
+##:
+Writes a string with its quotes and its escapes.
+
+- Parameter s: The string.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_string(string s, poke StringBuilder sb) ~:
+    sb.push_char('"')
+    if (not needs_escape(s)):
+        sb.push(s)
+        sb.push_char('"')
+        return ~
+    foreach(c in s.chars()):
+        let u32 cp = c as u32
+        match cp:
+            0x22 -> sb.push("\\\"")
+            0x5c -> sb.push("\\\\")
+            0x08 -> sb.push("\\b")
+            0x09 -> sb.push("\\t")
+            0x0a -> sb.push("\\n")
+            0x0c -> sb.push("\\f")
+            0x0d -> sb.push("\\r")
+            _ ->
+                if (cp < 0x20):
+                    sb.push("\\u00")
+                    sb.push(HEX[cp >> 4])
+                    sb.push(HEX[cp & 0xf])
+                else:
+                    sb.push_char(c)
+    sb.push_char('"')
+
+##:
+Tells if a float is a number that JSON can write: not a NaN and not an infinity.
+
+- Parameter x: The float.
+- Returns: True for a finite number.
+:##
+fn is_finite(f64 x) bool:
+    return x - x == 0.0
+
+##:
+Writes a float. The text of a finite float reads back as a float with the same bits.
+
+- Parameter x: The float.
+- Parameter sb: The builder that gets the text.
+:##
+fn write_float(f64 x, poke StringBuilder sb) ~:
+    if (not is_finite(x)):
+        if (x > 0.0):
+            sb.push("Infinity")
+        elif (x < 0.0):
+            sb.push("-Infinity")
+        else:
+            sb.push("NaN")
+        return ~
+    let string text = x.to_str_exact()
+    sb.push(text)
+    let u8[] b = text.as_bytes()
+    foreach(i in 0..b.len()):
+        if (b[i] == a'.' or b[i] == a'e'):
+            return ~
+    sb.push(".0")
+
+##: The `indent` of a writer in the compact form: no new line and no space. :##
+const i64 COMPACT = -1
+
+##: The text that the encoder writes, and its layout. :##
+struct JsonWriter:
+    ##: The text so far. :##
+    StringBuilder sb
+    ##: The count of spaces for each level, or `COMPACT` for the compact form. :##
+    i64 indent
+    ##: True while each float was a number that JSON can write. :##
+    bool finite
+
+##:
+Makes a writer with no text.
+
+- Parameter indent: The count of spaces for each level, or `COMPACT`.
+- Returns: The writer.
+:##
+fn new_writer(i64 indent) JsonWriter:
+    return JsonWriter(StringBuilder.new(), indent, true)
+
+##:
+Gives the text of a writer, and spends the writer.
+
+- Parameter w: The writer.
+- Returns: The text.
+:##
+fn finish_writer(nom JsonWriter w) string:
+    let StringBuilder sb = nom w.sb
+    return sb.finish()
+
+##:
+Starts a new line in the pretty form. The compact form gets no text.
+
+- Parameter level: The nesting level of the line.
+- Parameter w: The writer.
+:##
+fn write_break(i64 level, poke JsonWriter w) ~:
+    if (w.indent == COMPACT):
+        return ~
+    w.sb.push_char('\n')
+    foreach(_ in 0..level):
+        foreach(_ in 0..w.indent):
+            w.sb.push_char(' ')
+
+##:
+Writes a value.
+
+- Parameter v: The value.
+- Parameter level: The count of arrays and objects around the value.
+- Parameter w: The writer.
+:##
+fn write_value(JsonValue v, i64 level, poke JsonWriter w) ~:
+    match v:
+        JsonValue.Null -> w.sb.push("null")
+        JsonValue.Bool(b) -> w.sb.push("{b}")
+        JsonValue.Int(n) -> w.sb.push("{n}")
+        JsonValue.UInt(n) -> w.sb.push("{n}")
+        JsonValue.Float(x) ->
+            w.finite := w.finite and is_finite(x)
+            write_float(x, poke w.sb)
+        JsonValue.Str(s) -> write_string(s, poke w.sb)
+        JsonValue.Arr(items) ->
+            w.sb.push_char('[')
+            foreach(i in 0..items.len()):
+                if (i > 0):
+                    w.sb.push_char(',')
+                write_break(level + 1, poke w)
+                write_value(items[i], level + 1, poke w)
+            if (items.len() > 0):
+                write_break(level, poke w)
+            w.sb.push_char(']')
+        JsonValue.Obj(o) -> write_object(o, level, poke w)
+
+##:
+Writes an object.
+
+- Parameter o: The object.
+- Parameter level: The count of arrays and objects around the object.
+- Parameter w: The writer.
+:##
+fn write_object(JsonObject o, i64 level, poke JsonWriter w) ~:
+    w.sb.push("\{")
+    foreach(i in 0..o.entries.len()):
+        if (i > 0):
+            w.sb.push_char(',')
+        write_break(level + 1, poke w)
+        write_string(o.entries[i].0, poke w.sb)
+        w.sb.push_char(':')
+        if (w.indent != COMPACT):
+            w.sb.push_char(' ')
+        write_value(o.entries[i].1, level + 1, poke w)
+    if (o.entries.len() > 0):
+        write_break(level, poke w)
+    w.sb.push("\}")
+
+##:
+Writes a whole value.
+
+- Parameter v: The value.
+- Parameter indent: The count of spaces for each level, or `COMPACT`.
+- Returns: The text.
+- Errors: `NotFinite`.
+:##
+fn encode_with(JsonValue v, i64 indent) string | JsonError:
+    let JsonWriter w = new_writer(indent)
+    write_value(v, 0, poke w)
+    if (not w.finite):
+        return Result.Err(JsonError.NotFinite)
+    return Result.Ok(finish_writer(nom w))
+
+##:
+Encodes a value in the compact form, with no white space: `\{"a":1,"b":[true,null]\}`.
+
+A float reads back as a `Float` with the same bits. A string gets an escape only for a
+quote, a backslash and a character below U+0020. An object that has a key two times in
+`entries` goes out with the two.
+
+- Parameter v: The value.
+- Returns: The text.
+- Errors: `NotFinite` when the value holds a NaN or an infinity.
+- Example:
+```sushi
+let JsonObject o = JsonObject.new()
+o.set("name", nom JsonValue.Str("sushi"))
+match encode(JsonValue.Obj(o)):
+    Result.Ok(text) -> println(text)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn encode(JsonValue v) string | JsonError:
+    return Result.Ok(encode_with(v, COMPACT)??)
+
+##:
+Encodes a value with each item of an array or an object on its own line. An empty array is
+`[]` and an empty object is `\{\}`. The text has no newline at the end.
+
+- Parameter v: The value.
+- Parameter indent: The count of spaces for each level. A negative count is 0.
+- Returns: The text.
+- Errors: `NotFinite` when the value holds a NaN or an infinity.
+- Example:
+```sushi
+match encode_pretty(JsonValue.Arr(from([JsonValue.Int(42)])), 2):
+    Result.Ok(text) -> println(text)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn encode_pretty(JsonValue v, i64 indent) string | JsonError:
+    if (indent < 0):
+        return Result.Ok(encode_with(v, 0)??)
+    return Result.Ok(encode_with(v, indent)??)
+
+##:
+Decodes one JSON text.
+
+A number with no fraction and no exponent is an `Int`, else a `UInt` when only `u64` holds
+it, else a `Float`, the nearest `f64`. `-0` is a `Float`, because an `Int` cannot hold the
+sign. When a key comes two times in one object, the last value wins and the key keeps its
+first position.
+
+- Parameter text: The text. White space can stand before and after the value.
+- Returns: The value.
+- Errors: A `JsonError` with the line and the column of the first fault.
+- Example:
+```sushi
+match decode("\{\"name\": \"sushi\", \"tags\": [1, 2.5, null]\}"):
+    Result.Ok(v) -> println(v)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn decode(string text) JsonValue | JsonError:
+    return Result.Ok(parse_text(text.as_bytes())??)
+
+##:
+Decodes one JSON text from bytes. The bytes must be UTF-8.
+
+- Parameter bytes: The text.
+- Returns: The value.
+- Errors: `JsonError.BadUtf8` with the byte offset of the first bad sequence, else the
+  errors of `decode`.
+- Example:
+```sushi
+let u8[] bytes = from([a'[', a'1', a']'])
+match decode_bytes(bytes):
+    Result.Ok(v) -> println(v)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn decode_bytes(u8[] bytes) JsonValue | JsonError:
+    match string.from_bytes(nom bytes.clone()):
+        Result.Ok(nom text) -> return Result.Ok(decode(text)??)
+        Result.Err(Utf8Error.Invalid(offset)) -> return Result.Err(JsonError.BadUtf8(offset))
+
+##:
+Gives the byte at an index as an `i64`, or -1 past the end.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Returns: The byte, or -1.
+:##
+fn byte_at(u8[] buf, i64 i) i64:
+    if (i < buf.len()):
+        return buf[i] as i64
+    return -1
+
+##:
+Gives the line and the column of a byte offset. The decoder keeps only the offset, and calls
+this one time, for an error.
+
+- Parameter buf: The input.
+- Parameter pos: The offset. It can be the end of the input.
+- Returns: The line and the column, from 1. The column counts characters.
+:##
+fn place(u8[] buf, i64 pos) (i64, i64):
+    let i64 line = 1
+    let i64 col = 1
+    foreach(i in 0..pos):
+        if (buf[i] == 0x0a):
+            line := line + 1
+            col := 1
+        elif ((buf[i] & 0xc0) != 0x80):
+            col := col + 1
+    return (line, col)
+
+##:
+Gives the error for a byte that the grammar does not allow.
+
+- Parameter buf: The input.
+- Parameter pos: The offset of the byte.
+- Returns: `UnexpectedEof` at the end of the input, else `UnexpectedChar`.
+:##
+fn unexpected(u8[] buf, i64 pos) JsonError:
+    let (line, col) = place(buf, pos)
+    if (pos >= buf.len()):
+        return JsonError.UnexpectedEof(line, col)
+    return JsonError.UnexpectedChar(line, col)
+
+##:
+Gives the error for an escape that the grammar refuses.
+
+- Parameter buf: The input.
+- Parameter start: The offset of the backslash.
+- Returns: `BadEscape`.
+:##
+fn bad_escape(u8[] buf, i64 start) JsonError:
+    let (line, col) = place(buf, start)
+    return JsonError.BadEscape(line, col)
+
+##:
+Gives the error for a number that needs a digit and does not have it.
+
+- Parameter buf: The input.
+- Parameter start: The offset of the start of the number.
+- Parameter pos: The offset where the digit must stand.
+- Returns: `UnexpectedEof` at the end of the input, else `BadNumber`.
+:##
+fn bad_number(u8[] buf, i64 start, i64 pos) JsonError:
+    if (pos >= buf.len()):
+        return unexpected(buf, pos)
+    let (line, col) = place(buf, start)
+    return JsonError.BadNumber(line, col)
+
+##:
+Moves past white space: space, tab, line feed and carriage return.
+
+- Parameter buf: The input.
+- Parameter pos: The position.
+:##
+fn skip_ws(u8[] buf, poke i64 pos) ~:
+    while (pos < buf.len()):
+        let u8 b = buf[pos]
+        if (b != 0x20 and b != 0x0a and b != 0x0d and b != 0x09):
+            return ~
+        pos := pos + 1
+
+##:
+Reads the whole input as one value.
+
+- Parameter buf: The input, valid UTF-8.
+- Returns: The value.
+- Errors: The first `JsonError`.
+:##
+fn parse_text(u8[] buf) JsonValue | JsonError:
+    let i64 pos = 0
+    skip_ws(buf, poke pos)
+    let JsonValue v = parse_value(buf, poke pos, 0)??
+    skip_ws(buf, poke pos)
+    if (pos < buf.len()):
+        return Result.Err(unexpected(buf, pos))
+    return Result.Ok(v)
+
+##:
+Reads a value.
+
+- Parameter buf: The input.
+- Parameter pos: The position of the first byte. It moves past the value.
+- Parameter depth: The count of arrays and objects around the value.
+- Returns: The value.
+- Errors: The errors of each kind of value, or `TooDeep` past the limit.
+:##
+fn parse_value(u8[] buf, poke i64 pos, i64 depth) JsonValue | JsonError:
+    let i64 b = byte_at(buf, pos)
+    if (b == 0x22):
+        return Result.Ok(JsonValue.Str(parse_string(buf, poke pos)??))
+    if (b == 0x2d or is_digit(b)):
+        return Result.Ok(parse_number(buf, poke pos)??)
+    if (b == 0x5b or b == 0x7b):
+        if (depth >= MAX_DEPTH):
+            let (line, col) = place(buf, pos)
+            return Result.Err(JsonError.TooDeep(line, col))
+        if (b == 0x5b):
+            return Result.Ok(JsonValue.Arr(parse_array(buf, poke pos, depth + 1)??))
+        return Result.Ok(JsonValue.Obj(parse_object(buf, poke pos, depth + 1)??))
+    if (b == 0x74):
+        read_word(buf, poke pos, "true")??
+        return Result.Ok(JsonValue.Bool(true))
+    if (b == 0x66):
+        read_word(buf, poke pos, "false")??
+        return Result.Ok(JsonValue.Bool(false))
+    if (b == 0x6e):
+        read_word(buf, poke pos, "null")??
+        return Result.Ok(JsonValue.Null)
+    return Result.Err(unexpected(buf, pos))
+
+##:
+Reads a fixed word.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the word.
+- Parameter word: The word, in ASCII.
+- Errors: `UnexpectedChar` or `UnexpectedEof` at the first byte that is different.
+:##
+fn read_word(u8[] buf, poke i64 pos, string word) ~ | JsonError:
+    let u8[] w = word.as_bytes()
+    foreach(i in 0..w.len()):
+        if (byte_at(buf, pos) != (w[i] as i64)):
+            return Result.Err(unexpected(buf, pos))
+        pos := pos + 1
+    return Result.Ok(~)
+
+##:
+Reads an array. The position is at `[`.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past `]`.
+- Parameter depth: The nesting level of the array, from 1.
+- Returns: The values.
+- Errors: `UnexpectedChar`, `UnexpectedEof`, or the errors of a value.
+:##
+fn parse_array(u8[] buf, poke i64 pos, i64 depth) JsonValue[] | JsonError:
+    let JsonValue[] items = from([])
+    pos := pos + 1
+    skip_ws(buf, poke pos)
+    if (byte_at(buf, pos) == 0x5d):
+        pos := pos + 1
+        return Result.Ok(items)
+    while (true):
+        items.push(parse_value(buf, poke pos, depth)??)
+        skip_ws(buf, poke pos)
+        let i64 b = byte_at(buf, pos)
+        if (b != 0x2c and b != 0x5d):
+            return Result.Err(unexpected(buf, pos))
+        pos := pos + 1
+        if (b == 0x5d):
+            return Result.Ok(items)
+        skip_ws(buf, poke pos)
+
+##:
+Reads an object. The position is at `\{`.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past `\}`.
+- Parameter depth: The nesting level of the object, from 1.
+- Returns: The object, with each key one time.
+- Errors: `UnexpectedChar`, `UnexpectedEof`, or the errors of a string or a value.
+:##
+fn parse_object(u8[] buf, poke i64 pos, i64 depth) JsonObject | JsonError:
+    let JsonObject o = JsonObject.new()
+    let Maybe@(HashMap@(string, i64)) index = Maybe.None()
+    pos := pos + 1
+    skip_ws(buf, poke pos)
+    if (byte_at(buf, pos) == 0x7d):
+        pos := pos + 1
+        return Result.Ok(o)
+    while (true):
+        if (byte_at(buf, pos) != 0x22):
+            return Result.Err(unexpected(buf, pos))
+        let string key = parse_string(buf, poke pos)??
+        skip_ws(buf, poke pos)
+        if (byte_at(buf, pos) != 0x3a):
+            return Result.Err(unexpected(buf, pos))
+        pos := pos + 1
+        skip_ws(buf, poke pos)
+        let JsonValue v = parse_value(buf, poke pos, depth)??
+        put_pair(poke o, poke index, nom key, nom v)
+        skip_ws(buf, poke pos)
+        let i64 b = byte_at(buf, pos)
+        if (b != 0x2c and b != 0x7d):
+            return Result.Err(unexpected(buf, pos))
+        pos := pos + 1
+        if (b == 0x7d):
+            return Result.Ok(o)
+        skip_ws(buf, poke pos)
+
+##:
+Puts a pair in an object that the decoder reads. A small object finds the key with a walk of
+the pairs. Above `INDEX_ABOVE` pairs, a hash map from each key to its position does it, so
+that the time is linear for usual keys. The string hash has a fixed seed, so keys that are
+chosen to collide take quadratic time.
+
+- Parameter o: The object.
+- Parameter index: The hash map, or `Maybe.None()` while the object is small.
+- Parameter key: The key.
+- Parameter v: The value.
+:##
+fn put_pair(poke JsonObject o, poke Maybe@(HashMap@(string, i64)) index, nom string key, nom JsonValue v) ~:
+    let i64 count = o.entries.len()
+    if (count == INDEX_ABOVE and index.is_none()):
+        let HashMap@(string, i64) all = HashMap.new()
+        foreach(i in 0..count):
+            all.insert(o.entries[i].0.clone(), i)
+        index := Maybe.Some(all)
+    let Maybe@(i64) found = Maybe.None()
+    match index:
+        Maybe.Some(poke all) ->
+            found := all.get(key)
+            if (found.is_none()):
+                all.insert(key.clone(), count)
+        Maybe.None() -> found := o.index_of(key)
+    match found:
+        Maybe.Some(i) -> o.entries[i] := (key, v)
+        Maybe.None() -> o.entries.push((key, v))
+
+##:
+Makes a string from bytes of the input or of the decoder. The bytes are valid UTF-8: the
+input is, and the decoder cuts it only at ASCII bytes.
+
+- Parameter bytes: The bytes.
+- Returns: The string.
+:##
+fn make_string(nom u8[] bytes) string:
+    return string.from_bytes(nom bytes).realise("")
+
+##:
+Reads a string. The position is at the opening quote.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the closing quote.
+- Returns: The string.
+- Errors: `UnexpectedEof`, `ControlChar`, or `BadEscape`.
+:##
+fn parse_string(u8[] buf, poke i64 pos) string | JsonError:
+    pos := pos + 1
+    let u8[] out = from([])
+    let i64 run = pos
+    while (pos < buf.len()):
+        let u8 b = buf[pos]
+        if (b == a'"'):
+            let i64 end = pos
+            pos := pos + 1
+            out.extend(buf[run..end])
+            return Result.Ok(make_string(nom out))
+        if (b == a'\\'):
+            out.extend(buf[run..pos])
+            parse_escape(buf, poke pos, poke out)??
+            run := pos
+        elif (b < 0x20):
+            let (line, col) = place(buf, pos)
+            return Result.Err(JsonError.ControlChar(line, col))
+        else:
+            pos := pos + 1
+    return Result.Err(unexpected(buf, pos))
+
+##:
+Reads one escape of a string and appends its bytes. The position is at the backslash.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the escape, or past the two escapes of a
+  surrogate pair.
+- Parameter out: The bytes of the string.
+- Errors: `UnexpectedEof`, or `BadEscape` for an unknown escape, bad hex digits or a lone
+  surrogate.
+:##
+fn parse_escape(u8[] buf, poke i64 pos, poke u8[] out) ~ | JsonError:
+    let i64 start = pos
+    match byte_at(buf, start + 1):
+        0x22 -> out.push(0x22)
+        0x5c -> out.push(0x5c)
+        0x2f -> out.push(0x2f)
+        0x62 -> out.push(0x08)
+        0x66 -> out.push(0x0c)
+        0x6e -> out.push(0x0a)
+        0x72 -> out.push(0x0d)
+        0x74 -> out.push(0x09)
+        0x75 ->
+            let i64 cp = parse_hex4(buf, poke pos)??
+            if (cp >= 0xd800 and cp <= 0xdbff):
+                cp := join_surrogates(buf, poke pos, start, cp)??
+            elif (cp >= 0xdc00 and cp <= 0xdfff):
+                return Result.Err(bad_escape(buf, start))
+            push_utf8(poke out, cp)
+            return Result.Ok(~)
+        -1 -> return Result.Err(unexpected(buf, start + 1))
+        _ -> return Result.Err(bad_escape(buf, start))
+    pos := start + 2
+    return Result.Ok(~)
+
+##:
+Reads the four hex digits of an escape. The position is at the backslash.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the digits.
+- Returns: The number, 0 to 0xFFFF.
+- Errors: `UnexpectedEof`, or `BadEscape` for a byte that is not a hex digit.
+:##
+fn parse_hex4(u8[] buf, poke i64 pos) i64 | JsonError:
+    let i64 start = pos
+    let i64 n = 0
+    foreach(i in start + 2..start + 6):
+        if (i >= buf.len()):
+            return Result.Err(unexpected(buf, i))
+        match buf[i].hex_value():
+            Maybe.Some(d) -> n := n * 16 + (d as i64)
+            Maybe.None() -> return Result.Err(bad_escape(buf, start))
+    pos := start + 6
+    return Result.Ok(n)
+
+##:
+Reads the second escape of a surrogate pair and joins the two. The position is after the
+first escape.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the second escape.
+- Parameter start: The offset of the backslash of the first escape.
+- Parameter high: The number of the first escape, 0xD800 to 0xDBFF.
+- Returns: The code point, 0x10000 to 0x10FFFF.
+- Errors: `UnexpectedEof`, or `BadEscape` when no second half comes.
+:##
+fn join_surrogates(u8[] buf, poke i64 pos, i64 start, i64 high) i64 | JsonError:
+    let i64 b = byte_at(buf, pos)
+    let i64 u = byte_at(buf, pos + 1)
+    if (b == -1 or (b == 0x5c and u == -1)):
+        return Result.Err(unexpected(buf, buf.len()))
+    if (b != 0x5c or u != 0x75):
+        return Result.Err(bad_escape(buf, start))
+    let i64 low = parse_hex4(buf, poke pos)??
+    if (low < 0xdc00 or low > 0xdfff):
+        return Result.Err(bad_escape(buf, start))
+    return Result.Ok(0x10000 + (high - 0xd800) * 0x400 + (low - 0xdc00))
+
+##:
+Appends the UTF-8 bytes of a code point.
+
+- Parameter out: The bytes.
+- Parameter cp: The code point: not a surrogate, and not above 0x10FFFF.
+:##
+fn push_utf8(poke u8[] out, i64 cp) ~:
+    if (cp < 0x80):
+        out.push(cp as u8)
+    elif (cp < 0x800):
+        out.push((0xc0 | (cp >> 6)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    elif (cp < 0x10000):
+        out.push((0xe0 | (cp >> 12)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    else:
+        out.push((0xf0 | (cp >> 18)) as u8)
+        out.push((0x80 | ((cp >> 12) & 0x3f)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+
+##:
+Tells if a byte is a decimal digit.
+
+- Parameter b: The byte, or -1.
+- Returns: True for `0` to `9`.
+:##
+fn is_digit(i64 b) bool:
+    return b >= 0x30 and b <= 0x39
+
+##:
+Gives the end of a run of digits.
+
+- Parameter buf: The input.
+- Parameter i: The offset of the start.
+- Returns: The offset after the last digit. It is `i` when no digit is there.
+:##
+fn digits_end(u8[] buf, i64 i) i64:
+    let i64 j = i
+    while (is_digit(byte_at(buf, j))):
+        j := j + 1
+    return j
+
+##:
+Reads a number. The position is at the `-` or at the first digit.
+
+- Parameter buf: The input.
+- Parameter pos: The position. It moves past the number.
+- Returns: An `Int`, a `UInt` or a `Float`.
+- Errors: `UnexpectedEof`, or `BadNumber` at the start of the number for bad grammar or for
+  a number out of the `f64` range.
+:##
+fn parse_number(u8[] buf, poke i64 pos) JsonValue | JsonError:
+    let i64 start = pos
+    let bool negative = buf[start] == a'-'
+    let i64 first = start
+    if (negative):
+        first := start + 1
+    let i64 end = digits_end(buf, first)
+    if (end == first or (buf[first] == a'0' and end > first + 1)):
+        return Result.Err(bad_number(buf, start, first))
+    let bool is_float = false
+    if (byte_at(buf, end) == 0x2e):
+        let i64 from_digit = end + 1
+        end := digits_end(buf, from_digit)
+        if (end == from_digit):
+            return Result.Err(bad_number(buf, start, end))
+        is_float := true
+    if (byte_at(buf, end) == 0x65 or byte_at(buf, end) == 0x45):
+        let i64 from_digit = end + 1
+        if (byte_at(buf, from_digit) == 0x2b or byte_at(buf, from_digit) == 0x2d):
+            from_digit := from_digit + 1
+        end := digits_end(buf, from_digit)
+        if (end == from_digit):
+            return Result.Err(bad_number(buf, start, end))
+        is_float := true
+    let Maybe@(JsonValue) v = Maybe.None()
+    if (not is_float):
+        v := integer_value(buf, first, end, negative)
+    if (v.is_none()):
+        v := float_value(buf, start, end)
+    match nom v:
+        Maybe.Some(nom number) ->
+            pos := end
+            return Result.Ok(number)
+        Maybe.None() -> return Result.Err(bad_number(buf, start, start))
+
+##:
+Gives the float of a number.
+
+- Parameter buf: The input.
+- Parameter start: The offset of the `-` or of the first digit.
+- Parameter end: The offset after the number.
+- Returns: The nearest `f64`, or `Maybe.None()` for a number out of the `f64` range.
+:##
+fn float_value(u8[] buf, i64 start, i64 end) Maybe@(JsonValue):
+    match make_string(nom buf[start..end].clone()).to_f64():
+        Maybe.Some(x) ->
+            if (is_finite(x)):
+                return Maybe.Some(JsonValue.Float(x))
+            return Maybe.None()
+        Maybe.None() -> return Maybe.None()
+
+##:
+Gives the integer of a run of digits, when an `Int` or a `UInt` can hold it.
+
+- Parameter buf: The input.
+- Parameter first: The offset of the first digit.
+- Parameter end: The offset after the last digit.
+- Parameter negative: True when a `-` stands before the digits.
+- Returns: The value, or `Maybe.None()` for `-0` and for a number out of the two ranges.
+:##
+fn integer_value(u8[] buf, i64 first, i64 end, bool negative) Maybe@(JsonValue):
+    if (end - first > 20):
+        return Maybe.None()
+    let u64 n = 0
+    foreach(i in first..end):
+        let u64 d = (buf[i] - a'0') as u64
+        if (n > U64_TENTH or (n == U64_TENTH and d > 5)):
+            return Maybe.None()
+        n := n * 10 + d
+    if (not negative):
+        if (n > I64_MAX):
+            return Maybe.Some(JsonValue.UInt(n))
+        return Maybe.Some(JsonValue.Int(n as i64))
+    if (n == 0 or n > I64_MAX + 1):
+        return Maybe.None()
+    if (n > I64_MAX):
+        return Maybe.Some(JsonValue.Int(-9223372036854775808))
+    return Maybe.Some(JsonValue.Int(-(n as i64)))
+
+##:
+A type that has a JSON form.
+
+The module implements the perk for `bool`, the ten number types, `string`, `T[]`,
+`List@(T)`, `Maybe@(T)`, `HashMap@(string, V)` and `JsonValue`. There is no derive: a struct
+writes its own `extend Point with ToJson`.
+:##
+public perk ToJson:
+    ##:
+    Gives the JSON value. `encode` writes it as text.
+
+    - Returns: The value.
+    :##
+    fn to_json() JsonValue
+
+##:
+A type that can be read from a JSON value.
+
+The module implements the perk for the types of `ToJson`. A struct reads its fields with
+`field` and `optional_field`, so that an error carries the full path of the value.
+:##
+public perk FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The value of the type.
+    - Errors: `Mismatch`, `OutOfRange` or `MissingField`.
+    :##
+    static fn from_json(JsonValue v) Self | JsonError
+
+##:
+Reads a whole value as a type. Use it for a root value that is not a user struct, for example
+a root array: a type name with type arguments, and an array type, cannot stand before a dot.
+
+- Parameter v: The value.
+- Returns: The value, as a `T`.
+- Errors: The errors of `T`. The path starts at `v`: `[1].name`.
+- Example:
+```sushi
+let JsonValue v = decode("[1, 2, 39]").realise(JsonValue.Null)
+match from_value@(i32[])(v):
+    Result.Ok(xs) -> println(xs.add_up())
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn from_value@(T: FromJson)(JsonValue v) T | JsonError:
+    return Result.Ok(T.from_json(v)??)
+
+##:
+Reads the value under a key of an object. An implementation of `FromJson` uses it for each
+field.
+
+- Parameter v: The object.
+- Parameter name: The key.
+- Returns: The value, as a `T`.
+- Errors: `Mismatch` when `v` is not an object, `MissingField` when the key is absent, else
+  the errors of `T`, with the key in front of the path.
+- Example:
+```sushi
+let JsonValue v = decode("\{\"port\": 42\}").realise(JsonValue.Null)
+match field@(u16)(v, "port"):
+    Result.Ok(port) -> println(port)
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn field@(T: FromJson)(JsonValue v, string name) T | JsonError:
+    match v:
+        JsonValue.Obj(o) ->
+            match o.index_of(name):
+                Maybe.Some(i) ->
+                    match T.from_json(o.entries[i].1):
+                        Result.Ok(nom x) -> return Result.Ok(x)
+                        Result.Err(nom e) -> return Result.Err(inside(nom e, key_segment(name)))
+                Maybe.None() -> return Result.Err(JsonError.MissingField(key_segment(name)))
+        _ -> return Result.Err(mismatch("object"))
+
+##:
+Reads the value under a key of an object, when it is there.
+
+- Parameter v: The object.
+- Parameter name: The key.
+- Returns: The value, or `Maybe.None()` when the key is absent or its value is `null`.
+- Errors: `Mismatch` when `v` is not an object, else the errors of `T`, with the key in
+  front of the path.
+- Example:
+```sushi
+let JsonValue v = decode("\{\"port\": 42\}").realise(JsonValue.Null)
+match optional_field@(string)(v, "host"):
+    Result.Ok(host) -> println(host.realise("localhost"))
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn optional_field@(T: FromJson)(JsonValue v, string name) Maybe@(T) | JsonError:
+    match v:
+        JsonValue.Obj(o) ->
+            if (o.index_of(name).is_none()):
+                return Result.Ok(Maybe.None())
+        _ -> return Result.Err(mismatch("object"))
+    return Result.Ok(field@(Maybe@(T))(v, name)??)
+
+##:
+Gives the error for a value of a different kind, with the path of the root.
+
+- Parameter expected: The kind that the type expects.
+- Returns: `Mismatch`.
+:##
+fn mismatch(string expected) JsonError:
+    return JsonError.Mismatch("", expected.clone())
+
+##:
+Gives the error for a number that does not fit a type, with the path of the root.
+
+- Parameter name: The name of the type.
+- Returns: `OutOfRange`.
+:##
+fn out_of_range(string name) JsonError:
+    return JsonError.OutOfRange("", name.clone())
+
+##:
+Puts a segment in front of the path of an error. An error with no path does not change.
+
+- Parameter e: The error of a value in a container.
+- Parameter segment: The place of the value in the container: a key, or `[3]`.
+- Returns: The error with the longer path.
+:##
+fn inside(nom JsonError e, string segment) JsonError:
+    match e:
+        JsonError.Mismatch(path, expected) -> return JsonError.Mismatch(join_path(segment, path), expected.clone())
+        JsonError.OutOfRange(path, name) -> return JsonError.OutOfRange(join_path(segment, path), name.clone())
+        JsonError.MissingField(path) -> return JsonError.MissingField(join_path(segment, path))
+        _ -> return e
+
+##:
+Joins a segment and a path. A dot stands between them, but not before a bracket.
+
+- Parameter segment: The segment.
+- Parameter path: The path. It can be empty.
+- Returns: The joined path.
+:##
+fn join_path(string segment, string path) string:
+    if (path == "" or path.starts_with("[")):
+        return segment.concat(path)
+    return "{segment}.{path}"
+
+##:
+Gives the path segment of a key: the key when it is a name, else the key in brackets, as a
+JSON string.
+
+- Parameter key: The key.
+- Returns: The segment.
+:##
+fn key_segment(string key) string:
+    if (is_name(key)):
+        return key.clone()
+    let StringBuilder sb = StringBuilder.new()
+    sb.push_char('[')
+    write_string(key, poke sb)
+    sb.push_char(']')
+    return sb.finish()
+
+##:
+Tells if a key is a name: a letter or `_`, then letters, digits and `_`, in ASCII.
+
+- Parameter key: The key.
+- Returns: True for a name.
+:##
+fn is_name(string key) bool:
+    let u8[] b = key.as_bytes()
+    if (b.len() == 0 or b[0].is_ascii_digit()):
+        return false
+    foreach(i in 0..b.len()):
+        if (not b[i].is_ascii_alnum() and b[i] != a'_'):
+            return false
+    return true
+
+##:
+Gives the integer of a value, in the range of a signed type.
+
+- Parameter v: The value.
+- Parameter low: The smallest number of the type.
+- Parameter high: The largest number of the type.
+- Parameter name: The name of the type.
+- Returns: The integer.
+- Errors: `Mismatch` for a value that is not an integer, `OutOfRange`.
+:##
+fn signed_value(JsonValue v, i64 low, i64 high, string name) i64 | JsonError:
+    match v:
+        JsonValue.Int(n) ->
+            if (n < low or n > high):
+                return Result.Err(out_of_range(name))
+            return Result.Ok(n)
+        JsonValue.UInt(n) ->
+            if (n > high as u64):
+                return Result.Err(out_of_range(name))
+            return Result.Ok(n as i64)
+        _ -> return Result.Err(mismatch("integer"))
+
+##:
+Gives the integer of a value, in the range of an unsigned type.
+
+- Parameter v: The value.
+- Parameter high: The largest number of the type.
+- Parameter name: The name of the type.
+- Returns: The integer.
+- Errors: `Mismatch` for a value that is not an integer, `OutOfRange`.
+:##
+fn unsigned_value(JsonValue v, u64 high, string name) u64 | JsonError:
+    match v:
+        JsonValue.Int(n) ->
+            if (n < 0 or n as u64 > high):
+                return Result.Err(out_of_range(name))
+            return Result.Ok(n as u64)
+        JsonValue.UInt(n) ->
+            if (n > high):
+                return Result.Err(out_of_range(name))
+            return Result.Ok(n)
+        _ -> return Result.Err(mismatch("integer"))
+
+##: A `bool` is `true` or `false`. :##
+extend bool with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Bool`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Bool(self)
+
+##: A `bool` is read from `true` or `false`. :##
+extend bool with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The boolean.
+    - Errors: `Mismatch` for each other kind.
+    :##
+    static fn from_json(JsonValue v) bool | JsonError:
+        match v:
+            JsonValue.Bool(b) -> return Result.Ok(b)
+            _ -> return Result.Err(mismatch("boolean"))
+
+##: An `i8` is an integer. :##
+extend i8 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: An `i8` is read from an integer in its range. :##
+extend i8 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) i8 | JsonError:
+        return Result.Ok(signed_value(v, -128, 127, "i8")?? as i8)
+
+##: An `i16` is an integer. :##
+extend i16 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: An `i16` is read from an integer in its range. :##
+extend i16 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) i16 | JsonError:
+        return Result.Ok(signed_value(v, -32768, 32767, "i16")?? as i16)
+
+##: An `i32` is an integer. :##
+extend i32 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: An `i32` is read from an integer in its range. :##
+extend i32 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) i32 | JsonError:
+        return Result.Ok(signed_value(v, -2147483648, 2147483647, "i32")?? as i32)
+
+##: An `i64` is an integer. :##
+extend i64 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self)
+
+##: An `i64` is read from an integer in its range. :##
+extend i64 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) i64 | JsonError:
+        return Result.Ok(signed_value(v, -9223372036854775808, 9223372036854775807, "i64")??)
+
+##: A `u8` is an integer. :##
+extend u8 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: A `u8` is read from an integer in its range. :##
+extend u8 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) u8 | JsonError:
+        return Result.Ok(unsigned_value(v, 255, "u8")?? as u8)
+
+##: A `u16` is an integer. :##
+extend u16 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: A `u16` is read from an integer in its range. :##
+extend u16 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) u16 | JsonError:
+        return Result.Ok(unsigned_value(v, 65535, "u16")?? as u16)
+
+##: A `u32` is an integer. :##
+extend u32 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Int(self as i64)
+
+##: A `u32` is read from an integer in its range. :##
+extend u32 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) u32 | JsonError:
+        return Result.Ok(unsigned_value(v, 4294967295, "u32")?? as u32)
+
+##: A `u64` is an integer. :##
+extend u64 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Int` in the `i64` range, else `UInt`, the same as `decode`.
+    :##
+    fn to_json() JsonValue:
+        if (self > I64_MAX):
+            return JsonValue.UInt(self)
+        return JsonValue.Int(self as i64)
+
+##: A `u64` is read from an integer in its range. :##
+extend u64 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The integer.
+    - Errors: `OutOfRange`, or `Mismatch` for a `Float` and for each other kind.
+    :##
+    static fn from_json(JsonValue v) u64 | JsonError:
+        return Result.Ok(unsigned_value(v, 18446744073709551615, "u64")??)
+
+##: An `f64` is a number. :##
+extend f64 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Float`. `encode` refuses a NaN and an infinity.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Float(self)
+
+##: An `f64` is read from a number. :##
+extend f64 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The number. An integer above 2^53 gives the nearest `f64`.
+    - Errors: `Mismatch` for a value that is not a number.
+    :##
+    static fn from_json(JsonValue v) f64 | JsonError:
+        match v:
+            JsonValue.Float(x) -> return Result.Ok(x)
+            JsonValue.Int(n) -> return Result.Ok(n as f64)
+            JsonValue.UInt(n) -> return Result.Ok(n as f64)
+            _ -> return Result.Err(mismatch("number"))
+
+##: An `f32` is a number. :##
+extend f32 with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Float`, with the exact value of the `f32`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Float(self as f64)
+
+##: An `f32` is read from a number. :##
+extend f32 with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The nearest `f32`.
+    - Errors: `OutOfRange` when the `f32` is an infinity and the number is not, or `Mismatch`.
+    :##
+    static fn from_json(JsonValue v) f32 | JsonError:
+        let f64 x = f64.from_json(v)??
+        let f32 near = x as f32
+        if (is_finite(x) and not is_finite(near as f64)):
+            return Result.Err(out_of_range("f32"))
+        return Result.Ok(near)
+
+##: A `string` is a JSON string. :##
+extend string with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Str`.
+    :##
+    fn to_json() JsonValue:
+        return JsonValue.Str(self.clone())
+
+##: A `string` is read from a JSON string. :##
+extend string with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: A copy of the string.
+    - Errors: `Mismatch` for each other kind.
+    :##
+    static fn from_json(JsonValue v) string | JsonError:
+        match v:
+            JsonValue.Str(s) -> return Result.Ok(s.clone())
+            _ -> return Result.Err(mismatch("string"))
+
+##: A `JsonValue` is its own JSON value. :##
+extend JsonValue with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: A copy of the value.
+    :##
+    fn to_json() JsonValue:
+        return self.clone()
+
+##: A `JsonValue` is read from each kind. :##
+extend JsonValue with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: A copy of the value.
+    - Errors: None.
+    :##
+    static fn from_json(JsonValue v) JsonValue | JsonError:
+        return Result.Ok(v.clone())
+
+##: An array is a JSON array. :##
+extend@(T: ToJson) T[] with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Arr`.
+    :##
+    fn to_json() JsonValue:
+        let JsonValue[] out = from([])
+        foreach(i in 0..self.len()):
+            out.push(self[i].to_json())
+        return JsonValue.Arr(out)
+
+##: An array is read from a JSON array. :##
+extend@(T: FromJson) T[] with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The array.
+    - Errors: `Mismatch` for a value that is not an array, else the errors of `T`, with the position in
+      front of the path.
+    :##
+    static fn from_json(JsonValue v) T[] | JsonError:
+        match v:
+            JsonValue.Arr(items) ->
+                let T[] out = from([])
+                foreach(i in 0..items.len()):
+                    match T.from_json(items[i]):
+                        Result.Ok(nom x) -> out.push(x)
+                        Result.Err(nom e) -> return Result.Err(inside(nom e, "[{i}]"))
+                return Result.Ok(out)
+            _ -> return Result.Err(mismatch("array"))
+
+##: A `List@(T)` is a JSON array. :##
+extend@(T: ToJson) List@(T) with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Arr`.
+    :##
+    fn to_json() JsonValue:
+        let JsonValue[] out = from([])
+        foreach(x in self.iter()):
+            out.push(x.to_json())
+        return JsonValue.Arr(out)
+
+##: A `List@(T)` is read from a JSON array. :##
+extend@(T: FromJson) List@(T) with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The list.
+    - Errors: `Mismatch` for a value that is not an array, else the errors of `T`, with the position in
+      front of the path.
+    :##
+    static fn from_json(JsonValue v) List@(T) | JsonError:
+        match v:
+            JsonValue.Arr(items) ->
+                let List@(T) out = List.new()
+                foreach(i in 0..items.len()):
+                    match T.from_json(items[i]):
+                        Result.Ok(nom x) -> out.push(x)
+                        Result.Err(nom e) -> return Result.Err(inside(nom e, "[{i}]"))
+                return Result.Ok(out)
+            _ -> return Result.Err(mismatch("array"))
+
+##: A `Maybe@(T)` is the value that it holds, or `null`. :##
+extend@(T: ToJson) Maybe@(T) with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Null` for `Maybe.None()`, else the value of the payload.
+    :##
+    fn to_json() JsonValue:
+        match self:
+            Maybe.Some(x) -> return x.to_json()
+            Maybe.None() -> return JsonValue.Null
+
+##: A `Maybe@(T)` is read from `null` or from a `T`. :##
+extend@(T: FromJson) Maybe@(T) with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: `Maybe.None()` for `null`, else the payload.
+    - Errors: The errors of `T`.
+    :##
+    static fn from_json(JsonValue v) Maybe@(T) | JsonError:
+        match v:
+            JsonValue.Null -> return Result.Ok(Maybe.None())
+            _ -> return Result.Ok(Maybe.Some(T.from_json(v)??))
+
+##:
+A type that can be a key of a JSON object. Only `string` implements it.
+
+An implementation of a perk cannot name one type argument (`HashMap@(string, V)`), so the
+bound on `K` of the `HashMap` implementations has the same effect.
+:##
+perk JsonObjectKey:
+    ##:
+    Gives the key as text.
+
+    - Returns: The text.
+    :##
+    fn to_object_key() string
+
+    ##:
+    Makes the key from a text.
+
+    - Parameter text: The text.
+    - Returns: The key.
+    :##
+    static fn from_object_key(string text) Self
+
+##: A `string` is the key of a JSON object. :##
+extend string with JsonObjectKey:
+    ##:
+    Gives the key as text.
+
+    - Returns: A copy of the string.
+    :##
+    fn to_object_key() string:
+        return self.clone()
+
+    ##:
+    Makes the key from a text.
+
+    - Parameter text: The text.
+    - Returns: A copy of the string.
+    :##
+    static fn from_object_key(string text) string:
+        return text.clone()
+
+##: A `HashMap@(string, V)` is a JSON object. Its keys have the order of the map. :##
+extend@(K: JsonObjectKey, V: ToJson) HashMap@(K, V) with ToJson:
+    ##:
+    Gives the JSON value.
+
+    - Returns: `Obj`.
+    :##
+    fn to_json() JsonValue:
+        let JsonObject out = JsonObject.new()
+        foreach(entry in self.entries()):
+            out.entries.push((entry.key.to_object_key(), entry.value.to_json()))
+        return JsonValue.Obj(out)
+
+##: A `HashMap@(string, V)` is read from a JSON object. :##
+extend@(K: JsonObjectKey, V: FromJson) HashMap@(K, V) with FromJson:
+    ##:
+    Reads a value of the type.
+
+    - Parameter v: The JSON value.
+    - Returns: The map. When `entries` has a key two times, the first pair gives the value, as
+      in the lookups of `JsonObject`.
+    - Errors: `Mismatch` for a value that is not an object, else the errors of `V`, with the key in
+      front of the path.
+    :##
+    static fn from_json(JsonValue v) HashMap@(K, V) | JsonError:
+        match v:
+            JsonValue.Obj(o) ->
+                let HashMap@(K, V) out = HashMap.new()
+                foreach(i in 0..o.entries.len()):
+                    let K key = K.from_object_key(o.entries[i].0)
+                    if (out.contains_key(key)):
+                        continue
+                    match V.from_json(o.entries[i].1):
+                        Result.Ok(nom x) -> out.insert(key, x)
+                        Result.Err(nom e) -> return Result.Err(inside(nom e, key_segment(o.entries[i].0)))
+                return Result.Ok(out)
+            _ -> return Result.Err(mismatch("object"))

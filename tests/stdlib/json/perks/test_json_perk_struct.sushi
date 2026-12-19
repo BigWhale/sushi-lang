@@ -1,0 +1,23 @@
+# A user struct implements the two perks with field and optional_field: a nested struct, an
+# array of structs and a Maybe. The tree reads back to an equal value, and a generic function
+# with a ToJson bound takes the struct.
+# EXPECT_STDOUT_EXACT: "{"users":[{"name":"Arthur","age":42,"home":{"x":1,"y":-2},"nick":null},{"name":"Ford","age":200,"home":{"x":0,"y":0},"nick":"Ix"}]}\ntrue\n{"name":"Zaphod","age":7,"home":{"x":3,"y":4},"nick":null}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/convert"
+use "helpers/users"
+
+fn main() i32:
+    let User arthur = User("Arthur", 42, Point(1, -2), Maybe.None())
+    let User ford = User("Ford", 200, Point(0, 0), Maybe.Some("Ix"))
+    let Crew crew = Crew(from([arthur, ford]))
+    let string text = to_text(crew)
+    println(text)
+    match from_text@(Crew)(text):
+        Result.Ok(back) -> println(back == crew)
+        Result.Err(e) -> println(explain(e))
+    match from_text@(User)("\{\"home\":\{\"y\":4,\"x\":3\},\"extra\":1,\"age\":7,\"name\":\"Zaphod\"\}"):
+        Result.Ok(u) -> println(to_text(u))
+        Result.Err(e) -> println(explain(e))
+    return 0

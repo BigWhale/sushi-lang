@@ -1,0 +1,23 @@
+# A key that comes two times keeps its first position and gets the last value, in a small
+# object and in an object of more than 32 keys, with the duplicate on each side of the 32.
+# An escape in a key does not make a different key.
+# EXPECT_STDOUT_EXACT: "Obj {"a":3,"b":2}\nObj {"a":2}\n40 k0=100 k31=131 k32=132 k39=139\nsecond is k1\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/show"
+
+fn main() i32:
+    show("\{\"a\":1,\"b\":2,\"a\":3\}")
+    show("\{\"a\":[1,\"x\"],\"\\u0061\":2\}")
+    let string[] parts = from([])
+    foreach(i in 0..40):
+        parts.push("\"k{i}\":{i}")
+    foreach(i in 0..40):
+        parts.push("\"k{i}\":{100 + i}")
+    match decode("\{{",".join(parts)}\}"):
+        Result.Ok(JsonValue.Obj(o)) ->
+            println("{o.len()} k0={o.get_int("k0").realise(0)} k31={o.get_int("k31").realise(0)} k32={o.get_int("k32").realise(0)} k39={o.get_int("k39").realise(0)}")
+            println("second is {o.entries[1].0}")
+        _ -> println("wrong")
+    return 0

@@ -1,0 +1,27 @@
+# Display writes the compact form. It cannot fail, so a float that is not finite prints as
+# NaN, Infinity or -Infinity. Each variant prints, and a string and a key have their escapes.
+# EXPECT_STDOUT_EXACT: "null\ntrue\nfalse\n-42\n18446744073709551615\n0.5\n1.0\n"q\"/"\n[]\n{}\n[null,[1],{"a \"b\"":2}]\n[NaN,Infinity,-Infinity]\n{"x":NaN}\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+
+fn main() i32:
+    println(JsonValue.Null)
+    println(JsonValue.Bool(true))
+    println(JsonValue.Bool(false))
+    println(JsonValue.Int(-42))
+    println(JsonValue.UInt(18446744073709551615))
+    println(JsonValue.Float(0.5))
+    println(JsonValue.Float(1.0))
+    println(JsonValue.Str("q\"/"))
+    println(JsonValue.Arr(from([])))
+    println(JsonObject.new())
+    let JsonObject o = JsonObject.new()
+    o.set("a \"b\"", nom JsonValue.Int(2))
+    println(JsonValue.Arr(from([JsonValue.Null, JsonValue.Arr(from([JsonValue.Int(1)])), JsonValue.Obj(o)])))
+    let f64 zero = 0.0
+    println(JsonValue.Arr(from([JsonValue.Float(zero / zero), JsonValue.Float(1.0 / zero), JsonValue.Float(-1.0 / zero)])))
+    let JsonObject n = JsonObject.new()
+    n.set("x", nom JsonValue.Float(zero / zero))
+    println("{n}")
+    return 0

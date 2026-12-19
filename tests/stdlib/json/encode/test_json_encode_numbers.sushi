@@ -1,0 +1,26 @@
+# The limits of the integers, and floats that read back as Float with the same bits: a float
+# text always has a dot or an exponent.
+# EXPECT_STDOUT_EXACT: "-9223372036854775808\n9223372036854775807\n9223372036854775808\n18446744073709551615\n1.0\n-0.0\n0.0\n1e+300\n4.94065645841247e-324\n0.1\n0.30000000000000004\n1.7976931348623157e+308\n-2.5e-07\n9007199254740992.0\n1e+20\nsame bits 11\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/emit"
+
+fn same_bits(f64 x) bool:
+    match decode(encode(JsonValue.Float(x)).realise("")):
+        Result.Ok(JsonValue.Float(y)) -> return x.to_bits() == y.to_bits()
+        _ -> return false
+
+fn main() i32:
+    emit(JsonValue.Int(-9223372036854775808))
+    emit(JsonValue.Int(9223372036854775807))
+    emit(JsonValue.UInt(9223372036854775808))
+    emit(JsonValue.UInt(18446744073709551615))
+    let f64[] xs = from([1.0, -0.0, 0.0, 1e300, 5e-324, 0.1, 0.1 + 0.2, 1.7976931348623157e308, -2.5e-7, 9007199254740992.0, 1e20])
+    let i64 same = 0
+    foreach(i in 0..xs.len()):
+        emit(JsonValue.Float(xs[i]))
+        if (same_bits(xs[i])):
+            same := same + 1
+    println("same bits {same}")
+    return 0

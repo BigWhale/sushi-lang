@@ -1,0 +1,22 @@
+# convert: one generic function for each direction of the JSON perks, and the text of an
+# error with its path and its payload.
+
+use <encoding/json>
+
+public fn to_text@(T: ToJson)(T x) string:
+    return encode(x.to_json()).realise("not finite")
+
+public fn from_text@(T: FromJson)(string text) T | JsonError:
+    return Result.Ok(T.from_json(decode(text)??)??)
+
+public fn explain(JsonError e) string:
+    match e:
+        JsonError.Mismatch(path, want) -> return "[{path}] expects {want}"
+        JsonError.OutOfRange(path, name) -> return "[{path}] does not fit {name}"
+        JsonError.MissingField(path) -> return "[{path}] is missing"
+        _ -> return e.text()
+
+public fn report@(T: ToJson)(Result@(T, JsonError) r) ~:
+    match r:
+        Result.Ok(x) -> println(to_text(x))
+        Result.Err(e) -> println(explain(e).replace("\\", "~"))

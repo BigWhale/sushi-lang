@@ -1,0 +1,26 @@
+# An object that a program builds with a key two times: each reader finds the first pair, and
+# so does a HashMap of from_json, which does not read the value of the second pair.
+# EXPECT_STDOUT_EXACT: "index 1\nget 1\nat 1\nfield 1\nmap 1 of 2\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/hashmap>
+use <encoding/json>
+
+fn convert@(T: FromJson)(JsonValue v) T | JsonError:
+    return Result.Ok(T.from_json(v)??)
+
+fn main() i32:
+    let JsonObject o = JsonObject.new()
+    o.entries.push(("other", JsonValue.Int(0)))
+    o.entries.push(("a", JsonValue.Int(1)))
+    o.entries.push(("a", JsonValue.Int(2)))
+    o.entries.push(("a", JsonValue.Str("text")))
+    println("index {o.index_of("a").realise(-1)}")
+    println("get {o.get_int("a").realise(-1)}")
+    println("at {o.at(from(["a"])).realise(JsonValue.Null)}")
+    let JsonValue v = JsonValue.Obj(o)
+    println("field {field@(i64)(v, "a").realise(-1)}")
+    match convert@(HashMap@(string, i64))(v):
+        Result.Ok(m) -> println("map {m.get("a").realise(-1)} of {m.len()}")
+        Result.Err(e) -> println("error {e}")
+    return 0

@@ -1,0 +1,26 @@
+# T[], List, Maybe and a HashMap with string keys in the two directions, also nested. None is
+# null, and null is None. A string key of an object in the text can come two times.
+# EXPECT_STDOUT_EXACT: "[1,2,3]\n[]\n["a","b"]\n[[1],[],[2,3]]\n[1,null,3]\nnull\n"x"\n{"k":[1,2]}\n{}\n2 true\n[] expects array\n[] expects object\n[] expects array\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/hashmap>
+use <encoding/json>
+use "helpers/convert"
+
+fn main() i32:
+    report(from_text@(i32[])("[1,2,3]"))
+    report(from_text@(u8[])("[]"))
+    report(from_text@(List@(string))("[\"a\",\"b\"]"))
+    report(from_text@(List@(i64[]))("[[1],[],[2,3]]"))
+    report(from_text@(Maybe@(i32)[])("[1,null,3]"))
+    report(from_text@(Maybe@(string))("null"))
+    report(from_text@(Maybe@(string))("\"x\""))
+    report(from_text@(HashMap@(string, u8[]))("\{\"k\":[9],\"k\":[1,2]\}"))
+    report(from_text@(HashMap@(string, bool))("\{\}"))
+    match from_text@(HashMap@(string, i32))("\{\"a\":1,\"b\":2\}"):
+        Result.Ok(m) -> println("{m.len()} {m.get("b").realise(0) == 2}")
+        Result.Err(e) -> println(explain(e))
+    report(from_text@(string[])("\{\}"))
+    report(from_text@(HashMap@(string, i32))("[]"))
+    report(from_text@(List@(i32))("1"))
+    return 0

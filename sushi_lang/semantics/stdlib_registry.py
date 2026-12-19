@@ -52,6 +52,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "encoding/binary": _SRC_SUSHI_ROOT / "encoding" / "binary.sushi",
     "encoding/crc32": _SRC_SUSHI_ROOT / "encoding" / "crc32.sushi",
     "encoding/hex": _SRC_SUSHI_ROOT / "encoding" / "hex.sushi",
+    "encoding/json": _SRC_SUSHI_ROOT / "encoding" / "json.sushi",
     "encoding/msgpack": _SRC_SUSHI_ROOT / "encoding" / "msgpack.sushi",
     "encoding/toml": _SRC_SUSHI_ROOT / "encoding" / "toml.sushi",
     "io/buf": _SRC_SUSHI_ROOT / "io" / "buf.sushi",

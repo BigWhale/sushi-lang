@@ -1,0 +1,30 @@
+# bool, string, f64, f32 and JsonValue in the two directions. A float type takes each number,
+# and a number that only f64 holds is OutOfRange for f32. u64 gives Int in the i64 range, as
+# the decoder does.
+# EXPECT_STDOUT_EXACT: "true\n"Mostly Harmless"\n1.0\n7.0\n1.8446744073709552e+19\n0.5\n3.0\n0.0\n[1,{"a":null}]\n[] expects boolean\n[] expects string\n[] expects number\n[] expects number\n[] does not fit f32\n[] does not fit f32\nsame value as decode\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json>
+use "helpers/convert"
+
+fn main() i32:
+    report(from_text@(bool)("true"))
+    report(from_text@(string)("\"Mostly Harmless\""))
+    report(from_text@(f64)("1.0"))
+    report(from_text@(f64)("7"))
+    report(from_text@(f64)("18446744073709551615"))
+    report(from_text@(f32)("0.5"))
+    report(from_text@(f32)("3"))
+    report(from_text@(f32)("1e-300"))
+    report(from_text@(JsonValue)("[1,\{\"a\":null\}]"))
+    report(from_text@(bool)("1"))
+    report(from_text@(string)("null"))
+    report(from_text@(f64)("\"1\""))
+    report(from_text@(f32)("true"))
+    report(from_text@(f32)("1e300"))
+    report(from_text@(f32)("-1e300"))
+    let u64 small = 5
+    let u64 big = 9223372036854775808
+    if (small.to_json() == JsonValue.Int(5) and big.to_json() == JsonValue.UInt(9223372036854775808)):
+        println("same value as decode")
+    return 0

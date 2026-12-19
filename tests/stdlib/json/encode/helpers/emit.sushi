@@ -1,0 +1,17 @@
+# emit: encode one value and print the compact text, or the error. A backslash prints as `~`,
+# because a fixture directive cannot hold a backslash before `n` or `t`.
+
+use <encoding/json>
+
+public fn emit(JsonValue v) ~:
+    match encode(v):
+        Result.Ok(text) -> println(text.replace("\\", "~"))
+        Result.Err(e) -> println("error {e}")
+
+public fn round_trips(JsonValue v) bool:
+    match encode(v):
+        Result.Ok(text) ->
+            match decode(text):
+                Result.Ok(back) -> return back == v
+                Result.Err(_) -> return false
+        Result.Err(_) -> return false

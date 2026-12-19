@@ -1,0 +1,2 @@
+# The corpus files keep their exact bytes: some cases test CR, UTF-16 and bytes that are not UTF-8.
+JSONTestSuite/** -text

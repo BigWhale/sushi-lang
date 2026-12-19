@@ -1,0 +1,29 @@
+# A cut at each byte of a valid document gives UnexpectedEof at the end of the part, never a
+# value, a trap or a different error. The partial trees free with no leak.
+# EXPECT_STDOUT_EXACT: "whole\nparts ok\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+
+use <encoding/json>
+
+fn main() i32:
+    let string text = "\{\"a\\n\":[1,-2.5e+10,\{\"b\":\"x\\uD83D\\uDE00y\"\},null],\"c\":\{\"d\":[true,false,\"\\\\\"],\"d\":[[\"z\"]]\}\}"
+    match decode(text):
+        Result.Ok(_) -> println("whole")
+        Result.Err(e) -> println("error {e}")
+    let i64 bad = 0
+    foreach(i in 0..text.size()):
+        match decode(text.sleft(i)):
+            Result.Err(JsonError.UnexpectedEof(line, col)) ->
+                if (line != 1 or col != i + 1):
+                    println("{i}: the place is {line}:{col}")
+                    bad := bad + 1
+            Result.Err(e) ->
+                println("{i}: {e}")
+                bad := bad + 1
+            Result.Ok(_) ->
+                println("{i}: decoded")
+                bad := bad + 1
+    if (bad == 0):
+        println("parts ok")
+    return 0
