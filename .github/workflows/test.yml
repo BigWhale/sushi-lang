@@ -16,10 +16,11 @@ jobs:
   # The rule a path filter cannot state on its own is here too. `pyproject.toml` and
   # `uv.lock` ARE code -- a dependency, a ruff rule, `requires-python` and the hatch
   # packaging table each decide whether the compiler still builds and still passes -- but
-  # a release PR touches exactly those two files and changes exactly the version, which
-  # decides nothing. `version_bump_only.py` tells the two apart by parsing both sides, so
-  # a release stops waiting for the cross-platform suite to re-prove the commit it was cut
-  # from. It fails closed: anything it cannot read runs the suite.
+  # a release PR changes exactly the version in them (and text in the changelog, the README
+  # and the pages of `docs/`), which decides nothing. `version_bump_only.py` tells the two
+  # apart by parsing both sides, so a release stops waiting for the cross-platform suite to
+  # re-prove the commit it was cut from. It fails closed: anything it cannot read runs the
+  # suite.
   changes:
     runs-on: ubuntu-latest
     outputs:

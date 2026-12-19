@@ -149,3 +149,31 @@ def test_a_source_file_alongside_the_bump_is_not_version_only():
 def test_an_unreadable_side_is_refused():
     """A base blob git cannot hand over must fail closed, never open."""
     assert not vbo.decide(["pyproject.toml"], {"pyproject.toml": (None, _pyproject("0.12.0"))})
+
+
+# --- the docs pages that name the version --------------------------------------------
+
+RELEASE_WITH_DOCS = [
+    "CHANGELOG.md", "README.md", "docs/getting-started.md", "docs/libraries.md",
+    "docs/library-format.md", "pyproject.toml", "uv.lock",
+]
+
+
+def _bump_blobs(head_pyproject: str) -> dict:
+    return {"pyproject.toml": (_pyproject("0.11.1"), head_pyproject),
+            "uv.lock": (_lock("0.11.1"), _lock("0.12.0"))}
+
+
+def test_a_release_that_edits_the_docs_pages_is_version_only():
+    assert vbo.decide(RELEASE_WITH_DOCS, _bump_blobs(_pyproject("0.12.0")))
+
+
+def test_a_new_dependency_beside_the_docs_pages_is_not_version_only():
+    head = _pyproject("0.12.0", extra_dep="requests")
+    assert not vbo.decide(RELEASE_WITH_DOCS, _bump_blobs(head))
+
+
+@pytest.mark.parametrize("path", [
+    "docs/hooks/nav.py", "docs/examples/a.sushi", "docsx/page.md", "other/page.md"])
+def test_a_file_that_is_not_a_docs_page_is_not_version_only(path):
+    assert not vbo.decide([*RELEASE_WITH_DOCS, path], _bump_blobs(_pyproject("0.12.0")))
