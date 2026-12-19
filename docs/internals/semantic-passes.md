@@ -981,10 +981,13 @@ first and wins. See [Derived contracts](../design/derived-contracts.md).
 ### Algorithm
 
 **Primitives:**
-- Integers: FxHash
-- Floats: Normalized to u64, then FxHash
-- Strings: a wyhash-shaped hash with the seed 0 (8 bytes for each load, the same value on each host); a `char` hashes as its one-character string
-- Booleans: 0 or 1
+- Integers and booleans: extended to 64 bits, XOR with the seed, then a 128-bit multiply whose halves are folded together (`__sushi_word_hash`)
+- Floats: normalized to u64, then as an integer
+- Strings: a wyhash-shaped hash that starts from the seed (8 bytes for each load); a `char` hashes as its one-character string
+
+The seed is one random number for each process (`backend/types/hash_seed.py`): the first hash
+makes it from `SUSHI_HASH_SEED`, or from `getentropy()`. A composite hash has no seed of its
+own: it combines the seeded hashes of its parts.
 
 **Structs:**
 ```python

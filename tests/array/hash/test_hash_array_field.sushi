@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "Hash: 11406684929655442258\n"
+# EXPECT_STDOUT_EXACT: "Hash: 10653279519857314302\n"
 # Test that structs with array fields show clear error messages
 
 struct Container:

@@ -14,8 +14,8 @@ fn main() i32:
     let u64 hp = fingerprint(p)
     println("Point fingerprint: {hp}")
 
-    let u64 hi = fingerprint(42)
-    let u64 hb = fingerprint(true)
+    let bool hi = fingerprint(42) == (42).hash()
+    let bool hb = fingerprint(true) == true.hash()
     println("i32 and bool hashed through the predefined Hashable: {hi}, {hb}")
 
     return 0

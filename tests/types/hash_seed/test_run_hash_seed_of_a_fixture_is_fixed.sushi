@@ -1,0 +1,9 @@
+# The runner gives each fixture binary SUSHI_HASH_SEED=0, so a fixture that prints a hash or
+# walks a HashMap prints the same text on each run (#1574).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "0\n"
+use <sys/env>
+
+fn main() i32:
+    println("{getenv("SUSHI_HASH_SEED").realise("not set")}")
+    return 0

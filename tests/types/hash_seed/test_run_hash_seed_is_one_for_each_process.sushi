@@ -1,0 +1,38 @@
+# The hash seed is random for each process (#1574): the program runs itself two times, and
+# the two children print different hashes. With one SUSHI_HASH_SEED the children agree, and
+# another seed gives another hash. A seed that is no decimal number is ignored. In one
+# process, each unit gives the same hash.
+# TEST_ENV_UNSET: SUSHI_HASH_SEED
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "units agree: true\nrandom: true\nfixed: true\nother seed: true\nbad seed is random: true\nempty seed is random: true\n"
+use "helpers/other_unit"
+use <sys/env>
+use <sys/process>
+
+fn child(string program) string | ProcessError:
+    let ProcessOutput out = run(program, "child")??
+    return Result.Ok(out.stdout_text.clone())
+
+fn seeded(string program, string seed) string | ProcessError:
+    setenv("SUSHI_HASH_SEED", seed).realise(-1)
+    return Result.Ok(child(program)??)
+
+fn report(string program) ~ | ProcessError:
+    println("random: {child(program)?? != child(program)??}")
+    let string zero = seeded(program, "0")??
+    println("fixed: {zero == seeded(program, "0")??}")
+    println("other seed: {zero != seeded(program, "1")??}")
+    println("bad seed is random: {seeded(program, "7x")?? != seeded(program, "7x")??}")
+    println("empty seed is random: {seeded(program, "")?? != seeded(program, "")??}")
+    return Result.Ok(~)
+
+fn main(string[] args) i32:
+    if (args.len() > 1):
+        println("{"towel".hash()} {(42 as i64).hash()} {1.5.hash()} {true.hash()} {'a'.hash()}")
+        return 0
+    let bool same = "towel".hash() == string_hash_there("towel") and (42 as i64).hash() == i64_hash_there(42)
+    println("units agree: {same}")
+    match report(args[0]):
+        Result.Ok(_) -> return 0
+        Result.Err(e) -> println("{e}")
+    return 0

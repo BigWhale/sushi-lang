@@ -273,7 +273,7 @@ The module implements the two perks for these types:
 | `JsonValue` | a copy | each kind |
 
 The iteration order of a `HashMap` is not specified, so the order of the keys in the text is
-not specified. Use a `JsonObject` when the order is important.
+not specified, and it can change from run to run. Use a `JsonObject` when the order is important.
 
 `from_value` reads a whole value as a type. Use it for the root of a text: an array type and
 a type with type arguments cannot stand before a dot, so `i32[].from_json(v)` is not legal.
@@ -369,7 +369,6 @@ crew[0].age: number out of range
   recursive, so a very deep tree (for example 100000 levels) overflows the stack and stops the
   program.
 - The time to decode is linear for usual keys, also for an object of many keys. The string
-  hash of `HashMap` has a fixed seed, so keys that are chosen to collide make a large object
-  take quadratic time. A program that reads untrusted text must limit its size before it calls
-  `decode`.
+  hash has a random seed for each process, so a person who writes the text cannot choose keys
+  that collide.
 - The decoder never traps on bad input; the only accepted trap is out of memory.

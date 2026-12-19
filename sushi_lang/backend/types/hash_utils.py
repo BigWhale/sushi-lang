@@ -12,7 +12,8 @@ if TYPE_CHECKING:
 FNV1A_OFFSET_BASIS = 14695981039346656037  # FNV-1a offset basis (64-bit)
 FNV1A_PRIME = 1099511628211  # FNV-1a prime (64-bit)
 
-# The string hash (wyhash shape, seed 0): two mix constants and the start seed.
+# The scalar hashes (wyhash shape): two mix constants, and the constant part of the seed.
+# `hash_seed.py` mixes the seed of the process into it.
 STRING_HASH_K0 = 0x2d358dccaa6c78a5
 STRING_HASH_K1 = 0x8bb84b93962eacc9
 

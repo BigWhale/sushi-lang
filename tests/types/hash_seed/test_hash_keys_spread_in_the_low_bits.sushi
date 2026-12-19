@@ -1,0 +1,40 @@
+# A map reads the low bits of a hash, so keys that differ only in their high bits must not
+# share them (#1574). Each line counts the different low 16 bits of 40000 keys; a good hash
+# gives about 29900 of the 65536 values.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "i64 step 1: true\ni64 step 2^20: true\ni64 step 2^32: true\nu64 step 2^40: true\ni32 step 2^15: true\nf64 whole: true\nf32 whole: true\n"
+
+fn spread(u64[] hashes) bool:
+    let bool[] seen = from([false; 65536])
+    let i32 count = 0
+    foreach(h in hashes.iter()):
+        let i64 slot = (h & 65535) as i64
+        if (not seen[slot]):
+            seen[slot] := true
+            count := count + 1
+    return count > 29000 and count < 41000
+
+fn i64_hashes(i64 step) u64[]:
+    let u64[] out = from([])
+    foreach(i in 0..40000):
+        out.push(((i as i64) * step).hash())
+    return out
+
+fn main() i32:
+    println("i64 step 1: {spread(i64_hashes(1))}")
+    println("i64 step 2^20: {spread(i64_hashes(1048576))}")
+    println("i64 step 2^32: {spread(i64_hashes(4294967296))}")
+    let u64[] wide = from([])
+    let u64[] narrow = from([])
+    let u64[] doubles = from([])
+    let u64[] floats = from([])
+    foreach(i in 0..40000):
+        wide.push(((i as u64) << 40).hash())
+        narrow.push((i * 32768).hash())
+        doubles.push((i as f64).hash())
+        floats.push((i as f32).hash())
+    println("u64 step 2^40: {spread(wide)}")
+    println("i32 step 2^15: {spread(narrow)}")
+    println("f64 whole: {spread(doubles)}")
+    println("f32 whole: {spread(floats)}")
+    return 0

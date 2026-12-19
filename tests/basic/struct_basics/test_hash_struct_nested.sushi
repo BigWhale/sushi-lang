@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "Rectangle hash: 12303218980686071687\n"
+# EXPECT_STDOUT_EXACT: "Rectangle hash: 13320426625725889885\n"
 # Test that nested structs can now be hashed (the derive pass uses topological sort)
 
 struct Point:

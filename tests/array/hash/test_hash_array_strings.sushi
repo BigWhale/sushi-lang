@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "String array.hash() = 5463062172866274204\n"
+# EXPECT_STDOUT_EXACT: "String array.hash() = 13203672713442465770\n"
 # Test array hashing with strings
 
 fn main() i32:

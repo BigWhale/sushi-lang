@@ -1,6 +1,6 @@
 # #300 phase 1: HashMap .values() elements sit in the entries buffer (heap,
 # naturally aligned), so a `poke` binding mutates the stored value in place.
-# EXPECT_STDOUT_EXACT: "11\n21\n"
+# EXPECT_STDOUT_EXACT: "21\n11\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS
 use <collections/hashmap>

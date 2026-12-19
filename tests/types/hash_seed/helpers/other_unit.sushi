@@ -1,0 +1,5 @@
+public fn string_hash_there(string s) u64:
+    return s.hash()
+
+public fn i64_hash_there(i64 v) u64:
+    return v.hash()

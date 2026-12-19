@@ -4,6 +4,23 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: a hash has a random seed for each process (#1574).** `.hash()` of a number, a
+  `bool`, a `char`, a `string`, and of each type that holds one, gives another value in each
+  run, and the iteration order of a `HashMap` can change from run to run. Do not store a hash;
+  sort the keys when the order is important. The environment variable `SUSHI_HASH_SEED=<n>`
+  fixes the seed.
+
+### Fixed
+
+- **Chosen string keys cannot make a `HashMap` quadratic (#1574).** 40000 such keys took 1.3 s
+  and take some milliseconds now.
+- **Number keys that differ only in their high bits do not collide (#1574).** 40000 whole `f64`
+  keys, or `i64` keys that are multiples of 2^20, took 0.4 s or more and take 1 ms now. A large
+  map of sequential integer keys is slower than before: it loses the order in memory that the
+  old hash kept by chance.
+
 ## [0.20.1] - 2026-12-19
 
 JSON and safer handles. `<encoding/json>` decodes and encodes JSON, and the perks `ToJson`

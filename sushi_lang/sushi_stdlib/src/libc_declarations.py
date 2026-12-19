@@ -31,7 +31,7 @@ _f64 = ir.DoubleType()
 _void = ir.VoidType()
 
 _INT32 = ("int", "pid_t", "uid_t")
-_INT64 = ("long", "long long", "size_t", "ssize_t")
+_INT64 = ("long", "long long", "unsigned long long", "size_t", "ssize_t")
 _BYTE_POINTERS = (
     "char*", "const char*", "void*", "const void*", "FILE*",
 )

@@ -162,7 +162,8 @@ Each step has a runner test under `tests/unit/runner/`.
   `TEST_ENV_UNSET: <NAME>` (one name for each line) removes a variable first, so a
   variable that the developer exports cannot change the result (#1507). Both runs, the
   run of the binary and the leak re-run, get the environment from one helper,
-  `fixture_env` (`tests/enhanced_test_runner.py`).
+  `fixture_env` (`tests/enhanced_test_runner.py`). It sets `SUSHI_HASH_SEED=0`, so a hash
+  and the order of a `HashMap` are the same on each run (#1574).
 - The runner reads a fixture as BYTES. A directive block it cannot decode FAILS the
   fixture. To give the binary a byte that is not UTF-8, write `\xNN` in a `CMD_ARGS`
   argument or a `TEST_ENV` value (`\\` is one backslash); the directive block stays

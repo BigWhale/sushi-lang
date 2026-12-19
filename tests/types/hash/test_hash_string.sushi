@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "string hash('Mostly Harmless') = 14374465330379915631\nstring hash('') = 10602188539874428322\nstring hash('a') = 12460635889546412024\n✓ Same strings produce same hash\n✓ Different strings produce different hashes\nstring hash('The Hitchhiker's Guide to the Galaxy') = 3571832768927380870\nstring hash('12345') = 3963873508453707620\nstring hash('!@#$%^&*()') = 1704515772060162876\n"
+# EXPECT_STDOUT_EXACT: "string hash('Mostly Harmless') = 10342304987524875803\nstring hash('') = 13364175097290024370\nstring hash('a') = 7676120955435344738\n✓ Same strings produce same hash\n✓ Different strings produce different hashes\nstring hash('The Hitchhiker's Guide to the Galaxy') = 12239299134899651752\nstring hash('12345') = 18417288900260962065\nstring hash('!@#$%^&*()') = 15674602550008408469\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test hash method for string type
 

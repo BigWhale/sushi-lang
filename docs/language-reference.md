@@ -315,7 +315,7 @@ back can fail, so it is a static method that answers a `Maybe`:
 | `to_ascii_upper() char` | the upper-case letter for `a`-`z`; every other char as it is |
 | `utf8_len() i64` | the count of bytes of the char in UTF-8, 1 to 4 |
 | `to_str() string` | a new string of the one character |
-| `hash() u64` | the hash of its UTF-8 bytes, so `c.hash()` is `c.to_str().hash()` |
+| `hash() u64` | the hash of its UTF-8 bytes, so `c.hash()` is `c.to_str().hash()`. A hash changes from run to run ([the hash seed](stdlib/collections/hashmap.md#the-hash-seed)) |
 | `clone() char` | the value |
 
 **Printing.** `print`, `println` and a hole write the character itself. A char in a struct,

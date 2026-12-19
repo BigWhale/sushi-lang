@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "Server hash: 15385206579925882319\n"
+# EXPECT_STDOUT_EXACT: "Server hash: 2093238219969516905\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test that nested generic structs can be hashed
 # "I'd far rather be happy than right any day."
