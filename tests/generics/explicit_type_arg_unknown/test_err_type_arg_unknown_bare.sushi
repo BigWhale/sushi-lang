@@ -1,0 +1,9 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# A type argument that names no type, with no constraint (#1582).
+fn any@(T)() ~:
+    println("any")
+
+fn main() i32:
+    any@(Nope)()
+    return 0

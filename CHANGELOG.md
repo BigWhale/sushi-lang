@@ -4,6 +4,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`
+  compiled, and `show@(Nope)()` with a constraint gave CE4006 for a type that does not exist.
+  A written type argument now follows all the rules of a written type, so
+  `any@(Result@(i32, i32))()`, which compiled before, is CE2084.
+- **The import help of CE2102 names an unmet constraint (#1583).** `List.from_json(...)` for a
+  `List@(Q)` suggests `use <encoding/json>`, and also says that `Q` must implement `FromJson`.
+
 ## [0.20.2] - 2026-12-19
 
 Faster reads and a safer hash. The reads and the receives of the standard library do not fill

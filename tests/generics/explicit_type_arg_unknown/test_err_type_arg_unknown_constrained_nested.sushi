@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# An unknown name inside a type argument of a constrained parameter (#1582).
+perk Named:
+    static fn name() string
+
+struct Box@(T):
+    T v
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(Nope))()
+    return 0

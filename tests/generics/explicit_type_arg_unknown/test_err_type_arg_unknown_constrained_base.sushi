@@ -1,0 +1,12 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# An unknown generic base in a type argument (#1582).
+perk Named:
+    static fn name() string
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Nope@(i32))()
+    return 0

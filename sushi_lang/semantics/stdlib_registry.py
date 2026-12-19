@@ -2,7 +2,7 @@
 from __future__ import annotations
 import functools
 from pathlib import Path
-from typing import TYPE_CHECKING, AbstractSet, Any, Optional, Dict, Mapping, Sequence
+from typing import TYPE_CHECKING, AbstractSet, Any, Optional, Dict, Mapping, NamedTuple, Sequence
 import re
 
 from sushi_lang.internals.host import host_key
@@ -257,13 +257,25 @@ def source_stdlib_module_of(filename: str) -> Optional[str]:
 _DECLARED_PERK = re.compile(r"^(?:public )?perk\s", re.M)
 
 
-@functools.lru_cache(maxsize=1)
-def stdlib_perk_index() -> tuple[tuple[str, str, frozenset, frozenset], ...]:
-    """Each public perk of a source stdlib module: (module, perk, its static methods, the
-    targets that the module implements it for).
+class StdlibPerk(NamedTuple):
+    """One perk of a source stdlib module, and the types that the module implements it for.
 
-    A target is the key that the perk tables give an implementation (`refusal_key`): the
-    base name of a template (`List`), the name of a concrete type.
+    A key of `targets` is the key that the perk tables give an implementation
+    (`refusal_key`): the base name of a template (`List`), the name of a concrete type.
+    The value has one entry for each implementation under that key: the constraints of
+    each type argument of the target (`(("FromJson",),)` for `@(T: FromJson) List@(T)`).
+    """
+    module: str
+    name: str
+    is_public: bool
+    statics: frozenset
+    targets: Mapping[str, list]
+
+
+@functools.lru_cache(maxsize=1)
+def stdlib_perk_index() -> tuple[StdlibPerk, ...]:
+    """Each perk of a source stdlib module. A private perk is in the index because a
+    constraint can name it (`JsonObjectKey`); no import help names it.
 
     The index is read from the module sources, so it cannot go out of step with them. It
     is built only when a diagnostic asks, one time for each compiler process: a valid
@@ -284,20 +296,72 @@ def stdlib_perk_index() -> tuple[tuple[str, str, frozenset, frozenset], ...]:
             program, _ = parse_to_ast(source, dump_parse=False)
         except SushiError:
             continue
-        targets: Dict[str, set] = {}
+        targets: Dict[str, Dict[str, list]] = {}
         for impl in [*program.perk_impls, *program.generic_perk_impls]:
-            targets.setdefault(impl.perk_name, set()).add(
-                refusal_key(impl, perk_type_name(impl.target_type)))
-        rows.extend((module, perk.name,
-                     frozenset(m.name for m in perk.methods if m.static_span is not None),
-                     frozenset(targets.get(perk.name, ())))
-                    for perk in program.perks if perk.is_public)
+            key = refusal_key(impl, perk_type_name(impl.target_type))
+            targets.setdefault(impl.perk_name, {}).setdefault(key, []).append(
+                tuple(tuple(param.constraints) if param is not None else ()
+                      for param in impl.target_params))
+        rows.extend(StdlibPerk(module, perk.name, perk.is_public,
+                               frozenset(m.name for m in perk.methods
+                                         if m.static_span is not None),
+                               targets.get(perk.name, {}))
+                    for perk in program.perks)
     return tuple(rows)
+
+
+def _index_keys(ty: Any, types: Any) -> frozenset:
+    """The keys of the index that can cover `ty`. None for a type whose home is a user
+    unit, also when it has the name of a stdlib type."""
+    from sushi_lang.semantics.passes.collect.perks import covering_base, refusal_keys
+    from sushi_lang.semantics.visibility import home_unit_of, stdlib_home_of
+
+    if home_unit_of(types, ty) is not None and stdlib_home_of(types, ty) is None:
+        return frozenset()
+    return frozenset((refusal_keys(ty) | {covering_base(ty)}) - {None})
+
+
+def _unmet_constraints(module: str, perk: str, ty: Any, types: Any, perks: Any,
+                       holds: Any) -> Optional[list]:
+    """What `ty` still needs to have `perk` after an import of `module`: each (type, perk)
+    that is not met, at the innermost type argument. None when the module does not
+    implement the perk for `ty`.
+
+    The build has no implementation of a module that it does not load, so the index
+    answers for such a perk, and `holds` (`SymbolTables.holds_bound`) for a perk that the
+    build declares.
+    """
+    from sushi_lang.semantics.generics.perk_copies import template_base
+    from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
+
+    row = next((row for row in stdlib_perk_index()
+                if row.module == module and row.name == perk), None)
+    if row is None:
+        return None
+    args = ty.type_args if isinstance(ty, GenericTypeRef) else template_base(ty)[1]
+    found = None
+    for key in sorted(_index_keys(ty, types) & row.targets.keys()):
+        for constraints in row.targets[key]:
+            unmet: list = []
+            # A target with no type argument yet (`List.default()`) is not judged.
+            for arg, names in zip(args, constraints, strict=False):
+                if isinstance(arg, TypeParameter) and not arg.is_opaque:
+                    continue
+                for name in names:
+                    if perks is not None and perks.get(name) is not None and holds(arg, name):
+                        continue
+                    below = _unmet_constraints(module, name, arg, types, perks, holds)
+                    unmet.extend([(arg, name)] if below is None else below)
+            if not unmet:
+                return []
+            found = found or unmet
+    return found
 
 
 def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str] = None,
                             target: Any = None, types: Any = None, imported: Any = None,
-                            perks: Any = None, nameable: Any = None) -> Optional[str]:
+                            perks: Any = None, nameable: Any = None,
+                            holds: Any = None) -> Optional[str]:
     """The help that names the stdlib import for an unknown perk or a missing static.
 
     `perk` asks which module declares a perk of that name; `static` asks which module
@@ -313,22 +377,23 @@ def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str]
     are global, so the import would be a duplicate perk). A declared perk with the static
     gives no import help when the unit of the call can name it (`nameable(perk)`; with no
     `nameable`, every perk): a private perk of another unit does not (#1522).
+
+    An implementation can have a constraint that a type argument of `target` does not
+    meet. The import is then necessary and not sufficient, and the help names what is
+    missing (#1583). `holds(type, perk)` is the answer of the build for a perk that it
+    declares.
     """
+    from sushi_lang.semantics.generics.type_display import display_type
     from sushi_lang.semantics.namespaces import import_help, import_target
-    from sushi_lang.semantics.passes.collect.perks import covering_base, refusal_keys
-    from sushi_lang.semantics.visibility import home_unit_of, stdlib_home_of
 
     if static is not None and perks is not None:
         from sushi_lang.semantics.generics.opaque import providing_perks
         if any(nameable is None or nameable(name)
                for name in providing_perks(perks, static, static=True)):
             return None
-    keys = frozenset()
-    if static is not None:
-        if home_unit_of(types, target) is not None and stdlib_home_of(types, target) is None:
-            return None
-        keys = (refusal_keys(target) | {covering_base(target)}) - {None}
-    for module, name, statics, targets in stdlib_perk_index():
+    for module, name, is_public, statics, _targets in stdlib_perk_index():
+        if not is_public:
+            continue
         if imported is not None and imported(module):
             continue
         if (perks is not None and perks.get(name) is not None
@@ -336,10 +401,19 @@ def stdlib_perk_import_help(*, perk: Optional[str] = None, static: Optional[str]
             continue
         if perk is not None and name == perk:
             return import_help(module, stdlib=True)
-        if static is not None and static in statics and not keys.isdisjoint(targets):
-            written = import_target(module, stdlib=True)
-            return (f"the perk '{name}' of `{written}` declares 'static fn {static}'; "
-                    f"add `use {written}` above to name it here")
+        if static is None or static not in statics:
+            continue
+        unmet = _unmet_constraints(module, name, target, types, perks, holds)
+        if unmet is None:
+            continue
+        written = import_target(module, stdlib=True)
+        line = (f"the perk '{name}' of `{written}` declares 'static fn {static}'; "
+                f"add `use {written}` above to name it here")
+        if unmet:
+            needs = " and ".join(dict.fromkeys(
+                f"'{display_type(ty)}' to implement '{needed}'" for ty, needed in unmet))
+            line += f"; '{display_type(target)}' also needs {needs}"
+        return line
     return None
 
 

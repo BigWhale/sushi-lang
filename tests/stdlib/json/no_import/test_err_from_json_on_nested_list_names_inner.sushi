@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <encoding/json>`
+# EXPECT_STDERR_CONTAINS: 'List@(List@(Q))' also needs 'Q' to implement 'FromJson'
+# The help names the innermost type argument with no implementation (#1583).
+struct Q:
+    i32 x
+
+fn main() i32:
+    let List@(List@(Q)) q = List.from_json("[]")
+    println(q.len())
+    return 0

@@ -196,7 +196,8 @@ def reject_missing_static(validator: 'TypeValidator', target: Type, method: str,
     elif (import_line := stdlib_perk_import_help(
             static=method, target=target, types=validator.visibility,
             imported=validator.scope.brings_methods_of, perks=validator.perk_table,
-            nameable=lambda perk: perk_is_nameable(validator, perk))) is not None:
+            nameable=lambda perk: perk_is_nameable(validator, perk),
+            holds=validator.tables.holds_bound)) is not None:
         diag.help(import_line)
     else:
         diag.help(f"declare it as 'extend {display_type(target)} static "

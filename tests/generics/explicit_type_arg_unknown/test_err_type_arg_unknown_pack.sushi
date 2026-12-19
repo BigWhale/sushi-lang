@@ -1,0 +1,20 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# An unknown name in an element of a type pack (#1582).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+fn count@(...Ts: Named)(...Ts xs) ~:
+    let i32 n = 0
+    expand(x in xs):
+        x
+        n := n + 1
+    println(n)
+
+fn main() i32:
+    count@(i32, Nope)(1, 2)
+    return 0

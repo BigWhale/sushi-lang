@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <encoding/json>`
+# EXPECT_STDERR_CONTAINS: 'List@(JsonValue)' also needs 'JsonValue' to implement 'FromJson'
+# A user type with the name of a stdlib type does not have its implementations (#1583).
+struct JsonValue:
+    i32 x
+
+fn main() i32:
+    let List@(JsonValue) q = List.from_json("[]")
+    println(q.len())
+    return 0

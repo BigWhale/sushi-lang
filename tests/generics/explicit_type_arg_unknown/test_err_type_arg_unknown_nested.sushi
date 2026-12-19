@@ -1,0 +1,12 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# An unknown name inside a type argument, with no constraint (#1582).
+struct Box@(T):
+    T v
+
+fn any@(T)() ~:
+    println("any")
+
+fn main() i32:
+    any@(Box@(Nope))()
+    return 0

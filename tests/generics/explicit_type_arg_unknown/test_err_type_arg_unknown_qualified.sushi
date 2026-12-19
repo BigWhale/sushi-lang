@@ -1,0 +1,9 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# A call behind an alias, with and without a constraint (#1582).
+use "helpers/showing" as ns
+
+fn main() i32:
+    ns.any@(Nope)()
+    ns.show@(Nope)()
+    return 0

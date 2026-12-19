@@ -1,0 +1,12 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# The unknown name is the one fault: no CE4006 stands beside it (#1582).
+perk Named:
+    static fn name() string
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Nope)()
+    return 0
