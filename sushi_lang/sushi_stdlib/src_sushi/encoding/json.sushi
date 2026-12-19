@@ -7,11 +7,14 @@ and the column of the fault; the column counts characters, not bytes.
 
 The decoder is strict: no comment, no trailing comma and no byte order mark. It reads the
 input one time and never traps on bad input. Arrays and objects can nest 128 levels deep.
+Keys that are chosen to collide make a large object slow, so a program that reads untrusted
+text must limit its size.
 
 `encode` writes a value in the compact form, and `encode_pretty` with one item on each line.
 They refuse a NaN and an infinity, which JSON cannot write.
 
-The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back. An error of
+The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back, and `from_value`
+reads a whole value as a type. An error of
 `from_json` carries the path of the value: `users[3].name`.
 :##
 
@@ -949,7 +952,8 @@ fn parse_object(u8[] buf, poke i64 pos, i64 depth) JsonObject | JsonError:
 ##:
 Puts a pair in an object that the decoder reads. A small object finds the key with a walk of
 the pairs. Above `INDEX_ABOVE` pairs, a hash map from each key to its position does it, so
-that the time is linear.
+that the time is linear for usual keys. The string hash has a fixed seed, so keys that are
+chosen to collide take quadratic time.
 
 - Parameter o: The object.
 - Parameter index: The hash map, or `Maybe.None()` while the object is small.
@@ -1253,6 +1257,24 @@ public perk FromJson:
     - Errors: `Mismatch`, `OutOfRange` or `MissingField`.
     :##
     static fn from_json(JsonValue v) Self | JsonError
+
+##:
+Reads a whole value as a type. Use it for a root value that is not a user struct, for example
+a root array: a type name with type arguments, and an array type, cannot stand before a dot.
+
+- Parameter v: The value.
+- Returns: The value, as a `T`.
+- Errors: The errors of `T`. The path starts at `v`: `[1].name`.
+- Example:
+```sushi
+let JsonValue v = decode("[1, 2, 39]").realise(JsonValue.Null)
+match from_value@(i32[])(v):
+    Result.Ok(xs) -> println(xs.add_up())
+    Result.Err(e) -> println("error: {e}")
+```
+:##
+public fn from_value@(T: FromJson)(JsonValue v) T | JsonError:
+    return Result.Ok(T.from_json(v)??)
 
 ##:
 Reads the value under a key of an object. An implementation of `FromJson` uses it for each

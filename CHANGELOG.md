@@ -26,7 +26,8 @@ All notable changes to Sushi Lang will be documented in this file.
   float reads back to the same bits, and a NaN or an infinity gives `NotFinite`.
 - **The perks `ToJson` and `FromJson` of `<encoding/json>`.** They convert `bool`, the ten
   number types, `string`, `T[]`, `List@(T)`, `Maybe@(T)`, `HashMap@(string, V)` and `JsonValue`
-  to JSON and back. A struct implements them with `field@(T)(v, name)` and
+  to JSON and back. `from_value@(T)(v)` reads a whole value, for example a root array. A struct
+  implements the perks with `field@(T)(v, name)` and
   `optional_field@(T)(v, name)`. An error has the path of the value: `users[3].name`.
 - **A JSON benchmark (`benchmark/28_json`).** It encodes and decodes the document of
   `26_toml` in Sushi, Go (`encoding/json`) and Python (`json`).

@@ -1,0 +1,50 @@
+# from_value converts a whole value: an array of a user struct, a List, a HashMap and a scalar
+# at the root. The error path starts at the root. No `let` names the types, so each call shows
+# that the explicit type argument is sufficient.
+# EXPECT_STDOUT_EXACT: "2 Ford\n3 c\n2 7\n42\nnone\n[[1].name] is missing\n[[0].age] does not fit u8\n[[1]] expects string\n[b] expects integer\n[] expects array\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/hashmap>
+use <encoding/json>
+use "helpers/convert"
+use "helpers/users"
+
+fn parse(string text) JsonValue:
+    return decode(text).realise(JsonValue.Null)
+
+fn main() i32:
+    let string arthur = "\{\"name\":\"Arthur\",\"age\":42,\"home\":\{\"x\":1,\"y\":2\}\}"
+    let string ford = arthur.replace("Arthur", "Ford")
+    match from_value@(User[])(parse("[{arthur},{ford}]")):
+        Result.Ok(users) -> println("{users.len()} {users[1].name}")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(List@(string))(parse("[\"a\",\"b\",\"c\"]")):
+        Result.Ok(names) -> println("{names.len()} {names.get(2).realise("?")}")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(HashMap@(string, u16))(parse("\{\"a\":1,\"b\":7\}")):
+        Result.Ok(ports) -> println("{ports.len()} {ports.get("b").realise(0)}")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(i16)(parse("42")):
+        Result.Ok(n) -> println(n)
+        Result.Err(e) -> println(explain(e))
+    match from_value@(Maybe@(bool))(JsonValue.Null):
+        Result.Ok(m) ->
+            if (m.is_none()):
+                println("none")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(User[])(parse("[{arthur},\{\"age\":1\}]")):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(User[])(parse("[{arthur.replace("42", "256")}]")):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(List@(string))(parse("[\"a\",1]")):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(HashMap@(string, u16))(parse("\{\"a\":1,\"b\":\"x\"\}")):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    match from_value@(User[])(parse("\{\}")):
+        Result.Ok(_) -> println("converted")
+        Result.Err(e) -> println(explain(e))
+    return 0

@@ -49,7 +49,7 @@ public struct JsonObject:
 
 An object is one array of (key, value) pairs, not a hash table: the text order stays
 visible, and a lookup is a walk of the pairs. To do many lookups in a large object, convert
-it to a `HashMap@(string, JsonValue)` with `from_json`.
+it to a `HashMap` with `from_value@(HashMap@(string, JsonValue))(v)`.
 
 The two types compare with `==`. The order of the keys is a part of the comparison, and a
 float compares by the total rule (`-0.0` is equal to `0.0`). They implement `Display`, which
@@ -253,6 +253,7 @@ public perk ToJson:
 public perk FromJson:
     static fn from_json(JsonValue v) Self | JsonError
 
+public fn from_value@(T: FromJson)(JsonValue v) T | JsonError
 public fn field@(T: FromJson)(JsonValue v, string name) T | JsonError
 public fn optional_field@(T: FromJson)(JsonValue v, string name) Maybe@(T) | JsonError
 ```
@@ -274,6 +275,33 @@ The module implements the two perks for these types:
 The iteration order of a `HashMap` is not specified, so the order of the keys in the text is
 not specified. Use a `JsonObject` when the order is important.
 
+`from_value` reads a whole value as a type. Use it for the root of a text: an array type and
+a type with type arguments cannot stand before a dot, so `i32[].from_json(v)` is not legal.
+
+```sushi
+use <collections/hashmap>
+use <encoding/json>
+
+fn main() i32:
+    let JsonValue doc = decode("[\{\"towel\": 1\}, \{\"fish\": \"no\"\}]").realise(JsonValue.Null)
+    match from_value@(HashMap@(string, JsonValue)[])(doc):
+        Result.Ok(rows) -> println("{rows.len()} rows")
+        Result.Err(e) -> println("error: {e}")
+    match from_value@(HashMap@(string, i32)[])(doc):
+        Result.Ok(rows) -> println("{rows.len()} rows")
+        Result.Err(e) ->
+            let string path = e.path().realise("")
+            println("{path}: {e}")
+    return 0
+```
+
+Output:
+
+```text
+2 rows
+[1].fish: value of a different kind
+```
+
 There is no derive. A struct implements the perks with `set`, `field` and `optional_field`:
 
 - `field` gives `MissingField` when the key is absent, and `Mismatch` when the value is not
@@ -281,7 +309,7 @@ There is no derive. A struct implements the perks with `set`, `field` and `optio
 - `optional_field` gives `Maybe.None` when the key is absent or its value is `null`.
 - A key that the struct does not read is no error.
 
-An error carries the path from the value that the program gave to `from_json`. A key that is
+An error carries the path from the value that the program gave to `from_value` or `from_json`. A key that is
 not a name (`[A-Za-z_][A-Za-z0-9_]*`) is in brackets and quotes: `["a b"].size`. The path of
 the value itself is empty.
 
@@ -340,5 +368,8 @@ crew[0].age: number out of range
   that a program builds gives text that `decode` refuses with `TooDeep`. The encoder is
   recursive, so a very deep tree (for example 100000 levels) overflows the stack and stops the
   program.
-- The time to decode is linear, also for an object of many keys.
+- The time to decode is linear for usual keys, also for an object of many keys. The string
+  hash of `HashMap` has a fixed seed, so keys that are chosen to collide make a large object
+  take quadratic time. A program that reads untrusted text must limit its size before it calls
+  `decode`.
 - The decoder never traps on bad input; the only accepted trap is out of memory.

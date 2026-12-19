@@ -1,4 +1,4 @@
-# An object of 100000 keys decodes in linear time, with no duplicate and with each of 1000
+# An object of 100000 usual keys decodes in linear time, with no duplicate and with each of 1000
 # keys 100 times. A walk of the pairs for each key would pass the time limit.
 # EXPECT_STDOUT_EXACT: "100000 99999\n1000 99999 k0\n"
 # EXPECT_NO_LEAKS: true

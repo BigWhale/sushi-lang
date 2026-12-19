@@ -494,7 +494,7 @@ The module is Sushi source (`src_sushi/sys/env.sushi`).
 - `encode(JsonValue v)`, `encode_pretty(JsonValue v, i64 indent)` - Encode a `JsonValue` in the compact or the pretty form
 - A `JsonObject` holds `(key, JsonValue)` pairs in the text order
 - `get()`, `get_str()`, `get_int()`, `get_uint()`, `get_float()`, `get_bool()`, `get_arr()`, `get_obj()`, `at(path)` - Read a key
-- The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back; `field@(T)(v, name)` and `optional_field@(T)(v, name)` read the fields of a struct
+- The perks `ToJson` and `FromJson` convert a type to a `JsonValue` and back; `from_value@(T)(v)` reads a whole value, and `field@(T)(v, name)` and `optional_field@(T)(v, name)` read the fields of a struct
 - `JsonError.position()` - The line and the column of a decode error; `JsonError.path()` - the path of a value that did not convert
 
 ### Encoding (`use <encoding/msgpack>`)
