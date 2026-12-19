@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-19
+
+JSON and safer handles. `<encoding/json>` decodes and encodes JSON, and the perks `ToJson`
+and `FromJson` convert your own types. `File` and the socket handles are opaque, and the
+perk `Socket` lets one generic take each socket handle. `parse_url` refuses the URLs that
+RFC 3986, 6455 and 8089 do not allow. Some programs that compiled before need a change; each
+such entry starts with "BREAKING".
+
 ### Added
 
 - **The perk `Socket` (`<net/handle>`).** `TcpStream`, `TcpListener` and `UdpSocket`
