@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "Person('Arthur', 30, true).hash() = 6809998860137750675\n✓ Same values produce same hash\n✓ Different values produce different hash\n"
+# EXPECT_STDOUT_EXACT: "Person('Arthur', 30, true).hash() = 4989621040155313474\n✓ Same values produce same hash\n✓ Different values produce different hash\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test hash method for structs with multiple fields
 

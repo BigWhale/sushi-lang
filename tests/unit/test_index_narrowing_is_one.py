@@ -23,8 +23,6 @@ KNOWN_TRUNCS = {
     ("types/primitives/bit_ops.py", "_count_to_i32"),
     # The amount of a shift, which the caller compared with the width first.
     ("expressions/operators.py", "_emit_shift"),
-    # The hash of an integer wider than 64 bits, cut to u64.
-    ("types/primitives/hashing.py", "emitter"),
     # The needle of a search, cut to the element type that the typecheck pass allowed.
     ("types/arrays/methods/search.py", "_normalize_needle"),
     # An `as` cast: a truncation is the rule of the cast.

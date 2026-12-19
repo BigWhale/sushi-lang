@@ -27,6 +27,8 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "free": _c("void", "void*"),
     "realloc": _c("void*", "void*", "size_t"),
     "exit": _c("void", "int"),
+    "getenv": _c("char*", "const char*"),
+    "getentropy": _c("int", "void*", "size_t"),
     "__error": _c("int*"),
     "__errno_location": _c("int*"),
     # Strings and formatting
@@ -35,6 +37,7 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "memchr": _c("void*", "const void*", "int", "size_t"),
     "strtol": _c("long", "const char*", "char**", "int"),
     "strtoll": _c("long long", "const char*", "char**", "int"),
+    "strtoull": _c("unsigned long long", "const char*", "char**", "int"),
     "strtod": _c("double", "const char*", "char**"),
     "sprintf": _c("int", "char*", "const char*", var_arg=True),
     # stdio

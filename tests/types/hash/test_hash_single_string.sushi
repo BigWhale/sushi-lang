@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "String hash = 3947254917825508857\n"
+# EXPECT_STDOUT_EXACT: "String hash = 9877485795844173572\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test hashing a single string (not in an array)
 

@@ -506,6 +506,8 @@ Set environment variables for the compiled binary.
   (`# TEST_ENV: NAME=x\xfey` gives the bytes `78 fe 79`). A bad `\x` and `\x00` fail the
   fixture, as in `CMD_ARGS`
 - Merged over the runner's own environment (the test's values win)
+- The runner sets `SUSHI_HASH_SEED=0`, so a hash and the order of a `HashMap` are the same on
+  each run. `TEST_ENV_UNSET: SUSHI_HASH_SEED` gives the binary a random seed (#1574)
 - Also applied to the `EXPECT_NO_LEAKS` re-run, so both runs see the same environment
 - Use it instead of baking the developer's host environment into an expected-stdout
   snapshot: a test that prints `getenv("HOME")` is otherwise unreproducible

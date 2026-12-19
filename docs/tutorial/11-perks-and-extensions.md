@@ -286,11 +286,11 @@ Output:
 
 ```
 Point fingerprint: 30
-i32 and bool hashed through the predefined Hashable: 6807129317463932018, 1
+i32 and bool hashed through the predefined Hashable: true, true
 ```
 
-(The large number is the FxHash of the integer `42`. The hash is deterministic, so your
-number is the same.)
+The program compares the hashes and does not print them, because a derived hash changes from
+run to run: each process has its own [hash seed](../stdlib/collections/hashmap.md#the-hash-seed).
 
 ## `Display`, `Eq` and `Ord` are predefined too
 

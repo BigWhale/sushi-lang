@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "Response(Ok, 200) hash: 14062426658117138962\nResponse(Error, 500) hash: 76711499098993981\nStruct with enum field hashes computed!\n"
+# EXPECT_STDOUT_EXACT: "Response(Ok, 200) hash: 15345218744983028747\nResponse(Error, 500) hash: 2842006968316947798\nStruct with enum field hashes computed!\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test hashing of struct containing enum field
 

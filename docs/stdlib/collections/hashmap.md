@@ -308,9 +308,26 @@ fn main() i32:
 
 The hash function is auto-derived for all types:
 
-- **Primitives**: FxHash for integers, a wyhash-shaped hash for strings (8 bytes for each load, no random seed), normalized floats (every NaN hashes alike, and `0.0` and `-0.0` hash alike)
+- **Primitives**: a folded 128-bit multiply for the integers, `bool` and the normalized floats (every NaN hashes alike, and `0.0` and `-0.0` hash alike), and a wyhash-shaped hash for strings (8 bytes for each load). Each one starts from the hash seed
 - **Composites**: FNV-1a combining field/element hashes
 - **Limitation**: An element type with no hash (today, `ptr`) has no derived hash
+
+### The hash seed
+
+Each process has its own random hash seed, so a person who chooses the keys (JSON, HTTP
+headers, a config file) cannot choose keys that make a map slow. This has three effects:
+
+- A `.hash()` value is valid only in the process that made it. Do not write it to a file, send
+  it, or compare it with a value from another run. Use `<crypto/sha2>` or `<encoding/crc32>`
+  for a value that must stay the same.
+- The iteration order of a `HashMap` can change from run to run. Sort the keys when the order
+  is important.
+- Set the environment variable `SUSHI_HASH_SEED` to a decimal number to fix the seed, for a
+  test or to repeat a fault: `SUSHI_HASH_SEED=0 ./program`. An empty value, or a value that is
+  not a number, is ignored. Do not fix the seed of a program that reads untrusted keys.
+
+The seed cannot protect a hand-written `hash()` that does not call `.hash()` on its fields, for
+example one that adds two integers.
 
 ## Performance
 
@@ -331,7 +348,7 @@ The hash function is auto-derived for all types:
 
 - Keys must have a hash and an equality test (see Key Requirements)
 - `.rehash()` takes no arguments; it rebuilds at the current capacity (cannot resize to a chosen capacity)
-- The iteration order is not specified
+- The iteration order is not specified, and it can change from run to run (see The hash seed)
 
 ## Best Practices
 

@@ -10,11 +10,13 @@ from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.sushi_stdlib.src.common import register_builtin_method, BuiltinMethod
 from sushi_lang.backend.types.value_hash import reject_hash_arguments
-from sushi_lang.backend.types.hash_utils import (
-    STRING_HASH_K0, STRING_HASH_K1, STRING_HASH_SEED)
+from sushi_lang.backend.types.hash_utils import STRING_HASH_K0, STRING_HASH_K1
+from sushi_lang.backend.types.hash_seed import emit_hash_seed
 
 
-FXHASH_MULTIPLIER = 0x517cc1b727220a95  # FxHash prime for 64-bit mixing
+_INTEGER_KEYS = frozenset({
+    BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64,
+    BuiltinType.U8, BuiltinType.U16, BuiltinType.U32, BuiltinType.U64, BuiltinType.BOOL})
 
 
 def _emit_generic_hash(prim_type: BuiltinType) -> Any:
@@ -28,19 +30,11 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
         builder = codegen.builder
         u64 = ir.IntType(INT64_BIT_WIDTH)
 
-        if prim_type in [BuiltinType.I8, BuiltinType.I16, BuiltinType.U8, BuiltinType.U16]:
-            return builder.zext(receiver_value, u64)
-
-        elif prim_type in [BuiltinType.I32, BuiltinType.I64, BuiltinType.U32, BuiltinType.U64]:
-            if receiver_value.type.width < 64:
-                value_u64 = builder.zext(receiver_value, u64)
-            elif receiver_value.type.width > 64:
-                value_u64 = builder.trunc(receiver_value, u64)
-            else:
-                value_u64 = receiver_value
-
-            multiplier = ir.Constant(u64, FXHASH_MULTIPLIER)
-            return builder.mul(value_u64, multiplier)
+        if prim_type in _INTEGER_KEYS:
+            bits = receiver_value
+            if receiver_value.type.width < INT64_BIT_WIDTH:
+                bits = builder.zext(receiver_value, u64)
+            return _emit_word_hash(codegen, bits)
 
         elif prim_type in [BuiltinType.F32, BuiltinType.F64]:
             if prim_type == BuiltinType.F32:
@@ -68,11 +62,7 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
                 bits_u64 = builder.select(is_nan, ir.Constant(u64, 0x7FF8000000000000),
                                           bits_u64)
 
-            multiplier = ir.Constant(u64, FXHASH_MULTIPLIER)
-            return builder.mul(bits_u64, multiplier)
-
-        elif prim_type == BuiltinType.BOOL:
-            return builder.zext(receiver_value, u64)
+            return _emit_word_hash(codegen, bits_u64)
 
         elif prim_type == BuiltinType.STRING:
             return _emit_string_hash(codegen, receiver_value)
@@ -88,7 +78,54 @@ def _emit_generic_hash(prim_type: BuiltinType) -> Any:
     return emitter
 
 
+_WORD_HASH_FN_NAME = "__sushi_word_hash"
 _STRING_HASH_FN_NAME = "__sushi_string_hash"
+
+
+def _emit_word_hash(codegen: Any, bits: ir.Value) -> ir.Value:
+    """The hash of a scalar of 64 bits or less: a call of the one word hash of the module."""
+    return require_builder(codegen).call(_get_or_emit_word_hash(codegen), [bits],
+                                         name="word_hash")
+
+
+def _get_or_emit_word_hash(codegen: Any) -> ir.Function:
+    """Get or emit `i64 __sushi_word_hash(i64 bits)`.
+
+    The two halves of one 128-bit product are folded together, and then the two halves of
+    that word, so a bit of any place in `bits` changes the low bits, which are the ones that
+    a map reads (#1574).
+    """
+    from sushi_lang.backend.functions.signature import call_signature
+    module = codegen.module
+    existing = module.globals.get(_WORD_HASH_FN_NAME)
+    if isinstance(existing, ir.Function):
+        return existing
+    u64 = ir.IntType(INT64_BIT_WIDTH)
+    fn = ir.Function(module, call_signature(u64, [u64]).function_type, name=_WORD_HASH_FN_NAME)
+    fn.linkage = "internal"
+    fn.attributes.add("nounwind")
+    saved = codegen.builder
+    try:
+        builder = codegen.builder = ir.IRBuilder(fn.append_basic_block("entry"))
+        seed = emit_hash_seed(module, builder)
+        low, high = _emit_wide_mul(codegen, builder.xor(fn.args[0], seed),
+                                   ir.Constant(u64, STRING_HASH_K0))
+        folded = builder.xor(low, high)
+        builder.ret(builder.xor(folded, builder.lshr(folded, ir.Constant(u64, 32))))
+    finally:
+        codegen.builder = saved
+    return fn
+
+
+def _emit_wide_mul(codegen: Any, x: ir.Value, y: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """The low and the high 64 bits of the 128-bit product of two 64-bit values."""
+    from sushi_lang.backend.expressions.casts import cast_int_to_int
+    builder = require_builder(codegen)
+    i128 = ir.IntType(128)
+    u64 = ir.IntType(INT64_BIT_WIDTH)
+    product = builder.mul(builder.zext(x, i128), builder.zext(y, i128))
+    high = builder.lshr(product, ir.Constant(i128, 64))
+    return cast_int_to_int(codegen, product, u64), cast_int_to_int(codegen, high, u64)
 
 
 def _emit_string_hash(codegen: Any, value: ir.Value) -> ir.Value:
@@ -102,7 +139,7 @@ def _emit_string_hash(codegen: Any, value: ir.Value) -> ir.Value:
 def _get_or_emit_string_hash(codegen: Any) -> ir.Function:
     """Get or emit `i64 __sushi_string_hash(i8* data, i64 size)`.
 
-    The shape is wyhash with the seed 0 and one lane. The loads are little-endian and have
+    The shape is wyhash with the seed of the process (`hash_seed.py`) and one lane. The loads are little-endian and have
     the alignment 1. No load reads a byte before `data` or at `data + size` or after it:
     0 bytes read nothing; 1-3 bytes read the first, the middle and the last byte; 4-16 bytes
     read four 4-byte words that can overlap; more than 16 bytes read 16 bytes for each step,
@@ -132,7 +169,6 @@ def _get_or_emit_string_hash(codegen: Any) -> ir.Function:
 
 def _emit_string_hash_body(codegen: Any, fn: ir.Function) -> None:
     """The body of the string hash function; `codegen.builder` is its builder meanwhile."""
-    from sushi_lang.backend.expressions.casts import cast_int_to_int
     i32 = ir.IntType(32)
     u64 = ir.IntType(INT64_BIT_WIDTH)
     data, size = fn.args
@@ -160,16 +196,16 @@ def _emit_string_hash_body(codegen: Any, fn: ir.Function) -> None:
         return b.zext(b.load(b.gep(data, [offset], inbounds=True)), u64)
 
     def mum(x: ir.Value, y: ir.Value) -> tuple[ir.Value, ir.Value]:
-        i128 = ir.IntType(128)
-        product = b.mul(b.zext(x, i128), b.zext(y, i128))
-        high = b.lshr(product, ir.Constant(i128, 64))
-        return cast_int_to_int(codegen, product, u64), cast_int_to_int(codegen, high, u64)
+        # Each half keeps its operand, so a factor of 0 does not drop the other factor.
+        low, high = _emit_wide_mul(codegen, x, y)
+        return b.xor(x, low), b.xor(y, high)
 
     def mix(x: ir.Value, y: ir.Value) -> ir.Value:
         low, high = mum(x, y)
         return b.xor(low, high)
 
-    seed0 = k(STRING_HASH_SEED)
+    seed0 = emit_hash_seed(codegen.module, b)
+    start = b.block
     zero = k(0)
     b.cbranch(b.icmp_unsigned("<=", size, k(16)), short, long_loop)
 
@@ -195,9 +231,9 @@ def _emit_string_hash_body(codegen: Any, fn: ir.Function) -> None:
     offset = b.phi(u64, name="offset")
     remaining = b.phi(u64, name="remaining")
     seed = b.phi(u64, name="seed")
-    offset.add_incoming(zero, entry)
-    remaining.add_incoming(size, entry)
-    seed.add_incoming(seed0, entry)
+    offset.add_incoming(zero, start)
+    remaining.add_incoming(size, start)
+    seed.add_incoming(seed0, start)
     b.cbranch(b.icmp_unsigned(">", remaining, k(16)), long_step, long_tail)
 
     b.position_at_end(long_step)

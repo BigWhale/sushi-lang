@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "1one2two3three"
+# EXPECT_STDOUT_EXACT: "2two1one3three"
 # EXPECT_RUNTIME_EXIT: 0
 
 # Test HashMap.entries() iterator with foreach loop

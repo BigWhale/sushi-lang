@@ -513,8 +513,9 @@ def result_failed(result: TestResult) -> bool:
 def fixture_env(metadata: TestMetadata) -> Dict[str, str]:
     """The environment of a fixture binary: the environment of the runner without each
     `TEST_ENV_UNSET` variable, then each `TEST_ENV` variable. So output that depends on
-    the host (getenv, getcwd with TEST_CWD) is the same on each machine."""
-    env = {key: value for key, value in os.environ.items()
+    the host (getenv, getcwd with TEST_CWD) is the same on each machine. The hash seed is
+    fixed, so a hash and the order of a `HashMap` are the same on each run."""
+    env = {key: value for key, value in {**os.environ, "SUSHI_HASH_SEED": "0"}.items()
            if key not in metadata.test_env_unset}
     return {**env, **metadata.test_env}
 

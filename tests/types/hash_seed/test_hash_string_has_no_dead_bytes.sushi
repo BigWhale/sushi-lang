@@ -1,0 +1,15 @@
+# With a fixed seed of 0, the last 8 bytes of these keys were the hash state after the first
+# 16 bytes, so a multiply by zero dropped the bytes between (#1574).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "false\nfalse\n"
+
+struct Key:
+    string name
+    i32 id
+
+fn main() i32:
+    let string a = "pboincannmbbhidx10000000uL1/OQ-L"
+    let string b = "pboincannmbbhidx10000001uL1/OQ-L"
+    println("{a.hash() == b.hash()}")
+    println("{Key(a, 1).hash() == Key(b, 1).hash()}")
+    return 0

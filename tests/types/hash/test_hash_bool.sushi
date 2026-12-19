@@ -1,4 +1,4 @@
-# EXPECT_STDOUT_EXACT: "bool hash(true) = 1\nbool hash(false) = 0\n✓ true and false produce different hashes\n✓ Same boolean values produce same hash\n"
+# EXPECT_STDOUT_EXACT: "bool hash(true) = 4564414581238077980\nbool hash(false) = 7643659794807070796\n✓ true and false produce different hashes\n✓ Same boolean values produce same hash\n"
 # EXPECT_RUNTIME_EXIT: 0
 # Test hash method for boolean type
 
