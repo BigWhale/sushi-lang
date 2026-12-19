@@ -4,8 +4,21 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`u8[].set_len(n)`, for a unit with an `unsafe external` block (#1357).** It sets the length
+  after a C function filled a reserved buffer, and it writes no byte. A call in another unit is
+  CE5021, and a count that is negative or above the capacity stops the program with RE2035.
+
 ### Changed
 
+- **The reads, the receives and `run` do not fill their buffer with zeros (#1357).** This is
+  `fd_read`, `fd_pread`, `sock_recv`, `sock_udp_recv_from`, the functions and the methods that
+  call them, and the captured output of `<sys/process>`. A 64 KiB read from the page cache took
+  about 30 % more time than the same loop in C, and takes the same time now. A read with a
+  large count uses memory only for the bytes that arrive.
+- **BREAKING: an extension `set_len` on an array is CE2097 (#1357).** `set_len` is the name of a
+  built-in method now. Give the extension another name.
 - **BREAKING: a hash has a random seed for each process (#1574).** `.hash()` of a number, a
   `bool`, a `char`, a `string`, and of each type that holds one, gives another value in each
   run, and the iteration order of a `HashMap` can change from run to run. Do not store a hash;

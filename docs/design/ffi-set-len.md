@@ -1,6 +1,6 @@
 # Design: `set_len` on a `u8[]` in an FFI unit
 
-**Status:** ruled 2026-12-19, not built (issue #1357). The measurements
+**Status:** implemented 2026-12-19 (issue #1357). The measurements
 and the code facts are for `b3bca6f09` (0.20.1).
 
 ## 1. The problem
@@ -49,7 +49,7 @@ Also rejected:
 
 ## 4. The rule that changes
 
-[FFI Memory Features](ffi-memory.md) says about #1088: "no uninitialized byte is ever readable,
+[FFI Memory Features](ffi-memory.md) said about #1088: "no uninitialized byte is ever readable,
 and no new intrinsic sets a length". The new rule is:
 
 > Only `set_len` makes an array longer and writes no element. Only a unit that declares an
@@ -73,10 +73,10 @@ buf.set_len(got)
 | # | Rule |
 |---|---|
 | **L1** | `buf.set_len(n)` sets the length to `n` and answers `~`. It writes no element, and the capacity and the buffer stay. `n` can be less or more than the old length. |
-| **L2** | The receiver is a `u8[]`. Any other array is CE2023, as for `extend_str`. A `List@(u8)` does not have the method. Only a `u8[]` crosses to C, each bit pattern is a valid `u8`, and a `u8` has no destructor. |
-| **L3** | The unit of the call declares an `unsafe external` block. If not, the call is a new error, CE5021. For a generic function, the unit is the one that declares the function, as for `errno()`. |
+| **L2** | The receiver is a `u8[]`. Any other array is [CE2023](../error-catalog.md#ce2023), as for `extend_str`. A `List@(u8)` does not have the method. Only a `u8[]` crosses to C, each bit pattern is a valid `u8`, and a `u8` has no destructor. |
+| **L3** | The unit of the call declares an `unsafe external` block. If not, the call is a new error, [CE5021](../error-catalog.md#ce5021). For a generic function, the unit is the one that declares the function, as for `errno()`. |
 | **L4** | `n` is an index position: any integer type (docs/adr/0001). |
-| **L5** | When `n` is negative or more than `capacity()`, the program stops with a new runtime error, RE2035. Its text shows the count and the capacity. |
+| **L5** | When `n` is negative or more than `capacity()`, the program stops with a new runtime error, [RE2035](../error-catalog.md#re2035). Its text shows the count and the capacity. |
 | **L6** | The method changes its receiver. A `peek` receiver, a constant and a live slice of the array are refused as they are for `truncate`. |
 
 **Why L5 stops the program, when `truncate` clamps.** A clamp changes an unhandled `-1` into an
@@ -86,18 +86,18 @@ A wrapper that accepts such an answer writes the clamp: `buf.set_len(n.min(buf.c
 
 **A forgotten `set_len` is safe.** The array is empty. It does not show old bytes.
 
-**The name is taken in every unit.** An extension `set_len` on an array becomes CE2097. No
+**The name is taken in every unit.** An extension `set_len` on an array becomes [CE2097](../error-catalog.md#ce2097). No
 Sushi source in the repository has one.
 
 ## 6. The compiler
 
 | What | Where |
 |---|---|
-| The row: one argument, `Receiver.BYTES`, `_an_index`, and a new field that says "FFI unit only" | `_ARRAY_METHODS`, `semantics/passes/types/arrays.py` |
-| The confinement check, after the receiver and the argument count | `check_array_method`, the same file. It calls `unit_declares_external_block` (`semantics/ffi_boundary.py`), the predicate of CE5014 |
+| The row: one argument, `Receiver.BYTES`, `_an_index`, and the field `ffi_only`, which says "FFI unit only" | `_ARRAY_METHODS`, `semantics/passes/types/arrays.py` |
+| The confinement check, after the receiver and the argument count | `check_array_method`, the same file. It calls `unit_declares_external_block` (`semantics/ffi_boundary.py`), the predicate of [CE5014](../error-catalog.md#ce5014) |
 | The effect `_MUTATES` | `METHOD_EFFECTS`, `semantics/method_effects.py` |
-| The emitter `emit_dynamic_array_set_len`: one unsigned compare `n > cap`, which also finds a negative `n`, then `store_len` | `backend/types/arrays/methods/core.py`, with a case in `dispatcher.py` |
-| CE5021 and RE2035 | `internals/errors/ffi.py`, `internals/errors/runtime.py`, `docs/error-catalog.md` |
+| The emitter `emit_dynamic_array_set_len`: one unsigned compare of `n` with the capacity (`emit_bounds_check`, inclusive), which also finds a negative `n`, then `store_len` | `backend/types/arrays/methods/core.py`, with a case in `dispatcher.py` |
+| [CE5021](../error-catalog.md#ce5021) and [RE2035](../error-catalog.md#re2035) | `internals/errors/ffi.py`, `internals/errors/runtime.py`, `docs/error-catalog.md` |
 
 The grammar, the parameter modes and SLIR do not change. `dont_panic` does not remove the check
 of L5: it removes only index and slice checks.
@@ -136,9 +136,9 @@ Write them first, and show that they fail. A success test has the leak check.
 - `n` is 0, `n` is the capacity, `n` is less than the old length, and a `push` after `set_len`.
 - `n` of the types `u8`, `i32` and `u64`.
 - A generic function in an FFI unit, called from a unit with no block.
-- RE2035 for -1, for the capacity plus 1, and for a `u64` above the `i64` maximum.
-- CE5021 in a unit with no block.
-- CE2023 on an `i32[]`, a `string[]` and a `u8[4]`; CE2009 for the argument count; CE2006 for a
+- [RE2035](../error-catalog.md#re2035) for -1, for the capacity plus 1, and for a `u64` above the `i64` maximum.
+- [CE5021](../error-catalog.md#ce5021) in a unit with no block.
+- [CE2023](../error-catalog.md#ce2023) on an `i32[]`, a `string[]` and a `u8[4]`; [CE2009](../error-catalog.md#ce2009) for the argument count; [CE2006](../error-catalog.md#ce2006) for a
   `string` argument; the refusals of L6.
 
 `tests/stdlib/io/`, `tests/stdlib/net/` and the process tests, where no test has the case now:
@@ -176,8 +176,8 @@ must use less than 10 MB.
 
 ## 10. Left to the builder
 
-- The exact text of CE5021 and RE2035. The two numbers are free at `b3bca6f09`.
-- The name of the new field of `ArraySpec`.
+- The exact text of [CE5021](../error-catalog.md#ce5021) and [RE2035](../error-catalog.md#re2035): it is in the catalog.
+- The name of the new field of `ArraySpec`: `ffi_only`.
 
 ## 11. Possible later work
 

@@ -1731,7 +1731,8 @@ See [Standard Library](standard-library.md) for complete array API.
 **An index position takes any integer type** (the Go rule; see
 [ADR 0001](adr/0001-index-width-i64.md)). An index position is `arr[i]`, `s[i]`, a slice bound,
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
-`remove`, `truncate`, `swap`, `resize`, `reserve`, `s`, `ss`, `extend_back` on `T[]`; `insert`, `get`,
+`remove`, `truncate`, `swap`, `resize`, `reserve`, `s`, `ss`, `extend_back` on `T[]`; `set_len` on
+`u8[]` (in a unit with an `unsafe external` block); `insert`, `get`,
 `remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
 `sright`, `get`, `repeat`, `pad_left`, `pad_right` on a string. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
