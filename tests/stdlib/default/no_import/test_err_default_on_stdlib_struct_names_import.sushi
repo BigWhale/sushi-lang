@@ -1,0 +1,11 @@
+# `<default>` implements `Default` for `StringBuilder`, which a different module declares:
+# CE2102, and the help names the import (#1562).
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <default>`
+# EXPECT_STDERR_LACKS: static default(...)
+use <collections/string_builder>
+
+fn main() i32:
+    let StringBuilder b = StringBuilder.default()
+    println(b.size())
+    return 0
