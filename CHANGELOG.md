@@ -4,6 +4,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-19
+
+Faster reads and a safer hash. The reads and the receives of the standard library do not fill
+their buffer with zeros, and a unit with an `unsafe external` block can do the same with
+`u8[].set_len(n)`. The hash has a random seed for each process, so chosen keys cannot make a
+`HashMap` slow. Some programs that compiled before need a change; the entries that start with
+"BREAKING" and the entry on explicit type arguments tell you which.
+
 ### Added
 
 - **`u8[].set_len(n)`, for a unit with an `unsafe external` block (#1357).** It sets the length
