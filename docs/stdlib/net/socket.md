@@ -92,7 +92,7 @@ Write bytes, and answer how many went. **One write may take fewer bytes than it 
 
 ### `sock_recv(i32 fd, i64 max) u8[] | NetError`
 
-Read what one read gives, up to `max` bytes. **A negative `max` stops the program** with [`RE2026`](../../error-catalog.md#re2026), as a negative count of `fd_read` in `<io/files>` does. A `max` above the largest length of an array (2147483647) is capped to that length.
+Read what one read gives, up to `max` bytes. **A negative `max` stops the program** with [`RE2026`](../../error-catalog.md#re2026), as a negative count of `fd_read` in `<io/files>` does. A `max` above 2147483647 is capped to that number.
 
 **An empty answer means the peer closed cleanly.** `recv` sets no `errno` at the end of a stream, so reporting an error there would report a stale one. A timeout is the other case and answers `Err(TimedOut)`, which leaves the two unambiguous — so `while data.len() > 0` is a correct read loop.
 
@@ -134,7 +134,7 @@ Send one datagram to an IP address, with no name lookup. The address is in the s
 
 ### `sock_udp_recv_from(i32 fd, i64 max) (u8[], i32, u64, u64, i32) | NetError`
 
-Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above the largest length of an array is capped. The answer is the bytes, then the sender in the shape of `sock_peer`: the version (`4`, `6`, or `0` for another address family), the high and the low 64 bits, and the port. A sender of version `0` does not fail the receive. `UdpSocket.recv_from` of [`<net/udp>`](udp.md) makes a `Datagram` from it.
+Wait for one datagram and answer it with its sender. A datagram longer than `max` is cut to `max` bytes. `max` follows the rule of `sock_recv`: a negative `max` stops the program with `RE2026`, and a `max` above 2147483647 is capped. The answer is the bytes, then the sender in the shape of `sock_peer`: the version (`4`, `6`, or `0` for another address family), the high and the low 64 bits, and the port. A sender of version `0` does not fail the receive. `UdpSocket.recv_from` of [`<net/udp>`](udp.md) makes a `Datagram` from it.
 
 The sender rides along with the bytes because an unconnected datagram socket has no `getpeername`: the sender exists only at the instant its datagram arrives.
 
