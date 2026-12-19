@@ -1,0 +1,28 @@
+# `fd_read` and `fd_pread` give C an unfilled buffer (#1357). `copy_bytes` fills its one
+# buffer. A count of 0, the end of the file and a short read give the exact length.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: read_buffer llvm.memset
+# EXPECT_IR_HOLDS: copy_bytes llvm.memset
+# EXPECT_STDOUT_EXACT: "pread 0 Ok(0)\npread past the end Ok(0)\npread short Ok(1)\nread 0 Ok(0)\nread at the end Ok(0)\nread 0 of a bad descriptor Err\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <io/files>
+
+fn report(string label, Result@(u8[], FileError) r) ~:
+    match r:
+        Result.Ok(b) -> println("{label} Ok({b.len()})")
+        Result.Err(_) -> println("{label} Err")
+
+fn main() i32:
+    let i32 fd = fd_open("set_len_zero_count.txt", 3, 420).realise(-1)
+    fd_write(fd, from([72 as u8, 105 as u8])).realise(-1)
+    report("pread 0", fd_pread(fd, 0, 0))
+    report("pread past the end", fd_pread(fd, 100, 8))
+    report("pread short", fd_pread(fd, 1, 8))
+    report("read 0", fd_read(fd, 0))
+    report("read at the end", fd_read(fd, 8))
+    fd_close(fd)
+    report("read 0 of a bad descriptor", fd_read(-1, 0))
+    remove("set_len_zero_count.txt")
+    return 0

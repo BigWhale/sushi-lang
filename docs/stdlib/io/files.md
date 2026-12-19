@@ -1147,10 +1147,8 @@ the answer is the length of `data`. An empty `data` makes no call and answers `O
 a pipe or a negative offset is an error only when `data` is not empty.
 
 The `count` of `fd_pread` is the same as the `max` of `fd_read`: a negative count stops the
-program with `RE2026`, and a count above 2147483647 (the largest length of an array) reads
-at most 2147483647 bytes, so the answer is short. The function fills a new buffer of
-`count` bytes with zeros before the call, so a large read is slower than the read itself
-(issue #1357).
+program with `RE2026`, and a count above 2147483647 (macOS refuses a larger count) reads
+at most 2147483647 bytes, so the answer is short. One read costs one allocation.
 
 ### `fd_mkstemp(string template) (i32, string) | FileError`
 
@@ -1214,10 +1212,9 @@ carries what ARRIVED and may be shorter than `max`; an **empty array is end of f
 and not an error, so a caller loops until the answer is empty. When a signal stops the call
 before a byte arrives (`EINTR`), the function calls `read(2)` again.
 
-A negative `max` stops the program with `RE2026`. A `max` above 2147483647 (the largest
-length of an array) reads at most 2147483647 bytes, so the answer is short. The function
-fills a new buffer of `max` bytes with zeros before the call, so a large read is slower
-than the read itself (issue #1357).
+A negative `max` stops the program with `RE2026`. A `max` above 2147483647 (macOS refuses
+a larger count) reads at most 2147483647 bytes, so the answer is short. One read costs one
+allocation.
 
 ### `fd_read_all(i32 fd) u8[] | FileError`
 
