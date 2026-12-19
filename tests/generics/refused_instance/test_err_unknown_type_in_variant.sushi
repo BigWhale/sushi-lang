@@ -1,0 +1,12 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: test_err_unknown_type_in_variant.sushi:8:9: error [CE2001]
+# An unknown type as the payload of a variant (#1587).
+enum Pick@(T):
+    One(T)
+    None()
+
+fn take(Nope w) ~:
+    println(Pick.One(w))
+
+fn main() i32:
+    return 0

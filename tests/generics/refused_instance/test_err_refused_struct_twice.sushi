@@ -1,0 +1,13 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_struct_twice.sushi:11:13: error [CE4006]
+# One instance is refused one time, at its first construction (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn main() i32:
+    println(Tight(1).v)
+    println(Tight(2).v)
+    return 0

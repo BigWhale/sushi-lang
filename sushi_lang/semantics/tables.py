@@ -74,6 +74,10 @@ class SymbolTables:
     # generic call, a written type and a constructor (#1070). The free-function check.
     # None outside a full analysis.
     check_call_constraints: Optional[Callable[..., bool]] = None
+    # The analyzer's check of an instance that the typecheck pass solved, asked before the
+    # instance is interned (#1587): a construction and the owner of a static call. None
+    # outside a full analysis.
+    check_solved_instance: Optional[Callable[..., bool]] = None
     # The analyzer's late function request: the typecheck pass hands it the
     # (declaring unit, name, type arguments) of a generic call that has no instance,
     # because the early collection did not see the call (#1155). The analyzer cuts the

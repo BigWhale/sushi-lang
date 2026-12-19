@@ -1,0 +1,14 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_struct_other_position.sushi:12:17: error [CE4006]
+# EXPECT_STDERR_CONTAINS: the constraint 'Named' is declared here
+# The solved type argument breaks the constraint: one error, at the construction (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn main() i32:
+    let i32 x = Tight(1)
+    println(x)
+    return 0

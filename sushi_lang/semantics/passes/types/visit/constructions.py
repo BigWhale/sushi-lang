@@ -27,7 +27,8 @@ from sushi_lang.semantics.passes.types.calls.statics import (
     _interned_static_target, reject_unreached_type_params, static_template_for)
 from sushi_lang.semantics.passes.types.calls.structs import (
     refuse_unsolved_struct, reject_field_names)
-from sushi_lang.semantics.passes.types.utils import names_no_type, reject_unpromised_arguments
+from sushi_lang.semantics.passes.types.utils import (
+    names_no_type, refuses_solved_instance, reject_unpromised_arguments)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.statics import solve_target_type_args
 from sushi_lang.semantics.type_predicates import is_instance_of
@@ -199,9 +200,13 @@ def solved_type_args(validator: TypeValidator, names: Sequence[str],
 
 
 def interned_instance(validator: TypeValidator, loc: Span, name: str,
-                      type_args: tuple[Optional[Type], ...]) -> Type:
-    """The instance that the solved type arguments name. The typecheck pass always has the
-    interner, so an instance that does not come back is an internal error."""
+                      type_args: tuple[Type, ...]) -> Optional[Type]:
+    """The instance that the solved type arguments name, or None when the program may not
+    have it (`refuses_solved_instance`). The typecheck pass always has the interner, so an
+    accepted instance that does not come back is an internal error. After a refusal no
+    caller walks the arguments that wait for a type of the instance: there is none."""
+    if refuses_solved_instance(validator, name, type_args, loc):
+        return None
     instance = intern_constructed_instance(validator, name, type_args)
     if instance is None:
         er.raise_internal_error("CE0000", span=loc,
@@ -243,6 +248,8 @@ def generic_struct_instance(validator: TypeValidator, node: e.StructInit, name: 
                                had_error=validator.errors_offered() != offered)
         return Constructed(None)
     instance = interned_instance(validator, node.loc, name, type_args)
+    if instance is None:
+        return Constructed(None)
     reject_unpromised_arguments(validator, instance, node.loc)
     return Constructed(instance, solution.typed)
 
@@ -262,8 +269,8 @@ def generic_static_owner(validator: TypeValidator, node: e.Call, target: e.Stati
                          expected: Optional[Type]) -> Optional[Constructed]:
     """The instance of the generic type `base` whose static a call names: the arguments
     first, then the position (#573). A static that nothing solves is CE2060, unless the
-    declared type of the position was refused (CE2001), which is the one fault. The answer
-    is None when `base` declares no static of the name."""
+    declared type of the position was refused (CE2001) or an argument has an error, which is
+    the one fault. The answer is None when `base` declares no static of the name."""
     position = deref_type(expected)
     stamped = position if is_instance_of(position, base) else None
     template = static_template_for(validator, base, target.name)
@@ -282,18 +289,22 @@ def generic_static_owner(validator: TypeValidator, node: e.Call, target: e.Stati
     names = list(type_param_names(template.type_params))
     stamped_args = None if stamped is None else stamped.generic_args
     given = dict(zip(names, stamped_args or (), strict=False))
+    offered = validator.errors_offered()
     solution = solve_arguments(validator, names, [p.ty for p in template.params], node.args,
                                given=given)
     arg_types = [solution.typed.get(index) for index in range(len(node.args))]
     type_args, unsolved = solve_target_type_args(template, arg_types, stamped_args)
     if type_args is None:
+        failed = validator.errors_offered() != offered
         walk_unchecked(validator, node.args, solution.typed)
-        if position is None or not names_no_type(validator, position):
+        if not failed and (position is None or not names_no_type(validator, position)):
             reject_unreached_type_params(
                 validator, node.loc, base, target.name, unsolved,
                 validator.generic_extension_table.declarations(base, target.name))
         return Constructed(None)
     resolved = tuple(solved_type_args(validator, names, dict(zip(names, type_args, strict=True))))
+    if refuses_solved_instance(validator, base, resolved, node.loc):
+        return Constructed(None)
     return Constructed(_interned_static_target(validator, target.name, node.loc, template, base,
                                                resolved), solution.typed)
 
@@ -320,6 +331,7 @@ def _perk_static_owner(validator: TypeValidator, node: e.Call, target: e.Static,
     names = list(template.type_params)
     stamped_args = None if stamped is None else stamped.generic_args
     given = dict(zip(names, stamped_args or (), strict=False))
+    offered = validator.errors_offered()
     solution = solve_arguments(validator, names, [p.ty for p in method.params], node.args,
                                given=given)
     solved = dict(solution.solved)
@@ -327,8 +339,9 @@ def _perk_static_owner(validator: TypeValidator, node: e.Call, target: e.Static,
         solved.setdefault(name, arg)
     unsolved = tuple(name for name in names if name not in solved)
     if unsolved:
+        failed = validator.errors_offered() != offered
         walk_unchecked(validator, node.args, solution.typed)
-        if position is None or not names_no_type(validator, position):
+        if not failed and (position is None or not names_no_type(validator, position)):
             reject_unreached_type_params(validator, node.loc, base, target.name, unsolved,
                                          (method,))
         return Constructed(None)

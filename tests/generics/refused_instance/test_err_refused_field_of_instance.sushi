@@ -1,0 +1,16 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_field_of_instance.sushi:15:13: error [CE4006]
+# A field of the solved instance names a refused instance: the site is the construction (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+struct Wrap@(T):
+    T v
+    Maybe@(Tight@(T)) m
+
+fn main() i32:
+    println(Wrap(1, Maybe.None()).v)
+    return 0

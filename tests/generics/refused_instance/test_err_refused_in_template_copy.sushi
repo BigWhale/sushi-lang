@@ -1,0 +1,16 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_in_template_copy.sushi:11:13: error [CE4006]
+# The copies of the generic body do not report the fault again (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn show@(T)() ~:
+    println(Tight(1).v)
+
+fn main() i32:
+    show@(i32)()
+    show@(string)()
+    return 0

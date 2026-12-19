@@ -66,6 +66,28 @@ def call_constraint_check(validator: 'TypeValidator'):
     return functools.partial(check, reporter=validator.reporter)
 
 
+def refuses_solved_instance(validator: 'TypeValidator', base: str,
+                            type_args: tuple[Type, ...], span: Optional[Span]) -> bool:
+    """Is the instance `base@(type_args)` that a construction or a static call solved one
+    that the program may not have (#1587)? The one diagnostic is at `span` (CE4006, or
+    CE2084 for an error position). A type argument that names no type is refused in
+    silence, because CE2001 stands where the name is written. An instance that the tables
+    hold was judged before."""
+    from sushi_lang.semantics.generics.interned import interned_name
+
+    key = interned_name(base, type_args)
+    if key in validator.struct_table.by_name or key in validator.enum_table.by_name:
+        return False
+    generic = (validator.generic_struct_table.by_name.get(base)
+               or validator.generic_enum_table.by_name.get(base))
+    check = validator.tables.check_solved_instance
+    if generic is None or check is None:
+        raise er.InternalCompilerError(
+            "CE0015", message=f"the analyzer has no check for the solved instance '{key}'")
+    return not check(generic, type_args, span, validator.reporter.filename,
+                     reporter=validator.reporter)
+
+
 def reject_unpromised_arguments(validator: 'TypeValidator', type_obj: Optional[Type],
                                 span: Optional[Span]) -> None:
     """CE4006 for a generic instance over a type parameter that breaks its constraints.
@@ -74,7 +96,8 @@ def reject_unpromised_arguments(validator: 'TypeValidator', type_obj: Optional[T
     can name `Box@(T)` for a `struct Box@(U: Hashable)`: the argument `T` must promise
     `Hashable`. Each instance over an opaque parameter is judged by the one constraint
     check, keyed by the instance, so a template that writes `Box@(T)` three times hears
-    one CE4006. A concrete instance was judged by the monomorphize stage.
+    one CE4006. A concrete written instance was judged by the monomorphize stage, and a
+    solved one by `refuses_solved_instance`.
     """
     if not validator.in_template_check or type_obj is None:
         return

@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_struct_as_argument.sushi:14:10: error [CE4006]
+# A construction as an argument of a call (#1587).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn show(i32 a) ~:
+    println(a)
+
+fn main() i32:
+    show(Tight(1))
+    return 0

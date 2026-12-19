@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_enum_variant.sushi:13:17: error [CE4006]
+# EXPECT_STDERR_CONTAINS: the constraint 'Named' is declared here
+# The same rule for a variant of a generic enum (#1587).
+perk Named:
+    static fn name() string
+
+enum Pick@(T: Named):
+    One(T)
+    None()
+
+fn main() i32:
+    let i32 x = Pick.One(1)
+    println(x)
+    return 0

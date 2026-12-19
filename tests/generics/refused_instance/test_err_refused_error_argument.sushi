@@ -1,0 +1,10 @@
+# EXPECT_ERROR_CODES_EXACT: CE2084
+# EXPECT_STDERR_CONTAINS: test_err_refused_error_argument.sushi:9:13: error [CE2084]
+# The solved type argument stands in an error position and is no error type (#1587).
+struct Fail@(E):
+    E e
+    Result@(i32, E) r
+
+fn main() i32:
+    println(Fail(1, Result.Ok(1)).e)
+    return 0

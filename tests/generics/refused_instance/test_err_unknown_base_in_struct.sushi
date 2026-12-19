@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: test_err_unknown_base_in_struct.sushi:7:9: error [CE2001]
+# An unknown generic base as the type of the argument (#1587).
+struct Box@(T):
+    T v
+
+fn take(Nope@(i32) w) ~:
+    println(Box(w).v)
+
+fn main() i32:
+    return 0

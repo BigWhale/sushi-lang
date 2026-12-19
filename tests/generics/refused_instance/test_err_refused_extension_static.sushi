@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# EXPECT_STDERR_CONTAINS: test_err_refused_extension_static.sushi:14:13: error [CE4006]
+# The owner that a static extension solves is refused (#1587).
+perk Sized:
+    fn size() i32
+
+struct Tight@(T: Sized):
+    T v
+
+extend@(T: Sized) Tight@(T) static measure(peek T a) i32:
+    return a.size()
+
+fn main() i32:
+    println(Tight.measure(1))
+    return 0
