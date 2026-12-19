@@ -1,0 +1,20 @@
+# The count of `set_len` is an index position: any integer type (#1357).
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+fn main() i32:
+    let u8[] buf = from([])
+    buf.reserve(4)
+    libc.memset(poke buf, 1, 4)
+    buf.set_len(1 as u8)
+    println("{buf.len()}")
+    buf.set_len(2 as i32)
+    println("{buf.len()}")
+    buf.set_len(3 as u64)
+    println("{buf.len()}")
+    buf.set_len(4 as i64)
+    println("{buf.len()}")
+    return 0

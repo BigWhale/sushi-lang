@@ -1,0 +1,44 @@
+# The twin of `test_set_len_forms.sushi` at O2. `set_len` sets the length after C filled the reserved room (#1357), on a local, on a
+# `poke` parameter and on a field. A later `push` keeps the bytes from C.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_STDOUT_EXACT: "poke 3: 7 7 7\npush 4: 7 7 7 9\nfield 2: 5 5\nclone 4: 7 7 7 9\nless 1: 7\nzero 0:\nall 4: 5 5 5 5\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "C fills a reserved buffer":
+    fn memset(poke u8[] buf, i32 value, i64 n) ptr = "memset"
+
+struct Window:
+    u8[] bytes
+
+fn fill(poke u8[] b, i32 value, i64 n) ~:
+    b.clear()
+    b.reserve(n)
+    libc.memset(poke b, value, n)
+    b.set_len(n)
+
+fn show(string label, peek u8[] b) ~:
+    print("{label} {b.len()}:")
+    foreach(v in b.iter()):
+        print(" {v}")
+    println("")
+
+fn main() i32:
+    let u8[] buf = from([])
+    fill(poke buf, 7, 3)
+    show("poke", peek buf)
+    buf.push(9)
+    show("push", peek buf)
+    let Window w = Window(from([]))
+    w.bytes.reserve(4)
+    libc.memset(poke w.bytes, 5, 4)
+    w.bytes.set_len(2)
+    show("field", peek w.bytes)
+    let u8[] twin = buf.clone()
+    show("clone", peek twin)
+    buf.set_len(1)
+    show("less", peek buf)
+    buf.set_len(0)
+    show("zero", peek buf)
+    w.bytes.set_len(w.bytes.capacity())
+    show("all", peek w.bytes)
+    return 0
