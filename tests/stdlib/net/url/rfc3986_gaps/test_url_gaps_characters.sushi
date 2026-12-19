@@ -1,0 +1,36 @@
+# RFC 3986 3.2.1, 3.2.2, 3.3, 3.4 and 3.5: each part has its own alphabet of
+# unreserved characters, sub-delims, `%` with two hex digits, and a few more
+# (`:` in the userinfo; `:`, `@` and `/` in the path; also `?` in the query and
+# the fragment). A byte of 0x80 or more is a UTF-8 character of an IRI (RFC
+# 3987 2.2) and is accepted. No percent-encoding is decoded.
+# EXPECT_STDOUT_EXACT: "[http://h/a b<c>] bad character\n[http://h/a%] bad character\n[http://h/a%4] bad character\n[http://h/a%zz] bad character\n[http://h/[x]] bad character\n[http://h/?a b] bad character\n[http://h/#a#b] bad character\n[http://u v@h/] bad character\n[http://u/v@h/] ok text http://u/v@h/\n[http://h^x/] bad character\n[http://h_x~y/] ok text http://h_x~y/\n[mailto:a b] bad character\n[urn:a<b] bad character\n[http://h/%41%7e] ok text http://h/%41%7e\n[http://h/a:b@c!$&'()*+,;=-._~] ok text http://h/a:b@c!$&'()*+,;=-._~\n[http://h/?q/?x#f/?y] ok text http://h/?q/?x#f/?y\n[http://u:p!$@h/] ok text http://u:p!$@h/\n[http://h/café?ü#日] ok text http://h/café?ü#日\n[http://hé.com/] ok text http://hé.com/\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(string text) ~:
+    match parse_url(text):
+        Result.Ok(u) -> println("[{text}] ok text {u.text()}")
+        Result.Err(e) -> println("[{text}] {e.text()}")
+
+fn main() i32:
+    show("http://h/a b<c>")
+    show("http://h/a%")
+    show("http://h/a%4")
+    show("http://h/a%zz")
+    show("http://h/[x]")
+    show("http://h/?a b")
+    show("http://h/#a#b")
+    show("http://u v@h/")
+    show("http://u/v@h/")
+    show("http://h^x/")
+    show("http://h_x~y/")
+    show("mailto:a b")
+    show("urn:a<b")
+    show("http://h/%41%7e")
+    show("http://h/a:b@c!$&'()*+,;=-._~")
+    show("http://h/?q/?x#f/?y")
+    show("http://u:p!$@h/")
+    show("http://h/caf\u00e9?\u00fc#\u65e5")
+    show("http://h\u00e9.com/")
+    return 0

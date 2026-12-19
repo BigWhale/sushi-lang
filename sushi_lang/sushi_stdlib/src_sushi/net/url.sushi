@@ -2,25 +2,29 @@
 net/url -- a Url split into its RFC 3986 parts, pure Sushi.
 
 The module ships as bundled .sushi source and is merged as a compilation unit
-when imported (`use <net/url>`). The split is LEXICAL: no name lookup, no
-percent decoding, and no address validation. A host is kept as written, and
-it can be a name as well as an address, so it is text and not an IpAddr. A
-caller that wants an IpAddr hands u.host to <net/ip> itself. This module does
-not import that one, so a program that only parses URLs does not compile the
-IPv6 parser.
+when imported (`use <net/url>`). The split is LEXICAL: no name lookup and no
+percent decoding. Each part is checked against its RFC 3986 alphabet, and a
+bracketed IP literal against the IPv6 and IPvFuture grammar, but a name host is
+not looked up. A host can be a name as well as an address, so it is text and
+not an IpAddr. A caller that wants an IpAddr hands u.host to <net/ip> itself.
+This module does not import that one, so a program that only parses URLs does
+not compile the IPv6 parser of <net/ip>.
 
 The query is the raw text after `?` rather than a list of pairs. Whether `&`
 or `;` separates them, and what a repeated key means, is the caller's policy
 and not this module's.
 
 The generic split follows RFC 3986. A scheme rule applies on top of it only
-where an RFC states one: RFC 9110 for http and https, and RFC 6455 for ws and
-wss. RFC 8089 gives no extra rule for file: `file:///x`, `file://host/x` and
-`file:/x` all follow the generic syntax.
+where an RFC states one: RFC 9110 for http and https, RFC 6455 for ws and
+wss, and RFC 8089 for file.
+
+A byte of 0x80 or more is accepted in the userinfo, a name host, the path, the
+query and the fragment: it is a UTF-8 character of an IRI (RFC 3987 2.2).
 
 Limitations: an absolute URL only, so a relative reference is refused. No
 percent decoding and no IDNA. A port is read as written and is not checked
-against the scheme.
+against the scheme. A port of 0 is refused, because the Url keeps 0 for "no
+port". No zone in an IPv6 literal (RFC 6874 is not part of RFC 3986).
 :##
 
 use <collections/strings>
@@ -39,11 +43,11 @@ public struct Url:
     bool authority
     ##: The userinfo before `@`, or empty when none was written. :##
     string userinfo
-    ##: The host, lowercased, with the brackets of an IPv6 literal removed. Empty when there is no authority or the authority has an empty host (RFC 3986 3.2.2). :##
+    ##: The host, lowercased except the hex digits of a `%XX` triplet, which are upper case (RFC 3986 6.2.2.1). An IPv6 literal loses its brackets; an IPvFuture literal keeps them. Empty when there is no authority or the authority has an empty host (RFC 3986 3.2.2). :##
     string host
     ##: The port as written, or 0 when none was written or the port is empty (RFC 3986 3.2.3). :##
     i32 port
-    ##: The path. An http, https, ws or wss URL gets `/` for an empty path; another scheme keeps it empty. :##
+    ##: The path. An http, https, ws or wss URL, and a file URL with an authority, get `/` for an empty path; another scheme keeps it empty. :##
     string path
     ##: The raw query after `?`, without the `?`, or empty when none. :##
     string query
@@ -66,6 +70,14 @@ public error UrlError:
     BadPort
     ##: An IPv6 literal opens a bracket it never closes. :##
     UnclosedHost
+    ##: The authority has more than one `@` (RFC 3986 3.2.1), or a ws or wss URL has a userinfo (RFC 6455 3). :##
+    BadAuthority
+    ##: A part holds a character that its RFC 3986 alphabet does not allow, or a `%` that two hex digits do not follow. :##
+    BadCharacter
+    ##: The text in brackets is not an IPv6 address or an IPvFuture literal (RFC 3986 3.2.2). :##
+    BadHost
+    ##: A ws or wss URL has a fragment, also an empty one (RFC 6455 3). :##
+    Fragment
 
 ##:
 The one-line text of a URL error.
@@ -80,6 +92,10 @@ public extend UrlError text() string:
         UrlError.NoHost -> return "no host"
         UrlError.BadPort -> return "bad port"
         UrlError.UnclosedHost -> return "unclosed host"
+        UrlError.BadAuthority -> return "bad authority"
+        UrlError.BadCharacter -> return "bad character"
+        UrlError.BadHost -> return "bad host"
+        UrlError.Fragment -> return "fragment not allowed"
 
 ##:
 Writes the error, the same text as `text()`.
@@ -96,16 +112,26 @@ extend UrlError with Display:
 ##:
 Parses an absolute URL into its parts.
 
-The split follows RFC 3986 3. The scheme and the host are lowercased; every
+The split follows RFC 3986 3. The scheme and the host are lowercased (the hex
+digits of a `%XX` triplet in the host are upper case, RFC 3986 6.2.2.1); every
 other part is kept as written. An authority can have an empty host
 (`file:///x`, RFC 3986 3.2.2 and RFC 8089 2) and an empty port (`h:`, RFC 3986
-3.2.3). Two scheme rules apply on top:
+3.2.3). Each part is checked against its alphabet (RFC 3986 3.2.1, 3.2.2, 3.3,
+3.4 and 3.5), a byte of 0x80 or more is accepted as an IRI character (RFC 3987
+2.2), and an authority has at most one `@` (RFC 3986 3.2.1). The text in
+brackets must be an IPv6 address or an IPvFuture literal (RFC 3986 3.2.2).
+The scheme rules apply on top:
 
 - http, https, ws and wss need an authority with a host that is not empty
   (RFC 9110 4.2.1 and 4.2.2, RFC 6455 3), else `UrlError.NoHost`.
 - http, https, ws and wss give the path `/` to an empty path (RFC 3986 6.2.3,
-  RFC 9110 4.2.3), so `http://host` and `http://host/` are one address. Every
+  RFC 9110 4.2.3), so `http://host` and `http://host/` are one address. A file
+  URL with an authority does the same (RFC 8089 2: the path is absolute). Every
   other scheme keeps its path exactly, and an empty path stays empty.
+- ws and wss refuse a fragment and a userinfo (RFC 6455 3).
+- http and https keep a userinfo. RFC 9110 4.2.4 says a recipient SHOULD treat
+  it as an error, not MUST, so the caller decides.
+- A port of 0 or above 65535 is refused, because the Url keeps 0 for "no port".
 
 - Parameter text: The URL to read.
 - Returns: The split URL.
@@ -134,39 +160,58 @@ public fn parse_url(string text) Url | UrlError:
 
     let string scheme = raw_scheme.lower()
     let bool web = is_web_scheme(scheme)
+    let bool socket = scheme == "ws" or scheme == "wss"
+    if (socket and hash < rest.len()):
+        return Result.Err(UrlError.Fragment)
+    if (not in_alphabet(query, QUERY_PART) or not in_alphabet(fragment, QUERY_PART)):
+        return Result.Err(UrlError.BadCharacter)
     if (not body.starts_with("//")):
         if (web):
             return Result.Err(UrlError.NoHost)
+        if (not in_alphabet(body, PATH_PART)):
+            return Result.Err(UrlError.BadCharacter)
         return Result.Ok(Url(scheme, false, "", "", 0, body.clone(), query.clone(), fragment.clone()))
 
     let string authority_and_path = body[2..]
     let i64 slash = authority_and_path.find("/").realise(authority_and_path.len())
     let string authority = authority_and_path[0..slash]
+    if (not in_alphabet(authority_and_path[slash..], PATH_PART)):
+        return Result.Err(UrlError.BadCharacter)
     let string path = authority_and_path[slash..].clone()
-    if (web and path.is_empty()):
+    if ((web or scheme == "file") and path.is_empty()):
         path := "/"
 
-    # The last `@` ends the userinfo. With no `@`, `sleft(-1)` is empty.
-    let i64 at = authority.find_last("@").realise(-1)
+    # One `@` at most ends the userinfo. With no `@`, `sleft(-1)` is empty.
+    let i64 at = authority.find("@").realise(-1)
+    if (at >= 0 and (socket or authority.find_last("@").realise(-1) != at)):
+        return Result.Err(UrlError.BadAuthority)
     let string userinfo = authority.sleft(at)
+    if (not in_alphabet(userinfo, USERINFO_PART)):
+        return Result.Err(UrlError.BadCharacter)
     let string hostport = authority[at + 1..]
 
     let string host = ""
     let i32 port = 0
     if (hostport.starts_with("[")):
         let (inner, tail) = hostport[1..].split_once("]").or_err(nom UrlError.UnclosedHost)??
-        host := inner.lower()
+        if (is_ipv6(inner)):
+            host := normal_host(inner)
+        elif (is_ip_future(inner)):
+            host := "[{normal_host(inner)}]"
+        else:
+            return Result.Err(UrlError.BadHost)
         if (not tail.is_empty()):
             if (not tail.starts_with(":")):
                 return Result.Err(UrlError.BadPort)
             port := read_port(tail[1..])??
     else:
-        match hostport.split_once(":"):
-            Maybe.Some((name, digits)) ->
-                host := name.lower()
-                port := read_port(digits)??
-            Maybe.None ->
-                host := hostport.lower()
+        let i64 colon = hostport.find(":").realise(hostport.len())
+        let string name = hostport[0..colon]
+        if (not in_alphabet(name, NAME_PART)):
+            return Result.Err(UrlError.BadCharacter)
+        host := normal_host(name)
+        if (colon < hostport.len()):
+            port := read_port(hostport[colon + 1..])??
 
     if (web and host.is_empty()):
         return Result.Err(UrlError.NoHost)
@@ -189,12 +234,13 @@ public extend Url port_or_default() Maybe@(i32):
 Whether the host was written as a bracketed IPv6 literal.
 
 The brackets are not kept, so this is the only way to tell an IPv6 literal
-from a name after parsing.
+from a name after parsing. An IPvFuture literal keeps its brackets in `host`,
+and it is not an IPv6 literal.
 
-- Returns: True when the host was bracketed.
+- Returns: True when the host was a bracketed IPv6 address.
 :##
 public extend Url host_is_ipv6_literal() bool:
-    return self.host.contains(":")
+    return self.host.contains(":") and not self.host.starts_with("[")
 
 ##:
 The URL rebuilt as canonical text.
@@ -204,7 +250,8 @@ written when `authority` is true, also for an empty host, so `file:///x` comes
 back as `file:///x` and `mailto:a@b` comes back without `//`. A port of 0 (none
 written, or empty) and a port equal to the scheme's default are dropped with
 their `:` (RFC 3986 3.2.3 and 6.2.3). An empty userinfo, query or fragment
-writes no delimiter, and an IPv6 host is bracketed again.
+writes no delimiter, and an IPv6 host is bracketed again. An IPvFuture host
+already holds its brackets.
 
 - Returns: The URL as text.
 :##
@@ -319,3 +366,203 @@ fn read_port(string text) i32 | UrlError:
     if (value < 1 or value > 65535):
         return Result.Err(UrlError.BadPort)
     return Result.Ok(value as i32)
+
+##: The alphabet of a name host: unreserved characters, sub-delims and `%XX` (RFC 3986 3.2.2). :##
+const i32 NAME_PART = 0
+##: The alphabet of a userinfo: a name host's alphabet and `:` (RFC 3986 3.2.1). :##
+const i32 USERINFO_PART = 1
+##: The alphabet of a path: a userinfo's alphabet, `@` and `/` (RFC 3986 3.3). :##
+const i32 PATH_PART = 2
+##: The alphabet of a query or a fragment: a path's alphabet and `?` (RFC 3986 3.4, 3.5). :##
+const i32 QUERY_PART = 3
+
+##:
+Whether each character of a text is in the alphabet of one part.
+
+A `%` must have two hex digits after it. A byte of 0x80 or more is part of a
+UTF-8 character of an IRI (RFC 3987 2.2) and is accepted in every part.
+
+- Parameter text: The text of the part.
+- Parameter part: `NAME_PART`, `USERINFO_PART`, `PATH_PART` or `QUERY_PART`.
+- Returns: True when every character is allowed.
+:##
+fn in_alphabet(string text, i32 part) bool:
+    let u8[] bytes = text.as_bytes()
+    let i64 n = text.size()
+    let i64 i = 0
+    while (i < n):
+        let u8 c = bytes[i]
+        if (c == a'%'):
+            if (n - i < 3):
+                return false
+            if (not (bytes[i + 1].is_ascii_hex() and bytes[i + 2].is_ascii_hex())):
+                return false
+            i := i + 3
+        elif (allowed(c, part)):
+            i := i + 1
+        else:
+            return false
+    return true
+
+##:
+Whether one byte that is not `%` is allowed in a part.
+
+- Parameter c: The byte.
+- Parameter part: `NAME_PART`, `USERINFO_PART`, `PATH_PART` or `QUERY_PART`.
+- Returns: True when the part allows the byte.
+:##
+fn allowed(u8 c, i32 part) bool:
+    if (c >= 128 or is_unreserved(c) or is_sub_delim(c)):
+        return true
+    if (part == NAME_PART):
+        return false
+    if (c == a':'):
+        return true
+    if (part == USERINFO_PART):
+        return false
+    if (c == a'@' or c == a'/'):
+        return true
+    return part == QUERY_PART and c == a'?'
+
+##:
+Whether a byte is unreserved: a letter, a digit, `-`, `.`, `_` or `~` (RFC 3986 2.3).
+
+- Parameter c: The byte.
+- Returns: True when the byte is unreserved.
+:##
+fn is_unreserved(u8 c) bool:
+    return c.is_ascii_alnum() or c == a'-' or c == a'.' or c == a'_' or c == a'~'
+
+##:
+Whether a byte is a sub-delim: one of `!$&'()*+,;=` (RFC 3986 2.2).
+
+- Parameter c: The byte.
+- Returns: True when the byte is a sub-delim.
+:##
+fn is_sub_delim(u8 c) bool:
+    match c:
+        a'!' | a'$' | a'&' | a'\x27' | a'(' | a')' | a'*' | a'+' | a',' | a';' | a'=' -> return true
+        _ -> return false
+
+##:
+The host in its normal form (RFC 3986 6.2.2.1): ASCII letters in lower case,
+but the two hex digits of each `%XX` triplet in upper case. A byte of 0x80 or
+more does not change.
+
+- Parameter text: The host as written. Each `%` has two hex digits after it.
+- Returns: The normal form.
+:##
+fn normal_host(string text) string:
+    let u8[] out = from([0; text.size()])
+    let u8[] bytes = text.as_bytes()
+    let i64 hex_left = 0
+    foreach(i in 0..text.size()):
+        let u8 b = bytes[i]
+        if (hex_left > 0):
+            out[i] := b.to_ascii_upper()
+            hex_left := hex_left - 1
+        else:
+            out[i] := b.to_ascii_lower()
+            if (b == a'%'):
+                hex_left := 2
+    return string.from_bytes(nom out).realise("")
+
+##:
+Whether a text is an IPv6address of RFC 3986 3.2.2.
+
+Eight groups of one to four hex digits, or fewer with one `::` in place of one
+or more groups. The last two groups can be a dotted IPv4 address.
+
+- Parameter text: The text in the brackets.
+- Returns: True when the text is an IPv6 address.
+:##
+fn is_ipv6(string text) bool:
+    let u8[] bytes = text.as_bytes()
+    let i64 n = text.size()
+    let i64 i = 0
+    let i64 groups = 0
+    let bool gap = false
+    if (n >= 2 and bytes[0] == a':' and bytes[1] == a':'):
+        gap := true
+        i := 2
+    while (i < n):
+        let i64 start = i
+        while (i < n and bytes[i].is_ascii_hex()):
+            i := i + 1
+        if (i < n and bytes[i] == a'.'):
+            if (not is_dotted_quad(text, start)):
+                return false
+            groups := groups + 2
+            i := n
+        else:
+            if (i - start < 1 or i - start > 4):
+                return false
+            groups := groups + 1
+            if (i < n):
+                if (bytes[i] != a':'):
+                    return false
+                i := i + 1
+                if (i == n):
+                    return false
+                if (bytes[i] == a':'):
+                    if (gap):
+                        return false
+                    gap := true
+                    i := i + 1
+    if (gap):
+        return groups <= 7
+    return groups == 8
+
+##:
+Whether the end of a text, from one offset, is a dotted IPv4 address: four
+decimal numbers of 0 to 255 with no leading zero (RFC 3986 3.2.2, `dec-octet`).
+
+- Parameter text: The text.
+- Parameter start: The byte offset of the first number.
+- Returns: True when the rest of the text is a dotted IPv4 address.
+:##
+fn is_dotted_quad(string text, i64 start) bool:
+    let u8[] bytes = text.as_bytes()
+    let i64 n = text.size()
+    let i64 i = start
+    let i64 parts = 0
+    while (true):
+        let i64 first = i
+        let i32 value = 0
+        while (i < n and bytes[i].is_ascii_digit()):
+            if (i - first == 3):
+                return false
+            value := value * 10 + ((bytes[i] - a'0') as i32)
+            i := i + 1
+        let i64 digits = i - first
+        if (digits == 0 or value > 255 or (digits > 1 and bytes[first] == a'0')):
+            return false
+        parts := parts + 1
+        if (i == n):
+            return parts == 4
+        if (bytes[i] != a'.' or parts == 4):
+            return false
+        i := i + 1
+
+##:
+Whether a text is an IPvFuture literal of RFC 3986 3.2.2: `v`, one or more hex
+digits, `.`, then one or more unreserved characters, sub-delims or `:`.
+
+- Parameter text: The text in the brackets.
+- Returns: True when the text is an IPvFuture literal.
+:##
+fn is_ip_future(string text) bool:
+    let u8[] bytes = text.as_bytes()
+    let i64 n = text.size()
+    if (n < 4 or bytes[0].to_ascii_lower() != a'v'):
+        return false
+    let i64 i = 1
+    while (i < n and bytes[i].is_ascii_hex()):
+        i := i + 1
+    if (i == 1 or i >= n - 1 or bytes[i] != a'.'):
+        return false
+    foreach(k in i + 1..n):
+        let u8 c = bytes[k]
+        if (not (is_unreserved(c) or is_sub_delim(c) or c == a':')):
+            return false
+    return true

@@ -1,0 +1,16 @@
+# The four refusals of issue 1542 each have one stable line, and Display gives
+# the same text.
+# EXPECT_STDOUT_EXACT: "bad authority | bad authority\nbad character | bad character\nbad host | bad host\nfragment not allowed | fragment not allowed\n"
+# EXPECT_NO_LEAKS: true
+
+use <net/url>
+
+fn show(UrlError e) ~:
+    println("{e.text()} | {e}")
+
+fn main() i32:
+    show(UrlError.BadAuthority)
+    show(UrlError.BadCharacter)
+    show(UrlError.BadHost)
+    show(UrlError.Fragment)
+    return 0
