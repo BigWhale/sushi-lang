@@ -222,6 +222,10 @@ class ExpressionScanner:
             (getattr(generic_func, "unit_name", None), function_name, type_args))
         self._record_function_site(generic_func, function_name, type_args,
                                    getattr(call, "loc", None))
+        # A written type argument names its instances as a written `let` type does: the
+        # call can be the only place in the program that names them (#1573).
+        for written in call.type_args:
+            self.collect_type(written, site=call.type_args_loc)
         self._collect_substituted_signature(generic_func, type_args, function_name)
 
     def _record_function_site(self, generic_func, name: str, type_args, loc) -> None:

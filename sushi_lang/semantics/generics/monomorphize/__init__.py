@@ -193,7 +193,12 @@ class Monomorphizer:
             else:
                 bound = [(None, type_args[position])] if position < len(type_args) else []
             for pack_index, arg in bound:
-                if report:
+                refusal = self._refusal_in(arg)
+                if refusal is not None:
+                    if report:
+                        self.constraint_validator.reporter.offer_again(refusal)
+                    held = False
+                elif report:
                     held = self.constraint_validator.validate_all_constraints(
                         param, arg, span, filename, note=note, pack_index=pack_index,
                         required_by=required_by)
@@ -214,6 +219,21 @@ class Monomorphizer:
                     offered += reporter.errors_offered - counted
                 self.refuse(key, offered)
         return valid
+
+    def _refusal_in(self, arg: Type) -> Optional[Counter]:
+        """The error codes of a refused instance that `arg` names, or None. That refusal is
+        the one diagnostic of the fault: an instance with no type meets no constraint."""
+        from sushi_lang.semantics.generics.extension_targets import instantiation_key
+        from sushi_lang.semantics.generics.types import GenericTypeRef
+        from sushi_lang.semantics.type_walk import walk_named_types
+        if not self._refused:
+            return None
+        for inner in walk_named_types(arg, through_declarations=False):
+            if isinstance(inner, GenericTypeRef):
+                refusal = self._refused.get(instantiation_key(inner.base_name, inner.type_args))
+                if refusal is not None:
+                    return refusal
+        return None
 
     def in_refused_copy(self, key: object) -> bool:
         """The copy that names `key` is a copy of a template whose check refused it.

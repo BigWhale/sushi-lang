@@ -1,0 +1,35 @@
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# Each element of a type pack can name an instance first (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+enum Opt@(T):
+    Has(T)
+    Non
+
+extend@(T: Named) Opt@(T) with Named:
+    static fn name() string:
+        return "opt of {T.name()}"
+
+fn all@(...Ts: Named)(...Ts xs) ~:
+    let i32 n = 0
+    expand(x in xs):
+        x
+        n := n + 1
+    println(n)
+
+fn main() i32:
+    all@(Box@(i32), Opt@(i32))(Box(1), Opt.Has(2))
+    return 0

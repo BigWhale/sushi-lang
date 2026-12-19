@@ -1,0 +1,16 @@
+public perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+public struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+public fn show@(T: Named)() ~:
+    println(T.name())

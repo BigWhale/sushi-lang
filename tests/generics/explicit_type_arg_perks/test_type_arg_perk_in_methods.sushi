@@ -1,0 +1,55 @@
+# EXPECT_STDOUT_EXACT: "list of i32\nopt of i32\nbox of i32\nopt of box of i32\nopt of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# A call in an extension, a perk implementation, a default body and a lambda (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+enum Opt@(T):
+    Has(T)
+    Non
+
+extend@(T: Named) Opt@(T) with Named:
+    static fn name() string:
+        return "opt of {T.name()}"
+
+extend@(T: Named) List@(T) with Named:
+    static fn name() string:
+        return "list of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+perk Say:
+    fn say() ~
+    fn again() ~:
+        show@(Opt@(Box@(i32)))()
+
+extend i32 tell() ~:
+    show@(List@(i32))()
+
+extend@(T: Named) Box@(T) tell() ~:
+    show@(Opt@(T))()
+
+extend i32 with Say:
+    fn say() ~:
+        show@(Box@(Self))()
+
+fn main() i32:
+    3.tell()
+    Box(1).tell()
+    3.say()
+    3.again()
+    let fn() -> ~ f = |~| show@(Opt@(i32))()
+    f()
+    return 0

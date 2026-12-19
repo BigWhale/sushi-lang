@@ -1,0 +1,25 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# An instance in a type argument that its own constraint refuses has one diagnostic (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+struct Tight@(T: Named):
+    T x
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(Tight@(bool)))()
+    return 0

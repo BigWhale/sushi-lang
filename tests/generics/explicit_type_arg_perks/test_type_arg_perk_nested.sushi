@@ -1,0 +1,41 @@
+# EXPECT_STDOUT_EXACT: "box of box of i32\nbox of opt of list of i32\narray of box of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# Each nested instance in the type argument gets its perk implementation (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T x
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+enum Opt@(T):
+    Has(T)
+    Non
+
+extend@(T: Named) Opt@(T) with Named:
+    static fn name() string:
+        return "opt of {T.name()}"
+
+extend@(T: Named) List@(T) with Named:
+    static fn name() string:
+        return "list of {T.name()}"
+
+extend@(T: Named) T[] with Named:
+    static fn name() string:
+        return "array of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Box@(Box@(i32)))()
+    show@(Box@(Opt@(List@(i32))))()
+    show@(Box@(i32)[])()
+    return 0

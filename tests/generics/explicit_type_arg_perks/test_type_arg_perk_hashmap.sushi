@@ -1,0 +1,22 @@
+# EXPECT_STDOUT_EXACT: "map of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# Only the type argument of the call names HashMap@(i32, string) (#1573).
+use <collections/hashmap>
+
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+extend@(K: Named, V) HashMap@(K, V) with Named:
+    static fn name() string:
+        return "map of {K.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(HashMap@(i32, string))()
+    return 0

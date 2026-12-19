@@ -1,0 +1,18 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# The constraint of an instance is checked when the callee has none (#1573).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Tight@(T: Named):
+    T x
+
+fn any@(T)() ~:
+    println("any")
+
+fn main() i32:
+    any@(Tight@(bool))()
+    return 0
