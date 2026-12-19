@@ -14,7 +14,7 @@ from sushi_lang.semantics.generics.tuples import TUPLE_BASE
 from sushi_lang.semantics.typesys import (
     Type, BuiltinType, UnknownType, ArrayType, DynamicArrayType, StructType, EnumType,
     ReferenceType, IteratorType)
-from sushi_lang.semantics.type_resolution import resolve_unknown_type
+from sushi_lang.semantics.type_resolution import names_undeclared_type, resolve_unknown_type
 from sushi_lang.semantics.passes.types.visibility import (
     built_in_generic_unreachable, name_was_refused,
     reject_private_type)
@@ -122,25 +122,17 @@ def names_no_type(validator: 'TypeValidator', type_obj: Optional[Type]) -> bool:
     constructor takes an instance from it. The answer reads the type and the tables
     alone, so the order in which the declarations are checked does not change it.
     """
-    from sushi_lang.semantics.generics.types import GenericTypeRef
     from sushi_lang.semantics.type_walk import walk_named_types
 
-    structs = validator.struct_table.by_name
-    enums = validator.enum_table.by_name
-    for held in walk_named_types(type_obj, through_declarations=False):
-        if isinstance(held, UnknownType):
-            if held.name not in structs and held.name not in enums:
-                return True
-        elif isinstance(held, GenericTypeRef):
-            if (held.base_name != TUPLE_BASE
-                    and held.base_name not in validator.generic_enum_table.by_name
-                    and held.base_name not in validator.generic_struct_table.by_name):
-                return True
-        elif isinstance(held, IteratorType) and held.base_name is not None:
-            # The compiler's own type: no table holds it, and the import gates the name.
-            if built_in_generic_unreachable(validator, held.base_name, held.namespace):
-                return True
-    return False
+    if names_undeclared_type(type_obj, validator.struct_table.by_name,
+                             validator.enum_table.by_name,
+                             validator.generic_struct_table.by_name,
+                             validator.generic_enum_table.by_name):
+        return True
+    # The compiler's own type: no table holds it, and the import gates the name.
+    return any(isinstance(held, IteratorType) and held.base_name is not None
+               and built_in_generic_unreachable(validator, held.base_name, held.namespace)
+               for held in walk_named_types(type_obj, through_declarations=False))
 
 
 def reject_unusable_hashmap_keys(validator: 'TypeValidator', type_obj: Optional[Type],

@@ -68,14 +68,18 @@ def resolve_generic_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRe
         return None
     typed: TypedArguments = NOTHING_TYPED
     if written_args:
+        # A written type argument is a written type, with the one check of each written type
+        # (#1582). An instance over a refused argument is no second fault.
+        from sushi_lang.semantics.passes.types.utils import validate_type_name
+        args = tuple(validator.written_type(arg) for arg in written_args)
+        offered = validator.errors_offered()
+        refused = [validate_type_name(validator, arg, node.target.type_args_loc or ref.loc)
+                   for arg in args]
+        if any(refused) or validator.errors_offered() != offered:
+            walk_unchecked(validator, node.args, typed)
+            return None
         type_args = resolve_explicit_type_args(
-            tuple(validator.written_type(arg) for arg in written_args),
-            validator.struct_table, validator.enum_table)
-        # A written type argument is a written type: the key rule of each HashMap in it
-        # is judged here, one time. The copy of the template judges nothing again.
-        from sushi_lang.semantics.passes.types.utils import reject_unusable_hashmap_keys
-        for arg in type_args:
-            reject_unusable_hashmap_keys(validator, arg, node.target.type_args_loc or ref.loc)
+            args, validator.struct_table, validator.enum_table)
     else:
         if any([reject_misplaced_spread(validator, arg) for arg in node.args]):
             return None

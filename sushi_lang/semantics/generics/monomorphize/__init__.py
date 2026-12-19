@@ -159,8 +159,15 @@ class Monomorphizer:
         template to that position's span (`error_types.error_parameters`). Its argument
         must be an error type (E3), and a refusal is CE2084 at the instance, with a note
         at the template.
+
+        An argument that names no type is refused with no diagnostic, and it does not stop
+        the analysis: the typecheck pass gives CE2001 where the name is written (#1582).
         """
         if key is not None and key in self._refused:
+            return False
+        if any(self._names_no_type(arg) for arg in type_args):
+            if report and key is not None:
+                self.refuse(key, Counter())
             return False
         validator = self.constraint_validator
         if (report and validator is not None and not validator.reporter.muted
@@ -219,6 +226,14 @@ class Monomorphizer:
                     offered += reporter.errors_offered - counted
                 self.refuse(key, offered)
         return valid
+
+    def _names_no_type(self, arg: Type) -> bool:
+        """Does `arg` hold a name that no table of the program holds?"""
+        if self.struct_table is None or self.enum_table is None:
+            return False
+        from sushi_lang.semantics.type_resolution import names_undeclared_type
+        return names_undeclared_type(arg, self.struct_table.by_name, self.enum_table.by_name,
+                                     self.generic_structs or {}, self.generic_enums or {})
 
     def _refusal_in(self, arg: Type) -> Optional[Counter]:
         """The error codes of a refused instance that `arg` names, or None. That refusal is

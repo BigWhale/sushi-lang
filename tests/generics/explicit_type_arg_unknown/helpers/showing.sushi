@@ -1,0 +1,8 @@
+public perk Named:
+    static fn name() string
+
+public fn any@(T)() ~:
+    println("any")
+
+public fn show@(T: Named)() ~:
+    println(T.name())

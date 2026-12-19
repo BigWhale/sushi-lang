@@ -246,3 +246,26 @@ def contains_unresolvable_unknown_type(
         isinstance(reached, UnknownType) and isinstance(resolve(reached), UnknownType)
         for reached in walk_named_types(ty, resolve=resolve)
     )
+
+
+def names_undeclared_type(ty: Optional['Type'], structs, enums,
+                          generic_structs, generic_enums) -> bool:
+    """Does a WRITTEN type hold a name that no table holds: a name that CE2001 refuses?
+
+    Unlike `contains_unresolvable_unknown_type`, it reads the base of a generic instance
+    too (`Nope@(i32)`), and it does not enter a declaration.
+    """
+    from sushi_lang.semantics.generics.tuples import TUPLE_BASE
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    from sushi_lang.semantics.type_walk import walk_named_types
+    from sushi_lang.semantics.typesys import UnknownType
+
+    for held in walk_named_types(ty, through_declarations=False):
+        if isinstance(held, UnknownType):
+            if held.name not in structs and held.name not in enums:
+                return True
+        elif isinstance(held, GenericTypeRef):
+            if (held.base_name != TUPLE_BASE and held.base_name not in generic_enums
+                    and held.base_name not in generic_structs):
+                return True
+    return False

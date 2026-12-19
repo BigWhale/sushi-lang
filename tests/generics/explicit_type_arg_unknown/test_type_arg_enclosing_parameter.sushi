@@ -1,0 +1,27 @@
+# EXPECT_STDOUT_EXACT: "i32\nbox of i32\n"
+# EXPECT_RUNTIME_EXIT: 0
+# A type parameter of the enclosing generic function is a type (#1582).
+perk Named:
+    static fn name() string
+
+extend i32 with Named:
+    static fn name() string:
+        return "i32"
+
+struct Box@(T):
+    T v
+
+extend@(T: Named) Box@(T) with Named:
+    static fn name() string:
+        return "box of {T.name()}"
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn both@(T: Named)() ~:
+    show@(T)()
+    show@(Box@(T))()
+
+fn main() i32:
+    both@(i32)()
+    return 0

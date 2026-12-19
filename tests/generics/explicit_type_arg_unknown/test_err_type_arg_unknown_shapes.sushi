@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CE2001, CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# An unknown name in an array, a function type and a tuple: one CE2001 for each (#1582).
+fn any@(T)() ~:
+    println("any")
+
+fn main() i32:
+    any@(Nope[])()
+    any@(fn(Nope) -> i32)()
+    any@((i32, Nope))()
+    return 0

@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# The signature of the callee names a constrained instance over the unknown name (#1582).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn none@(T: Named)() Maybe@(Tight@(T)):
+    return Maybe.None
+
+fn main() i32:
+    none@(Nope@(i32))()
+    return 0

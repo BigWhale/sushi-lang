@@ -1,0 +1,8 @@
+# EXPECT_ERROR_CODES_EXACT: CE2102
+# EXPECT_STDERR_CONTAINS: add `use <encoding/json>`
+# EXPECT_STDERR_LACKS: also needs
+# Each level of `List` and `Maybe` has its implementation in the module (#1583).
+fn main() i32:
+    let List@(List@(Maybe@(i32))) q = List.from_json("[]")
+    println(q.len())
+    return 0

@@ -1,0 +1,14 @@
+# EXPECT_ERROR_CODES_EXACT: CE4006
+# A declared type that does not implement the perk is CE4006, as before (#1582).
+perk Named:
+    static fn name() string
+
+struct Plain:
+    i32 v
+
+fn show@(T: Named)() ~:
+    println(T.name())
+
+fn main() i32:
+    show@(Plain)()
+    return 0

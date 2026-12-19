@@ -1,0 +1,14 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001
+# EXPECT_STDERR_CONTAINS: unknown type 'Nope'
+# A written parameter type follows the same rule: no CE4006 for a name that is no type (#1582).
+perk Named:
+    static fn name() string
+
+struct Tight@(T: Named):
+    T v
+
+fn take(peek Tight@(Nope@(i32)) t) ~:
+    println("take {t.v.x}")
+
+fn main() i32:
+    return 0
