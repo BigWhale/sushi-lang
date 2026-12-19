@@ -1,0 +1,47 @@
+##:
+encoding/bytes -- the byte helpers that the text decoders share. Only `<encoding/json>` and
+`<encoding/toml>` use this unit.
+:##
+
+##:
+Gives the byte at an index as an `i64`, or -1 past the end.
+
+- Parameter buf: The input.
+- Parameter i: The index.
+- Returns: The byte, or -1.
+:##
+public fn byte_at(u8[] buf, i64 i) i64:
+    if (i < buf.len()):
+        return buf[i] as i64
+    return -1
+
+##:
+Tells if a byte is a decimal digit.
+
+- Parameter b: The byte, or -1.
+- Returns: True for `0` to `9`.
+:##
+public fn is_digit(i64 b) bool:
+    return b >= 0x30 and b <= 0x39
+
+##:
+Appends the UTF-8 bytes of a code point.
+
+- Parameter out: The bytes.
+- Parameter cp: The code point: not a surrogate, and not above 0x10FFFF.
+:##
+public fn push_utf8(poke u8[] out, i64 cp) ~:
+    if (cp < 0x80):
+        out.push(cp as u8)
+    elif (cp < 0x800):
+        out.push((0xc0 | (cp >> 6)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    elif (cp < 0x10000):
+        out.push((0xe0 | (cp >> 12)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)
+    else:
+        out.push((0xf0 | (cp >> 18)) as u8)
+        out.push((0x80 | ((cp >> 12) & 0x3f)) as u8)
+        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
+        out.push((0x80 | (cp & 0x3f)) as u8)

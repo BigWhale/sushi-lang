@@ -50,6 +50,7 @@ SOURCE_STDLIB_MODULES: Dict[str, Path] = {
     "default": _SRC_SUSHI_ROOT / "default.sushi",
     "encoding/base64": _SRC_SUSHI_ROOT / "encoding" / "base64.sushi",
     "encoding/binary": _SRC_SUSHI_ROOT / "encoding" / "binary.sushi",
+    "encoding/bytes": _SRC_SUSHI_ROOT / "encoding" / "bytes.sushi",
     "encoding/crc32": _SRC_SUSHI_ROOT / "encoding" / "crc32.sushi",
     "encoding/hex": _SRC_SUSHI_ROOT / "encoding" / "hex.sushi",
     "encoding/json": _SRC_SUSHI_ROOT / "encoding" / "json.sushi",

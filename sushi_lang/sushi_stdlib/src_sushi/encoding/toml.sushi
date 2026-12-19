@@ -14,6 +14,7 @@ hold: a key two times in one table, or a date or a time out of its range.
 
 use <collections/string_builder>
 use <default>
+use <encoding/bytes>
 
 ##: The nesting limit of the decoder: arrays, inline tables and tables. :##
 const i64 MAX_DEPTH = 128
@@ -1040,18 +1041,6 @@ fn new_arena(i64 depth) Arena:
     return Arena(tables, groups, 0)
 
 ##:
-Gives the byte at an index as an `i64`, or -1 past the end.
-
-- Parameter buf: The input.
-- Parameter i: The index.
-- Returns: The byte, or -1.
-:##
-fn byte_at(u8[] buf, i64 i) i64:
-    if (i < buf.len()):
-        return buf[i] as i64
-    return -1
-
-##:
 Moves the cursor one byte, and counts the line and the column.
 
 - Parameter buf: The input.
@@ -1098,15 +1087,6 @@ below 0x20 except the tab, and 0x7f.
 :##
 fn is_control(i64 b) bool:
     return (b >= 0 and b < 0x20 and b != 0x09) or b == 0x7f
-
-##:
-Tells if a byte is a decimal digit.
-
-- Parameter b: The byte.
-- Returns: True for `0` to `9`.
-:##
-fn is_digit(i64 b) bool:
-    return b >= 0x30 and b <= 0x39
 
 ##:
 Gives the value of a hex digit.
@@ -1217,28 +1197,6 @@ Makes a string from a part of the input, with no check: the part is valid UTF-8.
 :##
 fn slice_string(u8[] buf, i64 start, i64 end) string:
     return string.from_bytes(nom buf[start..end].clone()).realise("")
-
-##:
-Appends the UTF-8 bytes of a code point.
-
-- Parameter out: The bytes.
-- Parameter cp: The code point: not a surrogate, and not above 0x10FFFF.
-:##
-fn push_utf8(poke u8[] out, i64 cp) ~:
-    if (cp < 0x80):
-        out.push(cp as u8)
-    elif (cp < 0x800):
-        out.push((0xc0 | (cp >> 6)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
-    elif (cp < 0x10000):
-        out.push((0xe0 | (cp >> 12)) as u8)
-        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
-    else:
-        out.push((0xf0 | (cp >> 18)) as u8)
-        out.push((0x80 | ((cp >> 12) & 0x3f)) as u8)
-        out.push((0x80 | ((cp >> 6) & 0x3f)) as u8)
-        out.push((0x80 | (cp & 0x3f)) as u8)
 
 ##:
 Reads one escape of a basic string and appends its bytes. The cursor is at the backslash.

@@ -1,0 +1,29 @@
+# `<encoding/json>` and `<encoding/toml>` share `<encoding/bytes>`. The import of a codec
+# does not bring the names of that unit: a program can declare its own functions with the
+# same names, and both codecs still decode a digit and an escape.
+# EXPECT_STDOUT_EXACT: "own 7 true 1\njson [42,"é😀"]\ntoml 42 é😀\n"
+# EXPECT_NO_LEAKS: true
+
+use <encoding/json> as json
+use <encoding/toml> as toml
+
+fn byte_at(i64 i) i64:
+    return i + 7
+
+fn is_digit(string s) bool:
+    return s == "7"
+
+fn push_utf8(poke i64[] out) ~:
+    out.push(1)
+
+fn main() i32:
+    let i64[] out = from([])
+    push_utf8(poke out)
+    println("own {byte_at(0)} {is_digit("7")} {out.len()}")
+    match json.decode("[42, \"\\u00e9\\ud83d\\ude00\"]"):
+        Result.Ok(v) -> println("json {v}")
+        Result.Err(e) -> println("error {e}")
+    match toml.decode("n = 42\ns = \"\\u00e9\\U0001f600\"\n"):
+        Result.Ok(t) -> println("toml {t.get_int("n").realise(0)} {t.get_str("s").realise("?")}")
+        Result.Err(e) -> println("error {e}")
+    return 0
