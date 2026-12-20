@@ -1,0 +1,12 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405
+# A write through a `let poke` stores an owned string, so the later `let` is a move (#1594).
+
+fn main() i32:
+    let string s = "ab"
+    if (true):
+        let poke string r = s
+        r := "z".repeat(4)
+    let string p = s
+    s := s.concat("x".repeat(300))
+    println("{s.size()} [{p}]")
+    return 0

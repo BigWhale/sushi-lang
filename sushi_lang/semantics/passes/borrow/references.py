@@ -91,6 +91,8 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
             return
     if reject_a_second_writer(checker, owner_state, is_poke, span, siblings):
         return
+    if is_poke:
+        owner_state.lend_for_write()
     if is_poke and writes:
         # A writer invalidates every value binding read out of the owner, as `f(poke x)`
         # does (#242).

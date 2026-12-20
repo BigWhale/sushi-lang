@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405
+# A `poke` binder of a match can store an owned string, so the later `let` is a move (#1594).
+
+fn main() i32:
+    let string s = "ab"
+    match (s, 1):
+        (poke r, _) -> r := "z".repeat(4)
+    let string p = s
+    s := s.concat("x".repeat(300))
+    println("{s.size()} [{p}]")
+    return 0

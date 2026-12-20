@@ -125,6 +125,11 @@ class BorrowState:
     # The `let` as written in an `expand` body, when this is one of its copies (#1022).
     written: Optional[WrittenLet] = None
 
+    def lend_for_write(self) -> None:
+        """A `poke` borrow can store any value in the variable, so a literal it was bound
+        to no longer answers for it (`owns_no_heap`, #1594)."""
+        self.owns_no_heap = False
+
     @property
     def is_borrowed(self) -> bool:
         """Returns True if variable has any active borrows."""
