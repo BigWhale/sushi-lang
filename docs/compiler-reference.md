@@ -661,15 +661,16 @@ What the LTO build does:
 
 **The automatic LTO build.** At `--opt O2` and `O3`, a one-file program that imports no
 module that is written in Sushi gets the LTO build with no flag, when it calls a method of
-the standard library that is written in Sushi (`s.upper()`, `xs.map(f)`). An import of
-another module, for example `use <collections/hashmap>`, does not change this. Such a method
-adds its module as a second unit, and the LTO build lets the optimizer inline the methods of
-the standard library, as in a program of one unit. This build keeps the linkage of each
-symbol, so the optimizer gets the same module as in a program of one unit. The rule does not apply to a program with a second unit of its
-own, with an import of a module that is written in Sushi, or with a source library: ask for
-`--lto` there. It does not apply at `O1`, where the LTO build gains almost nothing.
-`--keep-object`, `--no-incremental`, `--dump-ll` and `--write-ll` take the monolithic path
-instead.
+the standard library that is written in Sushi (`s.upper()`, `xs.map(f)`). The module of the
+method is then a second unit of the program, and the LTO build lets the optimizer inline the
+methods of the standard library, as in a program of one unit. This build keeps the linkage of
+each symbol, so the optimizer gets the same module as in a program of one unit. An import of
+another module, for example `use <collections/hashmap>`, does not change this.
+
+The rule does not apply to a program with a second unit of its own, with an import of a
+module that is written in Sushi, or with a source library: ask for `--lto` there. It does not
+apply at `O1`, where the LTO build gains almost nothing. `--keep-object`, `--no-incremental`,
+`--dump-ll` and `--write-ll` take the monolithic path instead.
 
 ### Recommendations
 
