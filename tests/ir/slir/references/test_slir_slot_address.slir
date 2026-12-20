@@ -1,0 +1,62 @@
+unit test_slir_slot_address
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: HashMap@(i32, i32[])           // m
+    let _2: i32[]
+    let _3: i32[]*
+    let _4: i32[]                          // xs
+    let _5: ~
+    let _6: i32[]
+    let _7: i32[] view                     // view
+    let _8: i64
+    let _9: u64
+    let _10: bool
+    let _11: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin HashMap.new()
+    StorageLive(_2)
+    _2 = []
+    StorageLive(_3)
+    _3 = call builtin hashmap.address_of.get_or_insert(copy _1 @inout, const 1_i32 @owned, move _2 @owned)
+    StorageLive(_4)
+    BeginBorrow(b0, _1, poke)
+    BeginBorrow(b1, _3, poke)
+    _4 = ref poke (*_3)
+    StorageDead(_2)
+    StorageLive(_5)
+    _5 = call builtin array.push(copy _4 @inout, const 2_i32 @owned)
+    EndBorrow(b0)
+    EndBorrow(b1)
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = []
+    StorageLive(_7)
+    _7 = call builtin hashmap.get_or_insert(copy _1 @inout, const 1_i32 @owned, move _6 @owned)
+    BeginBorrow(b2, _1, peek, for _7)
+    StorageDead(_6)
+    StorageLive(_8)
+    _8 = len(_7)
+    _9 = copy _8 as u64
+    _10 = const 0_u64 < copy _9
+    switchInt(copy _10) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2020(const 0_i64, copy _8)
+
+  bb2:
+    StorageLive(_11)
+    _11 = call builtin println@(i32)(copy (_7[const 0_i64]) @guaranteed)
+    EndBorrow(b2)
+    StorageDead(_11)
+    StorageDead(_8)
+    _0 = const 0_i32
+    StorageDead(_7)
+    StorageDead(_4)
+    StorageDead(_3)
+    Drop(_1)
+    StorageDead(_1)
+    return
+}

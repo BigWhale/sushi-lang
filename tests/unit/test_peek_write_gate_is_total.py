@@ -14,6 +14,7 @@ CASES = {
     "push":          ("i32[]", "r.push(9)", ""),
     "pop":           ("List@(i32)", "r.pop()", ""),
     "insert":        ("List@(i32)", "r.insert(0, 5)", ""),
+    "get_or_insert": ("HashMap@(i32, string)", "r.get_or_insert(1, \"x\")", _HASHMAP),
     "remove":        ("List@(i32)", "r.remove(0)", ""),
     "clear":         ("List@(i32)", "r.clear()", ""),
     "truncate":      ("i32[]", "r.truncate(1)", ""),

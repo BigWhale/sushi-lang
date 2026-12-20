@@ -14,7 +14,7 @@ from llvmlite import ir
 from sushi_lang.backend.expressions.calls.stdlib.strings import (
     emit_stdlib_string_call, emit_string_append)
 from sushi_lang.backend.generics.container_table import ContainerMethod, blank
-from sushi_lang.backend.generics.hashmap import emit_hashmap_method
+from sushi_lang.backend.generics.hashmap import emit_hashmap_address, emit_hashmap_method
 from sushi_lang.backend.generics.hashmap.cursor import emit_hashmap_cursor_next
 from sushi_lang.backend.generics.list import LIST_EMITTERS, emit_list_method
 from sushi_lang.backend.generics.maybe import (
@@ -30,8 +30,9 @@ from sushi_lang.backend.slir.values import (
 from sushi_lang.backend.types.arrays import emit_array_method
 from sushi_lang.backend.types.arrays.runs import moves_by_address
 from sushi_lang.semantics.method_effects import (
-    ARRAY_FAMILY, CONCAT_IN_PLACE, CURSOR_NEXT, FOREIGN_PTR_FAMILY, HASHMAP_FAMILY,
-    ITERATOR_FAMILY, LIST_FAMILY, MAYBE_FAMILY, OWN_FAMILY, PRIMITIVE_FAMILY, RESULT_FAMILY, STRING_FAMILY, steps_a_cursor,
+    ADDRESS_OF, ARRAY_FAMILY, CONCAT_IN_PLACE, CURSOR_NEXT, FOREIGN_PTR_FAMILY, HASHMAP_FAMILY,
+    ITERATOR_FAMILY, LIST_FAMILY, MAYBE_FAMILY, OWN_FAMILY, PRIMITIVE_FAMILY, RESULT_FAMILY, STRING_FAMILY,
+    answers_address, steps_a_cursor,
 )
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
@@ -152,12 +153,18 @@ def _container(base: str, emit: _ContainerEmitter,
 
 
 _hashmap_method = _container("HashMap", emit_hashmap_method)
+_hashmap_address = _container(
+    "HashMap", lambda codegen, name, *operands: emit_hashmap_address(
+        codegen, name.removeprefix(ADDRESS_OF), *operands))
 
 
 def _hashmap(state: FunctionState, method: BuiltinMethod,
              statement: st.Call) -> ir.Value | None:
     """A method of a `HashMap@(K, V)`. A `cursor_next` row writes the item of its view into
-    the destination, in the form of its type, and answers None (docs/design/ir.md 8.6)."""
+    the destination, in the form of its type, and answers None, and an `address_of` row
+    answers the address of a value slot (docs/design/ir.md 8.6)."""
+    if answers_address(method):
+        return _hashmap_address(state, method, statement)
     if not steps_a_cursor(method):
         return _hashmap_method(state, method, statement)
     if len(statement.args) != 2:

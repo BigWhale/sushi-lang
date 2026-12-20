@@ -2102,9 +2102,9 @@ A variable can only have one active poke (read-write) borrow at a time to preven
 
 **Message:** `cannot borrow '{expr}': expression has no stable address`
 
-**Help:** `` a `let {mode}` binds a PLACE: a local, a field, an element, or an Own's payload (`o.get()`); bind a call result by value, with `let T {name} = ...` ``
+**Help:** `` a `let {mode}` binds a PLACE: a local, a field, an element, an Own's payload (`o.get()`), or the slot of a map (`m.get_or_insert(k, v)`); bind a call result by value, with `let T {name} = ...` ``
 
-A borrow is a pointer, so it needs storage that the frame keeps. A `peek x` / `poke x` argument takes a name or a field chain off one (`poke obj.field`). A `let peek T x = <place>` / `let poke T x = <place>` takes a place: a name, a member or index chain off one, or an `Own@(T).get()` on one. A `peek` / `poke` pattern binding points into the scrutinee, so the scrutinee must be a place (the same places a reference `let` takes) or a temporary that the match owns. A call result, a `??`, a literal and a construction are temporaries and have no address. Bind the value first (`let T x = make()`), and then borrow the name.
+A borrow is a pointer, so it needs storage that the frame keeps. A `peek x` / `poke x` argument takes a name or a field chain off one (`poke obj.field`). A `let peek T x = <place>` / `let poke T x = <place>` takes a place: a name, a member or index chain off one, or an `Own@(T).get()` or a `HashMap@(K, V).get_or_insert(k, v)` on one. A `peek` / `poke` pattern binding points into the scrutinee, so the scrutinee must be a place (the same places a reference `let` takes) or a temporary that the match owns. A call result, a `??`, a literal and a construction are temporaries and have no address. Bind the value first (`let T x = make()`), and then borrow the name.
 
 ### CE2405 {#ce2405}
 
@@ -2340,6 +2340,8 @@ FFI is outside the mode system. A C callee never receives a Sushi value: the com
 **Message:** `cannot write through an unbound chained borrow`
 
 **Help:** `` the write ({what}) would land on the copy and be lost; bind a clone, mutate it, and rebuild the owner -- or mutate in place through a nested `Own(poke ...)` reference binding where the `Own` sits in an enum payload ``
+
+**Help:** `` the write ({what}) needs a reference: bind the place first, with `let poke T x = {call}`, and write through `x` `` (for `o.get()` of an `Own` and for `m.get_or_insert(k, v)`)
 
 The value past a call boundary is a temporary copy, not the owner's storage: `o.get()` is a get-out, so `o.get().items.push(9)` would land on the copy and be lost, while the `Own` keeps and frees the real buffer. A FRESH temporary is rejected by the same rule, because the statement discards the value and the write is dead either way. Bind a clone, mutate it, and rebuild the owner -- `let Holder h = o.get().clone()`, `h.items.push(9)`, `o := Own.alloc(h)` -- or, where the `Own` sits in an enum payload, mutate in place through a nested `Own(poke inner)` reference binding.
 

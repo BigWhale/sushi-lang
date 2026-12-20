@@ -1,0 +1,15 @@
+# A full map grows before the store, so each reference points into the new buckets.
+# EXPECT_STDOUT_EXACT: "200 39800\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32) m = HashMap.new()
+    foreach(i in 0..200):
+        let poke i32 n = m.get_or_insert(i, -1)
+        n := i * 2
+    let i32 sum = 0
+    foreach(v in m.values()):
+        sum := sum + v
+    println("{m.len()} {sum}")
+    return 0

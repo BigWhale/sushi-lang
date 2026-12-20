@@ -20,16 +20,16 @@ if TYPE_CHECKING:
 #: is checked in the typecheck pass (CE2009) before the arguments are read; `new` is the
 #: static `HashMap.new()`, and the same row answers it.
 HASHMAP_METHOD_ARITY: Mapping[str, int] = MappingProxyType({
-    "new": 0, "insert": 2, "get": 1, "contains_key": 1, "remove": 1,
+    "new": 0, "insert": 2, "get_or_insert": 2, "get": 1, "contains_key": 1, "remove": 1,
     "len": 0, "is_empty": 0, "tombstone_count": 0, "rehash": 0,
     "free": 0, "destroy": 0, "debug": 0,
     "keys": 0, "values": 0, "entries": 0, "pairs": 0, "clone": 0,
 })
 
 
-#: The parameter modes of the `HashMap@(K, V)` methods (#1173). `insert` stores its key
-#: and its value into a slot, which takes ownership by position; every other parameter
-#: borrows.
+#: The parameter modes of the `HashMap@(K, V)` methods (#1173). `insert` and
+#: `get_or_insert` store their key and their value into a slot, which takes ownership by
+#: position; every other parameter borrows.
 HASHMAP_METHOD_MODES = BuiltinModes(
     slots=CONTAINER_INSERT_METHODS & HASHMAP_METHOD_ARITY.keys())
 

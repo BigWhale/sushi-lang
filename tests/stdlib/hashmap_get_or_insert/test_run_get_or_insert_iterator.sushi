@@ -1,0 +1,39 @@
+# An iterator value over the slot, a walk over a field of the slot, and a map in a `var`.
+# EXPECT_STDOUT_EXACT: "2 4 1 2 5 6 \n6\n1\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+use <collections/iter>
+
+struct Pair:
+    i32 n
+    i32[] items
+
+var Maybe@(HashMap@(string, i32[])) cache = Maybe.None
+
+fn twice(i32 v) i32:
+    return v * 2
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    foreach(x in m.get_or_insert("a {1}", from([1, 2])).iter().map(nom twice)):
+        print("{x} ")
+    let Iterator@(i32) it = m.get_or_insert("a {1}", from([])).iter()
+    foreach(x in it):
+        print("{x} ")
+    let HashMap@(string, Pair) p = HashMap.new()
+    foreach(x in p.get_or_insert("a {1}", Pair(1, from([5, 6]))).items.iter()):
+        print("{x} ")
+    println("")
+    let peek i32[] items = p.get_or_insert("a {1}", Pair(2, from([]))).items
+    println(items[1])
+    cache := Maybe.Some(HashMap.new())
+    match cache:
+        Maybe.Some(poke kept) ->
+            let poke i32[] xs = kept.get_or_insert("a {1}", from([]))
+            xs.push(2)
+        Maybe.None -> println("none")
+    match cache:
+        Maybe.Some(kept) -> println(kept.len())
+        Maybe.None -> println("none")
+    cache := Maybe.None
+    return 0

@@ -10,7 +10,7 @@ and SLIR lowering read it.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from sushi_lang.internals.errors import raise_internal_error
@@ -45,6 +45,7 @@ _NO_EFFECT = MethodEffect()
 METHOD_EFFECTS: dict[str, MethodEffect] = {
     "push": _INSERTS,
     "insert": _INSERTS,
+    "get_or_insert": _INSERTS,
     "alloc": _STORES,
     "extend": _BULK_WRITES,
     "extend_range": _BULK_WRITES,
@@ -103,6 +104,10 @@ CONCAT_IN_PLACE = "concat_in_place"
 # The rows of the map family that step a `HashMapCursor` walk, one for each view. Only SLIR
 # lowering makes them, and no program can name them (docs/design/ir.md 8.6).
 CURSOR_NEXT = "cursor_next."
+# The rows that answer the ADDRESS of the slot that the method after the prefix reads. Only
+# SLIR lowering makes them, for a reference into the slot, and no program can name them
+# (docs/design/ir.md 8.6).
+ADDRESS_OF = "address_of."
 # Consumes: the family has a `nom self` method, so the answer is per method.
 CONSUMING_RECEIVER_FAMILIES = frozenset({RESULT_FAMILY, MAYBE_FAMILY, ITERATOR_FAMILY})
 # The methods of a family of `CONSUMING_RECEIVER_FAMILIES` that write their receiver
@@ -131,7 +136,7 @@ CONTRACT_FAMILIES = frozenset({ARRAY_HASH_FAMILY, DERIVED_HASH_FAMILY, CONTRACT_
 VIEW_ANSWERS: dict[str, frozenset[str | tuple[str, int]]] = {
     ARRAY_FAMILY: frozenset({"get", "first", "last"}),
     LIST_FAMILY: frozenset({"get", "first", "last"}),
-    HASHMAP_FAMILY: frozenset({"get"}),
+    HASHMAP_FAMILY: frozenset({"get", "get_or_insert"}),
     OWN_FAMILY: frozenset({"get"}),
     STRING_FAMILY: frozenset({"split_once", "rsplit_once", "trim", "tleft", "tright",
                               "strip_prefix", "strip_suffix", "sleft", "sright",
@@ -169,12 +174,23 @@ def steps_a_cursor(method: BuiltinMethod) -> bool:
     return method.family == HASHMAP_FAMILY and method.name.startswith(CURSOR_NEXT)
 
 
+def address_row(method: BuiltinMethod) -> BuiltinMethod:
+    """The row that answers the address of the slot that `method` reads."""
+    return replace(method, name=f"{ADDRESS_OF}{method.name}")
+
+
+def answers_address(method: BuiltinMethod) -> bool:
+    """Whether `method` is an `address_of` row."""
+    return method.name.startswith(ADDRESS_OF)
+
+
 def receiver_convention(method: BuiltinMethod) -> Convention:
     """The convention of the receiver of a call of `method`.
 
     A family of `RECEIVER_READ_FAMILIES` reads its receiver (`Guaranteed`), but
     `concat_in_place` of the string family writes it (`Inout`). A `cursor_next` row of the
-    map family reads the map where it is (`InGuaranteed`). A method of a
+    map family reads the map where it is (`InGuaranteed`). An `address_of` row has the
+    answer of its method. A method of a
     family of `CONSUMING_RECEIVER_FAMILIES` takes its receiver (`Owned`) when it declares
     `nom self`, writes it (`Inout`) when it is a row of `WRITING_RECEIVER_METHODS`, and
     reads it otherwise. A method of a family of `RULED_EFFECT_FAMILIES`
@@ -196,7 +212,8 @@ def receiver_convention(method: BuiltinMethod) -> Convention:
             return Convention.INOUT
         return Convention.GUARANTEED
     if method.family in RULED_EFFECT_FAMILIES:
-        return Convention.INOUT if effect_of(method.name).mutates else Convention.GUARANTEED
+        effect = effect_of(method.name.removeprefix(ADDRESS_OF))
+        return Convention.INOUT if effect.mutates else Convention.GUARANTEED
     raise_internal_error("CE0000", detail=f"the method family '{method.family}' is in no "
                                           f"receiver set of `semantics/method_effects.py`")
 
@@ -206,10 +223,12 @@ def argument_conventions(family: str, method: str, count: int) -> tuple[Conventi
     family `family`, a method or a static of `BUILTIN_STATICS` (docs/design/ir.md 8.3). A
     method whose row `consumes_args` takes each argument (`Owned`): a container insert, and
     `Own.alloc`, but an argument of `POSITION_ARGUMENTS`. Each other argument is a borrow
-    (`Guaranteed`). A family that is not an effect family is an internal error."""
+    (`Guaranteed`). An `address_of` row has the answer of its method. A family that is not
+    an effect family is an internal error."""
     if family not in EFFECT_FAMILIES:
         raise_internal_error("CE0000", detail=f"the method family '{family}' has no argument "
                                               f"rule in `semantics/method_effects.py`")
+    method = method.removeprefix(ADDRESS_OF)
     owned = effect_of(method).consumes_args
     positions = POSITION_ARGUMENTS.get((family, method), frozenset())
     return tuple(Convention.OWNED if owned and index not in positions

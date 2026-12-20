@@ -1085,8 +1085,9 @@ with the arms of the `derived_hash` and the `contract` families.
 gets the type of its place (8.2), and the `Borrow` value is checked at that type: a place
 of another type is [CE2002](../error-catalog.md#ce2002). A value that is no place (a call,
 a literal, a slice, a `get()` of no `Own`) is [CE2404](../error-catalog.md#ce2404). A place
-is a local, a `var` or a constant, a field or an element of one, or the pointee of an `Own`
-(`o.get()`, `places.is_get_call`, which `typecheck`, `borrow` and SLIR lowering read).
+is a local, a `var` or a constant, a field or an element of one, the pointee of an `Own`
+(`o.get()`), or the value slot of a map (`m.get_or_insert(k, v)`). `places.is_place_call` is
+the shape of the two calls, which `typecheck`, `borrow` and SLIR lowering read.
 
 **An extension method and a static.** A type is PLAIN when it is a primitive, or a struct
 or an enum that is no instance of a generic type and whose name the unit did not lose
@@ -2428,7 +2429,8 @@ consuming use of either is [CE2411](../error-catalog.md#ce2411). The place is re
 constant root goes to `reject_borrow_of_constant` (a `peek` binds, a `poke` is
 [CE2400](../error-catalog.md#ce2400)). The gates come before the freeze of the owner: a
 `poke` through a `peek` root is CE2408, with a note at the root; a `poke` passes the write
-gate of the root (`reject_readonly_write`, with the receiver `o` for `o.get()`); a second
+gate of the root (`reject_readonly_write`, with the receiver `o` for `o.get()` and `m` for
+`m.get_or_insert(k, v)`; a call whose write that gate refused has the one error); a second
 reference of one owner is [CE2403](../error-catalog.md#ce2403) or
 [CE2407](../error-catalog.md#ce2407), with a note at the other binding; and a `poke`
 changes each let-borrow of the owner (CE2412 at a later use of it). Then the owner is frozen
@@ -3059,8 +3061,9 @@ ownership rule runs one time (section 1), and no internal error guards a missing
 `Downcast` exists because a `match` arm and a `??` both read an enum payload, and reading
 one is valid only under a known variant. The worked example in 8.11 shows it.
 
-ONE lowering makes a `Deref`: the pointee of an `Own(...)` pattern is the place
-`Deref(Field(place, 0))`, the pointer field of the `Own@(T)` read through (8.9). A
+Two kinds of lowering make a `Deref`: the pointee of an `Own(...)` pattern is the place
+`Deref(Field(place, 0))`, the pointer field of the `Own@(T)` read through (8.9), and a slot
+of a container is `Deref(Local(address))`, where a call wrote the address (8.6). A
 by-address parameter (8.3) and an address local (8.2) are read and written as ordinary
 locals, and the emitter knows that their storage is an address. So a capture in the body of
 a lifted lambda is the place `Field(_1, k)`: the environment `_1` is an `InGuaranteed`
@@ -3404,18 +3407,30 @@ iterator in `borrow` (`passes/borrow/iterators.py`).
 
 The `hashmap` family takes the ADDRESS of its receiver in the same way. Its rows are
 `HASHMAP_EMITTERS` (`backend/generics/hashmap/`), over operands (`emit_with_operands`): the
-key and the value of `insert` are `Owned` operands that the map stores as they are, and the
+key and the value of `insert` and of `get_or_insert` are `Owned` operands that the map stores as
+they are, and the
 key of `get`, `contains_key` and `remove` is a `Guaranteed` value. Each lookup and each
 insert walks the buckets through the one probe loop (`emit_probe_loop`,
 `backend/generics/hashmap/probe.py`) after the last argument, so an argument that changes
 the map comes first. An insert of a key that the map holds drops the old key
-and the old value of the entry, and then stores the two new ones. `get` answers a view
+and the old value of the entry, and then stores the two new ones. `get_or_insert` has the same
+probe (`_emit_find_or_store`), but for a key that the map holds it drops its two operands and
+keeps the entry; it answers a view of the value slot. `get` answers a view
 (`answers_view`): the entry stays in the map, and over an owning value the destination is
 a view local of the map. `remove` moves the value out into a fresh `Maybe`, which owns it,
 and drops the key of the entry. `free` drops each entry and keeps an empty map, `destroy`
 drops each entry and keeps no buckets, and `rehash` moves each entry into new buckets.
 `HashMap.new` goes to the static row of the table. The producers `keys`, `values`,
 `entries` and `pairs` make a lent iterator in `borrow`.
+
+**The `address_of` rows.** A reference into a slot needs the address of the slot, and the public
+method answers its value. So `address_of.<name>` is the row that answers the ADDRESS of the slot
+that the method `<name>` reads: `address_of.get_or_insert` of the `hashmap` family. Only SLIR
+lowering makes it (`method_effects.address_row`), and no program can name it. It has the
+conventions of its method, and its destination is a hidden local of the block with the type
+`PointerType(V)` (`lower_views.address_local`). The reference is `Ref(Deref(address), mode)`.
+Lowering records the root of the map against the address local (`Lowering.walk_owners`), so that
+the region of the reference is over the map too.
 
 Four rows of the `hashmap` family are the step of a `HashMapCursor` walk (8.9), one for
 each view: `cursor_next.keys`, `cursor_next.values`, `cursor_next.entries` and
@@ -3771,7 +3786,7 @@ backstop of the checker.
 | a let-borrow (an `Assign` with `is_init` and a `REJECT` row, 7.9) | a view local (8.2), written with a `Copy` of the place |
 | the rebind of a let-borrow to a view of a part of its owners (an `Assign` with no `is_init` and a `REJECT` row, 7.9) | the view local of the `let`, written again with a `Copy` of the new view; no drop and no new region (`rebind_view`) |
 | `Try(Call(or_err, [e]))` over a borrowed `Maybe` (a `REJECT` row on the receiver, 7.9) | ONE named shape, with no call and no `Result` value: `Discriminant` of the `Maybe` place into a local and `SwitchInt` on it. The `Some` block writes a view local (8.2) with a `Copy` of the payload projection `Field(Downcast(place, Some), 0)`. The `None` block builds `Err(e)` into `_0` with the `Move` of `e`, runs the drops of every scope that it leaves and returns. The `Maybe` place is read first (`taken_wrapper`: a get-out receiver goes into a view temporary), then `e`, before the switch; a named `e` and a field take go into a temporary of the statement, so the `None` path moves the temporary and the `Some` path drops it at the top of its block. When the `Maybe` is a get-out of a temporary container, the `let` of the payload keeps the container in a hidden owner local of the block: the walk to it crosses each `??`, each get-out and each read-through `or_err`. Over an owned receiver, `or_err` is an ordinary `Builtin` call with an `Owned` receiver, and `??` is the ordinary `Try` (8.3) |
-| a reference `let` (an `Assign` with `is_init` whose value is a `Borrow`, 7.5) | an address local (8.2): `_5 = ref poke <place>` (or `ref peek`), after a `BeginBorrow` of the root of the place with the same mode, to the last uses of its region row (7.9). A constant that is an aggregate gives the `Static` of its value, and the `Ref` reads that place (8.4). Any other constant is first copied into a hidden local of the block that drops nothing, and the `Ref` reads that local |
+| a reference `let` (an `Assign` with `is_init` whose value is a `Borrow`, 7.5) | an address local (8.2): `_5 = ref poke <place>` (or `ref peek`), after a `BeginBorrow` of the root of the place with the same mode, to the last uses of its region row (7.9). A constant that is an aggregate gives the `Static` of its value, and the `Ref` reads that place (8.4). Any other constant is first copied into a hidden local of the block that drops nothing, and the `Ref` reads that local. The slot of a map (`m.get_or_insert(k, v)`) is a call of the `address_of` row (8.6) into a hidden local of the block, then the `Ref` of its `Deref`, in a region over the root of the map and one over the address local |
 | a `peek` or `poke` binder of a pattern, `Own(poke x)` included | an address local of the scope of the arm, written with the `Ref` of its payload place (for a variant, `Field(Downcast(place, variant), index)`; for the pointee of an `Own(...)`, `Deref(Field(place, 0))`), in a region over the root of that place, with the mode of the `Ref`, to the last uses of its region row (7.9) |
 | `Return` in a function with a `peek` return | `_0 = copy <place>`: the value goes to the caller as it is (`borrow-model.md` S10h): it crosses by value, as a plain borrow does (the 16-byte descriptor of a `string` or the 24-byte descriptor of a `T[]`), and not as an address. The callee never drops `_0` |
 | a call of a function or a method with a `peek` return | the destination of the `Call` is a view local (8.2), in a region over the owner of each source argument (7.3, 7.9): a `let` reads the owners of its region row, and a temporary the root of the operand of each source argument. A source that is a constant has no owner, so a `let` of the answer of a call whose sources are literals has no `BeginBorrow`. One rule serves this answer and the view answer of a container call: the owner set has two sources. A `peek` return of a plain type answers an ordinary local |
@@ -4308,7 +4323,8 @@ CE0158. It checks:
   `FunctionType` of the operand (8.6). For the
   `concat_in_place` row of the string family (8.3, 8.9), the receiver is `Inout` and the
   one argument is `Guaranteed`. For the `cursor_next` row of the
-  `hashmap` family (8.6, 8.9), the map is `InGuaranteed` and the cursor is `Inout`
+  `hashmap` family (8.6, 8.9), the map is `InGuaranteed` and the cursor is `Inout`. An
+  `address_of` row (8.6) has the conventions of its method, and its destination is a pointer
 - no `Copy` of an owning value into an `Owned` argument, except a `string` and a function
   value: a named function owns no heap, and `borrow` adopts it (7.9). A string bound
   directly from a literal also owns no heap and gets `ADOPT` (7.9). So a `nom` argument

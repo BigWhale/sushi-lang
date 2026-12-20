@@ -368,7 +368,9 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call,
     name = callee.method.name
     what = f"call `.{name}()`"
     owner = borrow_owner(checker, receiver)
-    if not reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
+    if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
+        checker.refused_writes.add(node.shir_id)
+    else:
         check_owner_not_borrowed(checker, owner, node.loc, what, place=receiver,
                                  moves_storage=effect_of(name).moves_storage)
         _hold_viewed_receiver(checker, node, receiver)

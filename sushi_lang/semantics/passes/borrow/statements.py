@@ -71,7 +71,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .reads import borrow_owner, read_type, view_receiver
+from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, is_poke_reference, record_owners
@@ -188,12 +188,15 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     (docs/design/slices.md, rule S9): the local is a `let`-borrow that is no lent iterator
     and no reference, the value is a slice or a view of a receiver (`answers_view`), and
     the owners of the value, without the local itself, are owners of the local. Its owner
-    set does not change."""
+    set does not change. A call that changes its receiver first (`m.get_or_insert(k, v)`)
+    answers no part of what the local views."""
     state = checker.borrow_state.get(local)
     if (state is None or not state.is_let_borrow or state.is_lent_iterator
             or isinstance(state.var_type, ReferenceType)):
         return False
     if not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
+        return False
+    if changes_what_it_reads(checker, value):
         return False
     owner = borrow_owner(checker, value)
     if owner is None:

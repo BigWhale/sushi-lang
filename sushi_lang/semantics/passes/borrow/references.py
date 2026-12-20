@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Iterable, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ownership import TypeClass
-from sushi_lang.semantics.places import Step, is_get_call, walk_place
+from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
@@ -34,7 +34,8 @@ from .borrows import borrow_of_constant
 from .consume import owners_of_owner, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
-from .reads import borrow_owner, field_path, read_type, view_receiver
+from .reads import (
+    borrow_owner, field_path, read_type, reads_a_refused_write, view_receiver)
 from .regions import note_binder, note_part_view
 from .state import BorrowState, places_overlap, record_owners
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -80,6 +81,8 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
     `poke` can only rebind the name of its owner (`reject_readonly_write`). `bound_at` is
     where the owner records the binding, when that is not `span`. False when a gate refuses
     the reference, which then freezes nothing."""
+    if reads_a_refused_write(checker, place):
+        return False
     owner = borrow_owner(checker, place)
     owner_state = checker.borrow_state.get(owner) if owner is not None else None
     if owner is None or owner_state is None:
@@ -109,8 +112,9 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
 
 
 def _owner_place(place: e.ShirExpr) -> e.ShirExpr:
-    """`o.get()` binds the payload of an `Own`: the place that the write reaches is `o`."""
-    if is_get_call(place) and isinstance(place, e.Call) and isinstance(place.target, e.Dotted):
+    """`o.get()` binds the payload of an `Own`, and `m.get_or_insert(k, v)` the slot of a
+    map: the place that the write reaches is `o` or `m`."""
+    if is_place_call(place) and isinstance(place, e.Call) and isinstance(place.target, e.Dotted):
         return place.target.recv
     return place
 

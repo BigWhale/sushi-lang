@@ -230,6 +230,8 @@ let i32[] index = from([0..n])              # the same rule for a range bound
 use <collections/hashmap>
 let HashMap@(i32, string) map = HashMap.new()
 map.insert(1, "one")
+let poke string two = map.get_or_insert(2, "")   # the value in the map; "" when 2 is new
+two := "two"
 foreach(entry in map.entries()):
     println("{entry.key}: {entry.value}")
 map.free()

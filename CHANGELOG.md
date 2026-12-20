@@ -6,6 +6,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`HashMap.get_or_insert(K key, V value)` gives the value in the map, to change it in place.**
+  `let poke i32[] xs = m.get_or_insert(word, from([]))` binds the value of the key, and stores
+  the default first when the key is not in the map. The call takes both arguments: for a key
+  that the map holds, the map keeps its entry and the two arguments are dropped.
 - **`sushic --explain CODE` explains a diagnostic.** It prints the message and the description
   of one CE, CW, RE or NE code, wrapped for the terminal, and compiles nothing. An unknown code
   is CE3029.

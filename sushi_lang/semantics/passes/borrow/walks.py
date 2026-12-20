@@ -36,7 +36,8 @@ from .borrows import clear_borrows
 from .consume import consume, decide, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
 from .iterators import lent_owners, owns_its_items, walks_in_place
-from .reads import borrow_owner, field_path, names_an_owner
+from .reads import (
+    borrow_owner, field_path, names_an_owner, reads_a_refused_write)
 from .references import freeze_reference
 from .regions import note_binder
 from .state import BorrowState, record_owners
@@ -218,6 +219,8 @@ def _refuses_a_poke_item(checker: 'BorrowChecker', source: s.Items, receiver: e.
     read-only gate, and the item then freezes nothing."""
     if not (isinstance(source.by, s.Ref) and source.by.mode is BorrowMode.POKE):
         return False
+    if reads_a_refused_write(checker, receiver):
+        return True
     what = "take a `poke` item"
     if reject_write_through_view(checker, receiver, span, what) or temporary:
         return False

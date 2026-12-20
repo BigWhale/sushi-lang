@@ -1,0 +1,22 @@
+# With no reference, an owning value is a view of the slot: a `let`, the receiver of a read,
+# the base of an index, a scrutinee, the container of a walk, and a copy by `clone`.
+# EXPECT_STDOUT_EXACT: "2\n2 8\n7 8 \nsome 4\n3 2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    let i32[] view = m.get_or_insert("a {1}", from([7, 8]))
+    println(view.len())
+    println("{m.get_or_insert("a {1}", from([])).len()} {m.get_or_insert("a {1}", from([]))[1]}")
+    foreach(x in m.get_or_insert("a {1}", from([])).iter()):
+        print("{x} ")
+    println("")
+    let HashMap@(i32, Maybe@(i32[])) w = HashMap.new()
+    match w.get_or_insert(1, Maybe.Some(from([4]))):
+        Maybe.Some(xs) -> println("some {xs[0]}")
+        Maybe.None -> println("none")
+    let i32[] mine = m.get_or_insert("a {1}", from([])).clone()
+    mine.push(9)
+    println("{mine.len()} {m.get_or_insert("a {1}", from([])).len()}")
+    return 0

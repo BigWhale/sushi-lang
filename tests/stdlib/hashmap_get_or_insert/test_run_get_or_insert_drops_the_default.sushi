@@ -1,0 +1,17 @@
+# D2: a key that exists keeps its key and its value, and the two arguments are dropped, in
+# each form of the call.
+# EXPECT_STDOUT_EXACT: "v 1\nv 1\n1 1\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, string[]) m = HashMap.new()
+    m.insert("k {1}", from(["v {1}"]))
+    if (true):
+        let peek string[] held = m.get_or_insert("k {1}", from(["w {2}"]))
+        println(held[0])
+    let string[] view = m.get_or_insert("k {1}", from(["x {3}", "y {4}"]))
+    println(view[0])
+    m.get_or_insert("k {1}", from(["z {5}"]))
+    println("{m.len()} {m.get_or_insert("k {1}", from([])).len()}")
+    return 0

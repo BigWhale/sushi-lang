@@ -1,0 +1,10 @@
+# The call can move the storage that the view reads, so it is no view of a smaller part.
+# EXPECT_ERROR_CODES_EXACT: CE2426 CE2411
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    let i32[] v = m.get_or_insert("a", from([1]))
+    v := m.get_or_insert("b", from([2]))
+    println(v.len())
+    return 0

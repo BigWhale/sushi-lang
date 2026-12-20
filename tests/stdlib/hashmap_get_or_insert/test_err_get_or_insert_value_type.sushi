@@ -1,0 +1,8 @@
+# The default has the type of the values of the map.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.get_or_insert("a", true)
+    return 0

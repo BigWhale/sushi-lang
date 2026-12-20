@@ -1,0 +1,40 @@
+# The operands and the reference on each exit: an error in an operand stores nothing, and a
+# `continue` and a `return` leave the block of the reference.
+# EXPECT_STDOUT_EXACT: "0 1\nnew 2\nk 1!\nb 1\n3\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn word(bool fails) string | StdError:
+    if (fails):
+        return Result.Err(StdError.Error)
+    return Result.Ok("ok {1}")
+
+fn store(poke HashMap@(string, string) m, bool fails) i32 | StdError:
+    let poke string s = m.get_or_insert("z {1}", word(fails)??)
+    s := "new {2}"
+    return Result.Ok(1)
+
+fn walk(poke HashMap@(string, string) m, string key) string:
+    foreach(k in 0..3):
+        let poke string v = m.get_or_insert("b {k}", key.clone())
+        if (k == 0):
+            continue
+        v := "b {k}"
+        return v.clone()
+    return "none"
+
+fn main() i32:
+    let HashMap@(string, string) m = HashMap.new()
+    let i32 failed = store(poke m, true).realise(0)
+    println("{failed} {store(poke m, false).realise(0)}")
+    let string e = "lost {1}"
+    let peek string z = m.get_or_insert("z {1}", e)
+    println(z)
+    if (true):
+        let poke string s = m.get_or_insert("k", "k {1}")
+        s := "{s}!"
+        println(s)
+    m.remove("k")
+    println(walk(poke m, "key {1}"))
+    println(m.len())
+    return 0

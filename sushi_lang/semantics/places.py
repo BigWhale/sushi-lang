@@ -119,11 +119,16 @@ def walk_place(expr: Any, steps: Step, *,
         node = inner
 
 
-def is_get_call(node: Any) -> bool:
-    """Whether the SHIR `node` is a `get()` call with no argument: in a place, the payload of
-    an `Own@(T)`, which a reference may point into (#409). The caller asks the type."""
+#: The calls that are a step of a place, by name and count of arguments: the payload of an
+#: `Own@(T)` (#409) and the slot of a `HashMap@(K, V)`.
+PLACE_CALLS = frozenset({("get", 0), ("get_or_insert", 2)})
+
+
+def is_place_call(node: Any) -> bool:
+    """Whether the SHIR `node` has the shape of a call of `PLACE_CALLS`, which a reference
+    may point into. The caller asks the type."""
     return (isinstance(node, e.Call) and isinstance(node.target, e.Dotted)
-            and node.target.name == "get" and not node.args)
+            and (node.target.name, len(node.args)) in PLACE_CALLS)
 
 
 def _ast_step(node: Optional[Expr]) -> Optional[tuple[Step, Expr]]:

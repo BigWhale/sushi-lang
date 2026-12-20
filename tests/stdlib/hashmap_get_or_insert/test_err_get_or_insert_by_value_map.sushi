@@ -1,0 +1,12 @@
+# A by-value map refuses the call, with one error for the call and the binding.
+# EXPECT_ERROR_CODES_EXACT: CE2422
+use <collections/hashmap>
+
+fn add(HashMap@(string, i32[]) m) ~:
+    let poke i32[] xs = m.get_or_insert("a", from([]))
+    xs.push(1)
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    add(m)
+    return 0

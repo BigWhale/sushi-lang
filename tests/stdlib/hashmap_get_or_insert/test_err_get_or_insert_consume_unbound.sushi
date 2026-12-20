@@ -1,0 +1,11 @@
+# With no reference, an owning value is a borrow of the map.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/hashmap>
+
+fn eat(nom i32[] xs) i64:
+    return xs.len()
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    println(eat(nom m.get_or_insert("a", from([]))))
+    return 0

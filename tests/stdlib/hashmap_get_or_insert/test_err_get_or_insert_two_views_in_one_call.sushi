@@ -1,0 +1,11 @@
+# The second call can move the slot that the first operand views.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+fn both(i32[] a, i32[] b) i64:
+    return a.len() + b.len()
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    println(both(m.get_or_insert("a", from([1])), m.get_or_insert("b", from([2]))))
+    return 0

@@ -1,0 +1,9 @@
+# A write goes through a bound reference only, as for `Own.get()`.
+# EXPECT_ERROR_CODES_EXACT: CE2429
+# EXPECT_STDERR_CONTAINS: "`let poke T x = m.get_or_insert("
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.get_or_insert("a", from([])).push(1)
+    return 0

@@ -70,7 +70,7 @@ from sushi_lang.semantics.passes.types.visit.ranges import check_range_iterable
 from sushi_lang.semantics.passes.types.visit.walks import (
     check_iterator_walk, unwraps_a_try_binder)
 from sushi_lang.semantics.ownership import is_own_type
-from sushi_lang.semantics.places import Step, is_get_call, walk_place
+from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer, ShirBody
@@ -242,28 +242,37 @@ def _reject_no_place(validator: TypeValidator, value: e.ShirExpr, declared: Refe
     """CE2404: the value of a reference `let` names no storage."""
     er.emit_with(validator.reporter, er.ERR.CE2404, value.loc, expr=name) \
         .help(f"a `let {declared.mutability.value}` binds a PLACE: a local, a field, an "
-              f"element, or an Own's payload (`o.get()`); bind a call result by value, with "
+              f"element, an Own's payload (`o.get()`), or the slot of a map "
+              f"(`m.get_or_insert(k, v)`); bind a call result by value, with "
               f"`let T {name} = ...`") \
         .emit()
 
 
 def _names_a_place(expr: e.ShirExpr) -> bool:
-    """Whether `expr` is written as a place: a name, or a field, an element or a `get()`
-    chain off one. A slice is a new descriptor and no place (docs/design/slices.md)."""
+    """Whether `expr` is written as a place: a name, or a field, an element or a
+    `PLACE_CALLS` chain off one. A slice is a new descriptor and no place
+    (docs/design/slices.md)."""
     if isinstance(expr, e.Slice):
         return False
-    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_get_call)
+    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_place_call)
     return isinstance(walked.node, (e.LocalRef, e.StorageRef, e.ConstRef, e.GlobalRef))
 
 
 def _reaches_storage(validator: TypeValidator, expr: e.ShirExpr) -> bool:
-    """Whether each `get()` of the place `expr` reads the payload of an `Own@(T)`: a heap
-    cell that the `Own` keeps. A `get()` of any other type answers a temporary."""
+    """Whether each call of the place `expr` reads storage that its receiver keeps: a
+    `get()` the payload of an `Own@(T)`, and a `get_or_insert(k, v)` the slot of a
+    `HashMap@(K, V)`. A call of that name on any other type answers a temporary."""
     answers = validator.body_answers()
-    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_get_call)
-    return all(is_own_type(deref_type(answers.type_of(step.target.recv.shir_id)))
+    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_place_call)
+    return all(_keeps_the_place(step.target.name,
+                                deref_type(answers.type_of(step.target.recv.shir_id)))
                for step in walked.path
                if isinstance(step, e.Call) and isinstance(step.target, e.Dotted))
+
+
+def _keeps_the_place(method: str, receiver: Optional[Type]) -> bool:
+    return (is_instance_of(receiver, "HashMap") if method == "get_or_insert"
+            else is_own_type(receiver))
 
 
 def _reject_literal_size(validator: TypeValidator, value: e.ShirExpr, declared: Type,

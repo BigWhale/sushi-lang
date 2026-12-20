@@ -91,7 +91,10 @@ borrow. The owner is frozen until the end of the block that declares the binding
 
 **3b — the reference-typed `let`** binds a POINTER into a place the owner keeps:
 `let poke T x = <place>` writes through, `let peek T x = <place>` reads through. The place
-is a name, a member or index chain off one, or an `Own@(T).get()` (the payload's cell);
+is a name, a member or index chain off one, an `Own@(T).get()` (the payload's cell), or a
+`HashMap@(K, V).get_or_insert(k, v)` (the value slot). That call changes the map first, so it
+passes the write gate of the map for a `let peek` too, and each earlier view of the map is dead
+after it;
 a temporary is **[CE2404](../error-catalog.md#ce2404)**, and a `poke` of a constant is **[CE2400](../error-catalog.md#ce2400)** while a `peek` of one
 reads its `.rodata`. The state carries the full
 `ReferenceType`, so the write gates answer by construction ([CE2408](../error-catalog.md#ce2408) through a `peek`

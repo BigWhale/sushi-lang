@@ -510,8 +510,8 @@ match b:
 
 A `let` may bind a **reference** into storage another variable owns, with the mode on the
 declaration: `let poke T x = <place>` writes through, `let peek T x = <place>` reads
-through. The place is a local, a field or element of one, a unit variable, or an
-`Own@(T)`'s payload (`o.get()`); it is written bare, and a call result or a `??` is a
+through. The place is a local, a field or element of one, a unit variable, an
+`Own@(T)`'s payload (`o.get()`), or the slot of a map (`m.get_or_insert(k, v)`); it is written bare, and a call result or a `??` is a
 temporary with no address to bind (**[CE2404](error-catalog.md#ce2404)**). The binding is block-scoped, and while it
 lives the owner is frozen: mutating, rebinding or moving the owner and then using the
 binding is **[CE2412](error-catalog.md#ce2412)**.

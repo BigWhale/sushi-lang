@@ -1,0 +1,16 @@
+# A destroyed map has no slot, as for `insert`.
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: "before\n"
+# EXPECT_STDERR_CONTAINS: "RE2022"
+use <collections/hashmap>
+
+struct Book:
+    HashMap@(string, i32) index
+
+fn main() i32:
+    let Book b = Book(HashMap.new())
+    println("before")
+    b.index.destroy()
+    let poke i32 n = b.index.get_or_insert("a", 1)
+    n := 2
+    return 0

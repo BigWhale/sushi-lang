@@ -264,7 +264,7 @@ fn greet() ~ | IoError:
 
 **HashMap@(K, V)** - Generic hash table (`use <collections/hashmap>`):
 - Construction: `HashMap.new()`
-- Operations: `insert()`, `get()`, `remove()`, `contains_key()`
+- Operations: `insert()`, `get()`, `get_or_insert()`, `remove()`, `contains_key()`
 - Size: `len()`, `is_empty()`, `tombstone_count()`, `rehash()`
 - Iteration: `keys()`, `values()`, `entries()`, `pairs()` (each item a `(K, V)` tuple)
 - Automatic resizing at 0.75 load factor

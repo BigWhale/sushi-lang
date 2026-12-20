@@ -10,7 +10,7 @@ map after the last argument, when it runs. Each lookup goes through the one prob
 from __future__ import annotations
 
 from types import MappingProxyType
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import llvmlite.ir as ir
 
@@ -29,6 +29,7 @@ from .methods import (
     emit_hashmap_get,
     emit_hashmap_contains_key,
     emit_hashmap_insert,
+    emit_hashmap_get_or_insert,
     emit_hashmap_remove,
     emit_hashmap_rehash,
     emit_hashmap_free,
@@ -43,12 +44,21 @@ def _iterator(*_operands: Any) -> ir.Value:
                                           "emitter")
 
 
+def _load_or_insert(codegen: Any, address: ir.Value, map_type: StructType,
+                    args: Sequence[ir.Value]) -> ir.Value:
+    """`get_or_insert` with no reference: the value in the slot. An answer that owns goes
+    into a view local, so the load makes no copy."""
+    return codegen.builder.load(emit_hashmap_get_or_insert(codegen, address, map_type, args),
+                                name="slot_value")
+
+
 #: Every built-in `HashMap@(K, V)` method and its emitter, over operands. The key set is
 #: the key set of `HASHMAP_METHOD_ARITY`;
 #: `tests/unit/test_container_emitters_match_the_table.py` holds it.
 HASHMAP_EMITTERS: Mapping[str, ContainerMethod] = MappingProxyType({
     "new": ContainerMethod(lambda c, _v, t, _a: emit_hashmap_new(c, t), static=True),
     "insert": ContainerMethod(emit_hashmap_insert),
+    "get_or_insert": ContainerMethod(_load_or_insert),
     "get": ContainerMethod(emit_hashmap_get),
     "contains_key": ContainerMethod(emit_hashmap_contains_key, answers_bool=True),
     "remove": ContainerMethod(emit_hashmap_remove),
@@ -74,6 +84,21 @@ def emit_hashmap_method(codegen: Any, name: str, address: ir.Value, map_type: St
     arguments."""
     return emit_with_operands(HASHMAP_EMITTERS, "CE0085", codegen, name, address, map_type,
                               args)
+
+
+#: The emitter of each method that a reference can bind: it answers the address of the slot.
+HASHMAP_ADDRESSES: Mapping[str, Callable[..., ir.Value]] = MappingProxyType({
+    "get_or_insert": emit_hashmap_get_or_insert,
+})
+
+
+def emit_hashmap_address(codegen: Any, name: str, address: ir.Value, map_type: StructType,
+                         args: Sequence[ir.Value]) -> ir.Value:
+    """The address of the slot that the method `name` reads (the `address_of` rows)."""
+    emit = HASHMAP_ADDRESSES.get(name)
+    if emit is None:
+        raise_internal_error("CE0085", method=name)
+    return emit(codegen, address, map_type, args)
 
 
 def emit_hashmap_static(codegen: Any, name: str, map_type: StructType,

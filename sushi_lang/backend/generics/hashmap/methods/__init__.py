@@ -10,6 +10,7 @@ from .core import (
 )
 from .mutations import (
     emit_hashmap_insert,
+    emit_hashmap_get_or_insert,
     emit_hashmap_remove,
     emit_hashmap_rehash,
     emit_hashmap_free,
@@ -25,6 +26,7 @@ __all__ = [
     'emit_hashmap_get',
     'emit_hashmap_contains_key',
     'emit_hashmap_insert',
+    'emit_hashmap_get_or_insert',
     'emit_hashmap_remove',
     'emit_hashmap_rehash',
     'emit_hashmap_free',

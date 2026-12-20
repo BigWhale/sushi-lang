@@ -54,6 +54,53 @@ match ages.get("Arthur"):
         println("Not found")
 ```
 
+### `.get_or_insert(K key, V value) -> V`
+
+Get the value for a key, and store `value` first when the key is not in the map. Bind the call
+with `let poke` to change the value in place, with one lookup and no copy:
+
+```sushi
+use <collections/hashmap>
+
+fn note(poke HashMap@(string, i32[]) index, string word, i32 line) ~:
+    let poke i32[] lines = index.get_or_insert(word.clone(), from([]))
+    lines.push(line)
+
+fn main() i32:
+    let HashMap@(string, i32[]) index = HashMap.new()
+    note(poke index, "towel", 3)
+    note(poke index, "towel", 42)
+    match index.get("towel"):
+        Maybe.Some(lines) -> println("{lines.len()} lines")   # 2 lines
+        Maybe.None -> println("no lines")
+    return 0
+```
+
+A count for each key:
+
+```sushi
+use <collections/hashmap>
+
+fn main() i32:
+    let string[] words = from(["fish", "towel", "fish"])
+    let HashMap@(string, i32) counts = HashMap.new()
+    foreach(word in words.iter()):
+        let poke i32 n = counts.get_or_insert(word.clone(), 0)
+        n := n + 1
+    println(counts.get("fish").realise(0))   # 2
+    return 0
+```
+
+- The call takes the key and the value, as `.insert()` does. If the key is in the map, the map
+  keeps its own key and its own value, and the two arguments are dropped.
+- `value` is evaluated on each call, also when the key is in the map.
+- The call can change the map, so the map must be writable, also for a `let peek`.
+- While the reference lives, the map is frozen: a change of the map before the last use of the
+  reference is **[CE2412](../../error-catalog.md#ce2412)**.
+- With no reference, the call reads the value: a plain value is copied, and a value that owns
+  is a borrow of the map (`.clone()` gives a value of your own). A write needs the reference:
+  `counts.get_or_insert(k, v).push(1)` is **[CE2429](../../error-catalog.md#ce2429)**.
+
 ### `.remove(K key) -> Maybe@(V)`
 
 Remove and return value for key.

@@ -7,13 +7,13 @@ from typing import Callable, Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors.registry import ErrorMessage
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.typesys import ReferenceType
 
 from .diagnostics import parameter_escape, spelled, write_escape
 from .reads import (chain_call_boundary, field_path, readonly_view_on_path,
-                    string_byte_view_receiver)
+                    string_byte_view_receiver, view_receiver)
 from .state import BorrowState, OwnerChange, places_overlap
 
 if TYPE_CHECKING:
@@ -145,10 +145,15 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
         diag = checker.err.emit_with(er.ERR.CE2429, span)
         diag.note_at("the value past this expression is a temporary copy, not the "
                      "owner's storage", boundary)
-        diag.help(f"the write ({what}) would land on the copy and be lost; bind a "
-                  "clone, mutate it, and rebuild the owner -- or mutate in place "
-                  "through a nested `Own(poke ...)` reference binding where the "
-                  "`Own` sits in an enum payload")
+        slot = _bindable_call(checker, receiver)
+        if slot is not None:
+            diag.help(f"the write ({what}) needs a reference: bind the place first, with "
+                      f"`let poke T x = {slot}`, and write through `x`")
+        else:
+            diag.help(f"the write ({what}) would land on the copy and be lost; bind a "
+                      "clone, mutate it, and rebuild the owner -- or mutate in place "
+                      "through a nested `Own(poke ...)` reference binding where the "
+                      "`Own` sits in an enum payload")
         diag.emit()
         return True
     if local is None:
@@ -178,6 +183,16 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
         diag.emit()
         return True
     return False
+
+
+def _bindable_call(checker: 'BorrowChecker', receiver: e.ShirExpr) -> Optional[str]:
+    """The text of the call that `receiver` crosses, when a `let poke` can bind its answer:
+    `o.get()` of an `Own`, or `m.get_or_insert(k, v)`, on a place."""
+    call = walk_place(receiver, Step.MEMBER | Step.INDEX).node
+    owner = view_receiver(checker, call) if is_place_call(call) else None
+    if owner is None or chain_call_boundary(owner) is not None:
+        return None
+    return spelled(checker, call)
 
 
 def reject_write_through_view(checker: 'BorrowChecker', receiver: e.ShirExpr,
