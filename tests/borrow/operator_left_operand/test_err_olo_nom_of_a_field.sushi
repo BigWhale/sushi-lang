@@ -1,0 +1,13 @@
+# The right operand takes the owner of the left operand with `nom`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Holder:
+    string s
+
+fn eat(nom Holder h) string:
+    return h.s.clone()
+
+fn main() i32:
+    let Holder h = Holder(s: "abcd".repeat(8))
+    println(h.s == eat(nom h))
+    return 0

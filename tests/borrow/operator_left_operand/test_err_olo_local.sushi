@@ -1,0 +1,11 @@
+# A whole local is read where it is, after the right operand changed it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "abcd".repeat(8)
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    println(s == change(poke s))
+    return 0
