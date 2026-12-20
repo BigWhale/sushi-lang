@@ -1,6 +1,6 @@
-# to_i32, to_i64 and to_f64 each copy the receiver into a NUL-terminated buffer
-# for strtol, and each has to free it. Every one of them leaked that buffer on
-# every call, which a loop turns into a real amount of memory.
+# to_f64 copies the receiver into a NUL-terminated buffer for strtod and must free it: a leak
+# on each call is a real amount of memory in a loop. to_i32 and to_i64 read the bytes of the
+# receiver with no copy.
 # EXPECT_STDOUT_EXACT: "6\n7\nthe floats add up\n"
 # EXPECT_NO_LEAKS: true
 
