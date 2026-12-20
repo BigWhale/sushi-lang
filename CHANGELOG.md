@@ -22,6 +22,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **The compiler emits the generated string methods in the module that calls them.** The
+  stdlib has no `.bc` unit now. A module that calls none of these methods gets none of them.
+  The stdlib build writes no `.bc` file and prints no `.bc` line. The format of the reuse
+  record is 7: an old cache rebuilds one time. The answers do not change.
 - **`contains`, `index_of` and `index_of_from` of a `u8` or an `i8` element are faster.** They
   use `memchr`, for an array, a slice and a `List@(T)`. A search for a byte at the end of 165
   bytes took 48 ns and takes 5 ns now. The answers do not change.

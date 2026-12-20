@@ -335,8 +335,9 @@ class UnitReuse:
 
     def record_text(self, unit: "Unit", method_units: Iterable[str]) -> Optional[str]:
         """The record of a unit whose body passes ran, as the text of its file, or None
-        when the body asked a question that no record holds. `method_units` names each other unit that the object refers to: a reused unit keeps each
-        method unit that its body calls (`pipeline.drop_unreached_method_units`)."""
+        when the body asked a question that no record holds. `method_units` names each other
+        unit that the object refers to: a reused unit keeps each method unit that its body
+        calls (`pipeline.drop_unreached_method_units`)."""
         decision = self._decisions.get(unit.name)
         if decision is None or decision.record is None or decision.record.refusal is not None:
             return None

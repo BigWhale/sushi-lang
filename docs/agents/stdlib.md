@@ -206,13 +206,15 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `trim`, `tleft`, `tright`, `concat`, `strip_prefix`, `strip_suffix`, `get(a, b)`,
   `split_once` and `rsplit_once`. `backend/runtime/string_methods.py` emits `len`, `size`
   and `is_ascii` inline, and each other one as a function with internal linkage in the
-  module that calls it. The stdlib has no `.bc` unit. `src_sushi/collections/strings.sushi`
-  (a `SOURCE_STDLIB_MODULES` row, in `_virtual_units`) holds the methods written in Sushi (`parse_*`,
+  module that calls it. The stdlib has no `.bc` unit.
+  `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, in
+  `_virtual_units`) holds the methods written in Sushi (`parse_*`,
   `to_hex`/`to_bin`/`to_fixed`, the `trim_*_matches` and `trim_*_chars` methods,
   `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
   `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`, `repeat`, `pad_left`,
-  `pad_right`, `contains`, `find`, `find_last`, `count`, `replace`, and `join` of a `string[]`). A new string method goes in the Sushi
-  file, and a name is in one place only (CE2097). A program that calls a
+  `pad_right`, `contains`, `find`, `find_last`, `count`, `replace`, and `join` of a
+  `string[]`). A new string method goes in the Sushi file, and a name is in one place only
+  (CE2097). A program that calls a
   method of the Sushi half loads the module as a unit with no `use`. A private `unsafe
   external` block declares the libc functions that the module calls: `snprintf` for
   `to_fixed` and `to_str_exact`, and `strtod`, `malloc` and `free` for `to_f64`. It
