@@ -1,6 +1,6 @@
 # A string view (`.sleft(2)`) of an element of the array that `fill` refills is refused, on
 # a dynamic array and on a fixed array (#1418).
-# EXPECT_ERROR_CODES_EXACT: CE2430, CE2430
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
 
 fn main() i32:
     let string[] xs = from([" Mostly Harmless ".clone(), "b".clone()])

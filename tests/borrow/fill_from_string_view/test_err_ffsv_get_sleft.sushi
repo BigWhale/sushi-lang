@@ -1,6 +1,6 @@
 # A string view of a slot (`.sleft(2)`) reads the storage of the slot. `fill` frees each slot
 # before it stores the copy, so the view is a source that the refill frees (#1418).
-# EXPECT_ERROR_CODES_EXACT: CE2430
+# EXPECT_ERROR_CODES_EXACT: CE2412
 
 error E:
     Fail
