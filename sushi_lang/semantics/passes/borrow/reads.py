@@ -10,9 +10,9 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.places import Step, Walked, walk_place
+from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.method_effects import (
-    STRING_FAMILY, answers_view, is_string_byte_view, receiver_convention)
+    STRING_FAMILY, answers_view, gets_a_slot, is_string_byte_view, receiver_convention)
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
@@ -21,7 +21,7 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
 from sushi_lang.semantics.typesys import Type, deref_type
-from .state import BorrowState
+from .state import ANY_SLOT, BorrowState, Place
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -59,6 +59,32 @@ def field_path(checker: 'BorrowChecker', node: object) -> tuple[str, ...]:
             break
         names.append(step.name)
     return tuple(names)
+
+
+def place_under_owner(checker: 'BorrowChecker', node: object) -> Place:
+    """The place of `node` under its owner (`borrow_owner`), with its element steps. A slice
+    reads the storage of its base, so it is no step. A call of a slot (`m.get(k)`,
+    `o.get()`) is any part of an element, and any other call any part of its receiver."""
+    walked = owner_walk(checker, node)
+    if not isinstance(walked.node, (e.LocalRef, e.StorageRef)):
+        return Place()
+    steps: list[str] = []
+    for step in reversed(walked.path):
+        if isinstance(step, e.Field):
+            steps.append(step.name)
+        elif isinstance(step, e.Index):
+            steps.append(ANY_SLOT)
+        elif not isinstance(step, e.Slice):
+            return Place((*steps, ANY_SLOT) if _reads_a_slot(checker, step) else tuple(steps))
+    return Place(tuple(steps), exact=True)
+
+
+def _reads_a_slot(checker: 'BorrowChecker', step: e.ShirExpr) -> bool:
+    if not isinstance(step, e.Call):
+        return False
+    resolved = checker.answers().callee_of(step.shir_id)
+    callee = resolved.callee if resolved is not None else None
+    return isinstance(callee, Builtin) and (gets_a_slot(callee.method) or is_place_call(step))
 
 
 def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:

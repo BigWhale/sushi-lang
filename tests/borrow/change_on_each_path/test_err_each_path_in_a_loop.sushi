@@ -1,0 +1,12 @@
+# The two paths are in the body of a loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    foreach(i in 0..3):
+        let i32[] v = g[0]
+        if (i == 1):
+            g.push(from([2]))
+            continue
+        g.push(from([3]))
+        println(v.len())
+    return 0

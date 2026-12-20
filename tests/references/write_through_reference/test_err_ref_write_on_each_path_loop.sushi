@@ -1,0 +1,17 @@
+# The write before a `continue` does not hide the write after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    foreach(i in 0..3):
+        let i32[] v = h.xs
+        if (i == 1):
+            w.push(2)
+            continue
+        w.push(3)
+        println(v.len())
+    return 0

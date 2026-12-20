@@ -1,0 +1,66 @@
+# The last use comes first, the item owns nothing, or the view reads another place.
+# EXPECT_STDOUT_EXACT: "1\n2\n5 6\n5\n1\n3\n1\n4\na1\n2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Two:
+    i32[][] a
+    i32[][] b
+
+fn view_before() ~:
+    let i32[][] xs = from([from([1])])
+    let i32[] v = xs[0]
+    println(v.len())
+    foreach(poke x in xs.iter()):
+        x.push(2)
+    println(xs[0].len())
+
+fn plain_items() ~:
+    let i32[] xs = from([1, 2])
+    foreach(a in xs.iter()):
+        foreach(poke x in xs.iter()):
+            x := x + a
+    println("{xs[0]} {xs[1]}")
+    let i32[] part = xs[0..1]
+    foreach(poke x in xs.iter()):
+        x := x + 0
+    println(part[0])
+
+fn owning_items_of_one_container() ~:
+    let i32[][] xs = from([from([1])])
+    foreach(row in xs.iter()):
+        println(row.len())
+        foreach(poke x in xs.iter()):
+            x.push(2)
+            x.push(3)
+    println(xs[0].len())
+
+fn sibling_field() ~:
+    let Two t = Two(a: from([from([1])]), b: from([from([2])]))
+    let i32[] v = t.a[0]
+    foreach(row in t.a.iter()):
+        foreach(poke x in t.b.iter()):
+            foreach(n in row.iter()):
+                x.push(n)
+                x.push(n)
+                x.push(n)
+    println(v.len())
+    println(t.b[0].len())
+
+fn keys_beside_values() ~:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a{1}", from([1]))
+    foreach(k in m.keys()):
+        foreach(poke x in m.values()):
+            x.push(2)
+        println(k)
+    foreach(x in m.values()):
+        println(x.len())
+
+fn main() i32:
+    view_before()
+    plain_items()
+    owning_items_of_one_container()
+    sibling_field()
+    keys_beside_values()
+    return 0

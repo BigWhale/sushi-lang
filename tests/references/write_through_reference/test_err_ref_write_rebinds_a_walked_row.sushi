@@ -1,0 +1,9 @@
+# The rebind through the reference frees the row that the walk gives.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] m = from([from([1, 2, 3])])
+    let poke i32[] xs = m[0]
+    foreach(v in m.iter()):
+        xs := from([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+        println(v[0])
+    return 0

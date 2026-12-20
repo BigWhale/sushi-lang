@@ -381,6 +381,37 @@ writes nothing and has neither rule. One `poke` binding is legal on a by-value p
 a part of a tuple literal that is a parameter of a primitive type (`match (n, 1):`). A
 primitive has no part, so the write is a rebind of `n`, which is legal too.
 
+**A `poke` item of a `foreach` is a write too (#1598).** `foreach(poke x in xs.iter())` writes
+the elements of `xs`, also when the body does not use `x`. Each earlier view of an element is
+dead after the loop header, and a later use of it is [CE2412](../error-catalog.md#ce2412). The
+item does not move the buffer of `xs`, so another walk of `xs` stays legal. A view of another
+place of the same owner (a sibling field, or a key of the map whose values the loop walks) stays
+legal, and so does each view beside an item that owns nothing. A `peek` item writes nothing.
+
+**A write through a `poke` reference is a write of its owner (#1597).** This is the rule for a
+`let poke`, a `poke` binding and a `poke` item. The place that changes is the place that the
+reference points into, with the steps of the write after it: `w[0]` with `let poke i32[] w = h.xs`
+is `h.xs[0]`. Each view of that place, also one that starts after the reference, is dead after the
+write, and a later use of it is [CE2412](../error-catalog.md#ce2412). From a reference into a
+reference, the change goes on to the first owner.
+
+- Each form of a write counts: a method, a field or an element write, a rebind, a `poke` argument,
+  and a new `poke` reference into the reference.
+- The write does not end the reference, the references that it goes through, the other bindings of
+  its pattern, or the walk of a `poke` item.
+- A view stays legal when its last use is before the write. So does a view of a place that does not
+  overlap (a sibling field, another slot of the pattern, a key of the map). Two indexes can name
+  one element, so `h.g[0]` and `h.g[1]` overlap.
+- A walk stays legal when the write keeps the buffer of the walked container: `w[0] := n` in
+  `foreach(n in h.xs.iter())`.
+- A write of a value that owns nothing frees no storage, so it ends no view of the owner.
+- A call that writes through the reference reads its other operands while it runs, so
+  `put(poke w, h.xs)` is CE2412 in both orders.
+
+The other candidate was to refuse the view at its birth while the reference lives, as a `peek`
+reference is ([CE2407](../error-catalog.md#ce2407)). It also refuses a view that the program reads
+before the write, which is safe.
+
 **A slot of a container (D5).** `get`, `first` and `last` of a
 `HashMap@(K, V)`, a `List@(T)`, a `T[]` or a `T[N]` answer a `Maybe` of what a SLOT holds. When
 the call is the WHOLE scrutinee and its receiver is a place (a name, or a member or index chain
@@ -532,7 +563,9 @@ is frozen until the last use of the binding (#1258):
 - a change of ANY owner in the set invalidates the binding, and a use after the change is
   [CE2412](../error-catalog.md#ce2412);
 - the diagnostic names the owner that changed, not the first owner in the set;
-- a destructure binder of a borrowed tuple reads out of every owner of the whole.
+- a destructure binder of a borrowed tuple reads out of every owner of the whole;
+- the invalidation is a fact of a path. Each path that changes an owner and then uses the binding
+  is an error, also when another path changed the owner too.
 
 One function writes the set and freezes each owner: `record_owners`, in
 `semantics/passes/borrow/state.py`. The block exit releases each freeze.

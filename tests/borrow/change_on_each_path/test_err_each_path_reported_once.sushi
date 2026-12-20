@@ -1,0 +1,10 @@
+# One view has one error, also when two changes come before two uses.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    let i32[] v = g[0]
+    g.push(from([2]))
+    println(v.len())
+    g.push(from([3]))
+    println(v.len())
+    return 0

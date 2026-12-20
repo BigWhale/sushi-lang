@@ -1,0 +1,117 @@
+"""Where the paths of a loop or a block read a value for the last time (docs/design/ir.md
+7.9, 8.6).
+
+A value is live at a point when a path from the point reads it. A loop that reads a value
+goes back to its header, so the value is live on each path to the next round. A `break`, a
+`return` or a call that never returns leaves the loop, and from there only the statements
+after the loop can read the value (after a `return`, none). ONE question for two readers:
+the region row of a view (`passes/borrow/regions.py`), and the region of a temporary view
+that a loop statement holds (`slir/lower_control.py`).
+
+`round_ends` gives the nodes where the value stops being live in the rounds of a loop, and
+`block_ends` those of a block that always leaves the scope of the value:
+
+- the block of an arm, or of the body of a loop: at its top;
+- an `If` with no `else`: on the edge that skips its block;
+- any other statement: after it, because it is the last read. For a loop, that is on each
+  path that leaves it.
+
+The value is live before such a node on every path, so the paths that meet agree.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
+
+from sushi_lang.semantics.shir import stmts as s
+from sushi_lang.semantics.shir.ids import ShirId
+from sushi_lang.semantics.shir.nodes import ShirBlock
+from sushi_lang.semantics.shir.paths import terminates
+
+if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.typeck import TypeckResults
+
+#: Whether a node, or the source of a loop, reads the value.
+Reads: TypeAlias = Callable[[object], bool]
+
+
+def round_ends(loop: s.Loop, later: bool, reads: Reads,
+               calls: Optional[TypeckResults]) -> frozenset[ShirId]:
+    """The ends inside `loop` of a value that is live at its header. `later` says whether a
+    statement after the loop can read the value. `calls` says which call never returns."""
+    walk = _Walk(reads, calls)
+    walk.rounds(loop, later)
+    return frozenset(walk.ends)
+
+
+def block_ends(block: ShirBlock, reads: Reads,
+               calls: Optional[TypeckResults]) -> frozenset[ShirId]:
+    """The ends in `block` of a value that is live before it and dead on each path out of
+    it: a `break` and a `continue` of the block leave a loop that holds the value."""
+    walk = _Walk(reads, calls)
+    walk.body(block, False, _Exits(False, False))
+    return frozenset(walk.ends)
+
+
+@dataclass(frozen=True, slots=True)
+class _Exits:
+    """Whether the value is live where a `break` and a `continue` go."""
+    at_break: bool
+    at_continue: bool
+
+
+@dataclass(slots=True)
+class _Walk:
+    """The walk against the order of the statements. Each method answers whether the value
+    is live before its node, from whether it is live after it (`later`)."""
+    reads: Reads
+    calls: Optional[TypeckResults]
+    ends: set[ShirId] = field(default_factory=set)
+
+    def rounds(self, loop: s.Loop, later: bool) -> None:
+        self.body(loop.body, True, _Exits(later, True))
+
+    def body(self, block: ShirBlock, later: bool, exits: _Exits) -> None:
+        """A block that the value is live before."""
+        if not self._block(block, later, exits):
+            self.ends.add(block.shir_id)
+
+    def _block(self, block: ShirBlock, later: bool, exits: _Exits) -> bool:
+        for statement in reversed(block.statements):
+            later = self._statement(statement, later, exits)
+        return later
+
+    def _statement(self, stmt: s.ShirStmt, later: bool, exits: _Exits) -> bool:
+        if isinstance(stmt, s.Break):
+            return exits.at_break
+        if isinstance(stmt, s.Continue):
+            return exits.at_continue
+        if isinstance(stmt, s.If):
+            arms = [stmt.then] + ([stmt.otherwise] if stmt.otherwise is not None else [])
+            return self._branch(stmt, self.reads(stmt.cond), arms, later, exits)
+        if isinstance(stmt, s.Match):
+            return self._branch(stmt, self.reads(stmt.scrutinee),
+                                [arm.body for arm in stmt.arms], later, exits)
+        if isinstance(stmt, s.ExprStmt) and terminates(stmt, calls=self.calls):
+            later = False
+        if isinstance(stmt, s.Return):
+            later = False
+        reads = self.reads(stmt)
+        if reads and not later:
+            self.ends.add(stmt.shir_id)
+        if isinstance(stmt, s.Loop) and (reads or later):
+            self.rounds(stmt, later)
+        return reads or later
+
+    def _branch(self, stmt: s.If | s.Match, read: bool, arms: list[ShirBlock], later: bool,
+                exits: _Exits) -> bool:
+        """An `if` or a `match`, which reads the value in its condition or not (`read`)."""
+        live = {arm.shir_id: self._block(arm, later, exits) for arm in arms}
+        skips = isinstance(stmt, s.If) and stmt.otherwise is None
+        in_an_arm = any(live.values()) or (skips and later)
+        if not (read or in_an_arm):
+            return False
+        self.ends.update(arm for arm, is_live in live.items() if not is_live)
+        if not in_an_arm or (skips and not later):
+            self.ends.add(stmt.shir_id)
+        return True

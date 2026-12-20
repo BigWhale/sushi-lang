@@ -1,0 +1,13 @@
+# A view that the body takes after the item is dead after a write of the item.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    foreach(poke row in h.g.iter()):
+        let i32[] v = h.g[0]
+        row.push(1)
+        println(v.len())
+    return 0

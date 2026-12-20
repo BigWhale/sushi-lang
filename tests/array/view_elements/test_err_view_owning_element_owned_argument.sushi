@@ -1,0 +1,25 @@
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411
+#
+# An owning part of a view stays with its owner, so an owned argument does not take it
+# (#1599).
+
+struct Named:
+    i32 id
+    string name
+
+fn eat(nom string s) i64:
+    return s.len()
+
+fn main() i32:
+    let i32[][][] cube = from([from([from([1])])])
+    let i32[][] grid = cube[0]
+    let i32[][] rows = from([])
+    rows.push(grid[0])
+    let string[][] lines = from([from(["n{rows.len()}"])])
+    let string[] line = lines[0]
+    let string[] words = from([])
+    words.push(line[0])
+    let Named[] ns = from([Named(3, "n{words.len()}")])
+    let Named n = ns[0]
+    println(eat(nom n.name))
+    return 0

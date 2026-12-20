@@ -1,0 +1,13 @@
+# The change comes before a branch whose other path goes to the next round, and the next round
+# reads the view.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        g.push(from([n]))
+        if (n == 1):
+            break
+    println(g.len())
+    return 0

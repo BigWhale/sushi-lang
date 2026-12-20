@@ -1,0 +1,14 @@
+# Two matches of one value: the write of the first binder reaches the view of the second.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let Maybe@(i32[]) m = Maybe.Some(from([1]))
+    match m:
+        Maybe.Some(poke w) ->
+            match m:
+                Maybe.Some(v) ->
+                    foreach(i in 0..1000):
+                        w.push(i)
+                    println("{v.len()} {v[0]}")
+                Maybe.None -> println("none")
+        Maybe.None -> println("none")
+    return 0

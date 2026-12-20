@@ -1,0 +1,10 @@
+# The next round reads the view after the write.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] xs = from([from([1])])
+    let i32[] v = xs[0]
+    foreach(i in 0..3):
+        println(v.len())
+        foreach(poke x in xs.iter()):
+            x.push(i)
+    return 0

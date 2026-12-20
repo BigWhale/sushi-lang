@@ -41,7 +41,7 @@ from .diagnostics import (CopyUse, emit_change_of_read_place,
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import BorrowState, OwnerChange, is_poke_reference
+from .state import ANY_SLOT, BorrowState, OwnerChange, is_poke_reference
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -113,7 +113,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     An operand whose first later change comes from a later part, and not from a `peek` or
     a `poke` argument of this call, takes no shared borrow: the change ended before the
     call runs, so the fault is the read after the change (CE2412), not two borrows at one
-    time (CE2407) (#1443)."""
+    time (CE2407) (#1443).
+
+    The call writes through a `poke` reference while it runs, so a view of the owner of the
+    reference in any other operand is read while its storage changes, whatever the order of
+    the operands (#1597). The borrows of the statement do not count the two on one owner."""
     changes = parts.changes
     writes_receiver = False
     if isinstance(callee, Builtin):
@@ -153,6 +157,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
             own.update(id(change) for change in changes[first:])
             parts.report_moves()
     end = len(changes)
+    for arg, mode in zip(node.args, modes, strict=True):
+        if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):
+            parts.add(ReadOperand(arg.value, end))
     later_parts = _changed_by_a_later_part(checker, parts, end, own)
     conflicts: set[ShirId] = set()
     changes_receiver = (isinstance(callee, Method)
@@ -187,9 +194,19 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         conflicts |= _write_builtin_receiver(checker, node, callee)
         receiver_write = changes[written_from:]
     reject_borrow_read_by_the_change(checker, borrowed, unchanged)
-    parts.report(lambda operand: changes[operand.mark:end] + (
-        receiver_write if not operand.written and _held_in_a_region(operand.value)
-        else []), conflicts)
+    by_the_call = [change for at, change in enumerate(changes)
+                   if change.through is not None and (at >= end or id(change) in own)]
+    references = {id(change) for change in by_the_call}
+
+    def later_of(operand: ReadOperand) -> list[OwnerChange]:
+        later = changes[operand.mark:end]
+        if operand.written:
+            # The write of the receiver ends the reference, which is the one error.
+            return [change for change in later if id(change) not in references]
+        return later + by_the_call + (
+            receiver_write if _held_in_a_region(operand.value) else [])
+
+    parts.report(later_of, conflicts)
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
@@ -636,7 +653,7 @@ def report_changes_before_the_end(checker: 'BorrowChecker',
     for operand, later in reads:
         found = _first_change(checker, operand, later)
         if found is not None:
-            key = (id(found.change), found.view is None, operand.written, operand.taken)
+            key = (found.change.fault, found.view is None, operand.written, operand.taken)
             groups.setdefault(key, []).append(
                 _Read(operand, found, None if at_the_join else reader()))
             reported.add(operand.value.shir_id)
@@ -646,10 +663,18 @@ def report_changes_before_the_end(checker: 'BorrowChecker',
 
 
 def _emit_reports(checker: 'BorrowChecker', groups: _Reports) -> None:
-    """One diagnostic for each group, with its notes in the source order."""
+    """One diagnostic for each group, with its notes in the source order. The changes
+    that a write through a `poke` reference makes behind it are one fault, with one
+    diagnostic, and with none when the write itself has one."""
+    told = {read.found.change.fault for group in groups.values() for read in group
+            if read.found.change.through is None}
     for group in groups.values():
         group = sorted(group, key=lambda read: _position(read.operand.value.loc))
         first = group[0]
+        if all(read.found.change.through is not None for read in group):
+            if first.found.change.fault in told:
+                continue
+            told.add(first.found.change.fault)
         if first.found.view is None:
             emit_change_of_read_place(
                 checker, [(read.operand.value, read.reader) for read in group],
@@ -910,15 +935,12 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
     return True
 
 
-_ANY_SLOT = "[]"
-
-
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
     """The storage that a value names, root first, with every slot read as ANY slot, on the
     one owner walk (`owner_walk`).
 
     Two index steps may name one slot, so an index and a container get-out both read as
-    `_ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
+    `ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
     string view method and a read-through `or_err` name the storage of their receiver.
     """
     def get_out(step: e.ShirExpr) -> bool:
@@ -928,7 +950,7 @@ def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
     walked = owner_walk(checker, value)
     if walked.local is None:
         return None
-    return (walked.local, *(step.name if isinstance(step, e.Field) else _ANY_SLOT
+    return (walked.local, *(step.name if isinstance(step, e.Field) else ANY_SLOT
                             for step in reversed(walked.path)
                             if isinstance(step, (e.Field, e.Index)) or get_out(step)))
 

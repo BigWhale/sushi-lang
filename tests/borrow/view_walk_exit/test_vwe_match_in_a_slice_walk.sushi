@@ -1,0 +1,17 @@
+# A `match` in a walk of a slice: an arm does not end the region of the slice, because the
+# next round reads it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "two\nother\n5\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3, 4])
+    foreach(n in a[1..4].iter()):
+        match n:
+            2 -> println("two")
+            4 ->
+                a.push(5)
+                break
+            _ -> println("other")
+    println(a.len())
+    return 0

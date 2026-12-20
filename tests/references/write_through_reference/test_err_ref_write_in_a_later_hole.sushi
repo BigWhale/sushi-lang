@@ -1,0 +1,14 @@
+# An earlier hole reads the owner at the join, after the write.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct Named:
+    string s
+
+fn bump(poke string s) i32:
+    s := "a{s}b"
+    return 0
+
+fn main() i32:
+    let Named n = Named(s: "x{1}")
+    let poke string w = n.s
+    println("{n.s} {w} {bump(poke w)}")
+    return 0

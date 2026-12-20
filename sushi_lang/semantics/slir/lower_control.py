@@ -24,6 +24,7 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.loop_kind import CountedRange, While
 from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
 from sushi_lang.semantics.shir.paths import terminates
+from sushi_lang.semantics.shir.value_ends import round_ends
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -51,9 +52,10 @@ Binds: TypeAlias = tuple[Optional["Block"], tuple[tuple[ShirLocalId, r.Rvalue], 
 
 @dataclass(slots=True)
 class LoopFrame:
-    """The loop that the walk is in: the block that a `continue` goes to (the header of a
-    `while`, the step of a counted loop), the exit block, the count of the scopes outside
-    its body, and the state of each `break` and of each path to the next round."""
+    """The loop `loop` that the walk is in: the block that a `continue` goes to (the header
+    of a `while`, the step of a counted loop), the exit block, the count of the scopes
+    outside its body, and the state of each `break` and of each path to the next round."""
+    loop: ShirId
     next: BlockId
     exit: BlockId
     depth: int
@@ -526,6 +528,10 @@ def int_of(operand: p.Operand) -> int | None:
 
 
 def enter_header(low: Lowering, stmt: s.Loop) -> Block:
+    """The header block. A temporary view that the loop statement holds is read at each step
+    of the walk, and no statement after the loop reads it."""
+    low.placement.walk_temporaries(round_ends(
+        stmt, False, lambda node: node is stmt.source, low.typeck))
     header = low.new_block()
     low.jump(tm.Goto(header.id, stmt.loc))
     low.block = header
@@ -548,22 +554,40 @@ def rounds(low: Lowering, stmt: s.Loop,
            header: tuple[tuple[LocalId, ...], FlowState], binds: Sequence[Binds],
            *, leaves_at: int = 0, held: Sequence[tuple[p.Place, Type]] = ()) -> None:
     """The switch of the header, the body with its binders, which goes to `next_`, and the
-    exit, where the edge of the value `leaves_at` and each `break` meet."""
+    exit, where the edge of the value `leaves_at` and each `break` meet. Each region that no
+    path after the loop reads ends on each of those edges (ir.md 8.6)."""
     cond, local, span = test
     among, at_header = header
+    switch = low.block
     low.jump(tm.SwitchInt(cond, ((leaves_at, (done or exit_).id),), body.id, stmt.loc))
     targets(local, (body,) if done is None else (body, done), span)
     after_cond = low.placement.state()
-    frame = LoopFrame(next_.id, exit_.id, low.placement.depth())
+    frame = LoopFrame(stmt.shir_id, next_.id, exit_.id, low.placement.depth())
     low.loops.append(frame)
-    for block, state in arm(low, body, stmt.body, binds, held=held):
+    for block, state in arm(low, body, stmt.body, binds, branch=stmt, held=held):
         if block is not None:
             block.terminator = tm.Goto(next_.id, stmt.loc)
         frame.continues.append(state)
     low.loops.pop()
     learn(low, at_header.changed_by(frame.continues, among), stmt.loc, stmt.shir_id)
-    meet(low, exit_, [(done, after_cond), *((None, state) for state in frame.breaks)],
-         among, stmt.loc)
+    leaves: Arrival = (done, after_cond)
+    if frame.breaks:
+        leaves = _normal_end(low, frame, switch, exit_, leaves, stmt.loc)
+    meet(low, exit_, [leaves, *((None, state) for state in frame.breaks)], among, stmt.loc)
+
+
+def _normal_end(low: Lowering, frame: LoopFrame, switch: Block, exit_: Block, leaves: Arrival,
+                span: Span) -> Arrival:
+    """The edge of a loop that goes on when no round is left, beside a `break`: the end of
+    each region that the loop reads last, in the block of the edge or in one of its own."""
+    done, after_cond = leaves
+    low.placement.restore(after_cond)
+    ends = low.placement.leave_loop(frame.depth, frame.loop, span)
+    if done is None and ends:
+        return (_bridge(low, switch, exit_, ends, span), low.placement.state())
+    if done is not None:
+        done.statements += ends
+    return (done, low.placement.state())
 
 
 def break_(low: Lowering, stmt: s.Break) -> None:
@@ -582,6 +606,8 @@ def leave_round(low: Lowering, span: Span, *, breaks: bool) -> None:
                                 detail="a jump out of no loop reached SLIR")
     frame = low.loops[-1]
     low.emit(low.placement.exit_to(frame.depth, span))
+    if breaks:
+        low.emit(low.placement.leave_loop(frame.depth, frame.loop, span))
     (frame.breaks if breaks else frame.continues).append(low.placement.state())
     low.jump(tm.Goto(frame.exit if breaks else frame.next, span))
 
@@ -612,12 +638,19 @@ def _skipped(low: Lowering, switch: Block, join: Block, state: FlowState,
     ended = [region for region in state.regions if region not in low.placement.open_regions()]
     if not ended:
         return (None, state)
+    bridge = _bridge(low, switch, join, [st.EndBorrow(ident, span) for region in reversed(ended)
+                                         for ident in region.ids], span)
+    return (bridge, replace(state, regions=low.placement.open_regions()))
+
+
+def _bridge(low: Lowering, switch: Block, to: Block, statements: Sequence[st.SlirStatement],
+            span: Span) -> Block:
+    """A block with `statements` on the edge from the switch of `switch` to `to`."""
     bridge = low.new_block()
-    bridge.statements += [st.EndBorrow(ident, span) for region in reversed(ended)
-                          for ident in region.ids]
-    bridge.terminator = tm.Goto(join.id, span)
+    bridge.statements += statements
+    bridge.terminator = tm.Goto(to.id, span)
     test = cast(tm.SwitchInt, switch.terminator)
     switch.terminator = replace(test, targets=tuple(
-        (case, bridge.id if target == join.id else target) for case, target in test.targets),
-        otherwise=bridge.id if test.otherwise == join.id else test.otherwise)
-    return (bridge, replace(state, regions=low.placement.open_regions()))
+        (case, bridge.id if target == to.id else target) for case, target in test.targets),
+        otherwise=bridge.id if test.otherwise == to.id else test.otherwise)
+    return bridge

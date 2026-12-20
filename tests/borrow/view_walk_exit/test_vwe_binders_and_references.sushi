@@ -1,0 +1,77 @@
+# The same rule for a view that a binder of a `match` holds, for a `peek` and a `poke`
+# reference, and for an item that is a view or a reference itself. The owner is a `HashMap`,
+# a `List` or an array.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n2\nab\nab\n2\n1\n2\n2\nab\n2\nab\n2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn map_owner() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1, 2, 3]))
+    match m.get("a"):
+        Maybe.Some(v) ->
+            foreach(n in v.iter()):
+                println(n)
+                m.insert("b", from([n]))
+                break
+        Maybe.None() -> println("none")
+    return m.len() as i32
+
+fn list_binder() i32:
+    let List@(string) g = List.new()
+    g.push("a".concat("b"))
+    match g.get(0):
+        Maybe.Some(x) ->
+            foreach(k in 0..5):
+                println(x)
+                if (k == 1):
+                    g.push("z".concat("z"))
+                    break
+        Maybe.None() -> println("none")
+    return g.len() as i32
+
+fn peek_reference() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let peek i32[] v = g[0]
+    foreach(n in v.iter()):
+        println(n)
+        g.push(from([n]))
+        break
+    return g.len()
+
+fn poke_reference() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let poke i32[] v = g[0]
+    foreach(poke n in v.iter()):
+        n := 7
+        g.push(from([n]))
+        break
+    return g.len()
+
+fn owning_item() i64:
+    let string[][] g = from([from(["a".concat("b"), "c".concat("d")])])
+    let string[] v = g[0]
+    foreach(x in v.iter()):
+        println(x)
+        g.push(from(["z".concat("z")]))
+        break
+    return g.len()
+
+fn peek_item() i64:
+    let string[][] g = from([from(["a".concat("b"), "c".concat("d")])])
+    let string[] v = g[0]
+    foreach(peek x in v.iter()):
+        println(x)
+        g.push(from(["z".concat("z")]))
+        break
+    return g.len()
+
+fn main() i32:
+    println(map_owner())
+    println(list_binder())
+    println(peek_reference())
+    println(poke_reference())
+    println(owning_item())
+    println(peek_item())
+    return 0

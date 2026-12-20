@@ -222,9 +222,22 @@ def argument(low: Lowering, node: e.Call, index: int,
     if viewed is not None:
         return viewed, convention
     operand = _by_convention(low, arg.value, convention, node.args[index + 1:])
+    if convention is Convention.OWNED and _writes_a_place(low, node):
+        operand = agg.read_out_of_view(low, arg.value, operand)
     if low.typeck.is_index_position(arg.value.shir_id):
         operand = widen_index(low, operand, low.type_of(arg.value), arg.value.loc)
     return operand, convention
+
+
+def _writes_a_place(low: Lowering, node: e.Call) -> bool:
+    """Whether the receiver or an argument of the call is an `Inout` operand."""
+    resolved = low.typeck.callee_of(node.shir_id)
+    target = None if resolved is None else resolved.callee
+    received = (receiver_convention(target.method) if isinstance(target, Builtin)
+                else target.receiver if isinstance(target, Method) else None)
+    return received is Convention.INOUT or any(
+        low.typeck.convention_of(node.shir_id, index) is Convention.INOUT
+        for index in range(len(node.args)))
 
 
 def _by_convention(low: Lowering, value: e.ShirExpr, convention: Convention,

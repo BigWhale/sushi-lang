@@ -1,0 +1,25 @@
+# A call that never returns leaves the loop for good, as a `return` does. An arm with such a
+# call outside a loop leaves the scope of the view, also when a later statement uses the view.
+# EXPECT_RUNTIME_EXIT: 3
+# EXPECT_STDOUT_EXACT: "3\n1\n2\n"
+use <sys/process>
+
+fn outside_a_loop(bool stop) i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    if (stop):
+        g.push(from([4]))
+        exit(4)
+    return v.len()
+
+fn main() i32:
+    println(outside_a_loop(false))
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        if (n == 2):
+            g.push(from([n]))
+            println(g.len())
+            exit(3)
+        println(n)
+    return v.len() as i32

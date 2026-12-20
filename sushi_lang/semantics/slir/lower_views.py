@@ -8,9 +8,9 @@ of each last use. A rebind of the local with a `REJECT` row writes it again in t
 (`rebind_view`). An arm of an `if` or a `match` with no last use in it ends the region at
 its top, when the branch holds a last use (a last use in the condition, or in another arm);
 an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of the view has
-its own ends, from the `leaving` field of the row (ir.md 7.9). An arm of a `match` ends the
-region of a temporary view of its scrutinee at its top, after its binders: the region of
-each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
+its own ends, from the `leaving` field of the row (ir.md 7.9), and so does a path that leaves
+a loop for good. An arm of a `match` ends the region of a temporary view of its scrutinee at
+its top, after its binders: the region of each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
 exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
 `??` over a borrowed wrapper) has a region over the root of the place that it reads, which
 ends with the storage of the temporary, or before a change of an owner that does not read
@@ -518,7 +518,9 @@ def read_through(low: Lowering, inner: e.ShirExpr) -> Optional[tuple[p.Place, p.
 
 def after(low: Lowering, stmt: s.ShirStmt) -> list[st.SlirStatement]:
     """The `EndBorrow` of each region whose last use is the statement `stmt`."""
-    return low.placement.end_regions(lambda region: stmt.shir_id in region.until, stmt.loc)
+    return low.placement.end_regions(
+        lambda region: stmt.shir_id in region.until or stmt.shir_id in (region.leaving or ()),
+        stmt.loc)
 
 
 def ends_at_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> bool:
@@ -528,8 +530,9 @@ def ends_at_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> b
 
 
 def enter_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> None:
-    """At the top of an arm of `branch`: the end of each region whose last use is in the
-    branch and not in the arm."""
+    """At the top of an arm of `branch`, or of the body of a loop: the end of each region
+    whose last use is in the branch and not in the arm, and of each one that the arm or the
+    body is a leaving end of."""
     ending = _ending(low, branch, body)
     if ending:
         low.emit(low.placement.end_regions(lambda region: region in ending, branch.loc))
@@ -538,12 +541,15 @@ def enter_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> Non
 def _ending(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> list[OpenRegion]:
     """The regions that an arm of `branch` ends at its top. A temporary view of a `match` is
     its scrutinee: the arm reads it no more after its binders. An arm that is a leaving end
-    of a region ends it, and a leaving end says nothing about any other arm (ir.md 7.9)."""
+    of a region ends it, and a leaving end says nothing about any other arm (ir.md 7.9). An
+    `if` is the leaving end of its zero edge. The body of a loop has no last use that ends a
+    region, because the next round reads the view again."""
     regions = low.placement.open_regions()
-    ending = [region for region in regions if not region.until and isinstance(branch, s.Match)]
-    if body is not None:
-        ending += [region for region in regions if body.shir_id in _leaving_of(low, region)]
-    if any(region.until for region in regions):
+    ending = [region for region in regions if isinstance(branch, s.Match)
+              and not region.until and region.leaving is None]
+    at = (branch if body is None else body).shir_id
+    ending += [region for region in regions if at in _leaving_of(low, region)]
+    if not isinstance(branch, s.Loop) and any(region.until for region in regions):
         inside, here = _ids(branch), _ids(body)
         for region in regions:
             uses = region.until - _leaving_of(low, region)
@@ -553,10 +559,11 @@ def _ending(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> list[
 
 
 def _leaving_of(low: Lowering, region: OpenRegion) -> frozenset[ShirId]:
-    """The leaving ends of the region row of a view. A temporary view has no row."""
+    """The leaving ends of the region row of a view. A temporary view has no row: it has the
+    ends of the loop that holds it, if any."""
     local = low.shir_of.get(region.view)
     row = None if local is None else low.answers.ownership.region_of(local)
-    return frozenset() if row is None else row.leaving
+    return (region.leaving or frozenset()) if row is None else row.leaving
 
 
 def _ids(node: Optional[ShirNode]) -> frozenset[ShirId]:

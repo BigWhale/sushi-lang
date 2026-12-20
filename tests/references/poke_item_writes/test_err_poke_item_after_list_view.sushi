@@ -1,0 +1,14 @@
+# The item of a walk of a `List` writes its elements too.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections>
+
+fn main() i32:
+    let List@(i32[]) xs = List.new()
+    xs.push(from([1]))
+    match xs.get(0):
+        Maybe.Some(v) ->
+            foreach(poke x in xs.iter()):
+                x := from([2, 3])
+            println(v.len())
+        Maybe.None -> println("none")
+    return 0

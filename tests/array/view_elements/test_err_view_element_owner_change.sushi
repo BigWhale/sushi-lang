@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2412
+#
+# An owned argument of a plain element does not end the view: a later use of the view after
+# the change of its owner is an error (#1599).
+
+fn main() i32:
+    let i32[][] xs = from([from([1, 2])])
+    let i32[] y = xs[0]
+    xs[0].push(y[0])
+    println(y[1])
+    return 0

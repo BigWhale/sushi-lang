@@ -1,0 +1,11 @@
+# The path leaves the loop, and a statement after the loop reads the view.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        g.push(from([n]))
+        break
+    println(v.len())
+    return 0

@@ -1,0 +1,16 @@
+# A `poke` binder of a match through the reference.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct Box:
+    Maybe@(i32[]) m
+
+fn main() i32:
+    let Box b = Box(m: Maybe.Some(from([1])))
+    let poke Box r = b
+    match b.m:
+        Maybe.Some(v) ->
+            match r.m:
+                Maybe.Some(poke w) -> w.push(2)
+                Maybe.None -> println("none")
+            println(v.len())
+        Maybe.None -> println("none")
+    return 0

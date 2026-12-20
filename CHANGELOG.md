@@ -44,8 +44,34 @@ All notable changes to Sushi Lang will be documented in this file.
   `g[0]` and free what the walk reads. `g[0].push(n)` in that body was the internal error CE0158.
   The view can be a `let`, a binder, a `peek` reference or the answer of a call with a `peek`
   return. A `let` view freezes its whole owner, as it does for each other use.
+- **A plain part of a view is legal as an owned argument (#1599).** With `let i32[] y = xs[0]`,
+  `z.push(y[0])` was the internal error CE0158. The same is true for `insert`, `get_or_insert`,
+  `Own.alloc` and a `nom` argument, and for a plain field or tuple element of a view. The part
+  can also go into the owner of the view, as in `xs[0].push(y[0])`. An owning part of a view
+  is CE2411, as before.
+- **A `poke` item of a `foreach` ends each earlier view of an element (#1598).** With
+  `let i32[] v = xs[0]`, the body of `foreach(poke x in xs.iter())` could push to `x`, and a later
+  use of `v` then read freed memory. That use is now CE2412. The same is true for a `List` and for
+  `HashMap.values()`. A `poke` item over a slice of a view gives one CE2426, not two.
+- **A change of an owner on one path does not hide the same change on another path.** With
+  `let i32[] v = g[0]`, an `if` block that pushes to `g`, and an `else` block that pushes to `g`
+  and then reads `v`, gave the internal error CE0158. It is now CE2412. The same is true for the
+  arms of a `match`, and for the code after a block that returns.
+- **A write through a `poke` reference ends each view of its owner (#1597).** With
+  `let poke i32[] w = h.xs` and then `let i32[] v = h.xs`, a `w.push(2)` moved the buffer, and a
+  later use of `v` read freed memory. That use is now CE2412. The same is true for a walk of
+  `h.xs.iter()` that pushes to `w`, for a `poke` binder of a `match`, and for `put(poke w, h.xs)`.
+  A view that the program reads before the write stays legal, and so does a view of another field.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
+- **A change of the owner of a view before the exit of a walk of the view is legal (#1603).** In
+  `foreach(n in v.iter())` over a view `v` of `g`, the body `g.push(..)` and then `break` or
+  `return` was the internal error CE0158, although no path reads `v` again. The same is true for
+  a `while` loop that reads the view, for a `peek` or `poke` reference, for a `let` that holds an
+  iterator, and for an arm that calls a function that never returns. A change before a `break`
+  in a walk of a slice (`foreach(n in a[1..3].iter())`), a `match` in such a walk, and a branch
+  in an arm that leaves the scope of a view were internal errors too. A change that can reach
+  the next round stays CE2412.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`
   compiled, and `show@(Nope)()` with a constraint gave CE4006 for a type that does not exist.
   A written type argument now follows all the rules of a written type, so

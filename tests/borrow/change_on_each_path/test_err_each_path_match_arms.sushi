@@ -1,0 +1,12 @@
+# The change in the first arm does not hide the same change in a later one.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    let i32[] v = g[0]
+    match g.len() as i32:
+        1 -> g.push(from([2]))
+        2 -> println(v.len())
+        _ ->
+            g.push(from([3]))
+            println(v.len())
+    return 0

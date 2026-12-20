@@ -9,11 +9,13 @@ of an owner after the last use is legal.
 
 The statements are read backwards from the end of the block of the view. A use in a loop
 that does not hold the `let` is a use of the whole loop: the next round can use the view
-again. A use in an arm of an `if` or a `match` gives the last uses of that arm, and an arm
-with no use ends the region at its top (SLIR lowering). An arm that always leaves the scope of
-the view has its own leaving ends, also when a later statement uses the view (ir.md 7.9). A view that no statement uses ends
-its region at its `let`. A bare binder of an owning payload makes a view too: its uses
-are read in its arm, and a binder that no statement uses has no last use.
+again. A path that leaves such a loop for good has its leaving ends in the loop
+(`shir/value_ends.py`). A use in an arm of an `if` or a `match` gives the last uses of that
+arm, and an arm with no use ends the region at its top (SLIR lowering). An arm that always
+leaves the scope of the view has its own leaving ends, also when a later statement uses the
+view (ir.md 7.9). A view that no statement uses ends its region at its `let`. A bare binder of
+an owning payload makes a view too: its uses are read in its arm, and a binder that no
+statement uses has no last use.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
 from sushi_lang.semantics.shir.ownership import Region
+from sushi_lang.semantics.shir.value_ends import block_ends, round_ends
 from sushi_lang.semantics.shir.walk import walk
 
 if TYPE_CHECKING:
@@ -83,7 +86,8 @@ def write_regions(views: dict[LocalId, View], table: OwnershipResults,
     the body never returns: an arm that ends in one leaves, as an arm with a `return`."""
     for view, kept in views.items():
         until = set(last_uses(kept.block, kept.index, view))
-        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, calls) - until
+        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, calls,
+                                later=False) - until
         table.record_region(view, Region(kept.owners, tuple(sorted(until | leaving)), leaving,
                                          kept.extra_owners))
 
@@ -129,19 +133,27 @@ def _arms(stmt: s.ShirStmt) -> list[ShirBlock]:
 
 
 def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId,
-                  calls: Optional[TypeckResults]) -> frozenset[ShirId]:
-    """The leaving ends of `view` in `statements` (ir.md 7.9). The walk does not go into a
-    loop, so a `break` and a `continue` that it finds leave a loop that holds the view."""
+                  calls: Optional[TypeckResults], *, later: bool) -> frozenset[ShirId]:
+    """The leaving ends of `view` in `statements` (ir.md 7.9). `later` says whether a
+    statement after them uses the view. A `break` and a `continue` of this walk leave a loop
+    that holds the view."""
+    def reads(node: object) -> bool:
+        return _uses(node, view)
+
     found: set[ShirId] = set()
-    for stmt in statements:
+    for stmt in reversed(list(statements)):
         for arm in _arms(stmt):
             if terminates(arm, leaves_round=True, calls=calls):
-                anchors, used = _scan(arm.statements, view)
-                found |= anchors if used else {arm.shir_id}
-            found |= _leaving_ends(arm.statements, view, calls)
+                found |= block_ends(arm, reads, calls)
+            else:
+                found |= _leaving_ends(arm.statements, view, calls, later=later)
+        used_here = reads(stmt)
+        if isinstance(stmt, s.Loop) and (used_here or later):
+            found |= round_ends(stmt, later, reads, calls)
+        later = later or used_here
     return frozenset(found)
 
 
-def _uses(stmt: s.ShirStmt, view: LocalId) -> bool:
+def _uses(node: object, view: LocalId) -> bool:
     return any(isinstance(value, e.LocalRef) and value.local == view
-               for _path, value in walk(stmt, ""))
+               for _path, value in walk(node, ""))

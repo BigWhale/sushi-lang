@@ -1,0 +1,15 @@
+# The view starts after the reference, and the write moves its buffer (#1597).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    let i32[] v = h.xs
+    foreach(i in 0..1000):
+        w.push(i)
+    let i32[] q = from([77, 78])
+    println("{v.len()} {v[0]} {q.len()}")
+    return 0

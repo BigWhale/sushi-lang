@@ -1,0 +1,15 @@
+# The order of the operands does not matter, and the fault is one.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn join(i32[] a, peek i32[] b, poke i32[] to, H c) i32:
+    to.push(1)
+    return a[0] + b[0] + c.xs[0]
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    println(join(h.xs, peek h.xs, poke w, h))
+    return 0

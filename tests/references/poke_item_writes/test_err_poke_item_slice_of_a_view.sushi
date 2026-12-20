@@ -1,0 +1,9 @@
+# An item over a slice of a view is refused one time.
+# EXPECT_ERROR_CODES_EXACT: CE2426
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    let i32[] v = xs[0..3]
+    foreach(poke x in v[0..2].iter()):
+        x := x + 1
+    println(v.len())
+    return 0
