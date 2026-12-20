@@ -10,6 +10,7 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.method_effects import (
     STRING_FAMILY, answers_view, gets_a_slot, is_string_byte_view, receiver_convention)
@@ -20,7 +21,6 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
-from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import Type, deref_type
 from .state import ANY_SLOT, BorrowState, Place
 
@@ -111,15 +111,18 @@ def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
 
 
 def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether the view `node` goes through a call that writes an operand before it answers
-    the view: a call of a built-in method on the path (`m.get_or_insert(k, v)`), or the call
-    with a `peek` return that ends the path, with each call in its operands. The bounds of a
-    slice are not read here: the freeze of the owner refuses a change there (CE2412)."""
+    """Whether a call that the view `node` reads through writes an operand before it answers
+    the view: a call of a built-in method on the path (`m.get_or_insert(k, v)`), the call
+    with a `peek` return that ends the path, and the same for each source of that call.
+    Another argument, as a bound of a slice, is not read here: it can change a local that the
+    view does not read, and the freeze of the owner refuses a change of it (CE2412)."""
     walked = owner_walk(checker, node)
-    calls = [step for step in walked.path if isinstance(step, e.Call)]
-    if isinstance(walked.node, e.Call):
-        calls += [part for _, part in walk(walked.node, "") if isinstance(part, e.Call)]
-    return any(_writes_an_operand(checker, call) for call in calls)
+    if any(_writes_an_operand(checker, step) for step in (*walked.path, walked.node)
+           if isinstance(step, e.Call)):
+        return True
+    return isinstance(walked.node, e.Call) and any(
+        changes_what_it_reads(checker, source)
+        for _, source in call_sources(checker.answers(), walked.node))
 
 
 def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:

@@ -231,8 +231,8 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     and no reference, the value is a slice, a view of a receiver (`answers_view`) or the
     answer of a call with a `peek` return that views no temporary, and the owners of the
     value, without the local itself, are owners of the local. Its owner set does not
-    change. A call that changes an operand first (`m.get_or_insert(k, v)`, `f(poke s)`)
-    answers no part of what the local views."""
+    change. A call that the view reads through and that writes an operand first
+    (`m.get_or_insert(k, v)`, `f(poke s)`) answers no part of what the local views."""
     state = checker.borrow_state.get(local)
     if (state is None or not state.is_let_borrow or state.is_lent_iterator
             or isinstance(state.var_type, ReferenceType)):
