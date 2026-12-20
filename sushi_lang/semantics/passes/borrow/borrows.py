@@ -261,13 +261,14 @@ def _viewed_places(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirE
     binding: a change of an owner ends it (`calls.reject_borrow_read_by_the_change`). Any
     other value is itself."""
     call = borrowed_call(checker, value)
-    if call is not None:
+    while call is not None:
         resolved = checker.answers().callee_of(call.shir_id)
         callee = resolved.callee if resolved is not None else None
-        if (isinstance(callee, Method) and callee.receiver.read_only
-                and RECEIVER_POSITION in (checker.answers().sources_of(call.shir_id) or ())):
-            return _viewed_places(checker, callee.recv)
-        return ()
+        if (not isinstance(callee, Method) or not callee.receiver.read_only
+                or RECEIVER_POSITION not in (checker.answers().sources_of(call.shir_id) or ())):
+            return ()
+        value = callee.recv
+        call = borrowed_call(checker, value)
     inputs = iterator_inputs(checker, value)
     if not inputs:
         return (value,)
