@@ -42,6 +42,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `h.s == change(poke h)` the program read freed memory, or stopped with the internal error CE0158.
   A `nom` of a whole local there is CE2401. A left operand of a plain type is a copy and stays
   legal.
+- **A part of a matched tuple literal that changes the owner of an earlier part is CE2412.** With
+  `match (h.s, change(poke h)):` the program read freed memory, or stopped with the internal error
+  CE0158. A `nom` of a whole local there is CE2401. The rule is for an earlier part that owns
+  memory or views it.
 - **An index, a slice bound or a repeat count that changes the owner of the view that it reads is
   CE2412 (#1609).** `v[0..change(poke s)]`, with `v` a view of `s`, was the internal error CE0158.
 - **The body of a `foreach` can change the owner of a view that only the range bound reads

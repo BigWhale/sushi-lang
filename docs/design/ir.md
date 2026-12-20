@@ -2041,7 +2041,11 @@ The rows of `OwnershipResults`:
   `compare` that it calls, reads its left operand after the right operand ran too, so
   `h.s == change(poke h)` is CE2412. A left operand of a plain type is a copy that its
   position makes, so `n + bump(poke n)` is legal. `and` and `or` read two `bool` values, and
-  their right operand joins the path that skips it. So `"{ys[0]} {wipe(poke ys)}"` is
+  their right operand joins the path that skips it. A `match` on a tuple literal builds no
+  tuple, so it reads each part where it is, after the last part ran: a later part that changes
+  an owner of an earlier part that owns, or that views what owns, is CE2412, and a move of a
+  whole local is CE2401 (`_read_the_roots`, `passes/borrow/statements.py`). A plain part has no
+  check. `match nom` takes each part at its position. So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
