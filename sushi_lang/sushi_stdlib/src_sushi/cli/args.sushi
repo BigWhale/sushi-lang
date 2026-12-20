@@ -32,8 +32,8 @@ struct Item:
     string metavar
     ##: The text for the help. :##
     string help
-    ##: The code point of the short form, or -1 when there is none. :##
-    i64 short
+    ##: The character of the short form, or `None` when there is none. :##
+    Maybe@(char) short
     ##: True when the item can occur more than once. :##
     bool repeat
     ##: True when an option must be given. :##
@@ -130,24 +130,6 @@ public extend ArgsError text() string:
         ArgsError.Usage(message, rest) -> return "{message}\n{rest}"
 
 ##:
-Gives the code point of a character.
-
-- Parameter c: The character.
-- Returns: The code point.
-:##
-fn char_code(char c) i64:
-    return (c as u32) as i64
-
-##:
-Tells if a code point is an ASCII letter or digit.
-
-- Parameter code: The code point.
-- Returns: True for a letter or a digit of ASCII.
-:##
-fn is_short_char(i64 code) bool:
-    return (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
-
-##:
 Gives the index of the item with a long name, or -1.
 
 - Parameter items: The items of a level.
@@ -161,15 +143,15 @@ fn find_long(Item[] items, string name) i64:
     return -1
 
 ##:
-Gives the index of the item with a short code, or -1.
+Gives the index of the item with a short form, or -1.
 
 - Parameter items: The items of a level.
-- Parameter code: The code point of the short form.
+- Parameter c: The character of the short form.
 - Returns: The index, or -1 when no item has the short form.
 :##
-fn find_short(Item[] items, i64 code) i64:
+fn find_short(Item[] items, char c) i64:
     foreach(i in 0..items.len()):
-        if (items[i].short == code):
+        if (items[i].short == Maybe.Some(c)):
             return i
     return -1
 
@@ -255,7 +237,7 @@ fn declare(poke Command cmd, Kind kind, string long, string metavar, string help
     if (kind == Kind.Positional):
         check_positionals(cmd)
         assert(not last_positional_repeats(cmd), "{cmd.name}: <{long}>: a positional cannot follow a repeated positional")
-    cmd.items.push(Item(kind, long.clone(), metavar.clone(), help.clone(), -1, false, false, false, false, "", from([]), false))
+    cmd.items.push(Item(kind, long.clone(), metavar.clone(), help.clone(), Maybe.None(), false, false, false, false, "", from([]), false))
     cmd.has_last := true
 
 ##:
@@ -413,13 +395,12 @@ Gives the last flag or option a short form, `-c`.
 :##
 public extend Command short(nom self, char c) Command:
     let i64 at = last_index(self, "short")
-    let i64 code = char_code(c)
     let string label = item_label(self.items[at])
     assert(self.items[at].kind != Kind.Positional, "{self.name}: {label}: a positional has no short form")
-    assert(is_short_char(code), "{self.name}: {label}: a short form is an ASCII letter or digit")
-    assert(code != 104, "{self.name}: {label}: -h is reserved, every level has -h")
-    assert(find_short(self.items, code) < 0, "{self.name}: {label}: the short form is used twice")
-    self.items[at].short := code
+    assert(c.is_ascii_alpha() or c.is_digit(10), "{self.name}: {label}: a short form is an ASCII letter or digit")
+    assert(c != 'h', "{self.name}: {label}: -h is reserved, every level has -h")
+    assert(find_short(self.items, c) < 0, "{self.name}: {label}: the short form is used twice")
+    self.items[at].short := Maybe.Some(c)
     return self
 
 ##:
@@ -566,9 +547,9 @@ Gives the short form of an item for the usage line, or the long form when there 
 - Returns: The text `-c`, or `--name` when the item has no short form.
 :##
 fn short_label(Item item) string:
-    if (item.short >= 0):
-        return "-{char.from_u32(item.short as u32).realise('?')}"
-    return "--{item.long}"
+    match item.short:
+        Maybe.Some(c) -> return "-{c}"
+        Maybe.None() -> return "--{item.long}"
 
 ##:
 Builds the usage line of a level.
@@ -613,7 +594,7 @@ Writes the left column of a flag or an option in the help.
 :##
 fn option_label(Item item) string:
     let string label = "    --{item.long}"
-    if (item.short >= 0):
+    if (item.short.is_some()):
         label := "{short_label(item)}, --{item.long}"
     if (item.kind == Kind.Option):
         label := "{label} {item.metavar}"
@@ -730,10 +711,9 @@ fn group_has_help(Command cmd, string word, i64 first) bool:
     if (not word.starts_with("-") or word.starts_with("--")):
         return false
     foreach(c in word[first..].chars()):
-        let i64 code = char_code(c)
-        if (code == 104):
+        if (c == 'h'):
             return true
-        let i64 at = find_short(cmd.items, code)
+        let i64 at = find_short(cmd.items, c)
         if (at >= 0 and cmd.items[at].kind != Kind.Flag):
             return false
     return false
@@ -914,9 +894,9 @@ fn parse_level(Command cmd, string[] args, i64 start, string path) Matches | Arg
             let i64 i = 0
             foreach(c in word[1..].chars()):
                 i := i + 1
-                if (char_code(c) == 104):
+                if (c == 'h'):
                     return Result.Err(ArgsError.Help(help_text(cmd, path)))
-                let i64 at = find_short(cmd.items, char_code(c))
+                let i64 at = find_short(cmd.items, c)
                 if (at < 0):
                     if (group_has_help(cmd, word, i + 1)):
                         return Result.Err(ArgsError.Help(help_text(cmd, path)))
