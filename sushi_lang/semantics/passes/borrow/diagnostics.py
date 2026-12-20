@@ -16,6 +16,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import ReferenceType
 
+from .bindings import release_binding_borrow
 from .reads import borrow_owner, read_type
 from .state import BorrowState, OwnerChange
 
@@ -158,6 +159,8 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     # must consume nothing -- clearing there erases the real pass's invalidation.
     if not checker.err.suppressed:
         state.invalidated_at = None
+        for source in state.borrows_from:
+            release_binding_borrow(checker.borrow_state.get(source), state.local)
 
 
 def emit_change_of_read_place(checker: 'BorrowChecker',

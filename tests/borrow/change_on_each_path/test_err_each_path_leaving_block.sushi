@@ -1,0 +1,11 @@
+# A block that returns leaves the view alive for the code after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    let i32[] v = g[0]
+    if (g.len() == 9):
+        g.push(from([2]))
+        return 1
+    g.push(from([3]))
+    println(v.len())
+    return 0

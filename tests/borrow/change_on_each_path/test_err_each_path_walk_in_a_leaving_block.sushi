@@ -1,0 +1,10 @@
+# The walk meets the change on the path that goes to the next round.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[] g = from([1, 2])
+    foreach(n in g.iter()):
+        if (n == 1):
+            g.push(2)
+            break
+        g.push(3)
+    return 0

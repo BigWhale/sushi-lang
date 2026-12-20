@@ -539,7 +539,9 @@ is frozen until the last use of the binding (#1258):
 - a change of ANY owner in the set invalidates the binding, and a use after the change is
   [CE2412](../error-catalog.md#ce2412);
 - the diagnostic names the owner that changed, not the first owner in the set;
-- a destructure binder of a borrowed tuple reads out of every owner of the whole.
+- a destructure binder of a borrowed tuple reads out of every owner of the whole;
+- the invalidation is a fact of a path. Each path that changes an owner and then uses the binding
+  is an error, also when another path changed the owner too.
 
 One function writes the set and freezes each owner: `record_owners`, in
 `semantics/passes/borrow/state.py`. The block exit releases each freeze.

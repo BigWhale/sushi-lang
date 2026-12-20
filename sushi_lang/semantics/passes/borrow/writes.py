@@ -272,7 +272,9 @@ def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
 def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[Span],
                          what: str, reaches: Callable[[BorrowState], bool],
                          spared: frozenset[Owner]) -> None:
-    """Invalidate each binding out of `owner` that the change `reaches`."""
+    """Invalidate each binding out of `owner` that the change `reaches`. Its entry stays at
+    the owner: `invalidated_at` is a fact of one path, and a change on another path must
+    find the binding too. The entry of a binding goes with its scope or its one report."""
     state = checker.borrow_state.get(owner)
     if state is None or not state.binding_borrows:
         return
@@ -280,7 +282,6 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[
     # Reporting here would reject `let g = fns.get(0)??; g(10); fns.free()`.
     # An iterator comes first, so a binding it covers is left to its one report.
     hit: set[LocalId] = set()
-    kept: list = []
     entries = sorted(state.binding_borrows,
                      key=lambda entry: _views_storage(checker, entry[0]) is None)
     for name, bound_at in entries:
@@ -288,21 +289,14 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[
         if binding is None:
             continue
         if name in spared or not reaches(binding):
-            kept.append((name, bound_at))
             continue
         if binding.covered_by is not None and binding.covered_by in hit:
-            kept.append((name, bound_at))
             continue
         hit.add(name)
         if binding.invalidated_at is None:
             binding.invalidated_at = span
             binding.invalidated_by = (owner, what)
             binding.bound_at_span = binding.bound_at_span or bound_at
-    # Invalidate ONCE, but NOT during a suppressed (loop-discovery) round: clearing in
-    # round 1 leaves round 2 with no live borrows to invalidate.
-    if not checker.err.suppressed:
-        state.binding_borrows = [entry for entry in state.binding_borrows
-                                 if entry in kept]
 
 
 def _views_storage(checker: 'BorrowChecker', name: LocalId) -> Optional[e.ShirExpr]:

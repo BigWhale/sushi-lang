@@ -248,6 +248,7 @@ def reject_a_second_writer(checker: 'BorrowChecker', owner_state: BorrowState, i
     for bound_local, bound_span in list(owner_state.binding_borrows):
         bound = checker.borrow_state.get(bound_local)
         if bound_local in siblings or bound is None \
+                or bound.invalidated_at is not None \
                 or not isinstance(bound.var_type, ReferenceType):
             continue
         if bound.var_type.is_poke():

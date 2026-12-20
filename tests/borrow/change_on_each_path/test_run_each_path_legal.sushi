@@ -1,0 +1,38 @@
+# Each path changes the owner after its last use of the view, and a dead reference does not
+# exclude a new one.
+# EXPECT_STDOUT_EXACT: "1\n2\n1\n3\n4\n"
+# EXPECT_NO_LEAKS
+fn arms(bool first) ~:
+    let i32[][] g = from([from([1])])
+    let i32[] v = g[0]
+    if (first):
+        println(v.len())
+        g.push(from([2]))
+    else:
+        g.push(from([2]))
+    println(g.len())
+
+fn second_reference() ~:
+    let i32[] xs = from([1])
+    let poke i32[] w = xs
+    println(w.len())
+    if (xs.len() == 9):
+        xs.push(1)
+    else:
+        xs.push(2)
+    let poke i32[] again = xs
+    again.push(3)
+    println(again.len())
+
+fn main() i32:
+    arms(true)
+    second_reference()
+    let i32[] g = from([1])
+    foreach(i in 0..3):
+        let i32[] v = g[0..1]
+        if (v[0] == 1):
+            g.push(i)
+        else:
+            g.push(i)
+    println(g.len())
+    return 0

@@ -53,6 +53,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `let i32[] v = xs[0]`, the body of `foreach(poke x in xs.iter())` could push to `x`, and a later
   use of `v` then read freed memory. That use is now CE2412. The same is true for a `List` and for
   `HashMap.values()`. A `poke` item over a slice of a view gives one CE2426, not two.
+- **A change of an owner on one path does not hide the same change on another path.** With
+  `let i32[] v = g[0]`, an `if` block that pushes to `g`, and an `else` block that pushes to `g`
+  and then reads `v`, gave the internal error CE0158. It is now CE2412. The same is true for the
+  arms of a `match`, and for the code after a block that returns.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **A change of the owner of a view before the exit of a walk of the view is legal (#1603).** In
