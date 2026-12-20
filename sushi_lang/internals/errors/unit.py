@@ -127,3 +127,8 @@ _add(ErrorMessage("CE3027", Severity.ERROR,
 _add(ErrorMessage("CE3028", Severity.ERROR,
     "'--lto' cannot be used with '--lib'",
     Category.UNIT, "A `--lib` build writes a source library, a `.slib`. Each program that uses the library compiles its source again in its own build, so the library build links nothing and has no program to optimize as one module (ruling U8). The optimizer of the consumer's build reaches the library code: a consumer that builds with `--lto` links the units of the library with its own units. The command line is refused before the source is read. Remove `--lto` from the library build."))
+
+# The `--explain` flag.
+_add(ErrorMessage("CE3029", Severity.ERROR,
+    "no diagnostic has the code '{name}'",
+    Category.UNIT, "`--explain` takes one code of the diagnostic registry and prints its message and its description. The registry has the compiler errors (CE), the compiler warnings (CW), the runtime errors (RE) and the errors of the package manager `nori` (NE). The word on the command line is none of them: it has a typing error, or it is a code that this version of the compiler does not have. Write the code as the diagnostic prints it, for example `sushic --explain CE2405`. The case of the letters does not matter."))

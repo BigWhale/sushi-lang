@@ -6,6 +6,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Added
 
+- **`sushic --explain CODE` explains a diagnostic.** It prints the message and the description
+  of one CE, CW, RE or NE code, wrapped for the terminal, and compiles nothing. An unknown code
+  is CE3029.
 - **`SPAWN_FILE_ACTIONS_SIZE` and `POINTER_SIZE` in `<sys/platform>`.** The size of
   `posix_spawn_file_actions_t` and the size of a C pointer, in bytes.
 

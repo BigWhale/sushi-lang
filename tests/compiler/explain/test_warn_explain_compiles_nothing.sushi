@@ -1,0 +1,11 @@
+# --explain prints the registry text of one code and compiles nothing: the unknown name
+# below is not reported, and the source file has no effect. The code is read in any case.
+# COMPILER_FLAGS: --explain ce1001
+# EXPECT_ERROR_CODE: CW0003
+# EXPECT_COMPILER_STDOUT_CONTAINS: "error [CE1001] scope"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "use of undeclared identifier '{name}'"
+# EXPECT_COMPILER_STDOUT_CONTAINS: "The identifier was used before it was declared"
+# EXPECT_STDERR_CONTAINS: "has no effect with --explain"
+
+fn main() i32:
+    return towel
