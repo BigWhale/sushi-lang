@@ -1,0 +1,48 @@
+# What stays legal: a view of a reference beside a change of another local, a plain element of a
+# view (a copy taken at its position), and a change after the last read.
+# EXPECT_STDOUT_EXACT: "old old newnewnewnewnewnewnewnew\no 1\nold  1\nfalse\nnewnewnewnewnewnewnewnew\n"
+# EXPECT_NO_LEAKS
+struct Two:
+    string a
+    string b
+
+enum Box:
+    One(string)
+    Empty
+
+fn text(string s) string:
+    return "{s}{s}{s}{s}{s}{s}{s}{s}"
+
+fn change(poke string s) i64:
+    s := text("new")
+    return 1
+
+fn changed(poke string s) string:
+    s := text("new")
+    return text("new")
+
+fn both(string s, poke string t) ~:
+    t := text("new")
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn same(string s) peek string:
+    return s
+
+extend string whole() peek string:
+    return self
+
+fn main() i32:
+    let string s = text("old ")
+    let string other = text("x")
+    let peek string v = s
+    both(v.sleft(7), poke other)
+    let i64 n = 0
+    println("{v.sleft(3)[0]} {change(poke other)}")
+    show(v.whole().sleft(4), change(poke other))
+    println(v.sleft(3) == changed(poke other))
+    n := change(poke s)
+    println(s)
+    return 0

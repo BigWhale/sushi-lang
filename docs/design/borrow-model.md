@@ -229,8 +229,17 @@ deriving it in several.
   (`slir/lower_aggregate.settled`), so `add(x, bump(poke x))` stays legal and reads the old
   `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
-  the bounds or the count, and follow the same rule. The one check of each case is
-  `report_changes_before_the_end` (`passes/borrow/calls.py`).
+  the bounds or the count, and follow the same rule. So do a view in the left operand of an
+  operator and a view in a part of a tuple literal that a `match` reads
+  (`read_in_order`). The one check of each case is `report_changes_before_the_end`
+  (`passes/borrow/calls.py`).
+- **A view reads each binding and each reference that its sources name.** The answer of a call
+  with a `peek` return reads the storage of its sources (section 10h), so with
+  `let peek string v = s`, the operand `v.sleft(9)` is a use of `v`, as the operand `v` is.
+  `both(v.sleft(9), poke s)` is CE2412, as `both(v, poke s)` is. The pass finds the root of
+  each source, and of each source of a source (`_places_read`, `passes/borrow/calls.py`): for a
+  `let` view, a `peek` or a `poke` reference and a binder, in an argument, a hole, a base, a
+  repeat value, an operand and a part of a tuple literal.
 - **One change of a read place is one error (#1443).** A change that reaches more than one
   earlier operand of a call, or more than one earlier hole of an interpolation, gives one
   CE2412 at the change, with a note at each operand that it reaches. A move that a later

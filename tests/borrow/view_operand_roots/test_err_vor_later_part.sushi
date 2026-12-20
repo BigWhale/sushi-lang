@@ -1,0 +1,55 @@
+# A later hole, a later argument, an index, a bound, a count, the right operand of an operator
+# and a later part of a tuple literal that a match reads: each one changes the owner of a
+# reference that a view in an earlier part reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+
+enum Box:
+    One(string)
+    Empty
+
+fn text(string s) string:
+    return "{s}{s}{s}{s}{s}{s}{s}{s}"
+
+fn change(poke string s) i64:
+    s := text("new")
+    return 1
+
+fn changed(poke string s) string:
+    s := text("new")
+    return text("new")
+
+fn both(string s, poke string t) ~:
+    t := text("new")
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn same(string s) peek string:
+    return s
+
+extend string whole() peek string:
+    return self
+
+fn main() i32:
+    let string s = text(" old ")
+    let peek string a = s
+    println("{a.sleft(9)} {change(poke s)}")
+    let peek string b = s
+    show(b.whole(), change(poke s))
+    let peek string c = s
+    let char ch = c.trim_chars(" ")[change(poke s)]
+    let peek string d = s
+    let string part = same(d)[change(poke s)..].clone()
+    let peek string e = s
+    let string[] many = from([e.sleft(9); change(poke s)])
+    let peek string f = s
+    let bool eq = f.whole() == changed(poke s)
+    let peek string g = s
+    match (g.sleft(9), change(poke s)):
+        (text, n) -> println("{text} {n}")
+    println("{ch} {part} {many[0]} {eq}")
+    return 0

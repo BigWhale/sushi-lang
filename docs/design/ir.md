@@ -2053,15 +2053,17 @@ The rows of `OwnershipResults`:
   hook `check_owner_not_borrowed` logs each change while a call or a join reads its
   operands). An index, a slice and a repeat read their base or value again after the index,
   the bounds or the count, so a change or a move of an owner there is CE2412 for a view that
-  a `let` names too (`read_before_the_rest`, #1609). A binary operator, and the `eq` or
+  a `let` names too (`read_in_order`, #1609). A binary operator, and the `eq` or
   `compare` that it calls, reads its left operand after the right operand ran too, so
   `h.s == change(poke h)` is CE2412. A left operand of a plain type is a copy that its
   position makes, so `n + bump(poke n)` is legal. `and` and `or` read two `bool` values, and
   their right operand joins the path that skips it. A `match` on a tuple literal builds no
   tuple, so it reads each part where it is, after the last part ran: a later part that changes
   an owner of an earlier part that owns, or that views what owns, is CE2412, and a move of a
-  whole local is CE2401 (`_read_the_roots`, `passes/borrow/statements.py`). A plain part has no
-  check. `match nom` takes each part at its position. So `"{ys[0]} {wipe(poke ys)}"` is
+  whole local is CE2401 (`read_in_order` too). A plain part has no
+  check. `match nom` takes each part at its position. A view that reads through a binding or
+  a reference, also as a source of a call with a `peek` return, is a use of that binding at
+  the same end (`_places_read`, `reject_borrow_read_by_the_change`). So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already

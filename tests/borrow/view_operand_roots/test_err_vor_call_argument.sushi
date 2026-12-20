@@ -1,0 +1,58 @@
+# A call reads each argument while it runs. An argument that is the answer of a call with a
+# `peek` return reads what its sources name, so a change of the owner of a binding or of a
+# reference among them in the same call is refused: for a method of the stdlib, a method of the
+# program and a free function.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+
+enum Box:
+    One(string)
+    Empty
+
+fn text(string s) string:
+    return "{s}{s}{s}{s}{s}{s}{s}{s}"
+
+fn change(poke string s) i64:
+    s := text("new")
+    return 1
+
+fn changed(poke string s) string:
+    s := text("new")
+    return text("new")
+
+fn both(string s, poke string t) ~:
+    t := text("new")
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn same(string s) peek string:
+    return s
+
+extend string whole() peek string:
+    return self
+
+fn give(string s, nom string t) ~:
+    println("{s} {t}")
+
+fn main() i32:
+    let string s = text(" old ")
+    let peek string v = s
+    both(v.sleft(9), poke s)
+    let peek string w = s
+    both(w.whole(), poke s)
+    let peek string x = s
+    both(same(x), poke s)
+    let poke string y = s
+    both(y.trim_chars(" "), poke s)
+    let string z = s[1..]
+    both(z.sleft(9), poke s)
+    let Two two = Two(a: text("a"), b: text("b"))
+    let peek Two t = two
+    both(same(t.a.whole().sleft(3)), poke two.a)
+    let peek string n = s
+    give(same(n), nom s)
+    return 0

@@ -120,6 +120,13 @@ All notable changes to Sushi Lang will be documented in this file.
   change of the owner of `v` in the body was the internal error CE0158.
 - **A statement after an `if` or a `match` whose arms all jump is CE0140 (#1605).** The arms can
   mix `break`, `continue`, `return` and a call that never returns. It was the internal error CE0000.
+- **A view in an argument is a use of the reference that it reads.** With `let peek string v = s`,
+  `both(v.trim_chars(" "), poke s)` compiled and read freed memory. It is CE2412 now, as
+  `both(v, poke s)` is. The same is true for each call with a `peek` return, for a `let poke`, a
+  `let` view and a binder of a `match`, and for a hole, an index, a bound, the count of a
+  repeat, an operand of an operator and a part of a tuple literal that a `match` reads. A view
+  of a `let` view beside a change of a sibling field is CE2412 too, because a `let` view
+  freezes its whole owner.
 - **A write through a `poke` reference after a change of its owner is CE2412.** With
   `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
   store. It was the internal error CE0158. The same is true for a field write, an index write,
