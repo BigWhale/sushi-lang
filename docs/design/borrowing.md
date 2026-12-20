@@ -81,8 +81,9 @@ the reference nor write outside its declared mode. A move and a borrow of one ow
 The borrow of a read-only receiver (a plain `self` or a `peek self`) is shorter: the call takes
 it after its arguments, only a marked argument of the same call conflicts with it
 (`HeldBorrow.call`), and it ends when the call returns (`end_receiver_borrow`,
-`passes/borrow/borrows.py`). An argument that is a view of a receiver (`f(s.sleft(2))`) borrows
-that receiver for the statement (`register_implicit_borrow`). Any other read of such a view is
+`passes/borrow/borrows.py`). An argument that is a view of a receiver (`f(s.sleft(2))`,
+`f(peek s.sleft(9)[1..])`) or a lent iterator (`f(xs.iter().take(2))`) borrows each place that it
+reads for the statement (`_viewed_places`). Any other read of such a view is
 checked by the log of the changes (`report_changes_before_the_end`).
 
 **2 — the reference parameter** is the position the subsystem is built for. It carries its

@@ -2061,7 +2061,8 @@ The rows of `OwnershipResults`:
   tuple, so it reads each part where it is, after the last part ran: a later part that changes
   an owner of an earlier part that owns, or that views what owns, is CE2412, and a move of a
   whole local is CE2401 (`read_in_order` too). A plain part has no
-  check. `match nom` takes each part at its position. A view that reads through a binding or
+  check, unless it is read out of the answer of a call with a `peek` return: that one is read
+  where it is (`ReadOperand.late`), as a plain base of an index is. `match nom` takes each part at its position. A view that reads through a binding or
   a reference, also as a source of a call with a `peek` return, is a use of that binding at
   the same end (`_places_read`, `reject_borrow_read_by_the_change`). So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`

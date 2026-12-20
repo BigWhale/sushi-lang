@@ -135,9 +135,26 @@ All notable changes to Sushi Lang will be documented in this file.
   `both(v.trim_chars(" "), poke s)` compiled and read freed memory. It is CE2412 now, as
   `both(v, poke s)` is. The same is true for each call with a `peek` return, for a `let poke`, a
   `let` view and a binder of a `match`, and for a hole, an index, a bound, the count of a
-  repeat, an operand of an operator and a part of a tuple literal that a `match` reads. A view
-  of a `let` view beside a change of a sibling field is CE2412 too, because a `let` view
-  freezes its whole owner.
+  repeat, an operand of an operator and a part of a tuple literal that a `match` reads. A plain
+  base is no exception: `v.same()[0].cells[clear(poke rows)]` reads the array `cells` after the
+  index, so it is CE2412.
+- **BREAKING: some safe programs with a view of a view are CE2412 now.** A `let` view, a
+  reference and a binder of a `match` freeze their whole owner, so a view that reads through
+  one cannot stand beside a change of a sibling field. With `let peek In v = p.inn`, with
+  `let string n = p.a.trim_chars("x")`, or with a binder `x` of `p.left.get(0)`, the calls
+  `p.right.grow(v.a.trim_chars("x"))`, `p.right.grow(n.trim_chars("y"))` and
+  `p.right.grow(x.trim_chars("y"))` were legal. The bare `p.right.grow(n)` was CE2412 before.
+  Give the call a value of its own, `p.right.grow(n.trim_chars("y").clone())`, or name the
+  place and not the view: `p.right.grow(p.inn.a.trim_chars("x"))`.
+- **A lent iterator in a plain argument or a plain receiver borrows the places that it walks.**
+  `walk(xs.iter(), nom xs)` and `xs.iter().spend_beside(nom xs)` compiled and read freed memory
+  when the callee took `xs` before the walk. They are CE2401 now, also under `take`, `skip`,
+  `chain` and `clone`, and for `split`, `lines` and `chars` of a text. A `poke` of the owner
+  there is CE2407. A sibling field stays free: `walk(p.left.iter(), nom p.right.clone())` and
+  `renew(p.left.iter().take(2), poke p.right)` are legal.
+- **A call of a function value that a view gives reads the function after the arguments.** With
+  `let peek Job v = job`, `v.same().run(renew(poke job))` compiled, and the call used a closure
+  that the argument freed. It is CE2412 now.
 - **A change of the owner of a lent iterator in an argument beside it is CE2412.**
   `xs.iter().take(change(poke xs))` and `xs.iter().zip(nom f(poke xs).iter())` compiled and
   read freed memory, and so did `walk(xs.iter(), change(poke xs))` for a parameter

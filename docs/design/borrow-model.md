@@ -231,7 +231,10 @@ deriving it in several.
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
   the bounds or the count, and follow the same rule. So do the left operand of an
   operator and each part of a tuple literal that a `match` reads, when it owns or views what
-  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). The one check
+  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Three readers
+  read a plain value in place too, when a call with a `peek` return gives it: the index or the
+  slice of a plain base, a built-in method of a plain receiver, and a `match` of a plain part
+  (`ReadOperand.late`). So `xs.same()[0].q[change(poke xs)]` is CE2412. The one check
   of each case is `report_changes_before_the_end` (`passes/borrow/calls.py`).
 - **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
   plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
@@ -240,9 +243,14 @@ deriving it in several.
   free: `W(n: s.upper().len(), s: s)`, `p.set(p.a.to_i64().realise(0))` with `poke self`, and
   `"{s.upper()} {change(poke s)}"` are legal. When the answer is a view of the receiver (a
   `peek` return, section 10h), the view is a temporary view, and the position that consumes it
-  decides. A method that reads it ends it (`s.sleft(2).len()`). An argument borrows the
-  receiver for the statement, as any other argument does (`both(s.sleft(2), poke s)` is
-  CE2407). A hole, a base, an operand or a receiver that a later part changes is CE2412
+  decides. A method that reads it ends it (`s.sleft(2).len()`). An argument, plain or `peek`,
+  borrows the receiver for the statement, as any other argument does: `both(s.sleft(2), poke s)`
+  and `both(peek s.sleft(9)[1..], poke s)` are CE2407, and a `nom s` there is CE2401. A lent
+  iterator in a plain argument borrows each place that it walks for the statement too, and in
+  a receiver until the call returns: `walk(xs.iter().take(2), nom xs)` and
+  `xs.iter().spend_beside(nom xs)` are CE2401. `_viewed_places` (`passes/borrow/borrows.py`)
+  gives the places of both, each at its field, so `walk(p.left.iter(), poke p.right)` is legal.
+  A `let` that holds a lent iterator is a binding, and a change of its owner ends it. A hole, a base, an operand or a receiver that a later part changes is CE2412
   (`"{s.sleft(2)} {change(poke s)}"`). The order of evaluation decides:
   `"{change(poke s)} {s.sleft(2)}"` is legal and reads the new text. The rule is the same for a
   method of a program, of a perk and of the stdlib. A written `peek` or `poke`, a plain
@@ -257,7 +265,8 @@ deriving it in several.
   `let` view, a `peek` or a `poke` reference and a binder, in an argument, a hole, a base, a
   repeat value, an operand and a part of a tuple literal. A lent iterator (section 10g) reads
   what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
-  that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412.
+  that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412. So does the call of a
+  function value that is read out of such an answer (`v.same().run(change(poke p))`).
 - **One change of a read place is one error (#1443).** A change that reaches more than one
   earlier operand of a call, or more than one earlier hole of an interpolation, gives one
   CE2412 at the change, with a note at each operand that it reaches. A move that a later
