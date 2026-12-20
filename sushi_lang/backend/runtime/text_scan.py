@@ -7,6 +7,7 @@ Design: docs/design/string-representation.md, "The character count".
 
 import llvmlite.ir as ir
 
+from sushi_lang.backend.functions.signature import call_signature
 from sushi_lang.backend.string_chars import UTF8_BYTE_OFFSET, UTF8_CHAR_RANGE, UTF8_COUNT
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern, declare_libc
 
@@ -39,7 +40,8 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
     i64 = ir.IntType(64)
     ctpop = declare_extern(module, "llvm.ctpop.i64", i64, [i64])
 
-    func = ir.Function(module, ir.FunctionType(i64, [i8.as_pointer(), i64]), name=UTF8_COUNT)
+    func = ir.Function(module, call_signature(i64, [i8.as_pointer(), i64]).function_type,
+                       name=UTF8_COUNT)
     data, size = func.args
     data.name = "data"
     size.name = "size"
@@ -104,7 +106,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
     i64 = ir.IntType(64)
     ctpop = declare_extern(module, "llvm.ctpop.i64", i64, [i64])
 
-    func = ir.Function(module, ir.FunctionType(i64, [i8.as_pointer(), i64, i64]),
+    func = ir.Function(module, call_signature(i64, [i8.as_pointer(), i64, i64]).function_type,
                        name=UTF8_BYTE_OFFSET)
     data, size, target = func.args
     data.name = "data"
@@ -188,8 +190,8 @@ def emit_utf8_char_range_intrinsic(module: ir.Module) -> ir.Function:
     i64 = ir.IntType(64)
     offset = emit_utf8_byte_offset_intrinsic(module)
     pair = ir.LiteralStructType([i64, i64])
-    func = ir.Function(module, ir.FunctionType(pair, [ir.IntType(8).as_pointer(), i64, i64,
-                                                      i64]), name=UTF8_CHAR_RANGE)
+    func = ir.Function(module, call_signature(pair, [ir.IntType(8).as_pointer(), i64, i64, i64]).function_type,
+                       name=UTF8_CHAR_RANGE)
     data, size, start, end = func.args
     builder = ir.IRBuilder(func.append_basic_block("entry"))
     first = builder.call(offset, [data, size, start], name="first")
