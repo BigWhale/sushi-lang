@@ -11,7 +11,7 @@ from sushi_lang.backend.driver import LLVMDriver
 
 DRIVER_METHODS = (
     "compile_multi_unit", "link_executable",
-    "compile_single_unit_to_object", "compile_stdlib_to_object", "link_object_files",
+    "compile_single_unit_to_object", "link_object_files",
 )
 
 

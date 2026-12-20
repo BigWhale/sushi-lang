@@ -1,31 +1,10 @@
 """Unit tests for semantic fingerprinting (compiler/fingerprint.py)."""
 from __future__ import annotations
 
-from sushi_lang.compiler.fingerprint import (
-    compute_stdlib_fingerprint,
-    compute_lib_fingerprint,
-)
+from sushi_lang.compiler.fingerprint import compute_lib_fingerprint
 
 
-# stdlib / library fingerprints
-
-def test_stdlib_fingerprint_is_order_independent(tmp_path):
-    a = tmp_path / "a.bc"
-    a.write_bytes(b"AAA")
-    b = tmp_path / "b.bc"
-    b.write_bytes(b"BBB")
-    assert compute_stdlib_fingerprint([a, b]) == compute_stdlib_fingerprint([b, a])
-
-
-def test_stdlib_fingerprint_changes_with_content(tmp_path):
-    a = tmp_path / "a.bc"
-    a.write_bytes(b"AAA")
-    b = tmp_path / "b.bc"
-    b.write_bytes(b"BBB")
-    before = compute_stdlib_fingerprint([a, b])
-    b.write_bytes(b"CHANGED")
-    assert compute_stdlib_fingerprint([a, b]) != before
-
+# library fingerprints
 
 def test_lib_fingerprint_changes_with_content(tmp_path):
     slib = tmp_path / "lib.slib"

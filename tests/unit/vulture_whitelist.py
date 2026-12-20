@@ -113,8 +113,6 @@ TEST_WHITELIST: tuple[tuple[str, str, str], ...] = (
     ("tests/unit/test_cache.py", "_target_triple", "BuildCache.global_key reads the field"),
     ("tests/unit/test_generic_instance_reports_once.py", "collapse_repeats",
      "Reporter.error reads the flag"),
-    ("tests/unit/test_stdlib_build_is_one_table.py", "stdlib_dir",
-     "StdlibLinker._resolve_stdlib_unit reads the field"),
     ("tests/unit/test_ir_nodes_are_slotted.py", "some_analysis_result",
      "the test writes it to show that __slots__ refuses it"),
     ("tests/unit/test_ir_nodes_are_slotted.py", "inferred_type",
