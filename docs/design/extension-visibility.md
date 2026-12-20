@@ -189,7 +189,9 @@ accept it on `extend T with P:` or on `extend A as B:`.
 
 **C2 and the stdlib.** A built-in method always wins. When the stdlib adds a method to a
 built-in type, a user extension of that name becomes an error. Additions of this kind are
-rare, and the release notes announce them early.
+rare, and the release notes announce them early. The repair is another name for the
+extension. A perk implementation is no repair: its method and the stdlib extension have one
+name on one type, and that is [CE4007](../error-catalog.md#ce4007).
 
 **C2 and a perk implementation.** A perk implementation is unique in the program (R8), so
 its methods are in the same tier as the stdlib methods for this rule, also in a unit that

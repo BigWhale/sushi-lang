@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 import errno
 import os
 import time
@@ -217,6 +217,14 @@ def drop_unreached_method_units(units: list[Unit],
                 kept.add(name)
                 todo.append(name)
     return [unit for unit in units if unit.name in kept]
+
+
+def one_own_unit(units: Iterable[Unit]) -> bool:
+    """Whether the build has one unit that the program names, and beside it only units that
+    it loaded for their methods (`Unit.for_methods`). To the user this is a program of one
+    unit, also when the build compiles more than one."""
+    own = [unit.for_methods for unit in units]
+    return len(own) > 1 and own.count(False) == 1
 
 
 _Origin = tuple[str, Optional[Span], Optional[str]]
@@ -725,10 +733,12 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if _stdlib_units(compilation_order, reporter, char_scans=False) is None:
         return 2
 
+    own_unit = one_own_unit(unit_manager.units.values())
     use_incremental = (len(compilation_order) > 1 and not options.lib
                        and not options.no_incremental and not options.dump_ll
                        and options.links
-                       and not options.write_ll)
+                       and not options.write_ll
+                       and not (options.keep_object and own_unit))
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
                         reuse)

@@ -28,7 +28,7 @@ fn main() -> i32 {
     StorageLive(_3)
     _3 = call @word()
     StorageLive(_4)
-    _4 = call builtin string.upper(copy _3 @guaranteed)
+    _4 = call @string.upper(copy _3 @guaranteed)
     StorageLive(_5)
     _5 = call builtin string.len(copy _4 @guaranteed)
     StorageLive(_6)

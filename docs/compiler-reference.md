@@ -380,11 +380,15 @@ Success! Wrote native binary: main
 ```
 
 **Notes:**
-- Single-file programs skip incremental compilation entirely
+- A program of one unit skips incremental compilation. A one-file program can still have
+  more units: a method of the standard library that is written in Sushi (`s.upper()`,
+  `xs.map(f)`) adds its module as a unit, with no `use`. Such a program uses incremental
+  compilation
 - `--dump-ll` and `--write-ll` force the monolithic (non-incremental) path
-- `--keep-object` has no effect in incremental mode: the compiler gives the warning
-  [CW0003](error-catalog.md#cw0003) and the build goes on. Add `--no-incremental` to get
-  the object file
+- `--keep-object` with a one-file program that imports no module forces the monolithic
+  path, so the object file is written. In any other program of more than one unit the flag
+  has no effect: the compiler gives the warning [CW0003](error-catalog.md#cw0003) and the
+  build goes on. Add `--no-incremental` to get the object file
 - The cache directory (`__sushi_cache__/`) is already in `.gitignore`
 
 ### Where the Caches Are

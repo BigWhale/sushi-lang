@@ -43,7 +43,8 @@ lower-priority; it is unreachable.
 
 A public method that a Sushi-source stdlib module declares on a built-in type (`s.ieq(t)`,
 `xs.map(f)`, `n.checked_div(d)`) is in row 1 for this rule: it is visible in every unit
-(R1 of `extension-visibility.md`), so an extension of its name is [`CE2097`](../error-catalog.md#ce2097) too.
+(R1 of `extension-visibility.md`), so an extension of its name is [`CE2097`](../error-catalog.md#ce2097) too. Its help names only
+the rename: a perk method of that name is [`CE4007`](../error-catalog.md#ce4007).
 
 **Which extensions a call can reach depends on the unit of the call**
 (`extension-visibility.md`). Row 3 holds the unit's own extensions, the public extensions

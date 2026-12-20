@@ -1889,10 +1889,12 @@ class SemanticAnalyzer:
         else:
             diagnostic.note(
                 f"'{display_type(target_type)}.{method_name}()' is defined by the compiler")
-        # An iterator is no target of a perk implementation, and a built-in that answers
-        # before a perk refuses a perk method of its name too (#1504).
-        if isinstance(target_type, IteratorType) or builtin_method_beats_perk(
-                target_type, method_name, self.tables.derived_methods):
+        # An iterator is no target of a perk implementation, a built-in that answers
+        # before a perk refuses a perk method of its name too (#1504), and a perk method
+        # beside a stdlib extension is CE4007.
+        if (stdlib is not None or isinstance(target_type, IteratorType)
+                or builtin_method_beats_perk(
+                    target_type, method_name, self.tables.derived_methods)):
             diagnostic.help(
                 "a built-in method is always chosen before an extension method, so "
                 "this one could never be called -- rename it").emit()

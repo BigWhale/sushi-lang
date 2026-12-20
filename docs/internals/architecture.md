@@ -34,8 +34,10 @@ that record, never the argparse namespace.
 
 A program of more than one unit uses **incremental compilation**: each unit becomes its
 own object file in `__sushi_cache__/`, and a unit whose fingerprint did not change is not
-compiled again. A single-file program, a library build (`--lib`), `--no-incremental` and
-`--dump-ll` use the monolithic path: one LLVM module for the whole program.
+compiled again. A program of one unit, a library build (`--lib`), `--no-incremental`,
+`--dump-ll` and `--write-ll` use the monolithic path: one LLVM module for the whole program.
+`--keep-object` uses it too when the program names one unit and the others are stdlib
+modules that the build loaded for their methods (`one_own_unit`, `compiler/pipeline.py`).
 
 ## Directory map
 

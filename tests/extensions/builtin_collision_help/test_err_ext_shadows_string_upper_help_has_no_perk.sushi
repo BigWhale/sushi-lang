@@ -1,0 +1,12 @@
+# `string.upper` is an extension of a stdlib module. The help of CE2097 names only the
+# rename: a perk implementation with that method is CE4007, so it is no repair.
+# EXPECT_ERROR_CODES_EXACT: CE2097
+# EXPECT_STDERR_CONTAINS: "the stdlib module <collections/strings> declares 'string.upper()' here"
+# EXPECT_STDERR_CONTAINS: "this one could never be called -- rename it"
+# EXPECT_STDERR_LACKS: "perk implementation"
+extend string upper() string:
+    return "Mostly Harmless"
+
+fn main() i32:
+    println("towel".upper())
+    return 0
