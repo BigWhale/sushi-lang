@@ -316,7 +316,7 @@ a statement comes after one that ends the path (CE0140). `borrow` asks it at a j
 | Function | Meaning |
 |---|---|
 | `terminates(node, leaves_round=, uncovered=)` | Whether every path through a statement or a block leaves the function. With `leaves_round`, it also counts `break` and `continue`. |
-| `ends_the_path(statement)` | Whether no statement after `statement` can run. |
+| `ends_the_path(statement)` | Whether no statement after `statement` can run. It asks `terminates` with `leaves_round`, so arms that `break` or `continue` count. |
 | `first_dead_statement(block, body)` | The first pair of an ender and the statement after it. |
 | `reached_statements(block, body)` | Each statement that a path reaches. |
 
@@ -430,7 +430,8 @@ parameter from the function type.
 REJECT. A conditionally moved local gets a drop flag in SLIR lowering. `Region` (`owners`,
 `until`, `leaving`, `extra_owners`) is the borrow region of a view: each owner that it
 freezes, the statement of its last use on each path, its leaving ends (in an arm or a loop
-that a path leaves for good, `shir/value_ends.py`), and, for a reference, the owners that
+that a path leaves for good, and after the source of a loop that runs one time,
+`shir/value_ends.py`), and, for a reference, the owners that
 are not the owner of its place (the owners of a `let`-borrow root). SLIR lowering opens
 the region of a reference over the root of its place and `extra_owners`; it never reads
 `owners` by position. A binder of an arm with alternatives freezes the owner of its root

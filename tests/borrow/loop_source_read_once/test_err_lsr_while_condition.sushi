@@ -1,0 +1,12 @@
+# Each round of a `while` reads its condition again (#1604).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    let i64 n = 0
+    while (n < v.len()):
+        g.push(from([n as i32]))
+        n := n + 1
+    println(g.len())
+    return 0

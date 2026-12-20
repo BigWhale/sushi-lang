@@ -1,0 +1,5 @@
+use <lib/keep>
+
+public fn work(i32 n) i32:
+    wipe()
+    return n + 1

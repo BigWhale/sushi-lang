@@ -958,7 +958,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
         key = stored.get(unit.name)
         record = (reuse.record_text(unit, unit.name in char_scans, references[unit.name])
                   if key is not None else None)
-        if record is not None and not reuse.record_path(unit, key).is_file():
+        if record is not None:
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
 
     # An LTO link takes the stdlib bitcode itself (`LLVMDriver.link_lto`).

@@ -57,6 +57,7 @@ from .writes import READONLY_RECEIVERS
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
+    from sushi_lang.semantics.passes.var_changes import VarChangeSummary
     from .calls import _Reports
     from sushi_lang.semantics.shir.body import ShirBody, ShirLocal, ShirParam
     from sushi_lang.semantics.shir.ids import DeclId, LocalId, ShirId
@@ -75,6 +76,7 @@ class BorrowChecker:
                  shir: LoweredProgram,
                  next_stage: Callable[..., None],
                  destroy_effects: Dict[str, FrozenSet[int]],
+                 var_changes: VarChangeSummary,
                  namespaces: Optional[NamespaceTable] = None,
                  program_failed: Callable[[], bool] = lambda: False):
         self.reporter = reporter
@@ -90,6 +92,8 @@ class BorrowChecker:
         # fn name -> the poke param indices it destroys (#168), over EVERY unit, so a
         # cross-unit callee is not a blind spot (the `effects` pass).
         self.destroy_effects = destroy_effects
+        # Which unit `var`s each call can change (#1608); the same pass made it.
+        self.var_changes = var_changes
         # The names of the unit, which every body of the unit resolves in.
         self.names = namespaces if namespaces is not None else NamespaceTable()
         # The body that the pass walks, its tables and its locals.
@@ -133,6 +137,10 @@ class BorrowChecker:
         # Each call of a built-in method whose write of its receiver the gate refused: a
         # reference into its answer has that one error.
         self.refused_writes: Set[ShirId] = set()
+        # The new values of the statement that a `Drop` body can change a `var` for, and the
+        # values that a position took (`var_calls.py`).
+        self.new_values: list[e.ShirExpr] = []
+        self.taken_values: Set[ShirId] = set()
         # Each change of an owner while an interpolation is open, with its span and what
         # it was (`calls.check_interp`); None when no interpolation is open.
         self.owner_changes: Optional[list[OwnerChange]] = None
@@ -215,6 +223,8 @@ class BorrowChecker:
         self.leaving_calls = set()
         self.try_operands = set()
         self.refused_writes = set()
+        self.new_values = []
+        self.taken_values = set()
         self.owner_changes = None
         self.change_reports = None
 

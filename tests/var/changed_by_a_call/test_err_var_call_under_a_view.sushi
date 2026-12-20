@@ -1,0 +1,16 @@
+# A called function rebinds a `var` while the caller holds a view of it (#1608).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let i64 n = bump()
+    println(n)
+    println(v)
+    return 0

@@ -66,6 +66,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 | A `nom` argument, a `return` from an owned return, a constructor field, a container insert, a capture | CE2411 |
 | A `return` of a slice of a local, of a temporary or of a parameter that is not a source, from a `peek` return | CE2443 |
 | A change of the array while a `let` of a slice of it lives | CE2412 |
+| A bound that changes the owner of the sliced view, or takes it with `nom` (`v[0..f(poke s)]` for a view `v` of `s`): the slice is made after its bounds | CE2412 |
 | A `poke` of the array and a slice of it in one call | CE2407 |
 | A bulk copy into the array from a slice of the same array (`data.extend(data[0..2])`) | CE2430 |
 | A `let` of a slice of a temporary (a slice of a string literal is legal) | CE2437 |

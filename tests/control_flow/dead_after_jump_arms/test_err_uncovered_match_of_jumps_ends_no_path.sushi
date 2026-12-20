@@ -1,0 +1,20 @@
+# The arms jump, but the 'match' misses a value. The arm that the author adds decides the
+# path, so CE2040 is the one error.
+# EXPECT_ERROR_CODES_EXACT: CE2040
+enum Step:
+    Stop
+    Skip
+    Leave
+
+fn main() i32:
+    let Step step = Step.Skip
+    let i32 i = 0
+    while (i < 3):
+        i := i + 1
+        match step:
+            Step.Stop ->
+                break
+            Step.Skip ->
+                continue
+        println(i)
+    return 0

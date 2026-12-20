@@ -1,0 +1,69 @@
+# The call or the interpolation that changes the owner reads the view too, a call with a
+# `peek` return answers the view, or the owner is a `var`. Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+struct H:
+    string s
+    string[] xs
+
+var string LABEL = "label"
+
+fn make() H:
+    return H(s: "abcd".repeat(8), xs: from(["efgh".repeat(8)]))
+
+fn change(poke H h) i32:
+    h := make()
+    return 1
+
+fn change_and_print(poke H h, string s) ~:
+    h := make()
+    println(s)
+
+fn longer(peek string a, peek string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn an_argument() ~:
+    let H h = make()
+    let peek H r = h
+    let peek string w = r.s
+    change_and_print(poke h, w.trim())
+
+fn a_hole() ~:
+    let H h = make()
+    let peek H r = h
+    let peek string w = r.s
+    println("{w.trim()} {change(poke h)}")
+
+fn a_peek_return() ~:
+    let H h = make()
+    let peek string a = h.s
+    let peek string b = h.xs[0]
+    let string v = longer(peek a, peek b)
+    h.xs.clear()
+    println(v)
+
+fn a_unit_variable() ~:
+    let poke string w = LABEL
+    let string v = w.trim()
+    LABEL := "other".repeat(8)
+    println(v)
+
+fn a_reference_to_an_iterator() ~:
+    let H h = make()
+    let Iterator@(peek string) it = h.xs.iter()
+    let poke Iterator@(peek string) r = it
+    h.xs.clear()
+    match r.next():
+        Maybe.Some(x) -> println(x)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    an_argument()
+    a_hole()
+    a_peek_return()
+    a_unit_variable()
+    a_reference_to_an_iterator()
+    return 0

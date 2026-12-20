@@ -25,6 +25,7 @@ from . import calls as ca
 from . import expressions as ex
 from . import lambdas as lm
 from . import statements as st
+from . import var_calls
 from .reads import unknown
 
 if TYPE_CHECKING:
@@ -58,6 +59,8 @@ def check(checker: BorrowChecker, node: Any) -> None:
                     check(checker, part)
         return
     arm(checker, node)
+    if not checker.var_changes.is_empty:
+        var_calls.after_the_node(checker, node)
 
 
 ARMS: dict[type, Callable[..., Any]] = {

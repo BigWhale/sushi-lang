@@ -36,6 +36,7 @@ from sushi_lang.semantics.slir.lower import SlirStage
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
+from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.receiver import reject_receiver_in_tables
 from sushi_lang.semantics.typesys import BuiltinType
@@ -214,6 +215,9 @@ class SemanticAnalyzer:
         # Which functions destroy a `poke` parameter, transitively: the summary of the
         # `effects` pass, which the borrow pass reads.
         self.destroy_effects: dict = {}
+        # Which unit `var`s each call can change, through its own calls too (#1608): the
+        # second summary of the `effects` pass.
+        self.var_changes = VarChangeSummary()
         # Every error that a per-unit reporter offered, by code, for the error-hole check
         # at the end of the analysis (docs/design/ir.md 7.4).
         self._offered: Counter[str] = Counter()
@@ -252,7 +256,8 @@ class SemanticAnalyzer:
                           built-in answers first, then warn where
                           an own extension hides an imported
                           one (C3)                               _warn_hidden_imported_extensions  here
-            effects       destroy-effect summary (AST)           _compute_effects                  passes/effects.py
+            effects       destroy-effect summary, and the `var`s _compute_effects                  passes/effects.py
+                          that a call can change (AST)                                             passes/var_changes.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
             lowering      the SHIR body of each declaration      _check_units                      shir/lowering.py
             typecheck     type validation and inference (SHIR)   _check_units                      passes/types/
@@ -271,7 +276,7 @@ class SemanticAnalyzer:
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
         stage, which lowers nothing while the program has an error (docs/design/ir.md 7.9).
-        `effects` runs on the AST before the loop, because `borrow` reads its summary.
+        `effects` runs on the AST before the loop, because `borrow` reads its summaries.
         `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
         perk method that CE4004 or CE0133 refuses, so that no call of it in any unit adds a
         diagnostic (#1511). A
@@ -434,10 +439,11 @@ class SemanticAnalyzer:
             return
 
         self._start_late_requests(monomorphizer, compilation_order)
-        self.destroy_effects = self._compute_effects(compilation_order)
+        self._compute_effects(compilation_order)
         if self.reuse is not None:
             self.reuse.decide(compilation_order, self.tables, self.monomorphized_extensions,
-                              drop_type_names(self.tables.perk_impls))
+                              drop_type_names(self.tables.perk_impls),
+                              self.var_changes.digest_of)
         # A method that CE4004 or CE0133 refuses is recorded for the whole program before
         # the first unit, so no call of it adds a diagnostic (#1511).
         from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
@@ -899,14 +905,17 @@ class SemanticAnalyzer:
 
         register_all_clones(self.tables.structs, self.tables.enums, self.tables.derived_methods)
 
-    def _compute_effects(self, compilation_order: list[Unit]):
-        """effects: which functions destroy a `poke` parameter, transitively (#168)."""
+    def _compute_effects(self, compilation_order: list[Unit]) -> None:
+        """effects: which functions destroy a `poke` parameter (#168), and which unit `var`s
+        a call can change (#1608), transitively."""
         # Computed ONCE across EVERY unit -- the borrow pass runs per unit, so a per-unit
         # summary would make a cross-unit callee invisible.
         from sushi_lang.semantics.passes.effects import compute_destroy_effects
-        return compute_destroy_effects(
+        from sushi_lang.semantics.passes.var_changes import compute_var_changes
+        self.destroy_effects = compute_destroy_effects(
             unit.ast for unit in compilation_order if unit.ast is not None
         )
+        self.var_changes = compute_var_changes(compilation_order, self.tables)
 
     def _check_units(self, compilation_order: list[Unit], monomorphizer) -> None:
         """scope, lowering, typecheck, lift, borrow and the SLIR stage, per unit, in one loop.
@@ -1025,7 +1034,8 @@ class SemanticAnalyzer:
                          failed=lambda: self.reporter.has_errors or reporter.has_errors)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.lower_body,
-                               destroy_effects=self.destroy_effects, namespaces=namespaces,
+                               destroy_effects=self.destroy_effects,
+                               var_changes=self.var_changes, namespaces=namespaces,
                                program_failed=lambda: self.reporter.has_errors)
         lift = LiftPass(self.shir, next_stage=borrow.check_body, unit=unit.name)
         typecheck = TypeValidator(

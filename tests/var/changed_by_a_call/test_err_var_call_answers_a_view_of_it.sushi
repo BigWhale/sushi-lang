@@ -1,0 +1,16 @@
+# The answer of the call is a view of the `var` that the call rebinds: the argument is
+# read during the call, so the fault is at the call and not at a later use (#1608).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn bump(string a) peek string:
+    G := "zzzz".repeat(8)
+    return a
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let string w = bump(v)
+    println(w)
+    return 0

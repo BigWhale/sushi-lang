@@ -1,0 +1,31 @@
+# Each copy of an 'expand' ends in an 'if' whose arms jump. No copy was written after
+# another, so no statement is dead.
+# EXPECT_STDOUT_EXACT: "copy 1\nend\n"
+# EXPECT_RUNTIME_EXIT: 0
+perk Render:
+    fn display() string
+
+extend i32 with Render:
+    fn display() string:
+        return "{self}"
+
+extend string with Render:
+    fn display() string:
+        return self.clone()
+
+fn show@(...Ts: Render)(...Ts args) ~:
+    let i32 i = 0
+    while (i < 1):
+        i := i + 1
+        expand(a in args):
+            println("copy {a.display()}")
+            if (a.display() == "1"):
+                break
+            else:
+                continue
+        println("no arguments")
+    println("end")
+
+fn main() i32:
+    show(1, "two")
+    return 0

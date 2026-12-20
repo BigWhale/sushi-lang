@@ -1,0 +1,29 @@
+# A perk method on a concrete type, and the default body of a perk that calls it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+perk Changes:
+    fn change() i64
+
+perk Twice: Changes:
+    fn twice() i64:
+        return self.change() + self.change()
+
+struct Loud:
+    i32 n
+
+extend Loud with Changes:
+    fn change() i64:
+        G := "zzzz".repeat(8)
+        return 2
+
+extend Loud with Twice
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let Loud loud = Loud(1)
+    println(loud.twice())
+    println(v)
+    return 0

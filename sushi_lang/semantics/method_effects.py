@@ -30,13 +30,18 @@ class MethodEffect:
     consumes_args: bool = False  # stores each argument, so each is a consuming use
     bulk_writes: bool = False    # grows the receiver from a borrowed source (CE2430)
     refills: bool = False        # frees each slot, then stores a copy of its argument (CE2430)
+    drops_held: bool = False     # drops a value that the receiver holds (#1608)
+    gives_held: bool = False     # hands a value that the receiver holds to its caller (#1608)
 
 
 _MUTATES = MethodEffect(mutates=True, moves_storage=True)
+_DROPS = MethodEffect(mutates=True, moves_storage=True, drops_held=True)
+_GIVES = MethodEffect(mutates=True, moves_storage=True, drops_held=True, gives_held=True)
 _WRITES_IN_PLACE = MethodEffect(mutates=True)
 _INSERTS = MethodEffect(mutates=True, moves_storage=True, consumes_args=True)
 _BULK_WRITES = MethodEffect(mutates=True, moves_storage=True, bulk_writes=True)
-_REFILLS = MethodEffect(mutates=True, refills=True)
+_REFILLS = MethodEffect(mutates=True, refills=True, drops_held=True)
+_REPLACES = MethodEffect(mutates=True, moves_storage=True, consumes_args=True, drops_held=True)
 _STORES = MethodEffect(consumes_args=True)
 _NO_EFFECT = MethodEffect()
 
@@ -44,24 +49,24 @@ _NO_EFFECT = MethodEffect()
 # the receiver is a container, so a user extension called `push` is not swept up.
 METHOD_EFFECTS: dict[str, MethodEffect] = {
     "push": _INSERTS,
-    "insert": _INSERTS,
+    "insert": _REPLACES,
     "get_or_insert": _INSERTS,
     "alloc": _STORES,
     "extend": _BULK_WRITES,
     "extend_range": _BULK_WRITES,
     "extend_str": _BULK_WRITES,
     "extend_back": _MUTATES,
-    "pop": _MUTATES,
-    "remove": _MUTATES,
-    "clear": _MUTATES,
-    "truncate": _MUTATES,
+    "pop": MethodEffect(mutates=True, moves_storage=True, gives_held=True),
+    "remove": _GIVES,
+    "clear": _DROPS,
+    "truncate": _DROPS,
     "reserve": _MUTATES,
-    "set_len": _MUTATES,
+    "set_len": _DROPS,
     "shrink_to_fit": _MUTATES,
     "rehash": _MUTATES,
-    "destroy": _MUTATES,
-    "free": _MUTATES,
-    "resize": _MUTATES,
+    "destroy": _DROPS,
+    "free": _DROPS,
+    "resize": _DROPS,
     "fill": _REFILLS,
     "reverse": _WRITES_IN_PLACE,
     "swap": _WRITES_IN_PLACE,

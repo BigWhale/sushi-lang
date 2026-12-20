@@ -1,0 +1,11 @@
+# The derived `Eq` of a tuple reads its left operand after the right operand changed it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke (string, i32) t) (string, i32):
+    t := ("zzzz".repeat(8), 2)
+    return ("abcd".repeat(8), 1)
+
+fn main() i32:
+    let (string, i32) t = ("abcd".repeat(8), 1)
+    println(t == change(poke t))
+    return 0

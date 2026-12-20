@@ -1,0 +1,19 @@
+# The body of a lambda changes the `var`. The lambda itself changes nothing until a call.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn run(fn(i64) -> i64 f) i64:
+    return f(1)
+
+fn set_it() i64:
+    G := "zzzz".repeat(8)
+    return 1
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let i64 n = run(|i64 k| set_it() + k)
+    println(n)
+    println(v)
+    return 0

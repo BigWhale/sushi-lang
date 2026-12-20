@@ -14,7 +14,9 @@ that a loop statement holds (`slir/lower_control.py`).
 - the block of an arm, or of the body of a loop: at its top;
 - an `If` with no `else`: on the edge that skips its block;
 - any other statement: after it, because it is the last read. For a loop, that is on each
-  path that leaves it.
+  path that leaves it;
+- the source of a walk or of a counted loop: after its evaluation, before the first round,
+  when only the part that runs one time reads the value (`read_once`).
 
 The value is live before such a node on every path, so the paths that meet agree.
 """
@@ -35,20 +37,33 @@ if TYPE_CHECKING:
 Reads: TypeAlias = Callable[[object], bool]
 
 
-def round_ends(loop: s.Loop, later: bool, reads: Reads,
-               calls: Optional[TypeckResults]) -> frozenset[ShirId]:
+def read_once(loop: s.Loop, later: bool, reads: Reads, each_round: Reads) -> Optional[ShirId]:
+    """The iterable of `loop`, when its one evaluation is the last read of the value: no round
+    reads the value (`each_round` of the source, `reads` of the body), and no statement after
+    the loop does (`later`). None for any other loop."""
+    source = loop.source
+    if (later or not isinstance(source, s.Items) or not reads(source)
+            or each_round(source) or reads(loop.body)):
+        return None
+    return source.iterable.shir_id
+
+
+def round_ends(loop: s.Loop, later: bool, reads: Reads, calls: Optional[TypeckResults],
+               each_round: Optional[Reads] = None) -> frozenset[ShirId]:
     """The ends inside `loop` of a value that is live at its header. `later` says whether a
-    statement after the loop can read the value. `calls` says which call never returns."""
-    walk = _Walk(reads, calls)
+    statement after the loop can read the value. `calls` says which call never returns.
+    `each_round` says whether each round of a loop reads the value in its source; it is
+    `reads` when None."""
+    walk = _Walk(reads, calls, each_round or reads)
     walk.rounds(loop, later)
     return frozenset(walk.ends)
 
 
-def block_ends(block: ShirBlock, reads: Reads,
-               calls: Optional[TypeckResults]) -> frozenset[ShirId]:
+def block_ends(block: ShirBlock, reads: Reads, calls: Optional[TypeckResults],
+               each_round: Optional[Reads] = None) -> frozenset[ShirId]:
     """The ends in `block` of a value that is live before it and dead on each path out of
     it: a `break` and a `continue` of the block leave a loop that holds the value."""
-    walk = _Walk(reads, calls)
+    walk = _Walk(reads, calls, each_round or reads)
     walk.body(block, False, _Exits(False, False))
     return frozenset(walk.ends)
 
@@ -66,6 +81,7 @@ class _Walk:
     is live before its node, from whether it is live after it (`later`)."""
     reads: Reads
     calls: Optional[TypeckResults]
+    each_round: Reads
     ends: set[ShirId] = field(default_factory=set)
 
     def rounds(self, loop: s.Loop, later: bool) -> None:
@@ -100,7 +116,11 @@ class _Walk:
         if reads and not later:
             self.ends.add(stmt.shir_id)
         if isinstance(stmt, s.Loop) and (reads or later):
-            self.rounds(stmt, later)
+            once = read_once(stmt, later, self.reads, self.each_round)
+            if once is None:
+                self.rounds(stmt, later)
+            else:
+                self.ends.add(once)
         return reads or later
 
     def _branch(self, stmt: s.If | s.Match, read: bool, arms: list[ShirBlock], later: bool,

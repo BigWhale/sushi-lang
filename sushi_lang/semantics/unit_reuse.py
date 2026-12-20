@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 5
+RECORD_FORMAT = 6
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -202,6 +202,8 @@ class _Decision:
     record: Optional[BodyRecord] = None
     char_scans: bool = False
     method_units: tuple[str, ...] = ()
+    # What the borrow pass of the unit read of the `var`s that a call can change (#1608).
+    var_changes: str = ""
 
 
 class UnitReuse:
@@ -230,25 +232,30 @@ class UnitReuse:
         return self._directory(unit) / f"{unit.name}.{key[:12]}.json"
 
     def decide(self, units: Iterable["Unit"], tables: "SymbolTables", copies: list,
-               drops: frozenset) -> None:
+               drops: frozenset, var_changes: Callable[[str], str]) -> None:
         """Before the per-unit loop: each candidate unit is reused when its cache holds its
-        object and its record, and else it records its body."""
+        object and its record, and else it records its body. The record must hold the digest
+        that `var_changes` gives the unit: the borrow pass of the unit reads it, and a body
+        in another unit can change it with no change of the key (#1608)."""
         for unit in units:
             if self._directory(unit) is None or not _candidate(unit, copies, tables):
                 continue
             key = self.key_of(unit, copies, drops)
-            replay = self._read_record(unit, key)
+            digest = var_changes(unit.name)
+            replay = self._read_record(unit, key, digest)
             if replay is not None and self.object_path(unit, key).is_file():
                 instances, defaults, char_scans, method_units = replay
                 self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
                                                        defaults, char_scans=char_scans,
-                                                       method_units=method_units)
+                                                       method_units=method_units,
+                                                       var_changes=digest)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
-                                                       record=BodyRecord())
+                                                       record=BodyRecord(),
+                                                       var_changes=digest)
 
-    def _read_record(self, unit: "Unit",
-                     key: str) -> Optional[tuple[list, list, bool, tuple[str, ...]]]:
+    def _read_record(self, unit: "Unit", key: str,
+                     var_changes: str) -> Optional[tuple[list, list, bool, tuple[str, ...]]]:
         """The instances and the default questions of the record, whether the object
         calls a UTF-8 scan, and the other units that the object refers to."""
         try:
@@ -256,6 +263,8 @@ class UnitReuse:
         except (OSError, ValueError):
             return None
         if not isinstance(data, dict) or data.get("format") != RECORD_FORMAT:
+            return None
+        if data.get("var_changes") != var_changes:
             return None
         instances, char_scans = data.get("instances"), data.get("char_scans")
         defaults, method_units = data.get("defaults"), data.get("method_units")
@@ -334,12 +343,12 @@ class UnitReuse:
         names each other unit that the object refers to: a reused unit keeps each
         method unit that its body calls (`pipeline.drop_unreached_method_units`)."""
         decision = self._decisions.get(unit.name)
-        record = None if decision is None else decision.record
-        if record is None or record.refusal is not None:
+        if decision is None or decision.record is None or decision.record.refusal is not None:
             return None
+        record = decision.record
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
                            "instances": record.instances, "defaults": record.defaults,
-                           "char_scans": char_scans,
+                           "char_scans": char_scans, "var_changes": decision.var_changes,
                            "method_units": sorted(method_units)},
                           indent=1) + "\n"
 

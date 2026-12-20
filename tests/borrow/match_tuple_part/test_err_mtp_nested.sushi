@@ -1,0 +1,18 @@
+# A part of a nested tuple literal is read where it is too.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Holder:
+    string s
+    string t
+    i32 n
+
+fn change(poke Holder h) string:
+    let string answer = "abcd".repeat(8)
+    h.s := "zzzz".repeat(8)
+    return answer
+
+fn main() i32:
+    let Holder h = Holder(s: "abcd".repeat(8), t: "t".clone(), n: 5)
+    match ((h.s, 1), (2, change(poke h))):
+        ((a, x), (y, b)) -> println("{a} {x} {y} {b}")
+    return 0

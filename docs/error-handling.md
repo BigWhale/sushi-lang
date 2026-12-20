@@ -229,7 +229,7 @@ and a method. See [Error Channels on Methods](#error-channels-on-methods).
 A body that can reach its end with no `return` is **[CE0107](error-catalog.md#ce0107)**. This includes a `~` function
 with a channel, a `| E` method and a lambda block body with a channel: such a `~` body ends
 with `return Result.Ok(~)`. A BARE `~` body returns nothing and can reach its end. A
-statement after a statement that always ends the path (a `return` in every branch) is
+statement after a statement that always ends the path (a `return`, a `break` or a `continue` in every branch) is
 **[CE0140](error-catalog.md#ce0140)**.
 
 ### Handling Results

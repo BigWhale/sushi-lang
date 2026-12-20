@@ -1,0 +1,41 @@
+# A function whose value only the initializer of a constant or a `var` takes is a target of a
+# call through that value: in a struct, in a generic struct and in an array.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+struct Hook:
+    fn() -> i64 run
+
+struct Box@(T):
+    T value
+
+struct Nested:
+    Box@(Hook) inner
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+const Hook CONSTANT = Hook(bump)
+var Hook VARIABLE = Hook(bump)
+const Nested NESTED = Nested(Box(Hook(bump)))
+
+fn in_a_body() i64:
+    return NESTED.inner.value.run()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v0 = G.trim()
+    println(CONSTANT.run())
+    println(v0)
+    let string v1 = G.trim()
+    println(VARIABLE.run())
+    println(v1)
+    let string v2 = G.trim()
+    println(NESTED.inner.value.run())
+    println(v2)
+    let string v3 = G.trim()
+    println(in_a_body())
+    println(v3)
+    return 0

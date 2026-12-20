@@ -1,0 +1,12 @@
+# A later part takes the owner of a view with `nom`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn eat(nom string s) string:
+    return s.clone()
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    let string v = s.trim()
+    match (v, eat(nom s)):
+        (a, b) -> println("{a} {b}")
+    return 0

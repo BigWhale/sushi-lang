@@ -1,0 +1,46 @@
+# A later part of the tuple literal that changes another local, a sibling field or another
+# `var` is legal, and so are an owned temporary, a change in an earlier part and a plain part.
+# EXPECT_STDOUT_EXACT: "abc ok zz\nabc ok zz\ncopy ok\nok zz\nplain ok\nmostly 1\n2 1\n"
+# EXPECT_NO_LEAKS
+
+struct Holder:
+    string s
+    string t
+    i32 n
+
+var string word = "mostly"
+var i32 count = 0
+
+fn change(poke string s) string:
+    s := "zz".clone()
+    return "ok".clone()
+
+fn renumber(poke Holder h) string:
+    h.n := 5
+    return "ok".clone()
+
+fn bump() i32:
+    count := count + 1
+    return count
+
+fn main() i32:
+    let Holder h = Holder(s: "abc".clone(), t: "t".clone(), n: 5)
+    let string other = "o".clone()
+    let string v = h.s.trim()
+    match (v, change(poke other)):
+        (a, b) -> println("{a} {b} {other}")
+    match (h.s, (1, change(poke h.t))):
+        (a, (_, b)) -> println("{a} {b} {h.t}")
+    match ("copy".clone(), change(poke h.s)):
+        (a, b) -> println("{a} {b}")
+    match (change(poke other), other):
+        (a, b) -> println("{a} {b}")
+    match (h.n, renumber(poke h)):
+        (5, b) -> println("plain {b}")
+        (_, _) -> println("other")
+    match (word, bump()):
+        (a, b) -> println("{a} {b}")
+    let i32 n = 2
+    match (n, 1):
+        (a, b) -> println("{a} {b}")
+    return 0

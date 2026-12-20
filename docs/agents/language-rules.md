@@ -230,6 +230,9 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
 ## Unit-level storage: `var` ([`docs/design/unit-storage.md`](../design/unit-storage.md))
 - A `var` is STORAGE with an address; a `const` is a folded value with none. A `var` is
   **never moved out of** when its type owns a resource.
+- A call changes each `var` that its body can change, through its own calls too (#1608). A
+  view of that `var` ends at the call, and an argument that borrows it is CE2412: pass a
+  `.clone()`.
 - The initializer is a constant expression plus an EMPTY container; `HashMap.new()` is
   refused. `var Maybe@(HashMap@(K, V)) cache = Maybe.None` is the fill-on-first-use shape.
 - A non-empty `from(...)` and another `var` are refused in the initializer, and a `const`

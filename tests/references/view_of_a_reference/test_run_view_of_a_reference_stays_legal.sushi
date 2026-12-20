@@ -1,0 +1,77 @@
+# The last use is before the change, or the change is of a place that the view does not read.
+# EXPECT_STDOUT_EXACT: "ab\nab\nab\nab 2\n1\nab\n2\n9\n"
+# EXPECT_NO_LEAKS
+struct H:
+    string s
+    string t
+    i32[] xs
+
+fn make() H:
+    return H(s: "ab ".repeat(1), t: "cd".repeat(1), xs: from([1]))
+
+fn used_before_the_change() ~:
+    let H h = make()
+    let poke string w = h.s
+    let string v = w.trim()
+    println(v)
+    h.s := "zz".repeat(2)
+
+fn another_field() ~:
+    let H h = make()
+    let poke string w = h.s
+    let string v = w.trim()
+    h.t := "zz".repeat(2)
+    h.xs.push(2)
+    println(v)
+
+fn another_field_of_the_whole() ~:
+    let H h = make()
+    let peek H r = h
+    let string v = r.s.trim()
+    h.t := "zz".repeat(2)
+    println(v)
+
+fn a_write_of_a_sibling_reference() ~:
+    let H h = make()
+    let poke H r = h
+    let poke i32[] xs = r.xs
+    let string v = r.s.trim()
+    xs.push(2)
+    println("{v} {xs.len()}")
+
+fn a_plain_element() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    let i32[] v = w
+    h.xs[0] := 7
+    println(v.len())
+
+fn another_path(bool change) ~:
+    let H h = make()
+    let poke string w = h.s
+    let string v = w.trim()
+    if (change):
+        h.s := "zz".repeat(2)
+        return ~
+    println(v)
+
+fn a_chain_of_writes() ~:
+    let H h = make()
+    let poke H r = h
+    let poke i32[] xs = r.xs
+    let poke i32 x = xs[0]
+    x := 9
+    xs.push(3)
+    println(xs.len())
+    println(r.xs[0])
+
+fn main() i32:
+    used_before_the_change()
+    another_field()
+    another_field_of_the_whole()
+    a_write_of_a_sibling_reference()
+    a_plain_element()
+    another_path(true)
+    another_path(false)
+    a_chain_of_writes()
+    return 0

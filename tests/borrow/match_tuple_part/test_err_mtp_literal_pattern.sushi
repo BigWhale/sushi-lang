@@ -1,0 +1,19 @@
+# A literal pattern reads the part after the change.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Holder:
+    string s
+    string t
+    i32 n
+
+fn change(poke Holder h) string:
+    let string answer = "abcd".repeat(8)
+    h.s := "zzzz".repeat(8)
+    return answer
+
+fn main() i32:
+    let Holder h = Holder(s: "abcd".repeat(8), t: "t".clone(), n: 5)
+    match (h.s, change(poke h)):
+        ("abcd", _) -> println(1)
+        (_, _) -> println(2)
+    return 0

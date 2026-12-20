@@ -56,6 +56,9 @@ from .pattern_takes import (
     taken_binders)
 from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
+from .calls import (
+    LaterParts, ReadOperand, copied_at_its_position, logged_changes,
+    reject_binding_read_after_the_change, unchanged_borrowed_roots)
 from .consume import (
     bind, binds_a_bare_literal_string, consume, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
@@ -75,6 +78,7 @@ from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, HeldPlace, Place, is_poke_reference, record_owners
+from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
 
@@ -107,6 +111,9 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
             arms.check(checker, statement)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             record_exit(checker, len(checker.block_locals) - 1)
+            change_by_the_end_of_blocks(checker, len(checker.block_locals) - 1,
+                                        block.statements[-1].loc if block.statements
+                                        else block.loc)
     finally:
         checker.block_locals.pop()
         checker.statement_at.pop()
@@ -167,10 +174,19 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
         checker.borrow_state[local].places += held_places(checker, node.value)
     else:
         consume(checker, node.value)
+    _drop_the_old_value(checker, node, local)
     _reinitialize(checker, local)
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
+
+
+def _drop_the_old_value(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
+    """A rebind drops the old value of a local that still holds one of its own."""
+    state = checker.borrow_state.get(local)
+    if state is None or state.is_moved_on_every_path or state.holds_caller_value_on_every_path:
+        return
+    change_by_a_drop(checker, state.var_type, node.loc, f"assign to '{state.name}'")
 
 
 def _check_storage_rebind(checker: 'BorrowChecker', node: s.Assign) -> None:
@@ -181,6 +197,7 @@ def _check_storage_rebind(checker: 'BorrowChecker', node: s.Assign) -> None:
     check_owner_not_borrowed(checker, checker.answers().global_of(node.target.shir_id),
                              node.loc, "assign", place=node.target)
     consume(checker, node.value)
+    change_by_a_drop(checker, read_type(checker, node.target), node.loc, "assign")
 
 
 def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
@@ -259,6 +276,7 @@ def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
     check_owner_not_borrowed(checker, borrow_owner(checker, target), node.loc, "assign",
                              place=target)
     consume(checker, node.value)
+    change_by_a_drop(checker, read_type(checker, target), node.loc, "assign")
 
 
 def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.Index,
@@ -330,7 +348,16 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             part = Place(tuple(map(str, path)), exact=True)
             _declare_binder(checker, target, node, owners,
                             [HeldPlace(held.owner, held.place.then(part)) for held in places])
+    if not borrowed and _holds_a_discard(node.targets):
+        change_by_a_drop(checker, read_type(checker, node.value), node.loc,
+                         "drop the part that `_` stands for")
     clear_borrows(checker)
+
+
+def _holds_a_discard(targets: Sequence[s.DestructureTarget]) -> bool:
+    return any(isinstance(target, s.Discard)
+               or isinstance(target, s.Nested) and _holds_a_discard(target.targets)
+               for target in targets)
 
 
 def _targets(targets: Sequence[s.DestructureTarget], prefix: tuple[int, ...] = ()
@@ -503,10 +530,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         arms.unhandled(checker, node)
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)
-    for root in leaves(roots) or (node.scrutinee,):
-        arms.check(checker, root)
-        if node.consumes:
-            consume(checker, root)
+    _read_the_roots(checker, node, leaves(roots) or [node.scrutinee])
     owners: dict[LocalId, tuple] = {}
     places: dict[LocalId, tuple[HeldPlace, ...]] = {}
     for arm in node.arms:
@@ -532,6 +556,31 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                                   parts)
         return declare_taken_binders(checker, taken_binders(arm.pattern)), frame
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
+    if node.consumes:
+        change_by_a_drop(checker, read_type(checker, node.scrutinee), node.loc,
+                         "end the `match` that takes the value")
+
+
+def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
+                    roots: Sequence[e.ShirExpr]) -> None:
+    """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
+    its position. Any other match reads a leaf that owns, or that views what owns, where it
+    is, after the last leaf ran: a change of its owner in a later leaf is CE2412, and a move
+    of a whole local is CE2401. A plain leaf has no check."""
+    read: list[tuple[e.ShirExpr, frozenset]] = []
+    with logged_changes(checker) as changes, LaterParts(
+            checker, changes, reader=lambda: "match (...)") as parts:
+        for root in roots:
+            arms.check(checker, root)
+            parts.report_moves()
+            if node.consumes:
+                consume(checker, root)
+            elif not copied_at_its_position(checker, root):
+                read.append((root, unchanged_borrowed_roots(checker, (root,))))
+                parts.add(ReadOperand(root, len(changes)))
+        for root, unchanged in read:
+            reject_binding_read_after_the_change(checker, root, unchanged)
+        parts.report(lambda operand: changes[operand.mark:])
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -783,7 +832,9 @@ def check_continue(checker: 'BorrowChecker', node: s.Continue) -> None:
 
 def _leave_round(checker: 'BorrowChecker', node: s.Break | s.Continue) -> FlowFacts:
     """The exit of each block of the loop body, and the facts of the path."""
-    record_exit(checker, _innermost_loop(checker, node).blocks)
+    blocks = _innermost_loop(checker, node).blocks
+    record_exit(checker, blocks)
+    change_by_the_end_of_blocks(checker, blocks, node.loc)
     return snapshot_flow(checker)
 
 

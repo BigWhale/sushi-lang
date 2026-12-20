@@ -1,0 +1,19 @@
+# The target of a call through a function value is each function whose value the program
+# takes.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+fn run(fn() -> i64 f) i64:
+    return f()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    println(run(bump))
+    println(v)
+    return 0

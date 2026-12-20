@@ -1,0 +1,32 @@
+# A perk method of a type parameter can be the method of each implementation.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+perk Changes:
+    fn change() i64
+
+struct Quiet:
+    i32 n
+
+struct Loud:
+    i32 n
+
+extend Quiet with Changes:
+    fn change() i64:
+        return 1
+
+extend Loud with Changes:
+    fn change() i64:
+        G := "zzzz".repeat(8)
+        return 2
+
+fn run@(T: Changes)(T value) i64:
+    return value.change()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    println(run(Loud(1)))
+    println(v)
+    return 0

@@ -1,0 +1,16 @@
+# The condition of a `while` reads its left operand after the right operand changed it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Holder:
+    string s
+
+fn change(poke Holder h) string:
+    let string answer = "abcd".repeat(8)
+    h.s := "zzzz".repeat(8)
+    return answer
+
+fn main() i32:
+    let Holder h = Holder(s: "abcd".repeat(8))
+    while (h.s == change(poke h)):
+        println(1)
+    return 0

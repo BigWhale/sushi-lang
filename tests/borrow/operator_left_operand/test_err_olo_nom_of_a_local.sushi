@@ -1,0 +1,10 @@
+# The right operand takes the left operand, a whole local, with `nom`.
+# EXPECT_ERROR_CODES_EXACT: CE2401
+
+fn eat(nom string s) string:
+    return s.clone()
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    println(s == eat(nom s))
+    return 0

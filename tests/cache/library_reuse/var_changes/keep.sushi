@@ -1,0 +1,12 @@
+public var string journal = ""
+
+public fn fill() ~:
+    journal := "abcd".repeat(2)
+
+public fn wipe() ~:
+    journal := "zzzz".repeat(2)
+
+public fn read_around(fn(i32) -> i32 f) ~:
+    let string v = journal.trim()
+    println(f(1))
+    println(v)

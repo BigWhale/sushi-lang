@@ -1,0 +1,32 @@
+# A view in a bound that no `let` names ends before the first round too, and a later bound
+# that changes the owner after the last read of the view is legal (#1604).
+# EXPECT_STDOUT_EXACT: "3\n3\n5\n6\n"
+# EXPECT_NO_LEAKS
+
+fn grow(poke i32[][] g) i64:
+    g.push(from([0]))
+    return 4
+
+fn main() i32:
+    let i32[][] a = from([from([1, 2, 3])])
+    foreach(n in 0..a[0][0..2].len()):
+        a.push(from([n as i32]))
+    println(a.len())
+
+    let i32[][] b = from([from([1, 2, 3])])
+    let i32[] v = b[0]
+    foreach(n in 0..v[0..2].len()):
+        b.push(from([n as i32]))
+    println(b.len())
+
+    let string s = " ab cd ".clone()
+    foreach(_ in 0..s.trim().len()):
+        s := s[0..1].repeat(5)
+    println(s.len())
+
+    let i32[][] c = from([from([1])])
+    let i32[] w = c[0]
+    foreach(n in w.len()..(grow(poke c) + 1)):
+        c.push(from([n as i32]))
+    println(c.len())
+    return 0

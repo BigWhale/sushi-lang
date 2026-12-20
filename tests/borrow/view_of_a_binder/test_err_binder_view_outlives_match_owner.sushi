@@ -1,0 +1,14 @@
+# A view out of a match binder freezes the owner of the scrutinee.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn mk(string s) string:
+    return s.repeat(8)
+
+fn main() i32:
+    let string t = mk("abcd:")
+    match t.split_once(":"):
+        Maybe.Some((p, _)) ->
+            let string w = p.trim()
+            t := mk("zzzz:")
+            println(w)
+        Maybe.None -> println("none")
+    return 0

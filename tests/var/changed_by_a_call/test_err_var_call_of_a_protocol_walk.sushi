@@ -1,0 +1,22 @@
+# Each round of the loop calls a `next()` that rebinds the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+struct Steps:
+    i32 left
+
+extend Steps next(poke self) Maybe@(i32):
+    G := "zzzz".repeat(8)
+    if (self.left == 0):
+        return Maybe.None
+    self.left := self.left - 1
+    return Maybe.Some(self.left)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    foreach(n in Steps(2)):
+        println(n)
+    println(v)
+    return 0

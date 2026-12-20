@@ -1,0 +1,19 @@
+# The receiver of a method is a borrow of the `var` while the method rebinds it, for a plain
+# `self` and for a `poke self`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+var string G = ""
+
+extend string shown() ~:
+    G := "zzzz".repeat(8)
+    println(self)
+
+extend string grown(poke self) ~:
+    G := "yyyy".repeat(8)
+    println(self)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    G.shown()
+    G.grown()
+    return 0

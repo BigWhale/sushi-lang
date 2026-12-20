@@ -1,0 +1,64 @@
+# The scrutinee is a field, an element or a slot. Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/hashmap>
+
+struct H:
+    Maybe@(string) m
+    Maybe@(string)[] ms
+
+fn field() ~:
+    let H h = H(m: Maybe.Some("abcd".repeat(8)), ms: from([]))
+    match h.m:
+        Maybe.Some(p) ->
+            let string w = p.trim()
+            h.m := Maybe.None
+            println(w)
+        Maybe.None -> println("none")
+
+fn element() ~:
+    let H h = H(m: Maybe.None, ms: from([Maybe.Some("abcd".repeat(8))]))
+    match h.ms[0]:
+        Maybe.Some(p) ->
+            let string w = p.trim()
+            h.ms.clear()
+            println(w)
+        Maybe.None -> println("none")
+
+fn slot() ~:
+    let HashMap@(i32, string[]) m = HashMap.new()
+    m.insert(1, from(["abcd".repeat(8)]))
+    match m.get(1):
+        Maybe.Some(xs) ->
+            let string w = xs[0]
+            m.insert(2, from([]))
+            println(w)
+        Maybe.None -> println("none")
+
+fn slot_of_a_list() ~:
+    let List@(string) l = List.new()
+    l.push("abcd".repeat(8))
+    match l.get(0):
+        Maybe.Some(p) ->
+            let string w = p.trim()
+            l.push("efgh".repeat(8))
+            println(w)
+        Maybe.None -> println("none")
+
+fn through_a_reference() ~:
+    let H h = H(m: Maybe.Some("abcd".repeat(8)), ms: from([]))
+    match h.m:
+        Maybe.Some(p) ->
+            let string w = p.trim()
+            match h.m:
+                Maybe.Some(poke q) -> q := "zzzz".repeat(8)
+                Maybe.None -> println("none")
+            println(w)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    field()
+    element()
+    slot()
+    slot_of_a_list()
+    through_a_reference()
+    return 0

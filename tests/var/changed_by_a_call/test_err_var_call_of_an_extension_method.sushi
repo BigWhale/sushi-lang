@@ -1,0 +1,16 @@
+# An extension method of a generic target changes the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+extend@(T) List@(T) noted() i64:
+    G := "zzzz".repeat(8)
+    return self.len()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let List@(i32) xs = List.new()
+    println(xs.noted())
+    println(v)
+    return 0

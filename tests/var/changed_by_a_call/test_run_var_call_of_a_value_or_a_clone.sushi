@@ -1,0 +1,30 @@
+# An argument that is a clone, a moved value or a copied plain value is independent of the
+# `var`, so the call that rebinds the `var` can take it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "abcdabcd\n8\nabcdabcd\nzzzz\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+fn show(string s) ~:
+    G := "zzzz"
+    println(s)
+
+fn keep(nom string s) ~:
+    G := "zzzz"
+    println(s)
+
+fn count(i64 n) ~:
+    G := "zzzz"
+    println(n)
+
+fn main() i32:
+    G := "abcd".repeat(2)
+    show(G.clone())
+    G := "abcd".repeat(2)
+    count(G.len())
+    G := "abcd".repeat(2)
+    let string own = G.clone()
+    keep(nom own)
+    println(G)
+    return 0

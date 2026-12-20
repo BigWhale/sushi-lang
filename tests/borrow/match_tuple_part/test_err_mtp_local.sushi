@@ -1,0 +1,12 @@
+# A later part changes a whole local.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "abcd".repeat(8)
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    match (s, change(poke s)):
+        (a, b) -> println("{a} {b}")
+    return 0

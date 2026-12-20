@@ -1,0 +1,43 @@
+# A call that changes no `var`, another `var`, a plain `var` or a plain part of the `var` is legal
+# while a view lives, and so is a change after the last use of the view.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "x\nabcdabcd\n3\nabcdabcd\nnext\n"
+# EXPECT_NO_LEAKS: true
+
+struct Config:
+    string name
+    i32 count
+
+var Config CONFIG = Config("", 0)
+var string OTHER = ""
+var i32 COUNT = 0
+
+fn pure(i32 n) i32:
+    return n + 1
+
+fn change_the_rest() ~:
+    OTHER := "other".repeat(4)
+    COUNT := COUNT + 1
+    CONFIG.count := CONFIG.count + 1
+
+fn change_a_shadow(string CONFIG) ~:
+    println(CONFIG)
+    let string OTHER = "shadow".repeat(2)
+    OTHER := "more".repeat(2)
+
+fn rename() ~:
+    CONFIG.name := "next"
+
+fn main() i32:
+    CONFIG.name := "abcd".repeat(2)
+    let string v = CONFIG.name.trim()
+    change_the_rest()
+    change_a_shadow("x")
+    println(v)
+    println(pure(CONFIG.count + COUNT))
+    println(v)
+    rename()
+    println(CONFIG.name)
+    CONFIG.name := ""
+    OTHER := ""
+    return 0

@@ -1,0 +1,55 @@
+# A plain left operand is copied at its position, an owned temporary is a value of its own,
+# and a change of another owner, of a sibling field or of the right operand is no fault.
+# EXPECT_STDOUT_EXACT: "6\n2\n8\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue 50\n"
+# EXPECT_NO_LEAKS
+
+struct Holder:
+    string s
+    string t
+    i32 n
+
+struct Key:
+    i32 id
+
+extend Key with Eq:
+    fn eq(Key other) bool:
+        return self.id == other.id
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "abcd".repeat(8)
+
+fn bump(poke Holder h) i32:
+    h.n := 50
+    return 1
+
+fn number(poke i32 n) i32:
+    n := 9
+    return 1
+
+fn reset(poke i32[] xs) i32:
+    xs := from([7, 8])
+    return 1
+
+fn rekey(poke Key k) Key:
+    k.id := 9
+    return Key(id: 1)
+
+fn main() i32:
+    let Holder h = Holder(s: "abcd".repeat(8), t: "q".clone(), n: 5)
+    println(h.n + bump(poke h))
+    let i32[] xs = from([1, 2])
+    println(xs[0] + reset(poke xs))
+    let i32 n = 7
+    println(n + number(poke n))
+    let Key k = Key(id: 1)
+    println(k == rekey(poke k))
+    println(h.s == change(poke h.t))
+    println(h.s.clone() == change(poke h.s))
+    h.s := "abcd".repeat(8)
+    let string other = "o".clone()
+    let string v = h.s.trim()
+    println(v == change(poke other))
+    println(change(poke other) == other)
+    println("{v == "a" or v.len() == 32} {h.n}")
+    return 0

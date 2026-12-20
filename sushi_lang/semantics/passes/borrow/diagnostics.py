@@ -166,16 +166,21 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
 def emit_change_of_read_place(checker: 'BorrowChecker',
                               places: Sequence[tuple[e.ShirExpr, Optional[str]]],
                               change: OwnerChange, *,
-                              written: bool = False, taken: bool = False) -> None:
+                              written: bool = False, taken: bool = False,
+                              during: bool = False) -> None:
     """Report a change of a place that earlier holes of an interpolation (its reader is
     None), or earlier operands of a call, an index, a slice or a repeat (its reader is the
     short spelling of that reader), read where it is (#1408): CE2412 for a change and
     CE2401 for a move, at the change, with one note at each operand (#1443), in each frame
     that the change reaches (#1458). A `written` receiver (#1406) names its owner in CE2401
     and has no old value to keep. A `taken` operand moves into the callee when the call
-    runs."""
+    runs. A change `during` the call is one that the body of the callee makes while it reads
+    the operand."""
     place, reader = places[0]
     name = spelled(checker, place)
+    if during:
+        _emit_change_during_the_call(checker, places, change, written=written)
+        return
     use = "written" if written else "taken" if taken else "read"
     after = ("the interpolation" if all(each is None for _, each in places)
              else "the statement")
@@ -200,6 +205,31 @@ def emit_change_of_read_place(checker: 'BorrowChecker',
         keep = ("" if written or refuses_clone(checker, ty)
                 else f", or keep the old value first: `let {display_type(ty)} old = {copy}`")
         diag.help(f"put the change on its own line before {after}{keep}")
+    diag.emit()
+
+
+def _emit_change_during_the_call(checker: 'BorrowChecker', places: Sequence[tuple[e.ShirExpr, Optional[str]]],
+                                 change: OwnerChange, *, written: bool) -> None:
+    """CE2412 for a call whose body changes the owner of an operand that the call borrows:
+    no order of the statements helps, so the escape is an independent value."""
+    owner = checker.name_of(change.owner)
+    place, reader = places[0]
+    name = spelled(checker, place)
+    diag = checker.err.emit_with(er.ERR.CE2412, change.span, owner=owner,
+                                 name=reader if reader and name == owner else name)
+    use = "written" if written else "read"
+    for each, _ in places:
+        diag.note_at(f"'{spelled(checker, each)}' is {use} here, by the call that changes "
+                     f"'{owner}'", each.loc)
+    ty = read_type(checker, place)
+    if written:
+        diag.help(f"the body of the call changes '{owner}' by its name too: let it change "
+                  f"'{owner}' through one of the two only")
+    elif refuses_clone(checker, ty):
+        diag.help(f"{no_clone_reason(checker, name, ty)}, so no call can read it while it "
+                  f"changes '{owner}'")
+    else:
+        diag.help(f"pass an independent value: `{name}.clone()`")
     diag.emit()
 
 

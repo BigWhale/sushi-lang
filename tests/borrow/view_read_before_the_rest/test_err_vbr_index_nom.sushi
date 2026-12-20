@@ -1,0 +1,12 @@
+# An index takes the owner of the indexed view with `nom` (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn eat(nom i32[] a) i64:
+    return a.len()
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..3]
+    let i32 n = v[eat(nom a)]
+    println(n)
+    return 0

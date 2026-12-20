@@ -1,0 +1,18 @@
+# A `let`-borrow of a field freezes the whole struct, so a bound that changes a sibling field
+# is a change of the owner of the view, as it is in a statement of its own (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Pair:
+    string a
+    string b
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn main() i32:
+    let Pair p = Pair(a: "abc".clone(), b: "d".clone())
+    let string v = p.a.trim()
+    let string u = v[0..change(poke p.b)]
+    println(u)
+    return 0

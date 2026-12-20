@@ -1,0 +1,33 @@
+# A local, a parameter and a loop binder with the name of the `var` are no `var`, and a method
+# of a local with the name of a built-in that changes is no change.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "abcdabcd\n2\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+fn by_local() ~:
+    let string G = "x".repeat(4)
+    G := "y".repeat(4)
+
+fn by_parameter(poke string G) ~:
+    G := "z".repeat(4)
+
+fn by_item(poke List@(string) xs) ~:
+    foreach(poke G in xs.iter()):
+        G := "w".repeat(4)
+
+fn main() i32:
+    G := "abcd".repeat(2)
+    let string v = G.trim()
+    by_local()
+    let string s = "s".repeat(4)
+    by_parameter(poke s)
+    let List@(string) xs = List.new()
+    xs.push("t".repeat(4))
+    xs.push("u".repeat(4))
+    by_item(poke xs)
+    println(v)
+    println(xs.len())
+    G := ""
+    return 0

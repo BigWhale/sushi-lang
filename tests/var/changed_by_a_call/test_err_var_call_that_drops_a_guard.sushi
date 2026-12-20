@@ -1,0 +1,22 @@
+# A called function drops a value whose `Drop` body rebinds the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+fn work() i32:
+    let Guard guard = Guard(1)
+    return guard.n
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    println(work())
+    println(v)
+    return 0

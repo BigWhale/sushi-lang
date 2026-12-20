@@ -1,0 +1,18 @@
+# The operator calls the `eq` of the type after the right operand changed the receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Name:
+    string s
+
+extend Name with Eq:
+    fn eq(Name other) bool:
+        return self.s.len() == other.s.len()
+
+fn change(poke Name n) Name:
+    n := Name(s: "zzzz".repeat(8))
+    return Name(s: "abcd".repeat(8))
+
+fn main() i32:
+    let Name n = Name(s: "abcd".repeat(8))
+    println(n == change(poke n))
+    return 0

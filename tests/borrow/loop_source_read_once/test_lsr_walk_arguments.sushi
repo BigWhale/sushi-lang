@@ -1,0 +1,37 @@
+# The source of a walk is evaluated one time too: an integer in it that reads a view is no
+# read of each round. The container of the walk is (#1604).
+# EXPECT_STDOUT_EXACT: "4\n3\n4\n2\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+fn upto(i64 n) Iterator@(i64):
+    return 0..n
+
+fn main() i32:
+    let i32[] z = from([5, 6, 7, 8])
+
+    let i32[][] a = from([from([1, 2, 3])])
+    let i32[] v = a[0]
+    foreach(n in z.iter().take(v.len())):
+        a.push(from([n]))
+    println(a.len())
+
+    let i32[][] b = from([from([1, 2])])
+    let i32[] w = b[0]
+    foreach(n in z[0..w.len()].iter()):
+        b.push(from([n]))
+    println(b.len())
+
+    let i32[][] c = from([from([1, 2, 3])])
+    let i32[] u = c[0]
+    foreach(n in upto(u.len())):
+        c.push(from([n as i32]))
+    println(c.len())
+
+    let i32[][] d = from([from([1, 2, 3])])
+    let i32[] t = d[0]
+    foreach(n in from([t.len()]).iter()):
+        d.push(from([n as i32]))
+    println(d.len())
+    return 0

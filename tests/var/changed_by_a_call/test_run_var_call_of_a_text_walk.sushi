@@ -1,0 +1,23 @@
+# A walk of a text runs no function of the program, also when the program takes the value of a
+# function that changes the `var`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nstart\n5\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+fn change(i64 n) i64:
+    G := ""
+    return n
+
+fn run(fn(i64) -> i64 f) i64:
+    return f(5)
+
+fn main() i32:
+    G := "start"
+    let string v = G.trim()
+    foreach(c in "ab".chars()):
+        println(c)
+    println(v)
+    println(run(change))
+    return 0

@@ -27,7 +27,7 @@ each named for the stage it runs.
 | `finite-types` | reject a type that contains itself by value ([CE2095](../error-catalog.md#ce2095)) | `semantics/passes/finite_types.py` |
 | `derive` | auto-derive `hash()` and `clone()` (not `Eq`, `Ord` or `Display`: the contract walk answers those) | `semantics/passes/derive.py` |
 | `shadowing` | reject an extension method that collides with a built-in or with a stdlib method on a built-in type, an extension static or a perk static with the name of a built-in static, and a perk method (written, or an omitted default) that a built-in answers before a perk ([CE2097](../error-catalog.md#ce2097)); warn where a unit's own extension hides an imported public one ([CW3007](../error-catalog.md#cw3007)) | `semantics/semantic_analyzer.py` |
-| `effects` | which functions destroy a `poke` parameter, transitively; on the AST | `semantics/passes/effects.py` |
+| `effects` | which functions destroy a `poke` parameter, and which unit `var`s a call can change, transitively; on the AST | `semantics/passes/effects.py`, `semantics/passes/var_changes.py` |
 | `scope` | scope and variable analysis; on the AST | `semantics/passes/scope.py` |
 | `typecheck` | type validation and inference; each generic template is checked one time, where it is written, with its type parameters opaque; on SHIR, into `TypeckResults` | `semantics/passes/types/` |
 | `lift` | the symbol and the environment of each lambda; on SHIR, into `LiftResults` | `semantics/passes/lift.py` |
@@ -48,7 +48,7 @@ the body through a table of its own (`borrow/arms.py`); both tables read one dis
 the constraints, the header of each body, the mode of each parameter) still reads the AST,
 in 8 modules that a gate pins (`tests/unit/test_body_passes_import_no_ast.py`). `borrow` and
 `lift` read no AST. `scope` and `effects` stay on the AST; `effects` runs
-before the loop, because `borrow` reads its summary. A construct that a pass does not
+before the loop, because `borrow` reads its two summaries. A construct that a pass does not
 handle is an internal error; after an error of the program, the walk of the body ends
 there, and the error is the diagnostic. `borrow` gives each body that
 it finished to the SLIR lowering (`semantics/slir/lower.py`), which is not a pass: it makes
@@ -1103,15 +1103,47 @@ unit of the call, a private extension of another unit is
 not import is [`CE3022`](../error-catalog.md#ce3022), and two imported public ones are
 [`CE3023`](../error-catalog.md#ce3023).
 
-## The `effects` pass: the destroy-effect summary
+## The `effects` pass: the destroy-effect summary and the `var` changes
 
-**File:** `semantics/passes/effects.py`
+**Files:** `semantics/passes/effects.py`, `semantics/passes/var_changes.py`,
+`semantics/passes/var_change_facts.py`
 
 Which functions destroy a `poke` parameter, transitively. The `borrow` pass reads
 the summary to decide whether a call invalidates the caller's value.
 
 Computed ONCE over EVERY unit, because `borrow` runs per unit: a per-unit summary would
-make a cross-unit callee invisible.
+make a cross-unit callee invisible. The destroy summary is an UNDER-approximation: it can
+miss a destroy and never invents one.
+
+### The `var`s that a call can change
+
+The second summary is an OVER-approximation, because a missed change is a read of freed
+memory (#1608). The rule and the answer for each kind of callee are in
+[unit storage](../design/unit-storage.md).
+
+- **The facts of one body** (`var_change_facts.py`). The structural walk of the AST
+  (`ast_walk.children`) enters each node. The table `READERS` has a row for each node that
+  adds something, and `PASSED_THROUGH` names the others (gate:
+  `tests/unit/test_var_change_walk_is_total.py`). A body gives its own changes
+  (`VarChange`: the symbol, the place, and whether the storage can move) and its call
+  targets (`FunctionCall`, `MethodCall`, `ValueCall`). A type makes the set SMALLER, so the
+  walk answers a type only when the source states it (`type_of`): a declared type of a
+  parameter, a `let`, a field, a constant or a return. A number, a binder, a bare lambda
+  parameter, a local with the name of a function and a generic answer state none. An unknown
+  receiver gives a `MethodCall` with no base, which is every method of the name.
+- **The initializers.** The compiler folds the initializer of a constant or a `var`, so it
+  runs no body. The walk reads it for the functions whose value it takes.
+  The body of a lambda is a body of its own.
+- **The fixed point** (`VarChangeSummary.settle`). Each change goes back along the calls. The
+  bodies are the WRITTEN declarations, templates included, so a copy that is cut after this
+  pass has the answer of its template. A template does not name its type arguments, so the
+  caller adds the `Drop` bodies of the types that it hands over. A program with no `var` that
+  owns walks no body.
+- **The reader** (`passes/borrow/var_calls.py`). It names the bodies that a call, an operator,
+  an interpolation, a conversion, a walk and a drop run, from the answers of `typecheck`. It
+  reports each change through the seam of a write (`writes.check_place_not_borrowed`), as one
+  fault for each call.
+- **The order.** An answer is a sorted tuple, so the hash seed changes nothing.
 
 ## Reuse of a bundled stdlib unit or a source library unit: the skip, the replay, the fall-back
 
@@ -1167,7 +1199,12 @@ diagnostic to show.
   It names each other unit that the object refers to (`method_units`), so a build that
   reuses the unit keeps each method unit that its body calls
   (`drop_unreached_method_units`). The list depends only on the source of the unit and
-  on the compiler, and both are in the key.
+  on the compiler, and both are in the key. The last field is `var_changes`, the digest of
+  what the borrow pass of the unit read of the `var`s that a call can change
+  (`VarChangeSummary.digest_of`). A function of the program can be the target of a function
+  value that the unit calls, so a body outside the unit can change the digest with no change
+  of the key. A record with another digest is not read: the body passes run, report a fault,
+  and write the record again. The digest is empty for a unit that names no `var` that owns.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).
@@ -1380,6 +1417,8 @@ such a loop in `Unreachable`.
 
 A statement after a statement that always ends the path is [`CE0140`](../error-catalog.md#ce0140): one diagnostic for
 each block, at the first dead statement, with a note at the statement that ends the path.
+For this rule a `break` and a `continue` end the path too, also in the arms of an `if` or a
+`match`. For [`CE0107`](../error-catalog.md#ce0107) they do not.
 
 <!-- docs-sweep: error CE0107 -->
 ```sushi
@@ -1712,7 +1751,7 @@ order.
 - `typecheck` needs `resolve` and `scope`
 - `lift` needs `typecheck` (it gets each body that `typecheck` finished with no error)
 - `borrow` needs `typecheck` (`TypeckResults`), `lift` (it gets each body that `lift`
-  finished, and reads `LiftResults`) and `effects` (the cross-unit summary)
+  finished, and reads `LiftResults`) and `effects` (the two cross-unit summaries)
 
 ## Error Examples by Pass
 

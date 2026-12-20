@@ -1,0 +1,24 @@
+# A generic function takes the value whose `Drop` body rebinds the `var`: the type of the
+# argument gives the body, because the template does not name it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+fn swallow@(T)(nom T value) i64:
+    let T[] kept = from([value])
+    return kept.len()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let Guard guard = Guard(1)
+    println(swallow(nom guard))
+    println(v)
+    return 0

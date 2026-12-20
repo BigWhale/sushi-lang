@@ -293,7 +293,8 @@ fn main() i32:
   reach its end
 - A `while (true)` loop with no `break` that leaves it ends the path, as a `return` does: the
   body needs no `return` after the loop. A `break` in a nested loop does not count
-- A statement after a statement that always ends the path is dead code, and it is [CE0140](error-catalog.md#ce0140)
+- A statement after a statement that always ends the path is dead code, and it is [CE0140](error-catalog.md#ce0140).
+  A `break` and a `continue` end the path too, also as the arms of one `if`
 
 **The blank type (`~`)**: When a function performs an action but doesn't produce a value (like printing or modifying a reference), it returns `~`. A bare `~` function needs no `return`. A `~` function with a channel (`~ | E`) ends with `return Result.Ok(~)`.
 

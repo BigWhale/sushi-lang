@@ -1,0 +1,18 @@
+# A `peek` and a `poke` argument of the `var` live during the call that rebinds it.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+var string G = ""
+
+fn read(peek string s) ~:
+    G := "zzzz".repeat(8)
+    println(s)
+
+fn write(poke string s) ~:
+    G := "yyyy".repeat(8)
+    s := "x"
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    read(peek G)
+    write(poke G)
+    return 0

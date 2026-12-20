@@ -1,0 +1,46 @@
+# A local function value hides the function of its name, and a type parameter hides the type of
+# its name: the body that the name had outside is not the target.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+var string G = ""
+
+perk Touches:
+    fn touch() i64
+
+struct Quiet:
+    i32 n
+
+struct Loud:
+    i32 n
+
+extend Quiet with Touches:
+    fn touch() i64:
+        return 2
+
+extend Loud with Touches:
+    fn touch() i64:
+        G := "zzzz".repeat(8)
+        return 1
+
+fn make() Quiet:
+    return Quiet(1)
+
+fn make_loud() Loud:
+    return Loud(1)
+
+fn through_a_local() i64:
+    let fn() -> Loud make = make_loud
+    return make().touch()
+
+fn through_a_parameter@(Quiet: Touches)(Quiet value) i64:
+    return value.touch()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v0 = G.trim()
+    println(make().touch() + through_a_local())
+    println(v0)
+    let string v1 = G.trim()
+    println(through_a_parameter(Loud(1)))
+    println(v1)
+    return 0

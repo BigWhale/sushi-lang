@@ -1,0 +1,49 @@
+# The change goes on through each reference of the chain, from any level. Each function has
+# one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+struct H:
+    string[][] g
+
+fn make() H:
+    return H(g: from([from(["abcd".repeat(8)])]))
+
+fn the_last_reference() ~:
+    let H h = make()
+    let poke H r = h
+    let poke string[][] rows = r.g
+    let poke string[] w = rows[0]
+    h := make()
+    w.push("e".clone())
+
+fn a_view_of_the_last() ~:
+    let H h = make()
+    let peek H r = h
+    let peek string[][] rows = r.g
+    let peek string s = rows[0][0]
+    let string v = s.trim()
+    h.g.clear()
+    println(v)
+
+fn a_change_in_the_middle() ~:
+    let H h = make()
+    let poke H r = h
+    let poke string[][] rows = r.g
+    let poke string s = rows[0][0]
+    let string v = s.trim()
+    r.g := from([])
+    println(v)
+
+fn a_move() ~:
+    let H h = make()
+    let peek string[][] rows = h.g
+    let peek string s = rows[0][0]
+    let string v = s.trim()
+    let H k = h
+    println("{v} {k.g.len()}")
+
+fn main() i32:
+    the_last_reference()
+    a_view_of_the_last()
+    a_change_in_the_middle()
+    a_move()
+    return 0

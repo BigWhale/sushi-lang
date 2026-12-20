@@ -1,0 +1,16 @@
+# A call of a local that holds a function value.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let fn() -> i64 f = bump
+    println(f())
+    println(v)
+    return 0

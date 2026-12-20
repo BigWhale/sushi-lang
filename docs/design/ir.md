@@ -565,10 +565,11 @@ passes run on SHIR: `typecheck`, `lift`, `borrow`.**
 
 `effects` has the same problem from the other side. It is a WHOLE-PROGRAM pass
 (`passes/effects.py`): it walks every body once, before the per-unit loop,
-and computes which functions destroy a `poke` parameter, transitively. At that point no
+and computes which functions destroy a `poke` parameter, and which unit `var`s each
+function can change, transitively. At that point no
 SHIR exists, because SHIR bodies are built inside the per-unit loop. So `effects` cannot
 run on SHIR without a change to the loop, and it does not need to: it reads bodies and writes
-only a summary table that `borrow` reads.
+only summary tables that `borrow` reads.
 
 **`effects` runs on the AST, whole-program, where it is, as every whole-program pass
 does.** The line is not "two passes read bodies". It is this: a
@@ -1589,7 +1590,8 @@ one that ends the path ([CE0140](../error-catalog.md#ce0140)) and for a body tha
 a value or a `Result` and can reach its end with no `return`
 ([CE0107](../error-catalog.md#ce0107)); `borrow` reads it at a join. A `Return` leaves the
 function. With `leaves_round`, a `Break` and a `Continue` leave the round of their loop,
-which is the question of a join in a loop body. An `If` ends the path when it has an
+which is the question of a join in a loop body and of a dead statement (CE0140). The
+fall-off rule (CE0107) does not ask it: a `Break` is no `Return`. An `If` ends the path when it has an
 `otherwise` and each of its blocks ends it. A `Loop` can run zero times or break, so it
 does not end the path, except a `Cond` loop whose condition is the literal `true` and whose
 body holds no `Break` that leaves it (a `Break` in a nested `Loop` or in a lambda body does
@@ -1853,7 +1855,7 @@ later statements are reported, and the body does not go on to the next stage.
 
 | Pass | Runs on | Reads | Writes |
 |---|---|---|---|
-| `effects` | **AST**, whole-program | AST bodies | the destroy-effect summary (7.1) |
+| `effects` | **AST**, whole-program | AST bodies | the destroy-effect and the `var`-change summaries (7.1) |
 | `scope` | **AST** | AST bodies | `Bindings` (7.1) |
 | *lowering* | AST + `Bindings` | | `ShirBody` |
 | `typecheck` | SHIR | `ShirBody` | `TypeckResults` (7.3) |
@@ -1912,6 +1914,16 @@ on every path from such a node, so the paths that meet have the same open region
 `g.push(..)` and then `break`, in a walk of a view of `g`, is legal when no statement after the
 loop uses the view (#1603). A change that can reach the next round is CE2412. The walk is
 `semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
+
+**A source that is evaluated one time.** The source of a walk and of a counted loop runs one
+time, before the first round. An integer in it (a bound of a range or of a slice, the count of
+`take`) is a copy, so a view that only such an integer reads is dead after the source, unless
+the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
+(`read_once`, `semantics/shir/value_ends.py`), and the region ends before the header, on the
+path with no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of
+`g` (#1604). The condition of a `while` runs in each round, and the container of a walk is
+read in each round, so a view in one of them is live for the whole loop. Any value in the
+source that is no integer counts as a read of each round.
 
 **One fact, one writer.** The walk in place and the iterator state are facts that
 `typecheck` and `borrow` can both decide. Each of those facts is a question about
@@ -2023,7 +2035,18 @@ The rows of `OwnershipResults`:
   as a hole, or the call that takes it as an argument or as its receiver. A change of one
   of its owners before that end is CE2412 (`report_changes_before_the_end`; the change
   hook `check_owner_not_borrowed` logs each change while a call or a join reads its
-  operands). So `"{ys[0]} {wipe(poke ys)}"` is CE2412, and `names.push("{names[0]}!")`
+  operands). An index, a slice and a repeat read their base or value again after the index,
+  the bounds or the count, so a change or a move of an owner there is CE2412 for a view that
+  a `let` names too (`read_before_the_rest`, #1609). A binary operator, and the `eq` or
+  `compare` that it calls, reads its left operand after the right operand ran too, so
+  `h.s == change(poke h)` is CE2412. A left operand of a plain type is a copy that its
+  position makes, so `n + bump(poke n)` is legal. `and` and `or` read two `bool` values, and
+  their right operand joins the path that skips it. A `match` on a tuple literal builds no
+  tuple, so it reads each part where it is, after the last part ran: a later part that changes
+  an owner of an earlier part that owns, or that views what owns, is CE2412, and a move of a
+  whole local is CE2401 (`_read_the_roots`, `passes/borrow/statements.py`). A plain part has no
+  check. `match nom` takes each part at its position. So `"{ys[0]} {wipe(poke ys)}"` is
+  CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
   conflicts with a `poke` keeps its CE2407. A
@@ -2035,7 +2058,8 @@ The rows of `OwnershipResults`:
   the body ends with no error. A last use is a statement that uses the view, after which no
   path uses it again. The pass reads the statements backwards from the end of the block of
   the view. A use in a loop that does not hold the `let` is a use of the whole loop, because
-  the next round can use the view again. A use in an arm of an `if` or a `match` gives the
+  the next round can use the view again (a source that runs one time: see above). A use in
+  an arm of an `if` or a `match` gives the
   last uses of that arm, and a use in the condition alone gives the `if` or the `match`
   itself. A view that no statement uses has its `let` as its last use. A bare binder of
   an owning payload is a view too (see "Control flow in `borrow`"): its row holds the owners
@@ -3344,7 +3368,10 @@ the scope of a condition, before the switch, or at the top of each arm of a `mat
 scrutinee it is. A temporary view that a loop statement holds (the slice in
 `foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
 only the header of the loop reads, and it ends on each path out of the loop
-(`DropPlacement.walk_temporaries`, `leave_loop`). It ends earlier, before a statement that
+(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view in a bound of a counted
+loop (`0..g[0][0..2].len()`) ends before the header, because each bound is an integer of its
+own (`_counted`, `semantics/slir/lower_control.py`). A temporary view ends earlier, before a
+statement that
 changes one of its owners and does not read it: the view ends at the end of the call or
 the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
 end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still

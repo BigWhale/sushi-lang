@@ -1,0 +1,45 @@
+# A bound, an index and a count that change another local, or a sibling field of the place
+# that the slice reads, are legal, and so is a copy that a repeat takes before its count
+# (#1609).
+# EXPECT_STDOUT_EXACT: "a zz\nbc [k]\n2 1\nn zz\n1 1\n2 2\n"
+# EXPECT_NO_LEAKS
+
+struct Pair:
+    string a
+    string b
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn reset(poke i32[] a) i64:
+    a := from([7])
+    return 1
+
+fn main() i32:
+    let string s = "abc".clone()
+    let string v = s.trim()
+    let string other = "k".clone()
+    let string u = v[0..change(poke other)]
+    println("{u} {other}")
+    other := "[k]".clone()
+    v := v[(other.len() - 2)..]
+    println("{v} {other}")
+
+    let i32[] a = from([1, 2, 3])
+    let i32[] w = a[0..3]
+    let i32[] b = from([4, 5])
+    let i32 n = w[reset(poke b)]
+    println("{n} {b.len()}")
+
+    let Pair p = Pair(a: "name".clone(), b: "d".clone())
+    println("{p.a[0..change(poke p.b)]} {p.b}")
+
+    let i32[] plain = from([w[0]; reset(poke a)])
+    println("{plain.len()} {a.len()}")
+
+    let string t = "xy".clone()
+    let i64 n2 = t.len()
+    let string x = t[0..n2]
+    println("{x.len()} {n2}")
+    return 0

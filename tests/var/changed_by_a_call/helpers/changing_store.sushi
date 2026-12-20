@@ -1,0 +1,7 @@
+public var string shared = ""
+
+public fn fill_shared() ~:
+    shared := "abcd".repeat(8)
+
+public fn clear_shared() ~:
+    shared := "zzzz".repeat(8)

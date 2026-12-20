@@ -1,0 +1,65 @@
+# A called function drops a value that it names no type of: the answer of a function value, the
+# item of a `next()`, the argument of a method with the name of a built-in, and what a `poke`
+# container holds.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+struct Steps:
+    i32 left
+
+extend Steps next(poke self) Maybe@(Guard):
+    if (self.left == 0):
+        return Maybe.None
+    self.left := self.left - 1
+    return Maybe.Some(Guard(1))
+
+struct Sink:
+    i32 n
+
+extend Sink push(Guard guard) i32:
+    return guard.n + self.n
+
+fn make() Guard:
+    return Guard(1)
+
+fn answer(fn() -> Guard f) i32:
+    return f().n
+
+fn items(nom Steps steps) i32:
+    let i32 sum = 0
+    foreach(guard in steps):
+        sum := sum + guard.n
+    return sum
+
+fn pushed(Sink sink) i32:
+    return sink.push(Guard(1))
+
+fn wipe(poke List@(Guard) guards) i64:
+    guards.clear()
+    return guards.len()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let List@(Guard) guards = List.new()
+    guards.push(Guard(1))
+    let string v0 = G.trim()
+    println(answer(make))
+    println(v0)
+    let string v1 = G.trim()
+    println(items(nom Steps(2)))
+    println(v1)
+    let string v2 = G.trim()
+    println(pushed(Sink(1)))
+    println(v2)
+    let string v3 = G.trim()
+    println(wipe(poke guards))
+    println(v3)
+    return 0

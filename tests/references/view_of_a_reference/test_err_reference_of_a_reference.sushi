@@ -1,0 +1,12 @@
+# The second reference writes storage that the change of the owner freed.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[][] g
+
+fn main() i32:
+    let H h = H(g: from([from([4])]))
+    let poke i32[][] w = h.g
+    let poke i32[] u = w[0]
+    h.g := from([])
+    u.push(1)
+    return 0
