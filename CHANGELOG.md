@@ -28,6 +28,27 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A plain part of a matched tuple literal has its value at its position (#1617).**
+  `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
+  value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`
+  binder writes stays in place. When that part is an element of a dynamic array, a later part that
+  changes the owner of the array is CE2412, and a `nom` of the owner is CE2401.
+- **The body of a `foreach` can change the owner of a view that only the source reads one time
+  (#1612, #1613).** `v.clone().iter()`, `make(v).iter()` and `z.iter().take(v[0..2].len())` were
+  the internal error CE0158. A walk that reads the view on each round stays CE2412.
+- **A change of a sibling field is legal while a nested `match` binder views another field
+  (#1614).** The same is true for an item of a map walk and for an earlier operand of the same
+  statement. It was the internal error CE0158.
+- **A rebind of a view whose new value changes its owner by name is CE2412 when the view is used
+  later (#1616).** `v := g.b.sleft(f(poke g.a))`, with `v` a view of `g.a`, was the internal error
+  CE0158. A change through a live reference stays legal. One change that two paths or a loop bring
+  to a view is now reported one time.
+- **`nom` on a whole local in a `let` or a `return` is the new error CE2446 (#1615).** It was the
+  internal error CE0000. The position consumes the local with no marker. `nom` on a plain local, a
+  view or a reference had no effect in a `let`, and is this error too.
+- **A statement after an `if` or a `match` whose arm holds an `expand` copy that ends the path
+  compiles (#1611).** So does a statement after a `while (true)` whose one `break` is in an
+  `expand` over an empty pack. Both were the internal error CE0000.
 - **A call counts as a change of each unit `var` that its body can change (#1608).** A view of an
   owning `var` that was live across a call of a function that rebinds the `var` read freed memory.
   A later use of the view is now CE2412, and so is an argument or a receiver that borrows the
