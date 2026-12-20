@@ -214,13 +214,11 @@ An empty `t` gives the text unchanged.
 :##
 public extend string trim_start_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 k = 0
+    let i64 start = 0
     if (m > 0):
-        while (self.as_bytes().eq_range(k * m, t.as_bytes())):
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[k * t.len()..]
+        while (self.as_bytes().eq_range(start, t.as_bytes())):
+            start := start + m
+    return self.__sushi_byte_view(start, self.size() - start)
 
 ##:
 Removes every repeat of `t` at the end of the text.
@@ -236,13 +234,11 @@ An empty `t` gives the text unchanged.
 :##
 public extend string trim_end_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 k = 0
+    let i64 end = self.size()
     if (m > 0):
-        while (self.as_bytes().eq_range(self.size() - (k + 1) * m, t.as_bytes())):
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[0..self.len() - k * t.len()]
+        while (self.as_bytes().eq_range(end - m, t.as_bytes())):
+            end := end - m
+    return self.__sushi_byte_view(0, end)
 
 ##:
 Removes every repeat of `t` at the start and at the end of the text.
@@ -339,19 +335,17 @@ public extend string trim_start_chars(string set) peek string:
     if (set.is_empty()):
         return self
     let i64 size = self.size()
-    let i64 k = 0
+    let i64 start = 0
     if (set.is_ascii() or self.is_ascii()):
         let u8[] bytes = self.as_bytes()
-        while (k < size and holds_byte(set, bytes[k])):
-            k := k + 1
+        while (start < size and holds_byte(set, bytes[start])):
+            start := start + 1
     else:
         foreach(c in self.chars()):
             if (not in_set(set, c)):
                 break
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[k..]
+            start := start + c.utf8_len()
+    return self.__sushi_byte_view(start, size - start)
 
 ##:
 Removes the characters of `set` at the end of the text.
@@ -371,12 +365,10 @@ public extend string trim_end_chars(string set) peek string:
     if (set.is_empty()):
         return self
     let i64 end = self.size()
-    let i64 k = 0
     if (set.is_ascii() or self.is_ascii()):
         let u8[] bytes = self.as_bytes()
         while (end > 0 and holds_byte(set, bytes[end - 1])):
             end := end - 1
-            k := k + 1
     else:
         let u8[] bytes = self.as_bytes()
         while (end > 0):
@@ -384,10 +376,7 @@ public extend string trim_end_chars(string set) peek string:
             if (not holds_char_bytes(set, bytes[at..end])):
                 break
             end := at
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[0..self.len() - k]
+    return self.__sushi_byte_view(0, end)
 
 ##:
 Removes the characters of `set` at the start and at the end of the text.

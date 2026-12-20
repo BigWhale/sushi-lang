@@ -537,13 +537,12 @@ a `peek string` return, as the six trims below are.
 
 The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
 `trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
-that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borrowed
+that answer `peek string`: each returns a byte view of `self` (a borrowed
 return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
-`self` and the text argument, so a call freezes both while the answer lives. A trim that
-removes nothing returns `self` at once, so the slice does not scan a text that is not
-ASCII. When `set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the
-receiver with the bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte,
-so the removed characters are ASCII and their count is the byte count. Else
+`self` and the text argument, so a call freezes both while the answer lives. A trim counts
+bytes and ends at a character boundary, so the view needs no scan of the characters. When
+`set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the receiver with the
+bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte. Else
 `trim_start_chars` reads the receiver with `chars()` and compares each `char` with each
 `char` of `set`. `trim_end_chars` reads from the end: it finds the first byte of each
 character and searches `set` for the bytes of that character. That search cannot match
