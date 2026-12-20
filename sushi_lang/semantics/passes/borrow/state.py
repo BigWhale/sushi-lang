@@ -178,7 +178,7 @@ class BorrowState:
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None
     covered_by: Optional[Owner] = None        # the walk whose freeze covers this one
     invalidated_at: Optional[Span] = None     # where that owner changed or was released
-    invalidated_by: Optional[ChangeCause] = None
+    invalidated_by: tuple = ()                # the `ChangeCause`, empty with no change
     change_is_reported: bool = False          # a fact of the body, and not of one path
     # The first change that names an owner, since the start of the last rebind.
     named_change: Optional[OwnerChange] = None

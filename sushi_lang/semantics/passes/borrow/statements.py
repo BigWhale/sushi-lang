@@ -806,7 +806,7 @@ def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState]
     change = first_back.invalidation_of(walk.local)
     if change is None:
         return None
-    owner = change[1].owner
+    _span, (owner, *_cause) = change
     if owner not in first_back.moved or owner in entry.moved:
         return None
     return checker.borrow_state.get(owner)
