@@ -1,0 +1,34 @@
+# A rebind of a view local to the answer of a call with a `peek` return
+# (docs/design/slices.md, S9): each source of the call is a view of the owners of the local, or
+# a literal. The call can stand in a chain with a slice and with a built-in view method.
+# EXPECT_STDOUT_EXACT: "Harmless|ess|armless|none at all|Mo\n"
+# EXPECT_NO_LEAKS
+
+struct Guide:
+    string title
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let string v = s.trim()
+    v := v.trim_chars("Mostly ")
+    v := v.trim_start_chars("Harmle")
+    v := s.trim()
+    v := longer(v, s.trim())[7..].trim()
+    let string w = s.trim()
+    foreach(_ in 0..2):
+        w := w.trim_start_chars("Mostly Harm")
+    let string x = s.trim()
+    if (x.size() > 1):
+        x := x.trim_start_chars("Mosty ")[4..]
+    let string y = s.trim()
+    y := longer(y.trim(), "none at all, and a longer text")[0..11]
+    let Guide g = Guide(title: "Mostly".clone())
+    let string z = g.title.trim()
+    z := longer(g.title, z)[0..2]
+    println("{v}|{w}|{x}|{y}|{z}")
+    return 0

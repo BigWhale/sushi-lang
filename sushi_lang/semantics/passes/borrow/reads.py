@@ -17,9 +17,10 @@ from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_o
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import Type, deref_type
 from .state import ANY_SLOT, BorrowState, Place
 
@@ -110,13 +111,26 @@ def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
 
 
 def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether the view `node` goes through a call of a built-in method that writes its
-    receiver before it answers the view (`m.get_or_insert(k, v)`)."""
-    callees = (checker.answers().callee_of(step.shir_id)
-               for step in owner_walk(checker, node).path if isinstance(step, e.Call))
-    return any(resolved is not None and isinstance(resolved.callee, Builtin)
-               and receiver_convention(resolved.callee.method) is Convention.INOUT
-               for resolved in callees)
+    """Whether the view `node` goes through a call that writes an operand before it answers
+    the view: a call of a built-in method on the path (`m.get_or_insert(k, v)`), or the call
+    with a `peek` return that ends the path, with each call in its operands. The bounds of a
+    slice are not read here: the freeze of the owner refuses a change there (CE2412)."""
+    walked = owner_walk(checker, node)
+    calls = [step for step in walked.path if isinstance(step, e.Call)]
+    if isinstance(walked.node, e.Call):
+        calls += [part for _, part in walk(walked.node, "") if isinstance(part, e.Call)]
+    return any(_writes_an_operand(checker, call) for call in calls)
+
+
+def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
+    """Whether a call takes its receiver or an argument by `poke`."""
+    resolved = checker.answers().callee_of(call.shir_id)
+    callee = resolved.callee if resolved is not None else None
+    if isinstance(callee, Method) and callee.receiver is Convention.INOUT:
+        return True
+    if isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.INOUT:
+        return True
+    return any(arg.marker is Convention.INOUT for arg in call.args)
 
 
 def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:

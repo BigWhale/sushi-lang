@@ -55,7 +55,8 @@ from .bindings import (
 from .pattern_takes import (
     declare_taken_binders, owns_scrutinee, reject_partial_take, reject_take_from_a_borrow,
     taken_binders)
-from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
+from .borrowed_returns import (
+    borrowed_call, call_owners, check_borrowed_return, reject_view_of_temporary)
 from .borrows import clear_borrows
 from .calls import (
     LaterParts, ReadOperand, copied_at_its_position, logged_changes,
@@ -63,7 +64,7 @@ from .calls import (
 from .consume import (
     bind, binds_a_bare_literal_string, consume, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
-    source_provenance, value_owners, view_owners)
+    source_provenance, value_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -75,7 +76,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
+from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
@@ -227,22 +228,33 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
                          value: e.ShirExpr) -> bool:
     """Whether the rebind of the view local `local` takes a view of a part of its owners
     (docs/design/slices.md, rule S9): the local is a `let`-borrow that is no lent iterator
-    and no reference, the value is a slice or a view of a receiver (`answers_view`), and
-    the owners of the value, without the local itself, are owners of the local. Its owner
-    set does not change. A call that changes its receiver first (`m.get_or_insert(k, v)`)
+    and no reference, the value is a slice, a view of a receiver (`answers_view`) or the
+    answer of a call with a `peek` return that views no temporary, and the owners of the
+    value, without the local itself, are owners of the local. Its owner set does not
+    change. A call that changes an operand first (`m.get_or_insert(k, v)`, `f(poke s)`)
     answers no part of what the local views."""
     state = checker.borrow_state.get(local)
     if (state is None or not state.is_let_borrow or state.is_lent_iterator
             or isinstance(state.var_type, ReferenceType)):
         return False
-    if not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
+    call = borrowed_call(checker, value)
+    if call is None and not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
         return False
     if changes_what_it_reads(checker, value):
         return False
-    owner = borrow_owner(checker, value)
-    if owner is None:
+    if call is not None and not _answers_a_part(checker, value, call):
         return False
-    return set(view_owners(checker, owner)) - {local} <= set(state.borrows_from)
+    owners = set(value_owners(checker, value))
+    return bool(owners) and owners - {local} <= set(state.borrows_from)
+
+
+def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
+    """Whether `value`, which ends at the borrowed call `call`, is a view that a rebind can
+    take: only slices and view calls stand over the call, and no source of it is a
+    temporary."""
+    return (all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
+                for step in owner_walk(checker, value).path)
+            and call_owners(checker, call)[1] is None)
 
 
 def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,

@@ -39,6 +39,9 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`to_i32`, `to_i64` and `to_f64` of a `string` are written in Sushi.** The answers do not
   change, and they need no import, as before. `to_i32` and `to_i64` make no copy of the text
   now, so a call takes less than half the time at `--opt O2`.
+- **A view local can be rebound to the answer of a call with a `peek` return.** `v := v.trim_chars("x")`
+  was CE2426, and `v := v.trim()` was legal. Now the two are legal when each source of the call is
+  a view of the owners that `v` already has.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
   programs.** `<collections/strings>` declares the two C functions, and a program that calls a
   string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When

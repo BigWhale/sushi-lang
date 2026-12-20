@@ -391,22 +391,24 @@ def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.Shir
     region = (low.answers.ownership.region_of(receiver.local)
               if isinstance(receiver, e.LocalRef) else None)
     if region is None:
-        return view_of_sources(value, (RECEIVER_POSITION,), True)
+        return view_of_sources(low, value, (RECEIVER_POSITION,), True)
     owners = tuple(_owner(low, owner, span) for owner in region.owners)
     if low.answers.ownership.item_views_iterator(call.shir_id):
-        owners += view_of_sources(value, (RECEIVER_POSITION,), True).owners
+        owners += view_of_sources(low, value, (RECEIVER_POSITION,), True).owners
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
-def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) -> ViewValue:
+def view_of_sources(low: Lowering, value: CallValue, sources: tuple[int, ...],
+                    method: bool) -> ViewValue:
     """The answer of a call with a `peek` return (ir.md 8.9): a view over the root of the
     operand of each argument at a position of the source row, the receiver of a method
-    first. A constant has no owner."""
+    first, or over the owners of a view local (`owners_of`). A constant has no owner."""
     offset = 1 if method else 0
     operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
                 for position in sources]
-    owners = [p.root_of(operand.place) for operand in operands
-              if isinstance(operand, (p.Copy, p.Move))]
+    owners = [p.root_of(owner) for operand in operands
+              if isinstance(operand, (p.Copy, p.Move))
+              for owner in owners_of(low, operand.place)]
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 

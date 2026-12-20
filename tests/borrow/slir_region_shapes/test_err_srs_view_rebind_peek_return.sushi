@@ -1,0 +1,45 @@
+# A view local does not take the answer of a call with a `peek` return when one source of the
+# call is another owner or a temporary, also under a chain of views (S9), and when the call
+# changes an operand. A change of the owner after a legal rebind is still refused.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2411, CE2426, CE2411, CE2426, CE2411, CE2426, CE2411, CE2426, CE2411, CE2412, CE2412, CE2412, CE2412
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+struct Guide:
+    string title
+
+extend Guide renamed(poke self) peek string:
+    self.title := "Towel".clone()
+    return self.title
+
+fn grown(poke string a) peek string:
+    a := make()
+    return a
+
+fn make() string:
+    return "Mostly Harmless".clone()
+
+fn main() i32:
+    let Guide g = Guide(title: make())
+    let string p = g.title.trim()
+    p := g.renamed()
+    let string r = make()
+    let string q = r.trim()
+    q := longer(grown(poke r), "a")
+    println("{p}{q}")
+    let string s = make()
+    let string t = make()
+    let string v = s.trim()
+    v := longer(v, t)
+    let string w = s.trim()
+    w := longer(w, make())
+    let string x = s.trim()
+    x := longer(x, longer(x, make()).trim())[0..2]
+    let string y = s.trim()
+    y := longer(y, s)
+    s := make()
+    println("{v}{w}{x}{y}")
+    return 0
