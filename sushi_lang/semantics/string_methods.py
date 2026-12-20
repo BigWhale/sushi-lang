@@ -1,9 +1,14 @@
-"""String Library Main Coordinator"""
+"""The rows of the built-in string methods: the ONE spelling of each signature (#828).
 
-from typing import Any
+The typecheck reads a row for the type of a call, and the back end reads it for the LLVM
+signature (`llvm_value_type`). The back end emits each method of `METHOD_SPECS` itself
+(`backend/runtime/string_methods.py`): `len`, `size` and `is_ascii` inline, each other
+method as a function with internal linkage in the module that calls it.
+"""
+from __future__ import annotations
+
 from dataclasses import dataclass
-import llvmlite.ir as ir
-from llvmlite import binding as llvm
+from typing import Any
 
 from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.iterators import lent_iterator
@@ -11,42 +16,13 @@ from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
 from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType, IteratorType
 
-from sushi_lang.backend.runtime.text_scan import emit_utf8_char_range_intrinsic, emit_utf8_count_intrinsic
-
-from .methods.basic import (
-    emit_string_size,
-    emit_string_len,
-    emit_string_is_ascii,
-    emit_string_concat,
-    emit_string_append,
-)
-from .methods.search import (
-    emit_string_split_once,
-    emit_string_rsplit_once,
-)
-from .methods.trim import (
-    emit_string_trim,
-    emit_string_tleft,
-    emit_string_tright,
-)
-from .methods.slice import (
-    emit_string_get,
-)
-from .methods.modify import (
-    emit_string_strip_prefix,
-    emit_string_strip_suffix,
-)
-
 
 @dataclass(frozen=True)
 class MethodSpec:
     """One string method's row: the arguments after the receiver, and the return (#828).
 
-    The return-type reader and the back end both read this row, and the back end turns
-    each Sushi type into its LLVM type through `llvm_value_type`.
-
     `indexes` holds the arguments that are an index position: each takes any integer type
-    (docs/adr/0001). The generated function takes an index as an `i64`.
+    (docs/adr/0001). The emitted function takes an index as an `i64`.
     """
     name: str
     arg_types: tuple
@@ -75,7 +51,7 @@ def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
                       frozenset(at for at, arg in enumerate(args) if arg is _IDX))
 
 
-# The ONE spelling of every string method's signature.
+# The ONE spelling of the signature of each method that the back end emits.
 METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
@@ -94,10 +70,10 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
 )}
 
-# The inline rows: no generated function. SLIR lowers `get` and the four producers of an
-# iterator over the text (`TEXT_ITERATORS`); the back end emits the rest. `get` has a row in
-# both tables: `get(i)` here, `get(a, b)` in `METHOD_SPECS`. A lookup takes the name and the
-# argument count.
+# The rows that SLIR lowers or that the call emitter writes in place: `get(i)` and the
+# four producers of an iterator over the text (`TEXT_ITERATORS`), `is_empty`, `clone`,
+# `as_bytes` and the byte view. `get` has a row in both tables: `get(i)` here, `get(a, b)`
+# in `METHOD_SPECS`. A lookup takes the name and the argument count.
 INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("is_empty", (), _BOOL),
     ("clone", (), _S),
@@ -109,6 +85,27 @@ INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("lines", (), lent_iterator(_S)),
     ("split_whitespace", (), lent_iterator(_S)),
 )}
+
+#: The symbol of each function that the back end emits for a string method, and of the
+#: UTF-8 scans. Each has internal linkage, but the names stay reserved: an `unsafe
+#: external` that names one is CE5013 (#472).
+UTF8_COUNT = "llvm_utf8_count"
+UTF8_BYTE_OFFSET = "llvm_utf8_byte_offset"
+UTF8_CHAR_RANGE = "llvm_utf8_char_range"
+STRING_APPEND = "string_append"
+STRING_HAS_PREFIX = "string_has_prefix"
+STRING_HAS_SUFFIX = "string_has_suffix"
+
+
+def string_method_symbol(method_name: str) -> str:
+    """The symbol of the emitted function of a method of `METHOD_SPECS`."""
+    return f"string_{method_name}"
+
+
+STRING_METHOD_SYMBOLS: frozenset[str] = frozenset(
+    {string_method_symbol(name) for name in METHOD_SPECS}
+    | {UTF8_COUNT, UTF8_BYTE_OFFSET, UTF8_CHAR_RANGE,
+       STRING_APPEND, STRING_HAS_PREFIX, STRING_HAS_SUFFIX})
 
 
 def _rows_of(method_name: str) -> tuple[MethodSpec, ...]:
@@ -138,61 +135,5 @@ def string_method_spec(method_name: str, arg_count: int) -> MethodSpec | None:
 
 
 def is_builtin_string_method(method_name: str) -> bool:
-    """Check if a method name is a built-in string method."""
+    """Whether a method name is a built-in string method."""
     return bool(_rows_of(method_name))
-
-
-def generate_module_ir() -> ir.Module:
-    """Generate complete strings module as LLVM IR module."""
-    from sushi_lang.sushi_stdlib.src.ir_common import create_stdlib_module
-    module = create_stdlib_module("collections.strings")
-
-    emit_utf8_count_intrinsic(module)
-    emit_utf8_char_range_intrinsic(module)
-
-    emit_string_size(module)
-    emit_string_len(module)
-    emit_string_is_ascii(module)
-    # Note: is_empty is NOT included - it's an inline intrinsic in compiler/is_empty.py
-    emit_string_concat(module)
-    emit_string_append(module)
-
-    emit_string_split_once(module)
-    emit_string_rsplit_once(module)
-
-    emit_string_trim(module)
-    emit_string_tleft(module)
-    emit_string_tright(module)
-
-    emit_string_get(module)
-
-    emit_string_strip_prefix(module)
-    emit_string_strip_suffix(module)
-
-    return module
-
-
-def generate_strings_module() -> str:
-    """Generate complete strings module as LLVM IR string."""
-    return str(generate_module_ir())
-
-
-def compile_to_bitcode(output_path: str = "stdlib/dist/collections/strings.bc"):
-    """Compile the strings module to LLVM bitcode."""
-    ir_code = generate_strings_module()
-
-    llvm_module = llvm.parse_assembly(ir_code)
-    llvm_module.verify()
-
-    with open(output_path, "wb") as f:
-        f.write(llvm_module.as_bitcode())
-
-    print(f"Compiled strings module to {output_path}")
-
-
-if __name__ == "__main__":
-    ir_code = generate_strings_module()
-    print(ir_code)
-    print("\n" + "=" * 80 + "\n")
-
-    compile_to_bitcode()

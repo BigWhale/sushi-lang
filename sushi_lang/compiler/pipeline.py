@@ -558,18 +558,13 @@ def _load_units(main_ast: Program, src_path: Path, reporter: Reporter) -> UnitMa
     return unit_manager
 
 
-def _stdlib_units(compilation_order: list[Unit], reporter: Reporter,
-                  char_scans: bool) -> set[str] | None:
-    """Every stdlib module the program links, built and resolved (CE3006 when unknown).
-    `char_scans` adds the module of the UTF-8 scans: the analysis found a unit that calls
-    one (`SemanticAnalyzer.char_scan_units`), so the first call, before the analysis,
-    gives False."""
+def _stdlib_units(compilation_order: list[Unit], reporter: Reporter) -> set[str] | None:
+    """Every stdlib module the program links, built and resolved (CE3006 when unknown)."""
     from sushi_lang.backend.stdlib_linker import linked_stdlib_paths
-    from sushi_lang.semantics.stdlib_registry import named_methods, stdlib_imports
+    from sushi_lang.semantics.stdlib_registry import stdlib_imports
     programs = [unit.ast for unit in compilation_order if unit.ast]
     stdlib_units = set(linked_stdlib_paths(
-        [path for program in programs for path in stdlib_imports(program)],
-        frozenset().union(*(named_methods(program) for program in programs)), char_scans))
+        [path for program in programs for path in stdlib_imports(program)]))
 
     if stdlib_units:
         build_stdlib()
@@ -731,7 +726,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if compilation_order is None:
         return 2
 
-    if _stdlib_units(compilation_order, reporter, char_scans=False) is None:
+    if _stdlib_units(compilation_order, reporter) is None:
         return 2
 
     own_unit = one_own_unit(unit_manager.units.values())
@@ -755,8 +750,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     analyzer.check_error_holes()
     references = analyzer.unit_references(compilation_order)
     compilation_order = drop_unreached_method_units(compilation_order, references)
-    char_scans = analyzer.char_scan_units()
-    stdlib_units = _stdlib_units(compilation_order, reporter, char_scans=bool(char_scans))
+    stdlib_units = _stdlib_units(compilation_order, reporter)
     if stdlib_units is None:
         return 2
     _print_units(compilation_order, stdlib_units)
@@ -764,14 +758,12 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if use_incremental:
         return _compile_incremental(
             compilation_order, analyzer, out_path, reporter, options,
-            stdlib_units, unit_manager, cache, char_scans, references,
+            stdlib_units, unit_manager, cache, references,
         )
-    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options,
-                               char_scans)
+    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options)
 
 
-def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
-                char_scans: frozenset[str]) -> 'LLVMCodegen':
+def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit]) -> 'LLVMCodegen':
     """One `LLVMCodegen` over the analyzer's program tables.
 
     The ONE hand-off from the front end to the back end. Both build paths need the same
@@ -794,7 +786,7 @@ def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
     cg.external_table = tables.externals
     cg.overflow = analyzer.overflow
     cg.decls = declarations(units, tables, analyzer.shir,
-                            copies=analyzer.monomorphized_extensions, char_scans=char_scans)
+                            copies=analyzer.monomorphized_extensions)
     cg.slir_bodies = SlirBodies(analyzer.slir)
     return cg
 
@@ -843,12 +835,11 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 
 
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
-                        reporter: Reporter, options: BuildOptions,
-                        char_scans: frozenset[str]) -> int:
+                        reporter: Reporter, options: BuildOptions) -> int:
     """One module for the whole program: a native binary, or a `.slib`. A run that only
     prints (`BuildOptions.links` is False) writes no binary."""
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order, char_scans)
+    cg = codegen_for(analyzer, compilation_order)
     driver = LLVMDriver(cg)
 
     written: Optional[str] = None
@@ -878,7 +869,7 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
 
 def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: Reporter,
                          options: BuildOptions, stdlib_units, unit_manager,
-                         cache: CacheManager, char_scans: frozenset[str],
+                         cache: CacheManager,
                          references: dict[str, frozenset[str]]) -> int:
     """Incremental compilation path: per-unit .o caching. An LTO build caches the bitcode
     of each unit before optimization (`.bc`) and links it all in one module (U8).
@@ -900,7 +891,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     monomorphized_extensions = analyzer.monomorphized_extensions
 
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order, char_scans)
+    cg = codegen_for(analyzer, compilation_order)
     driver = LLVMDriver(cg)
     cg.main_expects_args = analyzer.main_expects_args
 
@@ -970,7 +961,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             print(f"  {unit.name:<30s} [rebuilt]")
         obj_paths.append(obj_path)
         key = stored.get(unit.name)
-        record = (reuse.record_text(unit, unit.name in char_scans, references[unit.name])
+        record = (reuse.record_text(unit, references[unit.name])
                   if key is not None else None)
         if record is not None:
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))

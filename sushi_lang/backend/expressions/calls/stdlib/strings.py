@@ -1,8 +1,8 @@
 """Standard library string method call emission, from the method's row (#828).
 
 `METHOD_SPECS` holds each method's arguments and return in Sushi types. This module
-turns the row into the LLVM signature through `llvm_value_type`, the one helper of the
-generated stdlib types, so the declaration matches the generator byte for byte.
+turns the row into the LLVM signature through `llvm_value_type`, and the emitters of
+`backend/runtime/string_methods.py` define each function with that signature.
 """
 from __future__ import annotations
 from typing import TYPE_CHECKING
@@ -14,14 +14,14 @@ from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.semantics.typesys import BuiltinType
-from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS, MethodSpec
+from sushi_lang.semantics.string_methods import METHOD_SPECS, MethodSpec
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
 
 def string_method_function_type(spec: MethodSpec) -> ir.FunctionType:
-    """The LLVM type of the generated `string_<name>`: the receiver, then the arguments."""
+    """The LLVM type of the emitted `string_<name>`: the receiver, then the arguments."""
     sushi_types = (spec.returns, BuiltinType.STRING, *spec.arg_types)
     types = [llvm_value_type(ty) for ty in sushi_types]
     for sushi_type, llvm_type in zip(sushi_types, types, strict=True):
@@ -35,12 +35,11 @@ def emit_string_append(codegen: 'LLVMCodegen', address: ir.Value, piece: ir.Valu
     """`s := s.concat(x)`, the concat peephole (docs/design/ir.md 8.9): `string_append` of
     the value at `address` and of `piece`, into `address`. It grows a buffer that the
     string owns in place, and copies one that it does not own."""
-    from sushi_lang.backend.functions import declare_stdlib_function
+    from sushi_lang.backend.runtime.string_methods import emit_string_append as append_function
 
     require_builder(codegen)
     old = codegen.builder.load(address, name="appended_to")
-    append = declare_stdlib_function(codegen.module, "string_append", old.type,
-                                     [old.type, old.type])
+    append = append_function(codegen.module)
     codegen.builder.store(codegen.builder.call(append, [old, piece], name="appended"),
                           address)
 
@@ -54,18 +53,16 @@ def emit_stdlib_string_call(
     """Emit a call to a built-in string method from the values of its operands.
 
     A value that arrives by pointer (a `peek` receiver) is loaded to the
-    value that the generated function takes. The i64 of an index position is passed as it is.
+    value that the emitted function takes. The i64 of an index position is passed as it is.
     `is_empty`, `clone`, `as_bytes` and the stdlib-only byte view are inline, with no call.
+    `emit_string_method` emits each method of `METHOD_SPECS`.
     """
-    from sushi_lang.backend.functions import declare_stdlib_function
+    from sushi_lang.backend.runtime.string_methods import emit_is_empty, emit_string_method
 
     require_builder(codegen)
     receiver = as_param_value(codegen, BuiltinType.STRING, receiver_value)
     if method == "is_empty":
-        from sushi_lang.sushi_stdlib.src.collections.strings.compiler import (
-            emit_string_is_empty_intrinsic)
-        is_empty = emit_string_is_empty_intrinsic(codegen.module)
-        return codegen.builder.call(is_empty, [receiver], name="is_empty_result")
+        return emit_is_empty(codegen.builder, receiver)
     if method == "clone":
         from sushi_lang.backend.ownership import copy_out
         return copy_out(codegen, receiver, BuiltinType.STRING)
@@ -86,9 +83,6 @@ def emit_stdlib_string_call(
 
     values = [codegen.utils.require_index(value) if at in spec.indexes else value
               for at, value in enumerate(arg_values)]
-    call_args = [receiver, *(as_param_value(codegen, ty, value)
-                             for ty, value in zip(spec.arg_types, values, strict=True))]
-    function_type = string_method_function_type(spec)
-    stdlib_func = declare_stdlib_function(codegen.module, f"string_{method}",
-                                          function_type.return_type, list(function_type.args))
-    return codegen.builder.call(stdlib_func, call_args, name=f"{method}_result")
+    args = [as_param_value(codegen, ty, value)
+            for ty, value in zip(spec.arg_types, values, strict=True)]
+    return emit_string_method(codegen.builder, method, receiver, args)

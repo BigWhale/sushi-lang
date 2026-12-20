@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from sushi_lang.semantics.typesys import BuiltinType, ForeignPtrType, Type
+from sushi_lang.semantics.string_methods import STRING_METHOD_SYMBOLS
 from sushi_lang.sushi_stdlib.src.libc_signatures import LIBC_SIGNATURES
 
 #: The Sushi type that a C type of the reserved signatures is written as. `size_t` is
@@ -48,4 +49,7 @@ SAVED_ARGC_SYMBOL = "sushi_saved_argc"
 SAVED_ARGV_SYMBOL = "sushi_saved_argv"
 STDLIB_ONLY_SYMBOLS: frozenset[str] = frozenset({SAVED_ARGC_SYMBOL, SAVED_ARGV_SYMBOL})
 
-GENERATED_INLINE_SYMBOLS: frozenset[str] = INLINE_RUNTIME_SYMBOLS | {USER_MAIN_SYMBOL}
+# The functions of the string methods and the UTF-8 scans: the back end emits them with
+# internal linkage in each module that calls them (`backend/runtime/string_methods.py`).
+GENERATED_INLINE_SYMBOLS: frozenset[str] = (INLINE_RUNTIME_SYMBOLS | {USER_MAIN_SYMBOL}
+                                            | STRING_METHOD_SYMBOLS)

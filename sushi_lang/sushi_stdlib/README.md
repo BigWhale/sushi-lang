@@ -5,17 +5,17 @@ know which one your change belongs to before you start.
 
 ## 1. Compiled IR generators (`src/`)
 
-The one bitcode unit left, `collections/strings`, is Python code under `src/` that
-builds LLVM IR directly with `llvmlite.ir` (see e.g. `src/collections/strings/methods/trim.py`). These are
-NOT interpreted at compile time per-program — `build.py` runs them once to produce
-per-platform bitcode:
+No bitcode unit is left: `STDLIB_BITCODE_UNITS` in `build.py` is empty. The twelve string
+methods that stay generated are backend emitters (`backend/runtime/string_methods.py`),
+emitted in each module that calls them. `src/` keeps the shared helpers that those
+emitters and the backend import. `build.py` still runs the (empty) table once to produce
+per-platform output:
 
 ```
 sushi_stdlib/
   src/            generators: collections/, _platform/
   src_sushi/      bundled real-Sushi source modules (see section 2)
-  dist/<platform>/  precompiled .bc, organized by module (e.g. dist/darwin/collections/strings.bc)
-                    plus symbols.json: what those .bc files DEFINE
+  dist/<platform>/  symbols.json: what the .bc files DEFINE (none now)
   build.py        drives src/ -> dist/<platform>/*.bc
 ```
 
@@ -63,15 +63,11 @@ compiled like user code instead of precompiled to bitcode. Among them:
   hand-written codec safe to trust.
 - `io/path` (`src_sushi/io/path.sushi`) — lexical path algebra (`join`,
   `basename`, `dirname`, `extension`, `normalize`), mirroring Python's
-  `posixpath`. The
-  first source module that depends on a `.bc` string unit
-  (`collections/strings`).
-- `collections/strings` (`src_sushi/collections/strings.sushi`) — the Sushi
-  half of the string module, a module with TWO halves: its built-in
-  methods are the `.bc` unit of the same name, and this file adds the methods
-  that are written in Sushi (the strict parses, the number formatters). One
-  `use <collections/strings>` loads both. It is not in `_virtual_units`, because
-  it has a `.bc`. It re-exports `collections/string_builder` with `public use`.
+  `posixpath`.
+- `collections/strings` (`src_sushi/collections/strings.sushi`) — the string
+  methods that are written in Sushi (the strict parses, the number formatters,
+  the search). The back end emits the twelve rows of `METHOD_SPECS`
+  (`semantics/string_methods.py`). It is in `_virtual_units`. It re-exports `collections/string_builder` with `public use`.
 - `collections/string_builder` (`src_sushi/collections/string_builder.sushi`) —
   `StringBuilder`. It imports no I/O module and no other stdlib module, so a
   module that needs only the builder loads only this unit.
@@ -167,5 +163,5 @@ platform and architecture (`<sys/platform>`, under `src_sushi/_platform/`) is an
 in `PLATFORM_SOURCE_MODULES`; the compiler selects the host's file.
 
 The compiler keeps no registry of free functions: every free function of the stdlib is
-Sushi source, and a call of one is the call of a function of a unit. The one bitcode
-unit, `collections/strings`, declares methods; their rows are `METHOD_SPECS`.
+Sushi source, and a call of one is the call of a function of a unit. The string methods
+that the back end emits have rows in `METHOD_SPECS` (`semantics/string_methods.py`).

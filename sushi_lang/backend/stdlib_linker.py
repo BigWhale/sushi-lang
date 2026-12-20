@@ -1,6 +1,6 @@
 """Standard library linking utilities."""
 from __future__ import annotations
-from typing import AbstractSet, Iterable, TYPE_CHECKING
+from typing import Iterable, TYPE_CHECKING
 from pathlib import Path
 
 import llvmlite.binding as llvm
@@ -11,19 +11,12 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.decl_table import DeclTable
 
 
-def linked_stdlib_paths(imports: Iterable[str], methods: AbstractSet[str],
-                        char_scans: bool) -> list[str]:
-    """Every stdlib module that a build links, each once, in a stable order.
-
-    Each stdlib module of `imports` (the `use <...>` of each unit, in order), then the
-    bitcode of each method of a built-in type in `methods`. Such a method needs no import
-    (`docs/design/extension-visibility.md` R1). `char_scans` adds the bitcode of the UTF-8
-    scans (`CHAR_SCANS`). A module under a directory in the list is left out: the directory
-    links its bitcode.
+def linked_stdlib_paths(imports: Iterable[str]) -> list[str]:
+    """Every stdlib module that a build links, each once, in a stable order: each stdlib
+    module of `imports` (the `use <...>` of each unit, in order). A module under a
+    directory in the list is left out: the directory links its bitcode.
     """
-    from sushi_lang.semantics.stdlib_registry import CHAR_SCANS, builtin_type_method_bitcode
-    names = (methods | {CHAR_SCANS}) if char_scans else methods
-    paths = dict.fromkeys([*imports, *sorted(builtin_type_method_bitcode(names))])
+    paths = dict.fromkeys(imports)
     return [path for path in paths
             if not any("/".join(path.split("/")[:depth]) in paths
                        for depth in range(1, path.count("/") + 1))]
@@ -32,10 +25,7 @@ def linked_stdlib_paths(imports: Iterable[str], methods: AbstractSet[str],
 def table_stdlib_paths(decls: DeclTable) -> list[str]:
     """The stdlib modules that the program of the declaration table links."""
     units = list(decls.units.values())
-    return linked_stdlib_paths(
-        [path for unit in units for path in unit.stdlib_imports],
-        frozenset().union(*(unit.method_names for unit in units)),
-        any(unit.char_scans for unit in units))
+    return linked_stdlib_paths([path for unit in units for path in unit.stdlib_imports])
 
 
 class StdlibLinker:
@@ -100,6 +90,7 @@ class StdlibLinker:
         "collections/iter",
         "collections/sort",
         "collections/string_builder",
+        "collections/strings",
         "compression/zlib",
         "crypto/hmac",
         "crypto/sha2",

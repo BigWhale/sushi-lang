@@ -2,19 +2,20 @@
 
 `emit_checked_malloc` (`sushi_stdlib/src/string_helpers.py`) is the one seam: it calls
 `malloc`, compares the answer with `null`, and branches to the one RE2021 block of the
-function. This gate generates the IR of every stdlib bitcode unit and reads each
-`call @malloc` in it: the first instruction that uses the answer must be the `icmp eq`
-with `null`.
+function. This gate emits each function of the string methods
+(`backend/runtime/string_methods.py`) into one module and reads each `call @malloc` in
+it: the first instruction that uses the answer must be the `icmp eq` with `null`.
 
 `UNCHECKED` names the functions that still allocate with no check. It is a ratchet: it may
 only shrink, and a name that is checked now must go.
 """
 from __future__ import annotations
 
-import importlib
 import re
 
-from sushi_lang.sushi_stdlib.build import STDLIB_BITCODE_UNITS
+import llvmlite.ir as ir
+
+from sushi_lang.backend.runtime.string_methods import FUNCTION_EMITTERS, emit_string_append
 
 UNCHECKED: frozenset[str] = frozenset()
 
@@ -49,20 +50,26 @@ def _first_use_is_a_null_check(body: list[str], index: int, value: str) -> bool:
     return False
 
 
+def _emitted_module() -> ir.Module:
+    module = ir.Module(name="string_methods")
+    for emit in FUNCTION_EMITTERS.values():
+        emit(module)
+    emit_string_append(module)
+    return module
+
+
 def _unchecked_functions() -> set[str]:
     found: set[str] = set()
-    for row in STDLIB_BITCODE_UNITS:
-        text = str(importlib.import_module(row.generator).generate_module_ir())
-        for name, body in _functions(text).items():
-            for index, line in enumerate(body):
-                match = _MALLOC.match(line)
-                if match and not _first_use_is_a_null_check(body, index, match.group(1)):
-                    found.add(name)
+    for name, body in _functions(str(_emitted_module())).items():
+        for index, line in enumerate(body):
+            match = _MALLOC.match(line)
+            if match and not _first_use_is_a_null_check(body, index, match.group(1)):
+                found.add(name)
     return found
 
 
 def test_the_gate_sees_a_malloc_call():
-    text = str(importlib.import_module(STDLIB_BITCODE_UNITS[0].generator).generate_module_ir())
+    text = str(_emitted_module())
     assert any(_MALLOC.match(line) for line in text.splitlines())
 
 
@@ -76,6 +83,4 @@ def test_the_strings_unit_verifies():
     """A checked malloc splits its block, so a phi after it must name the new block."""
     from llvmlite import binding as llvm
 
-    from sushi_lang.sushi_stdlib.src.collections.strings import generate_module_ir
-
-    llvm.parse_assembly(str(generate_module_ir())).verify()
+    llvm.parse_assembly(str(_emitted_module())).verify()

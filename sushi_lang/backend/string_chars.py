@@ -4,10 +4,10 @@
 `emit_char_utf8`.
 
 With the ASCII bit set, the count is the size and a character index is a byte offset.
-Without it, the call goes to the UTF-8 scan of the stdlib, `llvm_utf8_count`,
-`llvm_utf8_byte_offset` or `llvm_utf8_char_range`. The builder must be at the end of its
-block: the entry adds blocks. A unit of the program that calls a scan outside a string
-method links `<collections/strings>` (`CHAR_SCANS`, `semantics/stdlib_registry.py`).
+Without it, the call goes to a UTF-8 scan, `llvm_utf8_count`, `llvm_utf8_byte_offset` or
+`llvm_utf8_char_range` (`backend/runtime/text_scan.py`): a function with internal linkage
+that each module which calls it emits. The builder must be at the end of its block: the
+entry adds blocks.
 """
 from __future__ import annotations
 
@@ -17,33 +17,29 @@ from llvmlite import ir
 
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.string_layout import ascii_of, string_size_i64
-from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
 
-_I8_PTR = ir.IntType(8).as_pointer()
 _I64 = ir.IntType(64)
-
-UTF8_COUNT = "llvm_utf8_count"
-UTF8_BYTE_OFFSET = "llvm_utf8_byte_offset"
-UTF8_CHAR_RANGE = "llvm_utf8_char_range"
 
 
 def declare_utf8_count(module: ir.Module) -> ir.Function:
-    """`i64 llvm_utf8_count(i8* data, i64 size)`."""
-    return declare_extern(module, "llvm_utf8_count", _I64, [_I8_PTR, _I64])
+    """Get or emit `i64 llvm_utf8_count(i8* data, i64 size)`."""
+    from sushi_lang.backend.runtime.text_scan import emit_utf8_count_intrinsic
+    return emit_utf8_count_intrinsic(module)
 
 
 def declare_utf8_byte_offset(module: ir.Module) -> ir.Function:
-    """`i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
-    return declare_extern(module, "llvm_utf8_byte_offset", _I64, [_I8_PTR, _I64, _I64])
+    """Get or emit `i64 llvm_utf8_byte_offset(i8* data, i64 size, i64 char_index)`."""
+    from sushi_lang.backend.runtime.text_scan import emit_utf8_byte_offset_intrinsic
+    return emit_utf8_byte_offset_intrinsic(module)
 
 
 def declare_utf8_char_range(module: ir.Module) -> ir.Function:
-    """`{i64, i64} llvm_utf8_char_range(i8* data, i64 size, i64 start, i64 end)`."""
-    return declare_extern(module, "llvm_utf8_char_range", ir.LiteralStructType([_I64, _I64]),
-                          [_I8_PTR, _I64, _I64, _I64])
+    """Get or emit `{i64, i64} llvm_utf8_char_range(i8* data, i64 size, i64 start, i64 end)`."""
+    from sushi_lang.backend.runtime.text_scan import emit_utf8_char_range_intrinsic
+    return emit_utf8_char_range_intrinsic(module)
 
 
 def _ascii_or_scan(builder: ir.IRBuilder, fat: ir.Value, fast: tuple[ir.Value, ...],

@@ -242,12 +242,13 @@ and the compare script are their only check.
 
 ### Distribution Structure
 
-Standard library bytecode is organized by platform:
+Standard library bytecode is organized by platform. No `.bc` unit is left today
+(`STDLIB_BITCODE_UNITS` is empty); each platform directory holds the symbol manifest:
 
 ```
 sushi_stdlib/dist/
 ├── darwin/                    # macOS builds
-│   └── collections/strings.bc
+│   └── symbols.json
 └── linux/                     # Linux builds — same unit layout as darwin/, built
     └── ...                    #   separately on a Linux host (see Cross-Compilation below)
 ```
@@ -287,7 +288,7 @@ def _detect_platform(self) -> str:
 ```
 
 `self.platform` is combined with `self.stdlib_dir` (`sushi_stdlib/dist/`) to resolve both
-individual units (`"collections/strings"` -> `sushi_stdlib/dist/darwin/collections/strings.bc`)
+individual units (`"a/b"` -> `sushi_stdlib/dist/darwin/a/b.bc`)
 and directory imports (`"collections"` -> every `.bc` file under
 `sushi_stdlib/dist/darwin/collections/`). There is no
 `windows` case here either — a Windows host resolves to `"unknown"`, and `_resolve_stdlib_unit`

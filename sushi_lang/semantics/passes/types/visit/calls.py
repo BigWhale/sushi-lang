@@ -620,7 +620,7 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
     CE2006 at the argument. The call yields its type after either fault, when one row
     answers the name. The byte view is for a bundled stdlib unit only (CE0165).
     """
-    from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
+    from sushi_lang.semantics.string_methods import string_method_spec
     if name == STRING_BYTE_VIEW_METHOD and _reject_stdlib_only(validator, name, node.loc):
         return None
     spec = string_method_spec(name, len(node.args))

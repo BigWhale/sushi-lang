@@ -24,7 +24,7 @@ from sushi_lang.semantics.library_templates import impl_method_symbol
 from sushi_lang.semantics.param_modes import receiver_mode
 from sushi_lang.semantics.passes.collect.perks import perk_type_name
 from sushi_lang.semantics.shir.ids import DeclId
-from sushi_lang.semantics.stdlib_registry import named_methods, stdlib_imports
+from sushi_lang.semantics.stdlib_registry import stdlib_imports
 from sushi_lang.semantics.type_resolution import require_named_type, resolve_unknown_type
 from sushi_lang.semantics.typesys import Type, UnknownType
 from sushi_lang.semantics.unit_symbols import (
@@ -91,8 +91,6 @@ class UnitDecls:
     globals: tuple[GlobalDecl, ...]
     perk_symbols: tuple[str, ...]
     stdlib_imports: tuple[str, ...]
-    method_names: frozenset[str]
-    char_scans: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,13 +105,11 @@ class DeclTable:
 
 
 def declarations(units: Iterable[Unit], tables: SymbolTables, shir: LoweredProgram, *,
-                 copies: Iterable[ExtendDef], char_scans: frozenset[str]) -> DeclTable:
-    """The declaration table of the program of `units` (ir.md 6.3). `char_scans` names
-    each unit whose object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`)."""
+                 copies: Iterable[ExtendDef]) -> DeclTable:
+    """The declaration table of the program of `units` (ir.md 6.3)."""
     builder = _Builder(tables, shir)
     table = DeclTable(
-        units=MappingProxyType({unit.name: builder.unit(unit.name, unit.ast,
-                                                        unit.name in char_scans)
+        units=MappingProxyType({unit.name: builder.unit(unit.name, unit.ast)
                                 for unit in units if unit.ast is not None}),
         copies=tuple(builder.extension(ext, None) for ext in copies))
     _reject_receivers(table)
@@ -164,7 +160,7 @@ class _Builder:
         lowered = self.shir.body_of(decl)
         return None if lowered is None else lowered.fn_id
 
-    def unit(self, name: str, program: Program, char_scans: bool) -> UnitDecls:
+    def unit(self, name: str, program: Program) -> UnitDecls:
         methods = [self.extension(ext, name) for ext in program.extensions]
         perk_symbols: list[str] = []
         for impl in program.perk_impls:
@@ -180,8 +176,7 @@ class _Builder:
             functions=tuple(self.function(fn, name) for fn in _module_order(program.functions)),
             methods=tuple(methods),
             globals=tuple(self.global_of(const, name) for const in program.constants),
-            perk_symbols=tuple(perk_symbols), stdlib_imports=stdlib_imports(program),
-            method_names=named_methods(program), char_scans=char_scans)
+            perk_symbols=tuple(perk_symbols), stdlib_imports=stdlib_imports(program))
 
     def function(self, fn: FuncDef, unit_name: str) -> FunctionDecl:
         unit = declaring_unit(fn, unit_name)

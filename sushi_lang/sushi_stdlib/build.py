@@ -57,10 +57,10 @@ class StdlibBitcodeUnit:
         return f"{self.unit}.bc"
 
 
-# The BUILD ORDER. A generator module is imported when its row is built.
-STDLIB_BITCODE_UNITS: tuple[StdlibBitcodeUnit, ...] = (
-    StdlibBitcodeUnit("collections/strings", "sushi_lang.sushi_stdlib.src.collections.strings"),
-)
+# The BUILD ORDER. A generator module is imported when its row is built. The table is
+# empty: the back end emits the string methods that stay generated
+# (`backend/runtime/string_methods.py`).
+STDLIB_BITCODE_UNITS: tuple[StdlibBitcodeUnit, ...] = ()
 
 
 def prune_stale_bitcode(platform_dir: Path, written: set[str]) -> None:

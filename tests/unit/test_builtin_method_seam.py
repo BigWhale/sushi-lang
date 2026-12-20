@@ -34,7 +34,7 @@ from sushi_lang.semantics.typesys import (
     StructType,
 )
 from sushi_lang.semantics.generics.types import TemplateId, TypeParameter
-from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS
+from sushi_lang.semantics.string_methods import METHOD_SPECS
 
 
 class _Derived:

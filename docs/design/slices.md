@@ -183,10 +183,9 @@ a `List@(T)` reaches it as an argument and as a receiver.
   for the length of the message. The `Slice` then reads the two byte offsets. The
   `CharRange` of an open slice has no end: its end offset is the size, with no scan, and
   only the start goes through the byte-offset entry (`emit_byte_offset`) of
-  `emit_char_range`. The view clears the owned bit and keeps the ASCII bit. The UTF-8 scans
-  are in the bitcode of `<collections/strings>`. A unit whose SLIR holds a `CharRange` links
-  it with no `use` (`CHAR_SCANS`, `semantics/stdlib_registry.py`); a slice of an array does
-  not. A method receiver, a chained index and a `peek` argument read the view local as any
+  `emit_char_range`. The view clears the owned bit and keeps the ASCII bit. Each UTF-8 scan
+  is a function with internal linkage that the module which calls it emits
+  (`backend/runtime/text_scan.py`); a slice of an array calls none. A method receiver, a chained index and a `peek` argument read the view local as any
   other place.
 - **No free.** The slice is BORROWED: a view local owns nothing, so drop placement gives
   it no drop. Nothing frees a slice.

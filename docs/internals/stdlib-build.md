@@ -25,11 +25,11 @@ them uses the `.slib` format.
   `unsafe external` block (for example `math`, `time`, `sys/process`, `io/files`,
   `net/socket`), and a module can sit on another source module (for example `io/fs` over
   `io/files`, `net/tcp` over `net/socket`).
-- **Bitcode units (layer C).** One unit is left: `collections/strings`
-  (`STDLIB_BITCODE_UNITS` in `build.py`). It has two halves: the bitcode, and a Sushi file
-  in layer B. `<io/files>` and `<net/socket>` are fully in layer B.
+- **Bitcode units (layer C).** None is left: `STDLIB_BITCODE_UNITS` in `build.py` is
+  empty. The back end emits the twelve string methods that stay generated
+  (`backend/runtime/string_methods.py`), each in the module that calls it.
   `tests/stdlib_python_lines.baseline` holds the count of Python lines under
-  `sushi_stdlib/src/` (4330 on 2026-11-29: `collections/strings` and the shared helpers);
+  `sushi_stdlib/src/` (443 on 2026-12-20: the shared helpers);
   the test runner fails when the count goes up or goes down without a change of the
   baseline.
 
@@ -54,17 +54,12 @@ sushi_lang/sushi_stdlib/
 ├── build.py              # Build script: build_all() over the STDLIB_BITCODE_UNITS table
 ├── src_sushi/            # Stdlib modules written in Sushi (see Overview)
 ├── src/                  # Python IR generators, one package per unit
-│   ├── collections/
-│   │   ├── strings/      # generate_module_ir() -> collections/strings.bc
-│   │   └── strings_inline.py   # emitted directly by the backend, not via build.py
-│   │                            # (is_empty()/strcmp/strlen intrinsics needed pre-`use`)
 │   ├── _platform/         # the per-OS stdio names (darwin/, linux/) used by
 │   │                       # the generators above
 │   └── common.py, libc_declarations.py, ...   # shared helpers
 └── dist/                  # Build output, one directory per target platform
     ├── darwin/
-    │   ├── collections/strings.bc
-    │   ├── symbols.json         # the symbols that the .bc files define
+    │   ├── symbols.json         # the symbols that the .bc files define (none)
     │   └── .build_fingerprint   # marker written by stdlib_builder.py
     └── linux/              # same layout; only produced by building on Linux
 ```
@@ -183,13 +178,12 @@ links them into the output module. Some unit names are *virtual*
 (`StdlibLinker._virtual_units`): they resolve to no `.bc` file. `collections/hashmap` is
 virtual because the HashMap is emitted inline for each instantiation. Every Sushi-source
 module (layer B in the Overview) is virtual too, because it is compiled as an ordinary unit
-of the program. `collections/strings` is the one exception: it is not virtual, because its
-bitcode half must link.
+of the program.
 
 The compiler keeps no registry of stdlib free functions: every free function of the stdlib
-is Sushi source, and its declaration is its metadata. The one bitcode unit,
-`collections/strings`, declares methods, and their rows are `METHOD_SPECS`
-(`src/collections/strings/__init__.py`), which the typecheck pass and the backend both read.
+is Sushi source, and its declaration is its metadata. The string methods that the back end
+emits have rows in `METHOD_SPECS` (`semantics/string_methods.py`), which the typecheck pass
+and the backend both read.
 There is no `stdlib_loader.py`; `stdlib_linker.py` resolves a unit path to `.bc` file paths
 for linking, and `stdlib_registry.py` says where each source module lives. `compiler/loader.py` is unrelated — it handles
 `.sushi` source-unit loading and `use`-statement bookkeeping, not stdlib bitcode.

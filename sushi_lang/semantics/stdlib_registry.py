@@ -107,25 +107,6 @@ def stdlib_imports(program: 'Program') -> tuple[str, ...]:
     return tuple(use_stmt.path for use_stmt in program.uses if use_stmt.is_stdlib)
 
 
-#: The need of the UTF-8 scans of `<collections/strings>` (`llvm_utf8_count`,
-#: `llvm_utf8_char_range`), which the compiler calls outside a string method. It is no
-#: identifier, so no method has this name.
-CHAR_SCANS = "<char scans>"
-
-
-def needs_char_scans(function: 'SlirFunction') -> bool:
-    """Whether the backend calls a UTF-8 scan for this function or a function cut from it:
-    a `CharRange` (a slice or an index of a string), or a `Len` that counts characters.
-    SLIR comes after the typecheck, so a slice of an array needs no scan (#1395)."""
-    from sushi_lang.semantics.slir import rvalues as r
-    from sushi_lang.semantics.slir.statements import Assign
-    return any(isinstance(stmt, Assign) and (isinstance(stmt.rvalue, r.CharRange)
-                                             or (isinstance(stmt.rvalue, r.Len)
-                                                 and stmt.rvalue.chars))
-               for block in function.blocks for stmt in block.statements) \
-        or any(needs_char_scans(lifted) for lifted in function.lifted)
-
-
 def named_methods(program: 'Program') -> frozenset:
     """Every method name that one unit calls, or declares as an extension.
 
@@ -152,16 +133,6 @@ def named_methods(program: 'Program') -> frozenset:
 
     walk_nodes(program, visit)
     return frozenset(names)
-
-
-def builtin_type_method_bitcode(names: AbstractSet[str]) -> frozenset:
-    """The stdlib modules whose bitcode holds a method of a built-in type named in
-    `names`: the generator half of `<collections/strings>`. A build links such a module
-    with no `use`, for the reason of R1. `CHAR_SCANS` links it too: it defines the UTF-8
-    scans."""
-    from sushi_lang.sushi_stdlib.src.collections.strings import METHOD_SPECS
-    return (frozenset({"collections/strings"})
-            if CHAR_SCANS in names or not names.isdisjoint(METHOD_SPECS) else frozenset())
 
 
 # One `public extend` line: the target as written, then the method name, after `static`.
