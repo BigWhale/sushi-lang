@@ -30,6 +30,8 @@ when you add or change a flag, change the driver, compare IR, or build a library
   takes the monolithic path, so it writes no unit object to the cache. The runner gives
   `-o` for each fixture, so an `EXPECT_DUMP_SHIR` / `EXPECT_DUMP_SLIR` fixture still links.
 - Emitted IR is hash-nondeterministic: pin `PYTHONHASHSEED` before you diff it.
+- `--explain CODE` prints the registry entry of a code (`compiler/explain.py`): the `text`
+  and the `doc` string, so a `doc` string is text that a user reads.
 
 ## Libraries
 

@@ -1,0 +1,7 @@
+# --explain with a code that the registry does not have is refused on the command line.
+# COMPILER_FLAGS: --explain CE9999
+# EXPECT_ERROR_CODES_EXACT: CE3029
+# EXPECT_STDERR_CONTAINS: "no diagnostic has the code 'CE9999'"
+
+fn main() i32:
+    return 0

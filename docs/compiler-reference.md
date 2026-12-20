@@ -45,6 +45,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 |---------------------|----------------------------------------------------|
 | `-h`, `--help`      | Print the usage text and exit                      |
 | `--version`         | Print the version banner and exit                  |
+| `--explain CODE`    | Explain a diagnostic code and exit (see [Diagnostic Explanations](#diagnostic-explanations)) |
 | `-o NAME`           | Specify output executable name                     |
 | `--opt LEVEL`       | Set optimization level (none, mem2reg, O1, O2, O3) |
 | `--lto`             | Optimize the program as one module, over the boundaries of its units; needs `--opt O1`, `O2` or `O3`, and not with `--lib` (see [Link-Time Optimization](#link-time-optimization-lto)) |
@@ -74,6 +75,32 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--purge-old-cache` | Remove the per-user cache entries that this compiler cannot use; with no source file, exit |
 | `--cache-report`    | Print the count of the stdlib modules read from the [AST cache](#stdlib-ast-cache) |
 | `--cache-dir PATH`  | Custom cache directory location                    |
+
+### Diagnostic Explanations
+
+```bash
+./sushic --explain CE1001
+```
+
+`--explain` prints the severity, the category, the message and the description of one
+diagnostic code, and compiles nothing:
+
+```
+error [CE1001] scope
+
+  use of undeclared identifier '{name}'
+
+  The identifier was used before it was declared or is not in scope.
+```
+
+It knows each code of the [error catalog](error-catalog.md): compiler errors (CE), compiler
+warnings (CW), runtime errors (RE) and `nori` errors (NE). The case of the letters does not
+matter. A name in braces is a placeholder for a value of the program. The text is wrapped to
+the width of the terminal, with a maximum of 80 columns.
+
+A code that does not exist is [CE3029](error-catalog.md#ce3029), and the compiler exits 2. A
+source file or a build flag on the same command line has no effect, and the compiler warns
+([CW0003](error-catalog.md#cw0003)).
 
 ### Documentation Completeness
 
@@ -211,8 +238,8 @@ a different tool directory.
 
 ### Colour
 
-Everything the compiler prints to a terminal -- a diagnostic, the version banner and the
-`--lib-info` report -- makes one colour decision. Highest precedence first:
+Everything the compiler prints to a terminal -- a diagnostic, the version banner, the
+`--lib-info` report and the `--explain` report -- makes one colour decision. Highest precedence first:
 
 | # | Rung | Answer |
 |---|---|---|
@@ -858,14 +885,15 @@ before code generation. It gives these diagnostics:
 | Code | Text | Cause |
 |------|------|-------|
 | [CE3017](error-catalog.md#ce3017) | `cannot read '<path>': <reason>` | The main source or an imported unit cannot be read: the path is a directory, the file cannot be opened, or the text is not valid UTF-8 (the reason names the first bad byte and its line) |
-| [CE3018](error-catalog.md#ce3018) | `no source file to compile` | The command line names no `.sushi` file, and the run is not `--build-stdlib`, `--clean-cache` or `--purge-old-cache` alone |
+| [CE3018](error-catalog.md#ce3018) | `no source file to compile` | The command line names no `.sushi` file, and the run is not `--build-stdlib`, `--clean-cache` or `--purge-old-cache` alone, or `--explain` |
 | [CE3019](error-catalog.md#ce3019) | `cannot write '<path>': '<directory>' is not a directory` | The `-o` path is in a directory that does not exist. The compiler does not create it |
 | [CE3020](error-catalog.md#ce3020) | `cannot write '<path>': <reason>` | The compiler cannot write a file that the command line asks for: the `-o` path is a directory or is in a directory that you cannot write, or a write of the object file, the `.slib` or the `--cache-dir` cache fails. The reason is the operating system's |
+| [CE3029](error-catalog.md#ce3029) | `no diagnostic has the code '<name>'` | `--explain` names a code that the compiler does not have |
 | [CE3500](error-catalog.md#ce3500) | `library output path must have .slib extension: '<path>'` | A `--lib` build names an `-o` path with no `.slib` extension |
 | [CW0002](error-catalog.md#cw0002) | `cannot write LLVM IR to '<path>': <reason>` | `--write-ll` cannot write the `.ll` file. The build is written; the IR is not |
 | [CE0152](error-catalog.md#ce0152) | `<function> is marked dont_panic, and this build does not allow it` | A user unit writes the `dont_panic` marker and the build has no `--dont-panic`, or a library that the build uses has the marker and the build has no `--dont-panic` |
 | [CE6111](error-catalog.md#ce6111) | `'dont_panic' cannot stand on <position>: <reason>` | The marker is on a lambda, a perk contract method or an extern |
-| [CW0003](error-catalog.md#cw0003) | `'<flag>' has no effect <reason>` | The build does not read the flag: `--docs` without `--lib-info`, `--lib-version` without `--lib`, `--keep-object` with `--lib` or on the incremental build, or `--dont-panic` with `--lib-info` or on a build with no function marked `dont_panic` outside the bundled stdlib, or `--dump-shir` / `--dump-slir` with `--lib-info` |
+| [CW0003](error-catalog.md#cw0003) | `'<flag>' has no effect <reason>` | The build does not read the flag: `--docs` without `--lib-info`, `--lib-version` without `--lib`, `--keep-object` with `--lib` or on the incremental build, or `--dont-panic` with `--lib-info` or on a build with no function marked `dont_panic` outside the bundled stdlib, or `--dump-shir` / `--dump-slir` with `--lib-info`, or a source file or a build flag with `--explain` |
 | [CW0004](error-catalog.md#cw0004) | `<function> is marked dont_panic, but its body has no index to uncheck` | The marker removes no check. For an author only: a user unit and a bundled stdlib unit |
 
 A warning makes the compiler exit 1; an error makes it exit 2.

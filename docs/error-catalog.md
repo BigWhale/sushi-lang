@@ -15,6 +15,8 @@ The help is not part of the message. The compiler adds a help line in some situa
 
 An internal error (for example [CE0000](#ce0000)) is a defect in the compiler, not in your program. Please report it.
 
+`sushic --explain CODE` prints the message and the description of a code in the terminal. See [Diagnostic Explanations](compiler-reference.md#diagnostic-explanations).
+
 
 ## CE0xxx: Internal errors and function errors {#ce0xxx}
 
@@ -2928,6 +2930,16 @@ A type parameter of a generic function, a generic struct, a generic enum, a gene
 
 A `--lib` build writes a source library, a `.slib`. Each program that uses the library compiles its source again in its own build, so the library build links nothing and has no program to optimize as one module (ruling U8). The optimizer of the consumer's build reaches the library code: a consumer that builds with `--lto` links the units of the library with its own units. The command line is refused before the source is read. Remove `--lto` from the library build.
 
+### CE3029 {#ce3029}
+
+**Error** · unit
+
+**Message:** `no diagnostic has the code '{name}'`
+
+**Help:** `a code is two letters and four digits, as the diagnostic prints it: CE2405`
+
+`--explain` takes one code of the diagnostic registry and prints its message and its description. The registry has the compiler errors (CE), the compiler warnings (CW), the runtime errors (RE) and the errors of the package manager `nori` (NE). The word on the command line is none of them: it has a typing error, or it is a code that this version of the compiler does not have. Write the code as the diagnostic prints it, for example `sushic --explain CE2405`. The case of the letters does not matter.
+
 ## CE35xx: Library errors {#ce35xx}
 
 These errors are about libraries and the `.slib` format.
@@ -3816,7 +3828,7 @@ Source file should end with a newline character.
 
 **Message:** `'{flag}' has no effect {reason}`
 
-The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. The build goes on without the flag.
+The command line names a flag that the build it asks for does not read, so the flag is ignored. `--docs` is read only by `--lib-info`; `--lib-version` only by a `--lib` build; `--keep-object` only by a build that writes one object file, which a `--lib` build and the incremental build of a program of more than one unit do not (add `--no-incremental` to keep the object); `--dont-panic` is read only by a build that compiles a function marked `dont_panic` outside the bundled stdlib; `--dump-shir` and `--dump-slir` are not read by `--lib-info`. `--explain` compiles nothing, so it reads no source file and no other flag than `--color`. The build goes on without the flag.
 
 ### CW0004 {#cw0004}
 

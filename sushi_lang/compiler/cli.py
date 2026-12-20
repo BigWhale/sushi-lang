@@ -78,10 +78,15 @@ class Session:
     crash: Optional[BaseException] = None
 
 
-def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="compiler", description="Language compiler")
     ap.add_argument("source", nargs='?', help="Path to source file (.sushi)")
     ap.add_argument("--version", action="store_true", help="Show version and exit")
+    ap.add_argument(
+        "--explain",
+        metavar="CODE",
+        help="Explain a diagnostic code, for example CE2405, and exit",
+    )
     ap.add_argument(
         "--color",
         choices=list(COLOUR_CHOICES),
@@ -230,7 +235,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         metavar="PATH",
         help="Custom cache directory location (default: __sushi_cache__/)",
     )
-    return ap.parse_args(argv)
+    return ap
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    return _build_parser().parse_args(argv)
 
 
 COMMAND_LINE = "<command line>"
@@ -260,10 +269,38 @@ _NO_EFFECT: tuple[tuple[str, str, Callable[[argparse.Namespace], bool], str], ..
 )
 
 
-def _validate_args(args: argparse.Namespace, reporter: Reporter) -> None:
-    """Every flag-combination rule, read once after parsing (CW0003, CE3027, CE3028)."""
+# The arguments that a run with `--explain` reads.
+_READ_BY_EXPLAIN = frozenset({"help", "version", "explain", "color"})
+
+
+def _validate_explain(args: argparse.Namespace, reporter: Reporter) -> None:
+    """`--explain` takes a registered code (CE3029), and reads no argument of a build."""
     from sushi_lang.internals import errors as er
 
+    code = args.explain.upper()
+    if code not in er.REGISTRY:
+        er.emit_with(reporter, er.ERR.CE3029, None, filename=COMMAND_LINE,
+                     name=args.explain).help(
+            "a code is two letters and four digits, as the diagnostic prints it: CE2405")
+        return
+    args.explain = code
+    for action in _build_parser()._actions:
+        if action.dest in _READ_BY_EXPLAIN:
+            continue
+        value = getattr(args, action.dest)
+        if value != action.default:
+            er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE,
+                    flag=action.option_strings[0] if action.option_strings else value,
+                    reason="with --explain: an explanation compiles nothing")
+
+
+def _validate_args(args: argparse.Namespace, reporter: Reporter) -> None:
+    """Every flag-combination rule, read once after parsing (CW0003, CE3027-CE3029)."""
+    from sushi_lang.internals import errors as er
+
+    if args.explain is not None:
+        _validate_explain(args, reporter)
+        return
     for attr, flag, ignored, reason in _NO_EFFECT:
         if getattr(args, attr) and ignored(args):
             er.emit(reporter, er.ERR.CW0003, None, filename=COMMAND_LINE,
@@ -457,7 +494,7 @@ def _main(argv: list[str] | None) -> int:
         return 0
 
     session = Session(args=args)
-    if args.lib_info:
+    if args.lib_info and args.explain is None:
         # The library is named on the command line, and every diagnostic names its path.
         session.reporter.filename = COMMAND_LINE
     _validate_args(args, session.reporter)
@@ -466,7 +503,10 @@ def _main(argv: list[str] | None) -> int:
         return 2
 
     try:
-        if args.lib_info:
+        if args.explain is not None:
+            from sushi_lang.compiler.explain import print_explanation
+            rc = print_explanation(args.explain)
+        elif args.lib_info:
             rc = library_info_command(Path(args.lib_info), args.docs, args.color)
         else:
             rc = _run(session)
@@ -482,7 +522,7 @@ def _main(argv: list[str] | None) -> int:
         session.crash = exc
         rc = _report(session, _as_ice(exc))
 
-    if args.lib_info and session.crash is None:
+    if (args.lib_info or args.explain is not None) and session.crash is None:
         # The report is the whole output on stdout. A flag warning (CW0003) goes to
         # stderr, and it makes the exit status 1, as on a build.
         if session.reporter.has_warnings:

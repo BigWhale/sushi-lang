@@ -80,12 +80,13 @@ class Palette:
     report and the plain report comes back.
     """
 
-    __slots__ = ("bold", "dim", "italic", "blue", "cyan", "green", "yellow", "reset")
+    __slots__ = ("bold", "dim", "italic", "red", "blue", "cyan", "green", "yellow", "reset")
 
     def __init__(self, on: bool):
         self.bold = C.BOLD if on else ""
         self.dim = C.DIM if on else ""
         self.italic = C.ITALIC if on else ""
+        self.red = C.RED if on else ""
         self.blue = C.BLUE if on else ""
         self.cyan = C.CYAN if on else ""
         self.green = C.GREEN if on else ""
