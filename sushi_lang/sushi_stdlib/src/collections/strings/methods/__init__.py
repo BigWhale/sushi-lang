@@ -8,8 +8,6 @@ from .basic import (
 )
 from .slice import (
     emit_string_get,
-    emit_string_sleft,
-    emit_string_sright,
 )
 from .search import (
     emit_string_contains,
@@ -25,9 +23,6 @@ from .trim import (
 from .convert import emit_string_join
 from .modify import (
     emit_string_replace,
-    emit_string_repeat,
-    emit_string_pad_left,
-    emit_string_pad_right,
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
@@ -38,8 +33,6 @@ __all__ = [
     'emit_string_concat',
     'emit_string_append',
     'emit_string_get',
-    'emit_string_sleft',
-    'emit_string_sright',
     'emit_string_contains',
     'emit_string_find',
     'emit_string_find_last',
@@ -49,9 +42,6 @@ __all__ = [
     'emit_string_tright',
     'emit_string_join',
     'emit_string_replace',
-    'emit_string_repeat',
-    'emit_string_pad_left',
-    'emit_string_pad_right',
     'emit_string_strip_prefix',
     'emit_string_strip_suffix',
 ]

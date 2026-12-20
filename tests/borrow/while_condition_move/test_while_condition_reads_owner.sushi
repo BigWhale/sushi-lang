@@ -6,7 +6,7 @@ fn main() i32:
     let string s = "Mostly Harmless"
     let i32 n = 6
     while (s.len() > 0):
-        println(s.sleft(n))
+        println(s.sleft(n as i64))
         s := s.sright(s.len() - (n as i64) - 1).clone()
         n := n - 2
     return 0

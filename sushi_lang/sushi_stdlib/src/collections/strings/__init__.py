@@ -36,14 +36,9 @@ from .methods.trim import (
 )
 from .methods.slice import (
     emit_string_get,
-    emit_string_sleft,
-    emit_string_sright,
 )
 from .methods.modify import (
     emit_string_replace,
-    emit_string_repeat,
-    emit_string_pad_left,
-    emit_string_pad_right,
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
@@ -57,14 +52,12 @@ class MethodSpec:
     each Sushi type into its LLVM type through `llvm_value_type`.
 
     `indexes` holds the arguments that are an index position: each takes any integer type
-    (docs/adr/0001). The generated function takes an index and a count as an `i64`.
-    `counts` holds the index positions that are a count of the result: the i64 maximum traps.
+    (docs/adr/0001). The generated function takes an index as an `i64`.
     """
     name: str
     arg_types: tuple
     returns: Any
     indexes: frozenset = frozenset()
-    counts: frozenset = frozenset()
 
     @property
     def arg_count(self) -> int:
@@ -73,9 +66,8 @@ class MethodSpec:
 
 _S, _I64, _BOOL = BuiltinType.STRING, BuiltinType.I64, BuiltinType.BOOL
 
-#: The mark of an index position in a row, and of an index position that is a count.
+#: The mark of an index position in a row.
 _IDX = object()
-_COUNT = object()
 
 
 def _maybe(payload: Type | GenericTypeRef) -> GenericTypeRef:
@@ -84,10 +76,9 @@ def _maybe(payload: Type | GenericTypeRef) -> GenericTypeRef:
 
 def _spec(name: str, args: tuple, returns: Any) -> MethodSpec:
     return MethodSpec(f"string.{name}",
-                      tuple(_I64 if arg in (_IDX, _COUNT) else arg for arg in args),
+                      tuple(_I64 if arg is _IDX else arg for arg in args),
                       returns,
-                      frozenset(at for at, arg in enumerate(args) if arg in (_IDX, _COUNT)),
-                      frozenset(at for at, arg in enumerate(args) if arg is _COUNT))
+                      frozenset(at for at, arg in enumerate(args) if arg is _IDX))
 
 
 # The ONE spelling of every string method's signature.
@@ -107,10 +98,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("strip_prefix", (_S,), _S),
     ("strip_suffix", (_S,), _S),
 
-    ("sleft", (_IDX,), _S),
-    ("sright", (_IDX,), _S),
-    ("repeat", (_COUNT,), _S),
-
     ("get", (_IDX, _IDX), _maybe(_S)),
 
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
@@ -118,8 +105,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("join", (DynamicArrayType(_S),), _S),
 
     ("replace", (_S, _S), _S),
-    ("pad_left", (_COUNT, _S), _S),
-    ("pad_right", (_COUNT, _S), _S),
 )}
 
 # The inline rows: no generated function. SLIR lowers `get` and the four producers of an
@@ -199,13 +184,8 @@ def generate_module_ir() -> ir.Module:
     emit_string_tright(module)
 
     emit_string_get(module)
-    emit_string_sleft(module)
-    emit_string_sright(module)
 
     emit_string_replace(module)
-    emit_string_repeat(module)
-    emit_string_pad_left(module)
-    emit_string_pad_right(module)
     emit_string_strip_prefix(module)
     emit_string_strip_suffix(module)
 

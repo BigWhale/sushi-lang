@@ -144,8 +144,7 @@ VIEW_ANSWERS: dict[str, frozenset[str | tuple[str, int]]] = {
     HASHMAP_FAMILY: frozenset({"get", "get_or_insert"}),
     OWN_FAMILY: frozenset({"get"}),
     STRING_FAMILY: frozenset({"split_once", "rsplit_once", "trim", "tleft", "tright",
-                              "strip_prefix", "strip_suffix", "sleft", "sright",
-                              ("get", 2), STRING_BYTE_VIEW_METHOD}),
+                              "strip_prefix", "strip_suffix", ("get", 2), STRING_BYTE_VIEW_METHOD}),
 }
 
 # The get-outs that answer `Maybe` of a slot of a container. A `peek` or `poke` binder can

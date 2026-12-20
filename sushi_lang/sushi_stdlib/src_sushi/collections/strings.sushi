@@ -601,6 +601,176 @@ public extend string ends_with(string suffix) bool:
     let u8[] wanted = suffix.as_bytes()
     return bytes.eq_range(bytes.len() - wanted.len(), wanted)
 
+##:
+Gives the first `n` characters of the text.
+
+A character is never cut.
+
+- Parameter n: The count of characters. Below 0 it is 0, and above `len()` it is `len()`.
+- Returns: A view of the start of the text.
+- Example:
+  ```sushi
+  println("Mostly Harmless".sleft(6))
+  ```
+:##
+public extend string sleft(i64 n) peek string:
+    let i64 count = n
+    if (count < 0):
+        count := 0
+    match self.get(0, count):
+        Maybe.Some(part) -> return part
+        Maybe.None -> return self
+
+##:
+Gives the last `n` characters of the text.
+
+A character is never cut.
+
+- Parameter n: The count of characters. Below 0 it is 0, and above `len()` it is `len()`.
+- Returns: A view of the end of the text.
+- Example:
+  ```sushi
+  println("Mostly Harmless".sright(8))
+  ```
+:##
+public extend string sright(i64 n) peek string:
+    let i64 count = self.len()
+    if (n >= count):
+        return self
+    let i64 first = count
+    if (n > 0):
+        first := count - n
+    return self[first..]
+
+##: The largest byte count of a text. The `i64` maximum above it is no length. :##
+const i64 MAX_BYTES = 9223372036854775806
+
+##:
+Gives the byte count of `n` copies of a text, for `u8[].reserve`.
+
+No product overflows: a count that no text can have gives a limit, and `reserve` stops the
+program there. The limit is RE2033 for an `n` of the `i64` maximum, and else RE2021.
+
+- Parameter size: The byte count of one copy.
+- Parameter n: The count of copies. Below 0 it is 0.
+- Returns: `size * n`, `MAX_BYTES` when the product is larger, or the `i64` maximum when `n`
+  is the `i64` maximum.
+:##
+fn byte_room(i64 size, i64 n) i64:
+    if (n > MAX_BYTES):
+        return n
+    if (n <= 0 or size == 0):
+        return 0
+    if (n > MAX_BYTES / size):
+        return MAX_BYTES
+    return size * n
+
+##:
+Writes copies of `unit` at the end of `out`. Each step doubles the bytes that it copies.
+
+- Parameter out: The bytes to write to.
+- Parameter unit: The text to copy. It is not empty.
+- Parameter bytes: The bytes to write, a multiple of the size of `unit` and more than 0.
+:##
+fn push_copies(poke u8[] out, string unit, i64 bytes) ~:
+    if (unit.size() == 1):
+        out.resize(out.len() + bytes, unit.as_bytes()[0])
+        return ~
+    out.extend_str(unit)
+    let i64 done = unit.size()
+    while (done < bytes):
+        let i64 step = bytes - done
+        if (step > done):
+            step := done
+        out.extend_back(done, step)
+        done := done + step
+
+##:
+Writes the text `n` times, one after the other.
+
+- Parameter n: The count of copies. Below 0 it is 0.
+- Returns: A new string. It is empty when `n` is 0.
+- Example:
+  ```sushi
+  println("ab".repeat(3))
+  ```
+:##
+public extend string repeat(i64 n) string:
+    let i64 room = byte_room(self.size(), n)
+    if (room == 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(room)
+    push_copies(poke out, self, room)
+    return __sushi_string_from_valid_bytes(nom out, self.is_ascii())
+
+##:
+Writes a text with copies of `pad` before or after it.
+
+- Parameter text: The text.
+- Parameter width: The character count to reach.
+- Parameter pad: The text to add, one time for each character that is missing.
+- Parameter before: True to write the copies before the text.
+- Returns: A new string. It is a copy of the text when nothing is added.
+:##
+fn padded(string text, i64 width, string pad, bool before) string:
+    let i64 copies = width
+    if (width <= MAX_BYTES):
+        let i64 count = text.len()
+        if (width <= count):
+            return text.clone()
+        copies := width - count
+    let i64 pads = byte_room(pad.size(), copies)
+    if (pads == 0):
+        return text.clone()
+    let i64 room = pads
+    if (pads <= MAX_BYTES - text.size()):
+        room := pads + text.size()
+    let u8[] out = from([])
+    # When the sum does not fit, `pads` alone is more than the memory holds.
+    out.reserve(room)
+    if (before):
+        push_copies(poke out, pad, pads)
+        out.extend_str(text)
+    else:
+        out.extend_str(text)
+        push_copies(poke out, pad, pads)
+    return __sushi_string_from_valid_bytes(nom out, text.is_ascii() and pad.is_ascii())
+
+##:
+Writes copies of `pad` before the text, up to a width in characters.
+
+One copy of `pad` is added for each character that is missing, so a `pad` of more than one
+character gives a text that is wider than `width`.
+
+- Parameter width: The character count to reach. A text of that count or more stays as it is.
+- Parameter pad: The text to add. An empty text adds nothing.
+- Returns: A new string.
+- Example:
+  ```sushi
+  println("42".pad_left(5, "0"))
+  ```
+:##
+public extend string pad_left(i64 width, string pad) string:
+    return padded(self, width, pad, true)
+
+##:
+Writes copies of `pad` after the text, up to a width in characters.
+
+One copy of `pad` is added for each character that is missing, so a `pad` of more than one
+character gives a text that is wider than `width`.
+
+- Parameter width: The character count to reach. A text of that count or more stays as it is.
+- Parameter pad: The text to add. An empty text adds nothing.
+- Returns: A new string.
+- Example:
+  ```sushi
+  println("42".pad_right(5, "."))
+  ```
+:##
+public extend string pad_right(i64 width, string pad) string:
+    return padded(self, width, pad, false)
+
 unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact, and strtod for to_f64":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
     fn strtod(ptr s, ptr endp) f64 = "strtod"

@@ -1,0 +1,19 @@
+# The five methods that take a count, with no import. A count is in characters, a pad adds
+# one copy of the pad text for each missing character, and a count below 0 counts as 0.
+# EXPECT_STDOUT_EXACT: "[xyxyxyab] [abxyxyxy]\n[ab] [ab]\n[é..] [..é]\n[ab] [ab]\n[] [] [ababab] [ééé]\n[] [] [a] [ab] [ab]\n[] [] [b] [ab] [ab]\n[aé] [éb] [] []\n[ab] [ab] [] []\ntrue false false true false\n[ab] [ab]\n"
+# EXPECT_NO_LEAKS: true
+fn main() i32:
+    println("[{"ab".pad_left(5, "xy")}] [{"ab".pad_right(5, "xy")}]")
+    println("[{"ab".pad_left(5, "")}] [{"ab".pad_right(5, "")}]")
+    println("[{"é".pad_right(3, ".")}] [{"é".pad_left(3, ".")}]")
+    println("[{"ab".pad_left(-1, ".")}] [{"ab".pad_right(2, ".")}]")
+    println("[{"ab".repeat(-1)}] [{"".repeat(3)}] [{"ab".repeat(3)}] [{"é".repeat(3)}]")
+    println("[{"ab".sleft(-1)}] [{"ab".sleft(0)}] [{"ab".sleft(1)}] [{"ab".sleft(2)}] [{"ab".sleft(9)}]")
+    println("[{"ab".sright(-1)}] [{"ab".sright(0)}] [{"ab".sright(1)}] [{"ab".sright(2)}] [{"ab".sright(9)}]")
+    println("[{"aéb".sleft(2)}] [{"aéb".sright(2)}] [{"".sleft(1)}] [{"".sright(1)}]")
+    let i64 max = 9223372036854775807
+    let i64 min = -9223372036854775807 - 1
+    println("[{"ab".sleft(max)}] [{"ab".sright(max)}] [{"ab".sleft(min)}] [{"ab".sright(min)}]")
+    println("{"a".pad_left(3, ".").is_ascii()} {"a".pad_left(3, "é").is_ascii()} {"é".pad_right(3, ".").is_ascii()} {"aé".sleft(1).is_ascii()} {"é".repeat(2).is_ascii()}")
+    println("[{"ab".pad_left(min, ".")}] [{"ab".pad_right(min, ".")}]")
+    return 0

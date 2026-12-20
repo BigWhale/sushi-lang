@@ -354,7 +354,7 @@ The lines after the first have a hanging indent past the opener.
 :##
 fn print_lines(string indent, string text, string opener, i32 opener_width,
                Opts o) ~:
-    let string pad = " ".repeat(opener_width)
+    let string pad = " ".repeat(opener_width as i64)
     let string hang = "{indent}{pad}"
     foreach((i, raw) in text.split("\n").enumerate()):
         if (raw == ""):

@@ -1,0 +1,7 @@
+# A count parameter of a string method is an `i64`: a variable of another integer type needs
+# `as i64`.
+# EXPECT_ERROR_CODE: CE2006
+fn main() i32:
+    let i32 n = 2
+    println("abc".sleft(n))
+    return 0

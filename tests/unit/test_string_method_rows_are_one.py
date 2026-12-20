@@ -29,8 +29,8 @@ NAMES = sorted(METHOD_SPECS)
 
 def test_the_rows_are_measured():
     """The control: the table holds the names the old ladder spelled."""
-    assert len(METHOD_SPECS) == 23
-    for name in ("len", "join", "pad_left", "find_last", "split_once"):
+    assert len(METHOD_SPECS) == 18
+    for name in ("len", "join", "replace", "find_last", "split_once"):
         assert name in METHOD_SPECS
 
 

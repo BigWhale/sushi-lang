@@ -6,13 +6,15 @@ Comprehensive string manipulation methods. Sushi strings are UTF-8 encoded fat p
 with three fields: `{i8* data, i64 size, i8 flags}`. The flags are the owned bit and the
 ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
-An index or a count argument is an index position: it takes a value of any integer type, and a
-bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
-`sleft`, `sright`, `get`, `repeat`, `pad_left` and `pad_right`. The argument is an `i64`, with no
-narrowing, so an index or a bound above the `i32` range acts as any value above the size does:
-`sleft` and `sright` clamp it, and `get` answers `Maybe.None`. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
-of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
-byte size that no `u64` holds is RE2021.
+The index arguments of `get` are index positions: each takes a value of any integer type, and a
+bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). An index above
+the size gives `Maybe.None`.
+
+The count of `sleft`, `sright` and `repeat` and the width of `pad_left` and `pad_right` are `i64`
+parameters. A bare literal fits, and a value of another integer type needs `as i64`
+([CE2006](../../error-catalog.md#ce2006)). `sleft` and `sright` clamp the count. The count of
+`repeat` and the width of a pad set the length of the result: the `i64` maximum stops the
+program with RE2033, and another count that the memory cannot hold stops it with RE2021.
 
 ## String Literals
 
@@ -365,7 +367,7 @@ method.
 
 ### `.repeat(i64 n) -> string`
 
-Repeat string n times.
+Repeat string n times. An `n` of 0 or below gives `""`.
 
 ```sushi
 let string s = "abc"
@@ -495,7 +497,9 @@ fn main() i32:
 
 ### `.pad_left(i64 width, string char) -> string`
 
-Pad to width by prepending character.
+Write copies of `char` before the text, one for each character that is missing to `width`. A
+`char` of more than one character gives a wider text: `"ab".pad_left(5, "xy")` is `xyxyxyab`. An
+empty `char`, or a text that is wide enough, gives a copy of the text.
 
 ```sushi
 let string s = "42"
@@ -510,7 +514,7 @@ println("{s.pad_left(5, "0")}")
 
 ### `.pad_right(i64 width, string char) -> string`
 
-Pad to width by appending character.
+Write copies of `char` after the text, with the rules of `pad_left`.
 
 ```sushi
 let string s = "42"
@@ -805,7 +809,8 @@ match "3.14".to_f64():
 
 The module has two halves. Most of the methods above are built into the stdlib bitcode. The
 methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
-`to_f64`, `starts_with`, `ends_with`, `find_from` and `ieq`, are written in Sushi
+`to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `sleft`, `sright`, `repeat`,
+`pad_left` and `pad_right`, are written in Sushi
 (`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
 module when a unit calls one of them. Each one is bare and total: a call gives the value
 itself, with no `??`.

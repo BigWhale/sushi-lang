@@ -14,6 +14,11 @@ refuses a negative value and a value that is too large. A literal in an index po
 `i64`. In a range `a..b`, a literal bound takes the type of the other bound, and two typed
 bounds of different types are a type error.
 
+A method written in Sushi has no index position: its parameter has the one type that the
+declaration gives. So the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a
+`string`, which are Sushi methods since 2026-12-20, takes an `i64` only. An index parameter of a
+new stdlib method is an `i64` too.
+
 ## Considered Options
 
 - **A `usize`, as in Rust.** Rejected: it adds a type, a cast at each mix of signs, and a

@@ -42,6 +42,12 @@ All notable changes to Sushi Lang will be documented in this file.
 - **A view local can be rebound to the answer of a call with a `peek` return.** `v := v.trim_chars("x")`
   was CE2426, and `v := v.trim()` was legal. Now the two are legal when each source of the call is
   a view of the owners that `v` already has.
+- **BREAKING: the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a `string`
+  is an `i64`.** A variable of another integer type was legal and is CE2006 now: write
+  `s.sleft(n as i64)`. A literal needs no change. The five methods are written in Sushi, and
+  they need no import, as before. A `let` of `sleft` or `sright` of a temporary string is
+  CE2444 and not CE2437, and a `fill` of an array from such a view of its own element is CE2412
+  and not CE2430.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
   programs.** `<collections/strings>` declares the two C functions, and a program that calls a
   string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When
