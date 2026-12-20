@@ -233,6 +233,22 @@ deriving it in several.
   operator and a view in a part of a tuple literal that a `match` reads
   (`read_in_order`). The one check of each case is `report_changes_before_the_end`
   (`passes/borrow/calls.py`).
+- **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
+  plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
+  does. So only a `poke` or a `nom` argument of the SAME call conflicts with it:
+  `s.add(poke s)` is CE2407 and `s.add(nom s)` is CE2401. Another part of the statement is
+  free: `W(n: s.upper().len(), s: s)`, `p.set(p.a.to_i64().realise(0))` with `poke self`, and
+  `"{s.upper()} {change(poke s)}"` are legal. When the answer is a view of the receiver (a
+  `peek` return, section 10h), the view is a temporary view, and the position that consumes it
+  decides. A method that reads it ends it (`s.sleft(2).len()`). An argument borrows the
+  receiver for the statement, as any other argument does (`both(s.sleft(2), poke s)` is
+  CE2407). A hole, a base, an operand or a receiver that a later part changes is CE2412
+  (`"{s.sleft(2)} {change(poke s)}"`). The order of evaluation decides:
+  `"{change(poke s)} {s.sleft(2)}"` is legal and reads the new text. The rule is the same for a
+  method of a program, of a perk and of the stdlib. A written `peek` or `poke`, a plain
+  argument and a `poke self` receiver keep their borrow for the statement, so
+  `W(n: count(s), s: s)` is CE2401. Rust gives the same answer for the receiver: a borrow
+  ends at its last use.
 - **A view reads each binding and each reference that its sources name.** The answer of a call
   with a `peek` return reads the storage of its sources (section 10h), so with
   `let peek string v = s`, the operand `v.sleft(9)` is a use of `v`, as the operand `v` is.

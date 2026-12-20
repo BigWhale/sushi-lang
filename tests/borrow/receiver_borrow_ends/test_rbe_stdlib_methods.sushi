@@ -1,0 +1,66 @@
+# A call of a method that reads its receiver borrows it until the call returns, so a later part of
+# the statement can change or move the receiver: a construction, a `nom` argument, a `poke self`
+# receiver, a hole, an operand, a loop condition and an index.
+# EXPECT_STDOUT_EXACT: "0 Mostly 7\n15 Mostly 7\nfalse Mostly 7\nMostly 7 6\n7\n1 NEW-MOSTLY 7\nnew-new-Mostly 7\n1\nlong\nnew\nnew-x\n60\n"
+# EXPECT_NO_LEAKS
+struct Page:
+    i64 size
+    string text
+
+struct Item:
+    string name
+    string other
+    i64 n
+
+extend Item total() i64:
+    return self.n
+
+extend Item set(poke self, i64 n) ~:
+    self.n := n
+
+fn change(poke string s) i64:
+    s := "new-{s}"
+    return 1
+
+fn take(nom string s, i64 n) ~:
+    println("{s} {n}")
+
+fn make() Item:
+    return Item(name: "Ford {"Prefect"}", other: "Arthur {"Dent"}", n: 5)
+
+struct Flag:
+    bool ok
+    string text
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    let Page a = Page(size: s.to_i64().realise(0), text: s)
+    println("{a.size} {a.text}")
+    s := "Mostly {7}"
+    let Page b = Page(size: s.upper().len() + s.sleft(7).len(), text: s)
+    println("{b.size} {b.text}")
+    s := "Mostly {7}"
+    let Flag f = Flag(ok: s.starts_with("m"), text: s)
+    println("{f.ok} {f.text}")
+    s := "Mostly {7}"
+    take(nom s, s.sleft(6).len())
+    let Item item = make()
+    item.set(item.name.sleft(7).len())
+    println(item.total())
+    s := "Mostly {7}"
+    println("{change(poke s)} {s.upper()}")
+    let i64 n = s.upper().len() + change(poke s)
+    println(s)
+    n := 0
+    while (s.starts_with("new-") and change(poke s) == 1 and n < 1):
+        n := n + 1
+    println(n)
+    if (s.sright(8).len() > 2 and change(poke s) == 1):
+        println("long")
+    println(s.sleft(3))
+    s := "x{""}"
+    let i64[] xs = from([0; 60])
+    xs[s.upper().len()] := change(poke s)
+    println(s)
+    println(xs.len())
+    return 0

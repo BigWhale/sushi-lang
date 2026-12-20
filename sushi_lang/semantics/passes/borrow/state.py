@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from typing import TypeAlias
 
     from sushi_lang.semantics.shir.exprs import ShirExpr
-    from sushi_lang.semantics.shir.ids import LocalId
+    from sushi_lang.semantics.shir.ids import LocalId, ShirId
 
     #: The key of a state: a local, or the symbol of the global of a `var`.
     Owner: TypeAlias = LocalId | str
@@ -101,10 +101,14 @@ class HeldPlace(NamedTuple):
 
 class HeldBorrow(NamedTuple):
     """One borrow of an owner for the statement: its field place (empty for the whole
-    owner), its mode and its span."""
+    owner), its mode and its span. `call` is the call that takes it, for a marked argument of
+    the call and for its receiver. The borrow of a read-only receiver (`by_receiver`) ends
+    when the call returns (`borrows.end_receiver_borrow`)."""
     path: tuple[str, ...]
     is_poke: bool
     span: Optional[Span]
+    call: Optional[ShirId] = None
+    by_receiver: bool = False
 
 
 class OwnerChange(NamedTuple):

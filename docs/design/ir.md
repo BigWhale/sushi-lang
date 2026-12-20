@@ -2263,7 +2263,8 @@ function does. A `Static` callee is a call of its
 arguments. A `Method` callee reads its receiver by the convention of its `self`
 (`check_method_receiver`, `passes/borrow/calls.py`), after the entry of the call:
 `Guaranteed` is a read and the implicit shared borrow of the receiver; `InGuaranteed` is a
-read and a `peek` of its owner; `Inout` is the write gate and then a `poke` of its owner
+read and a `peek` of its owner; each of the two ends when the call returns
+(`borrows.end_receiver_borrow`), and only a marked argument of the same call conflicts with it; `Inout` is the write gate and then a `poke` of its owner
 (`borrow_of_constant` refuses a constant, [CE2400](../error-catalog.md#ce2400), and
 `reject_readonly_write` refuses a read-only place and a temporary,
 [CE2429](../error-catalog.md#ce2429)), and after the arguments the change of the owner, so

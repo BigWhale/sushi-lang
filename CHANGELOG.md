@@ -50,6 +50,14 @@ All notable changes to Sushi Lang will be documented in this file.
   (`let char c = s.trim_chars("x")[0]`) is a copy and borrows nothing: it was CE2412 after a
   change of `s`, and CE2444 on a temporary. So a function with a `peek` return cannot give back
   such a `let` (CE2443), as it cannot give back a `let` of a plain field of a parameter.
+- **A method borrows a receiver that it only reads until the call returns, and not for the
+  statement.** `Page(size: text.upper().len(), text: text)` was CE2401, and
+  `page.set(page.title.upper().len())` with `poke self` and
+  `println("{text.upper()} {change(poke text)}")` were CE2407. They are legal now, for a method
+  of a program, of a perk and of the stdlib, as they are for a built-in method. A view of the
+  receiver that the statement still reads keeps the error: `"{s.sleft(2)} {change(poke s)}"` is
+  CE2412, and `both(s.sleft(2), poke s)` is CE2407. A plain argument of a function keeps its
+  borrow for the statement.
 - **The text of CE2444 is true for the receiver of a method.** It says "a temporary value", and
   not "a temporary argument".
 - **BREAKING: the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a `string`

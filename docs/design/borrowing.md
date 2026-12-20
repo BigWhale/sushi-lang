@@ -78,6 +78,12 @@ forwarding it whole (`inner(poke cur)`) or by field (`set_port(poke cfg.port)`) 
 legal and silent: the borrow ends with the statement, and the callee can neither store
 the reference nor write outside its declared mode. A move and a borrow of one owner in one statement is
 [CE2401](../error-catalog.md#ce2401), in either argument order. Two statements are two borrows, and are unaffected.
+The borrow of a read-only receiver (a plain `self` or a `peek self`) is shorter: the call takes
+it after its arguments, only a marked argument of the same call conflicts with it
+(`HeldBorrow.call`), and it ends when the call returns (`end_receiver_borrow`,
+`passes/borrow/borrows.py`). An argument that is a view of a receiver (`f(s.sleft(2))`) borrows
+that receiver for the statement (`register_implicit_borrow`). Any other read of such a view is
+checked by the log of the changes (`report_changes_before_the_end`).
 
 **2 — the reference parameter** is the position the subsystem is built for. It carries its
 full `ReferenceType` in the borrow state, which is what makes the write gate answerable

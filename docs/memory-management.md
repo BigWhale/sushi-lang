@@ -701,6 +701,11 @@ fn main() i32:
 
 After the statement, the borrow has ended: `use_ref(poke num)` followed by `num := 50` is legal.
 
+The borrow of a receiver that a method only reads is shorter: it ends when the method returns.
+So `Page(size: text.upper().len(), text: text)` is legal. With a function,
+`Page(size: count(text), text: text)` is [`CE2401`](error-catalog.md#ce2401): put `count(text)`
+in a `let` first.
+
 6. **Cannot borrow temporaries**
 
 ```sushi

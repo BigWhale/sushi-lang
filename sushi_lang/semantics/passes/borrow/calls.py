@@ -32,7 +32,7 @@ from sushi_lang.semantics.shir.callee import (
 from . import arms, var_calls
 from .borrowed_returns import borrowed_call
 from .borrows import (
-    BY_ADDRESS, acquire_borrow, borrow_of_constant, check_borrow,
+    BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
 from .iterators import (
     iterator_inputs, lent_owners, settle_borrowed_iterator, settle_iterator_call,
@@ -42,7 +42,7 @@ from .consume import (
     source_class, source_provenance, value_owners)
 from .diagnostics import (CopyUse, emit_change_of_read_place,
                           emit_use_of_invalidated_borrow, spelled)
-from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
+from .reads import (borrow_owner, field_path, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
 from .state import ANY_SLOT, BorrowState, ChangeCause, OwnerChange, is_poke_reference
@@ -159,7 +159,8 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                                       taken=True))
         else:
             first = len(changes)
-            check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc)
+            check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
+                         node.shir_id)
             own.update(id(change) for change in changes[first:])
             parts.report_moves()
     end = len(changes)
@@ -219,7 +220,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         checker, node, callee, [value for value in borrowed if value.shir_id not in skipped],
         lent, [value for value in _written_operands(node, callee, modes)
                if value.shir_id not in skipped])
-    if isinstance(callee, Free):
+    if isinstance(callee, Method):
+        end_receiver_borrow(checker, node.shir_id)
+    elif isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
 
@@ -251,22 +254,23 @@ def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method
     """The borrow of the receiver of an extension method, by the convention of its `self`
     (ir.md 8.3), after the borrows of the arguments. `check_call` read the receiver before
     the arguments: a use after a move is CE2405 there. A plain `self` is the shared
-    borrow of an unmarked argument, and a `peek self` a `peek` of its owner, for the
-    statement. A `poke self` writes its receiver (`_write_receiver`). A `nom self`
-    receiver is taken after the arguments (`take_receiver`). True when the call changes
-    the owner of its receiver: a `poke self` that the pass did not refuse. A shared borrow
-    that conflicts (CE2407) puts the receiver in `conflicts`. A receiver in `later_parts`
-    takes no shared borrow (`_check_call`).
+    borrow of an unmarked argument, and a `peek self` a `peek` of its owner, until the call
+    returns (`end_receiver_borrow`), so a marked argument of the same call conflicts with it,
+    and no other part of the statement does. A `poke self` writes its receiver
+    (`_write_receiver`). A `nom self` receiver is taken after the arguments
+    (`take_receiver`). True when the call changes the owner of its receiver: a `poke self`
+    that the pass did not refuse. A shared borrow that conflicts (CE2407) puts the receiver
+    in `conflicts`. A receiver in `later_parts` takes no shared borrow (`_check_call`).
     """
     receiver = callee.recv
     if receiver.shir_id in later_parts and callee.receiver in (Convention.GUARANTEED,
                                                                Convention.IN_GUARANTEED):
         return False
     if callee.receiver is Convention.GUARANTEED:
-        if register_implicit_borrow(checker, receiver):
+        if register_implicit_borrow(checker, receiver, receiver_of=node.shir_id):
             conflicts.add(receiver.shir_id)
     elif callee.receiver is Convention.IN_GUARANTEED:
-        if _borrow_owner_of(checker, receiver, is_poke=False):
+        if borrow_receiver_place(checker, receiver, node.shir_id, is_poke=False):
             conflicts.add(receiver.shir_id)
     elif callee.receiver is Convention.INOUT:
         return _write_receiver(checker, node, callee, conflicts)
@@ -290,7 +294,7 @@ def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method,
     owner = borrow_owner(checker, receiver)
     if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         return False
-    if _borrow_owner_of(checker, receiver, is_poke=True):
+    if borrow_receiver_place(checker, receiver, node.shir_id, is_poke=True):
         conflicts.add(receiver.shir_id)
     return True
 
@@ -302,19 +306,6 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
     what = f"call `.{_method_name(checker, callee)}()`"
     check_owner_not_borrowed(checker, borrow_owner(checker, callee.recv), node.loc, what,
                              place=callee.recv)
-
-
-def _borrow_owner_of(checker: 'BorrowChecker', receiver: e.ShirExpr, *,
-                     is_poke: bool) -> bool:
-    """The borrow of the place of a receiver for the statement, when its owner is a local
-    that still holds its value, or a `var`. A receiver and an argument whose field places
-    overlap conflict as two arguments do (CE2403, CE2407); a sibling field is no conflict
-    (#1456). True when the conflict is reported."""
-    state = owner_state(checker, receiver)
-    if state is not None and not state.is_moved:
-        return not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
-                                  path=field_path(checker, receiver))
-    return False
 
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
@@ -433,7 +424,7 @@ def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
     if not checker.discovery_rounds:
         checker.table().record_item_views_iterator(node.shir_id, viewed)
     if viewed:
-        _borrow_owner_of(checker, receiver, is_poke=True)
+        borrow_receiver_place(checker, receiver, node.shir_id, is_poke=True)
 
 
 def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> bool:

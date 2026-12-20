@@ -1,0 +1,52 @@
+# A view of the receiver that the statement still reads keeps the receiver: a hole, an argument
+# beside a later argument, an operand, a part of a `match`, the receiver of the next call, and a
+# move of the receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+struct Page:
+    i64 size
+    string text
+
+struct Item:
+    string name
+    string other
+    i64 n
+
+extend Item label() peek string:
+    return self.name
+
+extend Item peeked_label(peek self) peek string:
+    return self.name
+
+extend Item bump(poke self) i64:
+    self.name := "{self.name}+"
+    self.n := self.n + 1
+    return self.n
+
+extend Item finish(nom self) i64:
+    return self.n
+
+fn change(poke string s) i64:
+    s := "new-{s}"
+    return 1
+
+fn make() Item:
+    return Item(name: "Ford {"Prefect"}", other: "Arthur {"Dent"}", n: 5)
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+extend string add(i64 n) i64:
+    return self.len() + n
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    println("{s.sleft(2)} {change(poke s)}")
+    show(s.sleft(2).sright(1), change(poke s))
+    println(s.sleft(2) == "{change(poke s)}")
+    match (s.sleft(2), change(poke s)):
+        (text, n) -> println("{text} {n}")
+    println(s.sleft(2).add(change(poke s)))
+    let Item item = make()
+    println("{item.label()} {item.bump()}")
+    println("{item.peeked_label()} {item.finish()}")
+    return 0
