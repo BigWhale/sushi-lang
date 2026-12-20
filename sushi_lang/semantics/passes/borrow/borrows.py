@@ -145,6 +145,8 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     if blocking:
         return _conflict(checker, er.ERR.CE2407, state, span, (pokes or blocking)[0].span)
     state.statement_borrows.append(HeldBorrow(path, is_poke, span))
+    if is_poke:
+        state.lend_for_write()
     if state.local is not None:
         checker.active_borrows.add(state.local)
     return True

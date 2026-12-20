@@ -1,0 +1,16 @@
+# EXPECT_STDOUT_EXACT: "2\n2\n[ab] [ab]\n"
+# EXPECT_NO_LEAKS
+# A `peek` borrow cannot store in the local, so a literal local stays free to copy (#1594).
+
+fn width(peek string s) ~:
+    println(s.size())
+
+fn main() i32:
+    let string s = "ab"
+    width(peek s)
+    if (true):
+        let peek string r = s
+        println(r.size())
+    let string p = s
+    println("[{p}] [{s}]")
+    return 0
