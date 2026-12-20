@@ -567,6 +567,23 @@ is frozen until the last use of the binding (#1258):
 - the invalidation is a fact of a path. Each path that changes an owner and then uses the binding
   is an error, also when another path changed the owner too.
 
+**A change goes on through a binder and through a reference (#1607, #1610).** A view can come out
+of another binding. A view of a `let`-borrow holds the owners of that `let` in its own set. A view
+of a `match` binder, of a `foreach` item, of a `peek` or `poke` reference, or of a `let` that holds
+a lent iterator holds that binding only. A change that ends such a binding is a change of the part
+that the binding reads, and it ends each view of that part, at any depth:
+
+- `let poke string w = h.s` and `let string v = w.trim()`: a change of `h.s` ends `w` and `v`.
+- The change goes on as a PLACE. With `let peek H r = h`, `let string v = r.s` and
+  `let string[] u = r.xs`, a change of `h.xs` ends `u`, and `v` stays legal. With the owners of
+  `r` in the sets of `v` and `u`, the change would end both of them.
+- A write of a value that owns nothing frees no storage, so it does not go on.
+- A view ends no sooner than its binding. A new `poke` reference into the payload of a binder ends
+  the binder (section 10b), and so it ends each view out of the binder too.
+- A write THROUGH a reference ends no binding that it spares, and it does not go on through one.
+- A walk that ends reports its change one time. Its item, and the views out of the item, add no
+  second error.
+
 One function writes the set and freezes each owner: `record_owners`, in
 `semantics/passes/borrow/state.py`. The block exit releases each freeze.
 

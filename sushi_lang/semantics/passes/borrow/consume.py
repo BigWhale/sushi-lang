@@ -524,11 +524,10 @@ def view_owners(checker: 'BorrowChecker', owner) -> tuple:
 
 def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
     """The owners of `owner` that a binding out of it freezes too: those of a `let`-borrow
-    root (`view_owners`), else none."""
+    root (`view_owners`), else none. A change behind a binder or a reference reaches the
+    views out of it through the binder or the reference (`writes._end_the_views_of`)."""
     state = checker.borrow_state.get(owner)
-    if state is not None and state.is_let_borrow and not state.is_lent_iterator:
-        return state.borrows_from
-    return ()
+    return state.borrows_from if state is not None and state.lends_its_owners else ()
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

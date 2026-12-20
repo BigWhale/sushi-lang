@@ -1,0 +1,10 @@
+# A view out of a foreach item freezes the container of the walk.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let string[] xs = from(["abcd".repeat(8), "efgh".repeat(8)])
+    foreach(p in xs.iter()):
+        let string w = p.trim()
+        xs := from(["zzzz".repeat(8)])
+        println(w)
+        break
+    return 0

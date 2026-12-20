@@ -248,10 +248,11 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
                     and binding.held_place[0] == owner
                     and not places_overlap(field_path(checker, place), binding.held_place[1]))
 
-    _invalidate_bindings(checker, owner, span, what, reaches, spared)
+    ended = _invalidate_bindings(checker, owner, change, reaches, spared, set())
     if place is None or _can_free(checker, place):
-        _change_behind(checker, HeldPlace(owner, place_under_owner(checker, place)), change,
-                       moves_storage, spared)
+        written = HeldPlace(owner, place_under_owner(checker, place))
+        _end_the_views_of(checker, ended, written, change, moves_storage, spared)
+        _change_behind(checker, written, change, moves_storage, spared)
 
 
 def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
@@ -262,8 +263,18 @@ def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
     only when their places overlap (`BorrowState.places`), and a foreach iterator only when
     it can move the storage of the walked container. `through` is the write of the reference
     that the change comes from."""
+    change = _log(checker, OwnerChange(written.owner, span, what, path=written.place.steps,
+                                       through=through))
+    ended = _invalidate_bindings(checker, written.owner, change,
+                                 _reaches_place(written, moves_storage), spared, set())
+    _end_the_views_of(checker, ended, written, change, moves_storage, spared)
+    _change_behind(checker, written, change, moves_storage, spared)
+
+
+def _reaches_place(written: HeldPlace, moves_storage: bool) -> Callable[[BorrowState], bool]:
+    """Whether a write of the place `written` reaches a binding, by the places that the
+    binding reads."""
     owner, place = written
-    change = _log(checker, OwnerChange(owner, span, what, path=place.steps, through=through))
 
     def reaches(binding: BorrowState) -> bool:
         held = [each.place for each in binding.places if each.owner == owner]
@@ -271,8 +282,29 @@ def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
             return any(place.can_move_storage_of(walked, moves_storage) for walked in held)
         return any(places_overlap(place.steps, each.steps) for each in held)
 
-    _invalidate_bindings(checker, owner, span, what, reaches, spared)
-    _change_behind(checker, written, change, moves_storage, spared)
+    return reaches
+
+
+def _end_the_views_of(checker: 'BorrowChecker', ended: list[BorrowState], written: HeldPlace,
+                      change: OwnerChange, moves_storage: bool, spared: frozenset[Owner]) -> None:
+    """A change that ends a binder or a reference also ends what comes out of it, at any
+    depth (#1607, #1610): the change of the place `written` is a change of the part that the
+    binding reads there. A `let`-borrow lends its owners to its views, so the change reaches
+    those itself (`BorrowState.lends_its_owners`)."""
+    hit = {binding.local for binding in ended}
+    work = [(binding, written) for binding in ended]
+    while work:
+        binding, (owner, place) = work.pop(0)
+        if binding.local is None or binding.lends_its_owners:
+            continue
+        for part in dict.fromkeys(place.seen_from(held.place) for held in binding.places
+                                  if held.owner == owner):
+            if part is None:
+                continue
+            inner = HeldPlace(binding.local, part)
+            work += [(view, inner) for view in _invalidate_bindings(
+                checker, binding.local, change, _reaches_place(inner, moves_storage), spared,
+                hit)]
 
 
 def _log(checker: 'BorrowChecker', change: OwnerChange) -> OwnerChange:
@@ -302,19 +334,20 @@ def _change_behind(checker: 'BorrowChecker', written: HeldPlace, change: OwnerCh
             through=change.through or change)
 
 
-def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[Span],
-                         what: str, reaches: Callable[[BorrowState], bool],
-                         spared: frozenset[Owner]) -> None:
-    """Invalidate each binding out of `owner` that the change `reaches`. Its entry stays at
-    the owner: `invalidated_at` is a fact of one path, and a change on another path must
-    find the binding too. The entry of a binding goes with its scope or its one report."""
+def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, change: OwnerChange,
+                         reaches: Callable[[BorrowState], bool], spared: frozenset[Owner],
+                         hit: set[Owner]) -> list[BorrowState]:
+    """Invalidate each binding out of `owner` that the change `reaches`, and answer them.
+    The entry of a binding stays at the owner: `invalidated_at` is a fact of one path, and a
+    change on another path must find the binding too. The entry goes with the scope of the
+    binding or its one report. `hit` collects the bindings that the change ended."""
     state = checker.borrow_state.get(owner)
     if state is None or not state.binding_borrows:
-        return
+        return []
     # INVALIDATE, do not report: the change is an error only on a read AFTER it.
     # Reporting here would reject `let g = fns.get(0)??; g(10); fns.free()`.
     # An iterator comes first, so a binding it covers is left to its one report.
-    hit: set[LocalId] = set()
+    ended: list[BorrowState] = []
     entries = sorted(state.binding_borrows,
                      key=lambda entry: _views_storage(checker, entry[0]) is None)
     for name, bound_at in entries:
@@ -326,10 +359,12 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[
         if binding.covered_by is not None and binding.covered_by in hit:
             continue
         hit.add(name)
+        ended.append(binding)
         if binding.invalidated_at is None:
-            binding.invalidated_at = span
-            binding.invalidated_by = (owner, what)
+            binding.invalidated_at = change.span
+            binding.invalidated_by = (change.owner, change.what)
             binding.bound_at_span = binding.bound_at_span or bound_at
+    return ended
 
 
 def _views_storage(checker: 'BorrowChecker', name: LocalId) -> Optional[e.ShirExpr]:

@@ -1,0 +1,77 @@
+# The last use of the view is before the change, the change is of another field, or the path
+# with the change does not read the view.
+# EXPECT_STDOUT_EXACT: "ab\ncd\nab\nab 1\nab\nab\nab\n3\n"
+# EXPECT_NO_LEAKS
+struct H:
+    string[] xs
+    string[] ys
+    i32 n
+
+fn make() H:
+    return H(xs: from(["ab ".clone(), "cd ".clone()]), ys: from(["ef".clone()]), n: 0)
+
+fn used_before_the_change() ~:
+    let string t = "{"ab"} :cd"
+    match t.split_once(":"):
+        Maybe.Some((p, q)) ->
+            let string w = p.trim()
+            let string u = q.trim()
+            println(w)
+            println(u)
+            t := "zz".repeat(2)
+        Maybe.None -> println("none")
+
+fn another_field() ~:
+    let H h = make()
+    foreach(p in h.xs.iter()):
+        let string w = p.trim()
+        h.ys.push("gh".clone())
+        h.ys := from([])
+        println(w)
+        break
+    foreach(p in h.xs.iter()):
+        let string w = p.trim()
+        h.n := h.n + 1
+        println("{w} {h.n}")
+        break
+
+fn another_path(bool change) ~:
+    let string t = "{"ab"} :cd"
+    match t.split_once(":"):
+        Maybe.Some((p, _)) ->
+            let string w = p.trim()
+            if (change):
+                t := "zz".repeat(2)
+                println("ab")
+            else:
+                println(w)
+        Maybe.None -> println("none")
+
+fn a_clone() ~:
+    let string t = "{"ab"} :cd"
+    match t.split_once(":"):
+        Maybe.Some((p, _)) ->
+            let string w = p.trim().clone()
+            t := "zz".repeat(2)
+            println(w)
+        Maybe.None -> println("none")
+
+fn the_view_of_each_round() ~:
+    let H h = make()
+    let i32 total = 0
+    while (total < 3):
+        foreach(p in h.xs.iter()):
+            let string w = p.trim()
+            total := total + (w.len() as i32)
+            break
+        h.xs[0] := "a".repeat(1)
+    println(total)
+
+fn main() i32:
+    used_before_the_change()
+    another_field()
+    another_path(true)
+    another_path(false)
+    a_clone()
+    the_view_of_each_round()
+    return 0

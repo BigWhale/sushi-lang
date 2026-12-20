@@ -1,0 +1,87 @@
+# The view out of the binder is a `peek` reference, a destructure, a nested pattern, an item
+# of an inner walk, a lent iterator or a walk with an adapter. Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn rows() string[][]:
+    return from([from(["abcd".repeat(8), "efgh".repeat(8)])])
+
+fn a_reference() ~:
+    let string[][] g = rows()
+    match g.get(0):
+        Maybe.Some(p) ->
+            let peek string r = p[0]
+            let string w = r.trim()
+            g := rows()
+            println(w)
+        Maybe.None -> println("none")
+
+fn a_destructure() ~:
+    let Maybe@((string, string)) m = Maybe.Some(("abcd".repeat(8), "efgh".repeat(8)))
+    match m:
+        Maybe.Some(p) ->
+            let (a, _) = p
+            let string w = a.trim()
+            m := Maybe.None
+            println(w)
+        Maybe.None -> println("none")
+
+fn a_nested_pattern() ~:
+    let string t = "ab:cd:ef".repeat(8)
+    match t.split_once(":"):
+        Maybe.Some((_, q)) ->
+            match q.split_once(":"):
+                Maybe.Some((a, _)) ->
+                    t := "zz:yy:xx".repeat(8)
+                    println(a)
+                Maybe.None -> println("none")
+        Maybe.None -> println("none")
+
+fn an_inner_item() ~:
+    let string[][] g = rows()
+    foreach(row in g.iter()):
+        foreach(s in row.iter()):
+            let string w = s.trim()
+            g := rows()
+            println(w)
+            break
+        break
+
+fn a_lent_iterator() ~:
+    let string[][] g = rows()
+    match g.get(0):
+        Maybe.Some(p) ->
+            let Iterator@(peek string) it = p.iter()
+            g := rows()
+            foreach(s in it):
+                println(s)
+        Maybe.None -> println("none")
+
+fn a_walk_of_a_lent_iterator() ~:
+    let string[][] g = rows()
+    match g.get(0):
+        Maybe.Some(p) ->
+            foreach(s in p.iter().take(2)):
+                println(s)
+                g := rows()
+        Maybe.None -> println("none")
+
+fn the_next_round() ~:
+    let string t = "ab:cd".repeat(8)
+    match t.split_once(":"):
+        Maybe.Some((p, _)) ->
+            let string w = p.trim()
+            foreach(i in 0..2):
+                println("{w} {i}")
+                t := "zz:yy".repeat(8)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    a_reference()
+    a_destructure()
+    a_nested_pattern()
+    an_inner_item()
+    a_lent_iterator()
+    a_walk_of_a_lent_iterator()
+    the_next_round()
+    return 0

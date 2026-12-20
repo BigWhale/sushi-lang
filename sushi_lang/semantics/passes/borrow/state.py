@@ -72,6 +72,16 @@ class Place(NamedTuple):
         """The place `part` under this place."""
         return Place(self.steps + part.steps, part.exact) if self.exact else self
 
+    def seen_from(self, base: Place) -> Optional[Place]:
+        """A change of this place, as a place under a binding that reads `base`: the steps
+        after `base`, or the whole when the change holds `base` or when `base` is not exact.
+        None when the two are siblings."""
+        if not places_overlap(self.steps, base.steps):
+            return None
+        if not base.exact or len(self.steps) < len(base.steps):
+            return Place()
+        return Place(self.steps[len(base.steps):], self.exact)
+
     def can_move_storage_of(self, walked: Place, moves_storage: bool) -> bool:
         """Can a change here move or free the storage of the container `walked`? A change of
         an element does not, and a change of the container itself does when it moves
@@ -180,6 +190,13 @@ class BorrowState:
     def first_borrow_span(self) -> Optional[Span]:
         """The span of the first borrow of the statement, or None."""
         return self.statement_borrows[0].span if self.statement_borrows else None
+
+    @property
+    def lends_its_owners(self) -> bool:
+        """Does a view out of this binding freeze the owners of the binding too? A view out
+        of any other binding freezes the binding only, and a change that ends the binding
+        goes on to the view (`writes._end_the_views_of`)."""
+        return self.is_let_borrow and not self.is_lent_iterator
 
 
 def is_poke_reference(state: Optional[BorrowState]) -> bool:

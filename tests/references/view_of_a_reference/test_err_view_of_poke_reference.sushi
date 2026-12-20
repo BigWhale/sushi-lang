@@ -1,0 +1,12 @@
+# A change of the owner ends the reference and the view out of the reference.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    string s
+
+fn main() i32:
+    let H h = H(s: "abcd".repeat(8))
+    let poke string w = h.s
+    let string v = w.trim()
+    h.s := "zzzz".repeat(8)
+    println(v)
+    return 0

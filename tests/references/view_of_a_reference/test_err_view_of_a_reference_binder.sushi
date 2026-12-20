@@ -1,0 +1,88 @@
+# The reference is a binder, an item or a slot, and the change goes through another
+# reference, or reaches the next round. Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/hashmap>
+
+struct H:
+    Maybe@(string[]) m
+
+fn some() Maybe@(string[]):
+    return Maybe.Some(from(["abcd".repeat(8)]))
+
+fn a_binder() ~:
+    let Maybe@(string[]) m = some()
+    match m:
+        Maybe.Some(poke p) ->
+            let string v = p[0].trim()
+            m := Maybe.None
+            println(v)
+        Maybe.None -> println("none")
+
+fn a_write_through_the_binder() ~:
+    let Maybe@(string[]) m = some()
+    match m:
+        Maybe.Some(poke p) ->
+            let peek string r = p[0]
+            let string v = r.trim()
+            p.clear()
+            println(v)
+        Maybe.None -> println("none")
+
+fn a_bare_binder_of_a_reference() ~:
+    let H h = H(m: some())
+    let poke Maybe@(string[]) r = h.m
+    match r:
+        Maybe.Some(p) ->
+            let string v = p[0].trim()
+            h.m := Maybe.None
+            println(v)
+        Maybe.None -> println("none")
+
+fn a_slot() ~:
+    let HashMap@(i32, string[]) m = HashMap.new()
+    let poke string[] xs = m.get_or_insert(1, from(["abcd".repeat(8)]))
+    let poke string s = xs[0]
+    m.insert(2, from([]))
+    s := "e".clone()
+
+fn an_item() ~:
+    let string[][] g = from([from(["abcd".repeat(8)])])
+    foreach(poke row in g.iter()):
+        let string v = row[0].trim()
+        g := from([])
+        println(v)
+        break
+
+fn the_next_round() ~:
+    let H h = H(m: some())
+    let peek Maybe@(string[]) r = h.m
+    match r:
+        Maybe.Some(peek p) ->
+            let string v = p[0].trim()
+            let i32 n = 0
+            while (n < 2):
+                println(v)
+                h.m := Maybe.None
+                n := n + 1
+        Maybe.None -> println("none")
+
+fn one_path(bool change) ~:
+    let H h = H(m: some())
+    let peek Maybe@(string[]) r = h.m
+    match r:
+        Maybe.Some(p) ->
+            let string v = p[0].trim()
+            if (change):
+                h.m := Maybe.None
+            println(v)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    a_binder()
+    a_write_through_the_binder()
+    a_bare_binder_of_a_reference()
+    a_slot()
+    an_item()
+    the_next_round()
+    one_path(true)
+    return 0
