@@ -140,7 +140,7 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
         check_ptr_quarantine(function, check.fail)
     capture_places(check, function)
     stack_iterators(check, function)
-    check_regions(function, check.fail)
+    check_regions(check, function)
     Flow(check).run()
 
 
@@ -195,6 +195,11 @@ class Check:
         """The values that a place of the type `ty` holds: each value of a payload, or the
         one value."""
         return ty.types if isinstance(ty, _Payload) else (ty,)
+
+    def owns(self, place: p.Place, span: Span) -> bool:
+        """Whether one of the values that `place` holds owns."""
+        return any(owns_resource(ty, self.drops)
+                   for ty in self.held_types(self.place(place, span).ty))
 
     # -- structure -----------------------------------------------------------------------
 

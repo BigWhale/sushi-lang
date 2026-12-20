@@ -4,8 +4,9 @@ A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call 
 is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
 its owners (`_rewrites_a_part`). The `_0` of a
 function with a `peek` return is a view local too. A view local is never
-the place of a `Drop` or a `DropIfSet`, never `Move`d and never the operand of an `Owned`
-argument, at its root or at a projection of it. At each read of a view local, the regions
+the place of a `Drop` or a `DropIfSet` and never `Move`d, at its root or at a projection of
+it, and no `Owned` argument takes an owning part of it: a `Copy` of a plain part takes
+nothing. At each read of a view local, the regions
 that name it are open; a region has one view, and it is a view local. One `Ref` writes an
 address local on each path (8.2), and it is never dropped as a whole and never moved. The `Ref` comes
 before each use of the address local on every path (a dataflow: a block knows the address
@@ -45,16 +46,18 @@ from sushi_lang.semantics.slir.verify_rules import (
 if TYPE_CHECKING:
     from typing import TypeAlias
 
+    from sushi_lang.semantics.slir.verify import Check
+
     Fail: TypeAlias = Callable[[str, str, Optional[Span]], NoReturn]
     _Open: TypeAlias = dict[BorrowId, frozenset[p.Place]]
 
 
-def check_regions(function: SlirFunction, fail: Fail) -> None:
-    """CE0158, through `fail`, at the first view-local rule or region rule that `function`
-    breaks."""
+def check_regions(check: Check, function: SlirFunction) -> None:
+    """CE0158 at the first view-local rule or region rule that `function` breaks."""
+    fail = check.fail
     views = {local.id for local in function.locals if local.view}
     if views:
-        _view_locals(function, views, fail)
+        _view_locals(check, function, views)
     regions = _regions_of_views(function, views, fail)
     addresses = address_locals(function)
     refs: dict[LocalId, frozenset[p.Place]] = {}
@@ -363,18 +366,18 @@ def _copied(value: r.Rvalue, slot: bool) -> bool:
     return slot and isinstance(value, r.Aggregate)
 
 
-def _view_locals(function: SlirFunction, views: set[LocalId], fail: Fail) -> None:
+def _view_locals(check: Check, function: SlirFunction, views: set[LocalId]) -> None:
     for block in function.blocks:
         for stmt in block.statements:
             target = _written(stmt)
             if target is not None and target.id in views:
                 if isinstance(stmt, st.Assign) and not _copied(stmt.rvalue, target.id.index == 0):
-                    fail(VIEW_LOCAL, f"{show(target)} is written by no copy", stmt.span)
-            for place, what in _spends(stmt):
+                    check.fail(VIEW_LOCAL, f"{show(target)} is written by no copy", stmt.span)
+            for place, what in _spends(check, stmt):
                 local = p.root_of(place)
                 if isinstance(local, p.Local) and local.id in views:
-                    fail(VIEW_LOCAL, f"{what} the view {show(place)}, which owns nothing",
-                         stmt.span)
+                    check.fail(VIEW_LOCAL, f"{what} the view {show(place)}, which owns "
+                                           f"nothing", stmt.span)
 
 
 def _address_locals(function: SlirFunction, addresses: frozenset[LocalId],
@@ -394,7 +397,7 @@ def _address_locals(function: SlirFunction, addresses: frozenset[LocalId],
                 refs[stmt.place.id] = refs.get(stmt.place.id, frozenset()) | {
                     p.root_of(stmt.rvalue.place)}
             following = block.statements[at + 1:at + 2]
-            for place, what in _spends(stmt):
+            for place, what in _drops_and_moves(stmt):
                 local = p.root_of(place)
                 whole = what == "drops" and isinstance(place, p.Local) and not (
                     isinstance(stmt, st.Drop) and _writes(following, place))
@@ -428,12 +431,14 @@ def _drops_and_moves(stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
                 if isinstance(part, p.Move))
 
 
-def _spends(stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
+def _spends(check: Check, stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
+    """Each place whose value `stmt` takes. A `Copy` of a plain value takes nothing."""
     yield from _drops_and_moves(stmt)
     if isinstance(stmt, st.Call):
         yield from ((operand.place, "gives to an owned argument")
                     for operand, convention in stmt.args
-                    if isinstance(operand, p.Copy) and convention is Convention.OWNED)
+                    if isinstance(operand, p.Copy) and convention is Convention.OWNED
+                    and check.owns(operand.place, stmt.span))
 
 
 def _names(open_: _Open | frozenset[BorrowId]) -> str:

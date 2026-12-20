@@ -85,8 +85,23 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
     copy that it does not own."""
     if (isinstance(operand, p.Copy) and isinstance(value, (e.LocalRef, e.Field, e.Index))
             and not low.owns(low.type_of(value)) and any(_calls(low, each) for each in later)):
-        return p.Copy(p.Local(low.temporary(r.Use(operand), low.type_of(value), value.loc)))
+        return _copied(low, value, operand)
     return operand
+
+
+def read_out_of_view(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
+    """`operand`, or its copy in a temporary when it reads a plain part of a view: the call
+    that takes it can change the owner of the view, and the region of the view ends before
+    that call (`DropPlacement.end_before_change`)."""
+    root = p.root_of(operand.place) if isinstance(operand, p.Copy) else None
+    if (isinstance(root, p.Local) and low.locals[root.id.index].view
+            and not low.owns(low.type_of(value))):
+        return _copied(low, value, operand)
+    return operand
+
+
+def _copied(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
+    return p.Copy(p.Local(low.temporary(r.Use(operand), low.type_of(value), value.loc)))
 
 
 def _calls(low: Lowering, expr: e.ShirExpr) -> bool:

@@ -24,9 +24,7 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.type_predicates import is_instance_of, is_integer_type
 from sushi_lang.semantics.slir.verify_rules import ARRAY_VALUE, LENGTH_SLICE, OWNING_DROP, VIEW
-from sushi_lang.semantics.typesys import (
-    ArrayType, BuiltinType, DynamicArrayType, Type, owns_resource,
-)
+from sushi_lang.semantics.typesys import ArrayType, BuiltinType, DynamicArrayType, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.verify import Check
@@ -120,8 +118,8 @@ def part_drop(check: Check, stmt: st.Drop) -> None:
     if isinstance(typed.root, p.Local) and typed.root.id in check.views:
         check.fail(VIEW, f"{show(stmt.place)} is a part of a view, which owns nothing to drop",
                    stmt.span)
-    held = check.held_types(typed.ty)
-    if not any(owns_resource(ty, check.drops) for ty in held):
+    if not check.owns(stmt.place, stmt.span):
+        held = check.held_types(typed.ty)
         shown = " and ".join(display_type(ty) for ty in held) or "no value"
         check.fail(OWNING_DROP, f"{show(stmt.place)} has the type {shown}, which owns nothing",
                    stmt.span)

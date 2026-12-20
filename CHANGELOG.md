@@ -44,6 +44,11 @@ All notable changes to Sushi Lang will be documented in this file.
   `g[0]` and free what the walk reads. `g[0].push(n)` in that body was the internal error CE0158.
   The view can be a `let`, a binder, a `peek` reference or the answer of a call with a `peek`
   return. A `let` view freezes its whole owner, as it does for each other use.
+- **A plain part of a view is legal as an owned argument (#1599).** With `let i32[] y = xs[0]`,
+  `z.push(y[0])` was the internal error CE0158. The same is true for `insert`, `get_or_insert`,
+  `Own.alloc` and a `nom` argument, and for a plain field or tuple element of a view. The part
+  can also go into the owner of the view, as in `xs[0].push(y[0])`. An owning part of a view
+  is CE2411, as before.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`

@@ -1,0 +1,43 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "8 1 8\n2\n1\n8 9 8 9\n"
+# EXPECT_NO_LEAKS
+#
+# A plain element of a view goes into the owner of the view. The element is read before the
+# owner changes, and the view has no later use (#1599).
+
+use <collections/hashmap>
+
+struct Grid:
+    i32[][] rows
+
+extend Grid add(poke self, nom i32 n) ~:
+    self.rows[0].push(n)
+
+fn add_to(nom i32 n, poke Grid g) ~:
+    g.rows[0].push(n)
+
+fn main() i32:
+    let i32[][] xs = from([from([1])])
+    xs[0].push(8)
+    let i32[] a = xs[0]
+    xs[0].insert(0, a[1])
+    print("{xs[0][0]} {xs[0][1]} ")
+    println(xs[0][2])
+    let HashMap@(i32, (i32, string)) m = HashMap.new()
+    m.insert(1, (4, "n{xs.len()}"))
+    match m.get(1):
+        Maybe.Some(v) -> m.insert(v.0, (5, "m"))
+        Maybe.None() -> println("none")
+    println(m.len())
+    match xs.get(0):
+        Maybe.Some(v) -> xs[0].push(v[1])
+        Maybe.None() -> println("none")
+    println(xs[0][3])
+    let Grid g = Grid(from([from([8, 9])]))
+    let i32[] b = g.rows[0]
+    g.add(nom b[0])
+    let i32[] c = g.rows[0]
+    add_to(nom c[1], poke g)
+    let i32[] d = g.rows[0]
+    println("{d[0]} {d[1]} {d[2]} {d[3]}")
+    return 0
