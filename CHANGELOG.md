@@ -55,12 +55,6 @@ All notable changes to Sushi Lang will be documented in this file.
   they need no import, as before. A `let` of `sleft` or `sright` of a temporary string is
   CE2444 and not CE2437, and a `fill` of an array from such a view of its own element is CE2412
   and not CE2430.
-- **`trim`, `tleft` and `tright` of a `string` are written in Sushi.** The answers do not change,
-  and they need no import, as before. Some programs get another diagnostic. A `let` of a trim of
-  a temporary string is CE2444 and not CE2437, and a `fill` of an array from a trim of its own
-  element is CE2412 and not CE2430. BREAKING: the call borrows its receiver for the statement,
-  as each method written in Sushi does, so a `poke` of the same string in one statement is
-  CE2407: `s.trim().len() + change(poke s)` was legal. Use two statements.
 - **BREAKING: `join` is a method of the parts, and not of the separator.** Write
   `parts.join(", ")` in place of `", ".join(parts)`. The old form is CE2008, `undefined function
   'string.join'`. The receiver is a `string[]`, a slice, or a `List@(string)`, and the answers do

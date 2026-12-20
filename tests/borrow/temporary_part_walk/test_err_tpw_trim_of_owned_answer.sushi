@@ -1,6 +1,6 @@
 # A view method on the answer of a function that returns an owned string is a view of a
 # temporary (#1407).
-# EXPECT_ERROR_CODES_EXACT: CE2444
+# EXPECT_ERROR_CODES_EXACT: CE2437
 
 fn pad(peek string s) string:
     return "  ".concat(s).concat("  ")

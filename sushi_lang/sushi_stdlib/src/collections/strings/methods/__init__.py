@@ -15,6 +15,11 @@ from .search import (
     emit_string_find_last,
     emit_string_count,
 )
+from .trim import (
+    emit_string_trim,
+    emit_string_tleft,
+    emit_string_tright,
+)
 from .modify import (
     emit_string_replace,
     emit_string_strip_prefix,
@@ -31,6 +36,9 @@ __all__ = [
     'emit_string_find',
     'emit_string_find_last',
     'emit_string_count',
+    'emit_string_trim',
+    'emit_string_tleft',
+    'emit_string_tright',
     'emit_string_replace',
     'emit_string_strip_prefix',
     'emit_string_strip_suffix',

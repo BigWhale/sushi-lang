@@ -111,7 +111,7 @@ FIND_LAST_BYTES_FUNCTION = "__sushi_find_last_bytes"
 
 #: The stdlib-only method of `string` that gives a view at a byte offset, with no check of the
 #: bounds or of the character boundaries: CE0165 in any other unit. It is a method, so that its
-#: row of `VIEW_ANSWERS` gives it the borrow rule of `strip_prefix`.
+#: row of `VIEW_ANSWERS` gives it the borrow rule of `trim`.
 STRING_BYTE_VIEW_METHOD = "__sushi_byte_view"
 
 

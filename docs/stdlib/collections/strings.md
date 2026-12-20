@@ -440,8 +440,7 @@ uses a larger set: see [Two Sets of White Space](#two-sets-of-white-space).
 
 Each method of this section answers a view of the receiver, with no copy. The view does
 not escape (a return as an owned `string`, a store and a `nom` argument are CE2411), and
-the receiver cannot change while the view lives (CE2412). A `let` of a view of a temporary
-string is [CE2444](../../error-catalog.md#ce2444). `.clone()` of the view is a
+the receiver cannot change while the view lives (CE2412). `.clone()` of the view is a
 string that owns a copy of the bytes.
 
 ### `.trim() -> string`
@@ -812,8 +811,8 @@ match "3.14".to_f64():
 
 The module has two halves. Most of the methods above are built into the stdlib bitcode. The
 methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
-`to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `trim`, `tleft`, `tright`, `sleft`,
-`sright`, `repeat`, `pad_left`, `pad_right` and `join`, are written in Sushi
+`to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `sleft`, `sright`, `repeat`,
+`pad_left`, `pad_right` and `join`, are written in Sushi
 (`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
 module when a unit calls one of them. Each one is bare and total: a call gives the value
 itself, with no `??`.

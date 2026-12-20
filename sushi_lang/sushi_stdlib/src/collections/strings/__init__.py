@@ -28,6 +28,11 @@ from .methods.search import (
     emit_string_split_once,
     emit_string_rsplit_once,
 )
+from .methods.trim import (
+    emit_string_trim,
+    emit_string_tleft,
+    emit_string_tright,
+)
 from .methods.slice import (
     emit_string_get,
 )
@@ -80,6 +85,9 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
     ("is_ascii", (), _BOOL),
+    ("trim", (), _S),
+    ("tleft", (), _S),
+    ("tright", (), _S),
 
     ("concat", (_S,), _S),
     ("contains", (_S,), _BOOL),
@@ -166,6 +174,10 @@ def generate_module_ir() -> ir.Module:
     emit_string_count(module)
     emit_string_split_once(module)
     emit_string_rsplit_once(module)
+
+    emit_string_trim(module)
+    emit_string_tleft(module)
+    emit_string_tright(module)
 
     emit_string_get(module)
 
