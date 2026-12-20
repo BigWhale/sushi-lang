@@ -1,0 +1,16 @@
+# Two units call trim, split_once and concat. The back end emits each method with internal
+# linkage in each module that calls it, so the link finds no duplicate symbol.
+# EXPECT_STDOUT_EXACT: "Mostly/Harmless\nMostly:Harmless\nHarmless?\n"
+# EXPECT_NO_LEAKS
+
+use "helpers/em_other"
+
+fn main() i32:
+    let string line = "  Mostly=Harmless  "
+    let string t = line.trim()
+    match t.split_once("="):
+        Maybe.Some((k, v)) -> println(k.concat("/").concat(v))
+        Maybe.None() -> println("none")
+    println(other_parts(line))
+    println(other_parts(" Harmless "))
+    return 0

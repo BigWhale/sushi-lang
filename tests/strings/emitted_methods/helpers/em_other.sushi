@@ -1,0 +1,8 @@
+# A unit that calls trim, split_once and concat. The program of the fixtures calls them
+# too, so each unit emits its own internal copy.
+
+public fn other_parts(string s) string:
+    let string t = s.trim()
+    match t.split_once("="):
+        Maybe.Some((k, v)) -> return k.concat(":").concat(v)
+        Maybe.None() -> return t.concat("?")
