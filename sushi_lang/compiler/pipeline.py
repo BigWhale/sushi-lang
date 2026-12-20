@@ -569,18 +569,12 @@ def _stdlib_units(compilation_order: list[Unit], reporter: Reporter) -> set[str]
     if stdlib_units:
         build_stdlib()
 
-        from sushi_lang.backend.codegen_llvm import LLVMCodegen
-        from sushi_lang.semantics.passes.collect import PerkImplementationTable
-        # This codegen resolves stdlib paths and emits nothing, so no drops question
-        # reaches its empty perk table.
-        temp_cg = LLVMCodegen(perk_impl_table=PerkImplementationTable())
-        try:
-            for unit_path in stdlib_units:
-                temp_cg.stdlib._resolve_stdlib_unit(unit_path)
-        except FileNotFoundError:
-            from sushi_lang.internals import errors as er
-            er.emit(reporter, er.ERR.CE3006, None, module=unit_path)
-            return None
+        from sushi_lang.backend.stdlib_linker import StdlibLinker
+        for unit_path in stdlib_units:
+            if not StdlibLinker.is_known_unit(unit_path):
+                from sushi_lang.internals import errors as er
+                er.emit(reporter, er.ERR.CE3006, None, module=unit_path)
+                return None
     return stdlib_units
 
 
@@ -883,10 +877,7 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     the project cache; `analyzer.reuse` says which. Every other object is in the project
     cache.
     """
-    from sushi_lang.compiler.fingerprint import (
-        compute_unit_fingerprint,
-        compute_stdlib_fingerprint,
-    )
+    from sushi_lang.compiler.fingerprint import compute_unit_fingerprint
 
     monomorphized_extensions = analyzer.monomorphized_extensions
 
@@ -965,22 +956,6 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
                   if key is not None else None)
         if record is not None:
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
-
-    # An LTO link takes the stdlib bitcode itself (`LLVMDriver.link_lto`).
-    for stdlib_unit in [] if options.lto else sorted(stdlib_units):
-        bc_paths = cg.stdlib._resolve_stdlib_unit(stdlib_unit)
-        if not bc_paths:
-            # Virtual/source stdlib unit (e.g. collections/hashmap, collections/iter):
-            # no .bc to compile -- generic types are emitted inline and source
-            # modules ship as compilation units. Nothing to cache or link here.
-            continue
-        fp = compute_stdlib_fingerprint(bc_paths)
-        if cache.has_cached_stdlib(stdlib_unit, fp):
-            obj_paths.append(cache.stdlib_object_path(stdlib_unit, fp))
-        else:
-            obj_bytes = driver.compile_stdlib_to_object(stdlib_unit, opt=options.opt)
-            obj_path = cache.store_stdlib_object(stdlib_unit, obj_bytes, fp)
-            obj_paths.append(obj_path)
 
     codegen_time = time.monotonic() - t0
 

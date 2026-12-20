@@ -106,18 +106,6 @@ def _extension_copy_signature(ext) -> str:
     return "{}@({})|{}".format(_extension_signature(ext), margs, _node_digest(ext.body))
 
 
-def compute_stdlib_fingerprint(bc_paths: list) -> str:
-    """Compute a fingerprint for stdlib bitcode files."""
-    hasher = hashlib.sha256()
-    hasher.update(b"STDLIB:")
-    for bc_path in sorted(str(p) for p in bc_paths):
-        from pathlib import Path
-        path = Path(bc_path)
-        if path.exists():
-            hasher.update(path.read_bytes())
-    return hasher.hexdigest()
-
-
 def compute_stdlib_source_fingerprint() -> str:
     """Compute a content fingerprint of the stdlib bitcode *generators*."""
     sushi_lang_dir = _sushi_lang_dir()

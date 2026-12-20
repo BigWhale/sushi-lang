@@ -96,12 +96,6 @@ class CacheManager:
         source library unit."""
         return self.cache_path / REUSE_DIR / self.global_key
 
-    @property
-    def stdlib_path(self) -> Path:
-        """Where the objects of the stdlib generators are: the per-user cache, else the
-        project cache."""
-        return self.user_stdlib_path or self.cache_path / STDLIB_DIR
-
     def prepare(self) -> None:
         """Ready the cache directory for a compile."""
         self.ensure_dirs()
@@ -122,13 +116,6 @@ class CacheManager:
         """Cached .o path for a source unit (mirrors the source tree)."""
         return self._object_path(self.units_path, unit_name, fingerprint)
 
-    def stdlib_object_path(self, stdlib_unit: str, fingerprint: str) -> Path:
-        """Cached .o path for a generated stdlib unit (``io/stdio`` -> ``io_stdio.*.o``)."""
-        name = stdlib_unit.replace("/", "_")
-        if self.user_stdlib_path is None:
-            return self._object_path(self.stdlib_path, name, fingerprint)
-        return self.user_stdlib_path / f"{name}.{fingerprint[:_KEY_LEN]}{self.artifact_suffix}"
-
     def library_source_dir(self, lib_name: str) -> Path:
         """Directory holding one source library's materialized units."""
         return self.libsrc_path / lib_name.replace("/", "_")
@@ -136,14 +123,8 @@ class CacheManager:
     def has_cached_unit(self, unit_name: str, fingerprint: str) -> bool:
         return self.unit_object_path(unit_name, fingerprint).exists()
 
-    def has_cached_stdlib(self, stdlib_unit: str, fingerprint: str) -> bool:
-        return self.stdlib_object_path(stdlib_unit, fingerprint).exists()
-
     def store_unit_object(self, unit_name: str, obj_bytes: bytes, fingerprint: str) -> Path:
         return self._store(self.unit_object_path(unit_name, fingerprint), obj_bytes)
-
-    def store_stdlib_object(self, stdlib_unit: str, obj_bytes: bytes, fingerprint: str) -> Path:
-        return self._store(self.stdlib_object_path(stdlib_unit, fingerprint), obj_bytes)
 
     def _object_path(self, section: Path, name: str, fingerprint: str) -> Path:
         return (section

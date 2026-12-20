@@ -28,7 +28,6 @@ from sushi_lang.backend.llvm_optimization import LLVMOptimizer
 from sushi_lang.backend.object_sections import assign_elf_sections
 from sushi_lang.backend.string_constants import StringConstantManager, text_global
 from sushi_lang.backend.string_layout import string_constant
-from sushi_lang.backend.stdlib_linker import StdlibLinker
 from sushi_lang.backend.slir import emit as slir_emit
 from sushi_lang.backend.slir.closures import declare_lifted
 from sushi_lang.semantics.externs_manifest import USER_MAIN_SYMBOL
@@ -74,7 +73,6 @@ class LLVMCodegen:
         self.optimizer = LLVMOptimizer(self)
 
         self.string_manager = StringConstantManager(self)
-        self.stdlib = StdlibLinker(self)
 
         self.i32 = self.types.i32
         self.i8 = self.types.i8

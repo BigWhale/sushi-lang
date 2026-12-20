@@ -9,7 +9,6 @@ from sushi_lang.internals.host import host_key
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.ast import Program
-    from sushi_lang.semantics.slir.function import SlirFunction
     from sushi_lang.semantics.visibility import StdlibReach
 
 
