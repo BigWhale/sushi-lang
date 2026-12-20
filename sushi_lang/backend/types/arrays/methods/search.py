@@ -11,7 +11,7 @@ from llvmlite import ir
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.container_walk import emit_container_search
-from sushi_lang.backend.runtime.text_scan import emit_memchr
+from sushi_lang.backend.runtime.text_scan import emit_byte_distance, emit_memchr
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -90,11 +90,12 @@ def _byte_search(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
     entry = builder.block
     with builder.if_then(builder.icmp_signed(">", count, ir.Constant(count.type, 0),
                                              name="has_bytes")):
-        offset = emit_memchr(builder, data_ptr, needle, count)
+        no_hit, hit = emit_memchr(builder, data_ptr, needle, count)
+        at = builder.select(no_hit, none, emit_byte_distance(builder, data_ptr, hit))
         scanned = builder.block
     index = builder.phi(count.type, name="byte_index")
     index.add_incoming(none, entry)
-    index.add_incoming(offset, scanned)
+    index.add_incoming(at, scanned)
     return builder.icmp_signed("!=", index, none, name="byte_found"), index
 
 
