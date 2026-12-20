@@ -30,16 +30,16 @@ All notable changes to Sushi Lang will be documented in this file.
 
 - **A write through a `poke` reference after a change of its owner is CE2412.** With
   `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
-  store. This and the same fault in a field or an index write, an index, a method argument and
-  a `poke` argument was the internal error CE0158. `xs[0] := size(nom xs)` was CE0158 too, and
-  is now CE2405.
+  store. It was the internal error CE0158. The same is true for a field write, an index write,
+  an index, a method argument and a `poke` argument. `xs[0] := size(nom xs)` was CE0158 too,
+  and is now CE2405.
 - **A `poke` pattern binder is a write of its owner (#1595).** `Maybe.Some(poke w)` on a
   by-value parameter compiled, and a `w.push(x)` then left the caller with freed memory. It is
   now CE2422, and it is CE2421 on a `self` with no `poke` and CE2414 on a bare binder. An
   earlier view of the same owner is dead after the binder, so a later use of it is CE2412. The
   parts of `match (m, m, 1):` name one owner, so a `poke` binder beside another binder of it is
   an error too.
-- **A change of the owner of a view in a walk of the view is CE2412.** With
+- **A change of the owner of a view in a walk of the view is CE2412 (#1601).** With
   `let i32[] v = g[0]`, the body of `foreach(n in v.iter())` could take a `poke` reference into
   `g[0]` and free what the walk reads. `g[0].push(n)` in that body was the internal error CE0158.
   The view can be a `let`, a binder, a `peek` reference or the answer of a call with a `peek`
