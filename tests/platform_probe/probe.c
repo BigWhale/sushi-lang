@@ -13,6 +13,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <spawn.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
@@ -48,6 +49,16 @@ static void num(const char *name, long value, const char *doc) {
     printf("\n##: %s :##\npublic const i32 %s = %ld\n", doc, name, value);
 }
 
+/* A file mode, in octal. */
+static void mode(const char *name, unsigned long value, const char *doc) {
+    printf("\n##: %s :##\npublic const i32 %s = 0o%06lo\n", doc, name, value);
+}
+
+/* A value whose bits have a meaning, in hex. */
+static void mask(const char *name, unsigned long value, const char *doc) {
+    printf("\n##: %s :##\npublic const i32 %s = 0x%lx\n", doc, name, value);
+}
+
 static void sym(const char *name, const char *value, const char *doc) {
     printf("\n##: %s :##\npublic const string %s = \"%s\"\n", doc, name, value);
 }
@@ -66,12 +77,12 @@ int main(void) {
     printf("`tests/platform_probe/probe.c`, compiled on that platform.\n:##\n");
 
     section("open(2) flags and lseek(2) whences");
-    num("O_RDONLY", O_RDONLY, "`open` flag: read only.");
-    num("O_WRONLY", O_WRONLY, "`open` flag: write only.");
-    num("O_RDWR", O_RDWR, "`open` flag: read and write.");
-    num("O_CREAT", O_CREAT, "`open` flag: create the file if it does not exist.");
-    num("O_TRUNC", O_TRUNC, "`open` flag: cut an existing file to zero length.");
-    num("O_APPEND", O_APPEND, "`open` flag: every write goes to the end.");
+    mask("O_RDONLY", O_RDONLY, "`open` flag: read only.");
+    mask("O_WRONLY", O_WRONLY, "`open` flag: write only.");
+    mask("O_RDWR", O_RDWR, "`open` flag: read and write.");
+    mask("O_CREAT", O_CREAT, "`open` flag: create the file if it does not exist.");
+    mask("O_TRUNC", O_TRUNC, "`open` flag: cut an existing file to zero length.");
+    mask("O_APPEND", O_APPEND, "`open` flag: every write goes to the end.");
     num("SEEK_SET", SEEK_SET, "`lseek` whence: from the start.");
     num("SEEK_CUR", SEEK_CUR, "`lseek` whence: from the current offset.");
     num("SEEK_END", SEEK_END, "`lseek` whence: from the end.");
@@ -88,11 +99,11 @@ int main(void) {
     num("ST_MTIME_OFFSET", offsetof(struct stat, st_mtim), "The byte offset of the modification time, a `struct timespec`.");
     num("ST_CTIME_OFFSET", offsetof(struct stat, st_ctim), "The byte offset of the status change time, a `struct timespec`.");
 #endif
-    num("S_IFMT", S_IFMT, "The mask of the file type bits in `st_mode`.");
-    num("S_IFREG", S_IFREG, "File type: a regular file.");
-    num("S_IFDIR", S_IFDIR, "File type: a directory.");
-    num("S_IFLNK", S_IFLNK, "File type: a symbolic link.");
-    num("S_IFCHR", S_IFCHR, "File type: a character device.");
+    mode("S_IFMT", S_IFMT, "The mask of the file type bits in `st_mode`.");
+    mode("S_IFREG", S_IFREG, "File type: a regular file.");
+    mode("S_IFDIR", S_IFDIR, "File type: a directory.");
+    mode("S_IFLNK", S_IFLNK, "File type: a symbolic link.");
+    mode("S_IFCHR", S_IFCHR, "File type: a character device.");
     sym("STAT_SYMBOL", "stat", "The link name of `stat` with the 64-bit inode layout.");
     sym("LSTAT_SYMBOL", "lstat", "The link name of `lstat` with the 64-bit inode layout.");
     sym("READDIR_SYMBOL", "readdir", "The link name of `readdir` with the 64-bit inode layout.");
@@ -121,11 +132,11 @@ int main(void) {
     num("SO_SNDTIMEO", SO_SNDTIMEO, "Socket option: the send timeout, a `struct timeval`.");
     num("SO_ERROR", SO_ERROR, "Socket option: read and clear the pending error.");
     num("SO_NOSIGPIPE", NOSIGPIPE_OPTION, "Socket option that stops SIGPIPE for the socket, or 0 where the platform has none.");
-    num("MSG_NOSIGNAL", NOSIGNAL_FLAG, "`send` flag that stops SIGPIPE for one call, or 0 where the platform has none.");
+    mask("MSG_NOSIGNAL", NOSIGNAL_FLAG, "`send` flag that stops SIGPIPE for one call, or 0 where the platform has none.");
     num("SHUT_RDWR", SHUT_RDWR, "`shutdown` how: both directions.");
-    num("AI_PASSIVE", AI_PASSIVE, "`getaddrinfo` flag: an address to bind.");
-    num("AI_NUMERICHOST", AI_NUMERICHOST, "`getaddrinfo` flag: the host is a numeric address.");
-    num("NI_NUMERICHOST", NI_NUMERICHOST, "`getnameinfo` flag: answer the numeric address.");
+    mask("AI_PASSIVE", AI_PASSIVE, "`getaddrinfo` flag: an address to bind.");
+    mask("AI_NUMERICHOST", AI_NUMERICHOST, "`getaddrinfo` flag: the host is a numeric address.");
+    mask("NI_NUMERICHOST", NI_NUMERICHOST, "`getnameinfo` flag: answer the numeric address.");
     num("NI_MAXHOST", NI_MAXHOST, "The size of a host name buffer for `getnameinfo`.");
     num("INET6_ADDRSTRLEN", INET6_ADDRSTRLEN, "The size of a buffer for the text of an IPv6 address.");
     num("EAI_SYSTEM", EAI_SYSTEM, "The `getaddrinfo` answer that means: read `errno`.");
@@ -148,14 +159,18 @@ int main(void) {
     num("AI_NEXT_OFFSET", offsetof(struct addrinfo, ai_next), "The byte offset of `ai_next`.");
 
     section("poll(2)");
-    num("POLLIN", POLLIN, "`poll` event: data can be read, or a connection waits on a listener.");
+    mask("POLLIN", POLLIN, "`poll` event: data can be read, or a connection waits on a listener.");
     num("POLLFD_SIZE", sizeof(struct pollfd), "The size of `struct pollfd` in bytes.");
     num("POLLFD_FD_OFFSET", offsetof(struct pollfd, fd), "The byte offset of `fd`, an `i32`.");
     num("POLLFD_EVENTS_OFFSET", offsetof(struct pollfd, events), "The byte offset of `events`, an `i16`.");
     num("POLLFD_REVENTS_OFFSET", offsetof(struct pollfd, revents), "The byte offset of `revents`, an `i16`.");
 
+    section("posix_spawn(3), and the C pointer");
+    num("SPAWN_FILE_ACTIONS_SIZE", sizeof(posix_spawn_file_actions_t), "The size of `posix_spawn_file_actions_t` in bytes.");
+    num("POINTER_SIZE", sizeof(void *), "The size of a pointer in bytes.");
+
     section("Terminals");
-    num("TIOCGWINSZ", TIOCGWINSZ, "`ioctl` request: read the size of the terminal, a `struct winsize`.");
+    mask("TIOCGWINSZ", TIOCGWINSZ, "`ioctl` request: read the size of the terminal, a `struct winsize`.");
 
     section("errno numbers");
 #ifdef __APPLE__

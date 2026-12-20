@@ -9,22 +9,22 @@ and every file declares the same names. Each value comes from
 # open(2) flags and lseek(2) whences
 
 ##: `open` flag: read only. :##
-public const i32 O_RDONLY = 0
+public const i32 O_RDONLY = 0x0
 
 ##: `open` flag: write only. :##
-public const i32 O_WRONLY = 1
+public const i32 O_WRONLY = 0x1
 
 ##: `open` flag: read and write. :##
-public const i32 O_RDWR = 2
+public const i32 O_RDWR = 0x2
 
 ##: `open` flag: create the file if it does not exist. :##
-public const i32 O_CREAT = 64
+public const i32 O_CREAT = 0x40
 
 ##: `open` flag: cut an existing file to zero length. :##
-public const i32 O_TRUNC = 512
+public const i32 O_TRUNC = 0x200
 
 ##: `open` flag: every write goes to the end. :##
-public const i32 O_APPEND = 1024
+public const i32 O_APPEND = 0x400
 
 ##: `lseek` whence: from the start. :##
 public const i32 SEEK_SET = 0
@@ -56,19 +56,19 @@ public const i32 ST_MTIME_OFFSET = 88
 public const i32 ST_CTIME_OFFSET = 104
 
 ##: The mask of the file type bits in `st_mode`. :##
-public const i32 S_IFMT = 61440
+public const i32 S_IFMT = 0o170000
 
 ##: File type: a regular file. :##
-public const i32 S_IFREG = 32768
+public const i32 S_IFREG = 0o100000
 
 ##: File type: a directory. :##
-public const i32 S_IFDIR = 16384
+public const i32 S_IFDIR = 0o040000
 
 ##: File type: a symbolic link. :##
-public const i32 S_IFLNK = 40960
+public const i32 S_IFLNK = 0o120000
 
 ##: File type: a character device. :##
-public const i32 S_IFCHR = 8192
+public const i32 S_IFCHR = 0o020000
 
 ##: The link name of `stat` with the 64-bit inode layout. :##
 public const string STAT_SYMBOL = "stat"
@@ -147,19 +147,19 @@ public const i32 SO_ERROR = 4
 public const i32 SO_NOSIGPIPE = 0
 
 ##: `send` flag that stops SIGPIPE for one call, or 0 where the platform has none. :##
-public const i32 MSG_NOSIGNAL = 16384
+public const i32 MSG_NOSIGNAL = 0x4000
 
 ##: `shutdown` how: both directions. :##
 public const i32 SHUT_RDWR = 2
 
 ##: `getaddrinfo` flag: an address to bind. :##
-public const i32 AI_PASSIVE = 1
+public const i32 AI_PASSIVE = 0x1
 
 ##: `getaddrinfo` flag: the host is a numeric address. :##
-public const i32 AI_NUMERICHOST = 4
+public const i32 AI_NUMERICHOST = 0x4
 
 ##: `getnameinfo` flag: answer the numeric address. :##
-public const i32 NI_NUMERICHOST = 1
+public const i32 NI_NUMERICHOST = 0x1
 
 ##: The size of a host name buffer for `getnameinfo`. :##
 public const i32 NI_MAXHOST = 1025
@@ -224,7 +224,7 @@ public const i32 AI_NEXT_OFFSET = 40
 # poll(2)
 
 ##: `poll` event: data can be read, or a connection waits on a listener. :##
-public const i32 POLLIN = 1
+public const i32 POLLIN = 0x1
 
 ##: The size of `struct pollfd` in bytes. :##
 public const i32 POLLFD_SIZE = 8
@@ -238,10 +238,18 @@ public const i32 POLLFD_EVENTS_OFFSET = 4
 ##: The byte offset of `revents`, an `i16`. :##
 public const i32 POLLFD_REVENTS_OFFSET = 6
 
+# posix_spawn(3), and the C pointer
+
+##: The size of `posix_spawn_file_actions_t` in bytes. :##
+public const i32 SPAWN_FILE_ACTIONS_SIZE = 80
+
+##: The size of a pointer in bytes. :##
+public const i32 POINTER_SIZE = 8
+
 # Terminals
 
 ##: `ioctl` request: read the size of the terminal, a `struct winsize`. :##
-public const i32 TIOCGWINSZ = 21523
+public const i32 TIOCGWINSZ = 0x5413
 
 # errno numbers
 

@@ -348,7 +348,8 @@ there is no variant for it.
 of the current process. Two `tmpfile()` streams hold the standard output and the standard
 error of the child, so a program with much output cannot block. `waitpid` waits for the
 child; a wait that a signal stops (`EINTR`) is done again. Then `run` reads each stream
-from the start. A `tmpfile()` stream can always seek, so a failure of `fseek`, `ftell` or
+from the start, the standard output first. When the standard output is not UTF-8, `run` does
+not read the standard error. A `tmpfile()` stream can always seek, so a failure of `fseek`, `ftell` or
 `fread` stops the program with [`RE2026`](../../error-catalog.md#re2026).
 
 Because arguments are passed as a real argv vector rather than through a shell, there is no
@@ -460,8 +461,9 @@ fn main() i32:
 
 The module calls the same POSIX functions on each platform: `getcwd()`, `chdir()`,
 `getpid()`, `getuid()`, `exit()`, and for `run` the functions `posix_spawnp()`,
-`waitpid()` and the `tmpfile()` streams. `PATH_MAX`, `EINTR`, the `fseek` whences and the
-errno numbers come from `<sys/platform>`, one file for each platform.
+`waitpid()` and the `tmpfile()` streams. `PATH_MAX`, `EINTR`, the `fseek` whences, the size
+of a pointer, the size of `posix_spawn_file_actions_t` and the errno numbers come from
+`<sys/platform>`, one file for each platform.
 
 ### macOS (darwin)
 

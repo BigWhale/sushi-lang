@@ -1,0 +1,14 @@
+# `run` of a program that does not exist gives `SpawnFailed`, closes its two capture
+# streams and frees its blocks.
+# EXPECT_STDOUT_EXACT: "spawn failed\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <sys/process>
+
+fn main() i32:
+    match run("definitely_not_a_program_xyz", "x"):
+        Result.Err(ProcessError.SpawnFailed) -> println("spawn failed")
+        Result.Err(e) -> println("other: {e}")
+        Result.Ok(out) -> println("ok {out.exit_code}")
+    return 0

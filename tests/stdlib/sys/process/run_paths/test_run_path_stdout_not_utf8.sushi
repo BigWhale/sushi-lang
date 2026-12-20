@@ -1,0 +1,18 @@
+# A standard output that is not UTF-8 gives `InvalidUtf8` with its own offset, also when the
+# standard error is not UTF-8. `run` closes its two capture streams.
+# EXPECT_STDOUT_EXACT: "stdout: utf8 at 2\nboth: utf8 at 3\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+use <sys/process>
+
+fn show(string label, string script) ~:
+    match run("sh", "-c", script.clone()):
+        Result.Err(ProcessError.InvalidUtf8(at)) -> println("{label}: utf8 at {at}")
+        Result.Err(e) -> println("{label}: other: {e}")
+        Result.Ok(out) -> println("{label}: ok {out.exit_code}")
+
+fn main() i32:
+    show("stdout", "printf 'ab\\377'; printf fine 1>&2")
+    show("both", "printf 'abc\\377'; printf 'a\\377' 1>&2")
+    return 0

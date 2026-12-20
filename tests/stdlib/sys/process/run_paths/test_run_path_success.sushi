@@ -1,0 +1,18 @@
+# `run` on the success path gives the exit code and the two texts, closes its two capture
+# streams and frees its blocks. The guard mode checks that no block is too small.
+# EXPECT_STDOUT_EXACT: "0 [out] [err]\n0 [] []\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OPEN_FDS: true
+# EXPECT_NO_OVERREAD: true
+use <sys/process>
+
+fn show(Result@(ProcessOutput, ProcessError) got) ~:
+    match got:
+        Result.Ok(out) -> println("{out.exit_code} [{out.stdout_text}] [{out.stderr_text}]")
+        Result.Err(e) -> println(e)
+
+fn main() i32:
+    show(run("sh", "-c", "printf out; printf err 1>&2"))
+    show(run("true"))
+    return 0
