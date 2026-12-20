@@ -1,9 +1,9 @@
 ##:
 collections/strings -- the Sushi half of the string module, opt in with `use <collections/strings>`.
 
-The module has two halves. The built-in string methods (`len`, `split`, `trim` and the
+The module has two halves. The built-in string methods (`len`, `split`, `find` and the
 others) are compiled into the stdlib bitcode; the methods of this file (`upper`,
-`starts_with`, `parse_i64` and the others) and the number formatters ship as Sushi source.
+`trim`, `parse_i64` and the others) and the number formatters ship as Sushi source.
 One import gives both halves. Every method here is bare and total, so a call gives the value
 directly, with no `??`. The import also gives `StringBuilder` of
 `<collections/string_builder>`, through a `public use`.
@@ -214,13 +214,11 @@ An empty `t` gives the text unchanged.
 :##
 public extend string trim_start_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 k = 0
+    let i64 start = 0
     if (m > 0):
-        while (self.as_bytes().eq_range(k * m, t.as_bytes())):
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[k * t.len()..]
+        while (self.as_bytes().eq_range(start, t.as_bytes())):
+            start := start + m
+    return self.__sushi_byte_view(start, self.size() - start)
 
 ##:
 Removes every repeat of `t` at the end of the text.
@@ -236,13 +234,11 @@ An empty `t` gives the text unchanged.
 :##
 public extend string trim_end_matches(string t) peek string:
     let i64 m = t.size()
-    let i64 k = 0
+    let i64 end = self.size()
     if (m > 0):
-        while (self.as_bytes().eq_range(self.size() - (k + 1) * m, t.as_bytes())):
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[0..self.len() - k * t.len()]
+        while (self.as_bytes().eq_range(end - m, t.as_bytes())):
+            end := end - m
+    return self.__sushi_byte_view(0, end)
 
 ##:
 Removes every repeat of `t` at the start and at the end of the text.
@@ -339,19 +335,17 @@ public extend string trim_start_chars(string set) peek string:
     if (set.is_empty()):
         return self
     let i64 size = self.size()
-    let i64 k = 0
+    let i64 start = 0
     if (set.is_ascii() or self.is_ascii()):
         let u8[] bytes = self.as_bytes()
-        while (k < size and holds_byte(set, bytes[k])):
-            k := k + 1
+        while (start < size and holds_byte(set, bytes[start])):
+            start := start + 1
     else:
         foreach(c in self.chars()):
             if (not in_set(set, c)):
                 break
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[k..]
+            start := start + c.utf8_len()
+    return self.__sushi_byte_view(start, size - start)
 
 ##:
 Removes the characters of `set` at the end of the text.
@@ -371,12 +365,10 @@ public extend string trim_end_chars(string set) peek string:
     if (set.is_empty()):
         return self
     let i64 end = self.size()
-    let i64 k = 0
     if (set.is_ascii() or self.is_ascii()):
         let u8[] bytes = self.as_bytes()
         while (end > 0 and holds_byte(set, bytes[end - 1])):
             end := end - 1
-            k := k + 1
     else:
         let u8[] bytes = self.as_bytes()
         while (end > 0):
@@ -384,10 +376,7 @@ public extend string trim_end_chars(string set) peek string:
             if (not holds_char_bytes(set, bytes[at..end])):
                 break
             end := at
-            k := k + 1
-    if (k == 0):
-        return self
-    return self[0..self.len() - k]
+    return self.__sushi_byte_view(0, end)
 
 ##:
 Removes the characters of `set` at the start and at the end of the text.
@@ -641,6 +630,65 @@ public extend string sright(i64 n) peek string:
     if (n > 0):
         first := count - n
     return self[first..]
+
+##:
+Removes the white space at the start of the text.
+
+White space is the bytes 9 to 13 and 32, as for `trim`.
+
+- Returns: A view of the text without the leading white space.
+- Example:
+  ```sushi
+  println("  Mostly Harmless".tleft())
+  ```
+:##
+public extend string tleft() peek string:
+    let u8[] bytes = self.as_bytes()
+    let i64 size = bytes.len()
+    let i64 start = 0
+    while (start < size and bytes[start].is_ascii_space()):
+        start := start + 1
+    return self.__sushi_byte_view(start, size - start)
+
+##:
+Removes the white space at the end of the text.
+
+White space is the bytes 9 to 13 and 32, as for `trim`.
+
+- Returns: A view of the text without the trailing white space.
+- Example:
+  ```sushi
+  println("Mostly Harmless  ".tright())
+  ```
+:##
+public extend string tright() peek string:
+    let u8[] bytes = self.as_bytes()
+    let i64 end = bytes.len()
+    while (end > 0 and bytes[end - 1].is_ascii_space()):
+        end := end - 1
+    return self.__sushi_byte_view(0, end)
+
+##:
+Removes the white space at the start and at the end of the text.
+
+White space is the bytes 9 to 13 and 32. A no-break space (U+00A0) and the other Unicode
+white space stay.
+
+- Returns: A view of the text without the leading and the trailing white space.
+- Example:
+  ```sushi
+  println("  Mostly Harmless  ".trim())
+  ```
+:##
+public extend string trim() peek string:
+    let u8[] bytes = self.as_bytes()
+    let i64 start = 0
+    let i64 end = bytes.len()
+    while (start < end and bytes[start].is_ascii_space()):
+        start := start + 1
+    while (end > start and bytes[end - 1].is_ascii_space()):
+        end := end - 1
+    return self.__sushi_byte_view(start, end - start)
 
 ##: The largest byte count of a text. The `i64` maximum above it is no length. :##
 const i64 MAX_BYTES = 9223372036854775806

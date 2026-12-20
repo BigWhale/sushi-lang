@@ -1,0 +1,25 @@
+# The three trims, with no import. White space is the bytes 9 to 13 and 32 only: a NUL byte, the
+# byte 8, the byte 14 and the no-break space (U+00A0) stay. The answer is a view with the ASCII
+# bit of the text.
+# EXPECT_STDOUT_EXACT: "[é b] 8 6\n[é b] [é b  ] [  é b]\n[] [] []\n[] [] []\n[ab] [ab] [ab]\n5 5\n3 3\n5 5 5\ntrue true false\nPrefect\n"
+# EXPECT_NO_LEAKS: true
+fn show(string s) ~:
+    println("[{s.trim()}] [{s.tleft()}] [{s.tright()}]")
+
+fn main() i32:
+    let string mixed = " \t\né b\r "
+    println("[{mixed.trim()}] {mixed.size() - 1} {mixed.tleft().size()}")
+    show("  é b  ")
+    show(" \t\n\x0b\x0c\r ")
+    show("")
+    show("ab")
+    let string hard = " \u00a0x\u00a0 "
+    println("{hard.trim().size()} {hard.tleft().tright().size()}")
+    println("{" \x00a\x00 ".trim().size()} {"\t\x08a\x0e\n".trim().size()}")
+    println("{"\r a \t b".trim().size()} {"\x0b\x0ca b c".tleft().size()} {"a b c\x0b\x0c".tright().size()}")
+    println("{" a ".trim().is_ascii()} {" ".trim().is_ascii()} {" é ".trim().is_ascii()}")
+    let string owned = "  Ford Prefect  ".clone()
+    let string view = owned.trim()
+    view := view.trim().sright(7)
+    println(view)
+    return 0

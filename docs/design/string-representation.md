@@ -41,7 +41,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `strip_prefix` and `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| `trim`, `tleft`, `tright` and the six trims of a given text (`collections/strings.sushi`) | kept from the source: each answers `__sushi_byte_view(start, size)` of `self`, or `self` |
 | `sleft` and `sright` (`collections/strings.sushi`) | kept from the source: `sleft(n)` answers `get(0, n)`, and `sright(n)` a slice `self[first..]`, or `self` |
 | `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver |
 | `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
@@ -188,7 +189,7 @@ method be written in Sushi over bytes:
 
 - `s.__sushi_byte_view(i64 start, i64 size) string` is a view of `size` bytes of `s` at the
   byte offset `start`. Nothing checks the range, and the caller gives character boundaries.
-  It is a method with a row of `VIEW_ANSWERS`, so its answer has the borrow rules of `trim`.
+  It is a method with a row of `VIEW_ANSWERS`, so its answer has the borrow rules of `strip_prefix`.
 - `__sushi_find_last_bytes(u8[] hay, u8[] needle) i64` is the byte offset of the last match,
   or -1. The needle must not be empty, and nothing checks it.
 
@@ -527,23 +528,24 @@ S8):
 
 `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and `sright` answer a
 view of the receiver: `{data + off, size, flags}` with the owned bit clear and the ASCII
-bit of the receiver. The first five make it with `string_view` (`backend/string_layout.py`).
-`sleft` answers the view of `get(0, n)`, and `sright` a slice. They make no
+bit of the receiver. `strip_prefix` and `strip_suffix` make it with `string_view`
+(`backend/string_layout.py`). The three trims answer `__sushi_byte_view`, `sleft` the view of
+`get(0, n)`, and `sright` a slice. They make no
 copy and call no `malloc`. A miss of `strip_prefix` / `strip_suffix` answers a view of all
 of the receiver (ruling R4). `sleft(n)` / `sright(n)` clamp `n` to `0..len()` (ruling R3).
-The first five are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules
-of the views of `split_once` below apply to them. `sleft` and `sright` are Sushi methods with
-a `peek string` return, as the six trims below are.
+`strip_prefix` and `strip_suffix` are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`),
+so the rules of the views of `split_once` below apply to them. The other five are Sushi methods
+with a `peek string` return, as the six trims below are. White space of the three trims is
+`u8.is_ascii_space()`: the bytes 9 to 13 and 32.
 
 The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
 `trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
-that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borrowed
+that answer `peek string`: each returns a byte view of `self` (a borrowed
 return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
-`self` and the text argument, so a call freezes both while the answer lives. A trim that
-removes nothing returns `self` at once, so the slice does not scan a text that is not
-ASCII. When `set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the
+`self` and the text argument, so a call freezes both while the answer lives. A trim counts
+bytes and ends at a character boundary, so the view needs no scan of the characters. When `set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the
 receiver with the bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte,
-so the removed characters are ASCII and their count is the byte count. Else
+so the removed characters are ASCII. Else
 `trim_start_chars` reads the receiver with `chars()` and compares each `char` with each
 `char` of `set`. `trim_end_chars` reads from the end: it finds the first byte of each
 character and searches `set` for the bytes of that character. That search cannot match

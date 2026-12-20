@@ -1,6 +1,6 @@
 # `or_err` takes an owned wrapper, so a view method on its payload is a view of a
 # temporary (#1407).
-# EXPECT_ERROR_CODES_EXACT: CE2437
+# EXPECT_ERROR_CODES_EXACT: CE2444
 
 error E:
     Fail()

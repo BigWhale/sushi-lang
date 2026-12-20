@@ -205,7 +205,7 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in
   `_virtual_units`) holds the methods written in Sushi (`parse_*`,
   `to_hex`/`to_bin`/`to_fixed`, the `trim_*_matches` and `trim_*_chars` methods,
-  `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
+  `trim`, `tleft`, `tright`, `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
   `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`, `repeat`, `pad_left`,
   `pad_right`, and `join` of a `string[]`). A new string method goes in the Sushi half, and
   a name is in one half only (CE2097). `TWO_HALF_MODULES` in

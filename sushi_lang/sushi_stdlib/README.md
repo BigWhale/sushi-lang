@@ -6,7 +6,7 @@ know which one your change belongs to before you start.
 ## 1. Compiled IR generators (`src/`)
 
 The one bitcode unit left, `collections/strings`, is Python code under `src/` that
-builds LLVM IR directly with `llvmlite.ir` (see e.g. `src/collections/strings/methods/trim.py`). These are
+builds LLVM IR directly with `llvmlite.ir` (see e.g. `src/collections/strings/methods/search.py`). These are
 NOT interpreted at compile time per-program — `build.py` runs them once to produce
 per-platform bitcode:
 

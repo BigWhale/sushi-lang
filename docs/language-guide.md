@@ -1724,7 +1724,7 @@ extend i32 hash() u64:      # error [CE2097]: method 'hash()' collides
     return 1 as u64         #                 with the built-in 'i32.hash()'
 ```
 
-This covers every built-in family: the `hash()` and `clone()` the compiler derives for every struct and enum, the primitive and string methods (`to_str`, `to_bits`, `len`, `trim`, ...), the array methods, the methods of `Result`, `Maybe`, `Own`, `List` and `HashMap`, and the methods that a stdlib module written in Sushi declares on a built-in type (`find_from`, `map`, `sort`, `is_ascii_digit`, ...). Pick a different name, or use a perk. When a new release adds a stdlib method on a built-in type, an extension of that name in your program becomes this error.
+This covers every built-in family: the `hash()` and `clone()` the compiler derives for every struct and enum, the primitive and string methods (`to_str`, `to_bits`, `len`, `find`, ...), the array methods, the methods of `Result`, `Maybe`, `Own`, `List` and `HashMap`, and the methods that a stdlib module written in Sushi declares on a built-in type (`find_from`, `map`, `sort`, `is_ascii_digit`, ...). Pick a different name, or use a perk. When a new release adds a stdlib method on a built-in type, an extension of that name in your program becomes this error.
 
 **Perks are the way to replace a built-in**: a perk implementation takes precedence at every layer, by design. `Hashable` is predefined -- it is the contract of the derived `hash()`, and every type with a derived hash satisfies it -- so the implementation below is the override and nothing is declared.
 
