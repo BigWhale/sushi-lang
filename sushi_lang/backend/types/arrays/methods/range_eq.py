@@ -1,4 +1,7 @@
-"""`starts_with(prefix)` and `eq_range(start, other)`: one range comparison, two spellings."""
+"""`starts_with(prefix)` and `eq_range(start, other)`: one range comparison, two spellings.
+
+A `u8` and an `i8` element use `memcmp`; any other element uses the counted walk.
+"""
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
@@ -6,7 +9,8 @@ from llvmlite import ir
 
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.container_walk import emit_container_search
-from .search import _element_equals
+from sushi_lang.sushi_stdlib.src.libc_declarations import declare_libc
+from .search import _BYTES, _element_equals
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -20,8 +24,7 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
 
     `starts_with` is the call with `start` 0. A range outside `0 .. count` answers false
     before any element is read. The bound reads `other_len <= count - start`, so an
-    overflow of `start + other_len` cannot occur. The comparison is the counted search
-    for the first MISMATCH, so it stops there.
+    overflow of `start + other_len` cannot occur.
     """
     builder = codegen.builder
     zero = ir.Constant(count.type, 0)
@@ -40,6 +43,47 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
 
     builder.position_at_end(compare_bb)
 
+    if element_semantic_type in _BYTES:
+        equal_all = _bytes_equal(codegen, data_ptr, start, other_data, other_len)
+    else:
+        equal_all = _elements_equal(codegen, data_ptr, start, other_data, other_len,
+                                    element_semantic_type)
+    compare_pred = builder.block
+    builder.branch(merge_bb)
+
+    builder.position_at_end(merge_bb)
+    answer = builder.phi(ir.IntType(1), name="eq_range_result")
+    answer.add_incoming(ir.Constant(ir.IntType(1), 0), outside_pred)
+    answer.add_incoming(equal_all, compare_pred)
+    return builder.zext(answer, codegen.types.i8, name="eq_range_bool")
+
+
+def _bytes_equal(codegen: 'LLVMCodegen', data_ptr: ir.Value, start: ir.Value,
+                 other_data: ir.Value, other_len: ir.Value) -> ir.Value:
+    """The comparison of one-byte elements with `memcmp`, as an i1. A length of 0 makes no
+    call, because the data pointer of an empty array is NULL."""
+    builder = codegen.builder
+    entry = builder.block
+    with builder.if_then(builder.icmp_signed(">", other_len, ir.Constant(other_len.type, 0),
+                                             name="eq_range_has_bytes")):
+        at = gep_utils.gep_array_element(codegen, data_ptr, start, "eq_range_at")
+        order = builder.call(declare_libc(builder.module, "memcmp"), [at, other_data, other_len],
+                             name="eq_range_order")
+        same = builder.icmp_signed("==", order, ir.Constant(order.type, 0), name="eq_range_same")
+        compared = builder.block
+    equal = builder.phi(ir.IntType(1), name="eq_range_bytes_equal")
+    equal.add_incoming(ir.Constant(ir.IntType(1), 1), entry)
+    equal.add_incoming(same, compared)
+    return equal
+
+
+def _elements_equal(codegen: 'LLVMCodegen', data_ptr: ir.Value, start: ir.Value,
+                    other_data: ir.Value, other_len: ir.Value,
+                    element_semantic_type: 'Type') -> ir.Value:
+    """The comparison of any other element, as an i1: the counted search for the first
+    MISMATCH, so it stops there."""
+    builder = codegen.builder
+
     def differs(other_ptr: ir.Value, index: ir.Value) -> ir.Value:
         at = builder.add(start, index, name="eq_range_at")
         element_ptr = gep_utils.gep_array_element(codegen, data_ptr, at, "eq_range_elem")
@@ -49,12 +93,4 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
 
     mismatch, _ = emit_container_search(codegen, other_data, other_len, differs,
                                         prefix="eq_range")
-    equal_all = builder.not_(mismatch, name="eq_range_equal")
-    compare_pred = builder.block
-    builder.branch(merge_bb)
-
-    builder.position_at_end(merge_bb)
-    answer = builder.phi(ir.IntType(1), name="eq_range_result")
-    answer.add_incoming(ir.Constant(ir.IntType(1), 0), outside_pred)
-    answer.add_incoming(equal_all, compare_pred)
-    return builder.zext(answer, codegen.types.i8, name="eq_range_bool")
+    return builder.not_(mismatch, name="eq_range_equal")

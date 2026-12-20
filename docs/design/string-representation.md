@@ -192,7 +192,8 @@ method be written in Sushi over bytes:
 
 A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
 `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
-and `eq_range` compares the rest. `find_from` is written in this way.
+and `eq_range`, which calls `memcmp` for the same two element types, compares the rest.
+`find_from` is written in this way.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
