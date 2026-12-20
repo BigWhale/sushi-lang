@@ -1,0 +1,16 @@
+# One change that reaches two owning parts is one error.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct Pair:
+    string a
+    string b
+
+fn wipe(poke Pair p) i32:
+    p := Pair(a: "x".clone(), b: "y".clone())
+    return 1
+
+fn main() i32:
+    let Pair p = Pair(a: "abc".clone(), b: "def".clone())
+    match (p.a, p.b, wipe(poke p)):
+        (a, b, n) -> println("{a} {b} {n}")
+    return 0

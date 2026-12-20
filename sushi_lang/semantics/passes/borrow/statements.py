@@ -56,6 +56,9 @@ from .pattern_takes import (
     taken_binders)
 from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
+from .calls import (
+    LaterParts, ReadOperand, copied_at_its_position, logged_changes,
+    reject_binding_read_after_the_change, unchanged_borrowed_roots)
 from .consume import (
     bind, binds_a_bare_literal_string, consume, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
@@ -527,10 +530,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         arms.unhandled(checker, node)
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)
-    for root in leaves(roots) or (node.scrutinee,):
-        arms.check(checker, root)
-        if node.consumes:
-            consume(checker, root)
+    _read_the_roots(checker, node, leaves(roots) or [node.scrutinee])
     owners: dict[LocalId, tuple] = {}
     places: dict[LocalId, tuple[HeldPlace, ...]] = {}
     for arm in node.arms:
@@ -559,6 +559,28 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     if node.consumes:
         change_by_a_drop(checker, read_type(checker, node.scrutinee), node.loc,
                          "end the `match` that takes the value")
+
+
+def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
+                    roots: Sequence[e.ShirExpr]) -> None:
+    """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
+    its position. Any other match reads a leaf that owns, or that views what owns, where it
+    is, after the last leaf ran: a change of its owner in a later leaf is CE2412, and a move
+    of a whole local is CE2401. A plain leaf has no check."""
+    read: list[tuple[e.ShirExpr, frozenset]] = []
+    with logged_changes(checker) as changes, LaterParts(
+            checker, changes, reader=lambda: "match (...)") as parts:
+        for root in roots:
+            arms.check(checker, root)
+            parts.report_moves()
+            if node.consumes:
+                consume(checker, root)
+            elif not copied_at_its_position(checker, root):
+                read.append((root, unchanged_borrowed_roots(checker, (root,))))
+                parts.add(ReadOperand(root, len(changes)))
+        for root, unchanged in read:
+            reject_binding_read_after_the_change(checker, root, unchanged)
+        parts.report(lambda operand: changes[operand.mark:])
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]

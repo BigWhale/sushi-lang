@@ -1,0 +1,53 @@
+# A call in a later part rebinds a `var`, and each of these expressions reads the `var`, or a
+# view of it, after that part: an operator, an index, a slice, a repeat and a tuple literal
+# under a `match`. Each function holds one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+
+var string word = "mostly"
+
+fn answer() string:
+    word := "harmless and long enough for the heap".clone()
+    return "answer".clone()
+
+fn number() i64:
+    word := "harmless and long enough for the heap".clone()
+    return 1
+
+fn operator_of_a_view() bool:
+    let string v = word.trim()
+    return v == answer()
+
+fn operator_of_the_var() bool:
+    return word == answer()
+
+fn index_of_a_view() char:
+    let string v = word.trim()
+    return v[number()]
+
+fn slice_of_a_view() i64:
+    let string v = word.trim()
+    let string u = v[0..number()]
+    return u.len()
+
+fn slice_of_the_var() i64:
+    return word[0..number()].len()
+
+fn repeat_of_a_view() i64:
+    let string v = word.trim()
+    let string[] r = from([v; number()])
+    return r.len()
+
+fn part_of_a_view() i64:
+    let string v = word.trim()
+    match (v, answer()):
+        (a, b) -> return a.len() + b.len()
+
+fn part_of_the_var() i64:
+    match (word, number()):
+        (a, n) -> return a.len() + n
+
+fn main() i32:
+    println("{operator_of_a_view()} {operator_of_the_var()} {index_of_a_view()}")
+    println("{slice_of_a_view()} {slice_of_the_var()} {repeat_of_a_view()}")
+    println("{part_of_a_view()} {part_of_the_var()}")
+    return 0

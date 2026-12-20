@@ -1,0 +1,13 @@
+# A later part calls a function that rebinds the `var` of an earlier part.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string word = "mostly"
+
+fn bump() string:
+    word := "harmless and long enough for the heap".clone()
+    return "answer".clone()
+
+fn main() i32:
+    match (word, bump()):
+        (a, b) -> println("{a} {b}")
+    return 0

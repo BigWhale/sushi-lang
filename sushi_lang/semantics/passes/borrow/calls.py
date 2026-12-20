@@ -899,10 +899,11 @@ def reject_borrow_read_by_the_change(checker: 'BorrowChecker', values: Sequence[
 
 def reject_binding_read_after_the_change(checker: 'BorrowChecker', value: e.ShirExpr,
                                          unchanged: frozenset) -> None:
-    """CE2412: the base of an index or a slice, or the value of a repeat, reads a binding
-    whose owner the index, a bound or the count changed. The expression reads it after that
-    part, so the read is a later use (#1609). The report spends the invalidation, so an outer
-    call or interpolation that reads the same binding gives no second error."""
+    """CE2412: the base of an index or a slice, the value of a repeat, the left operand of
+    an operator or a part of a matched tuple literal reads a binding whose owner a later part
+    changed. The expression reads it after that part, so the read is a later use (#1609).
+    The report spends the invalidation, so an outer call or interpolation that reads the same
+    binding gives no second error."""
     local, state = _arg_root(checker, value)
     if state is not None and local in unchanged and state.invalidated_at is not None:
         emit_use_of_invalidated_borrow(checker, state.name, value.loc, state)
