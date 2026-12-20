@@ -1,0 +1,42 @@
+# EXPECT_STDOUT_EXACT: "[abab] yyyyyyyy 300\n[abab] yyyyyyyy 300\n[zzzz] yyyy 300\n"
+# EXPECT_NO_LEAKS
+# After a `poke` borrow the `let` moves the string, so a rebind of the source frees nothing
+# that the new name reads (#1594).
+
+fn grow(poke string s) ~:
+    s := s.repeat(2)
+
+extend string double(poke self) ~:
+    self := self.repeat(2)
+
+fn argument() ~:
+    let string s = "ab"
+    grow(poke s)
+    let string p = s
+    s := "x".repeat(300)
+    let string q = "y".repeat(8)
+    println("[{p}] {q} {s.size()}")
+
+fn receiver() ~:
+    let string s = "ab"
+    s.double()
+    let string p = s
+    s := "x".repeat(300)
+    let string q = "y".repeat(8)
+    println("[{p}] {q} {s.size()}")
+
+fn let_reference() ~:
+    let string s = "ab"
+    if (true):
+        let poke string r = s
+        r := "z".repeat(4)
+    let string p = s
+    s := "x".repeat(300)
+    let string q = "y".repeat(4)
+    println("[{p}] {q} {s.size()}")
+
+fn main() i32:
+    argument()
+    receiver()
+    let_reference()
+    return 0

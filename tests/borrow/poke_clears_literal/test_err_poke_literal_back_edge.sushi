@@ -1,0 +1,14 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405
+# A `poke` borrow at the end of a loop body reaches the `let` of the next round: that
+# `let` and the `poke` after it each read the moved string (#1594).
+
+fn grow(poke string s) ~:
+    s := s.repeat(2)
+
+fn main() i32:
+    let string s = "ab"
+    foreach (_ in 0..2):
+        let string p = s
+        println(p)
+        grow(poke s)
+    return 0

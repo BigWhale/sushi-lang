@@ -1,0 +1,13 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405
+# A `poke` argument can store an owned string, so the later `let` is a move (#1594).
+
+fn grow(poke string s) ~:
+    s := s.repeat(2)
+
+fn main() i32:
+    let string s = "ab"
+    grow(poke s)
+    let string p = s
+    s := s.concat("x".repeat(300))
+    println("{s.size()} [{p}]")
+    return 0

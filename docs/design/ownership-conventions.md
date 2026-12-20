@@ -159,6 +159,7 @@ string literal (`let string s = "hi"`) owns nothing — it points into `.rodata`
 `owned` bit clear — so classifying it as PLAIN for *that binding* is exact, not an approximation.
 This is "option B": the flag (`BorrowState.owns_no_heap`) is recorded on the binding by the borrow
 checker, re-derived on every rebind (never inherited — a rebound string may now own a heap buffer),
+cleared by every `poke` borrow of the binding (the borrow can store an owned string in it),
 and is invisible to `owns_resource`/`type_class_of`, which always answer MOVE for `BuiltinType.STRING`.
 It is a binding-level fact because `BuiltinType.STRING` is a bare enum member with nowhere to carry
 a per-value flag, unlike `FunctionType`, which is a dataclass and carries `captures` the same way.

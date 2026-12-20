@@ -47,6 +47,10 @@ All notable changes to Sushi Lang will be documented in this file.
   and a type argument in an error position (CE2084). `Box(w)` with a `w` of an unknown type gives
   CE2001, which CE0000 hid before. A generic body that no code calls is checked too, so a
   construction there that breaks a constraint is now an error.
+- **A `poke` borrow of a string bound to a literal makes a later `let p = s` a move (#1594).**
+  After `let string s = "ab"`, a `poke s` argument, a `poke self` call, a `let poke` or a `poke`
+  binder can store an owned string in `s`. The compiler still copied `s` as a literal, so a
+  rebind of `s` freed the memory that `p` reads. A use of `s` after the move is now CE2405.
 
 ## [0.20.2] - 2026-12-19
 

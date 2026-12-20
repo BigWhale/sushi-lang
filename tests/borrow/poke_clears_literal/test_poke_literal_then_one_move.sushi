@@ -1,0 +1,35 @@
+# EXPECT_STDOUT_EXACT: "[abab]\n[cdcd]\n[zzzz]\n[ef] [ef]\n"
+# EXPECT_NO_LEAKS
+# A literal local takes an owned string through a `poke` borrow, then one move gives it on.
+# A rebind to a literal after the borrow makes the local free to copy again (#1594).
+
+fn grow(poke string s) ~:
+    s := s.repeat(2)
+
+extend string double(poke self) ~:
+    self := self.repeat(2)
+
+fn main() i32:
+    let string a = "ab"
+    grow(poke a)
+    let string pa = a
+    println("[{pa}]")
+
+    let string b = "cd"
+    b.double()
+    let string pb = b
+    println("[{pb}]")
+
+    let string c = "gh"
+    if (true):
+        let poke string r = c
+        r := "z".repeat(4)
+    let string pc = c
+    println("[{pc}]")
+
+    let string d = "xy"
+    grow(poke d)
+    d := "ef"
+    let string pd = d
+    println("[{pd}] [{d}]")
+    return 0
