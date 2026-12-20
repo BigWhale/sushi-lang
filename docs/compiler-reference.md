@@ -53,7 +53,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--no-verify`       | Do not verify the LLVM IR before and after optimization |
 | `-L DIR`            | Add `DIR` to the directories where the linker looks for the library of a `link` clause; repeatable ([FFI](ffi.md#linking-an-external-library)) |
 | `--keep-object`     | Keep the `.o` file after the link (add `--no-incremental` for a program of more than one unit) |
-| `--build-stdlib`    | Build the standard library bitcode again, from its generators |
+| `--build-stdlib`    | Write the stdlib build marker and symbol list again |
 | `--lib`             | Compile to a library (`.slib`) instead of an executable |
 | `--lib-version X.Y.Z` | Version of the library being built                |
 | `--lib-info FILE`   | Print the metadata report of a `.slib` file        |
@@ -430,8 +430,7 @@ object and its record stay in the project cache, in
 `__sushi_cache__/reuse/<global_key>/`. Its key holds the digest of the `.slib`, so a new
 version of the library is checked again.
 
-The objects of the stdlib modules that the compiler generates in Python (`.bc`) are in the
-same directory.
+The objects of the reused stdlib modules are in the same directory.
 
 `--clean-cache` removes the project cache only. To clear the per-user cache, delete the
 directory:

@@ -3,44 +3,42 @@
 Standard library implementation. Two unrelated delivery mechanisms live here —
 know which one your change belongs to before you start.
 
-## 1. Compiled IR generators (`src/`)
+## 1. Shared helpers (`src/`)
 
-No bitcode unit is left. The twelve string
-methods that stay generated are backend emitters (`backend/runtime/string_methods.py`),
-emitted in each module that calls them. `src/` keeps the shared helpers that those
-emitters and the backend import. `build.py` writes the per-platform output:
+The stdlib has no bitcode unit and no Python generator of a module. The twelve string
+methods that the back end emits are in `backend/runtime/string_methods.py`, emitted in
+each module that calls them. `src/` keeps the shared helpers that those emitters and the
+rest of the back end import (`string_helpers.py`, `results.py`, `type_definitions.py`,
+the libc signatures and `_platform/`). `build.py` writes the per-platform output:
 
 ```
 sushi_stdlib/
-  src/            generators: collections/, _platform/
+  src/            shared helpers: _platform/ and the files above
   src_sushi/      bundled real-Sushi source modules (see section 2)
-  dist/<platform>/  symbols.json: what the .bc files DEFINE (none now)
+  dist/<platform>/  symbols.json: the generated symbols (empty now)
   build.py        writes dist/<platform>/symbols.json
 ```
 
 `symbols.json` is read by CE5013, which refuses an `unsafe external "C"` that names a
-symbol this build defines. A generated symbol is in no semantic table, so the list is
-harvested where the bitcode is written and never kept by hand (#472). The three symbols
-the backend emits INLINE are in no `.bc` at all; they are named in
+symbol this build defines. The list is empty now. The symbols that the back end emits
+INLINE (`STRING_METHOD_SYMBOLS` and others) are named in
 `sushi_lang/semantics/externs_manifest.py`.
 
-`dist/` is a build artifact (not authoritative — regenerate, don't hand-edit).
-`sushi_lang/backend/stdlib_builder.py` keeps it fresh automatically: it hashes all
-generator sources via `compute_stdlib_source_fingerprint()`
+`dist/` is a build artifact (not authoritative: regenerate, do not hand-edit).
+`sushi_lang/backend/stdlib_builder.py` keeps it fresh automatically: it hashes the
+sources of `src/` via `compute_stdlib_source_fingerprint()`
 (`sushi_lang/compiler/fingerprint.py`) against a per-platform marker and rebuilds
-on mismatch, or when `symbols.json` is absent, so editing a generator is picked up on the next `./sushic` invocation
-with no manual step. `./sushic --build-stdlib` forces a rebuild regardless of the
-fingerprint.
+on mismatch, or when `symbols.json` is absent. `./sushic --build-stdlib` forces a rebuild
+regardless of the fingerprint.
 
-Only `darwin` and `linux` are built today (`dist/` currently has only `darwin/`
-present locally). `src/_platform/` splits OS-specific declarations into
-`darwin/` and `linux/`, dispatched via `get_platform_module()`; no
+Only `darwin` and `linux` are built today. `src/_platform/` splits OS-specific
+declarations into `darwin/` and `linux/`, dispatched via `get_platform_module()`; no
 `windows/` yet (future work).
 
 ## 2. Bundled Sushi-source modules (`src_sushi/`)
 
 A small second class of stdlib module ships as plain `.sushi` source, parsed and
-compiled like user code instead of precompiled to bitcode. Among them:
+compiled like user code. Among them:
 
 - `collections/iter` (`src_sushi/collections/iter.sushi`) — generic combinators
   (`map`/`filter`/`fold`); nothing is emitted unless a program instantiates one.
@@ -50,7 +48,7 @@ compiled like user code instead of precompiled to bitcode. Among them:
   exactly as they do between user units.
 - `toolchain/slib` (`src_sushi/toolchain/slib.sushi`) — a `.slib` metadata
   reader on top of the decoder, and the first source module that imports
-  another source module (`encoding/msgpack`) plus a `.bc` module (`io/files`);
+  another source module (`encoding/msgpack`) and `io/files`;
   the injection fixpoint in `compiler/pipeline.py` resolves both.
 - `toolchain/unicode` (`src_sushi/toolchain/unicode.sushi`) — the reader of the
   Unicode Character Database files and the writer of `cli/unicode_tables` and of the
@@ -73,39 +71,34 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `math` (`src_sushi/math.sushi`) — all of `<math>`: the `f64` functions (each
   one calls an LLVM intrinsic or the C library through an `unsafe external`
   block), the constants `PI`, `E` and `TAU`, and the methods `abs`, `min`, `max`
-  and `divmod` on the number types. It has no `.bc`, so it is in `_virtual_units`.
+  and `divmod` on the number types.
 - `math/int` (`src_sushi/math/int.sushi`) — the integer helpers on the eight
   integer types: `gcd`, `lcm`, `checked_lcm`, the `pow` family, `clamp` and
   `swap_bytes`. They are methods of built-in types, so
-  a program loads the module only when it calls one. It has no `.bc`, so it is
-  in `_virtual_units`.
+  a program loads the module only when it calls one.
 - `random` (`src_sushi/random.sushi`) — all of `<random>`: `rand`, `rand_f64`,
   `rand_range` and `srand`, over `random()` and `srandom()` of the C library
-  through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
+  through an `unsafe external` block.
 - `random/secure` (`src_sushi/random/secure.sushi`) — all of `<random/secure>`:
   `fill_secure`, `secure_bytes` and `secure_u64`, over `getentropy()` of the C library
-  through an `unsafe external` block. It has no `.bc`, so it is in `_virtual_units`.
+  through an `unsafe external` block.
 - `time` (`src_sushi/time.sushi`) — all of `<time>`: `sleep`, `now`,
   `monotonic_ns`, `now_ns`, `Duration` and `Instant`, over `nanosleep()` and
   `clock_gettime()` of the C library through an `unsafe external` block. It
   reads the clock ids, the `timespec` size and `EINTR` from `<sys/platform>`. It
-  has no `.bc`, so it is in `_virtual_units`.
 - `time/date` (`src_sushi/time/date.sushi`) — all of `<time/date>`: `DateTime`
   (UTC only), `Weekday` and `DateError`. It imports `<time>` for `Duration` and
-  `now_ns()`, and calls no C function. It has no `.bc`, so it is in
-  `_virtual_units`.
+  `now_ns()`, and calls no C function.
 - `sys/env` (`src_sushi/sys/env.sushi`) — all of `<sys/env>`: `getenv` and
   `setenv`, over `getenv()` and `setenv()` of the C library through an
-  `unsafe external` block. It reads `ENOMEM` from `<sys/platform>`. It has no
-  `.bc`, so it is in `_virtual_units`.
+  `unsafe external` block. It reads `ENOMEM` from `<sys/platform>`.
 - `sys/process` (`src_sushi/sys/process.sushi`) — all of `<sys/process>`:
   `run`, `exit`, `getpid`, `getuid`, `chdir` and `getcwd` call the C library
   through an `unsafe external` block, and the module declares `ProcessError`
   and `ProcessOutput`. `chdir` and `getcwd` answer `FileError` through
   `FileError.from_errno` of `io/error`. `getcwd` reads `PATH_MAX`, and `run`
   reads `EINTR`, the `fseek` whences, `POINTER_SIZE` and
-  `SPAWN_FILE_ACTIONS_SIZE`, from `<sys/platform>`. It has no
-  `.bc`, so it is in `_virtual_units`.
+  `SPAWN_FILE_ACTIONS_SIZE`, from `<sys/platform>`.
 - `cli/args` (`src_sushi/cli/args.sushi`) — a command-line parser with the GNU rules:
   a `Command` table, `parse` and `parse_or_exit`, `Matches`, the generated help and the
   usage errors.
@@ -113,7 +106,7 @@ compiled like user code instead of precompiled to bitcode. Among them:
   `paint`, and the size of the window with `ioctl(TIOCGWINSZ)` from `<sys/platform>`),
   `Style` and `Colour`, and `graphemes`, `width`, `width_cjk`, `visible_width`,
   `truncate`, `truncate_with`, `pad_right` and `pad_left`. It reads its Unicode data from
-  `cli/unicode_tables`. It has no `.bc`, so it is in `_virtual_units`.
+  `cli/unicode_tables`.
 - `cli/unicode_tables` (`src_sushi/cli/unicode_tables.sushi`) — GENERATED by
   `toolchain/bin/unicode-tables`; data only. Only `cli/term` uses it. Do not edit it by
   hand: `tests/unit/test_unicode_table_hash.py` fails on a hand edit.
@@ -137,7 +130,7 @@ compiled like user code instead of precompiled to bitcode. Among them:
 - `io/files` (`src_sushi/io/files.sushi`) — all of `<io/files>`: every function calls the C
   library through an `unsafe external` block and reads platform values from
   `<sys/platform>`. `fd_write_str` writes the string's bytes through `as_bytes()` with no
-  copy (#1359). It has no `.bc`, so it is in `_virtual_units`.
+  copy (#1359).
 - `text/ascii` (`src_sushi/text/ascii.sushi`) — the home of the page of the
   ASCII methods of `u8`. The methods are built in
   (`backend/types/primitives/chars.py`), so the module declares nothing.
@@ -149,9 +142,9 @@ deleted from the compiler for exactly this reason (see
 
 Registration is two entries per module: `SOURCE_STDLIB_MODULES`
 (`sushi_lang/semantics/stdlib_registry.py`) maps the import path to the bundled
-file, and `_virtual_units` (`sushi_lang/backend/stdlib_linker.py`) tells the
-linker the module has no `.bc`. Use this path for stdlib code that is generic
-(an IR generator would hand-emit a monomorphization scheme the generic pipeline
+file, and `_virtual_units` (`sushi_lang/backend/stdlib_linker.py`) lists every
+stdlib module. Use this path for stdlib code that is generic
+(a hand-emitted IR would repeat the monomorphization that the generic pipeline
 does for free) or that is simply better written in Sushi than in llvmlite calls.
 
 ## Registry (`sushi_lang/semantics/stdlib_registry.py`)

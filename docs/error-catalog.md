@@ -94,7 +94,7 @@ A struct and an enum share one type name for the whole program. The compiler ref
 
 **Help:** `re-run with --traceback for the full Python traceback, then please report it`
 
-A generator under sushi\_stdlib/src failed to produce the standard library bitcode.
+The stdlib build failed to write its marker or the list of generated symbols.
 
 ### CE0008 {#ce0008}
 

@@ -811,7 +811,7 @@ match "3.14".to_f64():
 
 ## Methods written in Sushi
 
-The module has two halves. Most of the methods above are built into the stdlib bitcode. The
+The module has two halves. Most of the methods above are emitted by the back end. The
 methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
 `to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `sleft`, `sright`, `repeat`,
 `pad_left`, `pad_right` and `join`, are written in Sushi

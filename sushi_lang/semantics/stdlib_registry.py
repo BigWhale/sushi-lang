@@ -13,10 +13,10 @@ if TYPE_CHECKING:
 
 
 # Bundled Sushi-SOURCE stdlib modules: `use <path>` maps to a .sushi file that is
-# parsed and merged as an ordinary compilation unit (no .bc). Its generic free
+# parsed and merged as an ordinary compilation unit. Its generic free
 # functions are collected and monomorphized like any user generic -- nothing is
-# emitted unless a program instantiates one. Distinct from the .bc virtual-unit table
-# in stdlib_linker.
+# emitted unless a program instantiates one. `stdlib_linker._virtual_units` is the list
+# of the stdlib modules.
 _SRC_SUSHI_ROOT = Path(__file__).resolve().parent.parent / "sushi_stdlib" / "src_sushi"
 
 # A module whose file differs per platform and architecture (#1089). The compiler has

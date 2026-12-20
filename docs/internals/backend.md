@@ -387,10 +387,9 @@ PYTHONHASHSEED=0 ./sushic --dump-ll --opt O2 program.sushi > optimized.ll
 
 **File:** `backend/driver.py`
 
-- **Monolithic path.** `compile_multi_unit` builds one module. The stdlib bitcode is
-  parsed with `llvm.parse_bitcode` and linked in with `link_in`. The target machine emits
+- **Monolithic path.** `compile_multi_unit` builds one module. The target machine emits
   one object (`emit_object`), and `link_object_files` links it.
-- **Incremental path.** Each unit and each bitcode stdlib module is
+- **Incremental path.** Each unit is
   compiled to its own cached object (`compiler/cache.py`), and `link_object_files` links
   all of them.
 

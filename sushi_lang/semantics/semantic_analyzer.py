@@ -172,7 +172,8 @@ class SemanticAnalyzer:
         self._refused_pack_bodies: list[str] = []
         self._refused_receivers = 0
         self._refused_type_params = 0
-        # What the stdlib generators define, read from the manifest their build writes.
+        # The generated symbols, read from the manifest that the stdlib build writes (the
+        # back end emits them: `STRING_METHOD_SYMBOLS`).
         # A NAME list and nothing else: no semantic table holds these symbols, which is
         # why CE5013 could not see them (#472).
         self.generated_symbols = generated_symbols

@@ -71,7 +71,7 @@ when you add or change a flag, change the driver, compare IR, or build a library
   a marked signed `/` or `%` gives the wrapped answer for a divisor of -1.
 - The compiler's own arithmetic has no mark and is never checked.
 - The mode is in `CacheManager.global_key`. A stdlib Sushi module compiles with the mode
-  of the program. The stdlib generators are prebuilt and do not follow it.
+  of the program.
 - With `--lib-info` the flag warns CW0003.
 
 ## Link-time optimization
@@ -113,8 +113,8 @@ unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
   else.
 - The grammar tables are in `grammar/` (`internals/parser.py:grammar_cache_dir`).
 - The stdlib objects are in `stdlib/<global_key>/` (`CacheManager.user_stdlib_path`):
-  the object and the record of each reused bundled stdlib unit (`semantics/unit_reuse.py`),
-  and the objects of the stdlib generators. The user units stay in `__sushi_cache__/`.
+  the object and the record of each reused bundled stdlib unit (`semantics/unit_reuse.py`).
+  The user units stay in `__sushi_cache__/`.
   `SUSHI_GRAMMAR_CACHE_DIR` still overrides that one directory, and `off` turns it off.
 - `SUSHI_HOME` moves the tree for a test or CI. The fork server compares it, with `HOME`,
   before it reuses a warm child (`tests/fork_server.py:IMPORT_TIME_ENV`).

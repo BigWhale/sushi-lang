@@ -466,8 +466,8 @@ def _set_weak_odr_on_inline_runtime(module: ir.Module) -> None:
     """Set weak_odr linkage on inline-defined runtime functions.
 
     Each unit optimizes its module before link time in an incremental build. At O1 and
-    higher, GlobalDCE removes an unreferenced linkonce_odr body, which breaks a
-    precompiled stdlib bitcode unit that calls the symbol without defining it (#1358).
+    higher, GlobalDCE removes an unreferenced linkonce_odr body, which breaks another unit
+    that calls the symbol without defining it (#1358).
     weak_odr keeps the body across GlobalDCE and lets the linker merge duplicate copies.
     The set is `semantics/externs_manifest.py`'s: one list, read here for linkage and
     by CE5013 to refuse an `unsafe external` that names one (#472).

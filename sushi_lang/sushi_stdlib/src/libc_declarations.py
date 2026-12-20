@@ -1,7 +1,7 @@
 """C Library Function Declarations
 
 `LIBC_SIGNATURES` (`libc_signatures.py`) is the one table of every libc symbol that the
-compiler declares: the stdlib generators and the back-end runtime both read it through
+compiler declares: the back end and its runtime read it through
 this module, and the semantic side reads the reserved signatures (`malloc`, `free`,
 `exit`) from it (#1099).
 

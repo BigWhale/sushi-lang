@@ -79,7 +79,10 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`contains`, `find`, `find_last`, `count` and `replace` of a `string` are written in Sushi.**
   The answers do not change, and they need no import, as before. `replace` makes one pass, and a
   search in a text with many first bytes of the needle calls `memchr` less often: at `--opt O2`
-  the two take less time. A call on a text of a few bytes takes 1 to 3 ns more.
+  the two take less time. A call on a text of a few bytes takes 1 to 3 ns more at `--opt O2`, and
+  1.2 to 2.2 times the old time at the default level. A long text takes the same time or less.
+  `replace` of a result that is over the memory limit stops with RE2021 now. The old
+  function gave a saturated size.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
   programs.** `<collections/strings>` declares the two C functions, and a program that calls a
   string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When
@@ -153,7 +156,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `p.right.grow(v.a.trim_chars("x"))`, `p.right.grow(n.trim_chars("y"))` and
   `p.right.grow(x.trim_chars("y"))` were legal. The bare `p.right.grow(n)` was CE2412 before.
   Give the call a value of its own, `p.right.grow(n.trim_chars("y").clone())`, or name the
-  place and not the view: `p.right.grow(p.inn.a.trim_chars("x"))`.
+  place and not the view: `p.right.grow(p.inn.a.trim_chars("x"))`. Some other safe programs
+  stay refused for the same reason (CE2412): `match (xs.iter(), change(poke xs))`,
+  `.n.max(chb(poke xs))` and `v[0].g()[chx(poke b)]`. The repair is the same: `.clone()` on the
+  view, or a `let` of the value before the call.
 - **A lent iterator in a plain argument or a plain receiver borrows the places that it walks.**
   `walk(xs.iter(), nom xs)` and `xs.iter().spend_beside(nom xs)` compiled and read freed memory
   when the callee took `xs` before the walk. They are CE2401 now, also under `take`, `skip`,

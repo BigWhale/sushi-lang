@@ -251,7 +251,9 @@ deriving it in several.
   a receiver until the call returns: `walk(xs.iter().take(2), nom xs)` and
   `xs.iter().spend_beside(nom xs)` are CE2401. `_viewed_places` (`passes/borrow/borrows.py`)
   gives the places of both, each at its field, so `walk(p.left.iter(), poke p.right)` is legal.
-  A `let` that holds a lent iterator is a binding, and a change of its owner ends it. A hole, a base, an operand or a receiver that a later part changes is CE2412
+  A `let` that holds a lent iterator is a binding, and a change of its owner ends it.
+
+  A hole, a base, an operand or a receiver that a later part changes is CE2412
   (`"{s.sleft(2)} {change(poke s)}"`). The order of evaluation decides:
   `"{change(poke s)} {s.sleft(2)}"` is legal and reads the new text. The rule is the same for a
   method of a program, of a perk and of the stdlib. A written `peek` or `poke`, a plain

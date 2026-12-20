@@ -60,12 +60,12 @@ modules that the build loaded for their methods (`one_own_unit`, `compiler/pipel
 | `backend/memory/` | Stack slots and heap calls |
 | `backend/functions/` | Function declarations and the C `main` wrapper |
 | `backend/runtime/` | Runtime support: strings, formatting, runtime errors, closures, libc and user externs |
-| `sushi_stdlib/src/` | Python generators that emit the IR of the bitcode stdlib modules |
+| `sushi_stdlib/src/` | Helpers that the back end shares with the stdlib build (no module of the stdlib is emitted from here) |
 | `sushi_stdlib/src_sushi/` | Stdlib modules written in Sushi, compiled as ordinary units |
 | `packager/` | `nori`, the package manager |
 
-The prebuilt bitcode goes to `sushi_stdlib/dist/<platform>/`. The build of that directory
-is in [Stdlib Build](stdlib-build.md).
+The build writes only a marker and the list of generated symbols to
+`sushi_stdlib/dist/<platform>/`. The build is in [Stdlib Build](stdlib-build.md).
 
 ## Parser
 
@@ -263,16 +263,15 @@ compiler crash is [CE0000](../error-catalog.md#ce0000) and exits with status 2. 
 
 ## Stdlib and libraries
 
-A stdlib module is one of two kinds:
+A stdlib module is Sushi source. The stdlib has no bitcode module and no generator of a
+module. `sushi_stdlib/src/` keeps only the helpers that the back end shares with the
+stdlib build, and `./sushic --build-stdlib` writes the marker and the list of generated
+symbols. The compiler rebuilds a stale marker itself.
 
-- **Bitcode.** A Python generator under `sushi_stdlib/src/` emits the IR, and the build
-  writes `sushi_stdlib/dist/<platform>/<module>.bc`. `./sushic --build-stdlib` rebuilds
-  it at once. The compiler also rebuilds a stale stdlib itself, and the cache key covers
-  the generators.
-- **Sushi source.** A module under `sushi_stdlib/src_sushi/` (for example `<io/fs>`,
-  `<io/buf>`, `<net/tcp>`, `<collections/iter>`) is injected as an ordinary unit. Its
-  name is in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`) and in
-  `_virtual_units` (`backend/stdlib_linker.py`).
+A module under `sushi_stdlib/src_sushi/` (for example `<io/fs>`,
+`<io/buf>`, `<net/tcp>`, `<collections/iter>`) is injected as an ordinary unit. Its
+name is in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`) and in
+`_virtual_units` (`backend/stdlib_linker.py`).
 
 A `.slib` library holds the source of its units and a manifest. The pipeline injects
 the units of a library as ordinary units, and the consumer compiles them. See
@@ -305,8 +304,6 @@ __sushi_cache__/
     main.<global key>.<fp>.o            a unit of the program
     helpers/math.<global key>.<fp>.o
     lib/mylib/mylib.<global key>.<fp>.o a unit of a SOURCE library
-  stdlib/
-    io_files.<global key>.<fp>.o        a bitcode stdlib module
   libsrc/
     mylib/                              the written-out units of a source library
 ```
@@ -438,4 +435,4 @@ two dumps.
 **See also:**
 - [Semantic Passes](semantic-passes.md) - each pass in detail
 - [Backend](backend.md) - LLVM code generation
-- [Stdlib Build](stdlib-build.md) - how the bitcode stdlib is built
+- [Stdlib Build](stdlib-build.md) - how the stdlib build works

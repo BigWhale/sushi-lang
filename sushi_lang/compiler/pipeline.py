@@ -494,9 +494,9 @@ def _inject_library_source(unit_manager: UnitManager, slib_path: Path, metadata:
 
 
 def build_stdlib(rebuild: bool = False) -> None:
-    """Build the platform's stdlib bitcode: always with `rebuild`, else only when it is
-    missing or a generator source changed, so a build never links stale or absent .bc.
-    A generator failure is CE0007."""
+    """Build the platform's stdlib marker and symbol list: always with `rebuild`, else only
+    when they are missing or a source of `sushi_stdlib/src` changed.
+    A failure of the build is CE0007."""
     try:
         if rebuild:
             from sushi_lang.backend.stdlib_builder import detect_platform

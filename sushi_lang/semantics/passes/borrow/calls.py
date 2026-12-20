@@ -768,13 +768,13 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
         keeps_address = (written and not operand.by_the_body
                          and isinstance(value, (e.LocalRef, e.StorageRef)))
         change = next((change for change in later if change.reaches(owner, path)
-                       and (change.is_move or not keeps_address and not operand.taken)),
+                       and (change.is_move or (not keeps_address and not operand.taken))),
                       None)
         return None if change is None else _Finding(change)
     if (isinstance(value, (e.LocalRef, e.StorageRef, e.ConstRef, e.Lit))
             or source_provenance(checker, value) is not Provenance.BORROWED
-            or source_class(checker, value) is not TypeClass.MOVE and not (
-                operand.late and isinstance(value, (e.Field, e.Index)))):
+            or (source_class(checker, value) is not TypeClass.MOVE and not (
+                operand.late and isinstance(value, (e.Field, e.Index))))):
         return None
     read = [place for place in _places_read(checker, value, operand.late)
             if not _is_a_binding(_arg_root(checker, place)[1])]
@@ -942,8 +942,8 @@ def _places_read(checker: 'BorrowChecker', value: e.ShirExpr,
         sources = iterator_inputs(checker, value)
         if not sources:
             return (value,)
-    elif copied_at_its_position(checker, call) or not late and copied_at_its_position(
-            checker, value):
+    elif copied_at_its_position(checker, call) or (
+            not late and copied_at_its_position(checker, value)):
         return ()
     else:
         sources = tuple(source for _, source in call_sources(checker.answers(), call))
@@ -975,8 +975,8 @@ def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     walks the storage behind a reference (any other one holds its owners, CE2407). So is the
     function value that it calls."""
     receiver = _read_receiver(callee) or _kept_receiver(checker, node, callee)
-    if receiver is None and isinstance(callee, Indirect):
-        receiver = callee.value
+    if receiver is None:
+        receiver = _function_value(callee)
     if receiver is None:
         written = _receiver_of(callee, Convention.INOUT)
         receiver = written if _through_a_reference(checker, written) else None
@@ -1003,11 +1003,17 @@ def _kept_receiver(checker: 'BorrowChecker', node: e.Call,
     return None
 
 
+def _function_value(callee: Callee) -> Optional[e.ShirExpr]:
+    """The function value of an indirect call: the one place that reads it."""
+    return callee.value if isinstance(callee, Indirect) else None
+
+
 def _viewed_function(checker: 'BorrowChecker', callee: Callee) -> Optional[e.ShirExpr]:
     """The function value that a call reads out of the answer of a call with a `peek` return
     (`p.same().f(x)`). The call reads it after the arguments ran, as it reads a receiver."""
-    if isinstance(callee, Indirect) and borrowed_call(checker, callee.value) is not None:
-        return callee.value
+    function = _function_value(callee)
+    if function is not None and borrowed_call(checker, function) is not None:
+        return function
     return None
 
 

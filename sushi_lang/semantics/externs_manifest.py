@@ -28,8 +28,8 @@ RESERVED_EXTERNS: dict[str, tuple] = {
 }
 
 
-# The generated symbols that live in NO bitcode file: the backend emits them inline
-# into the module it compiles, so the stdlib symbol manifest cannot report them.
+# The generated symbols that the backend emits inline into the module it compiles,
+# so the stdlib symbol manifest does not list them.
 # Unlike RESERVED_EXTERNS above, these may never be declared at all -- their real
 # signature is the compiler's business and an `unsafe external` naming one is CE5013
 # (#472). `backend/codegen_llvm.py` reads the runtime half to give it weak_odr (#1358).

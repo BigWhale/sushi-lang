@@ -118,8 +118,8 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   clash is an error). A verb's OBJECT stays (`parse_ip`, `parse_url`), and so do the `fd_*`/`sock_*`
   LAYER and `zlib_*` FORMAT prefixes.
 - Editing `src/**`: `./sushic --build-stdlib` rebuilds at once; it is not needed for
-  correctness (the compiler-source digest covers the generators and `ensure_stdlib_built`
-  rebuilds a stale stdlib). A `src_sushi` module is in the cache key through the dependency graph.
+  correctness (the compiler-source digest covers `src/`, and `ensure_stdlib_built`
+  rebuilds a stale marker; the build writes only the marker and an empty symbol list). A `src_sushi` module is in the cache key through the dependency graph.
 - A `string` argument of a C function crosses as a C string: the CALL SITE of the extern
   marshals it through `emit_cstr_arg` (the one seam — see the table above). Do not marshal
   inside a generated body.

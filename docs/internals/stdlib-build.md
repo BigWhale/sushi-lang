@@ -2,21 +2,20 @@
 
 [← Back to Documentation](../index.md) | [Architecture](architecture.md)
 
-How the Sushi stdlib is made: the precompiled bitcode units, how they stay fresh and how
-they are linked, and the stdlib modules that are written in Sushi.
+How the Sushi stdlib is made: the stdlib modules that are written in Sushi, the build
+marker, and how a unit is linked.
 
 ## Overview
 
-The code that a Sushi program runs, other than its own, comes from three layers. None of
+The code that a Sushi program runs, other than its own, comes from two layers. None of
 them uses the `.slib` format.
 
 | Layer | What it is | Can it be Sushi? |
 |---|---|---|
 | A. The runtime | The IR that the backend emits into every program: interpolation, `print`, runtime errors, `List@(T)`, `HashMap@(K, V)`, `Own@(T)`, `Maybe@(T)`, `Result@(T, E)`, clone, drop, hash and bounds checks. No `use` reaches it | No. It is the compiler's own definition of the value layouts ([Generic Types](#generic-types)) |
 | B. The Sushi-source modules | Stdlib modules written in Sushi, under `sushi_stdlib/src_sushi/` | They are Sushi |
-| C. The bitcode units | Python generators that emit LLVM IR (with llvmlite), compiled ahead of time into one `.bc` file for each unit and platform | Yes. They move to layer B one unit at a time |
 
-"The stdlib in Sushi" means layers B and C. Layer A stays in the compiler.
+"The stdlib in Sushi" means layer B. Layer A stays in the compiler.
 
 - **Sushi-source modules (layer B).** 29 modules, and `<sys/platform>`, which has one file
   for each host ([Per-platform source modules](#per-platform-source-modules)). The list is
@@ -25,21 +24,21 @@ them uses the `.slib` format.
   `unsafe external` block (for example `math`, `time`, `sys/process`, `io/files`,
   `net/socket`), and a module can sit on another source module (for example `io/fs` over
   `io/files`, `net/tcp` over `net/socket`).
-- **Bitcode units (layer C).** None is left. The back end emits the twelve string methods that stay generated
+- **No bitcode unit.** The back end emits the twelve string methods that stay generated
   (`backend/runtime/string_methods.py`), each in the module that calls it.
   `tests/stdlib_python_lines.baseline` holds the count of Python lines under
   `sushi_stdlib/src/` (443 on 2026-12-20: the shared helpers);
   the test runner fails when the count goes up or goes down without a change of the
   baseline.
 
-| Aspect | Bitcode units | Sushi-source modules | User libraries |
-|--------|---------------|----------------------|----------------|
-| Source | Python emitting LLVM IR | Sushi source code | Sushi source code |
-| Format | Raw `.bc` (LLVM bitcode) | `.sushi` files in the package | `.slib` (source text and a manifest) |
-| Build tool | `sushi_stdlib/build.py` | none (compiled with the program) | `./sushic --lib` |
-| Metadata | The method rows (`METHOD_SPECS`) | The declarations in the source | Embedded in the `.slib` file |
-| Freshness | Content-fingerprinted, auto-rebuilt by the compiler | In the unit cache key through the dependency graph | In the unit cache key through the dependency graph |
-| Reuse on a warm build | The `.bc` is linked | The object is in the per-user cache, and the body passes are skipped | The object is in the project cache, and the body passes are skipped |
+| Aspect | Sushi-source modules | User libraries |
+|--------|----------------------|----------------|
+| Source | Sushi source code | Sushi source code |
+| Format | `.sushi` files in the package | `.slib` (source text and a manifest) |
+| Build tool | none (compiled with the program) | `./sushic --lib` |
+| Metadata | The declarations in the source | Embedded in the `.slib` file |
+| Freshness | In the unit cache key through the dependency graph | In the unit cache key through the dependency graph |
+| Reuse on a warm build | The object is in the per-user cache, and the body passes are skipped | The object is in the project cache, and the body passes are skipped |
 
 The reuse of a Sushi-source module and of a library unit has one predicate,
 `UnitReuse.is_reused` (`semantics/unit_reuse.py`). A reused unit is still parsed and
@@ -52,20 +51,19 @@ reused. The rules are in [Semantic passes](semantic-passes.md#reuse-of-a-bundled
 sushi_lang/sushi_stdlib/
 ├── build.py              # Build script: build_all(): the manifest and the marker
 ├── src_sushi/            # Stdlib modules written in Sushi (see Overview)
-├── src/                  # Python IR generators, one package per unit
-│   ├── _platform/         # the per-OS stdio names (darwin/, linux/) used by
-│   │                       # the generators above
+├── src/                  # Helpers that the back end shares with the build
+│   ├── _platform/         # the per-OS stdio names (darwin/, linux/)
 │   └── common.py, libc_declarations.py, ...   # shared helpers
 └── dist/                  # Build output, one directory per target platform
     ├── darwin/
-    │   ├── symbols.json         # the symbols that the .bc files define (none)
+    │   ├── symbols.json         # the generated symbols (none)
     │   └── .build_fingerprint   # marker written by stdlib_builder.py
     └── linux/              # same layout; only produced by building on Linux
 ```
 
 No bitcode unit holds the methods of the primitive types. The backend emits `to_str()` of
 a primitive at the call (`backend/types/display.py`), and the code of the primitive
-methods (`backend/types/primitives/`) is not a stdlib generator. A build writes no
+methods (`backend/types/primitives/`) is part of the back end. A build writes no
 `.bc` file, and no code links one.
 
 `dist/` is a build-artifact directory, not tracked in git. Only the platform(s) you've
@@ -74,23 +72,13 @@ until the compiler auto-builds it (see below). Supported platform directory name
 `darwin` and `linux` — there is no `windows` target; `sushi_stdlib/build.py --platform`
 and `backend/stdlib_builder.detect_platform()` both reject anything else.
 
-## The Generators
+## The Helpers
 
-Each unit is a Python package (or module) under `src/` exposing a single entry point:
+`src/` holds no module of the stdlib. Platform-specific declarations (for example which
+libc symbols to declare for `open`/`socket`) are resolved through `_platform/{darwin,linux}`;
+`build.py`'s `--platform` argument only picks the output subdirectory.
 
-```python
-def generate_module_ir() -> ir.Module:
-    ...
-```
-
-`build.py` imports the package, calls `generate_module_ir()`, and writes the result as
-`.bc`. Platform-specific behavior (e.g. which libc symbols to declare for
-`open`/`socket`) is resolved inside the generator via `_platform/{darwin,linux}`,
-not by branching in `build.py` — the *emitted* IR reflects the platform Python is
-running on, `build.py`'s `--platform` argument only picks the output subdirectory.
-
-Two units are conspicuously absent from `dist/`: `core/results` and `core/maybe`.
-`Result@(T, E)`/`Maybe@(T)` are monomorphized per type argument and emitted inline at
+`Result@(T, E)` and `Maybe@(T)` are monomorphized per type argument and emitted inline at
 compile time (see `sushi_lang/backend/generics/`), so there is nothing fixed to
 precompile.
 
@@ -110,10 +98,10 @@ supported — build on the target OS.
 
 ## Staying Fresh: `backend/stdlib_builder.py`
 
-`dist/*.bc` files are prebuilt artifacts, not regenerated per compile. The compiler
-does not blindly trust them. Before it links a stdlib unit, `sushi_lang/compiler/pipeline.py`
+The marker and the symbol list in `dist/` are build artifacts. The compiler does not
+blindly trust them. Before it compiles, `sushi_lang/compiler/pipeline.py`
 calls its one entry point, `build_stdlib()`, which calls `ensure_stdlib_built()`
-(`backend/stdlib_builder.py`). A failure of a generator is **[CE0007](../error-catalog.md#ce0007)**.
+(`backend/stdlib_builder.py`). A failure of the build is **[CE0007](../error-catalog.md#ce0007)**.
 `ensure_stdlib_built()`:
 
 1. Detects the current platform.
@@ -130,25 +118,19 @@ calls its one entry point, `build_stdlib()`, which calls `ensure_stdlib_built()`
 `compute_stdlib_source_fingerprint()` (`sushi_lang/compiler/fingerprint.py`) is a
 SHA-256 over:
 
-- every `*.py` under `sushi_stdlib/src/` (recursive — generators and shared helpers
-  alike),
+- every `*.py` under `sushi_stdlib/src/` (recursive, the shared helpers),
 - `sushi_lang/sushi_stdlib/build.py` itself,
-- `sushi_lang/backend/types/core/mapping.py` and `sizing.py` (the enum layout, which the
-  `.bc` files must match byte for byte),
-- `sushi_lang/backend/runtime/constants.py` (the errno tables, which are baked into the
-  `.bc` files).
+- `sushi_lang/backend/types/core/mapping.py` and `sizing.py` (the enum layout),
+- `sushi_lang/backend/runtime/constants.py` (the errno tables).
 
 Each path is hashed as `<path relative to sushi_lang/>:<file bytes>`, sorted, so the
-digest is stable across checkouts and platform-independent (the same sources produce
-both platforms' `.bc`; the digest doesn't encode which platform was built).
-Granularity is whole-tree, not per-unit — editing any one generator or a shared helper
-(`common.py`, `string_helpers.py`, ...) invalidates every platform's marker and triggers a
-full rebuild of all units, not just the one that changed. This is deliberate: shared
-helpers legitimately affect many units, and stdlib rebuilds are cheap relative to a
-real compile.
+digest is stable across checkouts and platform-independent (the digest doesn't encode which
+platform was built). Granularity is whole-tree: editing a shared helper (`common.py`,
+`string_helpers.py`, ...) invalidates every platform's marker. A rebuild is cheap, because
+it writes only the marker and the symbol list.
 
 The hasher skips a listed path that does not exist. `tests/unit/test_fingerprint.py` pins
-the source list and fails when a listed path is missing, so a moved generator cannot
+the source list and fails when a listed path is missing, so a moved helper cannot
 drop out of the digest.
 
 ## Forcing a Rebuild
@@ -159,29 +141,26 @@ drop out of the digest.
 
 `cli.py` handles this before any source file is required: it calls
 `pipeline.build_stdlib(rebuild=True)`, which calls `build_all(detect_platform())` (the
-*loud*, non-quiet path — full per-unit progress output), unconditionally, and bypasses
+*loud*, non-quiet path), unconditionally, and bypasses
 the fingerprint check. A `StdlibBuildError` ([`CE0007`](../error-catalog.md#ce0007)) wraps any exception from the
 build. If no source file is given, the compiler exits 0 after the
-build; if one is given, compilation proceeds normally afterward (using the bitcode
+build; if one is given, compilation proceeds normally afterward (using the marker
 just rebuilt).
 
 ## Linking
 
-At compile time, `backend/stdlib_linker.py` (`StdlibLinker`) resolves each `use
-<module>` referencing a stdlib path to its `.bc` file(s) under `dist/<platform>/` and
-links them into the output module. Some unit names are *virtual*
-(`StdlibLinker._virtual_units`): they resolve to no `.bc` file. `collections/hashmap` is
+At compile time, `backend/stdlib_linker.py` (`StdlibLinker`) knows each stdlib unit name
+(`StdlibLinker._virtual_units`). No unit has a `.bc` file. `collections/hashmap` is
 virtual because the HashMap is emitted inline for each instantiation. Every Sushi-source
-module (layer B in the Overview) is virtual too, because it is compiled as an ordinary unit
-of the program.
+module (layer B in the Overview) is compiled as an ordinary unit of the program.
 
 The compiler keeps no registry of stdlib free functions: every free function of the stdlib
 is Sushi source, and its declaration is its metadata. The string methods that the back end
 emits have rows in `METHOD_SPECS` (`semantics/string_methods.py`), which the typecheck pass
 and the backend both read.
-There is no `stdlib_loader.py`; `stdlib_linker.py` resolves a unit path to `.bc` file paths
-for linking, and `stdlib_registry.py` says where each source module lives. `compiler/loader.py` is unrelated — it handles
-`.sushi` source-unit loading and `use`-statement bookkeeping, not stdlib bitcode.
+There is no `stdlib_loader.py`; `stdlib_linker.py` lists the stdlib unit names, and
+`stdlib_registry.py` says where each source module lives. `compiler/loader.py` handles
+`.sushi` source-unit loading and `use`-statement bookkeeping.
 
 ## Per-platform source modules
 
@@ -216,17 +195,17 @@ A module written in Sushi (the usual choice when the module can be written in Su
 
 There is no bitcode unit, and the build has no row to add. A new stdlib function is written
 in Sushi, because the FFI reaches C (`docs/ffi.md`). The Python line ratchet
-(`tests/stdlib_python_lines.baseline`) refuses new generator code without a change of the
+(`tests/stdlib_python_lines.baseline`) refuses new Python code without a change of the
 baseline and a written reason.
 
 `compute_stdlib_source_fingerprint()`'s whole-tree scan over `sushi_stdlib/src/`
-picks up any new generator automatically. A generator that lives outside that tree must
+picks up any new helper automatically. A helper that lives outside that tree must
 be added to `_stdlib_generator_sources()` (`compiler/fingerprint.py`).
 
 ## Generic Types
 
 `List@(T)`, `HashMap@(K, V)`, `Maybe@(T)`, `Result@(T, E)`, and `Own@(T)` are not built by
-`build.py` and have no `.bc` — they're monomorphized and emitted inline per
+`build.py` and have no `.bc`; they are monomorphized and emitted inline per
 instantiation at compile time. The emitters live in `sushi_lang/backend/generics/`
 (`list/`, `hashmap/`, `maybe.py`, `own.py`, `results.py`), with the IR-free half
 (method validation, type-table plumbing) in the mirroring
@@ -236,10 +215,9 @@ instantiation at compile time. The emitters live in `sushi_lang/backend/generics
 
 **"LLVM target not initialized"** — run `uv sync` to ensure llvmlite is installed.
 
-**Platform mismatch** — you cannot link macOS-built `.bc` on Linux or vice versa; the
-platform directories are not interchangeable. Build on the target platform (or via CI).
+**Platform mismatch** — the platform directories are not interchangeable. Build on the target platform (or via CI).
 
-**Edited a generator, nothing changed** — normal compiles rebuild automatically
+**Edited a helper, nothing changed** — normal compiles rebuild automatically
 (`ensure_stdlib_built`) as long as the edited file is under `sushi_stdlib/src/`, is
 `sushi_stdlib/build.py`, or is one of the paths in
 `_stdlib_generator_sources()`. If the file isn't covered, force it with
@@ -247,8 +225,7 @@ platform directories are not interchangeable. Build on the target platform (or v
 resort, delete `dist/<platform>/.build_fingerprint` to force the next compile to treat
 the directory as stale.
 
-**"unit not found" on `use <module>`** — check the module exists in `dist/<platform>/`
-(or is a virtual unit in `StdlibLinker._virtual_units`), and that a source module has its
+**"unit not found" on `use <module>`** — check that the module is in `StdlibLinker._virtual_units`, and that a source module has its
 entry in `SOURCE_STDLIB_MODULES`.
 
 ## See Also

@@ -37,7 +37,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 |---|---|
 | a literal (`literal_fat_pointer`, `backend/runtime/strings.py`) | set when every byte of its text is below 0x80; the compiler knows the text |
 | `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
-| `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
+| `concat` and the append of `s := s.concat(x)` (`emit_string_concat`, `emit_string_append`, `backend/runtime/string_methods.py`) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
@@ -58,7 +58,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
-`string.is_ascii()` (`emit_string_is_ascii`, `basic.py` of the string generators) gives
+`string.is_ascii()` (inline, in `backend/runtime/string_methods.py`) gives
 the exact answer to the user. It reads the bit through `ascii_of`: a set bit answers true
 at once. A clear bit means "not known", so the method then reads the bytes, 8 at a time
 (`load_word`, `backend/runtime/text_scan.py`), then the tail, and stops at the first byte at or
@@ -79,8 +79,8 @@ above 0x80. A view of the ASCII part of a text that is not ASCII thus answers tr
   `0 <= a <= count`, and only `emit_byte_offset` finds the offset of `a`.
 
 Every string method that counts characters or finds the byte of a character calls them.
-They live in the backend, so the backend and the stdlib generators can both call them (the
-generators import the backend, never the reverse of the layering rule).
+They live in the backend, so every emitter of the backend and the Sushi half of the string module can use them
+(`semantics` never imports `backend`).
 
 `llvm_utf8_count` counts the bytes that are not continuation bytes (`10xxxxxx`), eight at a
 time, as Rust `core::str::count` does. It loads eight bytes as one `i64` with alignment 1
@@ -122,7 +122,7 @@ of `size` (the 2-field alternative).
 ### The one seam
 
 `sushi_lang/backend/string_layout.py` is the one definition of the type and of its size
-field, and of its flags. The backend type mapper and the stdlib generators both get the
+field, and of its flags. The backend type mapper and the string emitters both get the
 type from it.
 
 | Entry | What it does |
@@ -310,7 +310,7 @@ The 24-byte, 3-field shape has two ABI hazards, and both are **guardable**:
 - **Manual payload byte-copies.** The enum layout `{i32 tag, [K x i64] data}` puts the
   payload base at an 8-aligned offset, and every payload offset is naturally aligned
   (`TypeSizing.payload_field_offsets` is the one authority), so the `owned` byte and the
-  size survive every payload store and load. A generator that copies a string into a
+  size survive every payload store and load. An emitter that copies a string into a
   payload by hand copies `STRING_BYTES`, never a number it spells itself.
 - **Manual `mem*` lengths.** The backend uses the `i64`-length `llvm.memcpy`/`memmove`
   intrinsics. A size read as the surface `i32` is zero-extended; `string_size_i64` gives
@@ -510,7 +510,7 @@ S6), and its bounds check compares `i` with the count of characters (RE2020). Th
 
 `s.as_bytes()` returns a borrowed, read-only `u8[]` descriptor `{size, size, data}` over
 the string's own buffer with no copy (#1359). It is an inline primitive of `STRING_FAMILY`
-(no import needed, no `.bc` function, no allocation).
+(no import needed, no emitted function, no allocation).
 
 The view follows the borrow rules of an array slice (`docs/design/slices.md` rules S4, S5,
 S8):

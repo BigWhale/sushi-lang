@@ -49,11 +49,11 @@ def write_symbol_manifest(platform_name: str, names: set[str]) -> None:
 
 
 def read_generated_symbols(platform_name: str | None = None) -> frozenset[str]:
-    """What the generators define for this platform, as CE5013 reads it (#472).
+    """The generated symbols for this platform (the manifest), as CE5013 reads them (#472).
 
     Empty where the stdlib was never built: the rule then answers for the symbols a
     semantic table holds, exactly as it did before. It cannot go stale, because the
-    build fingerprint covers the generator sources and a rebuild rewrites both files.
+    build fingerprint covers the sources of `sushi_stdlib/src` and a rebuild rewrites both files.
     """
     if platform_name is None:
         try:

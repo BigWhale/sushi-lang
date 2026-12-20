@@ -106,7 +106,7 @@ def _defining_site(symbol: str, tables, generated=frozenset(),
             return ("the constant is defined here", const.name_span, const.filename)
         return ("this program defines a constant that emits it", None, None)
 
-    # The generated half: a symbol the stdlib generators emit, or one the backend
+    # The generated half: a symbol of the stdlib manifest, or one the backend
     # emits inline. No semantic table holds either, so both arrive as names (#472).
     if symbol in GENERATED_INLINE_SYMBOLS:
         return ("the compiler generates a symbol of that name", None, None)
@@ -172,7 +172,7 @@ def reject_external_naming_a_defined_symbol(
     Needs the whole program's symbols, so it runs after the collect pass and not with the
     per-unit extern validation above.
 
-    `generated_symbols` is what the stdlib generators define, read from the manifest
+    `generated_symbols` is the generated symbols (`STRING_METHOD_SYMBOLS`), read from the manifest
     the stdlib build writes. It is reserved whether this program links the unit or
     not: otherwise adding a `use` line breaks a build that compiled a minute ago.
     `stdlib_unit` is true for a bundled stdlib unit, which may name the saved argv.
