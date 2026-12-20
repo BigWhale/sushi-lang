@@ -229,10 +229,10 @@ deriving it in several.
   (`slir/lower_aggregate.settled`), so `add(x, bump(poke x))` stays legal and reads the old
   `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
-  the bounds or the count, and follow the same rule. So do a view in the left operand of an
-  operator and a view in a part of a tuple literal that a `match` reads
-  (`read_in_order`). The one check of each case is `report_changes_before_the_end`
-  (`passes/borrow/calls.py`).
+  the bounds or the count, and follow the same rule. So do the left operand of an
+  operator and each part of a tuple literal that a `match` reads, when it owns or views what
+  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). The one check
+  of each case is `report_changes_before_the_end` (`passes/borrow/calls.py`).
 - **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
   plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
   does. So only a `poke` or a `nom` argument of the SAME call conflicts with it:
