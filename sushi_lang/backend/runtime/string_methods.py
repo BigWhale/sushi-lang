@@ -358,7 +358,7 @@ def _emit_trim(module: ir.Module, method: str, left: bool, right: bool) -> ir.Fu
     builder.store(ir.Constant(_I64, 0), start_ptr)
     builder.store(string_size_i64(builder, text, name="size"), end_ptr)
 
-    def walk(side: str, step: int) -> None:
+    def _walk_trim(side: str, step: int) -> None:
         cond = func.append_basic_block(f"{side}_loop_cond")
         body = func.append_basic_block(f"{side}_loop_body")
         done = func.append_basic_block(f"{side}_done")
@@ -377,9 +377,9 @@ def _emit_trim(module: ir.Module, method: str, left: bool, right: bool) -> ir.Fu
         builder.position_at_end(done)
 
     if left:
-        walk("left", 1)
+        _walk_trim("left", 1)
     if right:
-        walk("right", -1)
+        _walk_trim("right", -1)
     start = builder.load(start_ptr, name="final_start")
     size = builder.sub(builder.load(end_ptr, name="final_end"), start, name="new_size")
     builder.ret(string_view(builder, text, start, size))

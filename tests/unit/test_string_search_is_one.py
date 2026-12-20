@@ -1,8 +1,8 @@
-"""The string search of the generators is one emitter: `_emit_search` in
-`strings/methods/search.py` (#909).
+"""The string search of the emitters is one skeleton: `_emit_search` in
+`backend/runtime/string_methods.py` (#909).
 
 `split_once` and `rsplit_once` differ only in the scan direction, so each is a caller of the
-one skeleton. A function in `search.py` other than the skeleton that calls a byte scan is a
+one skeleton. A function in `string_methods.py` other than the skeleton that calls a byte scan is a
 copy of the search, and a fault in a copy must then be fixed more than once. `contains`,
 `find`, `find_last`, `count` and `replace` are Sushi (`find_bytes` of
 `<collections/strings>`), so this gate does not see them.
@@ -25,7 +25,7 @@ import llvmlite.ir as ir
 
 from sushi_lang.backend.runtime import iterators, text_scan
 from sushi_lang.backend.types.arrays.methods import search as array_search
-from sushi_lang.sushi_stdlib.src.collections.strings.methods import search
+from sushi_lang.backend.runtime import string_methods as search
 
 SEARCH = Path(search.__file__)
 SKELETON = "_emit_search"

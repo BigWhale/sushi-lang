@@ -26,6 +26,10 @@ KNOWN_HAND_LOOPS = {
     # Not a walk: the UTF-8 repair steps by a valid run, which the validator measures, and
     # by one maximal bad subpart (1 to 3 bytes).
     ("string_repair.py", "_get_or_emit_repair"),
+    # Not a walk: `trim` stops at the first byte that is not white space, and its right
+    # side steps down from the end (`_walk_trim` is the loop, `_emit_trim` holds it).
+    ("runtime/string_methods.py", "_emit_trim"),
+    ("runtime/string_methods.py", "_walk_trim"),
 }
 
 
