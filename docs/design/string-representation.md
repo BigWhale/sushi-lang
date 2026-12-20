@@ -60,7 +60,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 `string.is_ascii()` (`emit_string_is_ascii`, `basic.py` of the string generators) gives
 the exact answer to the user. It reads the bit through `ascii_of`: a set bit answers true
 at once. A clear bit means "not known", so the method then reads the bytes, 8 at a time
-(`load_word`, `intrinsics/utf8_count.py`), then the tail, and stops at the first byte at or
+(`load_word`, `backend/runtime/text_scan.py`), then the tail, and stops at the first byte at or
 above 0x80. A view of the ASCII part of a text that is not ASCII thus answers true.
 
 ### The character count, the character offset and the character range

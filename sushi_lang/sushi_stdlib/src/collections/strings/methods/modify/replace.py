@@ -7,7 +7,8 @@ from sushi_lang.sushi_stdlib.src.libc_declarations import declare_malloc, declar
 from ...common import build_string_struct, clone_string_to_owned
 from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
-from ..search import emit_find_bytes, emit_string_count
+from sushi_lang.backend.runtime.text_scan import emit_find_bytes
+from ..search import emit_string_count
 
 
 def emit_string_replace(module: ir.Module) -> ir.Function:

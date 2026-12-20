@@ -5,8 +5,8 @@ direction, so each is a caller of the one skeleton. A function in `search.py` th
 scan loop of its own -- an `outer_loop_cond` block -- is a copy of the
 search, and a fault in a copy must then be fixed more than once.
 
-The byte scan itself is one helper, `emit_find_bytes` (`memchr` for the first byte, then
-`memcmp` for the rest). The skeleton calls it, and so do `replace` and the steps of the
+The byte scan itself is one helper, `emit_find_bytes` in `backend/runtime/text_scan.py`
+(`memchr` for the first byte, then `memcmp` for the rest). The skeleton calls it, and so do `replace` and the steps of the
 `split` and `lines` iterators (`backend/runtime/iterators.py`). No other generator of the
 string methods names `memchr`.
 """
@@ -17,12 +17,13 @@ from pathlib import Path
 
 import llvmlite.ir as ir
 
-from sushi_lang.backend.runtime import iterators
+from sushi_lang.backend.runtime import iterators, text_scan
 from sushi_lang.sushi_stdlib.src.collections.strings.methods import search
 
 SEARCH = Path(search.__file__)
 SKELETON = "_emit_search"
 HELPER = "emit_find_bytes"
+TEXT_SCAN = Path(text_scan.__file__)
 METHODS = SEARCH.parent
 RUNTIME = Path(iterators.__file__)
 HELPER_CALLERS = {
@@ -105,8 +106,8 @@ def test_split_and_replace_scan_with_the_helper():
 
 def test_only_the_helper_names_memchr():
     namers = set()
-    for path in METHODS.rglob("*.py"):
+    for path in [*METHODS.rglob("*.py"), TEXT_SCAN]:
         for name, fn in _functions(path).items():
             if any(isinstance(n, ast.Constant) and n.value == "memchr" for n in ast.walk(fn)):
                 namers.add((path.name, name))
-    assert namers == {("search.py", HELPER)}
+    assert namers == {("text_scan.py", HELPER)}

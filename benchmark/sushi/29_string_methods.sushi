@@ -1,0 +1,113 @@
+use <collections/strings>
+
+const i64 CALLS = 2000000
+
+struct Input:
+    string text
+    string padded
+    string word
+    string num
+    string[] parts
+
+fn build(string unit, string word) Input:
+    let string text = unit.repeat(20).concat(" Fox ")
+    let string padded = "  \t".concat(text).concat(" \n")
+    let string[] parts = from([text.sleft(40).clone(), text.sright(40).clone(), word.clone(), text.sleft(7).clone()])
+    return Input(text: text, padded: padded, word: word.clone(), num: "-12345.5", parts: parts)
+
+fn run(string name, Input x, i64 n) i64:
+    let i64 sum = 0
+    if (name == "upper"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.upper().size()
+    elif (name == "lower"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.lower().size()
+    elif (name == "cap"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.cap().size()
+    elif (name == "to_bytes"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.to_bytes().len()
+    elif (name == "reverse"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.reverse().size()
+    elif (name == "starts_with"):
+        foreach(_ in 0..n):
+            if (x.text.starts_with(x.word)):
+                sum := sum + 1
+    elif (name == "ends_with"):
+        foreach(_ in 0..n):
+            if (x.text.ends_with(" Fox ")):
+                sum := sum + 1
+    elif (name == "to_i32"):
+        foreach(_ in 0..n):
+            sum := sum + (x.num.sleft(6).to_i32().realise(0) as i64)
+    elif (name == "to_i64"):
+        foreach(_ in 0..n):
+            sum := sum + x.num.sleft(6).to_i64().realise(0 as i64)
+    elif (name == "to_f64"):
+        foreach(_ in 0..n):
+            sum := sum + (x.num.to_f64().realise(0.0) as i64)
+    elif (name == "repeat"):
+        foreach(_ in 0..n):
+            sum := sum + x.word.repeat(30).size()
+    elif (name == "pad_left"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.pad_left(200, "*").size()
+    elif (name == "pad_right"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.pad_right(200, "*").size()
+    elif (name == "sleft"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.sleft(100).size()
+    elif (name == "sright"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.sright(100).size()
+    elif (name == "join"):
+        foreach(_ in 0..n):
+            sum := sum + ", ".join(x.parts).size()
+    elif (name == "trim"):
+        foreach(_ in 0..n):
+            sum := sum + x.padded.trim().size()
+    elif (name == "tleft"):
+        foreach(_ in 0..n):
+            sum := sum + x.padded.tleft().size()
+    elif (name == "tright"):
+        foreach(_ in 0..n):
+            sum := sum + x.padded.tright().size()
+    elif (name == "contains"):
+        foreach(_ in 0..n):
+            if (x.text.contains(" Fox ")):
+                sum := sum + 1
+    elif (name == "find"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.find(" Fox ").realise(-1)
+    elif (name == "find_last"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.find_last(x.word).realise(-1)
+    elif (name == "count"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.count(x.word)
+    elif (name == "replace"):
+        foreach(_ in 0..n):
+            sum := sum + x.text.replace(x.word, "cat").size()
+    return sum
+
+fn main(string[] args) i32:
+    let string[] names = from(["upper", "lower", "cap", "to_bytes", "reverse", "starts_with", "ends_with", "to_i32", "to_i64", "to_f64", "repeat", "pad_left", "pad_right", "sleft", "sright", "join", "trim", "tleft", "tright", "contains", "find", "find_last", "count", "replace"])
+    let Input ascii = build("lazy dog", "lazy")
+    let Input other = build("lažy dóg", "lažy")
+    let string only = ""
+    if (args.len() > 2):
+        only := args[2].clone()
+    foreach(name in names.iter()):
+        if (args.len() > 1 and args[1] != name):
+            continue
+        if (only == "ascii"):
+            println("{name} {run(name, ascii, CALLS)}")
+        elif (only == "other"):
+            println("{name} {run(name, other, CALLS)}")
+        else:
+            println("{name} {run(name, ascii, CALLS)} {run(name, other, CALLS)}")
+    return 0
