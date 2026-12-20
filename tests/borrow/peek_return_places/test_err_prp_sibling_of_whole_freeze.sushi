@@ -27,12 +27,6 @@ fn longer(string a, string b) peek string:
         return a
     return b
 
-extend Two first() peek string:
-    return self.a
-
-extend string[] grow(poke self, string s) ~:
-    self.push("{s}!")
-
 fn make() Two:
     return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))
 

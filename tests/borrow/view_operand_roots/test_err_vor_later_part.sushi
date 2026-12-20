@@ -6,10 +6,6 @@ struct Two:
     string a
     string b
 
-enum Box:
-    One(string)
-    Empty
-
 fn text(string s) string:
     return "{s}{s}{s}{s}{s}{s}{s}{s}"
 
@@ -20,10 +16,6 @@ fn change(poke string s) i64:
 fn changed(poke string s) string:
     s := text("new")
     return text("new")
-
-fn both(string s, poke string t) ~:
-    t := text("new")
-    println("{s} {t}")
 
 fn show(string s, i64 n) ~:
     println("{s} {n}")

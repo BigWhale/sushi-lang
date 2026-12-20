@@ -6,10 +6,6 @@ struct Two:
     string a
     string b
 
-enum Box:
-    One(string)
-    Empty
-
 fn text(string s) string:
     return "{s}{s}{s}{s}{s}{s}{s}{s}"
 
@@ -27,9 +23,6 @@ fn both(string s, poke string t) ~:
 
 fn show(string s, i64 n) ~:
     println("{s} {n}")
-
-fn same(string s) peek string:
-    return s
 
 extend string whole() peek string:
     return self

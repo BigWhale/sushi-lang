@@ -14,23 +14,8 @@ fn clear(poke string[] xs) i64:
     xs := from(["new".clone(), "new".clone()])
     return 1
 
-fn both(string s, poke string t) ~:
-    t := "new".clone()
-    println("{s} {t}")
-
 fn show(string s, i64 n) ~:
     println("{s} {n}")
-
-fn longer(string a, string b) peek string:
-    if (a.len() > b.len()):
-        return a
-    return b
-
-extend Two first() peek string:
-    return self.a
-
-extend string[] grow(poke self, string s) ~:
-    self.push("{s}!")
 
 fn make() Two:
     return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))

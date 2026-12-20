@@ -12,18 +12,6 @@ enum Box:
 fn text(string s) string:
     return "{s}{s}{s}{s}{s}{s}{s}{s}"
 
-fn change(poke string s) i64:
-    s := text("new")
-    return 1
-
-fn changed(poke string s) string:
-    s := text("new")
-    return text("new")
-
-fn both(string s, poke string t) ~:
-    t := text("new")
-    println("{s} {t}")
-
 fn show(string s, i64 n) ~:
     println("{s} {n}")
 
